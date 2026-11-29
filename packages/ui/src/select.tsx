@@ -12,6 +12,7 @@ import {
 	SelectList,
 	SelectTrigger as SelectPrimitiveTrigger,
 	SelectValue as SelectPrimitiveValue,
+	type SelectController,
 } from "@ui-sdk/solid/select";
 import { cva } from "class-variance-authority";
 import { createContext, For, omit, useContext } from "solid-js";
@@ -57,12 +58,14 @@ type SelectRootProps<Option> = LegacySelectProps<Option> &
 	(
 		| {
 				multiple?: false;
+				controller?: SelectController<Option>;
 				value?: Option | null;
 				defaultValue?: Option | null;
 				onChange?: (option: Option) => void;
 		  }
 		| {
 				multiple: true;
+				controller?: SelectController<Option, true>;
 				value?: Option[];
 				defaultValue?: Option[];
 				onChange?: (options: Option[]) => void;
@@ -140,6 +143,7 @@ function Select<Option>(props: SelectRootProps<Option>) {
 				"optionTextValue",
 				"optionDisabled",
 				"itemComponent",
+				"controller",
 				"disallowEmptySelection",
 				"placement",
 				"gutter",
@@ -181,6 +185,7 @@ function Select<Option>(props: SelectRootProps<Option>) {
 				}}
 			>
 				<SelectPrimitiveRoot<Option, boolean>
+					controller={props.controller}
 					placeholder={props.placeholder}
 					itemToValue={optionKey}
 					itemToLabel={optionLabel}

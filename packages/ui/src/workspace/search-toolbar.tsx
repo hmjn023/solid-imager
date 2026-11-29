@@ -32,8 +32,11 @@ import {
 import { Button } from "../button";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group";
-import type { PresetManagerClient } from "../search-control-panel";
-import { SearchControlPanel } from "../search-control-panel";
+import {
+	SearchControlPanel,
+	type PresetManagerClient,
+	type SearchSourceSelectController,
+} from "../search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { getSortLabel } from "../sort-options";
 import { SortControls } from "../sort-controls";
@@ -83,6 +86,7 @@ export type SearchToolbarProps = {
 	presetClient: PresetManagerClient;
 	selectedSource?: string;
 	sourceName: string;
+	sourceSelectController?: SearchSourceSelectController;
 	sources?: SafeMediaSource[];
 	updatingLabel?: string;
 	viewMode?: SourceMediaViewMode;
@@ -601,6 +605,9 @@ export function SearchToolbar(props: SearchToolbarProps) {
 									selectedSource={props.selectedSource}
 									showSearchButton={false}
 									showSortControls={false}
+									sourceSelectController={
+										filterOpen() ? props.sourceSelectController : undefined
+									}
 									sources={props.sources}
 									usePopover={false}
 								/>

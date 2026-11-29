@@ -11,10 +11,12 @@ const defaultHttpTools = [
 export const viewToolTitles = {
 	get_current_view: "現在の画面を確認",
 	open_media: "画像の詳細を表示",
+	select_search_source: "Select a search source",
 };
 const defaultWebTools = [
 	...defaultHttpTools.filter((name) => name !== "get_media_details"),
-	...Object.keys(viewToolTitles),
+	"get_current_view",
+	"open_media",
 ];
 const toolNames = z.array(z.string().min(1));
 /** Partial replacement of the enabled HTTP and web tool name lists. */

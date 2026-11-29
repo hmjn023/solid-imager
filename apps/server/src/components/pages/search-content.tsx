@@ -1,6 +1,9 @@
 import { searchSnapshotStateSchema } from "@solid-imager/core/search";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
-import { SearchWorkspace } from "@solid-imager/ui/screens/search";
+import {
+	createSearchSourceSelectController,
+	SearchWorkspace,
+} from "@solid-imager/ui/screens/search";
 import { useSearchWorkspace } from "@solid-imager/ui/search";
 import { createSearchHistoryClient } from "@solid-imager/ui/search/history";
 import { searchState } from "@solid-imager/ui/search/state";
@@ -60,6 +63,7 @@ export default function SearchContent() {
 		notify: toast,
 	});
 	const { page, history, actions } = controller;
+	const sourceSelect = createSearchSourceSelectController();
 	useWorkspaceView(() => ({
 		kind: "search",
 		snapshotId: location().search.search,
@@ -70,6 +74,8 @@ export default function SearchContent() {
 		media: page.searchResults(),
 		total: page.totalCount() ?? 0,
 		selectedIds: [...actions.selection.selectedIds()],
+		sources: page.sources(),
+		sourceSelect,
 	}));
 	useMediaSourceEvents(() => controller.selectedSource() || "*", {
 		onMediaAdded: page.refreshSearchResults,
@@ -82,6 +88,7 @@ export default function SearchContent() {
 	return (
 		<SearchWorkspace
 			controller={controller}
+			sourceSelectController={sourceSelect}
 			presetClient={presetClient}
 			operations={{
 				listSources: fetchMediaSources,

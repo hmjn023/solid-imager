@@ -6,6 +6,7 @@ import { EmptyState, FilterErrorBanner, QueryStatus } from "../async-state";
 import { Button } from "../button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
 import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
+import type { SearchSourceSelectController } from "../search-control-panel";
 import { ListSkeleton, LoadingRegion, MediaGridSkeleton } from "../skeleton";
 import {
 	SourceMediaGrid,
@@ -30,6 +31,11 @@ import {
 	type SearchBulkOperations,
 } from "./search-action-dialogs";
 
+export {
+	createSearchSourceSelectController,
+	type SearchSourceSelectController,
+} from "../search-control-panel";
+
 type SearchWorkspaceComponentProps = Pick<
 	SearchScreenProps,
 	| "detailBasePath"
@@ -38,6 +44,7 @@ type SearchWorkspaceComponentProps = Pick<
 	| "presetClient"
 	| "renderMediaItem"
 	| "renderMediaPreview"
+	| "sourceSelectController"
 > & {
 	controller: SearchWorkspaceController;
 	operations: SearchBulkOperations;
@@ -56,6 +63,7 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 				sources={page.sources()}
 				selectedSource={props.controller.selectedSource()}
 				onSelectSource={props.controller.selectSource}
+				sourceSelectController={props.sourceSelectController}
 				onFindSimilar={props.controller.findSimilar}
 				isBulkSelectMode={actions.isBulkSelectMode}
 				isSelected={actions.selection.isSelected}
@@ -81,6 +89,7 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 }
 
 export type SearchScreenProps = SearchWorkspaceProps & {
+	sourceSelectController?: SearchSourceSelectController;
 	isBulkSelectMode?: () => boolean;
 	isSelected?: (mediaId: string) => boolean;
 	onBulkAction?: () => void;
@@ -207,6 +216,7 @@ export function SearchScreen(props: SearchScreenProps) {
 				presetClient={props.presetClient}
 				selectedSource={props.selectedSource ?? undefined}
 				sourceName={sourceName()}
+				sourceSelectController={props.sourceSelectController}
 				sources={props.sources}
 				updatingLabel={t("searchScreen.updatingSearchResults")}
 				onViewModeChange={updateViewMode}
