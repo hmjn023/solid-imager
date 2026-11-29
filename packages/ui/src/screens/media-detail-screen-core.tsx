@@ -16,6 +16,10 @@ import {
 } from "solid-js";
 import { ErrorState, OfflineState, QueryStatus } from "../async-state";
 import { useMediaSourceEvents } from "../hooks/use-media-source-events";
+import {
+	MediaDetailStatusContext,
+	MediaDetailToolbar,
+} from "../media-detail-layout";
 import { readQueryData, toQueryUiState } from "../query-state";
 import { relatedMediaQueryKeys } from "../query-options/media-query";
 import type {
@@ -92,18 +96,27 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 		},
 	});
 
+	const navigateBack = () => {
+		if (typeof window !== "undefined") {
+			window.history.back();
+		}
+	};
+
+	const renderInlineStatus = () => (
+		<Show when={state().data !== undefined}>
+			<QueryStatus
+				class="[&_output]:text-xs"
+				fetchState={state().fetchState}
+				hasData
+				hideWhenIdle
+				offlineLabel={t("sourceMediaScreen.offlineShowingSavedData")}
+				updatingLabel={t("mediaDetailScreenCore.updatingMediaDetails")}
+			/>
+		</Show>
+	);
+
 	return (
-		<>
-			<Show when={state().data !== undefined}>
-				<QueryStatus
-					class="mb-2"
-					fetchState={state().fetchState}
-					hasData
-					hideWhenIdle
-					offlineLabel={t("sourceMediaScreen.offlineShowingSavedData")}
-					updatingLabel={t("mediaDetailScreenCore.updatingMediaDetails")}
-				/>
-			</Show>
+		<MediaDetailStatusContext value={renderInlineStatus}>
 			<Switch>
 				<Match when={state().phase === "data"}>
 					<Show keyed when={detailState.details?.id}>
@@ -128,27 +141,41 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 					</Show>
 				</Match>
 				<Match when={state().phase === "offline"}>
-					<OfflineState
-						description={t(
-							"mediaDetailScreenCore.reloadMediaDetailsWhenYourConnectionReturns",
-						)}
-						headingLevel={1}
-						onRetry={() => mediaDetails.refetch().then(() => undefined)}
+					<MediaDetailToolbar
+						hideNavigation
+						onBack={navigateBack}
+						title={t("asyncState.youAreOffline")}
 					/>
+					<div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+						<OfflineState
+							description={t(
+								"mediaDetailScreenCore.reloadMediaDetailsWhenYourConnectionReturns",
+							)}
+							headingLevel={2}
+							onRetry={() => mediaDetails.refetch().then(() => undefined)}
+						/>
+					</div>
 				</Match>
 				<Match when={state().phase === "error"}>
-					<ErrorState
-						description={errorMessage()}
-						headingLevel={1}
-						onRetry={() => mediaDetails.refetch().then(() => undefined)}
+					<MediaDetailToolbar
+						hideNavigation
+						onBack={navigateBack}
 						title={t("mediaDetailScreenCore.couldNotLoadMediaDetails")}
 					/>
+					<div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+						<ErrorState
+							description={errorMessage()}
+							headingLevel={2}
+							onRetry={() => mediaDetails.refetch().then(() => undefined)}
+							title={t("mediaDetailScreenCore.couldNotLoadMediaDetails")}
+						/>
+					</div>
 				</Match>
 				<Match when={state().phase === "pending"}>
 					{props.renderPending()}
 				</Match>
 			</Switch>
-		</>
+		</MediaDetailStatusContext>
 	);
 }
 

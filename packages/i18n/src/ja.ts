@@ -1645,7 +1645,7 @@ export const ja = defineLocale({
 	"searchComposer.searchHelp": "検索の使い方",
 	"searchComposer.searchMedia": "メディアを検索",
 	"searchComposer.searchOrTextTagAuthorSimilarLimit100":
-		"検索、または text: / tag: / author: / similar: / limit:100 …",
+		"検索、または name: / tag: / author: / similar: / limit:100 …",
 	"searchComposer.valueMore": "ほか{value0}件",
 	"searchComposerUtils.text": "文章",
 	"searchComposerUtils.valueValue": "{value0}：{value1}",

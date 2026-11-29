@@ -17,6 +17,12 @@ import {
 	OfflineState,
 	QueryStatus,
 } from "../async-state";
+import {
+	Breadcrumb,
+	BreadcrumbItem,
+	BreadcrumbList,
+	BreadcrumbSeparator,
+} from "../breadcrumb";
 import { DanbooruSearchComposer } from "../danbooru/search-composer";
 import { CollectionHeader } from "../workspace/collection-header";
 import { ViewerActionsMenu } from "./actions-menu";
@@ -169,15 +175,28 @@ export function ViewerWorkspace<T extends ViewerResults>(
 					<>
 						<CollectionHeader
 							heading={
-								<h1
-									ref={(element) => {
-										collectionTitle = element;
-									}}
-									tabindex="-1"
-									class="min-w-0 truncate font-semibold text-foreground"
-								>
-									{props.providerName}
-								</h1>
+								<Breadcrumb class="min-w-0">
+									<BreadcrumbList class="min-w-0 flex-nowrap gap-2 sm:gap-2">
+										<BreadcrumbItem class="shrink-0">
+											<span class="cursor-default">
+												{t("navigation.library")}
+											</span>
+										</BreadcrumbItem>
+										<BreadcrumbSeparator />
+										<BreadcrumbItem class="min-w-0">
+											<h1
+												ref={(element) => {
+													collectionTitle = element;
+												}}
+												tabindex="-1"
+												aria-current="page"
+												class="min-w-0 truncate font-semibold text-foreground outline-none"
+											>
+												{props.providerName}
+											</h1>
+										</BreadcrumbItem>
+									</BreadcrumbList>
+								</Breadcrumb>
 							}
 							summary={
 								<Show when={state().data}>

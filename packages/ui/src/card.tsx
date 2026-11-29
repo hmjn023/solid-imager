@@ -8,7 +8,7 @@ export function Card(props: ComponentProps<"div">) {
 			data-slot="card"
 			{...props}
 			class={cn(
-				"rounded-lg border bg-card text-card-foreground shadow-sm",
+				"rounded-lg border bg-card text-card-foreground shadow-2xs",
 				props.class,
 			)}
 		/>
@@ -20,7 +20,7 @@ export function CardHeader(props: ComponentProps<"div">) {
 		<div
 			data-slot="card-header"
 			{...props}
-			class={cn("flex flex-col space-y-1.5 p-6", props.class)}
+			class={cn("flex flex-col space-y-1.5 p-4", props.class)}
 		/>
 	);
 }
@@ -31,7 +31,7 @@ export function CardTitle(props: ComponentProps<"h3">) {
 			data-slot="card-title"
 			{...props}
 			class={cn(
-				"font-semibold text-lg leading-none tracking-tight",
+				"font-semibold text-base leading-none tracking-tight",
 				props.class,
 			)}
 		/>
@@ -53,7 +53,7 @@ export function CardContent(props: ComponentProps<"div">) {
 		<div
 			data-slot="card-content"
 			{...props}
-			class={cn("p-6 pt-0", props.class)}
+			class={cn("p-4 pt-0", props.class)}
 		/>
 	);
 }
@@ -63,7 +63,7 @@ export function CardFooter(props: ComponentProps<"div">) {
 		<div
 			data-slot="card-footer"
 			{...props}
-			class={cn("flex items-center p-6 pt-0", props.class)}
+			class={cn("flex items-center p-4 pt-0", props.class)}
 		/>
 	);
 }

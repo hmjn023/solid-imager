@@ -1645,7 +1645,7 @@ export const en = defineMessages({
 	"searchComposer.searchHelp": "How to search",
 	"searchComposer.searchMedia": "Search media",
 	"searchComposer.searchOrTextTagAuthorSimilarLimit100":
-		"Search, or text: / tag: / author: / similar: / limit:100 …",
+		"Search, or name: / tag: / author: / similar: / limit:100 …",
 	"searchComposer.valueMore": "{value0} more",
 	"searchComposerUtils.text": "Text",
 	"searchComposerUtils.valueValue": "{value0}: {value1}",

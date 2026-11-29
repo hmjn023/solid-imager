@@ -618,7 +618,7 @@ const SidebarMenuButton = <T extends ValidComponent = "button">(
 						}),
 						local.class,
 					)}
-					data-active={local.isActive}
+					data-active={local.isActive ? "true" : "false"}
 					data-sidebar="menu-button"
 					data-slot="sidebar-menu-button"
 					data-size={local.size}
@@ -647,7 +647,7 @@ const SidebarMenuButton = <T extends ValidComponent = "button">(
 						// oxlint-disable-next-line shadcn/require-static-classes -- SidebarMenuButton forwards caller class override to TooltipTrigger.
 						local.class,
 					)}
-					data-active={local.isActive}
+					data-active={local.isActive ? "true" : "false"}
 					data-sidebar="menu-button"
 					data-slot="sidebar-menu-button"
 					data-size={local.size}
@@ -784,7 +784,7 @@ const SidebarMenuSubButton = <T extends ValidComponent = "a">(
 				"group-data-[collapsible=icon]:hidden",
 				local.class,
 			)}
-			data-active={local.isActive}
+			data-active={local.isActive ? "true" : "false"}
 			data-sidebar="menu-sub-button"
 			data-slot="sidebar-menu-sub-button"
 			data-size={local.size}

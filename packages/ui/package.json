@@ -79,6 +79,7 @@
     "./source-media-grid": "./src/source-media-grid.tsx",
     "./source-media-page": "./src/source-media-page.tsx",
     "./sources": "./src/public/sources.ts",
+    "./status-badge": "./src/status-badge.tsx",
     "./switch": "./src/switch.tsx",
     "./table": "./src/table.tsx",
     "./tabs": "./src/tabs.tsx",

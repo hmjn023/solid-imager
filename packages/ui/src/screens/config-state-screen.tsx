@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import type { AiHealthResponse } from "@solid-imager/core/tagging";
-import { Match, Show, Switch } from "solid-js";
+import { Match, Switch } from "solid-js";
 import { ErrorState, OfflineState, QueryStatus } from "../async-state";
 import { ConfigSkeleton, LoadingRegion } from "../skeleton";
 import { cn } from "../utils/cn";
@@ -18,8 +18,6 @@ export type ConfigStateScreenProps = ConfigStateScreenBaseProps & {
 };
 
 export function ConfigStateScreen(props: ConfigStateScreenProps) {
-	const hasData = () => props.data !== undefined;
-
 	return (
 		<ManagementScreen
 			header={
@@ -31,57 +29,63 @@ export function ConfigStateScreen(props: ConfigStateScreenProps) {
 				/>
 			}
 		>
-			<ManagementScrollArea
-				class={cn(
-					MANAGEMENT_CONTENT_PADDING,
-					"scroll-pt-16 scroll-pb-20 lg:scroll-pt-0",
-					props.class,
-				)}
-			>
-				<Show when={hasData()}>
-					<QueryStatus
-						class="mb-2"
-						fetchState={props.state.fetchState}
-						hasData
-						offlineLabel={t("configStateScreen.offlineShowingSavedSettings")}
-						updatingLabel={t("configStateScreen.updatingSettings")}
-					/>
-				</Show>
-
-				<Switch>
-					<Match when={props.data}>
-						{(data) => (
-							<ConfigScreen
-								loadMcpCatalog={props.loadMcpCatalog}
-								checkAiHealth={props.checkAiHealth}
-								data={data()}
-								onSubmit={props.onSubmit}
-								onSubmitSuccess={props.onSubmitSuccess}
-							/>
-						)}
-					</Match>
-					<Match when={props.state.phase === "pending"}>
+			<Switch>
+				<Match when={props.data}>
+					{(data) => (
+						<ConfigScreen
+							checkAiHealth={props.checkAiHealth}
+							class={props.class}
+							data={data()}
+							loadMcpCatalog={props.loadMcpCatalog}
+							onSubmit={props.onSubmit}
+							onSubmitSuccess={props.onSubmitSuccess}
+							statusBanner={
+								<QueryStatus
+									fetchState={props.state.fetchState}
+									hasData
+									hideWhenIdle
+									offlineLabel={t(
+										"configStateScreen.offlineShowingSavedSettings",
+									)}
+									updatingLabel={t("configStateScreen.updatingSettings")}
+								/>
+							}
+						/>
+					)}
+				</Match>
+				<Match when={props.state.phase === "pending"}>
+					<ManagementScrollArea
+						class={cn(MANAGEMENT_CONTENT_PADDING, props.class)}
+					>
 						<LoadingRegion label={t("configStateScreen.loadingSettings")}>
 							<ConfigSkeleton />
 						</LoadingRegion>
-					</Match>
-					<Match when={props.state.phase === "offline"}>
+					</ManagementScrollArea>
+				</Match>
+				<Match when={props.state.phase === "offline"}>
+					<ManagementScrollArea
+						class={cn(MANAGEMENT_CONTENT_PADDING, props.class)}
+					>
 						<OfflineState
 							description={t(
 								"configStateScreen.reloadSettingsHereWhenYourConnectionReturns",
 							)}
 							onRetry={props.onRetry}
 						/>
-					</Match>
-					<Match when={props.state.phase === "error"}>
+					</ManagementScrollArea>
+				</Match>
+				<Match when={props.state.phase === "error"}>
+					<ManagementScrollArea
+						class={cn(MANAGEMENT_CONTENT_PADDING, props.class)}
+					>
 						<ErrorState
 							description={t("jobsScreen.checkYourConnectionAndTryAgain")}
 							onRetry={props.onRetry}
 							title={t("configStateScreen.couldNotLoadSettings")}
 						/>
-					</Match>
-				</Switch>
-			</ManagementScrollArea>
+					</ManagementScrollArea>
+				</Match>
+			</Switch>
 		</ManagementScreen>
 	);
 }

@@ -3,7 +3,7 @@ import Pencil from "@lucide/solid/icons/pencil";
 import Plus from "@lucide/solid/icons/plus";
 import Search from "@lucide/solid/icons/search";
 import Trash2 from "@lucide/solid/icons/trash";
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { EmptyState } from "../../async-state";
 import { Button } from "../../button";
 import type {
@@ -11,6 +11,13 @@ import type {
 	UseManagerPageResult,
 } from "../../hooks/use-manager-page";
 import { Input } from "../../input";
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from "../../sheet";
 import { LoadingRegion } from "../../skeleton";
 import {
 	Table,
@@ -21,6 +28,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "../../table";
+import { ManagerSectionHeader } from "./section-header";
 import {
 	categoryLabel,
 	formatDate,
@@ -29,9 +37,11 @@ import {
 	singularLabel,
 } from "./utils";
 
-export function ManagerTableSkeleton() {
+export function ManagerTableSkeleton(props: { label?: string }) {
 	return (
-		<LoadingRegion label={t("entityPanel.loadingManagementData")}>
+		<LoadingRegion
+			label={props.label ?? t("entityPanel.loadingManagementData")}
+		>
 			<div class="overflow-hidden rounded-md border border-border bg-card">
 				<div class="h-9 motion-safe:animate-pulse bg-muted" />
 				<For each={[1, 2, 3, 4, 5]}>
@@ -58,24 +68,13 @@ function relationSummary(item: ManagerEntity): string {
 	return "—";
 }
 
-function EntityInspector(props: {
+function EntityInspectorBody(props: {
 	item: ManagerEntity;
 	manager: UseManagerPageResult;
+	onActionComplete?: () => void;
 }) {
-	const active = () => props.manager.activeTab();
 	return (
-		<aside
-			aria-label={t("entityPanel.selectedItem")}
-			class="hidden self-start rounded-md border border-border bg-card p-4 2xl:block"
-		>
-			<p class="text-xs text-muted-foreground">
-				{t("entityPanel.selectedValue", {
-					value0: String(singularLabel(active())),
-				})}
-			</p>
-			<h3 class="mt-1 break-words font-semibold text-base text-foreground">
-				{props.item.name}
-			</h3>
+		<>
 			<p class="mt-2 text-xs leading-5 text-muted-foreground">
 				{props.item.description || t("labels.noDescription")}
 			</p>
@@ -110,7 +109,10 @@ function EntityInspector(props: {
 					aria-label={t("entityPanel.editValue", {
 						value0: String(props.item.name),
 					})}
-					onClick={() => props.manager.openEditDialog(props.item)}
+					onClick={() => {
+						props.onActionComplete?.();
+						props.manager.openEditDialog(props.item);
+					}}
 					variant="outline"
 				>
 					<Pencil aria-hidden="true" size={14} />
@@ -122,6 +124,7 @@ function EntityInspector(props: {
 					})}
 					class="text-destructive"
 					onClick={() => {
+						props.onActionComplete?.();
 						props.manager.setItemToDelete(props.item);
 						props.manager.setIsDeleteDialogOpen(true);
 					}}
@@ -131,6 +134,29 @@ function EntityInspector(props: {
 					{t("actions.delete")}
 				</Button>
 			</div>
+		</>
+	);
+}
+
+function EntityInspector(props: {
+	item: ManagerEntity;
+	manager: UseManagerPageResult;
+}) {
+	const active = () => props.manager.activeTab();
+	return (
+		<aside
+			aria-label={t("entityPanel.selectedItem")}
+			class="hidden self-stretch border-border border-l bg-surface-subtle p-4 xl:block"
+		>
+			<p class="text-xs text-muted-foreground">
+				{t("entityPanel.selectedValue", {
+					value0: String(singularLabel(active())),
+				})}
+			</p>
+			<h3 class="mt-1 break-words font-semibold text-base text-foreground">
+				{props.item.name}
+			</h3>
+			<EntityInspectorBody item={props.item} manager={props.manager} />
 		</aside>
 	);
 }
@@ -143,6 +169,7 @@ export function EntityTablePanel(props: {
 	onSelect: (id: string) => void;
 }) {
 	const active = () => props.manager.activeTab();
+	const [drawerOpen, setDrawerOpen] = createSignal(false);
 	const items = createMemo(() => {
 		const normalized = props.query.trim().toLocaleLowerCase();
 		const activeItems = props.manager.getActiveItems();
@@ -156,30 +183,37 @@ export function EntityTablePanel(props: {
 	const selectedItem = createMemo(
 		() => items().find((item) => item.id === props.selectedId) ?? items()[0],
 	);
+	const handleRowSelect = (id: string) => {
+		props.onSelect(id);
+		if (
+			typeof window !== "undefined" &&
+			typeof window.matchMedia === "function" &&
+			!window.matchMedia("(min-width: 1280px)").matches
+		) {
+			setDrawerOpen(true);
+		}
+	};
 
 	return (
 		<div class="min-w-0">
-			<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-				<div>
-					<h2 class="font-semibold text-lg text-foreground">
-						{categoryLabel(active())}
-					</h2>
-					<p class="mt-0.5 text-xs text-muted-foreground">
-						{t("entityPanel.createReviewAndMaintainValue", {
-							value0: String(categoryLabel(active()).toLowerCase()),
-						})}
-					</p>
-				</div>
-				<Button
-					class="w-full sm:w-auto"
-					onClick={props.manager.openCreateDialog}
-				>
-					<Plus aria-hidden="true" size={15} />
-					{t("entityPanel.newValue", { value0: singularLabel(active()) })}
-				</Button>
-			</div>
+			<ManagerSectionHeader
+				actions={
+					<Button
+						class="w-full sm:w-auto"
+						onClick={props.manager.openCreateDialog}
+					>
+						<Plus aria-hidden="true" size={15} />
+						{t("entityPanel.newValue", { value0: singularLabel(active()) })}
+					</Button>
+				}
+				class="mb-4"
+				description={t("entityPanel.createReviewAndMaintainValue", {
+					value0: String(categoryLabel(active()).toLowerCase()),
+				})}
+				title={categoryLabel(active())}
+			/>
 
-			<div class="grid min-w-0 gap-4 2xl:grid-cols-manager-sidebar">
+			<div class="grid min-w-0 gap-4 xl:grid-cols-manager-sidebar">
 				<div class="min-w-0">
 					<div class="relative mb-3">
 						<Search
@@ -279,7 +313,7 @@ export function EntityTablePanel(props: {
 															aria-pressed={selected()}
 															variant="ghost"
 															class="min-h-12 w-full justify-start px-3 py-2 text-left focus-visible:ring-inset"
-															onClick={() => props.onSelect(item.id)}
+															onClick={() => handleRowSelect(item.id)}
 															type="button"
 														>
 															<span class="block max-w-52 truncate">
@@ -355,6 +389,35 @@ export function EntityTablePanel(props: {
 					{(item) => <EntityInspector item={item()} manager={props.manager} />}
 				</Show>
 			</div>
+
+			<Sheet
+				open={drawerOpen() && Boolean(selectedItem())}
+				onOpenChange={(open) => {
+					if (!open) setDrawerOpen(false);
+				}}
+			>
+				<SheetContent class="workspace-theme bg-surface-subtle p-4 sm:max-w-sm">
+					<Show when={selectedItem()}>
+						{(item) => (
+							<>
+								<SheetHeader class="text-left">
+									<SheetDescription class="text-xs">
+										{t("entityPanel.selectedValue", {
+											value0: String(singularLabel(active())),
+										})}
+									</SheetDescription>
+									<SheetTitle class="break-words">{item().name}</SheetTitle>
+								</SheetHeader>
+								<EntityInspectorBody
+									item={item()}
+									manager={props.manager}
+									onActionComplete={() => setDrawerOpen(false)}
+								/>
+							</>
+						)}
+					</Show>
+				</SheetContent>
+			</Sheet>
 		</div>
 	);
 }

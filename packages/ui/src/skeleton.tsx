@@ -133,11 +133,10 @@ export function MediaGridSkeleton(props: MediaGridSkeletonProps) {
 					{() => (
 						<Skeleton
 							class={cn(
-								"w-full",
-								props.aspectRatio ? "rounded-md" : "rounded-lg",
-								props.aspectRatio === "4/3"
-									? "aspect-landscape"
-									: "aspect-portrait",
+								"w-full rounded-md",
+								props.aspectRatio === "3/4"
+									? "aspect-portrait"
+									: "aspect-landscape",
 							)}
 						/>
 					)}
@@ -177,14 +176,19 @@ export function ConfigSkeleton(props: ConfigSkeletonProps) {
 	return (
 		<div
 			aria-hidden="true"
-			class={cn("space-y-6", props.class)}
+			class={cn(
+				"grid w-full min-w-0 gap-6 lg:grid-cols-settings-sidebar xl:gap-8",
+				props.class,
+			)}
 			data-skeleton="config"
 		>
-			<div class="grid h-10 grid-cols-6 gap-1">
-				<Repeat count={6}>{() => <Skeleton class="h-10 w-full" />}</Repeat>
+			<div class="flex gap-2 overflow-hidden lg:flex-col">
+				<Repeat count={6}>
+					{() => <Skeleton class="h-10 w-24 shrink-0 lg:w-full" />}
+				</Repeat>
 			</div>
-			<div class="space-y-5 rounded-md border p-4">
-				<Skeleton class="h-7 w-1/3" />
+			<div class="min-w-0 space-y-5 rounded-lg border bg-card p-4">
+				<Skeleton class="h-6 w-1/3" />
 				<ListSkeleton count={4} />
 			</div>
 		</div>

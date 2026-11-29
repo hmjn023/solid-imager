@@ -24,6 +24,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "../../select";
+import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 import type { ManagerTransferActions, ManagerTransferFormat } from "./types";
 
 const EMPTY_FILE_SELECTION: File[] = [];
@@ -113,16 +114,14 @@ export function DataTransferPanel(props: {
 
 	return (
 		<div class="space-y-5">
-			<div>
-				<h2 class="font-semibold text-lg text-foreground">
-					{t("types.dataTransfer")}
-				</h2>
-				<p class="mt-0.5 text-xs text-muted-foreground">
-					{t("dataTransfer.exportAPortableSourceDumpOrRestoreOneInto")}
-				</p>
-			</div>
+			<ManagerSectionHeader
+				description={t(
+					"dataTransfer.exportAPortableSourceDumpOrRestoreOneInto",
+				)}
+				title={t("types.dataTransfer")}
+			/>
 
-			<section class="space-y-1.5 border-border border-y bg-card py-4 sm:rounded-md sm:border sm:p-4">
+			<section class={`space-y-1.5 ${MANAGER_CARD_CLASS}`}>
 				<Select
 					class="space-y-1.5"
 					disabled={exportPending() || importPending()}

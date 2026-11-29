@@ -42,6 +42,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../toggle-group";
 
 import { ClusteringVirtualGrid } from "./clustering-virtual-grid";
 import { CharacterClusteringStart } from "./character-clustering-start";
+import { ManagerSectionHeader } from "./section-header";
 
 export type CharacterClusteringReviewActions = {
 	startClustering?: (
@@ -454,22 +455,23 @@ export function CharacterClusteringReviewPanel(props: {
 			? (groupsData()?.pages[0]?.total ?? 0)
 			: (noiseData()?.pages[0]?.total ?? 0);
 	return (
-		<div class="space-y-4">
-			<div class="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 class="text-lg font-semibold">
-						{t("jobTypes.character_clustering")}
-					</h2>
-					<p class="mt-1 text-sm text-muted-foreground">
-						{t(
-							"characterClustering.compareMixedOrSplitGroupsWithUnclassifiedImages",
-						)}
-					</p>
-				</div>
-				<Button disabled={runs.isFetching} onClick={refresh} variant="outline">
-					{t("characterClustering.reloadResults")}
-				</Button>
-			</div>
+		<div class="space-y-5">
+			<ManagerSectionHeader
+				actions={
+					<Button
+						class="w-full sm:w-auto"
+						disabled={runs.isFetching}
+						onClick={refresh}
+						variant="outline"
+					>
+						{t("characterClustering.reloadResults")}
+					</Button>
+				}
+				description={t(
+					"characterClustering.compareMixedOrSplitGroupsWithUnclassifiedImages",
+				)}
+				title={t("jobTypes.character_clustering")}
+			/>
 			<Show when={props.actions.startClustering}>
 				{(start) => (
 					<CharacterClusteringStart

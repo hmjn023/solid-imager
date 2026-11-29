@@ -46,7 +46,9 @@ const mediaUtilities = plugin(({ addUtilities }) => {
 			width: "var(--upload-progress-width)",
 		},
 		".scrollbar-stable": {
-			scrollbarGutter: "stable",
+			"@media (min-width: 640px)": {
+				scrollbarGutter: "stable",
+			},
 		},
 		".bottom-safe": {
 			bottom: "calc(1rem + env(safe-area-inset-bottom))",
@@ -109,6 +111,7 @@ const solidUiPreset = {
           DEFAULT: "hsl(var(--muted))",
           foreground: "hsl(var(--muted-foreground))",
         },
+        "subtle-foreground": "hsl(var(--subtle-foreground))",
         accent: {
           DEFAULT: "hsl(var(--accent))",
           foreground: "hsl(var(--accent-foreground))",
@@ -175,6 +178,7 @@ const solidUiPreset = {
 		},
 		minHeight: {
 			"scrollport": "100cqh",
+			"textarea": "80px",
 			"thumbnail-preview": "80px",
 			"media-detail": "55dvh",
 		},

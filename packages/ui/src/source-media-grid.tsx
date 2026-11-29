@@ -142,6 +142,8 @@ type SourceMediaGridProps = {
 			isPreviewSelected?: boolean;
 		},
 	) => JSX.Element;
+	/** Optional compact thumbnail renderer for List View rows. */
+	renderListThumbnail?: (media: Media) => JSX.Element;
 	/** Enable virtualization for large lists. Default: false. */
 	enableVirtualization?: boolean;
 	/** Disable right-click context menu. Default: false. */
@@ -475,7 +477,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 				class={
 					triggerProps.inList
 						? "flex size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:size-8"
-						: "absolute top-1.5 left-1.5 z-20 flex size-11 items-center justify-center rounded-md border border-border bg-background/90 text-foreground opacity-90 shadow-sm outline-none transition-opacity hover:bg-muted focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring sm:size-8 sm:opacity-0 sm:group-focus-within/tile:opacity-100 sm:group-hover/tile:opacity-100"
+						: "absolute top-0 left-0 z-20 flex size-11 items-start justify-start p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:top-1.5 sm:left-1.5 sm:size-8 sm:items-center sm:justify-center sm:rounded-md sm:border sm:border-border sm:bg-card/90 sm:p-0 sm:text-foreground sm:opacity-0 sm:shadow-2xs sm:transition-opacity sm:hover:bg-muted sm:focus-visible:opacity-100 sm:group-focus-within/tile:opacity-100 sm:group-hover/tile:opacity-100"
 				}
 				data-collection-row-control={triggerProps.inList ? "" : undefined}
 				onClick={(event) => event.stopPropagation()}
@@ -488,7 +490,15 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 				}}
 				type="button"
 			>
-				<Ellipsis aria-hidden="true" size={14} />
+				<span
+					class={
+						triggerProps.inList
+							? "contents"
+							: "flex size-7 items-center justify-center rounded-full bg-foreground/45 text-background backdrop-blur-xs sm:contents"
+					}
+				>
+					<Ellipsis aria-hidden="true" size={14} />
+				</span>
 			</DropdownMenuTrigger>
 		);
 	};
@@ -833,7 +843,10 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 		});
 	});
 	const listColumnCount = () =>
-		5 + (props.isBulkSelectMode?.() ? 1 : 0) + (!disableContextMenu() ? 1 : 0);
+		5 +
+		(props.isBulkSelectMode?.() ? 1 : 0) +
+		(props.renderListThumbnail ? 1 : 0) +
+		(!disableContextMenu() ? 1 : 0);
 
 	const ListContent = () => (
 		<div class="overflow-hidden rounded-md border border-border bg-card">
@@ -848,6 +861,11 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 						<Show when={props.isBulkSelectMode?.()}>
 							<TableHead class="h-auto w-10 px-3 py-2" scope="col">
 								<span class="sr-only">{t("jobsScreen.select")}</span>
+							</TableHead>
+						</Show>
+						<Show when={props.renderListThumbnail}>
+							<TableHead class="h-auto w-14 px-2 py-2" scope="col">
+								<span class="sr-only">{t("duplicates.preview")}</span>
 							</TableHead>
 						</Show>
 						<TableHead class="h-auto px-3 py-2 font-medium" scope="col">
@@ -1102,6 +1120,24 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 												</CheckboxLabel>
 											</Checkbox>
 										</TableCell>
+									</Show>
+									<Show when={props.renderListThumbnail}>
+										{(renderThumbnail) => (
+											<TableCell class="w-14 px-2 py-1.5">
+												<div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-label-xs text-muted-foreground [&_img]:h-full [&_img]:w-full [&_img]:object-cover">
+													<Show
+														fallback={
+															<span aria-hidden="true">
+																{mediaTypeLabel(media().mediaType)}
+															</span>
+														}
+														when={media().mediaType !== "audio"}
+													>
+														{renderThumbnail()(media())}
+													</Show>
+												</div>
+											</TableCell>
+										)}
 									</Show>
 									<TableHead
 										aria-label={t("sourceMediaGrid.valueValue", {

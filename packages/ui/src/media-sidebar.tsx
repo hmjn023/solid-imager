@@ -97,9 +97,21 @@ export function MediaSidebar(props: MediaSidebarProps) {
 		createSignal(false);
 
 	const relationGroups = [
-		{ title: t("labels.projects"), items: () => props.projects },
-		{ title: t("labels.ips"), items: () => props.media.ips },
-		{ title: t("labels.characters"), items: () => props.media.characters },
+		{
+			title: t("labels.projects"),
+			items: () => props.projects,
+			preserveCase: false,
+		},
+		{
+			title: t("labels.ips"),
+			items: () => props.media.ips,
+			preserveCase: true,
+		},
+		{
+			title: t("labels.characters"),
+			items: () => props.media.characters,
+			preserveCase: false,
+		},
 	];
 
 	const positiveTags = createMemo(() =>
@@ -312,7 +324,9 @@ export function MediaSidebar(props: MediaSidebarProps) {
 								<Show when={group.items().length === 0}>
 									<span class="text-muted-foreground text-sm italic">
 										{t("mediaSidebar.noValueAssociated", {
-											value0: String(group.title.toLowerCase()),
+											value0: group.preserveCase
+												? group.title
+												: group.title.toLowerCase(),
 										})}
 									</span>
 								</Show>

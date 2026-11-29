@@ -43,6 +43,8 @@ import { createDebouncedSignal } from "../../utils/debounce";
 import { AuthorAccountVerificationPanel } from "./author-account-verification";
 import { ManagedThumbnailImage } from "../../managed-thumbnail-image";
 import type { AuthorManagementActions } from "./authors.types";
+import { ManagerTableSkeleton } from "./entity-panel";
+import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 
 function authorLabel(author: Author): string {
 	const accounts = author.accounts
@@ -271,16 +273,12 @@ export function AuthorManagementPanel(props: {
 	const platforms = ["twitter", "pixiv-fanbox", "danbooru", "pixiv"] as const;
 	return (
 		<div class="space-y-5">
-			<div>
-				<h2 class="font-semibold text-lg">
-					{t("types.authorsAndExternalAccounts")}
-				</h2>
-				<p class="mt-1 text-sm text-muted-foreground">
-					{t(
-						"authors.verifyEarlierRegistrationsAgainstTheOriginalPostsDisplayNames",
-					)}
-				</p>
-			</div>
+			<ManagerSectionHeader
+				description={t(
+					"authors.verifyEarlierRegistrationsAgainstTheOriginalPostsDisplayNames",
+				)}
+				title={t("types.authorsAndExternalAccounts")}
+			/>
 			<Show when={authors.isError}>
 				<ErrorState
 					title={t("authors.couldNotLoadAuthors")}
@@ -288,9 +286,9 @@ export function AuthorManagementPanel(props: {
 				/>
 			</Show>
 			<Show when={authors.isPending}>
-				<output>{t("authors.loadingAuthors")}</output>
+				<ManagerTableSkeleton label={t("authors.loadingAuthors")} />
 			</Show>
-			<div class="grid gap-4 lg:grid-cols-2">
+			<div class={`grid gap-4 lg:grid-cols-2 ${MANAGER_CARD_CLASS}`}>
 				<AuthorPicker
 					label={t("authors.authorToCorrect")}
 					options={readQueryData(authors) ?? []}
@@ -314,7 +312,7 @@ export function AuthorManagementPanel(props: {
 			</div>
 			<Show when={source()}>
 				{(current) => (
-					<section class="space-y-3 border-y py-4">
+					<section class={`space-y-3 ${MANAGER_CARD_CLASS}`}>
 						<h3 class="font-medium">
 							{t("authors.currentRegistrationValue", {
 								value0: String(current().name),
@@ -410,7 +408,7 @@ export function AuthorManagementPanel(props: {
 					</section>
 				)}
 			</Show>
-			<Collapsible class="border-y py-3">
+			<Collapsible class="rounded-md border border-border bg-card p-4">
 				<CollapsibleTrigger class="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-md py-1 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
 					<span>{t("authors.registerANewDestinationAuthor")}</span>
 					<ChevronDown
@@ -523,7 +521,7 @@ export function AuthorManagementPanel(props: {
 					</Select>
 				</div>
 				<Show when={media.isPending}>
-					<output>{t("authors.loadingMedia")}</output>
+					<ManagerTableSkeleton label={t("authors.loadingMedia")} />
 				</Show>
 				<Show when={media.isError}>
 					<ErrorState

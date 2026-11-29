@@ -23,7 +23,7 @@ export function ViewerActionsMenu(props: {
 				as={Button}
 				variant="outline"
 				size="icon"
-				class="size-11 shrink-0 sm:size-11"
+				class="size-11 shrink-0 bg-card sm:size-9"
 				aria-label={t("mediaActions.moreActions")}
 				title={t("mediaActions.moreActions")}
 			>
@@ -36,7 +36,7 @@ export function ViewerActionsMenu(props: {
 				{props.children}
 				<DropdownMenuItem
 					as="a"
-					class="min-h-11"
+					class="min-h-11 sm:min-h-9"
 					href={props.siteUrl}
 					target="_blank"
 					rel="noopener noreferrer"

@@ -221,7 +221,7 @@ function ComboboxControl(props: JSX.IntrinsicElements["div"]) {
 		<InputGroup
 			{...omit(props, "class")}
 			class={cn(
-				"flex h-10 items-center rounded-md border border-input px-3 focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1",
+				"flex min-h-11 items-center rounded-md border border-input bg-card px-3 ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 sm:min-h-9",
 				props.class,
 			)}
 		/>
@@ -273,7 +273,7 @@ function ComboboxItem<T>(
 			index={props.item.index}
 			label={props.item.textValue}
 			class={cn(
-				"relative flex min-h-11 cursor-default select-none items-center justify-between rounded-sm px-2 py-1.5 text-sm outline-none data-[disabled]:pointer-events-none data-[highlighted]:bg-muted data-[selected]:font-medium data-[highlighted]:text-foreground data-[disabled]:opacity-50",
+				"relative flex min-h-11 cursor-default select-none items-center justify-between rounded-sm px-2 py-1.5 text-sm outline-none data-[disabled]:pointer-events-none data-[highlighted]:bg-muted data-[selected]:font-medium data-[highlighted]:text-foreground data-[disabled]:opacity-50 sm:min-h-8",
 				props.class,
 			)}
 		/>
@@ -411,7 +411,7 @@ function ComboboxPopup(props: ContentProps & { virtual?: boolean }) {
 		<Sdk.ComboboxContent
 			{...omit(props, "class", "portalMount", "virtual")}
 			class={cn(
-				"motion-safe:fade-in-80 relative z-50 flex max-h-[min(24rem,var(--available-height,calc(100dvh-2rem)))] min-w-32 max-w-viewport-gutter flex-col overflow-hidden overscroll-contain rounded-md border bg-popover text-popover-foreground shadow-md motion-safe:animate-in",
+				"motion-safe:fade-in-80 relative z-50 flex max-h-[min(24rem,var(--available-height,calc(100dvh-2rem)))] min-w-32 max-w-viewport-gutter flex-col overflow-hidden overscroll-contain rounded-lg border bg-popover text-popover-foreground shadow-lg motion-safe:animate-in",
 				props.class,
 			)}
 			container={props.portalMount}

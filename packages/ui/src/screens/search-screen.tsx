@@ -324,6 +324,7 @@ export function SearchScreen(props: SearchScreenProps) {
 							renderItem={(media, options) =>
 								props.renderMediaItem(media, options)
 							}
+							renderListThumbnail={props.renderMediaPreview}
 							setLoadMoreRef={page().setLoadMoreRef}
 							showEmptyState
 							showResultCount={false}
@@ -338,7 +339,7 @@ export function SearchScreen(props: SearchScreenProps) {
 					{(() => {
 						const renderPreview = props.renderMediaPreview;
 						return renderPreview ? (
-							<div class="hidden h-full min-h-0 w-96 shrink-0 py-3 pr-4 2xl:block">
+							<div class="hidden h-full min-h-0 w-96 shrink-0 2xl:block">
 								<CollectionInspector
 									media={inspector.media()}
 									onClose={inspector.close}

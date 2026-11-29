@@ -17,7 +17,9 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
+import { Alert, AlertDescription } from "../alert";
 import {
+	EmptyState,
 	ErrorState,
 	OfflineState,
 	QueryStatus,
@@ -211,9 +213,9 @@ export function PixivRelatedWorks(props: {
 				section = element;
 			}}
 			aria-label={t("pixivArtworkDetail.relatedWorks")}
-			class="min-w-0 space-y-3 p-3 sm:p-4"
+			class="min-w-0 space-y-3 border-border border-t p-3 sm:p-4"
 		>
-			<h2 class="text-sm font-semibold">
+			<h2 class="font-semibold text-base">
 				{t("pixivArtworkDetail.relatedWorks")}
 			</h2>
 			<QueryStatus
@@ -247,11 +249,7 @@ export function PixivRelatedWorks(props: {
 				{(items) => (
 					<Show
 						when={items().length}
-						fallback={
-							<p class="text-sm text-muted-foreground">
-								{t("pixivArtworkDetail.noRelated")}
-							</p>
-						}
+						fallback={<EmptyState title={t("pixivArtworkDetail.noRelated")} />}
 					>
 						<ViewerResultsGrid
 							posts={items()}
@@ -282,15 +280,21 @@ export function PixivRelatedWorks(props: {
 									t("pixivScreen.pixivValue", { value0: String(post.id) }),
 								info: post.author,
 								thumbnail: pixivThumbnailSource(props.apiBase, post.thumbnail),
+								badge:
+									post.pageCount > 1
+										? t("pixivScreen.imageCount", { count: post.pageCount })
+										: undefined,
 							})}
 						/>
 					</Show>
 				)}
 			</Show>
 			<Show when={query.isFetchNextPageError}>
-				<p role="alert" class="text-sm text-destructive">
-					{t("pixivArtworkDetail.relatedError")}
-				</p>
+				<Alert variant="destructive">
+					<AlertDescription>
+						{t("pixivArtworkDetail.relatedError")}
+					</AlertDescription>
+				</Alert>
 			</Show>
 			<Show when={query.hasNextPage}>
 				<Button

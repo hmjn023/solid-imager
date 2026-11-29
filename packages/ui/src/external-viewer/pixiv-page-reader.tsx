@@ -22,7 +22,12 @@ type PixivPageReaderProps = {
 export function PixivPageReader(props: PixivPageReaderProps) {
 	return (
 		<Dialog>
-			<DialogTrigger as={Button} class="min-h-11 md:min-h-9" variant="outline">
+			<DialogTrigger
+				as={Button}
+				size="sm"
+				class="min-h-11 md:h-9 md:min-h-9"
+				variant="outline"
+			>
 				{t("pixivArtworkDetail.verticalReader")}
 			</DialogTrigger>
 			<DialogContent
