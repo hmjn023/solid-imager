@@ -14,7 +14,14 @@ import Clock3 from "@lucide/solid/icons/clock-3";
 import Search from "@lucide/solid/icons/search";
 import UserRound from "@lucide/solid/icons/user-round";
 import { Button } from "../button";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	Show,
+	untrack,
+} from "solid-js";
 import { Dialog } from "../dialog";
 import { DropdownMenuItem, DropdownMenuSeparator } from "../dropdown-menu";
 import { ViewerActionsMenu } from "../external-viewer/actions-menu";
@@ -206,12 +213,19 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 	const history = createPixivViewingHistory(historyScope);
 	createEffect(
 		() => {
-			if (!account.ready() || !detail.isSuccess) return;
+			const scope = historyScope();
+			if (!scope || !detail.isSuccess) return;
 			const post = readQueryData(detail);
-			return post?.id === props.selectedPostId ? post : undefined;
+			if (!post || post.id !== props.selectedPostId) return;
+			const { id, title, author, thumbnail, pageCount } = post;
+			return { scope, card: { id, title, author, thumbnail, pageCount } };
 		},
-		(post, previous) => {
-			if (post && post.id !== previous?.id) history.record(post);
+		(entry, previous) => {
+			if (
+				entry &&
+				(entry.scope !== previous?.scope || entry.card.id !== previous.card.id)
+			)
+				untrack(() => history.record(entry.card));
 		},
 	);
 	const describePost = (post: PixivCard) => ({
@@ -437,9 +451,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 							scope={account.scope()}
 							enabled={account.ready()}
 							apiBase={props.apiBase()}
-							load={(id, ids) =>
-								account.transport().viewer.pixivRelatedPage({ id, ids })
-							}
+							load={account.transport().viewer.pixivRelatedPage}
 							postHref={props.postHref}
 							onOpenPost={(id) => props.onOpenPost(id)}
 						/>

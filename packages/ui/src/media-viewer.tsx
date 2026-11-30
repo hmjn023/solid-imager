@@ -6,6 +6,7 @@ import {
 	ToolbarSeparator,
 } from "@ui-sdk/solid/toolbar";
 import {
+	createEffect,
 	createMemo,
 	createSignal,
 	For,
@@ -34,14 +35,14 @@ export interface MediaSource {
 }
 
 export interface MediaViewerProps {
-	source: MediaSource;
+	source: MediaSource | { type: "image"; url: string; originalUrl?: string };
 	fileName: string;
 	width?: number;
 	height?: number;
 }
 
 type ResolvedMedia = {
-	source: MediaSource;
+	source: MediaViewerProps["source"];
 	url: string;
 };
 
@@ -108,14 +109,28 @@ const ZOOM_ICON_BUTTON_CLASS = cn(
 export function MediaViewer(props: MediaViewerProps) {
 	const mediaSource = createMemo(() => props.source);
 	const [resolvedMedia, setResolvedMedia] = createSignal<ResolvedMedia>();
-	const [viewerLoadState, setViewerLoadState] = createSignal<
-		"loading" | "ready" | "error"
-	>("loading");
+	const [failure, setFailure] = createSignal<{
+		source: MediaViewerProps["source"];
+		url?: string;
+	}>();
 	const [retryCount, setRetryCount] = createSignal(0);
-	const currentMedia = () => {
+	const currentMedia = createMemo<ResolvedMedia | undefined>(() => {
+		const source = mediaSource();
+		const failed = failure();
+		if (failed?.source === source) {
+			if (
+				"url" in source &&
+				failed.url === source.url &&
+				source.originalUrl &&
+				source.originalUrl !== source.url
+			)
+				return { source, url: source.originalUrl };
+			return;
+		}
+		if ("url" in source) return { source, url: source.url };
 		const resolved = resolvedMedia();
-		return resolved?.source === mediaSource() ? resolved : undefined;
-	};
+		return resolved?.source === source ? resolved : undefined;
+	});
 	const [zoom, setZoom] = createSignal(1);
 	const [pan, setPan] = createSignal({ x: 0, y: 0 });
 	const [isPanning, setIsPanning] = createSignal(false);
@@ -123,13 +138,13 @@ export function MediaViewer(props: MediaViewerProps) {
 	const [isViewerOpen, setIsViewerOpen] = createSignal(false);
 	const handleMediaError = (media: ResolvedMedia) => {
 		if (media !== currentMedia()) return;
-		setResolvedMedia(undefined);
-		setViewerLoadState("error");
+		setFailure(media);
 		setIsViewerOpen(false);
 	};
 	const [panAnnouncement, setPanAnnouncement] = createSignal("");
 	const pointers = new Map<number, { x: number; y: number }>();
 	let viewer: HTMLElement | undefined;
+	let previewImage: HTMLImageElement | undefined;
 	let viewerImage: HTMLImageElement | undefined;
 	let panHandle: HTMLButtonElement | undefined;
 	let openButton: HTMLButtonElement | undefined;
@@ -312,43 +327,51 @@ export function MediaViewer(props: MediaViewerProps) {
 		}
 	};
 
-	createTrackedEffect(() => {
-		const source = mediaSource();
-		void retryCount();
-		const controller = new AbortController();
-		let currentUrl: string | null = null;
-		let disposed = false;
-		setResolvedMedia(undefined);
-		setViewerLoadState("loading");
-		resetView();
+	createEffect(
+		() => ({ source: mediaSource(), attempt: retryCount() }),
+		({ source }, previous) => {
+			if (previous) setFailure(undefined);
+			resetView();
+			if ("url" in source) return;
+			const controller = new AbortController();
+			let currentUrl: string | null = null;
+			let disposed = false;
+			setResolvedMedia(undefined);
 
-		void (async () => {
-			try {
-				const url = await source.getUrl(controller.signal);
-				if (disposed) {
-					source.revokeUrl?.(url);
-					return;
+			void (async () => {
+				try {
+					const url = await source.getUrl(controller.signal);
+					if (disposed) {
+						source.revokeUrl?.(url);
+						return;
+					}
+					currentUrl = url;
+					setResolvedMedia({ source, url });
+				} catch {
+					if (!disposed) setFailure({ source });
 				}
-				currentUrl = url;
-				setResolvedMedia({ source, url });
-				setViewerLoadState("ready");
-			} catch {
-				if (!disposed) {
-					setResolvedMedia(undefined);
-					setViewerLoadState("error");
-				}
-			}
-		})();
+			})();
 
-		return () => {
-			disposed = true;
-			controller.abort();
-			if (currentUrl && source.revokeUrl) {
-				source.revokeUrl(currentUrl);
-			}
-		};
-	});
+			return () => {
+				disposed = true;
+				controller.abort();
+				if (currentUrl && source.revokeUrl) {
+					source.revokeUrl(currentUrl);
+				}
+			};
+		},
+	);
 	onSettled(() => {
+		// The browser may have finished a server-rendered image before hydration.
+		const media = currentMedia();
+		if (
+			media &&
+			"url" in media.source &&
+			previewImage?.complete &&
+			previewImage.getAttribute("src") === media.url &&
+			!previewImage.naturalWidth
+		)
+			handleMediaError(media);
 		const handleFullscreenChange = () => {
 			setIsFullscreen(document.fullscreenElement === viewer);
 		};
@@ -378,7 +401,7 @@ export function MediaViewer(props: MediaViewerProps) {
 				}}
 			>
 				<Switch>
-					<Match when={viewerLoadState() === "loading"}>
+					<Match when={!currentMedia() && failure()?.source !== mediaSource()}>
 						<LoadingRegion
 							class="h-full w-full"
 							label={t("mediaViewer.loadingPreview")}
@@ -386,7 +409,7 @@ export function MediaViewer(props: MediaViewerProps) {
 							<Skeleton class="h-full w-full rounded-none" />
 						</LoadingRegion>
 					</Match>
-					<Match when={viewerLoadState() === "error" || !currentMedia()?.url}>
+					<Match when={!currentMedia()?.url}>
 						<div class="flex h-full w-full flex-col items-center justify-center gap-3 bg-muted px-6 text-center text-muted-foreground">
 							<p class="text-sm font-medium text-foreground">
 								{mediaSource().type === "video"
@@ -454,6 +477,9 @@ export function MediaViewer(props: MediaViewerProps) {
 										fetchpriority="high"
 										height={props.height}
 										onError={() => handleMediaError(media)}
+										ref={(el) => {
+											previewImage = el;
+										}}
 										src={media.url}
 										width={props.width}
 									/>
@@ -545,12 +571,19 @@ export function MediaViewer(props: MediaViewerProps) {
 									class="media-viewer-transform pointer-events-none h-full w-full select-none object-contain motion-safe:transition-transform"
 									draggable="false"
 									height={props.height}
-									onError={() => handleMediaError(media)}
+									onError={(event) => {
+										if (event.currentTarget.getAttribute("src") !== media.url)
+											event.currentTarget.src = media.url;
+										else handleMediaError(media);
+									}}
 									onLoad={() => setPan((current) => clampPan(current))}
 									ref={(element) => {
 										viewerImage = element;
 									}}
-									src={media.url}
+									src={
+										("url" in media.source && media.source.originalUrl) ||
+										media.url
+									}
 									style={{
 										"--media-pan-x": `${pan().x}px`,
 										"--media-pan-y": `${pan().y}px`,
@@ -644,5 +677,3 @@ export function MediaViewer(props: MediaViewerProps) {
 		</>
 	);
 }
-
-import { createTrackedEffect } from "solid-js";

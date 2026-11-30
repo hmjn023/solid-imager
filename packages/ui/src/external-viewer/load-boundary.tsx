@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { Button } from "../button";
 import { observePageBoundary } from "../hooks/observe-page-boundary";
 
@@ -12,9 +12,9 @@ export function ViewerLoadBoundary(props: {
 	failed: boolean;
 	onLoad: () => Promise<unknown>;
 }) {
-	let boundary: HTMLDivElement | undefined;
+	const [boundary, setBoundary] = createSignal<HTMLDivElement>();
 	observePageBoundary({
-		target: () => boundary,
+		target: boundary,
 		root: props.root,
 		enabled: () => props.autoLoad && !props.loading && !props.failed,
 		rootMargin: () =>
@@ -24,19 +24,18 @@ export function ViewerLoadBoundary(props: {
 		load: () => {
 			if (!props.onlyFillViewport) return props.onLoad();
 			const root = props.root();
-			if (!root || !boundary) return;
+			const element = boundary();
+			if (!root || !element) return;
 			const remainingHeight =
 				root.getBoundingClientRect().bottom -
-				boundary.getBoundingClientRect().bottom;
+				element.getBoundingClientRect().bottom;
 			// A full first page can fit on a wide display without being short.
 			if (remainingHeight >= root.clientHeight / 4) return props.onLoad();
 		},
 	});
 	return (
 		<div
-			ref={(element) => {
-				boundary = element;
-			}}
+			ref={setBoundary}
 			class="flex min-h-11 flex-wrap items-center justify-center gap-2 py-2 text-sm text-muted-foreground"
 		>
 			<Show when={props.failed}>

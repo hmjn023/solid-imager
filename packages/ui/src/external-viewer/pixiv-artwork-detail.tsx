@@ -28,7 +28,7 @@ import {
 	MediaDetailLayout,
 	MediaFileInformation,
 } from "../media-detail-layout";
-import { MediaViewer, type MediaSource } from "../media-viewer";
+import { MediaViewer, type MediaViewerProps } from "../media-viewer";
 import {
 	ViewerActions,
 	ViewerDetail,
@@ -109,7 +109,7 @@ export function PixivArtworkDetail(
 				};
 				const page = () => post.pages[index()];
 				const item = createMemo(() => pixivDownloadItem(post, index()));
-				const source = createMemo<MediaSource>(() => {
+				const source = createMemo<MediaViewerProps["source"]>(() => {
 					if (play() && post.animation) {
 						return {
 							type: "video",
@@ -121,7 +121,7 @@ export function PixivArtworkDetail(
 						props.apiBase(),
 						(showOriginal() && page().original) || page().preview,
 					);
-					return { type: "image", getUrl: () => url };
+					return { type: "image", url };
 				});
 				return (
 					<MediaDetailLayout

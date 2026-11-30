@@ -55,6 +55,7 @@ async function mockDanbooru(
 		});
 	await page.route(apiRoute("viewer/danbooruThumbnail"), fulfillImage);
 	await page.route("https://cdn.donmai.us/original/**", fulfillImage);
+	await page.route("https://cdn.donmai.us/sample/**", fulfillImage);
 	for (const operation of ["viewer/search", "danbooru/search"]) {
 		await routeApi(page, operation, (route) => {
 			const query = danbooruSearchSchema.parse(route.request().postDataJSON());
@@ -350,6 +351,11 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		searches.filter((s) => s.tags === "landscape").map((s) => s.page),
 	).toEqual([1, 2]);
 	await expectNoOverflow(page);
+	const originalUrl = "https://cdn.donmai.us/original/201.png";
+	let originalRequests = 0;
+	page.on("request", (request) => {
+		if (request.url() === originalUrl) originalRequests++;
+	});
 	await nextPage.click();
 	await expect(page).toHaveURL(/\/danbooru\/201$/);
 	const detail = page.getByRole("region", {
@@ -365,9 +371,15 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 	});
 	await expect(previous).toBeVisible();
 	await previous.getByRole("button", { name: "次の投稿", exact: true }).click();
-	await expect(
-		detail.getByRole("img", { name: "Danbooru #201", exact: true }),
-	).toBeVisible();
+	const preview = detail.getByRole("img", {
+		name: "Danbooru #201",
+		exact: true,
+	});
+	await expect(preview).toHaveAttribute(
+		"src",
+		"https://cdn.donmai.us/sample/201.jpg",
+	);
+	await expect(preview).toBeVisible();
 	await expect(
 		detail.getByRole("button", { name: "test_artist", exact: true }),
 	).toBeVisible();
@@ -376,10 +388,16 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		path: testInfo.outputPath("danbooru-viewer.png"),
 		animations: "disabled",
 	});
+	expect(originalRequests).toBe(0);
 	await detail
 		.getByRole("button", { name: "Danbooru #201の画像ビューアーを開く" })
 		.click();
-	await expect(page.getByRole("dialog")).toBeVisible();
+	await expect(
+		page
+			.getByRole("dialog")
+			.getByRole("img", { name: "Danbooru #201", exact: true }),
+	).toHaveAttribute("src", originalUrl);
+	await expect.poll(() => originalRequests).toBeGreaterThan(0);
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect(page).toHaveURL(/\/danbooru\/201$/);
@@ -420,6 +438,11 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 	await expect(
 		page.getByRole("link", { name: "Danbooru #201 を開く", exact: true }),
 	).toBeFocused();
+	// A corrupt sample still has a successful HTTP response. The image's
+	// error event must switch the preview to the original.
+	await page.route("https://cdn.donmai.us/sample/333.jpg", (route) =>
+		route.fulfill({ contentType: "image/jpeg", body: "invalid image" }),
+	);
 	await page.goto(appPath("/danbooru/333"));
 	await expect(
 		page.getByRole("region", { name: "Danbooru #333", exact: true }),
@@ -429,7 +452,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		page
 			.getByRole("region", { name: "Danbooru #333", exact: true })
 			.getByRole("img", { name: "Danbooru #333", exact: true }),
-	).toBeVisible();
+	).toHaveAttribute("src", "https://cdn.donmai.us/original/333.png");
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL(/\/danbooru$/);
 });
