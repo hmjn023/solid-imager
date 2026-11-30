@@ -27,6 +27,45 @@ const post = danbooruPostSchema.parse({
 });
 
 describe("Danbooru import metadata", () => {
+	it("displays the still-image sample and keeps the original for zoom and import", () => {
+		const sampleUrl = "https://cdn.donmai.us/sample/123.jpg";
+		const still = { ...post, sampleUrl };
+		expect(getDanbooruPreview(still)).toEqual({
+			type: "image",
+			url: sampleUrl,
+			originalUrl: post.fileUrl,
+		});
+		expect(danbooruPostToDownloadItem(still)?.targetUrl).toBe(post.fileUrl);
+		expect(getDanbooruPreview({ ...still, fileUrl: null })).toEqual({
+			type: "image",
+			url: sampleUrl,
+		});
+		expect(getDanbooruPreview({ ...post, sampleUrl: post.fileUrl })).toEqual({
+			type: "image",
+			url: post.fileUrl,
+		});
+	});
+	it.each(["gif", "webp", "avif", "mp4", "webm", "png"])(
+		"preserves playback of animated %s originals with still samples",
+		(fileExt) => {
+			const fileUrl = `https://cdn.donmai.us/original/123.${fileExt}`;
+			expect(
+				getDanbooruPreview({
+					...post,
+					fileUrl,
+					fileExt,
+					sampleUrl: "https://cdn.donmai.us/sample/123.jpg",
+					tags: {
+						...post.tags,
+						meta: fileExt === "png" ? ["animated_png"] : [],
+					},
+				}),
+			).toEqual({
+				type: ["mp4", "webm"].includes(fileExt) ? "video" : "image",
+				url: fileUrl,
+			});
+		},
+	);
 	it("previews animation video samples without treating the original ZIP as an image", () => {
 		const video = "https://cdn.donmai.us/sample/123.webm";
 		expect(

@@ -1051,22 +1051,28 @@ test("loads the Pixiv preview until original quality is requested", async ({
 		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
 	);
 	const img = page.getByRole("img", { name: artwork.title, exact: true });
-	const toggle = page.getByRole("button", { name: "原寸画像を表示" });
+	const toggle = page.getByRole("menuitemcheckbox", { name: "原寸画像を表示" });
 	await expect(img).toHaveAttribute("src", /img-master.*123_p0/);
 	expect(originals).toHaveLength(0);
+	await pixivActions(page).click();
 	await toggle.press("Enter");
-	await expect(toggle).toHaveAttribute("aria-pressed", "true");
+	await expect(toggle).toBeChecked();
 	await expect(img).toHaveAttribute("src", /img-original.*123_p0/);
 	await expect.poll(() => originals.length).toBeGreaterThan(0);
 	await toggle.click();
 	await expect(img).toHaveAttribute("src", /img-master.*123_p0/);
 	await toggle.click();
+	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "次の画像", exact: true }).click();
 	await expect(img).toHaveAttribute("src", /img-master.*123_p1/);
+	await pixivActions(page).click();
 	await expect(toggle).toHaveCount(0);
+	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "前の画像", exact: true }).click();
 	await expect(img).toHaveAttribute("src", /img-master.*123_p0/);
-	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await pixivActions(page).click();
+	await expect(toggle).toBeVisible();
+	await expect(toggle).not.toBeChecked();
 });
 
 test("searches for the exact artwork tag from Pixiv detail", async ({
@@ -1311,7 +1317,7 @@ test("reopens recent Pixiv works in order and clears the saved viewing history",
 	await expect(
 		page.getByRole("heading", { name: "森の風景", exact: true }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "最近見た作品", exact: true }).click();
+	await open();
 	await expect(history.getByRole("link")).toHaveText([/森の風景/, /海の風景/]);
 	await history.getByRole("link", { name: "海の風景 を開く" }).click();
 	await expect(history).toBeHidden();

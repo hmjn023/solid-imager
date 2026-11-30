@@ -25,6 +25,7 @@ const remotePostSchema = z.object({
 	tag_string_meta: z.string().default(""),
 });
 const remotePostsSchema = z.array(remotePostSchema);
+const POST_FIELDS = Object.keys(remotePostSchema.shape).join(",");
 const remoteTagsSchema = z.array(
 	z.object({
 		name: z.string(),
@@ -32,6 +33,7 @@ const remoteTagsSchema = z.array(
 		post_count: z.number().int().nonnegative(),
 	}),
 );
+const TAG_FIELDS = Object.keys(remoteTagsSchema.element.shape).join(",");
 const remoteWikiNamesSchema = z.array(
 	z.object({ title: z.string(), other_names: z.array(z.string()) }),
 );
@@ -197,6 +199,7 @@ export function createDanbooruService(
 					tags: input.tags,
 					page: String(input.page),
 					limit: String(input.limit),
+					only: POST_FIELDS,
 				}),
 				remotePostsSchema,
 			);
@@ -209,7 +212,7 @@ export function createDanbooruService(
 		async getPost(id: number) {
 			const post = await request(
 				`/posts/${id}.json`,
-				new URLSearchParams(),
+				new URLSearchParams({ only: POST_FIELDS }),
 				remotePostSchema,
 			);
 			return mapPost(post);
@@ -278,6 +281,7 @@ export function createDanbooruService(
 					"search[order]": "count",
 					"search[hide_empty]": "true",
 					"search[is_deprecated]": "false",
+					only: TAG_FIELDS,
 					limit: "12",
 				}),
 				remoteTagsSchema,

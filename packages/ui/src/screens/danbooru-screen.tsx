@@ -8,7 +8,7 @@ import type {
 	ViewerTag,
 } from "@solid-imager/core/external-viewer";
 import { useQuery } from "@tanstack/solid-query";
-import { createSignal, onSettled } from "solid-js";
+import { createSignal, onSettled, untrack } from "solid-js";
 import { DanbooruPostDetail } from "../external-viewer/danbooru-post-detail";
 import type { createViewerImports } from "../external-viewer/viewer-imports";
 import {
@@ -41,14 +41,19 @@ export function DanbooruScreen(props: DanbooruScreenProps) {
 		undefined,
 		() => props.selectedPostId,
 	);
-	const detail = useQuery(() => ({
-		...viewerPostQueryOptions("danbooru", props.selectedPostId, props.getPost),
-		enabled: mounted() && !!props.selectedPostId,
-		initialData: () =>
-			browse
-				.state()
-				.data?.posts.find((post) => post.id === props.selectedPostId),
-	}));
+	const detail = useQuery(() => {
+		const id = props.selectedPostId;
+		return {
+			...viewerPostQueryOptions("danbooru", id, props.getPost),
+			enabled: mounted() && id !== undefined,
+			initialData: () =>
+				id === undefined
+					? undefined
+					: untrack(() =>
+							browse.state().data?.posts.find((post) => post.id === id),
+						),
+		};
+	});
 	return (
 		<ViewerWorkspace
 			{...props}

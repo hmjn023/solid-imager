@@ -8,15 +8,34 @@ export function getDanbooruMediaType(
 	return null;
 }
 
-/** Animated ZIP posts may have a playable video sample instead of an image. */
-export function getDanbooruPreview(post: DanbooruPost) {
+type DanbooruPreview =
+	| { type: "image"; url: string; originalUrl?: string }
+	| { type: "video"; url: string };
+
+export function getDanbooruPreview(post: DanbooruPost): DanbooruPreview | null {
 	const originalType = getDanbooruMediaType(post.fileExt);
-	if (post.fileUrl && originalType)
-		return { url: post.fileUrl, type: originalType };
-	if (post.sampleUrl) {
-		const extension = new URL(post.sampleUrl).pathname.split(".").at(-1) ?? "";
-		const sampleType = getDanbooruMediaType(extension);
-		if (sampleType) return { url: post.sampleUrl, type: sampleType };
+	const sampleType = post.sampleUrl
+		? getDanbooruMediaType(
+				new URL(post.sampleUrl).pathname.split(".").at(-1) ?? "",
+			)
+		: null;
+	if (post.fileUrl && originalType) {
+		// Danbooru marks APNGs with animated_png. Other multi-frame formats
+		// also use the original so that a still sample cannot hide the animation.
+		if (
+			post.sampleUrl &&
+			post.sampleUrl !== post.fileUrl &&
+			sampleType === "image" &&
+			/^(?:jpe?g|png|bmp)$/i.test(post.fileExt) &&
+			!post.tags.meta.includes("animated_png") &&
+			!post.tags.general.includes("animated")
+		) {
+			return { type: "image", url: post.sampleUrl, originalUrl: post.fileUrl };
+		}
+		return { type: originalType, url: post.fileUrl };
 	}
+	// Animated ZIPs can have a playable video sample.
+	if (post.sampleUrl && sampleType)
+		return { type: sampleType, url: post.sampleUrl };
 	return null;
 }

@@ -50,9 +50,9 @@ export function DanbooruPostDetail(
 					});
 				const source = createMemo(() => {
 					const preview = getDanbooruPreview(post);
-					return preview
-						? { type: preview.type, getUrl: () => preview.url }
-						: undefined;
+					if (preview?.type === "video")
+						return { type: preview.type, getUrl: () => preview.url };
+					return preview;
 				});
 				const item = createMemo(() => danbooruPostToDownloadItem(post));
 				return (

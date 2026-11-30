@@ -18,15 +18,17 @@ const pixivLargeThumbnail = preview.replace(
 );
 const pixivSmallThumbnail = pixivLargeThumbnail.replace(
 	"/c/480x960/",
-	"/c/240x480/",
+	"/c/360x360_70/",
 );
 const danbooruThumbnail = "https://cdn.donmai.us/180x180/ab/cd/abcd.jpg";
+const danbooruSample = "https://cdn.donmai.us/sample/ab/cd/abcd.jpg";
 const danbooruPost = {
 	id: postId,
 	rating: "g",
 	created_at: "2026-01-01T00:00:00Z",
 	tag_string_general: danbooruTag,
 	file_ext: "png",
+	large_file_url: danbooruSample,
 	preview_file_url: danbooruThumbnail,
 };
 
@@ -90,6 +92,7 @@ test.describe("public viewer SSR", () => {
 			path: `/danbooru/${postId}`,
 			text: danbooruTag,
 			endpoint: `/api/danbooru/posts/${postId}`,
+			detailImage: danbooruSample,
 		},
 		{
 			path: "/pixiv",
@@ -101,6 +104,7 @@ test.describe("public viewer SSR", () => {
 			path: `/pixiv/${postId}`,
 			text: "SSR fixture metadata",
 			endpoint: `/api/viewer/pixiv/posts/${postId}`,
+			detailImage: preview,
 		},
 	]) {
 		test(`${route.path} renders provider data and reuses it after hydration`, async ({
@@ -118,6 +122,8 @@ test.describe("public viewer SSR", () => {
 			await Promise.all([
 				context.route(image, (request) => request.fulfill({ path })),
 				page.route(image, (request) => request.fulfill({ path })),
+				context.route(danbooruSample, (request) => request.fulfill({ path })),
+				page.route(danbooruSample, (request) => request.fulfill({ path })),
 			]);
 			try {
 				const document = await context.newPage();
@@ -128,6 +134,17 @@ test.describe("public viewer SSR", () => {
 						.getByText(route.text, { exact: true })
 						.first(),
 				).toBeVisible();
+				if (route.detailImage) {
+					const img = document.locator("[data-media-viewer] img");
+					const src = new URL((await img.getAttribute("src")) ?? "", baseURL);
+					expect(src.searchParams.get("url") ?? src.href).toBe(
+						route.detailImage,
+					);
+					await expect(img).toHaveAttribute("fetchpriority", "high");
+					await expect
+						.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
+						.toBeGreaterThan(0);
+				}
 				if (route.thumbnail) {
 					const img = document.locator(`[data-media-id="${postId}"] img`);
 					const src = await img.getAttribute("src");
@@ -140,7 +157,10 @@ test.describe("public viewer SSR", () => {
 						.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
 						.toBeGreaterThan(0);
 					if (route.path === "/pixiv")
-						await expect(img).toHaveAttribute("srcset", / 1x, .* 2x$/);
+						await expect(img).toHaveAttribute(
+							"srcset",
+							/360x360_70.* 1x, .*540x540_70.* 2x$/,
+						);
 				}
 				if (route.path === `/danbooru/${postId}`) {
 					await context.addCookies([
@@ -175,14 +195,14 @@ test.describe("public viewer SSR", () => {
 		});
 	}
 
-	test("Pixiv retries a missing 240px thumbnail with the upstream variant", async ({
+	test("Pixiv retries a missing compressed thumbnail with the upstream variant", async ({
 		browserHealth,
 		page,
 	}) => {
 		const urlOfImage = (url: URL) => url.searchParams.get("url");
 		const missing = (url: URL) => urlOfImage(url) === pixivSmallThumbnail;
 		browserHealth.allowResponseFailure(
-			/\/api\/viewer\/pixiv\/image\?.*240x480/,
+			/\/api\/viewer\/pixiv\/image\?.*360x360_70/,
 		);
 		browserHealth.allowConsole(
 			"Failed to load resource: the server responded with a status of 404",

@@ -85,6 +85,7 @@ const artwork = z.object({
 	urls: z.object({
 		regular: pixivImageUrlSchema,
 		small: pixivImageUrlSchema.nullish(),
+		original: pixivImageUrlSchema.nullish().catch(null),
 	}),
 	tags: z.object({ tags: z.array(z.object({ tag: z.string() })) }),
 });
@@ -106,6 +107,16 @@ const unavailable = (message: string) =>
 function thumb(value: string | null | undefined) {
 	const parsed = pixivImageUrlSchema.safeParse(value);
 	return parsed.success ? parsed.data : null;
+}
+
+function matchesOriginalPage(original: string, postId: number, index: number) {
+	const { pathname } = new URL(original);
+	const match = pathname.match(/\/(\d+)(?:-[a-z0-9]+)?_p(\d+)\.[a-z0-9]+$/i);
+	return (
+		pathname.startsWith("/img-original/") &&
+		match?.[1] === String(postId) &&
+		Number(match[2]) === index
+	);
 }
 
 export function createPixivService(
@@ -594,27 +605,22 @@ export function createPixivService(
 					animation: { zip: archive.href, metadata: { frames: meta.frames } },
 				});
 			}
-			const pages = pageList.parse(
-				await request(path + "/pages", new URLSearchParams()),
-			);
+			const pages =
+				detail.pageCount === 1 &&
+				detail.urls.original &&
+				matchesOriginalPage(detail.urls.original, postId, 0)
+					? [detail]
+					: pageList.parse(
+							await request(path + "/pages", new URLSearchParams()),
+						);
 			if (pages.length !== detail.pageCount)
 				throw unavailable("pixiv のページ数が一致しません。");
 			return pixivArtworkSchema.parse({
 				...base,
 				pages: pages.map((row, index) => {
 					const original = row.urls.original;
-					if (original) {
-						const url = new URL(original);
-						const match = url.pathname.match(
-							/\/(\d+)(?:-[a-z0-9]+)?_p(\d+)\.[a-z0-9]+$/i,
-						);
-						if (
-							!url.pathname.startsWith("/img-original/") ||
-							match?.[1] !== String(postId) ||
-							Number(match[2]) !== index
-						)
-							throw unavailable("pixiv の原本が作品ページと一致しません。");
-					}
+					if (original && !matchesOriginalPage(original, postId, index))
+						throw unavailable("pixiv の原本が作品ページと一致しません。");
 					return {
 						preview: row.urls.regular,
 						original: original ?? null,

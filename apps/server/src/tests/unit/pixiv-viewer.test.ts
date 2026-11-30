@@ -104,6 +104,85 @@ it("only relays images on the trusted CDN and never forwards session credentials
 	expect(new Headers(init?.headers).has("cookie")).toBe(false);
 });
 
+const pixivOriginal =
+	"https://i.pximg.net/img-original/img/2026/01/01/00/00/00/123_p0.png";
+const pixivPreview = pixivOriginal
+	.replace("img-original", "img-master")
+	.replace(".png", "_master1200.jpg");
+
+it.each([
+	{
+		name: "complete single page",
+		original: pixivOriginal,
+		pageCount: 1,
+		fetchPages: false,
+	},
+	{ name: "missing original", original: null, pageCount: 1, fetchPages: true },
+	{
+		name: "another artwork",
+		original: pixivOriginal.replace("123_p0", "456_p0"),
+		pageCount: 1,
+		fetchPages: true,
+	},
+	{
+		name: "unexpected origin",
+		original: pixivOriginal.replace("i.pximg.net", "example.org"),
+		pageCount: 1,
+		fetchPages: true,
+	},
+	{
+		name: "multiple pages",
+		original: pixivOriginal,
+		pageCount: 2,
+		fetchPages: true,
+	},
+])(
+	"fetches only the required metadata for $name",
+	async ({ original, pageCount, fetchPages }) => {
+		const calls: string[] = [];
+		const pages = Array.from({ length: pageCount }, (_, i) => ({
+			width: 600,
+			height: 800,
+			urls: {
+				regular: pixivPreview.replace("_p0", "_p" + i),
+				original: pixivOriginal.replace("_p0", "_p" + i),
+			},
+		}));
+		const service = createPixivService(async (url) => {
+			calls.push(url.pathname);
+			return Response.json({
+				error: false,
+				body: url.pathname.endsWith("/pages")
+					? pages
+					: {
+							id: 123,
+							title: "test",
+							userId: "23",
+							userName: "artist",
+							createDate: "2026-01-01T00:00:00Z",
+							illustType: 0,
+							pageCount,
+							width: 600,
+							height: 800,
+							tags: { tags: [] },
+							urls: { regular: pixivPreview, original },
+						},
+			});
+		});
+		const post = await service.getPost(123);
+		expect(post.pages).toEqual(
+			pages.map(({ width, height, urls }) => ({
+				width,
+				height,
+				preview: urls.regular,
+				original: urls.original,
+			})),
+		);
+		const path = "/ajax/illust/123";
+		expect(calls).toEqual(fetchPages ? [path, path + "/pages"] : [path]);
+	},
+);
+
 it("suggests canonical tags for Japanese spellings and ranks exact aliases first", () => {
 	const index = {
 		miku_append: ["初音ミク・アペンド"],

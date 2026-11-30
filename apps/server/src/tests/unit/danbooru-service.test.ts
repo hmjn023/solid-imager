@@ -32,6 +32,25 @@ const remotePost = {
 };
 
 describe("Danbooru service", () => {
+	it("limits list and detail responses to the post fields consumed by the viewer", async () => {
+		const fetchRemote = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(Response.json([remotePost]))
+			.mockResolvedValueOnce(Response.json(remotePost));
+		const service = createDanbooruService({
+			fetch: fetchRemote,
+			wait: async () => undefined,
+		});
+
+		await service.search({ tags: "", page: 1, limit: 40 });
+		await service.getPost(remotePost.id);
+		for (const [input] of fetchRemote.mock.calls) {
+			expect(
+				requestUrl(input).searchParams.get("only")?.split(",").sort(),
+			).toEqual(Object.keys(remotePost).sort());
+		}
+	});
+
 	it("encodes tag expressions, preserves categories, and applies pagination", async () => {
 		const fetchRemote = vi
 			.fn<typeof fetch>()
@@ -159,6 +178,7 @@ describe("Danbooru service", () => {
 		const url = requestUrl(fetchRemote.mock.calls[0][0]);
 		expect(url.searchParams.get("search[name_or_alias_matches]")).toBe("blue*");
 		expect(url.searchParams.get("search[order]")).toBe("count");
+		expect(url.searchParams.get("only")).toBe("name,category,post_count");
 	});
 
 	it("keeps the search results when one post has a malformed file URL", async () => {
