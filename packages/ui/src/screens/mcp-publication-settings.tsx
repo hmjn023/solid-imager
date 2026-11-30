@@ -14,6 +14,12 @@ type Props = {
 	loadCatalog: () => Promise<McpToolInfo[]>;
 };
 
+function toolTitle(tool: McpToolInfo) {
+	return tool.name === "select_search_source"
+		? t("mcpPublicationSettings.selectSearchSource")
+		: tool.title;
+}
+
 export function McpPublicationSettings(props: Props) {
 	const [filter, setFilter] = createSignal("");
 	const catalog = useQuery(() => ({
@@ -22,7 +28,7 @@ export function McpPublicationSettings(props: Props) {
 	}));
 	const matches = () =>
 		(readQueryData(catalog) ?? []).filter((tool) =>
-			[tool.name, tool.title, tool.group]
+			[tool.name, toolTitle(tool), tool.group]
 				.join(" ")
 				.toLowerCase()
 				.includes(filter().trim().toLowerCase()),
@@ -74,7 +80,7 @@ export function McpPublicationSettings(props: Props) {
 					<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm">
 						<div class="min-w-0">
 							<div class="break-all font-medium">{tool.name}</div>
-							<div class="text-muted-foreground">{tool.title}</div>
+							<div class="text-muted-foreground">{toolTitle(tool)}</div>
 						</div>
 						<div class="flex flex-wrap gap-4">
 							<For

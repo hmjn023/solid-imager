@@ -11,6 +11,7 @@ import {
 } from "@solid-imager/core/search";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import type { TagResponse } from "@solid-imager/core/tags";
+import { createSelectController } from "@ui-sdk/solid/select";
 import {
 	createSignal,
 	Errored,
@@ -44,6 +45,16 @@ import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 
 export type { PresetManagerClient };
 
+type SearchSourceOption = Pick<SafeMediaSource, "id" | "name">;
+
+export function createSearchSourceSelectController() {
+	return createSelectController<SearchSourceOption>();
+}
+
+export type SearchSourceSelectController = ReturnType<
+	typeof createSearchSourceSelectController
+>;
+
 export type SearchControlPanelProps = {
 	presetClient: PresetManagerClient;
 	context: "source" | "global";
@@ -58,6 +69,7 @@ export type SearchControlPanelProps = {
 	sources?: SafeMediaSource[];
 	selectedSource?: string;
 	onSelectSource?: (id: string) => void;
+	sourceSelectController?: SearchSourceSelectController;
 	/** Optional isolated state for a draft editing surface. */
 	state?: SearchState;
 	setState?: StoreSetter<SearchState>;
@@ -252,16 +264,14 @@ export function SearchControlPanel(props: SearchControlPanelProps) {
 				<Show when={props.context === "global" && props.sources}>
 					<div class="space-y-2">
 						<Label>{t("searchControlPanel.mediaSources")}</Label>
-						<Select
+						<Select<SearchSourceOption>
+							controller={props.sourceSelectController}
 							itemComponent={(itemProps) => (
 								<SelectItem item={itemProps.item}>
 									{itemProps.item.rawValue.name}
 								</SelectItem>
 							)}
-							onChange={(value) => {
-								const selected = value as { id: string } | undefined;
-								handleSelectSource(selected?.id ?? "");
-							}}
+							onChange={(value) => handleSelectSource(value.id ?? "")}
 							options={[
 								{ id: "", name: t("labels.allSources") },
 								...(props.sources || []),

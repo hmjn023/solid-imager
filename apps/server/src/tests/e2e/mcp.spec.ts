@@ -8,6 +8,7 @@ import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
 	E2E_SOURCE_ID,
+	E2E_SOURCE_NAME,
 	mediaPath,
 	getE2eRuntimeDir,
 } from "./support/fixture";
@@ -722,6 +723,106 @@ test("settings publish oRPC data tools independently and revoke cached calls", a
 	} finally {
 		await config("update", { mcp: initial });
 	}
+});
+
+test("an opted-in WebMCP tool selects a source in the open search filters", async ({
+	browserHealth,
+	page,
+	request,
+}) => {
+	// The existing workspace has disabled buttons with tooltips in development.
+	browserHealth.allowConsole(
+		/^\[ui-sdk\] tooltip#[^:]+: The trigger is a disabled button, which keyboard users can't reach,/,
+	);
+	const name = "select_search_source";
+	const toolNames = async () =>
+		(await page.webmcp.tools()).map((tool) => tool.name);
+	const config = await apiRequest(request, "config/get");
+	expect(config.ok()).toBe(true);
+	const initial: McpConfig = (await config.json()).mcp;
+
+	await page.goto("/config");
+	await waitForAppHydration(page);
+	await page.getByRole("tab", { name: /MCP/ }).click();
+	await page.getByRole("textbox", { name: "ツールを絞り込む" }).fill(name);
+	const web = page.getByRole("checkbox", { name: `WebMCP ${name}` });
+	await expect(web).toBeVisible();
+	await expect(web).not.toBeChecked();
+	await expect(
+		page.getByRole("checkbox", { name: `HTTP MCP ${name}` }),
+	).toHaveCount(0);
+
+	try {
+		await web.press("Space");
+		await page.getByRole("button", { name: "変更を保存" }).click();
+		await expect
+			.poll(async () => {
+				const response = await apiRequest(request, "config/get");
+				const { mcp } = await response.json();
+				return mcp.web;
+			})
+			.toContain(name);
+
+		await page.goto("/search");
+		await waitForAppHydration(page);
+		await expect.poll(toolNames).toContain(name);
+		await expect
+			.poll(() => page.webmcp.callTool("get_current_view"))
+			.toMatchObject({ view: "search", ready: true });
+		expect(
+			await page.webmcp.callTool(name, { sourceId: E2E_SOURCE_ID }),
+		).toMatchObject({ code: "SEARCH_FILTERS_CLOSED" });
+		await page.getByRole("button", { name: /^検索フィルター/ }).click();
+		const dialog = page.getByRole("dialog", { name: "検索フィルター" });
+		const source = dialog.getByRole("combobox", { name: "メディアソース" });
+		await expect(source).toContainText("すべてのソース");
+		const published = await toolNames();
+		for (const generic of ["snapshot", "query", "act"]) {
+			expect(published).not.toContain(generic);
+		}
+
+		await dialog.getByRole("button", { name: "保存", exact: true }).click();
+		const preset = page.getByRole("dialog", { name: "現在の検索条件を保存" });
+		await expect(preset).toBeVisible();
+		expect(
+			await page.webmcp.callTool(name, { sourceId: E2E_SOURCE_ID }),
+		).toMatchObject({ code: "VIEW_BUSY" });
+		await preset
+			.getByRole("button", { name: "キャンセル", exact: true })
+			.click();
+		await expect(preset).toBeHidden();
+		await expect(source).toContainText("すべてのソース");
+
+		expect(
+			await page.webmcp.callTool(name, { sourceId: E2E_SOURCE_ID }),
+		).toEqual({
+			sourceId: E2E_SOURCE_ID,
+		});
+		await expect(source).toContainText(E2E_SOURCE_NAME);
+		expect(
+			await page.webmcp.callTool(name, { sourceId: "invalid" }),
+		).toMatchObject({
+			code: "INVALID_INPUT",
+		});
+		expect(
+			await page.webmcp.callTool(name, { sourceId: crypto.randomUUID() }),
+		).toMatchObject({ code: "SOURCE_NOT_FOUND" });
+		await expect(source).toContainText(E2E_SOURCE_NAME);
+		expect(await page.webmcp.callTool(name, { sourceId: null })).toEqual({
+			sourceId: null,
+		});
+		await expect(source).toContainText("すべてのソース");
+		await expect(dialog).toBeVisible();
+	} finally {
+		const response = await apiRequest(request, "config/update", {
+			mcp: initial,
+		});
+		expect(response.ok()).toBe(true);
+	}
+	await page.reload();
+	await waitForAppHydration(page);
+	await expect.poll(toolNames).toContain("get_current_view");
+	expect(await toolNames()).not.toContain(name);
 });
 
 test("an acknowledged tag edit never reopens the image after the user leaves", async ({

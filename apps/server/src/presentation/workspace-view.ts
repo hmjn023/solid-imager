@@ -1,6 +1,8 @@
 import type { JobDto } from "@solid-imager/core/jobs";
 import type { Media, MediaDetails } from "@solid-imager/core/media";
+import type { SafeMediaSource } from "@solid-imager/core/sources";
 import type { QueryUiState } from "@solid-imager/ui/query";
+import type { SearchSourceSelectController } from "@solid-imager/ui/screens/search";
 import { type Accessor, createSignal, onSettled, until } from "solid-js";
 
 type SearchView = {
@@ -13,6 +15,8 @@ type SearchView = {
 	media: Media[];
 	total: number;
 	selectedIds: string[];
+	sources: SafeMediaSource[] | undefined;
+	sourceSelect: SearchSourceSelectController;
 };
 type MediaView = { kind: "media"; media: MediaDetails };
 type JobsView = {
