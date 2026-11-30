@@ -1,9 +1,10 @@
 import { t } from "@solid-imager/i18n";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { Link } from "@tanstack/solid-router";
-import type { Accessor, JSX } from "solid-js";
+import type { Accessor } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { Dynamic } from "@solidjs/web";
 import { Button } from "../button";
 import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
 import {
@@ -106,8 +107,11 @@ export function Sidebar(props: SidebarProps) {
 						<TooltipTrigger
 							aria-label={t("sidebar.solidImagerLibrary")}
 							as={Link}
-							class="flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-							classList={{ "flex-1": props.expanded }}
+							class={cn(
+								"flex min-w-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
+								{ "flex-1": props.expanded },
+							)}
+
 							onClick={props.onNavigate}
 							to="/search"
 						>
@@ -115,8 +119,10 @@ export function Sidebar(props: SidebarProps) {
 								<Image aria-hidden="true" size={17} />
 							</span>
 							<strong
-								class="min-w-0 flex-1 truncate font-semibold text-base text-foreground"
-								classList={{ hidden: !props.expanded }}
+								class={cn(
+									"min-w-0 flex-1 truncate font-semibold text-base text-foreground",
+									{ hidden: !props.expanded },
+								)}
 							>
 								{t("sidebar.solidImager")}
 							</strong>
@@ -136,7 +142,7 @@ export function Sidebar(props: SidebarProps) {
 									class={cn(
 										"size-11 shrink-0 p-0 text-muted-foreground md:size-8",
 										props.expanded &&
-											"opacity-80 transition-opacity hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none",
+											"transition-opacity hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100",
 									)}
 									onClick={onCollapseToggle()}
 									size="icon"
@@ -162,24 +168,25 @@ export function Sidebar(props: SidebarProps) {
 								aria-label={t("sidebar.quickActions")}
 								as={Button}
 								class={cn(
-									"h-10 w-full border border-border bg-card text-muted-foreground shadow-none hover:bg-muted",
+									"h-11 w-full border border-input bg-card text-muted-foreground shadow-none hover:bg-muted sm:h-9",
 									props.expanded
-										? "justify-start gap-2 px-3"
+										? "justify-start gap-1.5 px-2.5"
 										: "justify-center px-0",
 								)}
 								onClick={onOpenCommandPalette()}
 								variant="outline"
 							>
-								<Search aria-hidden="true" class="shrink-0" size={16} />
+								<Search aria-hidden="true" class="shrink-0" size={15} />
 								<span
-									class="min-w-0 flex-1 truncate text-left"
-									classList={{ hidden: !props.expanded }}
+									class={cn("min-w-0 flex-1 truncate text-left text-xs", {
+										hidden: !props.expanded,
+									})}
 								>
 									{t("sidebar.quickActions")}
 								</span>
 								<Show when={props.expanded}>
 									<ShortcutKbd
-										class="min-h-5 text-label-xs"
+										class="min-h-5 shrink-0 px-1 text-label-xs"
 										shortcutId="commandPalette"
 									/>
 								</Show>
@@ -361,7 +368,7 @@ export function Sidebar(props: SidebarProps) {
 									tooltipDisabled={props.expanded}
 								>
 									<FileText aria-hidden="true" class="shrink-0" size={18} />
-									<span classList={{ hidden: !props.expanded }}>
+									<span class={{ hidden: !props.expanded }}>
 										{t("sidebar.aPIDocs")}
 									</span>
 								</SidebarMenuButton>

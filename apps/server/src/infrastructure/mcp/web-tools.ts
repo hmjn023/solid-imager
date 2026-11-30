@@ -2,7 +2,8 @@ import {
 	ccipExtractionRequestSchema,
 	startCcipExtractionResponseSchema,
 } from "@solid-imager/core/tagging";
-import { viewToolTitles, type WebToolInfo } from "@solid-imager/core/config";
+import type { WebToolInfo } from "@solid-imager/core/config";
+import { t, type StaticMessageKey } from "@solid-imager/i18n";
 import {
 	defaultState,
 	captureSearchSnapshotResponseSchema,
@@ -192,6 +193,59 @@ export async function registerWebTools(
 			},
 		),
 		defineTool(
+			"select_search_source",
+			"Change the source in the open search filters. Use to narrow the current search while preserving other filters. Leave the filters open for review.",
+			false,
+			z.strictObject({
+				sourceId: z
+					.uuid()
+					.nullable()
+					.describe("Source ID, or null for all sources."),
+			}),
+			async ({ sourceId }, execution, origin) => {
+				execution.throwIfAborted();
+				const view = readWorkspaceView();
+				if (
+					navigation.href() !== origin ||
+					view?.kind !== "search" ||
+					!view.ready
+				)
+					throw new ViewActionError(
+						"Open the search view and wait for it to load.",
+						"SEARCH_VIEW_REQUIRED",
+					);
+				const select = view.sourceSelect;
+				// UI SDK returns undefined before the filter's Select is attached.
+				if (select.getValue() === undefined)
+					throw new ViewActionError(
+						"Open the search filters and wait for the source field to load.",
+						"SEARCH_FILTERS_CLOSED",
+					);
+				if (document.querySelector('[aria-modal="true"]:not([data-closed])'))
+					throw new ViewActionError(
+						"Finish editing or close the dialog before changing the source.",
+						"VIEW_BUSY",
+					);
+				const option =
+					sourceId === null
+						? { id: "", name: t("labels.allSources") }
+						: view.sources?.find(({ id }) => id === sourceId);
+				if (!option)
+					throw new ViewActionError(
+						"Source is unavailable. Use list_sources to find a current ID.",
+						"SOURCE_NOT_FOUND",
+					);
+				select.setValue({ id: option.id, name: option.name });
+				await afterWebViewPaint(execution);
+				if (select.getValue()?.id !== option.id)
+					throw new ViewActionError(
+						"Source selection could not be confirmed. Check the current filters before retrying.",
+						"SOURCE_SELECTION_UNCONFIRMED",
+					);
+				return { sourceId };
+			},
+		),
+		defineTool(
 			"open_media",
 			"Open an image and its metadata in this tab. Use when the user wants to inspect an image from the search results.",
 			false,
@@ -334,14 +388,16 @@ export async function registerWebTools(
 		),
 	];
 
-	const labels: Record<string, string> = {
-		...viewToolTitles,
-		ai_startCcipExtraction: "CCIP特徴抽出を登録",
-		search_media: "メディアを検索",
-		edit_media_tags: "画像のタグを編集",
-		find_tags: "タグを検索",
-		list_sources: "ソース一覧を確認",
-		create_local_source: "ソースを追加",
+	const labels: Record<string, StaticMessageKey> = {
+		get_current_view: "webMcp.inspectView",
+		open_media: "webMcp.openMedia",
+		select_search_source: "mcpPublicationSettings.selectSearchSource",
+		ai_startCcipExtraction: "webMcp.startCcipExtraction",
+		search_media: "webMcp.searchMedia",
+		edit_media_tags: "webMcp.editMediaTags",
+		find_tags: "webMcp.findTags",
+		list_sources: "webMcp.listSources",
+		create_local_source: "webMcp.addSource",
 	};
 	let running = false;
 	const results = await Promise.allSettled(
@@ -383,7 +439,8 @@ export async function registerWebTools(
 					inputSchema: z.toJSONSchema(tool.inputSchema, { io: "input" }),
 					annotations: {
 						...(tool.readOnly ? { readOnlyHint: true } : {}),
-						...(tool.name !== "edit_media_tags"
+						...(tool.name !== "edit_media_tags" &&
+						tool.name !== "select_search_source"
 							? { untrustedContentHint: true }
 							: {}),
 					},
@@ -398,8 +455,8 @@ export async function registerWebTools(
 						running = true;
 						const execution = AbortSignal.any([signal, options.signal]);
 						const id = `webmcp-${crypto.randomUUID()}`;
-						const label = labels[tool.name];
-						toast.loading(`AI: ${label}中…`, { id });
+						const action = t(labels[tool.name]);
+						toast.loading(t("webMcp.running", { action }), { id });
 						try {
 							execution.throwIfAborted();
 							// Another tab may have unpublished this tool since the last discovery.
@@ -417,17 +474,17 @@ export async function registerWebTools(
 								"presentation" in result &&
 								result.presentation === "unconfirmed"
 							) {
-								toast.info(`AI: ${label}しました（画面反映は未確認）`, { id });
+								toast.info(t("webMcp.presentationUnconfirmed", { action }), {
+									id,
+								});
 								return result;
 							}
-							toast.success(`AI: ${label}しました`, { id });
+							toast.success(t("webMcp.completed", { action }), { id });
 							return result;
 						} catch (error) {
 							const canceled = execution.aborted;
 							toast.error(
-								canceled
-									? `AI: ${label}を中断しました`
-									: `AI: ${label}できませんでした`,
+								t(canceled ? "webMcp.canceled" : "webMcp.failed", { action }),
 								{ id },
 							);
 							return {

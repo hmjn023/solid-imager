@@ -3,7 +3,9 @@ import { Show } from "solid-js";
 import { ImportReviewModal } from "./import-review-modal";
 import type { PendingDownloadsIndicatorProps as PendingDownloadsIndicatorBaseProps } from "./pending-downloads-indicator.types";
 import { PendingDownloadsIndicatorCore } from "./pending-downloads-indicator-core";
+import { SidebarMenuButton } from "./sidebar";
 import { cn } from "./utils/cn";
+import { Inbox } from "./workspace/icons";
 
 export type PendingDownloadsIndicatorProps =
 	PendingDownloadsIndicatorBaseProps & {
@@ -15,6 +17,10 @@ export type {
 	ImportEventHandler,
 } from "./pending-downloads-indicator.types";
 
+function formatBadgeCount(count: number): string {
+	return count > 99 ? "99+" : String(count);
+}
+
 export function PendingDownloadsIndicator(
 	props: PendingDownloadsIndicatorProps,
 ) {
@@ -22,63 +28,81 @@ export function PendingDownloadsIndicator(
 		<PendingDownloadsIndicatorCore
 			{...props}
 			renderButton={({ onOpen, pendingCount }) => {
-				const hasPendingImports = () => (pendingCount() ?? 0) > 0;
+				const count = () => pendingCount() ?? 0;
+				const hasPendingImports = () => count() > 0;
+				const accessibleLabel = () =>
+					t("pendingDownloadsIndicator.importInboxValue", {
+						value0: String(
+							hasPendingImports()
+								? t("pendingDownloadsIndicator.valueItems", {
+										value0: String(count()),
+									})
+								: "",
+						),
+					});
 				return (
-					<button
-						aria-disabled={!hasPendingImports()}
-						aria-label={t("pendingDownloadsIndicator.importInboxValue", {
-							value0: String(
-								hasPendingImports()
-									? t("pendingDownloadsIndicator.valueItems", {
-											value0: String(pendingCount()),
-										})
-									: "",
-							),
-						})}
+					<SidebarMenuButton
+						aria-disabled={hasPendingImports() ? "false" : "true"}
+						aria-label={accessibleLabel()}
 						class={cn(
-							"relative flex h-11 w-full items-center justify-start gap-2 rounded-md px-3 font-medium text-muted-foreground text-xs transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-auto disabled:opacity-60 md:h-10",
-							props.compact && "mx-auto size-11 justify-center px-0 md:size-10",
+							"relative h-11 font-medium text-muted-foreground text-sm disabled:pointer-events-auto disabled:opacity-75 md:h-10",
+							props.compact
+								? "size-11 justify-center px-0 md:h-10 md:w-full"
+								: "px-3",
 						)}
 						disabled={!hasPendingImports()}
 						onClick={onOpen}
+						tooltip={accessibleLabel()}
+						tooltipDisabled={!props.compact}
 						type="button"
 					>
-						<span aria-hidden="true" class="text-base leading-none">
-							↓
-						</span>
-						<span class={props.compact ? "sr-only" : undefined}>
+						<Inbox aria-hidden="true" class="shrink-0" size={18} />
+						<span
+							class={cn("min-w-0 flex-1 truncate", {
+								hidden: props.compact,
+							})}
+						>
 							{t("navigation.importInbox")}
 						</span>
 						<Show when={hasPendingImports()}>
 							<span
+								aria-hidden="true"
 								class={cn(
-									"ml-auto rounded-full bg-accent px-1.5 py-0.5 text-label-xs text-primary",
-									props.compact && "absolute top-0.5 right-0.5 m-0",
+									"rounded-full bg-accent font-medium text-primary tabular-nums",
+									props.compact
+										? "absolute top-0.5 right-0.5 px-1 py-0.5 text-micro leading-none"
+										: "ml-auto shrink-0 px-1.5 py-0.5 text-label-xs",
 								)}
 							>
-								{pendingCount()}
+								{formatBadgeCount(count())}
 							</span>
 						</Show>
-					</button>
+					</SidebarMenuButton>
 				);
 			}}
 			renderFallback={() => (
-				<button
+				<SidebarMenuButton
 					aria-label={t("navigation.importInbox")}
 					class={cn(
-						"flex h-11 w-full cursor-default items-center justify-start gap-2 rounded-md bg-transparent px-3 font-medium text-muted-foreground text-xs opacity-60 md:h-10",
-						props.compact && "mx-auto size-11 justify-center px-0 md:size-10",
+						"relative h-11 cursor-default font-medium text-muted-foreground text-sm disabled:opacity-75 md:h-10",
+						props.compact
+							? "size-11 justify-center px-0 md:h-10 md:w-full"
+							: "px-3",
 					)}
 					disabled
+					tooltip={t("navigation.importInbox")}
+					tooltipDisabled={!props.compact}
 					type="button"
 				>
-					<span aria-hidden="true" class="text-base leading-none">
-						↓
-					</span>
-					<span class={props.compact ? "sr-only" : undefined}>
+					<Inbox aria-hidden="true" class="shrink-0" size={18} />
+					<span
+						class={cn("min-w-0 flex-1 truncate", {
+							hidden: props.compact,
+						})}
+					>
 						{t("navigation.importInbox")}
 					</span>
-				</button>
+				</SidebarMenuButton>
 			)}
 			renderModal={(modalProps) => (
 				<ImportReviewModal

@@ -9,16 +9,20 @@ import {
 	pixivDownloadItem,
 	type PixivArtwork,
 } from "@solid-imager/core/external-viewer";
-import {
-	createMemo,
-	createSignal,
-	For,
-	onMount,
-	Show,
-	type JSX,
-} from "solid-js";
-import { Toggle } from "../toggle";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
+import Clock3 from "@lucide/solid/icons/clock-3";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Button } from "../button";
+import { Dialog } from "../dialog";
+import {
+	DropdownMenu,
+	DropdownMenuCheckboxItem,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "../dropdown-menu";
 import {
 	MediaDetailInspector,
 	MediaDetailLayout,
@@ -34,12 +38,17 @@ import {
 import { pixivImageHref } from "./post-media";
 import { PixivPageImports } from "./pixiv-page-imports";
 import { PixivPageReader } from "./pixiv-page-reader";
+import {
+	PixivViewingHistoryContent,
+	type PixivViewingHistoryProps,
+} from "./pixiv-viewing-history-dialog";
 import { readUiStorageValue } from "../ui-storage";
 
 export function PixivArtworkDetail(
 	props: ViewerDetailProps<PixivArtwork> & {
 		related: (id: number) => JSX.Element;
 		historyAction?: JSX.Element;
+		viewingHistory?: PixivViewingHistoryProps & { ready: boolean };
 		bookmarkAction?: (id: number, title: string) => JSX.Element;
 		onSearchTag: (tag: string) => void;
 		onOpenAuthor: (id: string, name: string) => void;
@@ -51,20 +60,20 @@ export function PixivArtworkDetail(
 	return (
 		<ViewerDetail {...props} provider="pixiv">
 			{(post) => {
-				const title =
+				const title = () =>
 					post.title ||
 					t("pixivScreen.pixivValue", { value0: String(post.id) });
 				const [index, setIndex] = createSignal(0);
 				const [showOriginal, setShowOriginal] = createSignal(false);
-				const canRead = post.pages.length > 1 && !post.isAnimation;
-				const readingKey =
+				const canRead = () => post.pages.length > 1 && !post.isAnimation;
+				const readingKey = () =>
 					"solid-imager:pixiv-reading-position:v1:" +
 					JSON.stringify([...props.readingScope, post.id]);
-				onMount(() => {
-					if (!canRead) return;
+				onSettled(() => {
+					if (!canRead()) return;
 					try {
 						const saved = Number(
-							readUiStorageValue(sessionStorage, readingKey),
+							readUiStorageValue(sessionStorage, readingKey()),
 						);
 						if (
 							Number.isInteger(saved) &&
@@ -80,14 +89,24 @@ export function PixivArtworkDetail(
 					if (next === index()) return;
 					setShowOriginal(false);
 					setIndex(next);
-					if (!canRead) return;
+					if (!canRead()) return;
 					try {
-						sessionStorage.setItem(readingKey, String(next));
+						sessionStorage.setItem(readingKey(), String(next));
 					} catch {
 						return;
 					}
 				}
 				const [play, setPlay] = createSignal(false);
+				const [historyOpen, setHistoryOpen] = createSignal(false);
+				let pendingHistory = false;
+				let moreActionsTrigger: HTMLButtonElement | undefined;
+				const openPendingHistory = () => {
+					if (!pendingHistory) return;
+					pendingHistory = false;
+					queueMicrotask(() => {
+						if (moreActionsTrigger?.isConnected) setHistoryOpen(true);
+					});
+				};
 				const page = () => post.pages[index()];
 				const item = createMemo(() => pixivDownloadItem(post, index()));
 				const source = createMemo<MediaSource>(() => {
@@ -106,39 +125,16 @@ export function PixivArtworkDetail(
 				});
 				return (
 					<MediaDetailLayout
+						switchDetailsOnMobile
 						header={
 							<ViewerToolbar
 								{...props}
-								title={title}
+								title={title()}
 								provider="pixiv"
 								actions={
 									<div class="flex flex-wrap items-center gap-2">
-										<Show when={canRead}>
-											<PixivPageReader
-												pages={post.pages}
-												apiBase={props.apiBase()}
-												title={title}
-												index={index()}
-												onPageChange={changePage}
-											/>
-										</Show>
-										<Show
-											when={
-												!post.isAnimation &&
-												page().original &&
-												page().original !== page().preview
-											}
-										>
-											<Toggle
-												variant="outline"
-												class="min-h-11 md:h-9 md:min-h-9 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
-												pressed={showOriginal()}
-												onChange={setShowOriginal}
-											>
-												{t("pixivArtworkDetail.viewOriginal")}
-											</Toggle>
-										</Show>
 										<ViewerActions
+											hideSourceLink
 											item={item()}
 											imports={props.imports}
 											importLabel={
@@ -146,11 +142,96 @@ export function PixivArtworkDetail(
 													? t("pixivArtworkDetail.addUgoiraToImportInbox")
 													: t("pixivArtworkDetail.addThisImageToImportInbox")
 											}
-											sourceLabel={t("pixivArtworkDetail.originalWork")}
-											sourceHref={`https://www.pixiv.net/artworks/${post.id}`}
 										/>
-										{props.historyAction}
-										{props.bookmarkAction?.(post.id, title)}
+										<Show when={canRead()}>
+											<PixivPageReader
+												pages={post.pages}
+												apiBase={props.apiBase()}
+												title={title()}
+												index={index()}
+												onPageChange={changePage}
+											/>
+										</Show>
+										{props.bookmarkAction?.(post.id, title())}
+										<Show when={!props.viewingHistory}>
+											{props.historyAction}
+										</Show>
+										<DropdownMenu placement="bottom-end">
+											<DropdownMenuTrigger
+												ref={(element: HTMLButtonElement) => {
+													moreActionsTrigger = element;
+												}}
+												as={Button}
+												variant="outline"
+												size="sm"
+												class="min-h-11 gap-1.5 bg-card md:h-9 md:min-h-9"
+											>
+												{t("mediaActions.moreActions")}
+												<ChevronDown aria-hidden="true" size={14} />
+											</DropdownMenuTrigger>
+											<DropdownMenuContent
+												class="workspace-theme min-w-48"
+												onCloseAutoFocus={openPendingHistory}
+											>
+												<Show
+													when={
+														!post.isAnimation &&
+														page().original &&
+														page().original !== page().preview
+													}
+												>
+													<DropdownMenuCheckboxItem
+														class="min-h-11 sm:min-h-9"
+														checked={showOriginal()}
+														onChange={setShowOriginal}
+													>
+														{t("pixivArtworkDetail.viewOriginal")}
+													</DropdownMenuCheckboxItem>
+												</Show>
+												<Show when={props.viewingHistory}>
+													{(history) => (
+														<DropdownMenuItem
+															class="min-h-11 sm:min-h-9"
+															disabled={!history().ready}
+															onSelect={() => {
+																pendingHistory = true;
+															}}
+														>
+															<Clock3 aria-hidden="true" size={14} />
+															{t("pixivViewingHistory.title")}
+														</DropdownMenuItem>
+													)}
+												</Show>
+												<DropdownMenuItem
+													as="a"
+													class="min-h-11 sm:min-h-9"
+													href={`https://www.pixiv.net/artworks/${post.id}`}
+													target="_blank"
+													rel="noopener noreferrer"
+												>
+													<ExternalLink aria-hidden="true" size={14} />
+													{t("pixivArtworkDetail.originalWork")}
+												</DropdownMenuItem>
+											</DropdownMenuContent>
+										</DropdownMenu>
+										<Show when={props.viewingHistory}>
+											{(history) => (
+												<Dialog
+													open={historyOpen()}
+													onOpenChange={setHistoryOpen}
+												>
+													<PixivViewingHistoryContent
+														{...history()}
+														onCloseAutoFocus={(event) => {
+															event.preventDefault();
+															moreActionsTrigger?.focus({
+																preventScroll: true,
+															});
+														}}
+													/>
+												</Dialog>
+											)}
+										</Show>
 									</div>
 								}
 							/>
@@ -158,7 +239,7 @@ export function PixivArtworkDetail(
 						viewer={
 							<MediaViewer
 								source={source()}
-								fileName={title}
+								fileName={title()}
 								width={page().width}
 								height={page().height}
 							/>
@@ -227,7 +308,7 @@ export function PixivArtworkDetail(
 										name={
 											<Button
 												variant="link"
-												class="h-auto whitespace-normal p-0 text-left"
+												class="h-auto max-w-full whitespace-normal break-words p-0 text-left font-medium text-sm"
 												onClick={() =>
 													props.onOpenAuthor(post.userId, post.author)
 												}
@@ -244,6 +325,7 @@ export function PixivArtworkDetail(
 												{(tag) => (
 													<MediaTagBadge
 														name={tag}
+														variant="secondary"
 														onSearch={() => props.onSearchTag(tag)}
 														searchLabel={t(
 															"danbooruPostDetail.searchForValue",

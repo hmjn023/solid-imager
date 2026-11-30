@@ -1,33 +1,42 @@
 import { t } from "@solid-imager/i18n";
-import { createSignal, onMount, type Accessor, type JSX } from "solid-js";
+import type { DialogController } from "@ui-sdk/solid/dialog";
+import { createSignal, onSettled, type Accessor } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Button } from "../button";
-import { Menu, Search } from "../workspace/icons";
+import { SheetTrigger } from "../sheet";
+import { Image, Menu, Search } from "../workspace/icons";
 
 export function MobileHeader(props: {
+	menuController: DialogController;
 	onOpenCommandPalette?: () => void;
-	onOpenMenu: () => void;
 	renderPendingDownloadsIndicator?: (compact: Accessor<boolean>) => JSX.Element;
-	triggerRef?: (element: HTMLButtonElement) => void;
 }) {
 	const [menuReady, setMenuReady] = createSignal(false);
-	onMount(() => setMenuReady(true));
+	onSettled(() => {
+		setMenuReady(true);
+	});
 
 	return (
-		<header class="flex h-14 shrink-0 items-center gap-3 border-border border-b bg-background px-3 md:hidden">
-			<Button
+		<header class="flex h-14 shrink-0 items-center gap-2 border-border border-b bg-surface-subtle px-3 md:hidden">
+			<SheetTrigger
 				aria-label={t("mobileHeader.openMenu")}
+				as={Button}
 				class="size-11 p-0"
+				controller={props.menuController}
 				disabled={!menuReady()}
-				onClick={props.onOpenMenu}
-				ref={props.triggerRef}
 				size="icon"
 				variant="ghost"
 			>
 				<Menu aria-hidden="true" size={19} />
-			</Button>
-			<strong class="min-w-0 flex-1 truncate font-semibold">
-				{t("sidebar.solidImager")}
-			</strong>
+			</SheetTrigger>
+			<div class="flex min-w-0 flex-1 items-center gap-2">
+				<span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+					<Image aria-hidden="true" size={15} />
+				</span>
+				<strong class="min-w-0 truncate font-semibold text-base text-foreground">
+					{t("sidebar.solidImager")}
+				</strong>
+			</div>
 			{props.onOpenCommandPalette ? (
 				<Button
 					aria-label={t("sidebar.quickActions")}

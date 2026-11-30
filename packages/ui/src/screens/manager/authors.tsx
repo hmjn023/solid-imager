@@ -1,7 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import type { Author, NewAuthor } from "@solid-imager/core/authors";
-import { createQuery } from "@tanstack/solid-query";
-import ChevronDown from "lucide-solid/icons/chevron-down";
+import { useQuery } from "@tanstack/solid-query";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Alert, AlertDescription } from "../../alert";
 import { Button } from "../../button";
@@ -43,6 +43,8 @@ import { createDebouncedSignal } from "../../utils/debounce";
 import { AuthorAccountVerificationPanel } from "./author-account-verification";
 import { ManagedThumbnailImage } from "../../managed-thumbnail-image";
 import type { AuthorManagementActions } from "./authors.types";
+import { ManagerTableSkeleton } from "./entity-panel";
+import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 
 function authorLabel(author: Author): string {
 	const accounts = author.accounts
@@ -96,7 +98,7 @@ function AuthorPicker(props: {
 	);
 	const options = createMemo(() => {
 		const selected = props.value;
-		// Kobalte resolves the controlled selection from options, even when filtered out.
+		// Keep the current selection available when the search filters it out.
 		return selected && !filteredIds().has(selected.id)
 			? [...filteredAuthors(), selected]
 			: filteredAuthors();
@@ -156,17 +158,21 @@ export function AuthorManagementPanel(props: {
 	const [remoteId, setRemoteId] = createSignal("");
 	const [platform, setPlatform] =
 		createSignal<NonNullable<NewAuthor["platform"]>>("twitter");
-	const authors = createQuery(() => ({
+	const authors = useQuery(() => ({
 		queryKey: ["authors", "management"],
 		queryFn: props.actions.list,
 	}));
 	const source = createMemo(
-		() => authors.data?.find((author) => author.id === sourceId()) ?? null,
+		() =>
+			readQueryData(authors)?.find((author) => author.id === sourceId()) ??
+			null,
 	);
 	const target = createMemo(
-		() => authors.data?.find((author) => author.id === targetId()) ?? null,
+		() =>
+			readQueryData(authors)?.find((author) => author.id === targetId()) ??
+			null,
 	);
-	const media = createQuery(() => ({
+	const media = useQuery(() => ({
 		queryKey: ["authors", "media", sourceId(), mediaSourceId(), offset()],
 		enabled: Boolean(sourceId()),
 		queryFn: () =>
@@ -248,7 +254,7 @@ export function AuthorManagementPanel(props: {
 				// Stay on a valid page after removing the final rows on the current page.
 				const remaining = Math.max(
 					0,
-					(media.data?.total ?? 0) - result.changedCount,
+					(readQueryData(media)?.total ?? 0) - result.changedCount,
 				);
 				setOffset(
 					Math.min(offset(), Math.max(0, Math.ceil(remaining / 50) - 1) * 50),
@@ -267,16 +273,12 @@ export function AuthorManagementPanel(props: {
 	const platforms = ["twitter", "pixiv-fanbox", "danbooru", "pixiv"] as const;
 	return (
 		<div class="space-y-5">
-			<div>
-				<h2 class="font-semibold text-lg">
-					{t("types.authorsAndExternalAccounts")}
-				</h2>
-				<p class="mt-1 text-sm text-muted-foreground">
-					{t(
-						"authors.verifyEarlierRegistrationsAgainstTheOriginalPostsDisplayNames",
-					)}
-				</p>
-			</div>
+			<ManagerSectionHeader
+				description={t(
+					"authors.verifyEarlierRegistrationsAgainstTheOriginalPostsDisplayNames",
+				)}
+				title={t("types.authorsAndExternalAccounts")}
+			/>
 			<Show when={authors.isError}>
 				<ErrorState
 					title={t("authors.couldNotLoadAuthors")}
@@ -284,12 +286,12 @@ export function AuthorManagementPanel(props: {
 				/>
 			</Show>
 			<Show when={authors.isPending}>
-				<output>{t("authors.loadingAuthors")}</output>
+				<ManagerTableSkeleton label={t("authors.loadingAuthors")} />
 			</Show>
-			<div class="grid gap-4 lg:grid-cols-2">
+			<div class={`grid gap-4 lg:grid-cols-2 ${MANAGER_CARD_CLASS}`}>
 				<AuthorPicker
 					label={t("authors.authorToCorrect")}
-					options={authors.data ?? []}
+					options={readQueryData(authors) ?? []}
 					value={source()}
 					disabled={busy()}
 					onChange={(author) => {
@@ -300,7 +302,7 @@ export function AuthorManagementPanel(props: {
 				/>
 				<AuthorPicker
 					label={t("authors.correctAuthorDestination")}
-					options={(authors.data ?? []).filter(
+					options={(readQueryData(authors) ?? []).filter(
 						(author) => author.id !== sourceId(),
 					)}
 					value={target()}
@@ -310,7 +312,7 @@ export function AuthorManagementPanel(props: {
 			</div>
 			<Show when={source()}>
 				{(current) => (
-					<section class="space-y-3 border-y py-4">
+					<section class={`space-y-3 ${MANAGER_CARD_CLASS}`}>
 						<h3 class="font-medium">
 							{t("authors.currentRegistrationValue", {
 								value0: String(current().name),
@@ -406,12 +408,12 @@ export function AuthorManagementPanel(props: {
 					</section>
 				)}
 			</Show>
-			<Collapsible class="border-y py-3">
+			<Collapsible class="rounded-md border border-border bg-card p-4">
 				<CollapsibleTrigger class="group flex w-full cursor-pointer items-center justify-between gap-2 rounded-md py-1 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
 					<span>{t("authors.registerANewDestinationAuthor")}</span>
 					<ChevronDown
 						aria-hidden="true"
-						class="shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-data-[expanded]:rotate-180"
+						class="shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-data-[open]:rotate-180"
 						size={16}
 					/>
 				</CollapsibleTrigger>
@@ -519,7 +521,7 @@ export function AuthorManagementPanel(props: {
 					</Select>
 				</div>
 				<Show when={media.isPending}>
-					<output>{t("authors.loadingMedia")}</output>
+					<ManagerTableSkeleton label={t("authors.loadingMedia")} />
 				</Show>
 				<Show when={media.isError}>
 					<ErrorState
@@ -527,7 +529,7 @@ export function AuthorManagementPanel(props: {
 						onRetry={() => void media.refetch()}
 					/>
 				</Show>
-				<Show when={media.data}>
+				<Show when={readQueryData(media)}>
 					{(page) => (
 						<>
 							<div class="flex flex-wrap items-center gap-2">
@@ -754,3 +756,5 @@ export function AuthorManagementPanel(props: {
 		</div>
 	);
 }
+
+import { readQueryData } from "../../query-state";

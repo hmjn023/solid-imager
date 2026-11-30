@@ -6,15 +6,9 @@ import type {
 	StartCcipExtractionResponse,
 } from "@solid-imager/core/tagging";
 import { getErrorMessage } from "@solid-imager/core/utils";
-import Copy from "lucide-solid/icons/copy";
-import ExternalLink from "lucide-solid/icons/external-link";
-import {
-	type Accessor,
-	createEffect,
-	createSignal,
-	on,
-	onCleanup,
-} from "solid-js";
+import Copy from "@lucide/solid/icons/copy";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import { type Accessor, createEffect, createSignal, untrack } from "solid-js";
 import { Button } from "./button";
 import {
 	DropdownMenu,
@@ -32,6 +26,7 @@ import {
 	Binary,
 	ChevronDown,
 	Download,
+	Ellipsis,
 	Scan,
 	ScanSearch,
 	Sparkles,
@@ -56,13 +51,13 @@ export type MediaActionsProps = {
 	onDelete?: () => void | Promise<void>;
 	aiTaggingModal?: (
 		props: MediaActionModalProps,
-	) => import("solid-js").JSX.Element;
+	) => import("@solidjs/web").JSX.Element;
 	characterCropModal?: (
 		props: MediaActionModalProps,
-	) => import("solid-js").JSX.Element;
+	) => import("@solidjs/web").JSX.Element;
 	oppaiOracleModal?: (
 		props: MediaActionModalProps,
-	) => import("solid-js").JSX.Element;
+	) => import("@solidjs/web").JSX.Element;
 	getCcipVectorStatus?: () => Promise<CcipVectorStatus>;
 	startCcipExtraction?: (
 		force: boolean,
@@ -141,26 +136,22 @@ export function MediaActions(props: MediaActionsProps) {
 	};
 
 	createEffect(
-		on(
-			[
-				() => props.media.id,
-				() => props.media.mediaSourceId,
-				() => props.media.mediaType,
-			],
-			() => {
-				setIsAiTaggingModalOpen(false);
-				setIsOppaiOracleModalOpen(false);
-				setIsCharacterCropModalOpen(false);
-				setMoreActionsOpen(false);
-				setIsExtractingCcip(false);
-				setIsExtractingEmbedding(false);
-				setIsCcipJobPending(false);
+		() => [props.media.id, props.media.mediaSourceId, props.media.mediaType],
+		() => {
+			setIsAiTaggingModalOpen(false);
+			setIsOppaiOracleModalOpen(false);
+			setIsCharacterCropModalOpen(false);
+			setMoreActionsOpen(false);
+			setIsExtractingCcip(false);
+			setIsExtractingEmbedding(false);
+			setIsCcipJobPending(false);
+			setActiveCcipJobId(null);
+			setCcipMissingStatusCount(0);
+			untrack(() => {
 				setCcipStatus(props.getCcipVectorStatus ? "missing" : "ready");
-				setActiveCcipJobId(null);
-				setCcipMissingStatusCount(0);
 				void refreshCcipStatus();
-			},
-		),
+			});
+		},
 	);
 
 	const handleEmbeddingExtraction = async () => {
@@ -267,12 +258,12 @@ export function MediaActions(props: MediaActionsProps) {
 		);
 	}
 
-	createEffect(() => {
+	createTrackedEffect(() => {
 		if (!isCcipJobPending() || !activeCcipJobId()) return;
 		const intervalId = setInterval(() => {
 			void refreshCcipStatus();
 		}, CCIP_STATUS_REFRESH_INTERVAL_MS);
-		onCleanup(() => clearInterval(intervalId));
+		return () => clearInterval(intervalId);
 	});
 
 	const handleDownload = async () => {
@@ -295,13 +286,14 @@ export function MediaActions(props: MediaActionsProps) {
 	};
 
 	const handleDelete = async () => {
-		if (!props.onDelete || isDeleting()) return;
+		if (!props.onDelete || isDeleting()) return false;
 		setIsDeleting(true);
 		setDeleteError(undefined);
 		try {
 			await props.onDelete();
 			setIsDeleteDialogOpen(false);
 			toast.success(t("mediaActions.mediaDeleted"));
+			return true;
 		} catch (error) {
 			const message = getErrorMessage(error);
 			setDeleteError(message);
@@ -310,6 +302,7 @@ export function MediaActions(props: MediaActionsProps) {
 					value0: String(message),
 				}),
 			);
+			return false;
 		} finally {
 			setIsDeleting(false);
 		}
@@ -330,20 +323,20 @@ export function MediaActions(props: MediaActionsProps) {
 
 	return (
 		<>
-			<div class="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+			<div class="flex w-full flex-nowrap items-center gap-1.5 md:w-auto md:gap-2">
 				<ShowAction when={supportsVisualAnalysis() && props.aiTaggingModal}>
 					<Button
-						class="min-h-11 min-w-32 flex-1 md:h-9 md:min-h-9 md:flex-none"
+						class="min-h-11 min-w-0 flex-1 md:h-9 md:min-h-9 md:flex-none"
 						onClick={() => setIsAiTaggingModalOpen(true)}
 						size="sm"
 					>
 						<Sparkles aria-hidden="true" size={15} />
-						{t("mediaActions.extractTags")}
+						<span class="truncate">{t("mediaActions.extractTags")}</span>
 					</Button>
 				</ShowAction>
 				<ShowAction when={supportsVisualAnalysis() && props.onFindSimilar}>
 					<Button
-						class="min-h-11 min-w-32 flex-1 md:h-9 md:min-h-9 md:flex-none"
+						class="min-h-11 min-w-0 flex-1 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-90 md:h-9 md:min-h-9 md:flex-none"
 						disabled={
 							props.getCcipVectorStatus !== undefined &&
 							ccipStatus() !== "ready"
@@ -358,7 +351,7 @@ export function MediaActions(props: MediaActionsProps) {
 						variant="outline"
 					>
 						<ScanSearch aria-hidden="true" size={15} />
-						{t("mediaActions.findSimilar")}
+						<span class="truncate">{t("mediaActions.findSimilar")}</span>
 					</Button>
 				</ShowAction>
 				<ShowAction
@@ -378,9 +371,19 @@ export function MediaActions(props: MediaActionsProps) {
 						open={moreActionsOpen()}
 						placement="bottom-end"
 					>
-						<DropdownMenuTrigger class="flex min-h-11 min-w-32 flex-1 items-center justify-center gap-2 rounded-md border border-input bg-card px-3 font-medium text-foreground text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:min-h-9 md:flex-none">
-							{t("mediaActions.moreActions")}
-							<ChevronDown aria-hidden="true" size={14} />
+						<DropdownMenuTrigger
+							class="flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-card p-0 font-medium text-foreground text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:px-3 md:h-9 md:min-h-9"
+							title={t("mediaActions.moreActions")}
+						>
+							<Ellipsis aria-hidden="true" class="sm:hidden" size={16} />
+							<span class="sr-only sm:not-sr-only">
+								{t("mediaActions.moreActions")}
+							</span>
+							<ChevronDown
+								aria-hidden="true"
+								class="hidden sm:inline"
+								size={14}
+							/>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent class="workspace-theme w-64 space-y-1 p-1.5 shadow-xl">
 							<ShowAction
@@ -554,9 +557,11 @@ export function MediaActions(props: MediaActionsProps) {
 
 type ShowActionProps = {
 	when: unknown;
-	children: import("solid-js").JSX.Element;
+	children: import("@solidjs/web").JSX.Element;
 };
 
 function ShowAction(props: ShowActionProps) {
 	return <>{props.when ? props.children : null}</>;
 }
+
+import { createTrackedEffect } from "solid-js";

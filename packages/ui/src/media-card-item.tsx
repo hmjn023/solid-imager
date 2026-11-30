@@ -1,7 +1,7 @@
 import { mediaTypeLabel } from "./display-labels";
 import { t } from "@solid-imager/i18n";
 import type { MediaSafe } from "@solid-imager/core/media";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { Card } from "./card";
 import { Checkbox, CheckboxControl, CheckboxLabel } from "./checkbox";
@@ -80,7 +80,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 	return (
 		<Card
 			class={cn(
-				"overflow-hidden shadow shadow-lg transition-shadow hover:shadow-lg",
+				"overflow-hidden transition-colors hover:border-input",
 				selected() && "ring-2 ring-primary",
 				props.class,
 			)}
@@ -128,7 +128,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 							onClick={(event) => event.stopPropagation()}
 							onChange={() => props.onSelect?.(props.media.id)}
 						>
-							<CheckboxControl class="h-5 w-5 rounded border-input bg-card text-primary shadow-sm focus:ring-primary" />
+							<CheckboxControl class="h-5 w-5 rounded border-input bg-card text-primary shadow-2xs focus-visible:ring-ring" />
 							<CheckboxLabel class="sr-only">
 								{t("actions.selectMedia")}
 							</CheckboxLabel>

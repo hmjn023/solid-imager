@@ -1,3 +1,4 @@
+import { cn } from "@solid-imager/ui/utils";
 import { t } from "@solid-imager/i18n";
 import { Alert, AlertDescription } from "@solid-imager/ui/alert";
 import {
@@ -22,6 +23,7 @@ import {
 import { FormFieldMessage } from "@solid-imager/ui/form-message";
 import { Input } from "@solid-imager/ui/input";
 import { Label } from "@solid-imager/ui/label";
+import { ManagementHeader } from "@solid-imager/ui/management-layout";
 import { createSignal, For, Show } from "solid-js";
 import { checkServerHealth } from "~/infrastructure/settings/server-health";
 import {
@@ -302,238 +304,252 @@ export function ServerSettingsScreen(props: ServerSettingsScreenProps) {
 	};
 
 	return (
-		<section
-			class="grid min-w-0 gap-4"
-			classList={{ "px-4 py-6 sm:px-6": props.showHeader !== false }}
-		>
+		<section class="flex min-w-0 flex-col">
 			<Show when={props.showHeader !== false}>
-				<header class="space-y-1 border-primary border-s-2 ps-3">
-					<h1 class="font-semibold text-xl tracking-tight">
-						{t("servers.serverConnections")}
-					</h1>
-					<p class="text-muted-foreground text-sm">
-						{t(
-							"serverSettingsScreen.chooseWhichSolidImagerServerTheTauriAppUses",
-						)}
-					</p>
-				</header>
-			</Show>
-
-			<Show when={error()}>
-				{(message) => (
-					<Alert variant="destructive">
-						<AlertDescription>{message()}</AlertDescription>
-					</Alert>
-				)}
+				<ManagementHeader
+					description={t(
+						"serverSettingsScreen.chooseWhichSolidImagerServerTheTauriAppUses",
+					)}
+					title={t("servers.serverConnections")}
+				/>
 			</Show>
 
 			<div
-				class="grid items-start gap-4"
-				classList={{ "lg:grid-cols-server-settings": hasSavedServers() }}
+				class={cn("grid min-w-0 gap-4", {
+					"px-3 py-4 sm:px-4 lg:px-6 lg:py-5 xl:px-8":
+						props.showHeader !== false,
+				})}
 			>
-				<Show when={hasSavedServers()}>
-					<Card class="@container min-w-0">
-						<CardHeader>
-							<CardTitle>{t("serverSettingsScreen.savedServers")}</CardTitle>
-							<CardDescription>
-								{t(
-									"serverSettingsScreen.theActiveServerIsUsedForAPIRequestsThumbnails",
-								)}
-							</CardDescription>
-						</CardHeader>
-						<CardContent>
-							<div class="divide-y divide-border border-border border-t">
-								<For each={localSettings().servers}>
-									{(server) => (
-										<div
-											class="grid gap-3 py-3 text-sm transition-colors last:pb-0 @xl:grid-cols-content-action @xl:items-center"
-											classList={{
-												"rounded-md bg-accent/50 px-3":
-													editingId() === server.id,
-											}}
-										>
-											<div class="min-w-0">
-												<div class="flex flex-wrap items-center gap-2">
-													<span class="min-w-0 wrap-break-word font-medium">
-														{server.name}
-													</span>
-													<Show
-														when={localSettings().activeServerId === server.id}
-													>
-														<Badge>
-															{t("serverSettingsScreen.activeBadge")}
-														</Badge>
-													</Show>
-													<Show when={editingId() === server.id}>
-														<Badge variant="outline">
-															{t("serverSettingsScreen.editingBadge")}
-														</Badge>
-													</Show>
+				<Show when={error()}>
+					{(message) => (
+						<Alert variant="destructive">
+							<AlertDescription>{message()}</AlertDescription>
+						</Alert>
+					)}
+				</Show>
+
+				<div
+					class={cn("grid items-start gap-4", {
+						"lg:grid-cols-server-settings": hasSavedServers(),
+					})}
+				>
+					<Show when={hasSavedServers()}>
+						<Card class="@container min-w-0">
+							<CardHeader>
+								<CardTitle>{t("serverSettingsScreen.savedServers")}</CardTitle>
+								<CardDescription>
+									{t(
+										"serverSettingsScreen.theActiveServerIsUsedForAPIRequestsThumbnails",
+									)}
+								</CardDescription>
+							</CardHeader>
+							<CardContent>
+								<div class="divide-y divide-border border-border border-t">
+									<For each={localSettings().servers}>
+										{(server) => (
+											<div
+												class={cn(
+													"grid gap-3 py-3 text-sm transition-colors last:pb-0 @xl:grid-cols-content-action @xl:items-center",
+													{
+														"rounded-md bg-accent/50 px-3":
+															editingId() === server.id,
+													},
+												)}
+											>
+												<div class="min-w-0">
+													<div class="flex flex-wrap items-center gap-2">
+														<span class="min-w-0 wrap-break-word font-medium">
+															{server.name}
+														</span>
+														<Show
+															when={
+																localSettings().activeServerId === server.id
+															}
+														>
+															<Badge>
+																{t("serverSettingsScreen.activeBadge")}
+															</Badge>
+														</Show>
+														<Show when={editingId() === server.id}>
+															<Badge variant="outline">
+																{t("serverSettingsScreen.editingBadge")}
+															</Badge>
+														</Show>
+													</div>
+													<p class="mt-1 break-all text-muted-foreground">
+														{server.baseUrl}
+													</p>
+													<HealthStatus
+														state={() => healthChecks()[server.id]}
+													/>
 												</div>
-												<p class="mt-1 break-all text-muted-foreground">
-													{server.baseUrl}
-												</p>
-												<HealthStatus state={() => healthChecks()[server.id]} />
-											</div>
-											<div class="flex flex-wrap gap-2 @xl:justify-end">
-												<Button
-													aria-busy={isCheckingKey(server.id)}
-													disabled={isSaving() || isCheckingKey(server.id)}
-													onClick={() =>
-														void runHealthCheck(server.id, server.baseUrl)
-													}
-													class="h-11 sm:h-9"
-													size="sm"
-													variant="outline"
-												>
-													{t("serverSettingsScreen.checkStatus")}
-												</Button>
-												<Show
-													when={localSettings().activeServerId !== server.id}
-												>
+												<div class="flex flex-wrap gap-2 @xl:justify-end">
+													<Button
+														aria-busy={
+															isCheckingKey(server.id) ? "true" : "false"
+														}
+														disabled={isSaving() || isCheckingKey(server.id)}
+														onClick={() =>
+															void runHealthCheck(server.id, server.baseUrl)
+														}
+														class="h-11 sm:h-9"
+														size="sm"
+														variant="outline"
+													>
+														{t("serverSettingsScreen.checkStatus")}
+													</Button>
+													<Show
+														when={localSettings().activeServerId !== server.id}
+													>
+														<Button
+															disabled={isSaving()}
+															onClick={() => void selectServer(server.id)}
+															class="h-11 sm:h-9"
+															size="sm"
+														>
+															{t("serverSettingsScreen.useServer")}
+														</Button>
+													</Show>
 													<Button
 														disabled={isSaving()}
-														onClick={() => void selectServer(server.id)}
+														onClick={() => beginEdit(server)}
+														variant="outline"
 														class="h-11 sm:h-9"
 														size="sm"
 													>
-														{t("serverSettingsScreen.useServer")}
+														{t("actions.edit")}
 													</Button>
-												</Show>
-												<Button
-													disabled={isSaving()}
-													onClick={() => beginEdit(server)}
-													variant="outline"
-													class="h-11 sm:h-9"
-													size="sm"
-												>
-													{t("actions.edit")}
-												</Button>
-												<Button
-													disabled={isSaving()}
-													onClick={() => setPendingDeleteServer(server)}
-													class="h-11 sm:h-9"
-													size="sm"
-													variant="destructive"
-												>
-													{t("actions.delete")}
-												</Button>
+													<Button
+														disabled={isSaving()}
+														onClick={() => setPendingDeleteServer(server)}
+														class="h-11 sm:h-9"
+														size="sm"
+														variant="destructive"
+													>
+														{t("actions.delete")}
+													</Button>
+												</div>
 											</div>
-										</div>
-									)}
-								</For>
-							</div>
-						</CardContent>
-					</Card>
-				</Show>
-				<Card class="@container min-w-0">
-					<CardHeader>
-						<CardTitle>
-							{editingId()
-								? t("serverSettingsScreen.editServer")
-								: t("serverSettingsScreen.addServer")}
-						</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<form
-							class="grid grid-cols-1 items-start gap-4 @xl:grid-cols-2"
-							onSubmit={(event) => void submit(event)}
-						>
-							<div class="grid min-w-0 gap-2">
-								<Label for="server-name">{t("labels.name")}</Label>
-								<Input
-									aria-describedby={
-										nameError() ? "server-name-error" : undefined
-									}
-									aria-invalid={nameError() ? "true" : undefined}
-									autocomplete="off"
-									class="sm:min-h-9"
-									id="server-name"
-									onInput={(event) => {
-										setName(event.currentTarget.value);
-										setNameError(undefined);
-										setHealthCheck("form", undefined);
-									}}
-									placeholder={t("serverSettingsScreen.homeServer")}
-									ref={(el) => {
-										nameInputRef = el;
-									}}
-									value={name()}
-								/>
-								<FormFieldMessage
-									id="server-name-error"
-									message={nameError()}
-								/>
-							</div>
-							<div class="grid min-w-0 gap-2">
-								<Label for="server-url">
-									{t("serverSettingsScreen.serverURL")}
-								</Label>
-								<Input
-									aria-describedby={
-										urlError()
-											? "server-url-error server-url-help"
-											: "server-url-help"
-									}
-									aria-invalid={urlError() ? "true" : undefined}
-									autocomplete="url"
-									class="sm:min-h-9"
-									id="server-url"
-									onInput={(event) => {
-										setBaseUrl(event.currentTarget.value);
-										setUrlError(undefined);
-										setHealthCheck("form", undefined);
-									}}
-									placeholder={t("serverSettingsScreen.httpsImagerExampleCom")}
-									ref={(el) => {
-										urlInputRef = el;
-									}}
-									value={baseUrl()}
-								/>
-								<FormFieldMessage id="server-url-error" message={urlError()} />
-								<p class="text-muted-foreground text-xs" id="server-url-help">
-									{t(
-										"serverSettingsScreen.useTheServerOriginIncludingItsPortWhenOne",
-									)}
-								</p>
-							</div>
-							<div class="col-span-full flex flex-wrap items-center gap-2 border-border border-t pt-4">
-								<Button
-									aria-busy={isCheckingKey("form")}
-									class="sm:h-9"
-									disabled={isSaving() || isCheckingKey("form")}
-									onClick={() => void runHealthCheck("form", baseUrl())}
-									type="button"
-									variant="outline"
-								>
-									{t("serverSettingsScreen.checkConnection")}
-								</Button>
-								<Button
-									aria-busy={isSaving()}
-									class="sm:h-9"
-									disabled={isSaving()}
-									type="submit"
-								>
-									{editingId()
-										? t("actions.saveChanges")
-										: t("serverSettingsScreen.addServer")}
-								</Button>
-								<Show when={editingId()}>
+										)}
+									</For>
+								</div>
+							</CardContent>
+						</Card>
+					</Show>
+					<Card class="@container min-w-0">
+						<CardHeader>
+							<CardTitle>
+								{editingId()
+									? t("serverSettingsScreen.editServer")
+									: t("serverSettingsScreen.addServer")}
+							</CardTitle>
+						</CardHeader>
+						<CardContent>
+							<form
+								class="grid grid-cols-1 items-start gap-4 @xl:grid-cols-2"
+								onSubmit={(event) => void submit(event)}
+							>
+								<div class="grid min-w-0 gap-2">
+									<Label for="server-name">{t("labels.name")}</Label>
+									<Input
+										aria-describedby={
+											nameError() ? "server-name-error" : undefined
+										}
+										aria-invalid={nameError() ? "true" : undefined}
+										autocomplete="off"
+										class="sm:min-h-9"
+										id="server-name"
+										onInput={(event) => {
+											setName(event.currentTarget.value);
+											setNameError(undefined);
+											setHealthCheck("form", undefined);
+										}}
+										placeholder={t("serverSettingsScreen.homeServer")}
+										ref={(el) => {
+											nameInputRef = el;
+										}}
+										value={name()}
+									/>
+									<FormFieldMessage
+										id="server-name-error"
+										message={nameError()}
+									/>
+								</div>
+								<div class="grid min-w-0 gap-2">
+									<Label for="server-url">
+										{t("serverSettingsScreen.serverURL")}
+									</Label>
+									<Input
+										aria-describedby={
+											urlError()
+												? "server-url-error server-url-help"
+												: "server-url-help"
+										}
+										aria-invalid={urlError() ? "true" : undefined}
+										autocomplete="url"
+										class="sm:min-h-9"
+										id="server-url"
+										onInput={(event) => {
+											setBaseUrl(event.currentTarget.value);
+											setUrlError(undefined);
+											setHealthCheck("form", undefined);
+										}}
+										placeholder={t(
+											"serverSettingsScreen.httpsImagerExampleCom",
+										)}
+										ref={(el) => {
+											urlInputRef = el;
+										}}
+										value={baseUrl()}
+									/>
+									<FormFieldMessage
+										id="server-url-error"
+										message={urlError()}
+									/>
+									<p class="text-muted-foreground text-xs" id="server-url-help">
+										{t(
+											"serverSettingsScreen.useTheServerOriginIncludingItsPortWhenOne",
+										)}
+									</p>
+								</div>
+								<div class="col-span-full flex flex-wrap items-center gap-2 border-border border-t pt-4">
 									<Button
+										aria-busy={isCheckingKey("form") ? "true" : "false"}
 										class="sm:h-9"
-										disabled={isSaving()}
-										onClick={resetForm}
+										disabled={isSaving() || isCheckingKey("form")}
+										onClick={() => void runHealthCheck("form", baseUrl())}
 										type="button"
 										variant="outline"
 									>
-										{t("actions.cancel")}
+										{t("serverSettingsScreen.checkConnection")}
 									</Button>
-								</Show>
-								<HealthStatus state={() => healthChecks().form} />
-							</div>
-						</form>
-					</CardContent>
-				</Card>
+									<Button
+										aria-busy={isSaving() ? "true" : "false"}
+										class="sm:h-9"
+										disabled={isSaving()}
+										type="submit"
+									>
+										{editingId()
+											? t("actions.saveChanges")
+											: t("serverSettingsScreen.addServer")}
+									</Button>
+									<Show when={editingId()}>
+										<Button
+											class="sm:h-9"
+											disabled={isSaving()}
+											onClick={resetForm}
+											type="button"
+											variant="outline"
+										>
+											{t("actions.cancel")}
+										</Button>
+									</Show>
+									<HealthStatus state={() => healthChecks().form} />
+								</div>
+							</form>
+						</CardContent>
+					</Card>
+				</div>
 			</div>
 
 			<AlertDialog

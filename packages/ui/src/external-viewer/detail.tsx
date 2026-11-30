@@ -1,11 +1,17 @@
 import { t } from "@solid-imager/i18n";
 import type { DownloadItem } from "@solid-imager/core/media";
-import { type JSX, Match, onCleanup, onMount, Show, Switch } from "solid-js";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import { Match, onSettled, Show, Switch } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { ErrorState, OfflineState, QueryStatus } from "../async-state";
 import { Button, buttonVariants } from "../button";
 import { MediaDetailSkeleton } from "../media-detail-skeleton";
 import { MediaDetailToolbar } from "../media-detail-layout";
-import { toQueryUiState, type QueryStateLike } from "../query-state";
+import {
+	readQueryData,
+	toQueryUiState,
+	type QueryStateLike,
+} from "../query-state";
 import { LoadingRegion } from "../skeleton";
 import type { createViewerImports } from "./viewer-imports";
 
@@ -52,27 +58,35 @@ export function ViewerActions(props: {
 	item: DownloadItem | null;
 	imports: ReturnType<typeof createViewerImports>;
 	importLabel: string;
-	sourceHref: string;
-	sourceLabel: string;
+	sourceHref?: string;
+	sourceLabel?: string;
+	hideSourceLink?: boolean;
 }) {
 	const status = () => props.imports.state(props.item?.targetUrl);
 	return (
 		<div class="flex flex-wrap items-center gap-2">
-			<a
-				href={props.sourceHref}
-				class={buttonVariants({
-					class: "min-h-11 md:min-h-9",
-					variant: "outline",
-				})}
-				target="_blank"
-				rel="noopener noreferrer"
+			<Show
+				when={!props.hideSourceLink && props.sourceHref && props.sourceLabel}
 			>
-				{props.sourceLabel} ↗
-			</a>
+				<a
+					href={props.sourceHref}
+					class={buttonVariants({
+						class: "min-h-11 gap-1.5 md:h-9 md:min-h-9",
+						size: "sm",
+						variant: "outline",
+					})}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{props.sourceLabel}
+					<ExternalLink aria-hidden="true" size={14} />
+				</a>
+			</Show>
 			<Button
-				class="min-h-11 md:min-h-9"
+				class="min-h-11 md:h-9 md:min-h-9"
+				size="sm"
 				disabled={!props.item?.targetUrl || status() !== undefined}
-				aria-busy={status() === "pending"}
+				aria-busy={status() === "pending" ? "true" : "false"}
 				onClick={() => props.item && void props.imports.add([props.item])}
 			>
 				{status() === "queued"
@@ -98,8 +112,7 @@ export function ViewerDetail<Post extends { id: number }>(
 			value1: String(props.postId),
 		});
 	const selected = () => {
-		const post =
-			props.query.status === "pending" ? undefined : props.query.data;
+		const post = readQueryData(props.query);
 		return post?.id === props.postId ? post : undefined;
 	};
 	const state = () =>
@@ -113,7 +126,7 @@ export function ViewerDetail<Post extends { id: number }>(
 		await props.query.refetch();
 	};
 	let region!: HTMLElement;
-	onMount(() => {
+	onSettled(() => {
 		region.focus({ preventScroll: true });
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (
@@ -156,7 +169,7 @@ export function ViewerDetail<Post extends { id: number }>(
 			}
 		};
 		window.addEventListener("keydown", handleKeyDown);
-		onCleanup(() => window.removeEventListener("keydown", handleKeyDown));
+		return () => window.removeEventListener("keydown", handleKeyDown);
 	});
 	return (
 		<section

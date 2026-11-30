@@ -1,16 +1,10 @@
 import { getLocale, t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
-import ExternalLink from "lucide-solid/icons/external-link";
-import X from "lucide-solid/icons/x";
-import type { Accessor, JSX } from "solid-js";
-import {
-	createEffect,
-	createMemo,
-	createSignal,
-	onCleanup,
-	onMount,
-	Show,
-} from "solid-js";
+import ExternalLink from "@lucide/solid/icons/external-link";
+import X from "@lucide/solid/icons/x";
+import type { Accessor } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import { Button } from "../button";
 import type { QueryUiState } from "../query-state";
 import { reconcileCollectionPreviewId } from "./collection-navigation";
@@ -22,28 +16,28 @@ export function createCollectionInspector(options: {
 }) {
 	const [isWide, setIsWide] = createSignal(false);
 	const [isOpen, setIsOpen] = createSignal(true);
-	const [previewId, setPreviewId] = createSignal<string | null>(null);
+	const [previewId, setPreviewId] = createSignal<string | null>(
+		(previousId) =>
+			options.enabled()
+				? reconcileCollectionPreviewId(options.media(), previousId)
+				: null,
+		{ loadingValue: null },
+	);
 	const canPreview = () => isWide() && options.enabled();
 	const isVisible = () =>
 		canPreview() &&
 		isOpen() &&
 		(options.phase() === "pending" || options.phase() === "data");
 
-	onMount(() => {
+	onSettled(() => {
 		// Use the workspace's 2xl threshold for both the layout and its pointer action.
 		const viewport = window.matchMedia("(min-width: 96rem)");
 		const update = () => setIsWide(viewport.matches);
 		update();
 		viewport.addEventListener("change", update);
-		onCleanup(() => viewport.removeEventListener("change", update));
+		return () => viewport.removeEventListener("change", update);
 	});
 
-	createEffect(() => {
-		const nextId = options.enabled()
-			? reconcileCollectionPreviewId(options.media(), previewId())
-			: null;
-		if (nextId !== previewId()) setPreviewId(nextId);
-	});
 	const selectMedia = (media: Media) => {
 		setPreviewId(media.id);
 		setIsOpen(true);
@@ -101,10 +95,10 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 	return (
 		<aside
 			aria-label={t("labels.selectedMedia")}
-			class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card"
+			class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-border border-l bg-surface-subtle"
 		>
-			<header class="z-10 flex h-12 shrink-0 items-center border-border border-b bg-card px-4">
-				<h2 class="min-w-0 flex-1 truncate font-semibold text-foreground text-sm">
+			<header class="z-10 flex h-12 shrink-0 items-center border-border border-b bg-surface-subtle px-4">
+				<h2 class="min-w-0 flex-1 truncate font-semibold text-base text-foreground">
 					{t("labels.selectedMedia")}
 				</h2>
 				<Show when={props.onClose}>
@@ -194,7 +188,7 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 
 			<Show when={props.media && props.onOpenDetail ? props.media : undefined}>
 				{(media) => (
-					<footer class="shrink-0 border-border border-t bg-card p-3">
+					<footer class="shrink-0 border-border border-t bg-surface-subtle p-3">
 						<Button
 							class="min-h-11 w-full sm:min-h-9"
 							onClick={() => props.onOpenDetail?.(media())}

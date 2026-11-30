@@ -1,17 +1,16 @@
 import { t } from "@solid-imager/i18n";
-import ArrowDownUp from "lucide-solid/icons/arrow-down-up";
-import Bot from "lucide-solid/icons/bot";
-import CopyCheck from "lucide-solid/icons/copy-check";
-import Folder from "lucide-solid/icons/folder";
-import Image from "lucide-solid/icons/image";
-import Library from "lucide-solid/icons/library";
-import ScanFace from "lucide-solid/icons/scan-face";
-import Tags from "lucide-solid/icons/tags";
-import UserRound from "lucide-solid/icons/user-round";
+import ArrowDownUp from "@lucide/solid/icons/arrow-down-up";
+import Bot from "@lucide/solid/icons/bot";
+import CopyCheck from "@lucide/solid/icons/copy-check";
+import Folder from "@lucide/solid/icons/folder";
+import Image from "@lucide/solid/icons/image";
+import Library from "@lucide/solid/icons/library";
+import ScanFace from "@lucide/solid/icons/scan-face";
+import Tags from "@lucide/solid/icons/tags";
+import UserRound from "@lucide/solid/icons/user-round";
 import { For } from "solid-js";
 import { Binary, Sparkles } from "../../workspace/icons";
 import {
-	CategoryLabel,
 	MANAGEMENT_CATEGORY_LIST,
 	CompactCategorySelect,
 	categoryButtonClass,
@@ -69,13 +68,13 @@ export function ManagerCategoryNavigation(props: {
 	return (
 		<nav
 			aria-label={t("navigation.managerCategories")}
-			class={`${MANAGEMENT_CATEGORY_LIST} lg:block`}
+			class={`${MANAGEMENT_CATEGORY_LIST} lg:block lg:w-60 lg:shrink-0 lg:border-r lg:border-border lg:pr-4 xl:w-64`}
 		>
 			<div class="space-y-5">
 				<For each={["Entities", "Tools"] as const}>
 					{(group) => (
 						<div>
-							<p class="mb-1 px-2.5 font-medium text-label-xs uppercase tracking-wider text-muted-foreground">
+							<p class="mb-1.5 px-2.5 font-medium text-xs text-muted-foreground">
 								{group === "Entities"
 									? t("manager.entitiesGroup")
 									: t("manager.toolsGroup")}
@@ -91,17 +90,23 @@ export function ManagerCategoryNavigation(props: {
 											aria-current={
 												props.active === category.value ? "page" : undefined
 											}
-											class={categoryButtonClass(
+											class={`${categoryButtonClass(
 												props.active === category.value,
-											)}
+											)} items-start py-2`}
 											onClick={() => props.onChange(category.value)}
 											type="button"
 										>
-											<CategoryLabel
-												description={category.description}
-												icon={<ManagerCategoryIcon value={category.value} />}
-												label={category.label}
-											/>
+											<span class="mt-0.5 shrink-0">
+												<ManagerCategoryIcon value={category.value} />
+											</span>
+											<span class="min-w-0 text-left">
+												<strong class="block break-words font-medium text-sm leading-snug">
+													{category.label}
+												</strong>
+												<span class="mt-0.5 hidden line-clamp-2 text-label-sm leading-4 text-muted-foreground lg:block">
+													{category.description}
+												</span>
+											</span>
 										</button>
 									)}
 								</For>

@@ -1,5 +1,4 @@
 import { t } from "@solid-imager/i18n";
-import { useDialogContext } from "@kobalte/core/dialog";
 import { For, Show } from "solid-js";
 import {
 	AlertDialog,
@@ -8,12 +7,19 @@ import {
 	AlertDialogContent,
 	AlertDialogDescription,
 	AlertDialogFooter,
+	AlertDialogHeader,
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "../alert-dialog";
 import { EmptyState } from "../async-state";
 import { Button } from "../button";
-import { DialogContent, DialogTitle } from "../dialog";
+import {
+	DialogContent,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	useDialogContext,
+} from "../dialog";
 import type { ViewerSearchHistoryEntry } from "./viewer-search-history";
 
 export function ViewerSearchHistoryContent(props: {
@@ -27,17 +33,19 @@ export function ViewerSearchHistoryContent(props: {
 	return (
 		<DialogContent
 			class="workspace-theme flex flex-col gap-3 overflow-hidden"
+			animateOnClose={false}
 			onCloseAutoFocus={props.onCloseAutoFocus}
 		>
-			<DialogTitle
-				tabindex="-1"
-				ref={(element: HTMLHeadingElement) => {
-					title = element;
-				}}
-				class="shrink-0 pr-12"
-			>
-				{t("viewerSearchHistory.title")}
-			</DialogTitle>
+			<DialogHeader>
+				<DialogTitle
+					tabindex="-1"
+					ref={(element: HTMLHeadingElement) => {
+						title = element;
+					}}
+				>
+					{t("viewerSearchHistory.title")}
+				</DialogTitle>
+			</DialogHeader>
 			<div class="min-h-0 overflow-y-auto overscroll-contain scrollbar-stable">
 				<Show
 					when={props.entries.length}
@@ -52,7 +60,7 @@ export function ViewerSearchHistoryContent(props: {
 										variant="ghost"
 										class="h-auto min-h-11 w-full flex-col items-start gap-1 whitespace-normal break-all px-2 text-left"
 										onClick={() => {
-											dialog.close();
+											void dialog.close();
 											props.onSelect(entry);
 										}}
 									>
@@ -76,7 +84,7 @@ export function ViewerSearchHistoryContent(props: {
 					</ol>
 				</Show>
 			</div>
-			<div class="flex shrink-0 justify-end">
+			<DialogFooter>
 				<AlertDialog>
 					<AlertDialogTrigger
 						as={Button}
@@ -86,16 +94,19 @@ export function ViewerSearchHistoryContent(props: {
 						{t("pixivViewingHistory.clear")}
 					</AlertDialogTrigger>
 					<AlertDialogContent
+						class="workspace-theme"
 						onCloseAutoFocus={() => {
 							if (!props.entries.length) title?.focus({ preventScroll: true });
 						}}
 					>
-						<AlertDialogTitle>
-							{t("viewerSearchHistory.confirmClear")}
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							{t("viewerSearchHistory.clearDescription")}
-						</AlertDialogDescription>
+						<AlertDialogHeader>
+							<AlertDialogTitle>
+								{t("viewerSearchHistory.confirmClear")}
+							</AlertDialogTitle>
+							<AlertDialogDescription>
+								{t("viewerSearchHistory.clearDescription")}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
 						<AlertDialogFooter>
 							<AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
 							<AlertDialogAction variant="destructive" onClick={props.onClear}>
@@ -104,7 +115,7 @@ export function ViewerSearchHistoryContent(props: {
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
-			</div>
+			</DialogFooter>
 		</DialogContent>
 	);
 }

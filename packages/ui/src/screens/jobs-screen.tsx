@@ -1,16 +1,16 @@
-import ArrowLeft from "lucide-solid/icons/arrow-left";
-import ChevronDown from "lucide-solid/icons/chevron-down";
+import ArrowLeft from "@lucide/solid/icons/arrow-left";
+import ChevronDown from "@lucide/solid/icons/chevron-down";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "../collapsible";
-import { createStore, reconcile, unwrap } from "solid-js/store";
+import { createProjection, snapshot } from "solid-js";
 import { observePageBoundary } from "../hooks/observe-page-boundary";
 import { Input } from "../input";
 import { Label } from "../label";
 import { jobsQueryKeys } from "../query-options/jobs-query";
-import { createQuery } from "@tanstack/solid-query";
+import { useQuery } from "@tanstack/solid-query";
 import type { BatchTargets } from "@solid-imager/core/jobs";
 import { PaginationControls } from "../pagination-controls";
 import { jobTypeLabel } from "../display-labels";
@@ -27,27 +27,26 @@ import {
 	type JobListRequest,
 	type JobListResponse,
 } from "@solid-imager/core/jobs";
-import Ban from "lucide-solid/icons/ban";
-import CircleAlert from "lucide-solid/icons/circle-alert";
-import CircleCheck from "lucide-solid/icons/circle-check";
-import Clock3 from "lucide-solid/icons/clock-3";
-import Download from "lucide-solid/icons/download";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import RotateCcw from "lucide-solid/icons/rotate-ccw";
+import Ban from "@lucide/solid/icons/ban";
+import CircleAlert from "@lucide/solid/icons/triangle-exclamation-point";
+import CircleCheck from "@lucide/solid/icons/circle-check";
+import Clock3 from "@lucide/solid/icons/clock-3";
+import Download from "@lucide/solid/icons/download";
+import RefreshCw from "@lucide/solid/icons/refresh-cw";
+import RotateCcw from "@lucide/solid/icons/rotate-ccw";
 import type { Accessor } from "solid-js";
 import {
-	createEffect,
 	createMemo,
 	createSignal,
 	createUniqueId,
 	For,
 	Match,
+	Repeat,
 	Show,
 	Switch,
 } from "solid-js";
 import { Alert, AlertDescription } from "../alert";
 import { EmptyState, ErrorState, OfflineState } from "../async-state";
-import { Badge } from "../badge";
 import { Button } from "../button";
 import { Callout, CalloutContent } from "../callout";
 import { Checkbox, CheckboxControl, CheckboxLabel } from "../checkbox";
@@ -60,7 +59,8 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "../select";
-import { LoadingRegion } from "../skeleton";
+import { LoadingRegion, Skeleton } from "../skeleton";
+import { StatusBadge } from "../status-badge";
 import {
 	Table,
 	TableBody,
@@ -79,7 +79,6 @@ import {
 } from "../thumbnail-source";
 import {
 	CategoryLabel,
-	ManagementHeader,
 	ManagementScreen,
 	ManagementScrollArea,
 	MANAGEMENT_CONTENT_PADDING,
@@ -205,23 +204,57 @@ function statusLabel(status: JobDto["status"]): string {
 
 function JobStatusBadge(props: { status: JobDto["status"] }) {
 	return (
-		<Badge
-			classList={{
-				"border-input": true,
-				"bg-muted": props.status === "cancelled" || props.status === "failed",
-				"text-muted-foreground": props.status === "cancelled",
-				"text-destructive": props.status === "failed",
-				"bg-accent": props.status === "completed",
-				"text-primary": props.status === "completed",
-				"bg-info": props.status === "in_progress",
-				"text-info-foreground": props.status === "in_progress",
-				"bg-warning": props.status === "pending",
-				"text-warning-foreground": props.status === "pending",
-			}}
-			variant="outline"
-		>
-			{statusLabel(props.status)}
-		</Badge>
+		<StatusBadge status={props.status}>{statusLabel(props.status)}</StatusBadge>
+	);
+}
+
+function JobsTableSkeleton() {
+	return (
+		<LoadingRegion label={t("jobsScreen.loadingJobs")}>
+			<div class="overflow-hidden rounded-md border border-border bg-card">
+				<div class="h-10 border-border border-b bg-muted" />
+				<div class="divide-y divide-border">
+					<Repeat count={6}>
+						{() => (
+							<div class="flex items-center gap-4 px-4 py-3">
+								<Skeleton class="size-10 shrink-0 rounded-sm" />
+								<div class="min-w-0 flex-1 space-y-2">
+									<Skeleton class="h-4 w-44 max-w-full" />
+									<Skeleton class="h-3 w-20" />
+								</div>
+								<Skeleton class="h-6 w-20 shrink-0 rounded-full" />
+								<Skeleton class="hidden h-4 w-28 shrink-0 sm:block" />
+								<Skeleton class="hidden h-4 w-32 shrink-0 md:block" />
+							</div>
+						)}
+					</Repeat>
+				</div>
+			</div>
+		</LoadingRegion>
+	);
+}
+
+function BatchTargetsSkeleton() {
+	return (
+		<LoadingRegion label={t("status.loading")}>
+			<div class="overflow-hidden rounded-md border border-border bg-card">
+				<div class="h-9 border-border border-b bg-muted" />
+				<div class="divide-y divide-border">
+					<Repeat count={5}>
+						{() => (
+							<div class="flex items-center gap-3 px-3 py-2.5">
+								<Skeleton class="size-12 shrink-0 rounded-md" />
+								<div class="min-w-0 flex-1 space-y-1.5">
+									<Skeleton class="h-4 w-3/4" />
+									<Skeleton class="h-3 w-1/3" />
+								</div>
+								<Skeleton class="h-6 w-20 shrink-0 rounded-full" />
+							</div>
+						)}
+					</Repeat>
+				</div>
+			</div>
+		</LoadingRegion>
 	);
 }
 
@@ -378,9 +411,10 @@ function JobsTable(props: {
 	selectedJobIds: ReadonlySet<string>;
 }) {
 	// Own the row objects so reconciliation never mutates query-cache data.
-	const copyJobs = () => structuredClone(unwrap(props.jobs));
-	const [rows, setRows] = createStore<{ jobs: JobDto[] }>({ jobs: copyJobs() });
-	createEffect(() => setRows("jobs", reconcile(copyJobs(), { key: "id" })));
+	const copyJobs = () => structuredClone(snapshot(props.jobs));
+	const rows = createProjection(() => ({ jobs: copyJobs() }), {
+		jobs: [] as JobDto[],
+	});
 	return (
 		<div class="overflow-hidden rounded-md border border-border bg-card">
 			{/* Live progress must not resize columns and rewrap neighboring rows. */}
@@ -396,7 +430,7 @@ function JobsTable(props: {
 						value0: String(props.jobs.length),
 					})}
 				</TableCaption>
-				<TableHeader class="border-border border-b bg-muted text-xs uppercase tracking-wide">
+				<TableHeader class="border-border border-b bg-muted text-xs text-muted-foreground">
 					<TableRow class="hover:bg-transparent">
 						<TableHead class="h-auto w-12 px-2 py-3" scope="col">
 							<span class="sr-only">{t("jobsScreen.select")}</span>
@@ -667,11 +701,14 @@ function BatchTargetList(props: {
 			setSubmitting(undefined);
 		}
 	};
-	const query = createQuery(() => ({
-		queryKey: [...jobsQueryKeys.targets(props.id), page()],
-		queryFn: ({ signal }) =>
-			props.load(props.id, (page() - 1) * size, size, signal),
-	}));
+	const query = useQuery(() => {
+		const { id, load } = props;
+		const currentPage = page();
+		return {
+			queryKey: [...jobsQueryKeys.targets(id), currentPage],
+			queryFn: ({ signal }) => load(id, (currentPage - 1) * size, size, signal),
+		};
+	});
 	return (
 		<section
 			class="@container min-w-0 [&>div:has(table)]:overflow-visible"
@@ -686,7 +723,7 @@ function BatchTargetList(props: {
 				)}
 			</Show>
 			<Show when={query.isPending}>
-				<p role="status">{t("status.loading")}</p>
+				<BatchTargetsSkeleton />
 			</Show>
 			<Show when={query.isError}>
 				<ErrorState
@@ -695,7 +732,7 @@ function BatchTargetList(props: {
 					title={t("jobsScreen.couldNotLoadBatchTargets")}
 				/>
 			</Show>
-			<Show when={query.data}>
+			<Show when={readQueryData(query)}>
 				{(data) => (
 					<>
 						<Show when={data().stages}>
@@ -706,98 +743,111 @@ function BatchTargetList(props: {
 						<h3 class="mb-3 font-semibold text-base">
 							{t("jobsScreen.batchTargets")}
 						</h3>
-						<Table class="table-fixed">
-							<TableCaption class="sr-only">
-								{t("jobsScreen.batchTargets")}
-							</TableCaption>
+						<div class="overflow-clip rounded-md border border-border bg-card">
+							<Table class="table-fixed">
+								<TableCaption class="sr-only">
+									{t("jobsScreen.batchTargets")}
+								</TableCaption>
 
-							<TableHeader class="sticky top-0 z-10 bg-background">
-								<TableRow>
-									<TableHead class="w-16" scope="col">
-										<span class="sr-only">{t("jobsScreen.targetMedia")}</span>
-									</TableHead>
-									<TableHead scope="col">{t("jobsScreen.target")}</TableHead>
-									<TableHead class="hidden w-40 @xl:table-cell" scope="col">
-										{t("jobsScreen.currentStage")}
-									</TableHead>
-									<TableHead class="w-28" scope="col">
-										{t("jobsScreen.status")}
-									</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								<For
-									each={data().items}
-									fallback={
-										<TableRow>
-											<TableCell colSpan={4}>
-												{t("jobsScreen.noRecordedTargets")}
-											</TableCell>
-										</TableRow>
-									}
-								>
-									{(item) => (
-										<TableRow>
-											<TableCell class="px-2">
-												<BatchTargetThumbnail
-													target={item}
-													buildUrl={props.buildThumbnailUrl}
-												/>
-											</TableCell>
-											<TableCell class="wrap-anywhere">
-												<span class="block">{item.label}</span>
-												<Show when={item.stage}>
-													{(stage) => (
-														<div class="mt-1 text-xs text-muted-foreground @xl:hidden">
-															{jobTypeLabel(stage())}
-														</div>
-													)}
-												</Show>
-												<Show when={props.upload && item.uploadReservationId}>
-													{(reservation) => (
-														<Label for={`${inputId}-${reservation()}`}>
-															{t("jobsScreen.chooseRetryFile", {
-																filename: item.label,
-															})}
-															<Input
-																type="file"
-																id={`${inputId}-${reservation()}`}
-																disabled={!!submitting()}
-																onChange={(event) => {
-																	const file = event.currentTarget.files?.[0];
-																	event.currentTarget.value = "";
-																	if (file)
-																		void sendFile(
-																			reservation(),
-																			item.label,
-																			file,
-																		);
-																}}
-															/>
-														</Label>
-													)}
-												</Show>
-											</TableCell>
-											<TableCell class="hidden text-xs text-muted-foreground @xl:table-cell">
-												{item.stage ? jobTypeLabel(item.stage) : "—"}
-											</TableCell>
-											<TableCell>
-												{item.skipped ? (
-													t("jobsScreen.skipped")
-												) : (
-													<Show
-														when={item.status}
-														fallback={t("jobsScreen.itemOutcomeUnavailable")}
-													>
-														{(status) => <JobStatusBadge status={status()} />}
+								<TableHeader class="sticky top-0 z-10 border-border border-b bg-muted text-xs text-muted-foreground">
+									<TableRow class="hover:bg-transparent">
+										<TableHead
+											class="h-auto w-16 py-2.5 font-medium"
+											scope="col"
+										>
+											<span class="sr-only">{t("jobsScreen.targetMedia")}</span>
+										</TableHead>
+										<TableHead class="h-auto py-2.5 font-medium" scope="col">
+											{t("jobsScreen.target")}
+										</TableHead>
+										<TableHead
+											class="hidden h-auto w-40 py-2.5 font-medium @xl:table-cell"
+											scope="col"
+										>
+											{t("jobsScreen.currentStage")}
+										</TableHead>
+										<TableHead
+											class="h-auto w-28 py-2.5 font-medium"
+											scope="col"
+										>
+											{t("jobsScreen.status")}
+										</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									<For
+										each={data().items}
+										fallback={
+											<TableRow>
+												<TableCell colspan={4}>
+													{t("jobsScreen.noRecordedTargets")}
+												</TableCell>
+											</TableRow>
+										}
+									>
+										{(item) => (
+											<TableRow>
+												<TableCell class="px-2">
+													<BatchTargetThumbnail
+														target={item}
+														buildUrl={props.buildThumbnailUrl}
+													/>
+												</TableCell>
+												<TableCell class="wrap-anywhere">
+													<span class="block">{item.label}</span>
+													<Show when={item.stage}>
+														{(stage) => (
+															<div class="mt-1 text-xs text-muted-foreground @xl:hidden">
+																{jobTypeLabel(stage())}
+															</div>
+														)}
 													</Show>
-												)}
-											</TableCell>
-										</TableRow>
-									)}
-								</For>
-							</TableBody>
-						</Table>
+													<Show when={props.upload && item.uploadReservationId}>
+														{(reservation) => (
+															<Label for={`${inputId}-${reservation()}`}>
+																{t("jobsScreen.chooseRetryFile", {
+																	filename: item.label,
+																})}
+																<Input
+																	type="file"
+																	id={`${inputId}-${reservation()}`}
+																	disabled={!!submitting()}
+																	onChange={(event) => {
+																		const file = event.currentTarget.files?.[0];
+																		event.currentTarget.value = "";
+																		if (file)
+																			void sendFile(
+																				reservation(),
+																				item.label,
+																				file,
+																			);
+																	}}
+																/>
+															</Label>
+														)}
+													</Show>
+												</TableCell>
+												<TableCell class="hidden text-xs text-muted-foreground @xl:table-cell">
+													{item.stage ? jobTypeLabel(item.stage) : "—"}
+												</TableCell>
+												<TableCell>
+													{item.skipped ? (
+														t("jobsScreen.skipped")
+													) : (
+														<Show
+															when={item.status}
+															fallback={t("jobsScreen.itemOutcomeUnavailable")}
+														>
+															{(status) => <JobStatusBadge status={status()} />}
+														</Show>
+													)}
+												</TableCell>
+											</TableRow>
+										)}
+									</For>
+								</TableBody>
+							</Table>
+						</div>
 						<Show when={data().total > size}>
 							<PaginationControls
 								currentPage={page()}
@@ -882,12 +932,12 @@ function JobsInspector(props: {
 		<aside
 			aria-label={t("jobsScreen.jobDetails")}
 			data-job-id={props.job?.id}
-			class="flex h-full min-h-0 min-w-0 flex-col bg-background"
+			class="flex h-full min-h-0 min-w-0 flex-col bg-surface-subtle lg:border-l lg:border-border"
 		>
 			<Show when={props.job}>
 				{(job) => (
 					<>
-						<header class="shrink-0 border-b border-border bg-card px-4 py-4 sm:px-6">
+						<header class="shrink-0 border-b border-border bg-surface-subtle px-4 py-4 sm:px-6">
 							<Button
 								variant="ghost"
 								size="sm"
@@ -1097,7 +1147,7 @@ function JobsInspector(props: {
 									<ChevronDown
 										aria-hidden="true"
 										size={16}
-										class="group-data-[expanded]:rotate-180"
+										class="group-data-[open]:rotate-180"
 									/>
 								</CollapsibleTrigger>
 								<CollapsibleContent>
@@ -1106,7 +1156,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.status")}
 											</dt>
-											<dd class="text-right text-muted-foreground">
+											<dd class="text-right text-foreground">
 												{statusLabel(job().status)}
 											</dd>
 										</div>
@@ -1114,7 +1164,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("labels.source")}
 											</dt>
-											<dd class="min-w-0 break-all text-right text-muted-foreground">
+											<dd class="min-w-0 break-all text-right text-foreground">
 												{job().mediaSourceId ?? "—"}
 											</dd>
 										</div>
@@ -1122,7 +1172,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.created")}
 											</dt>
-											<dd class="text-right text-muted-foreground">
+											<dd class="text-right text-foreground tabular-nums">
 												{formatDate(job().createdAt, { includeTime: true })}
 											</dd>
 										</div>
@@ -1130,7 +1180,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.updated")}
 											</dt>
-											<dd class="text-right text-muted-foreground">
+											<dd class="text-right text-foreground tabular-nums">
 												{formatDate(job().updatedAt, { includeTime: true })}
 											</dd>
 										</div>
@@ -1138,7 +1188,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.attempts")}
 											</dt>
-											<dd class="text-right text-muted-foreground">
+											<dd class="text-right text-foreground tabular-nums">
 												{job().attemptCount}
 											</dd>
 										</div>
@@ -1146,7 +1196,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.started")}
 											</dt>
-											<dd class="text-right text-muted-foreground">
+											<dd class="text-right text-foreground tabular-nums">
 												{job().startedAt ? formatDate(job().startedAt) : "—"}
 											</dd>
 										</div>
@@ -1154,7 +1204,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.finished")}
 											</dt>
-											<dd class="text-right text-muted-foreground">
+											<dd class="text-right text-foreground tabular-nums">
 												{job().finishedAt ? formatDate(job().finishedAt) : "—"}
 											</dd>
 										</div>
@@ -1162,7 +1212,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.target")}
 											</dt>
-											<dd class="min-w-0 break-all text-right text-muted-foreground">
+											<dd class="min-w-0 break-all text-right text-foreground">
 												{job().targetMediaId ?? "—"}
 											</dd>
 										</div>
@@ -1170,7 +1220,7 @@ function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.jobID")}
 											</dt>
-											<dd class="min-w-0 break-all text-right text-muted-foreground">
+											<dd class="min-w-0 break-all text-right text-foreground">
 												{job().id}
 											</dd>
 										</div>
@@ -1255,7 +1305,7 @@ export function JobsScreen(props: JobsScreenProps) {
 		else setLocalSelection(job.id);
 	};
 	const selectedId = createMemo(() => selectedJob()?.id);
-	createEffect(() => {
+	createTrackedEffect(() => {
 		if (selectedId()) setDetailOpen(true);
 	});
 	const retryableJobIds = createMemo(() => getRetryableJobIds(props.jobs()));
@@ -1304,9 +1354,17 @@ export function JobsScreen(props: JobsScreenProps) {
 	return (
 		<ManagementScreen
 			header={
-				<ManagementHeader
-					actions={
-						<div class="flex items-center gap-2">
+				<header class="shrink-0 border-border border-b bg-card px-3 py-3 sm:px-4 lg:px-6">
+					<div class="flex items-start justify-between gap-3">
+						<div class="min-w-0 flex-1">
+							<h1 class="font-semibold text-foreground text-xl tracking-tight">
+								{t("navigation.jobs")}
+							</h1>
+							<p class="mt-0.5 text-muted-foreground text-xs">
+								{t("jobsScreen.reviewBackgroundJobProgressFailuresAndHistory")}
+							</p>
+						</div>
+						<div class="flex shrink-0 items-center gap-2">
 							<Show when={props.state().data}>
 								{(data) => (
 									<span class="hidden text-xs text-muted-foreground sm:inline">
@@ -1330,12 +1388,8 @@ export function JobsScreen(props: JobsScreenProps) {
 									: t("actions.refresh")}
 							</Button>
 						</div>
-					}
-					description={t(
-						"jobsScreen.reviewBackgroundJobProgressFailuresAndHistory",
-					)}
-					title={t("navigation.jobs")}
-				/>
+					</div>
+				</header>
 			}
 		>
 			<div
@@ -1349,7 +1403,7 @@ export function JobsScreen(props: JobsScreenProps) {
 					ref={setScrollRoot}
 					class={
 						detailOpen() && selectedJob()
-							? "hidden border-r border-border px-3 py-4 sm:px-4 lg:block"
+							? "hidden px-3 py-4 sm:px-4 lg:block"
 							: MANAGEMENT_CONTENT_PADDING
 					}
 				>
@@ -1362,90 +1416,15 @@ export function JobsScreen(props: JobsScreenProps) {
 							onRetry={() => props.inspection?.retry()}
 						/>
 					</Show>
-					<div class="mb-4 flex flex-wrap items-end gap-2">
-						<Select<string>
-							class={`min-w-0 flex-1 basis-32 ${detailOpen() ? "" : "sm:max-w-64"}`}
-							placeholder={t("jobsScreen.allTypes")}
-							options={["", ...(props.jobTypes().data ?? [])]}
-							value={props.type() ?? ""}
-							onChange={(type) => {
-								props.onTypeChange(type || undefined);
-								clearBulkSelection();
-								scrollRoot()?.scrollTo({ top: 0 });
-							}}
-							itemComponent={(itemProps) => (
-								<SelectItem item={itemProps.item}>
-									{itemProps.item.rawValue
-										? jobTypeLabel(itemProps.item.rawValue)
-										: t("jobsScreen.allTypes")}
-								</SelectItem>
-							)}
-						>
-							<SelectTrigger
-								aria-label={t("jobsScreen.jobTypeFilter")}
-								class="min-h-11 gap-2 bg-card text-start sm:min-h-9"
-							>
-								<SelectValue<string>>
-									{(state) => {
-										const selected = state.selectedOption();
-										return selected
-											? jobTypeLabel(selected)
-											: t("jobsScreen.allTypes");
-									}}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent />
-						</Select>
-						<Select<(typeof JOB_FILTERS)[number]>
-							class={`min-w-0 flex-1 basis-32 ${detailOpen() ? "" : "sm:max-w-64 lg:hidden"}`}
-							disallowEmptySelection
-							options={[...JOB_FILTERS]}
-							optionTextValue="label"
-							optionValue="value"
-							value={JOB_FILTERS.find(
-								(filter) => filter.value === activeFilter(),
-							)}
-							onChange={(filter) => {
-								if (filter) changeStatus(filter.value);
-							}}
-							itemComponent={(itemProps) => (
-								<SelectItem item={itemProps.item}>
-									{itemProps.item.rawValue.label}
-								</SelectItem>
-							)}
-						>
-							<SelectTrigger
-								aria-label={t("jobsScreen.jobStatusFilter")}
-								class="min-h-11 gap-2 bg-card text-start sm:min-h-9"
-							>
-								<SelectValue<(typeof JOB_FILTERS)[number]>>
-									{(state) =>
-										activeFilter() === "all"
-											? t("jobsScreen.allStatuses")
-											: state.selectedOption()?.label
-									}
-								</SelectValue>
-							</SelectTrigger>
-							<SelectContent />
-						</Select>
-						<Show when={props.jobTypes().error}>
-							<Button
-								class="min-h-11 sm:min-h-9"
-								onClick={props.onRetryTypes}
-								variant="outline"
-							>
-								{t("jobsScreen.retryTypes")}
-							</Button>
-						</Show>
-					</div>
 					<Tabs
 						class={detailOpen() ? "grid gap-4" : MANAGEMENT_CATEGORY_GRID}
 						onChange={changeStatus}
+						orientation="vertical"
 						value={activeFilter()}
 					>
 						<TabsList
 							aria-label={t("jobsScreen.jobStatusFilter")}
-							class={`hidden h-auto justify-start gap-1 rounded-none bg-transparent p-0 ${detailOpen() ? "" : `${MANAGEMENT_CATEGORY_LIST} lg:flex lg:flex-col`}`}
+							class={`hidden h-auto justify-start gap-1 rounded-none bg-transparent p-0 ${detailOpen() ? "" : `${MANAGEMENT_CATEGORY_LIST} lg:flex lg:flex-col lg:border-r lg:border-border lg:pr-4`}`}
 						>
 							<For each={JOB_FILTERS}>
 								{(filter) => {
@@ -1473,11 +1452,85 @@ export function JobsScreen(props: JobsScreenProps) {
 							id={resultsPanelId}
 							value={activeFilter()}
 						>
+							<div class="mb-4 flex flex-wrap items-end gap-2">
+								<Select<string>
+									class={`min-w-0 flex-1 basis-32 ${detailOpen() ? "" : "sm:max-w-64"}`}
+									placeholder={t("jobsScreen.allTypes")}
+									options={["", ...(props.jobTypes().data ?? [])]}
+									value={props.type() ?? ""}
+									onChange={(type) => {
+										props.onTypeChange(type || undefined);
+										clearBulkSelection();
+										scrollRoot()?.scrollTo({ top: 0 });
+									}}
+									itemComponent={(itemProps) => (
+										<SelectItem item={itemProps.item}>
+											{itemProps.item.rawValue
+												? jobTypeLabel(itemProps.item.rawValue)
+												: t("jobsScreen.allTypes")}
+										</SelectItem>
+									)}
+								>
+									<SelectTrigger
+										aria-label={t("jobsScreen.jobTypeFilter")}
+										class="min-h-11 gap-2 bg-card text-start sm:min-h-9"
+									>
+										<SelectValue<string>>
+											{(state) => {
+												const selected = state.selectedOption();
+												return selected
+													? jobTypeLabel(selected)
+													: t("jobsScreen.allTypes");
+											}}
+										</SelectValue>
+									</SelectTrigger>
+									<SelectContent />
+								</Select>
+								<Select<(typeof JOB_FILTERS)[number]>
+									class={`min-w-0 flex-1 basis-32 ${detailOpen() ? "" : "sm:max-w-64 lg:hidden"}`}
+									disallowEmptySelection
+									options={[...JOB_FILTERS]}
+									optionTextValue="label"
+									optionValue="value"
+									value={JOB_FILTERS.find(
+										(filter) => filter.value === activeFilter(),
+									)}
+									onChange={(filter) => {
+										if (filter) changeStatus(filter.value);
+									}}
+									itemComponent={(itemProps) => (
+										<SelectItem item={itemProps.item}>
+											{itemProps.item.rawValue.label}
+										</SelectItem>
+									)}
+								>
+									<SelectTrigger
+										aria-label={t("jobsScreen.jobStatusFilter")}
+										class="min-h-11 gap-2 bg-card text-start sm:min-h-9"
+									>
+										<SelectValue<(typeof JOB_FILTERS)[number]>>
+											{(state) =>
+												activeFilter() === "all"
+													? t("jobsScreen.allStatuses")
+													: state.selectedOption()?.label
+											}
+										</SelectValue>
+									</SelectTrigger>
+									<SelectContent />
+								</Select>
+								<Show when={props.jobTypes().error}>
+									<Button
+										class="min-h-11 sm:min-h-9"
+										onClick={props.onRetryTypes}
+										variant="outline"
+									>
+										{t("jobsScreen.retryTypes")}
+									</Button>
+								</Show>
+							</div>
 							<Switch>
 								<Match when={props.state().phase === "pending"}>
-									<LoadingRegion label={t("jobsScreen.loadingJobs")}>
-										<div class="h-64 rounded-md border border-border bg-card" />
-									</LoadingRegion>
+									<JobsTableSkeleton />
 								</Match>
 								<Match when={props.state().phase === "error"}>
 									<ErrorState
@@ -1593,3 +1646,7 @@ export function JobsScreen(props: JobsScreenProps) {
 		</ManagementScreen>
 	);
 }
+
+import { createTrackedEffect } from "solid-js";
+
+import { readQueryData } from "../query-state";

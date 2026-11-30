@@ -3,11 +3,7 @@ import type {
 	PixivBookmarkState,
 } from "@solid-imager/core/external-viewer";
 import { t } from "@solid-imager/i18n";
-import {
-	createMutation,
-	createQuery,
-	useQueryClient,
-} from "@tanstack/solid-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Match, Show, Switch } from "solid-js";
 import { Button } from "../button";
 import {
@@ -15,6 +11,7 @@ import {
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
+	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
 } from "../dialog";
@@ -36,14 +33,14 @@ export function PixivBookmarkAction(props: {
 	const [open, setOpen] = createSignal(false);
 	const [visibility, setVisibility] =
 		createSignal<NonNullable<PixivBookmarkChange["visibility"]>>("private");
-	const state = createQuery(() => ({
+	const state = useQuery(() => ({
 		queryKey: queryKey(),
 		queryFn: () => props.load(props.id),
 		gcTime: 0,
 		staleTime: 15_000,
 		retry: false,
 	}));
-	const change = createMutation(() => ({
+	const change = useMutation(() => ({
 		mutationFn: ({
 			input,
 		}: {
@@ -59,14 +56,16 @@ export function PixivBookmarkAction(props: {
 
 	function submit(next: PixivBookmarkChange["visibility"]) {
 		if (!change.isPending)
-			change.mutate({
-				input: { id: props.id, visibility: next },
-				key: queryKey(),
-			});
+			void change
+				.mutate({
+					input: { id: props.id, visibility: next },
+					key: queryKey(),
+				})
+				.catch(() => undefined);
 	}
 
 	const title = () => {
-		const current = state.data?.visibility;
+		const current = readQueryData(state)?.visibility;
 		if (current === "public") return t("pixivBookmarks.savedPublic");
 		if (current === "private") return t("pixivBookmarks.savedPrivate");
 		return t("pixivBookmarks.title");
@@ -80,12 +79,25 @@ export function PixivBookmarkAction(props: {
 				setOpen(next);
 			}}
 		>
-			<DialogTrigger as={Button} class="min-h-11 md:min-h-9" variant="outline">
+			<DialogTrigger
+				as={Button}
+				size="sm"
+				class="min-h-11 md:h-9 md:min-h-9"
+				variant="outline"
+			>
 				{title()}
 			</DialogTrigger>
-			<DialogContent closeDisabled={change.isPending}>
-				<DialogTitle class="pr-12">{title()}</DialogTitle>
-				<DialogDescription class="break-words">{props.title}</DialogDescription>
+			<DialogContent
+				class="workspace-theme"
+				closeDisabled={change.isPending}
+				animateOnClose={false}
+			>
+				<DialogHeader>
+					<DialogTitle>{title()}</DialogTitle>
+					<DialogDescription class="break-words">
+						{props.title}
+					</DialogDescription>
+				</DialogHeader>
 				<Show when={change.isError}>
 					<p class="text-destructive text-sm" role="alert">
 						{t("pixivBookmarks.changeError")}
@@ -101,11 +113,16 @@ export function PixivBookmarkAction(props: {
 						<p role="alert" class="text-destructive text-sm">
 							{t("pixivBookmarks.stateError")}
 						</p>
-						<Button variant="outline" onClick={() => void state.refetch()}>
-							{t("actions.retry")}
-						</Button>
+						<DialogFooter>
+							<Button variant="outline" onClick={() => setOpen(false)}>
+								{t("actions.close")}
+							</Button>
+							<Button variant="outline" onClick={() => void state.refetch()}>
+								{t("actions.retry")}
+							</Button>
+						</DialogFooter>
 					</Match>
-					<Match when={state.data?.visibility}>
+					<Match when={readQueryData(state)?.visibility}>
 						<DialogFooter>
 							<Button
 								disabled={change.isPending}
@@ -125,7 +142,7 @@ export function PixivBookmarkAction(props: {
 							</Button>
 						</DialogFooter>
 					</Match>
-					<Match when={state.data?.canAdd}>
+					<Match when={readQueryData(state)?.canAdd}>
 						<RadioGroup
 							class="flex flex-wrap gap-4"
 							aria-label={t("pixivBookmarks.visibility")}
@@ -165,7 +182,7 @@ export function PixivBookmarkAction(props: {
 							</Button>
 						</DialogFooter>
 					</Match>
-					<Match when={state.data}>
+					<Match when={readQueryData(state)}>
 						<p class="text-muted-foreground text-sm">
 							{t("pixivBookmarks.unavailable")}
 						</p>
@@ -175,3 +192,5 @@ export function PixivBookmarkAction(props: {
 		</Dialog>
 	);
 }
+
+import { readQueryData } from "../query-state";

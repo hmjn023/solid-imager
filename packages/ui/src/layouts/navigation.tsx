@@ -1,5 +1,6 @@
+import { cn } from "../utils/cn";
 import { Link, useLocation } from "@tanstack/solid-router";
-import type { JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { SidebarMenuButton, SidebarMenuItem } from "../sidebar";
 import {
@@ -68,11 +69,11 @@ export function NavigationItem(props: {
 				aria-current={active() ? "page" : undefined}
 				aria-label={accessibleLabel()}
 				as={Link}
-				class={
-					props.expanded
-						? "relative h-11 px-3 font-medium text-muted-foreground md:h-10"
-						: "relative h-11 justify-center px-0 font-medium text-muted-foreground md:h-10"
-				}
+				class={cn(
+					"relative h-11 font-medium md:h-10",
+					props.expanded ? "px-3" : "justify-center px-0",
+					active() ? "text-primary" : "text-muted-foreground",
+				)}
 				isActive={active()}
 				onClick={props.onClick}
 				tooltip={accessibleLabel()}
@@ -81,8 +82,7 @@ export function NavigationItem(props: {
 			>
 				<Icon aria-hidden="true" class="shrink-0" size={18} />
 				<span
-					class="min-w-0 flex-1 truncate"
-					classList={{ hidden: !props.expanded }}
+					class={cn("min-w-0 flex-1 truncate", { hidden: !props.expanded })}
 				>
 					{props.label}
 				</span>

@@ -1,11 +1,12 @@
 import { t } from "@solid-imager/i18n";
 import type { McpConfig, McpToolInfo } from "@solid-imager/core/config";
-import { createQuery } from "@tanstack/solid-query";
+import { useQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
+import { EmptyState, ErrorState } from "../async-state";
 import { Checkbox, CheckboxControl, CheckboxLabel } from "../checkbox";
 import { Input } from "../input";
-import { Button } from "../button";
 import { configQueryKeys } from "../query-options/config-query";
+import { ListSkeleton, LoadingRegion } from "../skeleton";
 
 type Props = {
 	value: McpConfig;
@@ -13,15 +14,21 @@ type Props = {
 	loadCatalog: () => Promise<McpToolInfo[]>;
 };
 
+function toolTitle(tool: McpToolInfo) {
+	return tool.name === "select_search_source"
+		? t("mcpPublicationSettings.selectSearchSource")
+		: tool.title;
+}
+
 export function McpPublicationSettings(props: Props) {
 	const [filter, setFilter] = createSignal("");
-	const catalog = createQuery(() => ({
+	const catalog = useQuery(() => ({
 		queryKey: [...configQueryKeys.all(), "mcpCatalog"],
 		queryFn: props.loadCatalog,
 	}));
 	const matches = () =>
-		(catalog.data ?? []).filter((tool) =>
-			[tool.name, tool.title, tool.group]
+		(readQueryData(catalog) ?? []).filter((tool) =>
+			[tool.name, toolTitle(tool), tool.group]
 				.join(" ")
 				.toLowerCase()
 				.includes(filter().trim().toLowerCase()),
@@ -37,8 +44,8 @@ export function McpPublicationSettings(props: Props) {
 		props.onChange({ ...props.value, [surface]: [...names] });
 	};
 	return (
-		<fieldset class="min-w-0 space-y-4">
-			<legend class="font-semibold">
+		<fieldset class="min-w-0 space-y-4 border-border border-b pb-8">
+			<legend class="mb-4 block font-semibold text-base text-foreground">
 				{t("mcpPublicationSettings.mCPToolAvailability")}
 			</legend>
 			<p class="text-sm text-muted-foreground">
@@ -53,30 +60,27 @@ export function McpPublicationSettings(props: Props) {
 				onInput={(e) => setFilter(e.currentTarget.value)}
 			/>
 			<Show when={catalog.isPending}>
-				<output>{t("mcpPublicationSettings.loadingAvailableTools")}</output>
+				<LoadingRegion
+					label={t("mcpPublicationSettings.loadingAvailableTools")}
+				>
+					<ListSkeleton count={4} />
+				</LoadingRegion>
 			</Show>
 			<Show when={catalog.isError}>
-				<p role="alert">
-					{t("mcpPublicationSettings.couldNotLoadAvailableTools")}{" "}
-					<Button
-						class="min-h-11 sm:min-h-9"
-						type="button"
-						variant="outline"
-						onClick={() => void catalog.refetch()}
-					>
-						{t("actions.retry")}
-					</Button>
-				</p>
+				<ErrorState
+					onRetry={() => void catalog.refetch()}
+					title={t("mcpPublicationSettings.couldNotLoadAvailableTools")}
+				/>
 			</Show>
 			<Show when={catalog.isSuccess && matches().length === 0}>
-				<p>{t("mcpPublicationSettings.noMatchingTools")}</p>
+				<EmptyState title={t("mcpPublicationSettings.noMatchingTools")} />
 			</Show>
 			<For each={matches()}>
 				{(tool) => (
 					<div class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm">
 						<div class="min-w-0">
 							<div class="break-all font-medium">{tool.name}</div>
-							<div class="text-muted-foreground">{tool.title}</div>
+							<div class="text-muted-foreground">{toolTitle(tool)}</div>
 						</div>
 						<div class="flex flex-wrap gap-4">
 							<For
@@ -109,3 +113,5 @@ export function McpPublicationSettings(props: Props) {
 		</fieldset>
 	);
 }
+
+import { readQueryData } from "../query-state";

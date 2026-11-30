@@ -1,7 +1,7 @@
 import { mediaThumbnailPath } from "@solid-imager/core/http";
 import type { DuplicateGroup } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
-import ExternalLink from "lucide-solid/icons/external-link";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import { createSignal, For, Show } from "solid-js";
 import { Badge } from "../../badge";
 import { Button } from "../../button";
@@ -26,6 +26,7 @@ import {
 } from "../../table";
 import type { DuplicateToolActions } from "./types";
 import { formatBytes, formatDate } from "./utils";
+import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 import { SourceSelect } from "./source-select";
 
 type PreviewState = {
@@ -52,16 +53,12 @@ export function DuplicateToolPanel(props: {
 
 	return (
 		<div class="space-y-5">
-			<div>
-				<h2 class="font-semibold text-lg text-foreground">
-					{t("duplicates.duplicateDetection")}
-				</h2>
-				<p class="mt-0.5 text-xs text-muted-foreground">
-					{t("duplicates.findMatchingMediaAndChooseOneItemToKeep")}
-				</p>
-			</div>
+			<ManagerSectionHeader
+				description={t("duplicates.findMatchingMediaAndChooseOneItemToKeep")}
+				title={t("duplicates.duplicateDetection")}
+			/>
 
-			<section class="border-border border-y bg-card py-4 sm:rounded-md sm:border sm:p-4">
+			<section class={MANAGER_CARD_CLASS}>
 				<div class="grid gap-4 lg:grid-cols-content-action lg:items-end">
 					<SourceSelect
 						allowAll

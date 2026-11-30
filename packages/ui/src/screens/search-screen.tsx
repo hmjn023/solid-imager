@@ -1,17 +1,12 @@
 import { useRenderedSearchState } from "../search-initial-state";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
-import {
-	createEffect,
-	createSignal,
-	onMount,
-	Show,
-	useContext,
-} from "solid-js";
+import { createSignal, onSettled, Show, useContext } from "solid-js";
 import { EmptyState, FilterErrorBanner, QueryStatus } from "../async-state";
 import { Button } from "../button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
 import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
+import type { SearchSourceSelectController } from "../search-control-panel";
 import { ListSkeleton, LoadingRegion, MediaGridSkeleton } from "../skeleton";
 import {
 	SourceMediaGrid,
@@ -36,6 +31,11 @@ import {
 	type SearchBulkOperations,
 } from "./search-action-dialogs";
 
+export {
+	createSearchSourceSelectController,
+	type SearchSourceSelectController,
+} from "../search-control-panel";
+
 type SearchWorkspaceComponentProps = Pick<
 	SearchScreenProps,
 	| "detailBasePath"
@@ -44,6 +44,7 @@ type SearchWorkspaceComponentProps = Pick<
 	| "presetClient"
 	| "renderMediaItem"
 	| "renderMediaPreview"
+	| "sourceSelectController"
 > & {
 	controller: SearchWorkspaceController;
 	operations: SearchBulkOperations;
@@ -62,6 +63,7 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 				sources={page.sources()}
 				selectedSource={props.controller.selectedSource()}
 				onSelectSource={props.controller.selectSource}
+				sourceSelectController={props.sourceSelectController}
 				onFindSimilar={props.controller.findSimilar}
 				isBulkSelectMode={actions.isBulkSelectMode}
 				isSelected={actions.selection.isSelected}
@@ -87,6 +89,7 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 }
 
 export type SearchScreenProps = SearchWorkspaceProps & {
+	sourceSelectController?: SearchSourceSelectController;
 	isBulkSelectMode?: () => boolean;
 	isSelected?: (mediaId: string) => boolean;
 	onBulkAction?: () => void;
@@ -100,13 +103,13 @@ export type SearchScreenProps = SearchWorkspaceProps & {
 	onSelectMedia?: (mediaId: string, mode: MediaCollectionSelectionMode) => void;
 	onToggleSelect?: (mediaId: string) => void;
 	onVisibleMediaIdsChange?: (mediaIds: readonly string[]) => void;
-	renderMediaPreview?: (media: Media) => import("solid-js").JSX.Element;
+	renderMediaPreview?: (media: Media) => import("@solidjs/web").JSX.Element;
 	selectedCount?: () => number;
 };
 
 export function SearchScreen(props: SearchScreenProps) {
 	const searchState = useRenderedSearchState();
-	const addSource = useContext(AddSourceContext);
+	const addSource = useContext(AddSourceContext) ?? undefined;
 	const [isMounted, setIsMounted] = createSignal(false);
 	const [viewMode, setViewMode] = createSignal<SourceMediaViewMode>("grid");
 	const page = () => props.page;
@@ -164,7 +167,7 @@ export function SearchScreen(props: SearchScreenProps) {
 			// Storage can be unavailable in hardened browser contexts.
 		}
 	};
-	createEffect(() => {
+	createTrackedEffect(() => {
 		props.onVisibleMediaIdsChange?.(
 			page()
 				.searchResults()
@@ -172,7 +175,7 @@ export function SearchScreen(props: SearchScreenProps) {
 		);
 	});
 
-	onMount(() => {
+	onSettled(() => {
 		setIsMounted(true);
 		try {
 			const storedMode = readUiStorageValue(
@@ -213,6 +216,7 @@ export function SearchScreen(props: SearchScreenProps) {
 				presetClient={props.presetClient}
 				selectedSource={props.selectedSource ?? undefined}
 				sourceName={sourceName()}
+				sourceSelectController={props.sourceSelectController}
 				sources={props.sources}
 				updatingLabel={t("searchScreen.updatingSearchResults")}
 				onViewModeChange={updateViewMode}
@@ -291,7 +295,7 @@ export function SearchScreen(props: SearchScreenProps) {
 							enableVirtualization={props.enableVirtualization}
 							errorTitle={t("searchScreen.couldNotLoadSearchResults")}
 							hasNextPage={page().searchResultQuery.hasNextPage}
-							isFetchingNextPage={page().searchResultQuery.isFetchingNextPage}
+							isFetchingNextPage={page().isFetchingNextPage()}
 							isFetchNextPageError={
 								page().searchResultQuery.isFetchNextPageError
 							}
@@ -330,6 +334,7 @@ export function SearchScreen(props: SearchScreenProps) {
 							renderItem={(media, options) =>
 								props.renderMediaItem(media, options)
 							}
+							renderListThumbnail={props.renderMediaPreview}
 							setLoadMoreRef={page().setLoadMoreRef}
 							showEmptyState
 							showResultCount={false}
@@ -344,7 +349,7 @@ export function SearchScreen(props: SearchScreenProps) {
 					{(() => {
 						const renderPreview = props.renderMediaPreview;
 						return renderPreview ? (
-							<div class="hidden h-full min-h-0 w-96 shrink-0 py-3 pr-4 2xl:block">
+							<div class="hidden h-full min-h-0 w-96 shrink-0 2xl:block">
 								<CollectionInspector
 									media={inspector.media()}
 									onClose={inspector.close}
@@ -374,3 +379,5 @@ export function SearchScreen(props: SearchScreenProps) {
 		</section>
 	);
 }
+
+import { createTrackedEffect } from "solid-js";

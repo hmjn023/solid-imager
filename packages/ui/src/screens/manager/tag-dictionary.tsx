@@ -1,24 +1,22 @@
+import { cn } from "../../utils/cn";
+import { readQueryData } from "../../query-state";
 import type {
 	TagDictionarySource,
 	TagDictionaryStatus,
 } from "@solid-imager/core/tags";
 import { getLocale, t, type StaticMessageKey } from "@solid-imager/i18n";
-import {
-	createMutation,
-	createQuery,
-	useQueryClient,
-} from "@tanstack/solid-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
-import { createEffect, createUniqueId, For, Show } from "solid-js";
-import { isServer } from "solid-js/web";
+import { createUniqueId, For, Show } from "solid-js";
+import { isServer } from "@solidjs/web";
 import { ErrorState } from "../../async-state";
-import { Badge } from "../../badge";
 import { Button } from "../../button";
 import { Card } from "../../card";
 import {
 	type JobEventStreamFactory,
 	useBatchJobEvents,
 } from "../../hooks/use-batch-job-events";
+import { StatusBadge } from "../../status-badge";
 import { TagDictionaryBrowser } from "../../tag-dictionary-browser";
 import {
 	searchQueryKeys,
@@ -28,11 +26,12 @@ import {
 	TAG_DICTIONARY_QUERY_KEY,
 	tagsQueryKeys,
 } from "../../query-options/tags-query";
-import { Clock3, Database, Download, RefreshCw } from "../../workspace/icons";
+import { Clock3, Download, RefreshCw } from "../../workspace/icons";
 import {
 	LegacyTagMigration,
 	type LegacyTagMigrationActions,
 } from "./legacy-tag-migration";
+import { ManagerSectionHeader } from "./section-header";
 import { formatDate } from "./utils";
 
 export type TagDictionaryActions = LegacyTagMigrationActions & {
@@ -78,7 +77,7 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 	const titleId = createUniqueId();
 	const searchTitleId = createUniqueId();
 	const client = useQueryClient();
-	const status = createQuery(() => ({
+	const status = useQuery(() => ({
 		queryKey: STATUS_QUERY_KEY,
 		queryFn: () => props.actions.dictionaryStatus(),
 		enabled: !isServer,
@@ -95,7 +94,7 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 		])
 			void client.invalidateQueries({ queryKey });
 	};
-	const refresh = createMutation(() => ({
+	const refresh = useMutation(() => ({
 		mutationFn: () => props.actions.dictionaryRefresh(),
 		onSuccess: invalidate,
 	}));
@@ -106,7 +105,7 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 			invalidateLibrary();
 		}
 	};
-	const jobId = () => status.data?.job?.id ?? null;
+	const jobId = () => readQueryData(status)?.job?.id ?? null;
 	const finish = () => {
 		refreshLibraryFor(jobId());
 		void invalidate();
@@ -133,41 +132,30 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 			},
 		},
 	);
-	createEffect(() => {
+	createTrackedEffect(() => {
 		// The persisted job outcome also covers terminal events missed while disconnected.
-		const job = status.data?.job;
+		const job = readQueryData(status)?.job;
 		if (job && job.status !== "pending" && job.status !== "in_progress") {
 			refreshLibraryFor(job.id);
 		}
 	});
 	const active = () =>
-		status.data?.job?.status === "pending" ||
-		status.data?.job?.status === "in_progress";
+		readQueryData(status)?.job?.status === "pending" ||
+		readQueryData(status)?.job?.status === "in_progress";
 	const snapshotFor = (source: TagDictionarySource) =>
-		status.data?.snapshots.find((snapshot) => snapshot.source === source);
+		readQueryData(status)?.snapshots.find(
+			(snapshot) => snapshot.source === source,
+		);
 	const installed = () => Boolean(snapshotFor("tags"));
 
 	return (
-		<section aria-labelledby={titleId} class="space-y-4">
-			<Card class="@container min-w-0 shadow-none">
-				<header class="flex flex-wrap items-center justify-between gap-4 p-4">
-					<div class="flex min-w-0 items-start gap-3">
-						<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
-							<Database size={20} />
-						</span>
-						<div class="min-w-0 space-y-1">
-							<h2 class="text-base font-semibold" id={titleId}>
-								{t("tagDictionary.title")}
-							</h2>
-							<p class="text-sm text-muted-foreground">
-								{t("tagDictionary.importDescription")}
-							</p>
-						</div>
-					</div>
+		<section aria-labelledby={titleId} class="space-y-5">
+			<ManagerSectionHeader
+				actions={
 					<Button
 						type="button"
-						class="min-h-12 w-full @sm:min-h-9 @sm:w-auto"
-						disabled={!status.data || refresh.isPending || active()}
+						class="min-h-11 w-full sm:min-h-9 sm:w-auto"
+						disabled={!readQueryData(status) || refresh.isPending || active()}
 						onClick={() => refresh.mutate()}
 					>
 						<Show when={installed()} fallback={<Download size={16} />}>
@@ -175,10 +163,15 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 						</Show>
 						{t(installed() ? "tagDictionary.refresh" : "tagDictionary.install")}
 					</Button>
-				</header>
+				}
+				description={t("tagDictionary.importDescription")}
+				title={t("tagDictionary.title")}
+				titleId={titleId}
+			/>
 
+			<Card class="@container min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-none">
 				<Show when={status.isError}>
-					<div class="px-4 pb-4">
+					<div class="p-4">
 						<ErrorState
 							title={t("tagDictionary.statusError")}
 							onRetry={() => void status.refetch()}
@@ -189,8 +182,9 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 				<div aria-live="polite" aria-atomic="true">
 					<Show when={status.isPending || refresh.isPending || refresh.isError}>
 						<p
-							class="border-t px-4 py-3 text-sm text-muted-foreground"
-							classList={{ "bg-error text-destructive": refresh.isError }}
+							class={cn("border-b px-4 py-3 text-sm text-muted-foreground", {
+								"bg-error text-destructive": refresh.isError,
+							})}
 						>
 							{t(
 								refresh.isError
@@ -201,28 +195,18 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 							)}
 						</p>
 					</Show>
-					<Show when={status.data?.job}>
+					<Show when={readQueryData(status)?.job}>
 						{(job) => (
-							<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t bg-muted px-4 py-3 text-sm">
+							<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-muted px-4 py-3 text-sm">
 								<div class="min-w-0 space-y-1">
 									<div class="flex flex-wrap items-center gap-2">
 										<Clock3 size={16} class="text-muted-foreground" />
 										<span class="font-medium">
 											{t("tagDictionary.refreshJob")}
 										</span>
-										<Badge
-											variant={
-												job().status === "failed" ? "destructive" : "outline"
-											}
-											class="rounded-full"
-											classList={{
-												"bg-info text-info-foreground": active(),
-												"bg-success text-success-foreground":
-													job().status === "completed",
-											}}
-										>
+										<StatusBadge status={job().status}>
 											{t(JOB_LABELS[job().status])}
-										</Badge>
+										</StatusBadge>
 									</div>
 									<p class="text-xs text-muted-foreground">
 										{t("tagDictionary.jobUpdatedAt", {
@@ -238,7 +222,7 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 									href={`/jobs?jobId=${encodeURIComponent(job().id)}`}
 									variant="outline"
 									size="sm"
-									class="min-h-12 bg-card @sm:min-h-9"
+									class="min-h-11 bg-card @sm:min-h-9"
 								>
 									{t("jobsScreen.jobDetails")}
 								</Button>
@@ -247,14 +231,14 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 					</Show>
 				</div>
 
-				<Show when={status.data}>
-					<dl class="grid divide-y border-t @3xl:grid-cols-3 @3xl:divide-x @3xl:divide-y-0">
+				<Show when={readQueryData(status)}>
+					<dl class="grid divide-y @3xl:grid-cols-3 @3xl:divide-x @3xl:divide-y-0">
 						<For each={SOURCES}>
 							{(source) => (
-								<div class="min-w-0 space-y-1 px-4 pt-1 pb-4">
+								<div class="min-w-0 space-y-1 p-4">
 									<dt>
 										<a
-											class="inline-flex min-h-12 items-center rounded-sm text-sm font-medium decoration-border underline underline-offset-4 hover:text-primary hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring @sm:min-h-9"
+											class="inline-flex min-h-11 items-center rounded-sm text-sm font-medium decoration-border underline underline-offset-4 hover:text-primary hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring @sm:min-h-9"
 											href={source.url}
 											target="_blank"
 											rel="noreferrer"
@@ -266,22 +250,16 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 										<Show
 											when={snapshotFor(source.id)}
 											fallback={
-												<Badge
-													variant="outline"
-													class="rounded-full text-muted-foreground"
-												>
+												<StatusBadge tone="neutral">
 													{t("tagDictionary.notInstalled")}
-												</Badge>
+												</StatusBadge>
 											}
 										>
 											{(snapshot) => (
 												<>
-													<Badge
-														variant="secondary"
-														class="rounded-full bg-success text-success-foreground"
-													>
+													<StatusBadge tone="success">
 														{t("tagDictionary.installed")}
-													</Badge>
+													</StatusBadge>
 													<p class="wrap-anywhere text-xs">
 														{t("tagDictionary.snapshotStatus", {
 															version:
@@ -328,3 +306,5 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 		</section>
 	);
 }
+
+import { createTrackedEffect } from "solid-js";

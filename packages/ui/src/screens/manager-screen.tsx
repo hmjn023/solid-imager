@@ -6,8 +6,7 @@ import {
 	createEffect,
 	createSignal,
 	Match,
-	on,
-	onMount,
+	onSettled,
 	Show,
 	Switch,
 } from "solid-js";
@@ -21,7 +20,6 @@ import {
 import { Button } from "../button";
 import type { UseManagerPageResult } from "../hooks/use-manager-page";
 import {
-	MANAGEMENT_CATEGORY_GRID,
 	MANAGEMENT_CONTENT_PADDING,
 	ManagementHeader,
 	ManagementMobileCategory,
@@ -68,7 +66,7 @@ export function ManagerScreen(props: {
 	const [selectedId, setSelectedId] = createSignal<string | null>(null);
 	const [activeCategory, setActiveCategory] =
 		createSignal<ManagerCategoryValue>("projects");
-	onMount(() => {
+	onSettled(() => {
 		try {
 			if (
 				sessionStorage.getItem("solid-imager:manager:tag-dictionary-open") ===
@@ -85,13 +83,10 @@ export function ManagerScreen(props: {
 		}
 	});
 	createEffect(
-		on(
-			() => props.manager.activeTab(),
-			(tab, previous) => {
-				if (previous !== undefined || tab !== "projects")
-					setActiveCategory(tab);
-			},
-		),
+		() => props.manager.activeTab(),
+		(tab, previous) => {
+			if (previous !== undefined || tab !== "projects") setActiveCategory(tab);
+		},
 	);
 	const activeQueryState = () => {
 		const states = props.manager.queryStates();
@@ -160,14 +155,14 @@ export function ManagerScreen(props: {
 					/>
 				</ManagementMobileCategory>
 				<div
-					class={`${MANAGEMENT_CATEGORY_GRID} ${MANAGEMENT_CONTENT_PADDING}`}
+					class={`flex w-full min-w-0 flex-col gap-6 lg:flex-row xl:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
 				>
 					<ManagerCategoryNavigation
 						active={activeCategory()}
 						onChange={changeCategory}
 					/>
 
-					<div class="min-w-0">
+					<div class="min-w-0 flex-1">
 						<Show when={props.manager.activeBatchesFailed()}>
 							<ErrorState
 								title={t("managerScreen.couldNotLoadActiveBatches")}

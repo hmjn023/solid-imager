@@ -8,27 +8,28 @@ import {
 	type McpToolInfo,
 } from "@solid-imager/core/config";
 import type { AiHealthResponse } from "@solid-imager/core/tagging";
-import { createForm } from "@tanstack/solid-form";
+import { createForm } from "../utils/create-form";
 import { useQueryClient } from "@tanstack/solid-query";
 // oxlint-disable-next-line typescript/no-deprecated -- TanStack Router's current Solid custom navigation-blocking API is exported under this deprecated annotation.
 import { useBlocker } from "@tanstack/solid-router";
-import Bot from "lucide-solid/icons/bot";
-import BriefcaseBusiness from "lucide-solid/icons/briefcase-business";
-import DownloadCloud from "lucide-solid/icons/cloud-download";
-import HardDrive from "lucide-solid/icons/hard-drive";
-import Image from "lucide-solid/icons/image";
-import Keyboard from "lucide-solid/icons/keyboard";
-import Languages from "lucide-solid/icons/languages";
-import Logs from "lucide-solid/icons/logs";
-import Wrench from "lucide-solid/icons/wrench";
+import Bot from "@lucide/solid/icons/bot";
+import BriefcaseBusiness from "@lucide/solid/icons/briefcase-business";
+import DownloadCloud from "@lucide/solid/icons/cloud-download";
+import HardDrive from "@lucide/solid/icons/hard-drive";
+import Image from "@lucide/solid/icons/image";
+import Keyboard from "@lucide/solid/icons/keyboard";
+import Languages from "@lucide/solid/icons/languages";
+import Logs from "@lucide/solid/icons/logs";
+import Wrench from "@lucide/solid/icons/wrench";
 import {
 	createEffect,
 	createSignal,
 	For,
-	onCleanup,
-	onMount,
+	onSettled,
 	Show,
+	untrack,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import type { z } from "zod";
 import {
 	AlertDialog,
@@ -41,21 +42,14 @@ import {
 	AlertDialogTitle,
 } from "../alert-dialog";
 import { Button } from "../button";
-import {
-	FormError,
-	FormFieldMessage,
-	getFormErrorMessage,
-} from "../form-message";
+import { FormError, getFormErrorMessage } from "../form-message";
 import { InferenceDeviceFields } from "../inference-device-fields";
-import { Input } from "../input";
 import { LanguageSettings } from "../language-settings";
-import { Label } from "../label";
 import { TAG_DICTIONARY_DETAIL_QUERY_KEY } from "../query-options/tags-query";
 import {
 	Select,
 	SelectContent,
 	SelectItem,
-	SelectLabel,
 	SelectTrigger,
 	SelectValue,
 } from "../select";
@@ -68,9 +62,17 @@ import {
 	SwitchThumb,
 } from "../switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../tabs";
-import { Textarea } from "../textarea";
+import {
+	TextField,
+	TextFieldDescription,
+	TextFieldErrorMessage,
+	TextFieldInput,
+	TextFieldLabel,
+	TextFieldTextArea,
+} from "../text-field";
 import { toast } from "../toast";
-import { CategoryLabel } from "../workspace/management-layout";
+import { cn } from "../utils/cn";
+import { ManagementScrollArea } from "../workspace/management-layout";
 
 import { McpPublicationSettings } from "./mcp-publication-settings";
 
@@ -97,35 +99,62 @@ function areStringArraysEqual(
 	return a.length === b.length && a.every((item, index) => item === b[index]);
 }
 
+function ConfigField(props: {
+	name: string;
+	label: string;
+	errors: readonly unknown[];
+	description?: JSX.Element;
+	children: JSX.Element;
+}) {
+	return (
+		<TextField
+			class="gap-2"
+			name={props.name}
+			validationState={props.errors.length > 0 ? "invalid" : "valid"}
+		>
+			<TextFieldLabel>{props.label}</TextFieldLabel>
+			{props.children}
+			<Show when={getFormErrorMessage(props.errors[0])}>
+				{(message) => (
+					<TextFieldErrorMessage class="text-sm leading-5">
+						{message()}
+					</TextFieldErrorMessage>
+				)}
+			</Show>
+			{props.description}
+		</TextField>
+	);
+}
+
 function CommaSeparatedTextarea(props: {
-	id: string;
 	value: string[] | undefined;
 	placeholder?: string;
-	"aria-describedby"?: string;
-	"aria-invalid"?: boolean;
 	onChange: (value: string[]) => void;
 	onBlur: () => void;
 }) {
-	const [draft, setDraft] = createSignal((props.value ?? []).join(", "));
+	const [draft, setDraft] = createSignal(
+		untrack(() => (props.value ?? []).join(", ")),
+	);
 
-	createEffect(() => {
-		const external = props.value ?? [];
-		if (!areStringArraysEqual(parseCommaSeparatedList(draft()), external)) {
-			setDraft(external.join(", "));
-		}
-	});
+	createEffect(
+		() => [...(props.value ?? [])],
+		(external) => {
+			setDraft((current) =>
+				areStringArraysEqual(parseCommaSeparatedList(current), external)
+					? current
+					: external.join(", "),
+			);
+		},
+	);
 
 	return (
-		<Textarea
-			aria-describedby={props["aria-describedby"]}
-			aria-invalid={props["aria-invalid"]}
-			id={props.id}
+		<TextFieldTextArea
+			class="min-h-thumbnail-preview"
 			onBlur={() => {
 				setDraft((props.value ?? []).join(", "));
 				props.onBlur();
 			}}
-			onInput={(e) => {
-				const raw = e.currentTarget.value;
+			onValueChange={(raw) => {
 				setDraft(raw);
 				props.onChange(parseCommaSeparatedList(raw));
 			}}
@@ -296,10 +325,12 @@ function parseNumberInput(val: string): number | undefined {
 }
 export type ConfigScreenProps = {
 	checkAiHealth: () => Promise<AiHealthResponse>;
+	class?: string;
 	data: AppConfig;
 	onSubmit: (value: AppConfigUpdate) => Promise<AppConfig>;
 	loadMcpCatalog: () => Promise<McpToolInfo[]>;
 	onSubmitSuccess?: () => void;
+	statusBanner?: JSX.Element;
 };
 
 export function ConfigScreen(props: ConfigScreenProps) {
@@ -307,20 +338,20 @@ export function ConfigScreen(props: ConfigScreenProps) {
 	const [isDesktop, setIsDesktop] = createSignal(true);
 	const [activeTab, setActiveTab] = createSignal("interface");
 
-	onMount(() => {
+	onSettled(() => {
 		const media = window.matchMedia("(min-width: 1024px)");
 		const update = () => setIsDesktop(media.matches);
 		update();
 		media.addEventListener("change", update);
-		onCleanup(() => media.removeEventListener("change", update));
+		return () => media.removeEventListener("change", update);
 	});
 	const [aiHealth, setAiHealth] = createSignal<AiHealthResponse | null>(null);
 	const [aiHealthError, setAiHealthError] = createSignal<string | null>(null);
 	const [isCheckingAiHealth, setIsCheckingAiHealth] = createSignal(false);
 	const [submitError, setSubmitError] = createSignal<string | null>(null);
 	const sectionClass = "min-w-0 space-y-5 border-b border-border pb-8";
-	let baseline = props.data;
-	const [baselineAi, setBaselineAi] = createSignal(props.data.ai);
+	let baseline = untrack(() => props.data);
+	const [baselineAi, setBaselineAi] = createSignal(untrack(() => baseline.ai));
 	const form = createForm(() => ({
 		defaultValues: toFormValues(props.data),
 		validators: {
@@ -377,542 +408,129 @@ export function ConfigScreen(props: ConfigScreenProps) {
 		}
 	};
 
-	createEffect(() => {
-		const data = props.data;
-		if (!form.state.isDirty) {
-			baseline = data;
-			setBaselineAi(data.ai);
-			form.reset(toFormValues(data));
-		}
-	});
+	createEffect(
+		() => {
+			const data = props.data;
+			return { data, ai: data.ai };
+		},
+		({ data, ai }) => {
+			if (!form.state.isDirty) {
+				baseline = data;
+				setBaselineAi(ai);
+				form.reset(toFormValues(data));
+			}
+		},
+	);
 
 	return (
-		<div class="min-w-0 space-y-6 [&_input]:text-base [&_select]:text-base [&_textarea]:text-base sm:[&_input]:text-sm sm:[&_select]:text-sm sm:[&_textarea]:text-sm">
-			<FormError message={submitError()} />
-
+		<div
+			class={cn(
+				"flex min-h-0 flex-1 flex-col [&_input]:text-base [&_select]:text-base [&_textarea]:text-base sm:[&_input]:text-sm sm:[&_select]:text-sm sm:[&_textarea]:text-sm",
+				props.class,
+			)}
+		>
 			<form
-				class="min-w-0 space-y-6"
+				class="flex min-h-0 flex-1 flex-col"
 				onSubmit={(event) => {
 					event.preventDefault();
 					void form.handleSubmit();
 				}}
 			>
-				<Tabs
-					class="grid w-full min-w-0 gap-6 lg:grid-cols-settings-sidebar xl:gap-8"
-					onChange={setActiveTab}
-					orientation={isDesktop() ? "vertical" : "horizontal"}
-					value={activeTab()}
-				>
-					<form.Subscribe
-						selector={(state) =>
-							getInvalidCategories(state.fieldMeta, state.errorMap.onChange)
-						}
+				<ManagementScrollArea class="scroll-pt-14 lg:scroll-pt-0">
+					<Tabs
+						class="flex min-w-0 flex-col lg:flex-row lg:items-start lg:gap-6 lg:px-6 lg:py-5 xl:gap-8 xl:px-8"
+						onChange={setActiveTab}
+						orientation={isDesktop() ? "vertical" : "horizontal"}
+						value={activeTab()}
+						variant={isDesktop() ? "segmented" : "underline"}
 					>
-						{(invalidCategories) => (
-							<TabsList
-								aria-label={t("configScreen.settingsCategories")}
-								class="sticky top-0 z-10 flex h-auto w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-none border-border border-b bg-background py-1.5 lg:top-5 lg:flex-col lg:items-stretch lg:self-start lg:overflow-visible lg:border-b-0 lg:bg-transparent lg:py-0"
-							>
-								<For each={SETTINGS_CATEGORIES}>
-									{(category) => {
-										const Icon = category.icon;
-										const hasError = () =>
-											invalidCategories().has(category.value);
-										return (
-											<TabsTrigger
-												aria-invalid={hasError() || undefined}
-												class="min-h-11 shrink-0 gap-2.5 whitespace-nowrap rounded-md px-2.5 text-muted-foreground shadow-none hover:bg-muted data-[selected]:bg-accent data-[selected]:text-primary data-[selected]:hover:bg-accent lg:min-h-10 lg:w-full lg:justify-start lg:whitespace-normal"
-												type="button"
-												value={category.value}
-											>
-												<CategoryLabel
-													description={category.description}
-													icon={<Icon aria-hidden="true" size={16} />}
-													label={category.label}
-												/>
-												<Show when={hasError()}>
-													<span
-														aria-hidden="true"
-														class="ml-auto size-2 shrink-0 rounded-full bg-destructive"
-													/>
-													<span class="sr-only">
-														{t("configScreen.hasValidationErrors")}
-													</span>
-												</Show>
-											</TabsTrigger>
-										);
-									}}
-								</For>
-							</TabsList>
-						)}
-					</form.Subscribe>
-
-					<div class="min-w-0 space-y-6">
-						<TabsContent value="interface">
-							<form.Subscribe selector={(state) => state.isDirty}>
-								{(isDirty) => <LanguageSettings disabled={isDirty()} />}
-							</form.Subscribe>
-						</TabsContent>
-						<TabsContent value="jobs">
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("configScreen.jobProcessing")}
-								</legend>
-
-								<form.Field name="jobs.concurrency">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.concurrency")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												min={1}
-												onBlur={field().handleBlur}
-												onInput={(e) => {
-													field().handleChange(
-														parseNumberInput(e.target.value),
+						<form.Subscribe
+							selector={(state) =>
+								getInvalidCategories(state.fieldMeta, state.errorMap.onChange)
+							}
+						>
+							{(invalidCategories) => (
+								<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background lg:sticky lg:top-5 lg:w-60 lg:shrink-0 lg:border-b-0 lg:bg-transparent">
+									<div class="relative min-w-0">
+										<TabsList
+											aria-label={t("configScreen.settingsCategories")}
+											class="flex h-auto w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto rounded-none border-b-0 bg-transparent px-3 pr-8 py-0 lg:flex-col lg:items-stretch lg:overflow-visible lg:bg-transparent lg:p-0"
+										>
+											<For each={SETTINGS_CATEGORIES}>
+												{(category) => {
+													const Icon = category.icon;
+													const hasError = () =>
+														invalidCategories().has(category.value);
+													return (
+														<TabsTrigger
+															aria-invalid={hasError() ? "true" : undefined}
+															class="shrink-0 gap-2 whitespace-nowrap px-3 py-2.5 text-sm lg:min-h-10 lg:w-full lg:items-start lg:justify-start lg:gap-2.5 lg:rounded-md lg:border-b-0 lg:px-2.5 lg:py-2 lg:text-left lg:whitespace-normal lg:shadow-none lg:hover:bg-muted lg:data-[selected]:bg-accent lg:data-[selected]:text-primary lg:data-[selected]:hover:bg-accent"
+															type="button"
+															value={category.value}
+														>
+															<span class="shrink-0 lg:mt-0.5">
+																<Icon aria-hidden="true" size={16} />
+															</span>
+															<span class="min-w-0 text-left">
+																<strong class="block font-medium text-sm">
+																	{category.label}
+																</strong>
+																<span class="hidden whitespace-normal text-label-sm leading-4 text-muted-foreground lg:block">
+																	{category.description}
+																</span>
+															</span>
+															<Show when={hasError()}>
+																<span
+																	aria-hidden="true"
+																	class="ml-auto size-2 shrink-0 rounded-full bg-destructive lg:mt-1.5"
+																/>
+																<span class="sr-only">
+																	{t("configScreen.hasValidationErrors")}
+																</span>
+															</Show>
+														</TabsTrigger>
 													);
 												}}
-												type="number"
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-											<div class="text-muted-foreground text-xs">
-												{t(
-													"configScreen.numberOfConcurrentDownloadsProcessings",
-												)}
-											</div>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="jobs.aiConcurrency">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.aIConcurrency")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												min={1}
-												onBlur={field().handleBlur}
-												onInput={(e) => {
-													field().handleChange(
-														parseNumberInput(e.target.value),
-													);
-												}}
-												type="number"
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-											<div class="text-muted-foreground text-xs">
-												{t("configScreen.numberOfConcurrentAITaggingJobs")}
-											</div>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="jobs.pollIntervalMs">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.pollIntervalMs")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												min={100}
-												onBlur={field().handleBlur}
-												onInput={(e) => {
-													field().handleChange(
-														parseNumberInput(e.target.value),
-													);
-												}}
-												type="number"
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="jobs.enableAutoTagging">
-									{(field) => (
-										<div class="flex items-center space-x-2">
-											<Switch
-												checked={field().state.value ?? false}
-												onChange={field().handleChange}
-											>
-												<SwitchControl>
-													<SwitchThumb />
-												</SwitchControl>
-												<SwitchLabel>
-													{t("configScreen.enableAutoTagging")}
-												</SwitchLabel>
-											</Switch>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="jobs.enableAutoCcipExtraction">
-									{(field) => (
-										<div class="flex items-center space-x-2">
-											<Switch
-												checked={field().state.value ?? false}
-												onChange={field().handleChange}
-											>
-												<SwitchControl>
-													<SwitchThumb />
-												</SwitchControl>
-												<SwitchLabel>
-													{t("configScreen.enableAutoCCIPExtraction")}
-												</SwitchLabel>
-											</Switch>
-										</div>
-									)}
-								</form.Field>
-								<form.Field name="jobs.enableAutoEmbeddingExtraction">
-									{(field) => (
-										<Switch
-											checked={field().state.value ?? false}
-											onChange={field().handleChange}
-										>
-											<SwitchControl>
-												<SwitchThumb />
-											</SwitchControl>
-											<SwitchLabel>
-												{t("configScreen.enableAutoEmbeddingGemma2Extraction")}
-											</SwitchLabel>
-										</Switch>
-									)}
-								</form.Field>
-							</fieldset>
-						</TabsContent>
-
-						<TabsContent value="ai">
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("configScreen.aIService")}
-								</legend>
-								<div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted px-3 py-2.5">
-									<div aria-atomic="true" aria-live="polite">
-										<div class="font-medium text-sm">
-											{t("configScreen.connectionStatus")}
-										</div>
-										<Show
-											fallback={
-												<div
-													class={
-														aiHealthError()
-															? "text-destructive text-xs"
-															: "text-muted-foreground text-xs"
-													}
-												>
-													{aiHealthError() ?? t("configScreen.notCheckedYet")}
-												</div>
-											}
-											when={aiHealth()}
-										>
-											{(health) => (
-												<div
-													class={
-														health().status === "available"
-															? "text-primary text-xs"
-															: "text-destructive text-xs"
-													}
-												>
-													{health().status === "available"
-														? t("configScreen.valueServiceAvailable", {
-																value0: String(
-																	health().mode === "remote"
-																		? t("configScreen.remote")
-																		: t("labels.local"),
-																),
-															})
-														: (health().message ??
-															t("configScreen.aIServiceUnavailable"))}
-													<Show when={health().latencyMs !== null}>
-														<span class="ml-2 text-muted-foreground">
-															{t("configScreen.valueMs", {
-																value0: String(health().latencyMs),
-															})}
-														</span>
-													</Show>
-												</div>
-											)}
-										</Show>
-										<form.Subscribe
-											selector={(state) =>
-												JSON.stringify(state.values.ai) !==
-												JSON.stringify(baselineAi())
-											}
-										>
-											{(aiDirty) => (
-												<Show when={aiDirty()}>
-													<p class="mt-1 text-muted-foreground text-xs">
-														{t("configScreen.healthCheckUsesSavedSettings")}
-													</p>
-												</Show>
-											)}
-										</form.Subscribe>
+											</For>
+										</TabsList>
+										<div
+											aria-hidden="true"
+											class="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-background to-transparent lg:hidden"
+										/>
 									</div>
-									<Button
-										aria-busy={isCheckingAiHealth()}
-										class="min-h-11 sm:min-h-9"
-										disabled={isCheckingAiHealth()}
-										onClick={() => void checkAiHealth()}
-										size="sm"
-										type="button"
-										variant="outline"
-									>
-										{isCheckingAiHealth()
-											? t("status.checking")
-											: t("configScreen.checkNow")}
-									</Button>
 								</div>
-								<form.Field name="ai.baseUrl">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.remoteAIServerURLORPC")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-help ${field().name}-example ${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												onBlur={field().handleBlur}
-												onInput={(e) => field().handleChange(e.target.value)}
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-											<p
-												class="text-muted-foreground text-xs"
-												id={`${field().name}-help`}
-											>
-												{t("configScreen.remoteAiUrlHelp")}
-											</p>
-											<p
-												class="text-muted-foreground text-xs"
-												id={`${field().name}-example`}
-											>
-												{t("configScreen.remoteAiUrlExample", {
-													url: "http://power-machine:3000",
-												})}
-											</p>
-										</div>
-									)}
-								</form.Field>
-								<form.Field name="ai.timeoutMs">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.timeoutMs")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												min={1000}
-												onBlur={field().handleBlur}
-												onInput={(e) => {
-													field().handleChange(
-														parseNumberInput(e.target.value),
-													);
-												}}
-												type="number"
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-								<form.Field name="ai.provider">
-									{(providerField) => (
-										<form.Field name="ai.device">
-											{(deviceField) => (
-												<InferenceDeviceFields
-													device={deviceField().state.value}
-													deviceError={getFormErrorMessage(
-														deviceField().state.meta.errors[0],
-													)}
-													onDeviceChange={(device) =>
-														deviceField().handleChange(device || undefined)
-													}
-													onProviderChange={(provider) =>
-														providerField().handleChange(provider)
-													}
-													provider={providerField().state.value ?? "auto"}
-													providerError={getFormErrorMessage(
-														providerField().state.meta.errors[0],
-													)}
-													idPrefix="ai-inference"
-												/>
-											)}
-										</form.Field>
-									)}
-								</form.Field>
-							</fieldset>
-						</TabsContent>
+							)}
+						</form.Subscribe>
 
-						<TabsContent value="downloads">
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("configScreen.downloads")}
-								</legend>
+						<div class="min-w-0 flex-1 space-y-6 px-3 py-4 sm:px-4 lg:p-0">
+							{props.statusBanner}
+							<FormError message={submitError()} />
+							<TabsContent class="mt-0" value="interface">
+								<form.Subscribe selector={(state) => state.isDirty}>
+									{(isDirty) => <LanguageSettings disabled={isDirty()} />}
+								</form.Subscribe>
+							</TabsContent>
+							<TabsContent class="mt-0" value="jobs">
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("configScreen.jobProcessing")}
+									</legend>
 
-								<form.Field name="downloads.rateLimitEnabled">
-									{(field) => (
-										<div class="flex items-center space-x-2">
-											<Switch
-												checked={field().state.value ?? false}
-												onChange={field().handleChange}
-											>
-												<SwitchControl>
-													<SwitchThumb />
-												</SwitchControl>
-												<SwitchLabel>
-													{t("configScreen.enableRateLimiting")}
-												</SwitchLabel>
-											</Switch>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="downloads.requestIntervalMs">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.requestIntervalMs")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												max="60000"
-												min="0"
-												onBlur={field().handleBlur}
-												onInput={(e) => {
-													field().handleChange(
-														parseNumberInput(e.target.value),
-													);
-												}}
-												type="number"
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-							</fieldset>
-						</TabsContent>
-
-						<TabsContent value="storage">
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("configScreen.storage")}
-								</legend>
-								<form.Field name="storage.thumbnailDir">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.thumbnailDirectory")}
-											</Label>
-											<Input
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												onBlur={field().handleBlur}
-												onInput={(e) => field().handleChange(e.target.value)}
-												value={field().state.value ?? ""}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-
-								<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-									<form.Field name="storage.thumbnailSize">
+									<form.Field name="jobs.concurrency">
 										{(field) => (
-											<div class="space-y-2">
-												<Label for={field().name}>
-													{t("configScreen.thumbnailSizePx")}
-												</Label>
-												<Input
-													aria-describedby={`${field().name}-error`}
-													aria-invalid={field().state.meta.errors.length > 0}
-													id={field().name}
-													max={4096}
-													min={64}
-													onBlur={field().handleBlur}
-													onInput={(e) => {
-														field().handleChange(
-															parseNumberInput(e.target.value),
-														);
-													}}
-													type="number"
-													value={field().state.value ?? ""}
-												/>
-												<FormFieldMessage
-													id={`${field().name}-error`}
-													message={getFormErrorMessage(
-														field().state.meta.errors[0],
-													)}
-												/>
-											</div>
-										)}
-									</form.Field>
-									<form.Field name="storage.thumbnailQuality">
-										{(field) => (
-											<div class="space-y-2">
-												<Label for={field().name}>
-													{t("configScreen.thumbnailQuality1100")}
-												</Label>
-												<Input
-													aria-describedby={`${field().name}-error`}
-													aria-invalid={field().state.meta.errors.length > 0}
-													id={field().name}
-													max={100}
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.concurrency")}
+												name={field().name}
+												description={
+													<TextFieldDescription class="text-xs leading-4">
+														{t(
+															"configScreen.numberOfConcurrentDownloadsProcessings",
+														)}
+													</TextFieldDescription>
+												}
+											>
+												<TextFieldInput
 													min={1}
 													onBlur={field().handleBlur}
 													onInput={(e) => {
@@ -923,286 +541,603 @@ export function ConfigScreen(props: ConfigScreenProps) {
 													type="number"
 													value={field().state.value ?? ""}
 												/>
-												<FormFieldMessage
-													id={`${field().name}-error`}
-													message={getFormErrorMessage(
-														field().state.meta.errors[0],
-													)}
+											</ConfigField>
+										)}
+									</form.Field>
+
+									<form.Field name="jobs.aiConcurrency">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.aIConcurrency")}
+												name={field().name}
+												description={
+													<TextFieldDescription class="text-xs leading-4">
+														{t("configScreen.numberOfConcurrentAITaggingJobs")}
+													</TextFieldDescription>
+												}
+											>
+												<TextFieldInput
+													min={1}
+													onBlur={field().handleBlur}
+													onInput={(e) => {
+														field().handleChange(
+															parseNumberInput(e.target.value),
+														);
+													}}
+													type="number"
+													value={field().state.value ?? ""}
 												/>
+											</ConfigField>
+										)}
+									</form.Field>
+
+									<form.Field name="jobs.pollIntervalMs">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.pollIntervalMs")}
+												name={field().name}
+											>
+												<TextFieldInput
+													min={100}
+													onBlur={field().handleBlur}
+													onInput={(e) => {
+														field().handleChange(
+															parseNumberInput(e.target.value),
+														);
+													}}
+													type="number"
+													value={field().state.value ?? ""}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+
+									<form.Field name="jobs.enableAutoTagging">
+										{(field) => (
+											<div class="flex items-center space-x-2">
+												<Switch
+													checked={field().state.value ?? false}
+													onChange={field().handleChange}
+												>
+													<SwitchControl>
+														<SwitchThumb />
+													</SwitchControl>
+													<SwitchLabel>
+														{t("configScreen.enableAutoTagging")}
+													</SwitchLabel>
+												</Switch>
 											</div>
 										)}
 									</form.Field>
-								</div>
-							</fieldset>
-						</TabsContent>
 
-						<TabsContent value="media">
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("tagDictionary.title")}
-								</legend>
-								<form.Field name="tagDictionary.fetchMissingWiki">
-									{(field) => (
-										<Switch
-											class="space-y-2"
-											checked={field().state.value ?? false}
-											onChange={field().handleChange}
-										>
-											<div class="flex items-center gap-2">
+									<form.Field name="jobs.enableAutoCcipExtraction">
+										{(field) => (
+											<div class="flex items-center space-x-2">
+												<Switch
+													checked={field().state.value ?? false}
+													onChange={field().handleChange}
+												>
+													<SwitchControl>
+														<SwitchThumb />
+													</SwitchControl>
+													<SwitchLabel>
+														{t("configScreen.enableAutoCCIPExtraction")}
+													</SwitchLabel>
+												</Switch>
+											</div>
+										)}
+									</form.Field>
+									<form.Field name="jobs.enableAutoEmbeddingExtraction">
+										{(field) => (
+											<Switch
+												checked={field().state.value ?? false}
+												onChange={field().handleChange}
+											>
 												<SwitchControl>
 													<SwitchThumb />
 												</SwitchControl>
-												<SwitchLabel class="leading-normal">
-													{t("tagDictionary.fetchMissingWiki")}
+												<SwitchLabel>
+													{t(
+														"configScreen.enableAutoEmbeddingGemma2Extraction",
+													)}
 												</SwitchLabel>
-											</div>
-											<SwitchDescription class="text-sm text-muted-foreground">
-												{t("tagDictionary.fetchMissingWikiDescription")}
-											</SwitchDescription>
-										</Switch>
-									)}
-								</form.Field>
-							</fieldset>
-
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("configScreen.mediaExtensions")}
-								</legend>
-
-								<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
-									<form.Field name="media.supportedExtensions.image">
-										{(field) => (
-											<div class="space-y-2">
-												<Label for={field().name}>
-													{t("configScreen.imageExtensions")}
-												</Label>
-												<CommaSeparatedTextarea
-													aria-describedby={`${field().name}-error`}
-													aria-invalid={field().state.meta.errors.length > 0}
-													id={field().name}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("configScreen.jpgPng")}
-													value={field().state.value}
-												/>
-												<FormFieldMessage
-													id={`${field().name}-error`}
-													message={getFormErrorMessage(
-														field().state.meta.errors[0],
-													)}
-												/>
-												<div class="text-muted-foreground text-xs">
-													{t("configScreen.commaSeparated")}
-												</div>
-											</div>
+											</Switch>
 										)}
 									</form.Field>
-									<form.Field name="media.supportedExtensions.video">
-										{(field) => (
-											<div class="space-y-2">
-												<Label for={field().name}>
-													{t("configScreen.videoExtensions")}
-												</Label>
-												<CommaSeparatedTextarea
-													aria-describedby={`${field().name}-error`}
-													aria-invalid={field().state.meta.errors.length > 0}
-													id={field().name}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("configScreen.mp4Webm")}
-													value={field().state.value}
-												/>
-												<FormFieldMessage
-													id={`${field().name}-error`}
-													message={getFormErrorMessage(
-														field().state.meta.errors[0],
-													)}
-												/>
+								</fieldset>
+							</TabsContent>
+
+							<TabsContent class="mt-0" value="ai">
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("configScreen.aIService")}
+									</legend>
+									<div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-muted px-3 py-2.5">
+										<div aria-atomic="true" aria-live="polite">
+											<div class="font-medium text-sm">
+												{t("configScreen.connectionStatus")}
 											</div>
-										)}
-									</form.Field>
-									<form.Field name="media.supportedExtensions.audio">
-										{(field) => (
-											<div class="space-y-2">
-												<Label for={field().name}>
-													{t("configScreen.audioExtensions")}
-												</Label>
-												<CommaSeparatedTextarea
-													aria-describedby={`${field().name}-error`}
-													aria-invalid={field().state.meta.errors.length > 0}
-													id={field().name}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("configScreen.mp3Wav")}
-													value={field().state.value}
-												/>
-												<FormFieldMessage
-													id={`${field().name}-error`}
-													message={getFormErrorMessage(
-														field().state.meta.errors[0],
-													)}
-												/>
-											</div>
-										)}
-									</form.Field>
-								</div>
-
-								<h3 class="mt-6 mb-2 font-semibold text-lg">
-									{t("configScreen.tagExtractionComfyUI")}
-								</h3>
-								<form.Field name="media.tagExtraction.comfyui.positiveNodeTypes">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.positiveNodeTypes")}
-											</Label>
-											<CommaSeparatedTextarea
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												onBlur={field().handleBlur}
-												onChange={field().handleChange}
-												value={field().state.value}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="media.tagExtraction.comfyui.negativeKeywords">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.negativeKeywords")}
-											</Label>
-											<CommaSeparatedTextarea
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												onBlur={field().handleBlur}
-												onChange={field().handleChange}
-												value={field().state.value}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-
-								<form.Field name="media.tagExtraction.comfyui.negativeTags">
-									{(field) => (
-										<div class="space-y-2">
-											<Label for={field().name}>
-												{t("configScreen.negativeTags")}
-											</Label>
-											<CommaSeparatedTextarea
-												aria-describedby={`${field().name}-error`}
-												aria-invalid={field().state.meta.errors.length > 0}
-												id={field().name}
-												onBlur={field().handleBlur}
-												onChange={field().handleChange}
-												value={field().state.value}
-											/>
-											<FormFieldMessage
-												id={`${field().name}-error`}
-												message={getFormErrorMessage(
-													field().state.meta.errors[0],
-												)}
-											/>
-										</div>
-									)}
-								</form.Field>
-							</fieldset>
-						</TabsContent>
-
-						<TabsContent value="logging">
-							<fieldset class={sectionClass}>
-								<legend class="mb-4 block font-semibold text-xl">
-									{t("configScreen.logging")}
-								</legend>
-								<form.Field name="logging.level">
-									{(field) => {
-										const options = getLogLevelOptions();
-										const selectedOption = () =>
-											options.find(
-												(option) => option.value === field().state.value,
-											) ?? null;
-										return (
-											<div class="space-y-2">
-												<Select<LogLevelOption>
-													class="space-y-2"
-													disallowEmptySelection
-													itemComponent={(itemProps) => (
-														<SelectItem item={itemProps.item}>
-															{itemProps.item.rawValue.label}
-														</SelectItem>
-													)}
-													onChange={(option) => {
-														if (option) {
-															field().handleChange(option.value);
+											<Show
+												fallback={
+													<div
+														class={
+															aiHealthError()
+																? "text-destructive text-xs"
+																: "text-muted-foreground text-xs"
 														}
-													}}
-													options={options}
-													optionTextValue="label"
-													optionValue="value"
-													value={selectedOption()}
-												>
-													<SelectLabel>
-														{t("configScreen.logLevel")}
-													</SelectLabel>
-													<SelectTrigger
-														class="w-full text-base sm:text-sm"
-														id={field().name}
 													>
-														<SelectValue<LogLevelOption>>
-															{(state) => state.selectedOption()?.label ?? ""}
-														</SelectValue>
-													</SelectTrigger>
-													<SelectContent />
-												</Select>
-												<FormFieldMessage
-													id={`${field().name}-error`}
-													message={getFormErrorMessage(
-														field().state.meta.errors[0],
-													)}
+														{aiHealthError() ?? t("configScreen.notCheckedYet")}
+													</div>
+												}
+												when={aiHealth()}
+											>
+												{(health) => (
+													<div
+														class={
+															health().status === "available"
+																? "text-primary text-xs"
+																: "text-destructive text-xs"
+														}
+													>
+														{health().status === "available"
+															? t("configScreen.valueServiceAvailable", {
+																	value0: String(
+																		health().mode === "remote"
+																			? t("configScreen.remote")
+																			: t("labels.local"),
+																	),
+																})
+															: (health().message ??
+																t("configScreen.aIServiceUnavailable"))}
+														<Show when={health().latencyMs !== null}>
+															<span class="ml-2 text-muted-foreground">
+																{t("configScreen.valueMs", {
+																	value0: String(health().latencyMs),
+																})}
+															</span>
+														</Show>
+													</div>
+												)}
+											</Show>
+											<form.Subscribe
+												selector={(state) =>
+													JSON.stringify(state.values.ai) !==
+													JSON.stringify(baselineAi())
+												}
+											>
+												{(aiDirty) => (
+													<Show when={aiDirty()}>
+														<p class="mt-1 text-muted-foreground text-xs">
+															{t("configScreen.healthCheckUsesSavedSettings")}
+														</p>
+													</Show>
+												)}
+											</form.Subscribe>
+										</div>
+										<Button
+											aria-busy={isCheckingAiHealth() ? "true" : "false"}
+											class="min-h-11 sm:min-h-9"
+											disabled={isCheckingAiHealth()}
+											onClick={() => void checkAiHealth()}
+											size="sm"
+											type="button"
+											variant="outline"
+										>
+											{isCheckingAiHealth()
+												? t("status.checking")
+												: t("configScreen.checkNow")}
+										</Button>
+									</div>
+									<form.Field name="ai.baseUrl">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.remoteAIServerURLORPC")}
+												name={field().name}
+												description={
+													<>
+														<TextFieldDescription class="text-xs leading-4">
+															{t("configScreen.remoteAiUrlHelp")}
+														</TextFieldDescription>
+														<TextFieldDescription class="text-xs leading-4">
+															{t("configScreen.remoteAiUrlExample", {
+																url: "http://power-machine:3000",
+															})}
+														</TextFieldDescription>
+													</>
+												}
+											>
+												<TextFieldInput
+													onBlur={field().handleBlur}
+													onInput={(e) => field().handleChange(e.target.value)}
+													value={field().state.value ?? ""}
 												/>
-											</div>
-										);
-									}}
-								</form.Field>
-							</fieldset>
-						</TabsContent>
+											</ConfigField>
+										)}
+									</form.Field>
+									<form.Field name="ai.timeoutMs">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.timeoutMs")}
+												name={field().name}
+											>
+												<TextFieldInput
+													min={1000}
+													onBlur={field().handleBlur}
+													onInput={(e) => {
+														field().handleChange(
+															parseNumberInput(e.target.value),
+														);
+													}}
+													type="number"
+													value={field().state.value ?? ""}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+									<form.Field name="ai.provider">
+										{(providerField) => (
+											<form.Field name="ai.device">
+												{(deviceField) => (
+													<InferenceDeviceFields
+														device={deviceField().state.value}
+														deviceError={getFormErrorMessage(
+															deviceField().state.meta.errors[0],
+														)}
+														onDeviceChange={(device) =>
+															deviceField().handleChange(device || undefined)
+														}
+														onProviderChange={(provider) =>
+															providerField().handleChange(provider)
+														}
+														provider={providerField().state.value ?? "auto"}
+														providerError={getFormErrorMessage(
+															providerField().state.meta.errors[0],
+														)}
+														idPrefix="ai-inference"
+													/>
+												)}
+											</form.Field>
+										)}
+									</form.Field>
+								</fieldset>
+							</TabsContent>
 
-						<TabsContent value="mcp">
-							<form.Field name="mcp">
-								{(field) => (
-									<McpPublicationSettings
-										value={mcpConfigSchema.parse(field().state.value)}
-										onChange={(value) => field().handleChange(value)}
-										loadCatalog={props.loadMcpCatalog}
-									/>
-								)}
-							</form.Field>
-						</TabsContent>
-						<TabsContent value="shortcuts">
-							<ShortcutSettingsPanel
-								description={t(
-									"configScreen.recordANewKeyCombinationDisableAnActionOr",
-								)}
-								title={t("configScreen.keyboardShortcuts")}
-							/>
-						</TabsContent>
-					</div>
-				</Tabs>
+							<TabsContent class="mt-0" value="downloads">
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("configScreen.downloads")}
+									</legend>
+
+									<form.Field name="downloads.rateLimitEnabled">
+										{(field) => (
+											<div class="flex items-center space-x-2">
+												<Switch
+													checked={field().state.value ?? false}
+													onChange={field().handleChange}
+												>
+													<SwitchControl>
+														<SwitchThumb />
+													</SwitchControl>
+													<SwitchLabel>
+														{t("configScreen.enableRateLimiting")}
+													</SwitchLabel>
+												</Switch>
+											</div>
+										)}
+									</form.Field>
+
+									<form.Field name="downloads.requestIntervalMs">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.requestIntervalMs")}
+												name={field().name}
+											>
+												<TextFieldInput
+													max="60000"
+													min="0"
+													onBlur={field().handleBlur}
+													onInput={(e) => {
+														field().handleChange(
+															parseNumberInput(e.target.value),
+														);
+													}}
+													type="number"
+													value={field().state.value ?? ""}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+								</fieldset>
+							</TabsContent>
+
+							<TabsContent class="mt-0" value="storage">
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("configScreen.storage")}
+									</legend>
+									<form.Field name="storage.thumbnailDir">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.thumbnailDirectory")}
+												name={field().name}
+											>
+												<TextFieldInput
+													onBlur={field().handleBlur}
+													onInput={(e) => field().handleChange(e.target.value)}
+													value={field().state.value ?? ""}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+
+									<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+										<form.Field name="storage.thumbnailSize">
+											{(field) => (
+												<ConfigField
+													errors={field().state.meta.errors}
+													label={t("configScreen.thumbnailSizePx")}
+													name={field().name}
+												>
+													<TextFieldInput
+														max={4096}
+														min={64}
+														onBlur={field().handleBlur}
+														onInput={(e) => {
+															field().handleChange(
+																parseNumberInput(e.target.value),
+															);
+														}}
+														type="number"
+														value={field().state.value ?? ""}
+													/>
+												</ConfigField>
+											)}
+										</form.Field>
+										<form.Field name="storage.thumbnailQuality">
+											{(field) => (
+												<ConfigField
+													errors={field().state.meta.errors}
+													label={t("configScreen.thumbnailQuality1100")}
+													name={field().name}
+												>
+													<TextFieldInput
+														max={100}
+														min={1}
+														onBlur={field().handleBlur}
+														onInput={(e) => {
+															field().handleChange(
+																parseNumberInput(e.target.value),
+															);
+														}}
+														type="number"
+														value={field().state.value ?? ""}
+													/>
+												</ConfigField>
+											)}
+										</form.Field>
+									</div>
+								</fieldset>
+							</TabsContent>
+
+							<TabsContent class="mt-0" value="media">
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("tagDictionary.title")}
+									</legend>
+									<form.Field name="tagDictionary.fetchMissingWiki">
+										{(field) => (
+											<Switch
+												class="space-y-2"
+												checked={field().state.value ?? false}
+												onChange={field().handleChange}
+											>
+												<div class="flex items-center gap-2">
+													<SwitchControl>
+														<SwitchThumb />
+													</SwitchControl>
+													<SwitchLabel class="leading-normal">
+														{t("tagDictionary.fetchMissingWiki")}
+													</SwitchLabel>
+												</div>
+												<SwitchDescription class="text-sm text-muted-foreground">
+													{t("tagDictionary.fetchMissingWikiDescription")}
+												</SwitchDescription>
+											</Switch>
+										)}
+									</form.Field>
+								</fieldset>
+
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("configScreen.mediaExtensions")}
+									</legend>
+
+									<div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+										<form.Field name="media.supportedExtensions.image">
+											{(field) => (
+												<ConfigField
+													errors={field().state.meta.errors}
+													label={t("configScreen.imageExtensions")}
+													name={field().name}
+													description={
+														<TextFieldDescription class="text-xs leading-4">
+															{t("configScreen.commaSeparated")}
+														</TextFieldDescription>
+													}
+												>
+													<CommaSeparatedTextarea
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder={t("configScreen.jpgPng")}
+														value={field().state.value}
+													/>
+												</ConfigField>
+											)}
+										</form.Field>
+										<form.Field name="media.supportedExtensions.video">
+											{(field) => (
+												<ConfigField
+													errors={field().state.meta.errors}
+													label={t("configScreen.videoExtensions")}
+													name={field().name}
+												>
+													<CommaSeparatedTextarea
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder={t("configScreen.mp4Webm")}
+														value={field().state.value}
+													/>
+												</ConfigField>
+											)}
+										</form.Field>
+										<form.Field name="media.supportedExtensions.audio">
+											{(field) => (
+												<ConfigField
+													errors={field().state.meta.errors}
+													label={t("configScreen.audioExtensions")}
+													name={field().name}
+												>
+													<CommaSeparatedTextarea
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder={t("configScreen.mp3Wav")}
+														value={field().state.value}
+													/>
+												</ConfigField>
+											)}
+										</form.Field>
+									</div>
+
+									<h3 class="mt-6 mb-2 font-semibold text-sm text-foreground">
+										{t("configScreen.tagExtractionComfyUI")}
+									</h3>
+									<form.Field name="media.tagExtraction.comfyui.positiveNodeTypes">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.positiveNodeTypes")}
+												name={field().name}
+											>
+												<CommaSeparatedTextarea
+													onBlur={field().handleBlur}
+													onChange={field().handleChange}
+													value={field().state.value}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+
+									<form.Field name="media.tagExtraction.comfyui.negativeKeywords">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.negativeKeywords")}
+												name={field().name}
+											>
+												<CommaSeparatedTextarea
+													onBlur={field().handleBlur}
+													onChange={field().handleChange}
+													value={field().state.value}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+
+									<form.Field name="media.tagExtraction.comfyui.negativeTags">
+										{(field) => (
+											<ConfigField
+												errors={field().state.meta.errors}
+												label={t("configScreen.negativeTags")}
+												name={field().name}
+											>
+												<CommaSeparatedTextarea
+													onBlur={field().handleBlur}
+													onChange={field().handleChange}
+													value={field().state.value}
+												/>
+											</ConfigField>
+										)}
+									</form.Field>
+								</fieldset>
+							</TabsContent>
+
+							<TabsContent class="mt-0" value="logging">
+								<fieldset class={sectionClass}>
+									<legend class="mb-4 block font-semibold text-base text-foreground">
+										{t("configScreen.logging")}
+									</legend>
+									<form.Field name="logging.level">
+										{(field) => {
+											const options = getLogLevelOptions();
+											const selectedOption = () =>
+												options.find(
+													(option) => option.value === field().state.value,
+												) ?? null;
+											return (
+												<ConfigField
+													label={t("configScreen.logLevel")}
+													errors={field().state.meta.errors}
+													name={field().name}
+												>
+													<Select<LogLevelOption>
+														disallowEmptySelection
+														itemComponent={(itemProps) => (
+															<SelectItem item={itemProps.item}>
+																{itemProps.item.rawValue.label}
+															</SelectItem>
+														)}
+														onChange={(option) => {
+															if (option) {
+																field().handleChange(option.value);
+															}
+														}}
+														options={options}
+														optionTextValue="label"
+														optionValue="value"
+														value={selectedOption()}
+													>
+														<SelectTrigger class="w-full text-base sm:text-sm">
+															<SelectValue<LogLevelOption>>
+																{(state) => state.selectedOption()?.label ?? ""}
+															</SelectValue>
+														</SelectTrigger>
+														<SelectContent />
+													</Select>
+												</ConfigField>
+											);
+										}}
+									</form.Field>
+								</fieldset>
+							</TabsContent>
+
+							<TabsContent class="mt-0" value="mcp">
+								<form.Field name="mcp">
+									{(field) => (
+										<McpPublicationSettings
+											value={mcpConfigSchema.parse(field().state.value)}
+											onChange={(value) => field().handleChange(value)}
+											loadCatalog={props.loadMcpCatalog}
+										/>
+									)}
+								</form.Field>
+							</TabsContent>
+							<TabsContent class="mt-0" value="shortcuts">
+								<ShortcutSettingsPanel
+									description={t(
+										"configScreen.recordANewKeyCombinationDisableAnActionOr",
+									)}
+									title={t("configScreen.keyboardShortcuts")}
+								/>
+							</TabsContent>
+						</div>
+					</Tabs>
+				</ManagementScrollArea>
 				<form.Subscribe
 					selector={(state) => ({
 						canSubmit: state.canSubmit,
@@ -1221,44 +1156,49 @@ export function ConfigScreen(props: ConfigScreenProps) {
 							).map((category) => category.label);
 						return (
 							<Show when={state().isDirty}>
-								<div class="sticky bottom-3 z-20 ml-auto flex w-fit max-w-full flex-wrap items-center justify-end gap-2 rounded-md border border-border bg-card p-2 shadow-lg backdrop-blur">
-									<Show
-										fallback={
-											<span class="px-2 text-muted-foreground text-sm">
-												{t("configScreen.unsavedChanges")}
+								<div class="shrink-0 border-border border-t bg-card px-4 py-3">
+									<div class="flex flex-wrap items-center justify-end gap-2">
+										<Show
+											fallback={
+												<span class="mr-auto text-muted-foreground text-sm">
+													{t("configScreen.unsavedChanges")}
+												</span>
+											}
+											when={invalidLabels().length > 0}
+										>
+											<span
+												class="mr-auto text-destructive text-sm"
+												role="alert"
+											>
+												{t("configScreen.fixErrorsInCategories", {
+													categories: invalidLabels().join(", "),
+												})}
 											</span>
-										}
-										when={invalidLabels().length > 0}
-									>
-										<span class="px-2 text-destructive text-sm" role="alert">
-											{t("configScreen.fixErrorsInCategories", {
-												categories: invalidLabels().join(", "),
-											})}
-										</span>
-									</Show>
-									<Button
-										class="min-h-11 sm:min-h-9"
-										disabled={state().isSubmitting}
-										onClick={() => {
-											setSubmitError(null);
-											baseline = props.data;
-											setBaselineAi(baseline.ai);
-											form.reset(toFormValues(baseline));
-										}}
-										type="button"
-										variant="outline"
-									>
-										{t("actions.discard")}
-									</Button>
-									<Button
-										class="min-h-11 sm:min-h-9"
-										disabled={!state().canSubmit || state().isSubmitting}
-										type="submit"
-									>
-										{state().isSubmitting
-											? t("status.saving")
-											: t("actions.saveChanges")}
-									</Button>
+										</Show>
+										<Button
+											class="min-h-11 sm:min-h-9"
+											disabled={state().isSubmitting}
+											onClick={() => {
+												setSubmitError(null);
+												baseline = props.data;
+												setBaselineAi(baseline.ai);
+												form.reset(toFormValues(baseline));
+											}}
+											type="button"
+											variant="outline"
+										>
+											{t("actions.discard")}
+										</Button>
+										<Button
+											class="min-h-11 sm:min-h-9"
+											disabled={!state().canSubmit || state().isSubmitting}
+											type="submit"
+										>
+											{state().isSubmitting
+												? t("status.saving")
+												: t("actions.saveChanges")}
+										</Button>
+									</div>
 								</div>
 							</Show>
 						);

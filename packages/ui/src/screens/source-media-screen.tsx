@@ -1,9 +1,20 @@
 import { useRenderedSearchState } from "../search-initial-state";
 import { t } from "@solid-imager/i18n";
-import Upload from "lucide-solid/icons/upload";
-import { createSignal, onMount, Show } from "solid-js";
+import Upload from "@lucide/solid/icons/upload";
+import {
+	createFileInputController,
+	FileInput,
+	FileInputTrigger,
+} from "@ui-sdk/solid/file-input";
+import { createSignal, onSettled, Show } from "solid-js";
 import { EmptyState, FilterErrorBanner, QueryStatus } from "../async-state";
 import { Button } from "../button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "../dropdown-menu";
 import { MediaDeleteDialog } from "../media-delete-dialog";
 import { ListSkeleton, LoadingRegion, MediaGridSkeleton } from "../skeleton";
 import {
@@ -20,15 +31,18 @@ import {
 	CollectionInspector,
 	createCollectionInspector,
 } from "../workspace/collection-inspector";
-import { Image } from "../workspace/icons";
+import { Ellipsis, Image, RefreshCw } from "../workspace/icons";
 import { SearchToolbar } from "../workspace/search-toolbar";
 import type { SourceMediaScreenProps } from "./source-media-screen.types";
+
+const EMPTY_FILE_SELECTION: File[] = [];
 
 /** Renders a source collection with search, upload, preview, and optional virtualized results. */
 export function SourceMediaScreen(props: SourceMediaScreenProps) {
 	const searchState = useRenderedSearchState();
 	const [isMounted, setIsMounted] = createSignal(false);
 	const [viewMode, setViewMode] = createSignal<SourceMediaViewMode>("grid");
+	const filePicker = createFileInputController();
 	const page = () => props.page;
 	const inspector = createCollectionInspector({
 		enabled: () => Boolean(props.renderMediaPreview),
@@ -51,7 +65,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 	const showEmptySource = () =>
 		shouldRenderGrid() &&
 		page().contentState().phase === "empty" &&
-		!page().mediaQuery.isPlaceholderData &&
+		page().resultsCurrent() &&
 		!hasSearchConditions(searchState());
 	const clearSearch = () => {
 		clearPresetFilters();
@@ -71,7 +85,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 		}
 	};
 
-	onMount(() => {
+	onSettled(() => {
 		setIsMounted(true);
 		try {
 			const storedMode = readUiStorageValue(
@@ -90,36 +104,55 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 		<section
 			aria-label={t("sourceMediaScreen.mediaUploadArea")}
 			class="flex h-full min-h-0 min-w-0 flex-col bg-background"
-			onDragOver={page().handleDragOver}
-			onDrop={page().handleDrop}
+			onDragOver={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+			}}
+			onDrop={(event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				const files = event.dataTransfer?.files;
+				if (files?.length) filePicker.setValue(Array.from(files));
+			}}
 		>
 			<SearchToolbar
 				actions={
 					<Show when={!showEmptySource()}>
-						<div class="flex flex-wrap gap-2">
-							<Button
+						<div class="flex items-center gap-1.5 sm:gap-2">
+							<FileInputTrigger
 								class="min-h-11 sm:min-h-9"
-								disabled={
-									page().isSyncingMedia() || page().mediaResults().length === 0
-								}
-								onClick={() => {
-									void page().handleSyncLoadedMedia();
-								}}
-								size="sm"
-								variant="outline"
-							>
-								{page().isSyncingMedia()
-									? t("status.syncing")
-									: t("sourceMediaScreen.syncLoadedItems")}
-							</Button>
-							<Button
-								class="min-h-11 sm:min-h-9"
-								onClick={page().handleAddButtonClick}
-								size="sm"
+								controller={filePicker}
+								render={(partProps) => <Button {...partProps} size="sm" />}
 							>
 								<Upload aria-hidden="true" size={15} />
 								{t("actions.add")}
-							</Button>
+							</FileInputTrigger>
+							<DropdownMenu placement="bottom-end">
+								<DropdownMenuTrigger
+									aria-label={t("mediaActions.moreActions")}
+									class="flex size-11 shrink-0 items-center justify-center rounded-md border border-input bg-card p-0 text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:size-9"
+									title={t("mediaActions.moreActions")}
+								>
+									<Ellipsis aria-hidden="true" size={16} />
+								</DropdownMenuTrigger>
+								<DropdownMenuContent class="workspace-theme w-56 p-1">
+									<DropdownMenuItem
+										class="min-h-9"
+										disabled={
+											page().isSyncingMedia() ||
+											page().mediaResults().length === 0
+										}
+										onSelect={() => {
+											void page().handleSyncLoadedMedia();
+										}}
+									>
+										<RefreshCw aria-hidden="true" size={14} />
+										{page().isSyncingMedia()
+											? t("status.syncing")
+											: t("sourceMediaScreen.syncLoadedItems")}
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
 						</div>
 					</Show>
 				}
@@ -205,17 +238,20 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 										icon={<Image size={20} />}
 										title={t("sourceMediaScreen.noMediaYet")}
 									>
-										<Button onClick={page().handleAddButtonClick}>
+										<FileInputTrigger
+											controller={filePicker}
+											render={(partProps) => <Button {...partProps} />}
+										>
 											<Upload aria-hidden="true" size={16} />
 											{t("actions.add")}
-										</Button>
+										</FileInputTrigger>
 									</EmptyState>
 								) : undefined
 							}
 							enableVirtualization={props.enableVirtualization}
 							hasNextPage={page().mediaQuery.hasNextPage}
 							isBulkSelectMode={props.isBulkSelectMode}
-							isFetchingNextPage={page().mediaQuery.isFetchingNextPage}
+							isFetchingNextPage={page().isFetchingNextPage()}
 							isFetchNextPageError={page().mediaQuery.isFetchNextPageError}
 							itemAspectRatio={4 / 3}
 							isSelected={props.isSelected}
@@ -228,8 +264,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 							onBulkAction={props.onBulkAction}
 							onClearSelection={props.onClearSelection}
 							onClearSearch={
-								!page().mediaQuery.isPlaceholderData &&
-								hasSearchConditions(searchState())
+								page().resultsCurrent() && hasSearchConditions(searchState())
 									? clearSearch
 									: undefined
 							}
@@ -249,6 +284,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 							}}
 							onToggleSelect={props.onToggleSelect}
 							renderItem={props.renderItem}
+							renderListThumbnail={props.renderMediaPreview}
 							previewSelectedMediaId={inspector.previewId}
 							selectedCount={props.selectedCount}
 							setContextMenuMediaId={page().setContextMenuMediaId}
@@ -266,7 +302,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					{(() => {
 						const renderPreview = props.renderMediaPreview;
 						return renderPreview ? (
-							<div class="hidden h-full min-h-0 w-96 shrink-0 py-3 pr-4 2xl:block">
+							<div class="hidden h-full min-h-0 w-96 shrink-0 2xl:block">
 								<CollectionInspector
 									media={inspector.media()}
 									onClose={inspector.close}
@@ -294,15 +330,35 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 				/>
 			</Show>
 
-			<input
+			<FileInput
 				accept="image/*,video/*,audio/*,.json"
+				announcement={() => null}
 				class="hidden"
+				controller={filePicker}
 				multiple
-				onChange={(event) => {
-					void page().handleFileSelect(event);
+				onValueChange={(files, details) => {
+					// The upload flow owns the files. Keep the picker empty for the next selection.
+					details.cancel();
+					// A scoped drop bypasses the picker's filter.
+					if (details.reason === "imperative") {
+						page().openUploadWithFiles(files);
+					}
+					if (details.reason === "picker" && details.rejected.length === 0) {
+						void page().acceptPickedFiles(files);
+					}
 				}}
-				ref={page().setFileInputRef}
-				type="file"
+				onReject={(_files, details) => {
+					// The picker filter is a hint. Forward the full choice when it was overridden.
+					const input = details.event?.target;
+					if (
+						details.reason === "picker" &&
+						input instanceof HTMLInputElement &&
+						input.files
+					) {
+						void page().acceptPickedFiles(Array.from(input.files));
+					}
+				}}
+				value={EMPTY_FILE_SELECTION}
 			/>
 
 			{(() => {
