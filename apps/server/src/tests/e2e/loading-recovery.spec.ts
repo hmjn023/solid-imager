@@ -150,9 +150,10 @@ test.describe("loading and recovery", () => {
 		expect(
 			await getVisibleSkeletonItemCount(skeletonGrid),
 		).toBeGreaterThanOrEqual(skeletonColumnCount);
-		await expect(
-			page.getByText("APIの応答を待っています...", { exact: true }),
-		).toBeVisible();
+		const waiting = page.getByText("APIの応答を待っています...", {
+			exact: true,
+		});
+		await expect(waiting).toBeVisible();
 
 		releaseRequest();
 		await expect(
@@ -176,6 +177,34 @@ test.describe("loading and recovery", () => {
 		expect(Math.abs(tile.width - placeholder.width)).toBeLessThan(1);
 		expect(Math.abs(tile.height - placeholder.height)).toBeLessThan(1);
 		await expect(screenSkeleton).toHaveCount(0);
+		await expect(waiting).toHaveCount(0);
+	});
+
+	test("keeps slow automatic view tracking out of the API activity indicator", async ({
+		page,
+	}) => {
+		const requested = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		await page.clock.install();
+		await routeApi(page, "media/recordView", async (route) => {
+			requested.resolve();
+			await release.promise;
+			await route.continue();
+		});
+		try {
+			await page.goto(mediaPath());
+			await waitForAppHydration(page);
+			await requested.promise;
+			await expect(
+				page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
+			).toBeVisible();
+			await page.clock.runFor(1_000);
+			await expect(
+				page.getByText("APIの応答を待っています...", { exact: true }),
+			).toHaveCount(0);
+		} finally {
+			release.resolve();
+		}
 	});
 
 	test("keeps existing results and form input during a background refresh", async ({

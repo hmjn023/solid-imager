@@ -22,6 +22,7 @@ import {
 import { z } from "zod";
 import { readQueryData, toQueryUiState } from "../query-state";
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
+import { SEARCH_APPLY_DEBOUNCE_MS } from "../workspace/search-composer-utils";
 import type { ViewerGridHandle } from "./results-grid";
 import type { ViewerSearchHistoryEntry } from "./viewer-search-history";
 import {
@@ -47,7 +48,7 @@ const session = externalSearchSchema.extend({
 	pixivFeed: pixivCollectionSchema.optional(),
 	bookmarkFilter: pixivBookmarkFilterSchema.optional(),
 	author: authorSchema.optional(),
-	provider: viewerProviderSchema.default("danbooru"),
+	provider: viewerProviderSchema.optional(),
 	literalPixivTag: z.boolean().default(false),
 	draft: z.string().default(""),
 	scrollTop: z.number().nonnegative().default(0),
@@ -58,7 +59,45 @@ const session = externalSearchSchema.extend({
 		.optional(),
 	detailPage: externalSearchSchema.shape.page.unwrap().optional(),
 });
-const key = "solid-imager:external-viewer:search";
+const LEGACY_SESSION_KEY = "solid-imager:external-viewer:search";
+
+function splitSearchTerms(provider: ViewerProvider, value: string): string[] {
+	if (provider === "danbooru") {
+		// Keep quoted Danbooru metatag values together when displaying chips.
+		return value.match(/(?:[^\s"]|"(?:\\.|[^"\\])*(?:"|$))+/g) ?? [];
+	}
+	return value.match(/\S+/g) ?? [];
+}
+
+function readSession(key: string) {
+	try {
+		const raw = readUiStorageValue(sessionStorage, key);
+		const parsed = session.safeParse(raw === null ? null : JSON.parse(raw));
+		if (parsed.success) return parsed.data;
+	} catch {
+		/* Optional storage may be unavailable or contain malformed JSON. */
+	}
+}
+
+function loadSession(provider: ViewerProvider, key: string) {
+	const current = readSession(key);
+	if (current?.provider === provider) return current;
+	const shared = readSession(LEGACY_SESSION_KEY);
+	const legacy =
+		shared?.provider === provider
+			? shared
+			: provider === "danbooru"
+				? readSession(UI_STORAGE_KEYS.danbooruSearch)
+				: undefined;
+	if (!legacy || (legacy.provider && legacy.provider !== provider)) return;
+	const draft =
+		legacy.draft.trim() === legacy.tags
+			? ""
+			: legacy.tags && legacy.draft.startsWith(legacy.tags + " ")
+				? legacy.draft.slice(legacy.tags.length).trimStart()
+				: legacy.draft;
+	return { ...legacy, provider, draft };
+}
 
 type ViewerPage = { posts: { id: number }[]; hasNextPage: boolean };
 type Position = { page: number; index: number };
@@ -78,6 +117,7 @@ export function createViewerSearch<T extends ViewerPage>(
 	onCommitSearch?: (entry: ViewerSearchHistoryEntry) => void,
 ) {
 	const client = useQueryClient();
+	const key = `${LEGACY_SESSION_KEY}:${provider}`;
 	const initialScope = () => JSON.stringify(identity?.scope() ?? []);
 	const [author, setAuthor] = createSignal<z.infer<typeof authorSchema>>();
 	const [literalPixivTag, setLiteralPixivTag] = createSignal(false);
@@ -89,6 +129,16 @@ export function createViewerSearch<T extends ViewerPage>(
 		pixivFeed() === "bookmarks" && !tags() && !author();
 	const [tags, setTags] = createSignal("");
 	const [draft, setDraft] = createSignal("");
+	const [pendingTags, setPendingTags] = createSignal<string[]>();
+	const activeTags = createMemo(() => {
+		const pending = pendingTags();
+		if (pending) return pending;
+		const word = tags();
+		return literalPixivTag() && word
+			? [word]
+			: splitSearchTerms(provider, word);
+	});
+	let tagApplyTimer: ReturnType<typeof setTimeout> | undefined;
 	const [choices, setChoices] = createSignal<Record<string, string>>({});
 	const [firstPage, setFirstPage] = createSignal(1);
 	const [mounted, setMounted] = createSignal(false);
@@ -136,6 +186,7 @@ export function createViewerSearch<T extends ViewerPage>(
 	};
 
 	function resetScroll(area: HTMLDivElement | undefined) {
+		cancelTagChanges();
 		revision++;
 		restoreAfterPage = undefined;
 		setPrepending(false);
@@ -176,51 +227,32 @@ export function createViewerSearch<T extends ViewerPage>(
 				setScope(currentScope);
 				return;
 			}
-			try {
-				const raw =
-					readUiStorageValue(sessionStorage, key) ??
-					readUiStorageValue(sessionStorage, UI_STORAGE_KEYS.danbooruSearch);
-				const parsed = session.safeParse(raw ? JSON.parse(raw) : null);
-				if (parsed.success) {
-					const saved = parsed.data;
-					setLiteralPixivTag(
-						provider === "pixiv" &&
-							saved.provider === provider &&
-							saved.literalPixivTag,
-					);
-					setAuthor(
-						provider === "pixiv" && saved.provider === provider
-							? saved.author
-							: undefined,
-					);
-					const savedFeed =
-						provider === "pixiv" &&
-						saved.provider === provider &&
-						((saved.pixivFeed !== "follow" &&
-							saved.pixivFeed !== "bookmarks") ||
-							saved.scope === currentScope)
-							? (saved.pixivFeed ?? "daily")
-							: "daily";
-					setPixivFeed(savedFeed);
-					if (savedFeed === "bookmarks")
-						setBookmarkFilter(saved.bookmarkFilter ?? defaultBookmarkFilter);
-					setTags(saved.tags);
-					setDraft(saved.draft);
-					setChoices(saved.choices);
-					if (
-						saved.provider === provider &&
-						(saved.scope === currentScope ||
-							(!identity && saved.scope === undefined))
-					) {
-						if (saved.anchor) anchor = { page: saved.page, ...saved.anchor };
-						scrollTop = saved.scrollTop;
-						detailPage = onDetail ? saved.detailPage : undefined;
-						setFirstPage(detailPage ?? saved.page);
-						setRestoring(Boolean(anchor || scrollTop));
-					}
+			const saved = loadSession(provider, key);
+			if (saved) {
+				setLiteralPixivTag(provider === "pixiv" && saved.literalPixivTag);
+				setAuthor(provider === "pixiv" ? saved.author : undefined);
+				const savedFeed =
+					provider === "pixiv" &&
+					((saved.pixivFeed !== "follow" && saved.pixivFeed !== "bookmarks") ||
+						saved.scope === currentScope)
+						? (saved.pixivFeed ?? "daily")
+						: "daily";
+				setPixivFeed(savedFeed);
+				if (savedFeed === "bookmarks")
+					setBookmarkFilter(saved.bookmarkFilter ?? defaultBookmarkFilter);
+				setTags(saved.tags);
+				setDraft(saved.draft);
+				setChoices(saved.choices);
+				if (
+					saved.scope === currentScope ||
+					(!identity && saved.scope === undefined)
+				) {
+					if (saved.anchor) anchor = { page: saved.page, ...saved.anchor };
+					scrollTop = saved.scrollTop;
+					detailPage = onDetail ? saved.detailPage : undefined;
+					setFirstPage(detailPage ?? saved.page);
+					setRestoring(Boolean(anchor || scrollTop));
 				}
-			} catch {
-				/* A malformed session must not prevent browsing. */
 			}
 			setScope(currentScope);
 		},
@@ -229,6 +261,7 @@ export function createViewerSearch<T extends ViewerPage>(
 		if (snapshot) persist(snapshot);
 	});
 	onCleanup(() => {
+		clearTimeout(tagApplyTimer);
 		revision++;
 		persist();
 	});
@@ -515,20 +548,57 @@ export function createViewerSearch<T extends ViewerPage>(
 		setChoices(mappings);
 		if (cached) void client.resetQueries({ queryKey: nextKey, exact: true });
 	}
-	function submit(value = draft(), literal?: boolean) {
+	function applyTags(value: string, literal = false) {
 		const word = value.trim();
-		const exactTag =
-			literal ?? (provider === "pixiv" && literalPixivTag() && word === tags());
 		const active = new Set(
-			word.split(/\s+/).map((token) => token.replace(/^[-~]/, "")),
+			splitSearchTerms(provider, word).map((token) =>
+				token.replace(/^[-~]/, ""),
+			),
 		);
-		const mappings = exactTag
+		const mappings = literal
 			? {}
 			: Object.fromEntries(
 					Object.entries(choices()).filter(([tag]) => active.has(tag)),
 				);
-		setDraft(provider === "pixiv" && word ? word + " " : value);
-		commitSearch({ tags: word, literalPixivTag: exactTag, choices: mappings });
+		commitSearch({ tags: word, literalPixivTag: literal, choices: mappings });
+	}
+	function submit(value: string, literal = false) {
+		setDraft("");
+		applyTags(value, literal);
+	}
+	function cancelTagChanges() {
+		clearTimeout(tagApplyTimer);
+		tagApplyTimer = undefined;
+		setPendingTags(undefined);
+	}
+	function queueTagChanges(next: string[]) {
+		clearTimeout(tagApplyTimer);
+		setPendingTags(next);
+		tagApplyTimer = setTimeout(() => {
+			const word = next.join(" ");
+			if (word === tags() && !literalPixivTag()) {
+				cancelTagChanges();
+				return;
+			}
+			applyTags(word);
+		}, SEARCH_APPLY_DEBOUNCE_MS);
+	}
+	function termsWith(additions: string[]) {
+		// Pixiv's exact-tag search only accepts a single literal tag.
+		const existing = pendingTags() ?? (literalPixivTag() ? [] : activeTags());
+		return [...new Set([...existing, ...additions])];
+	}
+	function submitDraft() {
+		const value = draft().trim();
+		const pending = pendingTags();
+		setDraft("");
+		if (value) {
+			applyTags(termsWith(splitSearchTerms(provider, value)).join(" "));
+		} else if (pending) {
+			applyTags(pending.join(" "));
+		} else {
+			applyTags(tags(), literalPixivTag());
+		}
 	}
 	function commitSearch(entry: ViewerSearchHistoryEntry) {
 		restart(entry.tags, entry.choices, entry.literalPixivTag);
@@ -564,6 +634,11 @@ export function createViewerSearch<T extends ViewerPage>(
 		},
 		draft,
 		setDraft,
+		activeTags,
+		selectTag: (tag: string) => queueTagChanges(termsWith([tag])),
+		removeTag: (index: number) =>
+			queueTagChanges(activeTags().filter((_, i) => i !== index)),
+		submitDraft,
 		results,
 		state,
 		rememberScroll,
@@ -585,7 +660,7 @@ export function createViewerSearch<T extends ViewerPage>(
 		loadPrevious,
 		submit,
 		restoreSearch: (entry: ViewerSearchHistoryEntry) => {
-			setDraft(entry.tags + " ");
+			setDraft("");
 			commitSearch(entry);
 		},
 		choose,

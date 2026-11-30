@@ -331,8 +331,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 	});
 	await input.fill("land");
 	await page.getByRole("option", { name: /landscape/ }).click();
-	await expect(input).toHaveValue("landscape ");
-	await page.getByRole("button", { name: "検索", exact: true }).click();
+	await expect(input).toHaveValue("");
 	await expect.poll(() => searches.at(-1)?.tags).toBe("landscape");
 	const scroller = page.locator('[data-media-scroll="Danbooru"]');
 	const first = page.getByRole("link", {
@@ -539,7 +538,17 @@ test("the collection restores the second-page tile on Back and reload and can sc
 		name: "Danbooru #239 を開く",
 		exact: true,
 	});
+	const lastThumbnailLoaded = () =>
+		last
+			.locator("img")
+			.evaluateAll((images) =>
+				images.some(
+					(image) =>
+						image instanceof HTMLImageElement && image.naturalWidth > 0,
+				),
+			);
 	await expect(last).toBeFocused();
+	await expect.poll(lastThumbnailLoaded).toBe(true);
 	await expectAnchorRestored(page, grid, scroller, 209, searches);
 	await scroller.evaluate((el) => el.scrollTo(0, 0));
 	await expect(first).toHaveCount(1);
@@ -549,6 +558,7 @@ test("the collection restores the second-page tile on Back and reload and can sc
 	).toBeInViewport();
 	await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 	await expect(last).toBeInViewport();
+	await expect.poll(lastThumbnailLoaded).toBe(true);
 	expect(searches.map(({ page }) => page)).toEqual([1, 2, 2, 1]);
 });
 
@@ -658,7 +668,10 @@ test("the shared search field completes a tag at the caret and submits the full 
 	const searchBounds = await search.boundingBox();
 	const toolsBounds = await moreActions.boundingBox();
 	expect(headingBounds?.y).toBeLessThan(searchBounds?.y ?? 0);
-	expect(searchBounds?.y).toBeLessThan(toolsBounds?.y ?? 0);
+	expect(searchBounds?.y).toBeLessThanOrEqual(toolsBounds?.y ?? 0);
+	if (searchBounds && toolsBounds && searchBounds.y === toolsBounds.y) {
+		expect(searchBounds.x).toBeLessThan(toolsBounds.x);
+	}
 
 	await expect(helpPanel).toBeHidden();
 	await help.focus();
@@ -689,11 +702,15 @@ test("the shared search field completes a tag at the caret and submits the full 
 	await expect(input).toBeFocused();
 	await input.press("ArrowDown");
 	await input.press("Enter");
-	await expect(input).toHaveValue("-landscape ~cat");
+	await expect(input).toHaveValue("~cat");
+	await expect(
+		page.getByRole("button", { name: "「-landscape」を検索条件から削除" }),
+	).toBeVisible();
 	await expect(input).toBeFocused();
 	expect(
 		await input.evaluate((el: HTMLInputElement) => el.selectionStart),
-	).toBe("-landscape ".length);
+	).toBe(0);
+	await expect.poll(() => searches.at(-1)?.tags).toBe("-landscape");
 
 	await input.press("Enter");
 	await expect.poll(() => searches.at(-1)?.tags).toBe("-landscape ~cat");
