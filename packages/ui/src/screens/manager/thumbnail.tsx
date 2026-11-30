@@ -2,6 +2,7 @@ import { t } from "@solid-imager/i18n";
 import { Button } from "../../button";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
 import { ManagerJobStatus } from "./job-status";
+import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 import { SourceSelect } from "./source-select";
 
 export function ThumbnailWarmupPanel(props: { manager: UseManagerPageResult }) {
@@ -9,18 +10,14 @@ export function ThumbnailWarmupPanel(props: { manager: UseManagerPageResult }) {
 
 	return (
 		<div class="space-y-5">
-			<div>
-				<h2 class="font-semibold text-lg text-foreground">
-					{t("thumbnail.thumbnailWarmup")}
-				</h2>
-				<p class="mt-0.5 text-xs text-muted-foreground">
-					{t(
-						"thumbnail.generateMissing256pxGridThumbnailsWithoutReplacingExisting512px",
-					)}
-				</p>
-			</div>
+			<ManagerSectionHeader
+				description={t(
+					"thumbnail.generateMissing256pxGridThumbnailsWithoutReplacingExisting512px",
+				)}
+				title={t("thumbnail.thumbnailWarmup")}
+			/>
 
-			<section class="border-border border-y bg-card py-4 sm:rounded-md sm:border sm:p-4">
+			<section class={MANAGER_CARD_CLASS}>
 				<div class="space-y-1.5">
 					<SourceSelect
 						sources={props.manager.sources()}

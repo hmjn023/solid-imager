@@ -23,6 +23,7 @@ import {
 	Plus,
 	RefreshCw,
 } from "../workspace/icons";
+import { sourceTypeLabel } from "../display-labels";
 import { SidebarTooltip } from "./sidebar-tooltip";
 
 export type SourceListProps = {
@@ -35,12 +36,6 @@ export type SourceListProps = {
 	onNavigate?: () => void;
 	onSyncSource: (source: SafeMediaSource) => void;
 };
-
-function sourceTypeLabel(source: SafeMediaSource): string {
-	return source.type === "local"
-		? t("labels.local")
-		: source.type.toUpperCase();
-}
 
 const syncDateFormatOptions = {
 	dateStyle: "short",
@@ -191,14 +186,19 @@ export function SourceList(props: SourceListProps) {
 										to="/sources/$mediaSourceId"
 									>
 										<span
-											class="block truncate font-medium text-foreground text-xs"
+											class={cn(
+												"block truncate font-medium text-xs",
+												isCurrentSource(source().id)
+													? "text-primary"
+													: "text-foreground",
+											)}
 											title={source().name}
 										>
 											{source().name}
 										</span>
-										<span class="mt-0.5 block text-label-xs text-muted-foreground">
+										<span class="mt-0.5 block truncate text-label-xs text-muted-foreground">
 											{t("sourceList.valueValueValueItems", {
-												value0: String(sourceTypeLabel(source())),
+												value0: String(sourceTypeLabel(source().type)),
 												value2: String(
 													source().mediaCount?.toLocaleString() ?? "—",
 												),

@@ -80,7 +80,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 	return (
 		<Card
 			class={cn(
-				"overflow-hidden shadow shadow-lg transition-shadow hover:shadow-lg",
+				"overflow-hidden transition-colors hover:border-input",
 				selected() && "ring-2 ring-primary",
 				props.class,
 			)}
@@ -128,7 +128,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 							onClick={(event) => event.stopPropagation()}
 							onChange={() => props.onSelect?.(props.media.id)}
 						>
-							<CheckboxControl class="h-5 w-5 rounded border-input bg-card text-primary shadow-sm focus:ring-primary" />
+							<CheckboxControl class="h-5 w-5 rounded border-input bg-card text-primary shadow-2xs focus-visible:ring-ring" />
 							<CheckboxLabel class="sr-only">
 								{t("actions.selectMedia")}
 							</CheckboxLabel>

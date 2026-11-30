@@ -110,7 +110,7 @@ export function DanbooruPostDetail(
 														<Button
 															type="button"
 															variant="link"
-															class="h-auto max-w-full whitespace-normal break-words p-0 text-left text-base"
+															class="h-auto max-w-full whitespace-normal break-words p-0 text-left font-medium text-sm"
 															title={t("danbooruPostDetail.searchForValue", {
 																value0: artist,
 															})}
@@ -133,9 +133,7 @@ export function DanbooruPostDetail(
 														{(tag) => (
 															<MediaTagBadge
 																name={tag}
-																variant={
-																	key === "general" ? "default" : "secondary"
-																}
+																variant="secondary"
 																searchLabel={t(
 																	"danbooruPostDetail.searchForValue",
 																	{ value0: tag },

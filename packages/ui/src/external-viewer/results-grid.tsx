@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { createMemo } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { MediaGridTile } from "../media-grid-item";
 import { isPlainPrimaryClick } from "../media-grid-item-link";
 import {
@@ -16,6 +16,7 @@ export type ViewerGridItemDescription = {
 	thumbnail: StaticThumbnailSource | null;
 	width?: number;
 	height?: number;
+	badge?: string;
 };
 
 export type ViewerGridAnchor = MediaGridAnchor<number>;
@@ -66,7 +67,6 @@ export function ViewerResultsGrid<T extends { id: number }>(
 						hasThumbnail={!!item().thumbnail}
 						imageLoadPolicy={imageLoadPolicy}
 						fallbackLabel={t("importReviewModal.noPreview")}
-						overlayClass="opacity-100"
 						linkComponent={(link) => (
 							<a
 								class={link.class}
@@ -79,6 +79,16 @@ export function ViewerResultsGrid<T extends { id: number }>(
 									props.onOpenPost(post.id);
 								}}
 							>
+								<Show when={item().badge}>
+									{(badge) => (
+										<span
+											aria-hidden="true"
+											class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-foreground/75 px-1.5 py-0.5 font-medium text-background text-label-sm leading-none tabular-nums"
+										>
+											{badge()}
+										</span>
+									)}
+								</Show>
 								{link.children}
 							</a>
 						)}

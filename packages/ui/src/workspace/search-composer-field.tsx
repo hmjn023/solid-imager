@@ -217,7 +217,15 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 					</Combobox>
 				</div>
 				<Show when={props.submitLabel}>
-					{(label) => <Button type="submit">{label()}</Button>}
+					{(label) => (
+						<Button
+							class="min-h-11 shrink-0 sm:min-h-9"
+							size="sm"
+							type="submit"
+						>
+							{label()}
+						</Button>
+					)}
 				</Show>
 			</div>
 			<Show when={props.hint}>

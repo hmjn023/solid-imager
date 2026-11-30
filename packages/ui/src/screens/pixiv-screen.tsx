@@ -28,10 +28,7 @@ import {
 import { PixivRelatedWorks } from "../external-viewer/pixiv-related-works";
 import { PixivArtworkDetail } from "../external-viewer/pixiv-artwork-detail";
 import { createPixivViewingHistory } from "../external-viewer/pixiv-viewing-history";
-import {
-	PixivViewingHistoryContent,
-	PixivViewingHistoryDialog,
-} from "../external-viewer/pixiv-viewing-history-dialog";
+import { PixivViewingHistoryContent } from "../external-viewer/pixiv-viewing-history-dialog";
 import { createPixivSearchHistory } from "../external-viewer/viewer-search-history";
 import { ViewerSearchHistoryContent } from "../external-viewer/viewer-search-history-dialog";
 import { pixivThumbnailSource } from "../external-viewer/post-media";
@@ -108,6 +105,7 @@ function PixivSearchInfo(props: {
 								)}
 							>
 								<SelectTrigger
+									class="min-h-11 w-auto min-w-0 gap-2 bg-card sm:min-h-9"
 									aria-label={t("pixivScreen.pixivTags", { tag: row.tag })}
 								>
 									<SelectValue<string>>
@@ -223,6 +221,10 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 		info: [post.author, t("pixivScreen.imageCount", { count: post.pageCount })]
 			.filter(Boolean)
 			.join(" · "),
+		badge:
+			post.pageCount > 1
+				? t("pixivScreen.imageCount", { count: post.pageCount })
+				: undefined,
 	});
 	const viewingHistory = {
 		get posts() {
@@ -285,7 +287,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 						)}
 					>
 						<SelectTrigger
-							class="min-w-0 w-auto gap-2"
+							class="min-h-11 w-auto min-w-0 gap-2 bg-card sm:min-h-9"
 							aria-label={t("pixivScreen.feed")}
 						>
 							<SelectValue<ReturnType<typeof feedOptions>[number]>>
@@ -302,7 +304,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 						onCloseAutoFocus={openPendingToolbarDialog}
 					>
 						<DropdownMenuItem
-							class="min-h-11"
+							class="min-h-11 sm:min-h-9"
 							disabled={!account.ready()}
 							onSelect={() => {
 								pendingToolbarDialog = "viewingHistory";
@@ -312,7 +314,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 							{t("pixivViewingHistory.title")}
 						</DropdownMenuItem>
 						<DropdownMenuItem
-							class="min-h-11"
+							class="min-h-11 sm:min-h-9"
 							disabled={!account.ready()}
 							onSelect={() => {
 								pendingToolbarDialog = "searchHistory";
@@ -323,7 +325,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
-							class="min-h-11"
+							class="min-h-11 sm:min-h-9"
 							disabled={!account.ready()}
 							onSelect={() => {
 								pendingToolbarDialog = "account";
@@ -399,12 +401,10 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 					{...navigation}
 					query={detail}
 					imports={props.imports}
-					historyAction={
-						<PixivViewingHistoryDialog
-							{...viewingHistory}
-							ready={account.ready()}
-						/>
-					}
+					viewingHistory={{
+						...viewingHistory,
+						ready: account.ready(),
+					}}
 					bookmarkAction={(id, title) => (
 						<Show when={account.session()} keyed>
 							{(session) => (

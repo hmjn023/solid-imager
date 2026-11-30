@@ -288,7 +288,7 @@ export function CommandCenter(props: CommandCenterProps) {
 						<For each={SHORTCUT_GROUPS}>
 							{(group) => (
 								<section class="pt-5">
-									<h3 class="mb-2 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+									<h3 class="mb-2 font-semibold text-muted-foreground text-xs">
 										{shortcutGroupLabel(group)}
 									</h3>
 									<ul class="divide-y divide-border rounded-lg border border-border bg-background">

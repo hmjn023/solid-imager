@@ -24,6 +24,9 @@ const MEDIA_DETAIL_METADATA_ID = "media-detail-metadata";
 const DETAIL_PANEL_CLASS =
 	"mt-0 w-full min-w-0 shrink-0 snap-start not-data-[selected]:overflow-clip not-data-[selected]:contain-size";
 const MediaDetailNavigationContext = createContext<(() => void) | null>(null);
+export const MediaDetailStatusContext = createContext<
+	(() => JSX.Element) | null
+>(null);
 type DetailPanel = "metadata" | "related";
 
 export function MediaDetailLayout(props: {
@@ -91,17 +94,15 @@ export function MediaDetailLayout(props: {
 					data-media-scroll={isDesktop() ? undefined : "detail"}
 				>
 					<div
-						class="min-w-0 lg:min-h-0 lg:snap-y lg:snap-mandatory lg:overflow-y-auto lg:overscroll-contain lg:@container-size scrollbar-stable"
+						class="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:@container-size scrollbar-stable"
 						data-media-scroll={isDesktop() ? "detail" : undefined}
 					>
-						<div class="lg:h-full lg:snap-start lg:snap-always">
-							{props.viewer}
-						</div>
+						<div class="lg:h-full">{props.viewer}</div>
 						<Show
 							when={mobilePanels()}
 							fallback={
 								<Show when={related()}>
-									<div class="empty:hidden lg:min-h-scrollport lg:snap-start lg:snap-always">
+									<div class="empty:hidden lg:min-h-scrollport">
 										{related()}
 									</div>
 								</Show>
@@ -111,21 +112,16 @@ export function MediaDetailLayout(props: {
 								activationMode="manual"
 								onChange={selectPanel}
 								value={panel()}
+								variant="underline"
 							>
 								<TabsList
 									aria-label={t("mediaDetailLayout.detailPanels")}
-									class="sticky top-0 z-10 flex w-full rounded-none border-border border-y bg-card"
+									class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
 								>
-									<TabsTrigger
-										class="min-h-11 flex-1 data-[selected]:underline"
-										value="metadata"
-									>
+									<TabsTrigger class="flex-1" value="metadata">
 										{t("mediaDetailLayout.metadata")}
 									</TabsTrigger>
-									<TabsTrigger
-										class="min-h-11 flex-1 data-[selected]:underline"
-										value="related"
-									>
+									<TabsTrigger class="flex-1" value="related">
 										{t("relatedMedia.relatedMedia")}
 									</TabsTrigger>
 								</TabsList>
@@ -172,19 +168,23 @@ export function MediaDetailLayout(props: {
 
 export function MediaDetailToolbar(props: {
 	title: string;
-	sourceName: string;
+	sourceName?: string;
 	onBack: () => void;
 	onPrevious?: () => void;
 	onNext?: () => void;
 	previousLabel?: string;
 	nextLabel?: string;
+	hideNavigation?: boolean;
 	showMetadataLink?: boolean;
+	status?: JSX.Element;
 	actions?: JSX.Element;
 }) {
 	const showMetadata = useContext(MediaDetailNavigationContext) ?? undefined;
+	const contextStatus = useContext(MediaDetailStatusContext) ?? undefined;
+	const inlineStatus = () => props.status ?? contextStatus?.();
 	return (
-		<header class="z-10 shrink-0 border-border border-b bg-background px-3 py-2 sm:px-4">
-			<div class="flex min-w-0 flex-wrap items-center gap-2">
+		<header class="z-10 shrink-0 border-border border-b bg-card px-2 py-1.5 sm:px-4 sm:py-2">
+			<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
 				<Button
 					aria-label={t("mediaDetailLayout.backToList")}
 					class="size-11 shrink-0 p-0 md:size-9"
@@ -201,54 +201,65 @@ export function MediaDetailToolbar(props: {
 					>
 						{props.title}
 					</h1>
-					<p class="truncate text-label-sm text-muted-foreground">
-						{props.sourceName}
-					</p>
+					<Show when={props.sourceName}>
+						{(sourceName) => (
+							<p class="truncate text-label-sm text-muted-foreground">
+								{sourceName()}
+							</p>
+						)}
+					</Show>
 				</div>
-				<div
-					class="flex shrink-0 items-center rounded-md border border-border bg-card p-0.5"
-					title={
-						props.onPrevious || props.onNext
-							? t("mediaDetailLayout.navigateToPreviousOrNextMediaInTheList")
-							: t(
-									"mediaDetailLayout.previousAndNextAreUnavailableWithoutListContext",
-								)
-					}
-				>
-					<Button
-						aria-label={
-							props.previousLabel ?? t("mediaDetailLayout.previousMedia")
+				<Show when={inlineStatus()}>
+					{(status) => <div class="shrink-0">{status()}</div>}
+				</Show>
+				<Show when={!props.hideNavigation}>
+					<div
+						class="flex shrink-0 items-center rounded-md border border-border bg-card p-0.5"
+						title={
+							props.onPrevious || props.onNext
+								? t("mediaDetailLayout.navigateToPreviousOrNextMediaInTheList")
+								: t(
+										"mediaDetailLayout.previousAndNextAreUnavailableWithoutListContext",
+									)
 						}
-						class="size-11 p-0 md:size-8"
-						disabled={!props.onPrevious}
-						onClick={() => props.onPrevious?.()}
-						size="icon"
-						variant="ghost"
 					>
-						<ChevronLeft aria-hidden="true" size={16} />
-					</Button>
-					<Button
-						aria-label={props.nextLabel ?? t("mediaDetailLayout.nextMedia")}
-						class="size-11 p-0 md:size-8"
-						disabled={!props.onNext}
-						onClick={() => props.onNext?.()}
-						size="icon"
-						variant="ghost"
-					>
-						<ChevronRight aria-hidden="true" size={16} />
-					</Button>
-				</div>
+						<Button
+							aria-label={
+								props.previousLabel ?? t("mediaDetailLayout.previousMedia")
+							}
+							class="size-10 p-0 md:size-8"
+							disabled={!props.onPrevious}
+							onClick={() => props.onPrevious?.()}
+							size="icon"
+							variant="ghost"
+						>
+							<ChevronLeft aria-hidden="true" size={16} />
+						</Button>
+						<Button
+							aria-label={props.nextLabel ?? t("mediaDetailLayout.nextMedia")}
+							class="size-10 p-0 md:size-8"
+							disabled={!props.onNext}
+							onClick={() => props.onNext?.()}
+							size="icon"
+							variant="ghost"
+						>
+							<ChevronRight aria-hidden="true" size={16} />
+						</Button>
+					</div>
+				</Show>
 				<Show when={props.showMetadataLink}>
 					<Button
 						aria-controls={MEDIA_DETAIL_METADATA_ID}
-						class="min-h-11 min-w-11 shrink-0 gap-1 px-2 lg:hidden"
+						class="size-11 shrink-0 gap-1 p-0 sm:w-auto sm:px-2.5 lg:hidden"
 						onClick={showMetadata}
 						size="sm"
 						title={t("mediaDetailLayout.editMetadata")}
 						variant="outline"
 					>
-						<FileText aria-hidden="true" class="hidden sm:block" size={16} />
-						{t("mediaDetailLayout.editMetadata")}
+						<FileText aria-hidden="true" size={16} />
+						<span class="sr-only sm:not-sr-only">
+							{t("mediaDetailLayout.editMetadata")}
+						</span>
 					</Button>
 				</Show>
 				<div class="order-last w-full empty:hidden md:order-none md:w-auto">
@@ -263,7 +274,7 @@ export function MediaDetailInspector(props: ParentProps<{ label?: string }>) {
 	return (
 		<aside
 			aria-label={props.label}
-			class="min-w-0 divide-y divide-border bg-background px-4 pb-6 text-foreground lg:h-full lg:overflow-y-auto lg:overscroll-contain [&>div]:py-4 scrollbar-stable"
+			class="min-w-0 divide-y divide-border bg-surface-subtle px-4 pb-6 text-foreground lg:h-full lg:overflow-y-auto lg:overscroll-contain [&>div]:py-4 scrollbar-stable"
 		>
 			{props.children}
 		</aside>

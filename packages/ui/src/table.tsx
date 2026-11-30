@@ -36,7 +36,7 @@ const TableFooter = (props: ComponentProps<"tfoot">) => (
 		data-slot="table-footer"
 		{...props}
 		class={cn(
-			"bg-primary font-medium text-primary-foreground [&>tr]:last:border-b-0",
+			"border-t bg-muted/50 font-medium text-foreground [&>tr]:last:border-b-0",
 			props.class,
 		)}
 	/>
@@ -47,7 +47,7 @@ const TableRow = (props: ComponentProps<"tr">) => (
 		data-slot="table-row"
 		{...props}
 		class={cn(
-			"border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted",
+			"border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-accent",
 			props.class,
 		)}
 	/>

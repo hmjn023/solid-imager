@@ -21,7 +21,7 @@ export function AboutScreen(props: AboutScreenProps) {
 			header={
 				<ManagementHeader
 					description={t(
-						"aboutScreen.solidImagerBringsMediaSourcesSearchConditionsTagsSeries",
+						"aboutScreen.aWorkspaceForOrganizingAndSearchingMediaManagingRelated",
 					)}
 					title={t("aboutScreen.aboutSolidImager")}
 					titleId="about-title"
@@ -39,11 +39,16 @@ export function AboutScreen(props: AboutScreenProps) {
 						</span>
 						<div class="min-w-0">
 							<h2 class="font-semibold text-base text-foreground">
-								{t("aboutScreen.aboutSolidImager")}
+								{t("aboutScreen.mediaFirstWorkspace")}
 							</h2>
 							<p class="mt-2 max-w-prose text-muted-foreground text-sm leading-6">
 								{t(
 									"aboutScreen.solidImagerBringsMediaSourcesSearchConditionsTagsSeries",
+								)}
+							</p>
+							<p class="mt-2 max-w-prose text-muted-foreground text-sm leading-6">
+								{t(
+									"aboutScreen.searchManageSourcesTrackJobsChangeSettingsAndRun",
 								)}
 							</p>
 						</div>

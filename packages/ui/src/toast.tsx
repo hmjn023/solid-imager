@@ -127,10 +127,16 @@ function ToastIcon(props: { type: ToastType }) {
 	return (
 		<Switch>
 			<Match when={props.type === "success"}>
-				<CircleCheck aria-hidden="true" class="size-4 shrink-0" />
+				<CircleCheck
+					aria-hidden="true"
+					class="size-4 shrink-0 text-success-foreground"
+				/>
 			</Match>
 			<Match when={props.type === "error"}>
-				<CircleX aria-hidden="true" class="size-4 shrink-0" />
+				<CircleX
+					aria-hidden="true"
+					class="size-4 shrink-0 text-error-foreground"
+				/>
 			</Match>
 			<Match when={props.type === "warning"}>
 				<Info
@@ -139,12 +145,12 @@ function ToastIcon(props: { type: ToastType }) {
 				/>
 			</Match>
 			<Match when={props.type === "info"}>
-				<Info aria-hidden="true" class="size-4 shrink-0" />
+				<Info aria-hidden="true" class="size-4 shrink-0 text-info-foreground" />
 			</Match>
 			<Match when={props.type === "loading"}>
 				<LoaderCircle
 					aria-hidden="true"
-					class="size-4 shrink-0 motion-safe:animate-spin"
+					class="size-4 shrink-0 text-primary motion-safe:animate-spin"
 				/>
 			</Match>
 		</Switch>
@@ -161,14 +167,14 @@ export function Toaster() {
 			<ToastRegion
 				align="end"
 				aria-label={t("toast.notifications")}
-				class="workspace-theme toast-notifications fixed end-3 top-3 z-100 w-[min(22.25rem,calc(100vw-1.5rem))] outline-none sm:end-5 sm:top-5"
+				class="toast-notifications fixed end-3 top-3 z-100 w-[min(24rem,calc(100vw-1.5rem))] outline-none sm:end-5 sm:top-5"
 				maxVisible={4}
 				shortcut="alt+t"
 				side="top"
 				toaster={notificationQueue}
 			>
 				{(item) => (
-					<Toast class="toast-notification absolute inset-x-0 top-0 flex items-start gap-3 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+					<Toast class="toast-notification absolute inset-x-0 top-0 flex items-start gap-3 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
 						<div class="mt-0.5 empty:hidden">
 							<ToastIcon type={item.type} />
 						</div>

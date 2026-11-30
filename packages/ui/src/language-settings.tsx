@@ -24,42 +24,49 @@ export function LanguageSettings(props: { disabled?: boolean }) {
 		}
 	};
 	return (
-		<section class="space-y-2">
-			<Select<Locale>
-				options={LOCALES}
-				disabled={props.disabled}
-				value={getLocale()}
-				onChange={chooseLanguage}
-				itemComponent={(props) => (
-					<SelectItem item={props.item}>
-						<span lang={props.item.rawValue}>
-							{languageName(props.item.rawValue)}
-						</span>
-					</SelectItem>
-				)}
-			>
-				<SelectLabel id="display-language-label">
-					{t("locale.title")}
-				</SelectLabel>
-				<SelectTrigger
-					id="display-language"
-					aria-labelledby="display-language-label"
-					aria-describedby="display-language-hint"
-					class="min-h-11 max-w-72 sm:min-h-9"
-				>
-					<SelectValue<Locale>>
-						{(state) => (
-							<span lang={state.selectedOption()}>
-								{languageName(state.selectedOption())}
+		<fieldset class="min-w-0 space-y-5 border-border border-b pb-8">
+			<legend class="mb-4 block font-semibold text-base text-foreground">
+				{t("locale.category")}
+			</legend>
+			<p class="text-muted-foreground text-sm">{t("locale.description")}</p>
+			<div class="space-y-2">
+				<Select<Locale>
+					class="grid gap-2"
+					options={LOCALES}
+					disabled={props.disabled}
+					value={getLocale()}
+					onChange={chooseLanguage}
+					itemComponent={(props) => (
+						<SelectItem item={props.item}>
+							<span lang={props.item.rawValue}>
+								{languageName(props.item.rawValue)}
 							</span>
-						)}
-					</SelectValue>
-				</SelectTrigger>
-				<SelectContent />
-			</Select>
-			<p id="display-language-hint" class="text-xs text-muted-foreground">
-				{t(props.disabled ? "locale.saveChangesFirst" : "locale.hint")}
-			</p>
-		</section>
+						</SelectItem>
+					)}
+				>
+					<SelectLabel id="display-language-label">
+						{t("locale.title")}
+					</SelectLabel>
+					<SelectTrigger
+						id="display-language"
+						aria-labelledby="display-language-label"
+						aria-describedby="display-language-hint"
+						class="min-h-11 w-full sm:min-h-9 sm:max-w-72"
+					>
+						<SelectValue<Locale>>
+							{(state) => (
+								<span lang={state.selectedOption()}>
+									{languageName(state.selectedOption())}
+								</span>
+							)}
+						</SelectValue>
+					</SelectTrigger>
+					<SelectContent />
+				</Select>
+				<p id="display-language-hint" class="text-muted-foreground text-xs">
+					{t(props.disabled ? "locale.saveChangesFirst" : "locale.hint")}
+				</p>
+			</div>
+		</fieldset>
 	);
 }

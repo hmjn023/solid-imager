@@ -11,6 +11,7 @@ import {
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
+	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
 } from "../dialog";
@@ -78,12 +79,25 @@ export function PixivBookmarkAction(props: {
 				setOpen(next);
 			}}
 		>
-			<DialogTrigger as={Button} class="min-h-11 md:min-h-9" variant="outline">
+			<DialogTrigger
+				as={Button}
+				size="sm"
+				class="min-h-11 md:h-9 md:min-h-9"
+				variant="outline"
+			>
 				{title()}
 			</DialogTrigger>
-			<DialogContent closeDisabled={change.isPending} animateOnClose={false}>
-				<DialogTitle class="pr-12">{title()}</DialogTitle>
-				<DialogDescription class="break-words">{props.title}</DialogDescription>
+			<DialogContent
+				class="workspace-theme"
+				closeDisabled={change.isPending}
+				animateOnClose={false}
+			>
+				<DialogHeader>
+					<DialogTitle>{title()}</DialogTitle>
+					<DialogDescription class="break-words">
+						{props.title}
+					</DialogDescription>
+				</DialogHeader>
 				<Show when={change.isError}>
 					<p class="text-destructive text-sm" role="alert">
 						{t("pixivBookmarks.changeError")}
@@ -99,9 +113,14 @@ export function PixivBookmarkAction(props: {
 						<p role="alert" class="text-destructive text-sm">
 							{t("pixivBookmarks.stateError")}
 						</p>
-						<Button variant="outline" onClick={() => void state.refetch()}>
-							{t("actions.retry")}
-						</Button>
+						<DialogFooter>
+							<Button variant="outline" onClick={() => setOpen(false)}>
+								{t("actions.close")}
+							</Button>
+							<Button variant="outline" onClick={() => void state.refetch()}>
+								{t("actions.retry")}
+							</Button>
+						</DialogFooter>
 					</Match>
 					<Match when={readQueryData(state)?.visibility}>
 						<DialogFooter>

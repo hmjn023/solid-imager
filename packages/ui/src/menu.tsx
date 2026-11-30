@@ -110,7 +110,7 @@ export function MenuContent<Payload = unknown>(
 			{...omit(props, "class", "onCloseAutoFocus", "finalFocus")}
 			finalFocus={dialogFinalFocus(props.onCloseAutoFocus, props.finalFocus)}
 			class={cn(
-				"z-50 max-h-popover-fit-available min-w-32 origin-(--transform-origin) overflow-y-auto overflow-x-hidden overscroll-contain rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none data-closed:overflow-hidden motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-content-show motion-safe:data-[closed]:fade-out-0",
+				"z-50 max-h-popover-fit-available min-w-32 origin-(--transform-origin) overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none data-closed:overflow-hidden motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-content-show motion-safe:data-[closed]:fade-out-0",
 				props.class,
 			)}
 		/>

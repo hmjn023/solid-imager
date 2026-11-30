@@ -12,6 +12,7 @@ import {
 	SelectList,
 	SelectTrigger as SelectPrimitiveTrigger,
 	SelectValue as SelectPrimitiveValue,
+	type SelectController,
 } from "@ui-sdk/solid/select";
 import { cva } from "class-variance-authority";
 import { createContext, For, omit, useContext } from "solid-js";
@@ -57,12 +58,14 @@ type SelectRootProps<Option> = LegacySelectProps<Option> &
 	(
 		| {
 				multiple?: false;
+				controller?: SelectController<Option>;
 				value?: Option | null;
 				defaultValue?: Option | null;
 				onChange?: (option: Option) => void;
 		  }
 		| {
 				multiple: true;
+				controller?: SelectController<Option, true>;
 				value?: Option[];
 				defaultValue?: Option[];
 				onChange?: (options: Option[]) => void;
@@ -140,6 +143,7 @@ function Select<Option>(props: SelectRootProps<Option>) {
 				"optionTextValue",
 				"optionDisabled",
 				"itemComponent",
+				"controller",
 				"disallowEmptySelection",
 				"placement",
 				"gutter",
@@ -181,6 +185,7 @@ function Select<Option>(props: SelectRootProps<Option>) {
 				}}
 			>
 				<SelectPrimitiveRoot<Option, boolean>
+					controller={props.controller}
 					placeholder={props.placeholder}
 					itemToValue={optionKey}
 					itemToLabel={optionLabel}
@@ -229,7 +234,7 @@ function SelectTrigger(
 			{...context.triggerProps()}
 			{...omit(props, "class", "children")}
 			class={cn(
-				"flex min-h-11 w-full items-center justify-between rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+				"flex min-h-11 w-full items-center justify-between rounded-md border border-input bg-card px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
 				props.class,
 			)}
 		>
@@ -255,7 +260,7 @@ function SelectContent(
 			{...omit(props, "class", "children", "portalMount")}
 			container={props.portalMount ?? props.container}
 			class={cn(
-				"motion-safe:fade-in-80 z-50 flex max-h-popover-fit-available min-w-32 max-w-viewport-gutter origin-(--transform-origin) flex-col overflow-hidden overscroll-contain rounded-md border bg-popover text-popover-foreground shadow-md motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0",
+				"motion-safe:fade-in-80 z-50 flex max-h-popover-fit-available min-w-32 max-w-viewport-gutter origin-(--transform-origin) flex-col overflow-hidden overscroll-contain rounded-lg border bg-popover text-popover-foreground shadow-lg motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0",
 				props.class,
 			)}
 		>
@@ -279,7 +284,7 @@ function SelectItem<Option>(
 			label={props.item.label}
 			disabled={props.disabled ?? props.item.disabled}
 			class={cn(
-				"relative mt-0 flex min-h-11 w-full cursor-default select-none items-center rounded-sm py-1.5 pr-8 pl-2 text-sm outline-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[highlighted]:bg-muted data-[selected]:font-medium data-[highlighted]:text-foreground data-[disabled]:opacity-50",
+				"relative mt-0 flex min-h-11 w-full cursor-default select-none items-center rounded-sm py-1.5 pr-8 pl-2 text-sm outline-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[highlighted]:bg-muted data-[selected]:font-medium data-[highlighted]:text-foreground data-[disabled]:opacity-50 sm:min-h-8",
 				props.class,
 			)}
 		>

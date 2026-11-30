@@ -69,11 +69,11 @@ export function NavigationItem(props: {
 				aria-current={active() ? "page" : undefined}
 				aria-label={accessibleLabel()}
 				as={Link}
-				class={
-					props.expanded
-						? "relative h-11 px-3 font-medium text-muted-foreground md:h-10"
-						: "relative h-11 justify-center px-0 font-medium text-muted-foreground md:h-10"
-				}
+				class={cn(
+					"relative h-11 font-medium md:h-10",
+					props.expanded ? "px-3" : "justify-center px-0",
+					active() ? "text-primary" : "text-muted-foreground",
+				)}
 				isActive={active()}
 				onClick={props.onClick}
 				tooltip={accessibleLabel()}

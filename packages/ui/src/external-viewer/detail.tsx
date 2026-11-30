@@ -1,5 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import type { DownloadItem } from "@solid-imager/core/media";
+import ExternalLink from "@lucide/solid/icons/external-link";
 import { Match, onSettled, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { ErrorState, OfflineState, QueryStatus } from "../async-state";
@@ -57,25 +58,33 @@ export function ViewerActions(props: {
 	item: DownloadItem | null;
 	imports: ReturnType<typeof createViewerImports>;
 	importLabel: string;
-	sourceHref: string;
-	sourceLabel: string;
+	sourceHref?: string;
+	sourceLabel?: string;
+	hideSourceLink?: boolean;
 }) {
 	const status = () => props.imports.state(props.item?.targetUrl);
 	return (
 		<div class="flex flex-wrap items-center gap-2">
-			<a
-				href={props.sourceHref}
-				class={buttonVariants({
-					class: "min-h-11 md:min-h-9",
-					variant: "outline",
-				})}
-				target="_blank"
-				rel="noopener noreferrer"
+			<Show
+				when={!props.hideSourceLink && props.sourceHref && props.sourceLabel}
 			>
-				{props.sourceLabel} ↗
-			</a>
+				<a
+					href={props.sourceHref}
+					class={buttonVariants({
+						class: "min-h-11 gap-1.5 md:h-9 md:min-h-9",
+						size: "sm",
+						variant: "outline",
+					})}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					{props.sourceLabel}
+					<ExternalLink aria-hidden="true" size={14} />
+				</a>
+			</Show>
 			<Button
-				class="min-h-11 md:min-h-9"
+				class="min-h-11 md:h-9 md:min-h-9"
+				size="sm"
 				disabled={!props.item?.targetUrl || status() !== undefined}
 				aria-busy={status() === "pending" ? "true" : "false"}
 				onClick={() => props.item && void props.imports.add([props.item])}

@@ -20,7 +20,6 @@ import {
 import { Button } from "../button";
 import type { UseManagerPageResult } from "../hooks/use-manager-page";
 import {
-	MANAGEMENT_CATEGORY_GRID,
 	MANAGEMENT_CONTENT_PADDING,
 	ManagementHeader,
 	ManagementMobileCategory,
@@ -156,14 +155,14 @@ export function ManagerScreen(props: {
 					/>
 				</ManagementMobileCategory>
 				<div
-					class={`${MANAGEMENT_CATEGORY_GRID} ${MANAGEMENT_CONTENT_PADDING}`}
+					class={`flex w-full min-w-0 flex-col gap-6 lg:flex-row xl:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
 				>
 					<ManagerCategoryNavigation
 						active={activeCategory()}
 						onChange={changeCategory}
 					/>
 
-					<div class="min-w-0">
+					<div class="min-w-0 flex-1">
 						<Show when={props.manager.activeBatchesFailed()}>
 							<ErrorState
 								title={t("managerScreen.couldNotLoadActiveBatches")}

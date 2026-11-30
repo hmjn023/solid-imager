@@ -20,7 +20,7 @@ import {
 import { cn } from "./utils/cn";
 
 const sheetVariants = cva(
-	"fixed z-50 gap-4 bg-background p-6 shadow-lg transition ease-in-out motion-reduce:transition-none motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:duration-300 motion-safe:data-[open]:duration-500",
+	"fixed z-50 gap-4 bg-card p-6 shadow-lg transition ease-in-out motion-reduce:transition-none motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:duration-300 motion-safe:data-[open]:duration-500",
 	{
 		variants: {
 			position: {
@@ -140,7 +140,7 @@ const SheetTitle = (props: DialogTitleProps) => {
 	const others = omit(props as DialogTitleProps, "class");
 	return (
 		<DialogTitle
-			class={cn("font-semibold text-foreground text-lg", props.class)}
+			class={cn("font-semibold text-base text-foreground", props.class)}
 			{...others}
 		/>
 	);

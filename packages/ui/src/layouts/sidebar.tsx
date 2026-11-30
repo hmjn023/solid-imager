@@ -142,7 +142,7 @@ export function Sidebar(props: SidebarProps) {
 									class={cn(
 										"size-11 shrink-0 p-0 text-muted-foreground md:size-8",
 										props.expanded &&
-											"opacity-80 transition-opacity hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none",
+											"transition-opacity hover:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none md:opacity-0 md:group-focus-within:opacity-100 md:group-hover:opacity-100",
 									)}
 									onClick={onCollapseToggle()}
 									size="icon"
@@ -168,17 +168,17 @@ export function Sidebar(props: SidebarProps) {
 								aria-label={t("sidebar.quickActions")}
 								as={Button}
 								class={cn(
-									"h-10 w-full border border-border bg-card text-muted-foreground shadow-none hover:bg-muted",
+									"h-11 w-full border border-input bg-card text-muted-foreground shadow-none hover:bg-muted sm:h-9",
 									props.expanded
-										? "justify-start gap-2 px-3"
+										? "justify-start gap-1.5 px-2.5"
 										: "justify-center px-0",
 								)}
 								onClick={onOpenCommandPalette()}
 								variant="outline"
 							>
-								<Search aria-hidden="true" class="shrink-0" size={16} />
+								<Search aria-hidden="true" class="shrink-0" size={15} />
 								<span
-									class={cn("min-w-0 flex-1 truncate text-left", {
+									class={cn("min-w-0 flex-1 truncate text-left text-xs", {
 										hidden: !props.expanded,
 									})}
 								>
@@ -186,7 +186,7 @@ export function Sidebar(props: SidebarProps) {
 								</span>
 								<Show when={props.expanded}>
 									<ShortcutKbd
-										class="min-h-5 text-label-xs"
+										class="min-h-5 shrink-0 px-1 text-label-xs"
 										shortcutId="commandPalette"
 									/>
 								</Show>

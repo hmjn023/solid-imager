@@ -32,8 +32,11 @@ import {
 import { Button } from "../button";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group";
-import type { PresetManagerClient } from "../search-control-panel";
-import { SearchControlPanel } from "../search-control-panel";
+import {
+	SearchControlPanel,
+	type PresetManagerClient,
+	type SearchSourceSelectController,
+} from "../search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { getSortLabel } from "../sort-options";
 import { SortControls } from "../sort-controls";
@@ -83,6 +86,7 @@ export type SearchToolbarProps = {
 	presetClient: PresetManagerClient;
 	selectedSource?: string;
 	sourceName: string;
+	sourceSelectController?: SearchSourceSelectController;
 	sources?: SafeMediaSource[];
 	updatingLabel?: string;
 	viewMode?: SourceMediaViewMode;
@@ -493,7 +497,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					)}
 				</p>
 			</Show>
-			<div class="flex min-w-0 flex-wrap items-start gap-2">
+			<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
 				<SearchComposer
 					draft={draft()}
 					filterData={props.filterData}
@@ -524,213 +528,221 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					tokens={tokens()}
 				/>
 
-				<Popover
-					onOpenChange={(open) => {
-						if (open) {
-							filtersOnOpen = encodeSearchSession(state());
-							setFilterOpen(true);
-						} else {
-							applyAndCloseFilters();
-						}
-					}}
-					open={filterOpen()}
-					placement="bottom-end"
-				>
-					<PopoverTrigger
-						aria-label={t("searchToolbar.searchFiltersValueConditions", {
-							value0: String(appliedFilterCount()),
-						})}
-						as={Button}
-						class="min-h-11 border-input bg-card px-3 shadow-none sm:min-h-9"
-						size="sm"
-						variant="outline"
-					>
-						<Filter aria-hidden="true" size={15} />
-						{t("searchToolbar.filters")}
-						<Show when={appliedFilterCount() > 0}>
-							<span class="flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-label-xs text-primary-foreground">
-								{appliedFilterCount()}
-							</span>
-						</Show>
-					</PopoverTrigger>
-					<PopoverContent
-						aria-label={t("searchToolbar.searchFilters")}
-						class="workspace-theme relative flex min-h-0 max-h-popover-fit-available w-popover-compact! flex-col overflow-hidden bg-card p-0 text-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none"
-					>
-						<div class="flex shrink-0 items-start justify-between border-border border-b px-4 py-3">
-							<div>
-								<h2 class="font-semibold text-sm">
-									{t("searchToolbar.searchFilters")}
-								</h2>
-								<p class="mt-0.5 text-label-sm text-muted-foreground">
-									{t("searchToolbar.editTheSameConditionsAsTheSearchBar")}
-								</p>
-							</div>
-							<Button
-								class="min-h-11 px-2 text-xs sm:h-7 sm:min-h-7"
-								onClick={() => {
-									clearPresetFilters();
-									queueMicrotask(() => {
-										filtersOnOpen = encodeSearchSession(state());
-										props.onSearch();
-									});
-								}}
-								size="sm"
-								variant="ghost"
-							>
-								{t("searchToolbar.clearAll")}
-							</Button>
-						</div>
-						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-							<SearchControlPanel
-								context={props.context}
-								filterData={props.filterData}
-								onSearch={() => {
-									setFilterOpen(false);
-									queueMicrotask(() => props.onSearch());
-								}}
-								onSelectSource={props.onSelectSource}
-								presetClient={props.presetClient}
-								registerFilenameCommit={(commit) => {
-									commitFilenameDraft = commit;
-								}}
-								registerSemanticCommit={(commit) => {
-									commitSemanticDraft = commit;
-								}}
-								selectedSource={props.selectedSource}
-								showSearchButton={false}
-								showSortControls={false}
-								sources={props.sources}
-								usePopover={false}
-							/>
-						</div>
-						<div class="flex shrink-0 justify-end gap-2 border-border border-t bg-card p-3">
-							<Button
-								class="min-h-11 sm:min-h-9"
-								onClick={applyAndCloseFilters}
-								size="sm"
-								variant="outline"
-							>
-								{t("actions.close")}
-							</Button>
-						</div>
-					</PopoverContent>
-				</Popover>
-
-				<Popover
-					onOpenChange={setSortOpen}
-					open={sortOpen()}
-					placement="bottom-end"
-				>
-					<PopoverTrigger
-						aria-label={t("searchToolbar.sortCurrentlyValue", {
-							value0: String(sortLabel(state())),
-						})}
-						as={Button}
-						class="min-h-11 border-input bg-card px-3 shadow-none sm:min-h-9 sm:w-56 sm:justify-between"
-						size="sm"
-						variant="outline"
-					>
-						<ArrowDownUp aria-hidden="true" size={15} />
-						<span class="hidden min-w-0 flex-1 truncate text-left sm:inline">
-							{sortLabel(state())}
-						</span>
-						<ChevronDown aria-hidden="true" size={13} />
-					</PopoverTrigger>
-					<PopoverContent class="workspace-theme w-72 p-4 shadow-xl">
-						<SortControls
-							onClearSimilarity={() => clearSimilaritySearch()}
-							onSortByChange={(value) =>
-								setSearchState((draftState) => {
-									draftState.sortBy = value;
-								})
+				<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+					<Popover
+						onOpenChange={(open) => {
+							if (open) {
+								filtersOnOpen = encodeSearchSession(state());
+								setFilterOpen(true);
+							} else {
+								applyAndCloseFilters();
 							}
-							onSortOrderChange={(value) =>
-								setSearchState((draftState) => {
-									draftState.sortOrder = value;
-								})
-							}
-							onSimilarityTopKChange={(value) =>
-								setSearchState((draftState) => {
-									draftState.similarityTopK = value;
-								})
-							}
-							similarityAnchorMediaId={state().similarityAnchorMediaId}
-							similarityLimitId="sort-similarity-limit"
-							similarityTopK={state().similarityTopK}
-							semanticQuery={state().semanticQuery}
-							sortBy={state().sortBy}
-							sortOrder={state().sortOrder}
-						/>
-					</PopoverContent>
-				</Popover>
-				<ToggleGroup
-					class="gap-0 rounded-md border border-input bg-card p-0.5"
-					onChange={(next) => {
-						if (next === "grid" || next === "list") {
-							props.onViewModeChange?.(next);
-						}
-					}}
-					value={props.viewMode ?? "grid"}
-				>
-					<ToggleGroupItem
-						aria-label={t("actions.gridView")}
-						class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
-						value="grid"
+						}}
+						open={filterOpen()}
+						placement="bottom-end"
 					>
-						<Grid3X3 aria-hidden="true" size={15} />
-					</ToggleGroupItem>
-					<ToggleGroupItem
-						aria-label={t("actions.listView")}
-						class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
-						value="list"
-					>
-						<List aria-hidden="true" size={15} />
-					</ToggleGroupItem>
-				</ToggleGroup>
-				<Show when={props.bulkSelection}>
-					{(selection) => (
-						<Button
-							aria-pressed={selection().active}
-							class="min-h-11 sm:min-h-9"
-							onClick={() => {
-								if (selection().active) selection().onClear?.();
-								else selection().onEnter();
-							}}
+						<PopoverTrigger
+							aria-label={t("searchToolbar.searchFiltersValueConditions", {
+								value0: String(appliedFilterCount()),
+							})}
+							as={Button}
+							class="min-h-11 border-input bg-card px-2.5 shadow-none sm:min-h-9 sm:px-3"
 							size="sm"
-							variant={selection().active ? "secondary" : "outline"}
+							variant="outline"
 						>
-							<SquareCheck aria-hidden="true" size={15} />
-							{t("sourceMediaScreen.selectMultiple")}
-						</Button>
-					)}
-				</Show>
-				<Show when={props.inspectorToggle}>
-					{(toggle) => (
-						<Button
-							aria-label={
-								toggle().isOpen
-									? t("collectionInspector.hideInspector")
-									: t("collectionInspector.showInspector")
-							}
-							aria-pressed={toggle().isOpen}
-							class="hidden min-h-9 2xl:inline-flex"
-							onClick={() => toggle().onToggle()}
-							size="sm"
-							type="button"
-							variant={toggle().isOpen ? "secondary" : "outline"}
-						>
-							<Show
-								fallback={<PanelRightOpen aria-hidden="true" size={15} />}
-								when={toggle().isOpen}
-							>
-								<PanelRightClose aria-hidden="true" size={15} />
+							<Filter aria-hidden="true" size={15} />
+							{t("searchToolbar.filters")}
+							<Show when={appliedFilterCount() > 0}>
+								<span class="flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-label-xs text-primary-foreground">
+									{appliedFilterCount()}
+								</span>
 							</Show>
-							{t("collectionInspector.inspector")}
-						</Button>
-					)}
-				</Show>
-				{props.actions}
+						</PopoverTrigger>
+						<PopoverContent
+							aria-label={t("searchToolbar.searchFilters")}
+							class="workspace-theme relative flex min-h-0 max-h-popover-fit-available w-popover-compact! flex-col overflow-hidden bg-card p-0 text-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none"
+						>
+							<div class="flex shrink-0 items-start justify-between border-border border-b px-4 py-3">
+								<div>
+									<h2 class="font-semibold text-sm">
+										{t("searchToolbar.searchFilters")}
+									</h2>
+									<p class="mt-0.5 text-label-sm text-muted-foreground">
+										{t("searchToolbar.editTheSameConditionsAsTheSearchBar")}
+									</p>
+								</div>
+								<Button
+									class="min-h-11 px-2 text-xs sm:h-7 sm:min-h-7"
+									onClick={() => {
+										clearPresetFilters();
+										queueMicrotask(() => {
+											filtersOnOpen = encodeSearchSession(state());
+											props.onSearch();
+										});
+									}}
+									size="sm"
+									variant="ghost"
+								>
+									{t("searchToolbar.clearAll")}
+								</Button>
+							</div>
+							<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+								<SearchControlPanel
+									context={props.context}
+									filterData={props.filterData}
+									onSearch={() => {
+										setFilterOpen(false);
+										queueMicrotask(() => props.onSearch());
+									}}
+									onSelectSource={props.onSelectSource}
+									presetClient={props.presetClient}
+									registerFilenameCommit={(commit) => {
+										commitFilenameDraft = commit;
+									}}
+									registerSemanticCommit={(commit) => {
+										commitSemanticDraft = commit;
+									}}
+									selectedSource={props.selectedSource}
+									showSearchButton={false}
+									showSortControls={false}
+									sourceSelectController={
+										filterOpen() ? props.sourceSelectController : undefined
+									}
+									sources={props.sources}
+									usePopover={false}
+								/>
+							</div>
+							<div class="flex shrink-0 justify-end gap-2 border-border border-t bg-card p-3">
+								<Button
+									class="min-h-11 sm:min-h-9"
+									onClick={applyAndCloseFilters}
+									size="sm"
+									variant="outline"
+								>
+									{t("actions.close")}
+								</Button>
+							</div>
+						</PopoverContent>
+					</Popover>
+
+					<Popover
+						onOpenChange={setSortOpen}
+						open={sortOpen()}
+						placement="bottom-end"
+					>
+						<PopoverTrigger
+							aria-label={t("searchToolbar.sortCurrentlyValue", {
+								value0: String(sortLabel(state())),
+							})}
+							as={Button}
+							class="min-h-11 border-input bg-card px-2.5 shadow-none sm:min-h-9 sm:w-auto sm:min-w-40 sm:justify-between sm:px-3"
+							size="sm"
+							variant="outline"
+						>
+							<ArrowDownUp aria-hidden="true" size={15} />
+							<span class="hidden min-w-0 flex-1 truncate text-left sm:inline">
+								{sortLabel(state())}
+							</span>
+							<ChevronDown aria-hidden="true" size={13} />
+						</PopoverTrigger>
+						<PopoverContent class="workspace-theme w-72 p-4 shadow-xl">
+							<SortControls
+								onClearSimilarity={() => clearSimilaritySearch()}
+								onSortByChange={(value) =>
+									setSearchState((draftState) => {
+										draftState.sortBy = value;
+									})
+								}
+								onSortOrderChange={(value) =>
+									setSearchState((draftState) => {
+										draftState.sortOrder = value;
+									})
+								}
+								onSimilarityTopKChange={(value) =>
+									setSearchState((draftState) => {
+										draftState.similarityTopK = value;
+									})
+								}
+								similarityAnchorMediaId={state().similarityAnchorMediaId}
+								similarityLimitId="sort-similarity-limit"
+								similarityTopK={state().similarityTopK}
+								semanticQuery={state().semanticQuery}
+								sortBy={state().sortBy}
+								sortOrder={state().sortOrder}
+							/>
+						</PopoverContent>
+					</Popover>
+					<ToggleGroup
+						class="gap-0 rounded-md border border-input bg-card p-0.5"
+						onChange={(next) => {
+							if (next === "grid" || next === "list") {
+								props.onViewModeChange?.(next);
+							}
+						}}
+						value={props.viewMode ?? "grid"}
+					>
+						<ToggleGroupItem
+							aria-label={t("actions.gridView")}
+							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
+							value="grid"
+						>
+							<Grid3X3 aria-hidden="true" size={15} />
+						</ToggleGroupItem>
+						<ToggleGroupItem
+							aria-label={t("actions.listView")}
+							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
+							value="list"
+						>
+							<List aria-hidden="true" size={15} />
+						</ToggleGroupItem>
+					</ToggleGroup>
+					<Show when={props.bulkSelection}>
+						{(selection) => (
+							<Button
+								aria-pressed={selection().active}
+								class="size-11 shrink-0 p-0 sm:min-h-9 sm:w-auto sm:px-3"
+								onClick={() => {
+									if (selection().active) selection().onClear?.();
+									else selection().onEnter();
+								}}
+								size="sm"
+								title={t("sourceMediaScreen.selectMultiple")}
+								variant={selection().active ? "secondary" : "outline"}
+							>
+								<SquareCheck aria-hidden="true" size={15} />
+								<span class="sr-only sm:not-sr-only">
+									{t("sourceMediaScreen.selectMultiple")}
+								</span>
+							</Button>
+						)}
+					</Show>
+					<Show when={props.inspectorToggle}>
+						{(toggle) => (
+							<Button
+								aria-label={
+									toggle().isOpen
+										? t("collectionInspector.hideInspector")
+										: t("collectionInspector.showInspector")
+								}
+								aria-pressed={toggle().isOpen}
+								class="hidden min-h-9 2xl:inline-flex"
+								onClick={() => toggle().onToggle()}
+								size="sm"
+								type="button"
+								variant={toggle().isOpen ? "secondary" : "outline"}
+							>
+								<Show
+									fallback={<PanelRightOpen aria-hidden="true" size={15} />}
+									when={toggle().isOpen}
+								>
+									<PanelRightClose aria-hidden="true" size={15} />
+								</Show>
+								{t("collectionInspector.inspector")}
+							</Button>
+						)}
+					</Show>
+					{props.actions}
+				</div>
 			</div>
 		</CollectionHeader>
 	);

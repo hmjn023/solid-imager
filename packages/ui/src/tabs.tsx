@@ -7,9 +7,13 @@ import {
 	TabsTab as TabsTriggerPrimitive,
 } from "@ui-sdk/solid/tabs";
 import type { ComponentProps, ValidComponent } from "@solidjs/web";
-import { omit } from "solid-js";
+import { createContext, omit, useContext } from "solid-js";
 
 import { cn } from "./utils/cn";
+
+type TabsVariant = "segmented" | "underline";
+
+const TabsVariantContext = createContext<() => TabsVariant>(() => "segmented");
 
 type TabsProps = Omit<
 	ComponentProps<typeof TabsRoot<string>>,
@@ -17,38 +21,49 @@ type TabsProps = Omit<
 > & {
 	onChange?: (value: string) => void;
 	activationMode?: "automatic" | "manual";
+	variant?: TabsVariant;
 };
 const Tabs = (props: TabsProps) => (
-	<TabsRoot
-		{...omit(props, "onChange", "activationMode", "orientation")}
-		data-orientation={props.orientation ?? "horizontal"}
-		orientation={props.orientation ?? "horizontal"}
-		activation={props.activationMode}
-		onValueChange={(value) => {
-			if (value !== null) props.onChange?.(value);
-		}}
-	/>
+	<TabsVariantContext value={() => props.variant ?? "segmented"}>
+		<TabsRoot
+			{...omit(props, "onChange", "activationMode", "orientation", "variant")}
+			data-orientation={props.orientation ?? "horizontal"}
+			data-variant={props.variant ?? "segmented"}
+			orientation={props.orientation ?? "horizontal"}
+			activation={props.activationMode}
+			onValueChange={(value) => {
+				if (value !== null) props.onChange?.(value);
+			}}
+		/>
+	</TabsVariantContext>
 );
 
 type TabsListProps = Omit<ComponentProps<typeof TabsListPrimitive>, "class"> & {
 	class?: string | undefined;
+	variant?: TabsVariant;
 };
 
 const TabsList = <T extends ValidComponent = "div">(
 	props: PolymorphicProps<T, TabsListProps>,
 ) => {
+	const inheritedVariant = useContext(TabsVariantContext);
+	const variant = () => props.variant ?? inheritedVariant();
 	const others = omit(
 		props as TabsListProps & { as?: T },
 		"class",
 		"as",
 		"render",
+		"variant",
 	);
 	return (
 		<TabsListPrimitive
 			{...others}
+			data-variant={variant()}
 			render={props.as ? renderAs(() => props.as) : props.render}
 			class={cn(
-				"inline-flex min-h-10 max-w-full items-center justify-center rounded-md bg-muted p-1 text-muted-foreground",
+				variant() === "underline"
+					? "inline-flex max-w-full items-center gap-1 rounded-none border-border border-b bg-transparent p-0 text-muted-foreground"
+					: "inline-flex min-h-10 max-w-full items-center justify-center rounded-md bg-muted p-1 text-muted-foreground",
 				props.class,
 			)}
 		/>
@@ -60,23 +75,30 @@ type TabsTriggerProps = Omit<
 	"class"
 > & {
 	class?: string | undefined;
+	variant?: TabsVariant;
 };
 
 const TabsTrigger = <T extends ValidComponent = "button">(
 	props: PolymorphicProps<T, TabsTriggerProps>,
 ) => {
+	const inheritedVariant = useContext(TabsVariantContext);
+	const variant = () => props.variant ?? inheritedVariant();
 	const others = omit(
 		props as TabsTriggerProps & { as?: T },
 		"class",
 		"as",
 		"render",
+		"variant",
 	);
 	return (
 		<TabsTriggerPrimitive
 			{...others}
+			data-variant={variant()}
 			render={props.as ? renderAs(() => props.as) : props.render}
 			class={cn(
-				"inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 font-medium text-sm ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-background data-[selected]:text-foreground data-[selected]:shadow-sm",
+				variant() === "underline"
+					? "relative -mb-px inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-none border-transparent border-b-2 bg-transparent px-3 py-2 font-medium text-muted-foreground text-sm no-underline ring-offset-background transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:border-primary data-[selected]:bg-transparent data-[selected]:text-primary data-[selected]:shadow-none sm:min-h-9"
+					: "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 font-medium text-sm no-underline ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-card data-[selected]:text-foreground data-[selected]:shadow-2xs",
 				props.class,
 			)}
 		/>
@@ -128,4 +150,5 @@ const TabsContent = <T extends ValidComponent = "div">(
 	);
 };
 
+export type { TabsListProps, TabsProps, TabsTriggerProps, TabsVariant };
 export { Tabs, TabsContent, TabsList, TabsTrigger };

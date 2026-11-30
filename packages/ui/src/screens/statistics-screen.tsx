@@ -1,4 +1,5 @@
 import { t } from "@solid-imager/i18n";
+import { mediaThumbnailPath } from "@solid-imager/core/http";
 import type {
 	LibraryStatistics,
 	StatisticsRequest,
@@ -16,8 +17,14 @@ import {
 	statisticsQueryOptions,
 } from "../query-options/statistics-query";
 import { CardGridSkeleton, LoadingRegion, Skeleton } from "../skeleton";
+import { ThumbnailImage } from "../thumbnail-image";
 import { ToggleGroup, ToggleGroupItem } from "../toggle-group";
-import { ManagementHeader } from "../workspace/management-layout";
+import {
+	ManagementHeader,
+	ManagementScreen,
+	ManagementScrollArea,
+} from "../workspace/management-layout";
+import { SearchTokenChip } from "../workspace/search-token-chip";
 import {
 	ImportTrend,
 	MediaComposition,
@@ -91,40 +98,42 @@ export function StatisticsScreen(props: {
 		void query.refetch();
 	};
 	return (
-		<section class="flex h-full min-h-0 min-w-0 flex-col">
-			<ManagementHeader
-				title={t("statisticsScreen.libraryStatistics")}
-				eyebrow={t("statisticsScreen.collection")}
-				description={t(
-					"statisticsScreen.reviewImportTrendsAndBreakdownsSelectADateOr",
-				)}
-				actions={
-					<ToggleGroup
-						aria-label={t("statisticsScreen.reportingPeriod")}
-						class="gap-0.5 rounded-lg border border-border bg-muted p-1"
-						onChange={(next) => {
-							if (next === "recent" || next === "all") {
-								props.change({ period: next });
-							}
-						}}
-						value={period()}
-					>
-						<ToggleGroupItem
-							class="h-11 px-3 data-[pressed]:bg-accent data-[pressed]:text-primary data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-primary data-[pressed]:hover:bg-accent data-[pressed]:hover:text-primary sm:h-8"
-							value="recent"
+		<ManagementScreen
+			header={
+				<ManagementHeader
+					title={t("statisticsScreen.libraryStatistics")}
+					description={t(
+						"statisticsScreen.reviewImportTrendsAndBreakdownsSelectADateOr",
+					)}
+					actions={
+						<ToggleGroup
+							aria-label={t("statisticsScreen.reportingPeriod")}
+							class="inline-flex shrink-0 gap-0.5 rounded-lg border border-border bg-muted p-0.5"
+							onChange={(next) => {
+								if (next === "recent" || next === "all") {
+									props.change({ period: next });
+								}
+							}}
+							value={period()}
 						>
-							{t("statisticsScreen.last30Days")}
-						</ToggleGroupItem>
-						<ToggleGroupItem
-							class="h-11 px-3 data-[pressed]:bg-accent data-[pressed]:text-primary data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-primary data-[pressed]:hover:bg-accent data-[pressed]:hover:text-primary sm:h-8"
-							value="all"
-						>
-							{t("statisticsScreen.allTime")}
-						</ToggleGroupItem>
-					</ToggleGroup>
-				}
-			/>
-			<div class="@container min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-background p-3 scrollbar-stable sm:p-5">
+							<ToggleGroupItem
+								class="h-9 whitespace-nowrap px-2.5 text-xs data-[pressed]:bg-accent data-[pressed]:text-primary data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-primary data-[pressed]:hover:bg-accent data-[pressed]:hover:text-primary sm:h-8 sm:px-3"
+								value="recent"
+							>
+								{t("statisticsScreen.last30Days")}
+							</ToggleGroupItem>
+							<ToggleGroupItem
+								class="h-9 whitespace-nowrap px-2.5 text-xs data-[pressed]:bg-accent data-[pressed]:text-primary data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-primary data-[pressed]:hover:bg-accent data-[pressed]:hover:text-primary sm:h-8 sm:px-3"
+								value="all"
+							>
+								{t("statisticsScreen.allTime")}
+							</ToggleGroupItem>
+						</ToggleGroup>
+					}
+				/>
+			}
+		>
+			<ManagementScrollArea class="@container space-y-4 px-3 py-4 sm:px-4 lg:px-6 lg:py-5 xl:px-8">
 				<Switch>
 					<Match when={readQueryData(query)}>
 						{(data) => (
@@ -159,27 +168,64 @@ export function StatisticsScreen(props: {
 										class="flex flex-wrap items-center gap-2 text-sm"
 										aria-live="polite"
 									>
-										<strong>{t("statisticsScreen.filtered")}</strong>
+										<strong class="font-medium text-muted-foreground text-xs">
+											{t("statisticsScreen.filtered")}
+										</strong>
 										<Show when={props.selection.bucket}>
 											{(value) => (
-												<span>{recent() ? value() : value().slice(0, 7)}</span>
+												<SearchTokenChip
+													label={recent() ? value() : value().slice(0, 7)}
+													onRemove={() =>
+														props.change({
+															...props.selection,
+															period: period(),
+															bucket: undefined,
+															page: undefined,
+														})
+													}
+													removeLabel={t("statisticsScreen.clearFilter")}
+												/>
 											)}
 										</Show>
 										<Show when={props.selection.ipId}>
-											<span>
-												{data().ips.find((ip) => ip.id === props.selection.ipId)
-													?.name ?? t("statisticsScreen.selectedIP")}
-											</span>
+											<SearchTokenChip
+												label={
+													data().ips.find(
+														(ip) => ip.id === props.selection.ipId,
+													)?.name ?? t("statisticsScreen.selectedIP")
+												}
+												onRemove={() =>
+													props.change({
+														...props.selection,
+														period: period(),
+														ipId: undefined,
+														page: undefined,
+													})
+												}
+												removeLabel={t("statisticsScreen.clearFilter")}
+											/>
 										</Show>
 										<Show when={props.selection.characterId}>
-											<span>
-												{data().characters.find(
-													(c) => c.id === props.selection.characterId,
-												)?.name ?? t("statisticsScreen.selectedCharacter")}
-											</span>
+											<SearchTokenChip
+												label={
+													data().characters.find(
+														(c) => c.id === props.selection.characterId,
+													)?.name ?? t("statisticsScreen.selectedCharacter")
+												}
+												onRemove={() =>
+													props.change({
+														...props.selection,
+														period: period(),
+														characterId: undefined,
+														page: undefined,
+													})
+												}
+												removeLabel={t("statisticsScreen.clearFilter")}
+											/>
 										</Show>
 										<Button
-											class="min-h-11 sm:min-h-9"
+											class="min-h-11 sm:min-h-8"
+											size="sm"
 											variant="outline"
 											onClick={() => props.change({ period: period() })}
 										>
@@ -206,20 +252,22 @@ export function StatisticsScreen(props: {
 								<ModelFavorites models={data().models} />
 								<Show when={isFiltered()}>
 									<Card class="p-4">
-										<h2 class="mb-2 font-semibold">
+										<h2 class="mb-3 font-semibold text-base text-foreground">
 											{t("statisticsScreen.matchingMedia")}
 										</h2>
 										<ul class="divide-y divide-border text-sm">
 											<For
 												each={data().media}
 												fallback={
-													<li>{t("statisticsScreen.noMatchingMedia")}</li>
+													<li class="py-2 text-muted-foreground">
+														{t("statisticsScreen.noMatchingMedia")}
+													</li>
 												}
 											>
 												{(item) => (
 													<li>
 														<Link
-															class="block break-all py-2 text-primary hover:underline"
+															class="flex items-center gap-3 rounded-md py-2 text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 															to="/sources/$mediaSourceId/$mediaId"
 															params={{
 																mediaSourceId: item.mediaSourceId,
@@ -229,14 +277,31 @@ export function StatisticsScreen(props: {
 																saveMediaContext(location().href, data().media)
 															}
 														>
-															{item.fileName}
+															<div class="size-10 shrink-0 overflow-hidden rounded-md bg-muted">
+																<ThumbnailImage
+																	alt=""
+																	class="size-full object-cover"
+																	fallback={item.fileName}
+																	loading="lazy"
+																	source={{
+																		url: mediaThumbnailPath(
+																			item.mediaSourceId,
+																			item.id,
+																			{ size: 256 },
+																		),
+																	}}
+																/>
+															</div>
+															<span class="min-w-0 flex-1 break-all font-medium text-primary hover:underline">
+																{item.fileName}
+															</span>
 														</Link>
 													</li>
 												)}
 											</For>
 										</ul>
 										<Show when={page() > 0 || data().hasMore}>
-											<div class="mt-2 flex gap-2">
+											<div class="mt-3 flex gap-2">
 												<Button
 													class="min-h-11 sm:min-h-9"
 													variant="outline"
@@ -295,8 +360,8 @@ export function StatisticsScreen(props: {
 						</LoadingRegion>
 					</Match>
 				</Switch>
-			</div>
-		</section>
+			</ManagementScrollArea>
+		</ManagementScreen>
 	);
 }
 

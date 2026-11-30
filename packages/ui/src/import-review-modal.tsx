@@ -23,6 +23,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "./alert-dialog";
+import { EmptyState, ErrorState } from "./async-state";
 import { Button } from "./button";
 import { Checkbox, CheckboxControl, CheckboxLabel } from "./checkbox";
 import {
@@ -62,6 +63,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "./select";
+import { LoadingRegion, MediaGridSkeleton } from "./skeleton";
 import { toast } from "./toast";
 import { VideoPlayer } from "./video-player";
 import { Maximize2 } from "./workspace/icons";
@@ -247,7 +249,7 @@ function ImportReviewCard(props: {
 		<div
 			class={cn(
 				"flex min-w-0 flex-col rounded-lg border border-border bg-card transition-colors",
-				{ "border-primary bg-primary/5": props.checked },
+				{ "border-primary bg-accent": props.checked },
 			)}
 		>
 			<Checkbox
@@ -634,9 +636,14 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 
 						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
 							<Show when={pendingJobs.loading()}>
-								<div class="flex min-h-48 items-center justify-center text-muted-foreground text-sm">
-									{t("importReviewModal.loadingImportInbox")}
-								</div>
+								<LoadingRegion
+									label={t("importReviewModal.loadingImportInbox")}
+								>
+									<MediaGridSkeleton
+										class="grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
+										count={8}
+									/>
+								</LoadingRegion>
 							</Show>
 							<Show
 								when={
@@ -659,30 +666,27 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 								</div>
 							</Show>
 							<Show when={jobsFailed()}>
-								<div class="flex min-h-48 flex-col items-center justify-center gap-3 text-center">
-									<p class="text-destructive text-sm">
-										{t("importReviewModal.failedToLoadImportInbox")}
-									</p>
-									<Button
-										onClick={() =>
+								<div class="flex min-h-48 items-center">
+									<ErrorState
+										class="w-full"
+										onRetry={() =>
 											void pendingJobs.refetch().catch(() => undefined)
 										}
-										variant="outline"
-									>
-										{t("actions.retry")}
-									</Button>
+										title={t("importReviewModal.failedToLoadImportInbox")}
+									/>
 								</div>
 							</Show>
 							<Show
 								when={!pendingJobs.loading() && currentJobs()?.length === 0}
 							>
-								<div class="flex min-h-48 flex-col items-center justify-center gap-1 text-center">
-									<p class="font-medium">
-										{t("importReviewModal.importInboxIsEmpty")}
-									</p>
-									<p class="text-muted-foreground text-sm">
-										{t("importReviewModal.newBulkUploadRequestsWillAppearHere")}
-									</p>
+								<div class="flex min-h-48 items-center">
+									<EmptyState
+										class="w-full"
+										description={t(
+											"importReviewModal.newBulkUploadRequestsWillAppearHere",
+										)}
+										title={t("importReviewModal.importInboxIsEmpty")}
+									/>
 								</div>
 							</Show>
 						</div>

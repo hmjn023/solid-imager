@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, Show } from "solid-js";
 import { Button } from "../button";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { SearchComposerField } from "./search-composer-field";
+import { SearchTokenChip } from "./search-token-chip";
 import { createDebouncedSignal } from "../utils/debounce";
 
 export type {
@@ -35,31 +36,21 @@ export type SearchComposerProps = {
 	tokens: SearchToken[];
 };
 
-function SearchTokenChip(props: {
+function ActiveSearchTokenChip(props: {
 	token: SearchToken;
 	onRemove: (token: SearchToken) => void;
 }) {
 	return (
-		<span
-			class={`inline-flex min-h-11 max-w-52 items-center gap-1 rounded px-1.5 font-medium text-label-sm sm:h-6 sm:min-h-6 ${props.token.destructive ? "bg-muted text-destructive" : "bg-accent text-primary"}`}
-		>
-			<span class="truncate">
-				{props.token.prefix}:{props.token.value}
-			</span>
-			<Show when={props.token.removable !== false}>
-				<button
-					aria-label={t("searchComposer.removeValueValue", {
-						value0: String(props.token.prefix),
-						value1: String(props.token.value),
-					})}
-					class="flex size-11 shrink-0 items-center justify-center rounded hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-4"
-					onClick={() => props.onRemove(props.token)}
-					type="button"
-				>
-					×
-				</button>
-			</Show>
-		</span>
+		<SearchTokenChip
+			destructive={props.token.destructive}
+			label={`${props.token.prefix}:${props.token.value}`}
+			onRemove={() => props.onRemove(props.token)}
+			removable={props.token.removable}
+			removeLabel={t("searchComposer.removeValueValue", {
+				value0: String(props.token.prefix),
+				value1: String(props.token.value),
+			})}
+		/>
 	);
 }
 
@@ -118,7 +109,7 @@ export function SearchComposer(props: SearchComposerProps) {
 		>
 			<For each={visibleTokens()}>
 				{(token) => (
-					<SearchTokenChip onRemove={props.onRemoveToken} token={token} />
+					<ActiveSearchTokenChip onRemove={props.onRemoveToken} token={token} />
 				)}
 			</For>
 			<Show when={hiddenTokens().length > 0}>
@@ -135,7 +126,7 @@ export function SearchComposer(props: SearchComposerProps) {
 							value0: String(hiddenTokens().length),
 						})}
 					</PopoverTrigger>
-					<PopoverContent class="workspace-theme w-72 p-3 shadow-lg">
+					<PopoverContent class="w-72 p-3">
 						<div class="space-y-2">
 							<p class="font-medium text-xs text-foreground">
 								{t("searchComposer.moreActiveFilters")}
@@ -143,7 +134,7 @@ export function SearchComposer(props: SearchComposerProps) {
 							<div class="flex flex-wrap gap-1.5">
 								<For each={hiddenTokens()}>
 									{(token) => (
-										<SearchTokenChip
+										<ActiveSearchTokenChip
 											onRemove={props.onRemoveToken}
 											token={token}
 										/>

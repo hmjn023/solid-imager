@@ -623,8 +623,8 @@ function SidebarItem(props: {
 		<Button
 			aria-current={props.active ? "page" : undefined}
 			aria-label={props.badge ? `${props.label}, ${props.badge}` : props.label}
-			class={`relative h-10 w-full justify-start px-3 text-muted-foreground hover:bg-muted hover:text-foreground ${
-				props.active ? "bg-muted text-primary" : ""
+			class={`relative h-10 w-full justify-start px-3 text-left text-muted-foreground hover:bg-muted hover:text-foreground ${
+				props.active ? "bg-accent text-primary hover:bg-accent" : ""
 			}`}
 			onClick={props.onClick}
 			title={props.expanded ? undefined : props.label}
@@ -632,16 +632,16 @@ function SidebarItem(props: {
 		>
 			<span class="shrink-0">{props.children}</span>
 			<Show when={!props.expanded && props.badge}>
-				<span class="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-primary font-semibold text-micro text-white ring-2 ring-background">
+				<span class="absolute top-1 right-1 flex size-4 items-center justify-center rounded-full bg-primary font-semibold text-micro text-primary-foreground ring-2 ring-background">
 					{props.badge}
 				</span>
 			</Show>
 			<Show when={props.expanded}>
-				<span class="hidden min-w-0 flex-1 truncate xl:block">
+				<span class="hidden min-w-0 flex-1 truncate text-left xl:block">
 					{props.label}
 				</span>
 				<Show when={props.badge}>
-					<span class="hidden min-w-5 items-center justify-center rounded-full bg-muted-foreground px-1.5 font-semibold text-primary text-label-xs xl:flex">
+					<span class="hidden min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-semibold text-label-xs text-primary-foreground xl:flex">
 						{props.badge}
 					</span>
 				</Show>
@@ -769,7 +769,7 @@ function DesignSidebar(props: {
 	return (
 		<aside
 			aria-label="アプリケーションサイドバー"
-			class="flex min-h-0 flex-col border-border border-r bg-muted p-2"
+			class="hidden min-h-0 flex-col border-border border-r bg-surface-subtle p-2 md:flex"
 		>
 			<div class="group mb-5 flex h-12 items-center gap-2 px-2">
 				<div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-white">
@@ -1130,7 +1130,7 @@ function DesignToolbar(props: {
 	return (
 		<header class="border-border border-b bg-background px-4 py-3">
 			<div class="mb-3 flex h-7 items-center gap-2 text-sm">
-				<span class="text-muted-foreground">Library</span>
+				<span class="text-muted-foreground">ライブラリ</span>
 				<span class="text-muted-foreground">/</span>
 				<strong class="min-w-0 truncate font-semibold text-foreground">
 					{props.sourceName}
@@ -4127,12 +4127,12 @@ export function DesignConceptScreen() {
 	const shellGridColumns = createMemo(() => {
 		if (activeView() === "library") {
 			return sidebarExpanded()
-				? "grid-cols-[64px_minmax(0,1fr)] xl:grid-cols-[216px_minmax(0,1fr)] 2xl:grid-cols-[216px_minmax(0,1fr)_clamp(20rem,26vw,26rem)]"
-				: "grid-cols-[64px_minmax(0,1fr)] 2xl:grid-cols-[64px_minmax(0,1fr)_clamp(20rem,26vw,26rem)]";
+				? "grid-cols-1 md:grid-cols-[64px_minmax(0,1fr)] xl:grid-cols-[216px_minmax(0,1fr)] 2xl:grid-cols-[216px_minmax(0,1fr)_clamp(20rem,26vw,26rem)]"
+				: "grid-cols-1 md:grid-cols-[64px_minmax(0,1fr)] 2xl:grid-cols-[64px_minmax(0,1fr)_clamp(20rem,26vw,26rem)]";
 		}
 		return sidebarExpanded()
-			? "grid-cols-[64px_minmax(0,1fr)] xl:grid-cols-[216px_minmax(0,1fr)]"
-			: "grid-cols-[64px_minmax(0,1fr)]";
+			? "grid-cols-1 md:grid-cols-[64px_minmax(0,1fr)] xl:grid-cols-[216px_minmax(0,1fr)]"
+			: "grid-cols-1 md:grid-cols-[64px_minmax(0,1fr)]";
 	});
 	const [filters, setFilters] = createStore<DesignFilterState>({
 		searchQuery: "",
@@ -4155,7 +4155,7 @@ export function DesignConceptScreen() {
 	};
 	const selectedSource = () =>
 		MOCK_SOURCES.find((source) => source.id === selectedSourceId());
-	const selectedSourceName = () => selectedSource()?.name ?? "All Media";
+	const selectedSourceName = () => selectedSource()?.name ?? "すべてのメディア";
 	const selectedSourceCount = () => selectedSource()?.count ?? 1248;
 	const filterTokens = createMemo<FilterToken[]>(() => {
 		const tokens: FilterToken[] = [];
@@ -4329,10 +4329,10 @@ export function DesignConceptScreen() {
 					/>
 					<div class="flex items-center justify-between px-4 pt-3 pb-2 text-xs">
 						<p class="text-muted-foreground">
-							{selectedSourceCount().toLocaleString()} items
+							{selectedSourceCount().toLocaleString()}件
 						</p>
 						<p class="hidden text-muted-foreground sm:block">
-							Design lab ・ mock data
+							デザインラボ・モックデータ
 						</p>
 					</div>
 					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 scrollbar-stable">

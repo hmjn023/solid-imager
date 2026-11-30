@@ -4,7 +4,7 @@ import { createSignal, onSettled, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Button } from "../button";
 import { SheetTrigger } from "../sheet";
-import { Menu, Search } from "../workspace/icons";
+import { Image, Menu, Search } from "../workspace/icons";
 
 export function MobileHeader(props: {
 	menuController: DialogController;
@@ -17,7 +17,7 @@ export function MobileHeader(props: {
 	});
 
 	return (
-		<header class="flex h-14 shrink-0 items-center gap-3 border-border border-b bg-background px-3 md:hidden">
+		<header class="flex h-14 shrink-0 items-center gap-2 border-border border-b bg-surface-subtle px-3 md:hidden">
 			<SheetTrigger
 				aria-label={t("mobileHeader.openMenu")}
 				as={Button}
@@ -29,9 +29,14 @@ export function MobileHeader(props: {
 			>
 				<Menu aria-hidden="true" size={19} />
 			</SheetTrigger>
-			<strong class="min-w-0 flex-1 truncate font-semibold">
-				{t("sidebar.solidImager")}
-			</strong>
+			<div class="flex min-w-0 flex-1 items-center gap-2">
+				<span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+					<Image aria-hidden="true" size={15} />
+				</span>
+				<strong class="min-w-0 truncate font-semibold text-base text-foreground">
+					{t("sidebar.solidImager")}
+				</strong>
+			</div>
 			{props.onOpenCommandPalette ? (
 				<Button
 					aria-label={t("sidebar.quickActions")}

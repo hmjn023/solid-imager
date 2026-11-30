@@ -44,6 +44,8 @@ Web と Tauri の **Settings → MCP** で、接続先サーバーの公開候�
 
 WebMCP で `ai_startCcipExtraction` を公開すると、`showJob: true` を指定して CCIP 特徴抽出を登録し、返された `jobId` の詳細を Jobs 画面で開けます。省略時はジョブを登録したタブに留まります。登録後に別画面へ移った場合もジョブは有効で、結果の `presentation: "unconfirmed"` は表示を確認できなかったことを示します。受け取った ID でジョブを確認できます。
 
+`select_search_source` は Settings → MCP で個別に公開できます。検索フィルターを開いた状態で `sourceId` にソース ID を渡すと、他の条件を保持したままソース欄を変更します。`null` を渡すと「すべてのソース」に戻ります。フィルターは開いたままなので、条件を確認してから閉じられます。
+
 サーバーの `config.json`（リポジトリ直下から起動する場合は `apps/server/config.json`、パス変更は `CONFIG_PATH`）でも同じ公開リストを指定できます。次の例では HTTP からは検索だけを許可し、ブラウザーでは現在の画面とタグ一覧を参照できます。
 
 ```json

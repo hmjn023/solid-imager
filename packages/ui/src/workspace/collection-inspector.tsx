@@ -95,10 +95,10 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 	return (
 		<aside
 			aria-label={t("labels.selectedMedia")}
-			class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-md border border-border bg-card"
+			class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-border border-l bg-surface-subtle"
 		>
-			<header class="z-10 flex h-12 shrink-0 items-center border-border border-b bg-card px-4">
-				<h2 class="min-w-0 flex-1 truncate font-semibold text-foreground text-sm">
+			<header class="z-10 flex h-12 shrink-0 items-center border-border border-b bg-surface-subtle px-4">
+				<h2 class="min-w-0 flex-1 truncate font-semibold text-base text-foreground">
 					{t("labels.selectedMedia")}
 				</h2>
 				<Show when={props.onClose}>
@@ -188,7 +188,7 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 
 			<Show when={props.media && props.onOpenDetail ? props.media : undefined}>
 				{(media) => (
-					<footer class="shrink-0 border-border border-t bg-card p-3">
+					<footer class="shrink-0 border-border border-t bg-surface-subtle p-3">
 						<Button
 							class="min-h-11 w-full sm:min-h-9"
 							onClick={() => props.onOpenDetail?.(media())}

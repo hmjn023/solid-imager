@@ -317,7 +317,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 				open={props.isOpen}
 			>
 				<DialogContent
-					class="sm:max-w-dialog-sm"
+					class="workspace-theme sm:max-w-dialog-sm"
 					closeDisabled={isSubmitting()}
 					onCloseAutoFocus={(event) => {
 						if (restoreFocusElement?.isConnected) {
@@ -658,7 +658,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 				onOpenChange={setShowDiscardDialog}
 				open={showDiscardDialog()}
 			>
-				<AlertDialogContent>
+				<AlertDialogContent class="workspace-theme">
 					<AlertDialogHeader>
 						<AlertDialogTitle>
 							{t("sourceFormModal.discardSourceChanges")}

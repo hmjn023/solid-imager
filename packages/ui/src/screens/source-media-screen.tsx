@@ -9,6 +9,12 @@ import {
 import { createSignal, onSettled, Show } from "solid-js";
 import { EmptyState, FilterErrorBanner, QueryStatus } from "../async-state";
 import { Button } from "../button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "../dropdown-menu";
 import { MediaDeleteDialog } from "../media-delete-dialog";
 import { ListSkeleton, LoadingRegion, MediaGridSkeleton } from "../skeleton";
 import {
@@ -25,7 +31,7 @@ import {
 	CollectionInspector,
 	createCollectionInspector,
 } from "../workspace/collection-inspector";
-import { Image } from "../workspace/icons";
+import { Ellipsis, Image, RefreshCw } from "../workspace/icons";
 import { SearchToolbar } from "../workspace/search-toolbar";
 import type { SourceMediaScreenProps } from "./source-media-screen.types";
 
@@ -112,22 +118,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 			<SearchToolbar
 				actions={
 					<Show when={!showEmptySource()}>
-						<div class="flex flex-wrap gap-2">
-							<Button
-								class="min-h-11 sm:min-h-9"
-								disabled={
-									page().isSyncingMedia() || page().mediaResults().length === 0
-								}
-								onClick={() => {
-									void page().handleSyncLoadedMedia();
-								}}
-								size="sm"
-								variant="outline"
-							>
-								{page().isSyncingMedia()
-									? t("status.syncing")
-									: t("sourceMediaScreen.syncLoadedItems")}
-							</Button>
+						<div class="flex items-center gap-1.5 sm:gap-2">
 							<FileInputTrigger
 								class="min-h-11 sm:min-h-9"
 								controller={filePicker}
@@ -136,6 +127,32 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 								<Upload aria-hidden="true" size={15} />
 								{t("actions.add")}
 							</FileInputTrigger>
+							<DropdownMenu placement="bottom-end">
+								<DropdownMenuTrigger
+									aria-label={t("mediaActions.moreActions")}
+									class="flex size-11 shrink-0 items-center justify-center rounded-md border border-input bg-card p-0 text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:size-9"
+									title={t("mediaActions.moreActions")}
+								>
+									<Ellipsis aria-hidden="true" size={16} />
+								</DropdownMenuTrigger>
+								<DropdownMenuContent class="workspace-theme w-56 p-1">
+									<DropdownMenuItem
+										class="min-h-9"
+										disabled={
+											page().isSyncingMedia() ||
+											page().mediaResults().length === 0
+										}
+										onSelect={() => {
+											void page().handleSyncLoadedMedia();
+										}}
+									>
+										<RefreshCw aria-hidden="true" size={14} />
+										{page().isSyncingMedia()
+											? t("status.syncing")
+											: t("sourceMediaScreen.syncLoadedItems")}
+									</DropdownMenuItem>
+								</DropdownMenuContent>
+							</DropdownMenu>
 						</div>
 					</Show>
 				}
@@ -267,6 +284,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 							}}
 							onToggleSelect={props.onToggleSelect}
 							renderItem={props.renderItem}
+							renderListThumbnail={props.renderMediaPreview}
 							previewSelectedMediaId={inspector.previewId}
 							selectedCount={props.selectedCount}
 							setContextMenuMediaId={page().setContextMenuMediaId}
@@ -284,7 +302,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					{(() => {
 						const renderPreview = props.renderMediaPreview;
 						return renderPreview ? (
-							<div class="hidden h-full min-h-0 w-96 shrink-0 py-3 pr-4 2xl:block">
+							<div class="hidden h-full min-h-0 w-96 shrink-0 2xl:block">
 								<CollectionInspector
 									media={inspector.media()}
 									onClose={inspector.close}

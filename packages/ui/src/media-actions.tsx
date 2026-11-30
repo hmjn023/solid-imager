@@ -26,6 +26,7 @@ import {
 	Binary,
 	ChevronDown,
 	Download,
+	Ellipsis,
 	Scan,
 	ScanSearch,
 	Sparkles,
@@ -322,20 +323,20 @@ export function MediaActions(props: MediaActionsProps) {
 
 	return (
 		<>
-			<div class="flex w-full flex-wrap items-center gap-2 md:w-auto md:flex-nowrap">
+			<div class="flex w-full flex-nowrap items-center gap-1.5 md:w-auto md:gap-2">
 				<ShowAction when={supportsVisualAnalysis() && props.aiTaggingModal}>
 					<Button
-						class="min-h-11 min-w-32 flex-1 md:h-9 md:min-h-9 md:flex-none"
+						class="min-h-11 min-w-0 flex-1 md:h-9 md:min-h-9 md:flex-none"
 						onClick={() => setIsAiTaggingModalOpen(true)}
 						size="sm"
 					>
 						<Sparkles aria-hidden="true" size={15} />
-						{t("mediaActions.extractTags")}
+						<span class="truncate">{t("mediaActions.extractTags")}</span>
 					</Button>
 				</ShowAction>
 				<ShowAction when={supportsVisualAnalysis() && props.onFindSimilar}>
 					<Button
-						class="min-h-11 min-w-32 flex-1 md:h-9 md:min-h-9 md:flex-none"
+						class="min-h-11 min-w-0 flex-1 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-90 md:h-9 md:min-h-9 md:flex-none"
 						disabled={
 							props.getCcipVectorStatus !== undefined &&
 							ccipStatus() !== "ready"
@@ -350,7 +351,7 @@ export function MediaActions(props: MediaActionsProps) {
 						variant="outline"
 					>
 						<ScanSearch aria-hidden="true" size={15} />
-						{t("mediaActions.findSimilar")}
+						<span class="truncate">{t("mediaActions.findSimilar")}</span>
 					</Button>
 				</ShowAction>
 				<ShowAction
@@ -370,9 +371,19 @@ export function MediaActions(props: MediaActionsProps) {
 						open={moreActionsOpen()}
 						placement="bottom-end"
 					>
-						<DropdownMenuTrigger class="flex min-h-11 min-w-32 flex-1 items-center justify-center gap-2 rounded-md border border-input bg-card px-3 font-medium text-foreground text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:min-h-9 md:flex-none">
-							{t("mediaActions.moreActions")}
-							<ChevronDown aria-hidden="true" size={14} />
+						<DropdownMenuTrigger
+							class="flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-card p-0 font-medium text-foreground text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:px-3 md:h-9 md:min-h-9"
+							title={t("mediaActions.moreActions")}
+						>
+							<Ellipsis aria-hidden="true" class="sm:hidden" size={16} />
+							<span class="sr-only sm:not-sr-only">
+								{t("mediaActions.moreActions")}
+							</span>
+							<ChevronDown
+								aria-hidden="true"
+								class="hidden sm:inline"
+								size={14}
+							/>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent class="workspace-theme w-64 space-y-1 p-1.5 shadow-xl">
 							<ShowAction

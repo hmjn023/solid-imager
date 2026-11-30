@@ -46,11 +46,11 @@ export function PixivBookmarkFilters(props: {
 	return (
 		<search
 			aria-label={t("pixivBookmarks.filters")}
-			class="flex w-full min-w-0 flex-wrap items-end gap-x-4 gap-y-2"
+			class="mt-2 flex w-full min-w-0 flex-wrap items-end gap-x-4 gap-y-2"
 		>
 			<RadioGroup
 				aria-label={t("pixivBookmarks.visibility")}
-				class="flex min-h-12 flex-wrap items-center gap-3"
+				class="flex min-h-11 flex-wrap items-center gap-3 sm:min-h-9"
 				value={props.filter.visibility}
 				onChange={(visibility) => {
 					if (
@@ -61,12 +61,12 @@ export function PixivBookmarkFilters(props: {
 				}}
 			>
 				<RadioGroupItem value="public">
-					<RadioGroupItemLabel class="flex min-h-12 items-center">
+					<RadioGroupItemLabel class="flex min-h-11 items-center sm:min-h-9">
 						{t("pixivBookmarks.public")}
 					</RadioGroupItemLabel>
 				</RadioGroupItem>
 				<RadioGroupItem value="private">
-					<RadioGroupItemLabel class="flex min-h-12 items-center">
+					<RadioGroupItemLabel class="flex min-h-11 items-center sm:min-h-9">
 						{t("pixivBookmarks.private")}
 					</RadioGroupItemLabel>
 				</RadioGroupItem>
@@ -86,7 +86,7 @@ export function PixivBookmarkFilters(props: {
 					)}
 				>
 					<SelectLabel>{t("pixivBookmarks.tag")}</SelectLabel>
-					<SelectTrigger class="min-h-12 gap-2">
+					<SelectTrigger class="min-h-11 gap-2 bg-card sm:min-h-9">
 						<SelectValue<string> class="truncate">
 							{(state) => label(state.selectedOption() ?? "")}
 						</SelectValue>

@@ -31,6 +31,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "../dialog";
@@ -370,16 +371,26 @@ export function PixivAccountDialog(props: {
 								{account.notice()}
 							</p>
 						</Show>
-						<Button
-							type="submit"
-							disabled={busy() || (!account.session() && !code().trim())}
-						>
-							{busy()
-								? t("status.processing")
-								: account.session()
-									? t("pixivAccount.logOutOfThisViewer")
-									: t("pixivAccount.connect")}
-						</Button>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={busy()}
+								onClick={() => close(false)}
+							>
+								{t("actions.cancel")}
+							</Button>
+							<Button
+								type="submit"
+								disabled={busy() || (!account.session() && !code().trim())}
+							>
+								{busy()
+									? t("status.processing")
+									: account.session()
+										? t("pixivAccount.logOutOfThisViewer")
+										: t("pixivAccount.connect")}
+							</Button>
+						</DialogFooter>
 					</form>
 				</DialogContent>
 			</Dialog>

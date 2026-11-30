@@ -5,6 +5,7 @@ import { Checkbox, CheckboxControl, CheckboxLabel } from "../../checkbox";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
 import { Label } from "../../label";
 import { ManagerJobStatus } from "./job-status";
+import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 import { SourceSelect } from "./source-select";
 import {
 	Select,
@@ -27,26 +28,26 @@ export function BatchToolPanel(props: {
 
 	return (
 		<div class="space-y-5">
-			<div>
-				<h2 class="font-semibold text-lg text-foreground">
-					{isVector()
-						? t("types.vectorExtraction")
-						: t("jobTypes.bulk_tagging_parent")}
-				</h2>
-				<p class="mt-0.5 text-xs text-muted-foreground">
-					{isVector()
+			<ManagerSectionHeader
+				description={
+					isVector()
 						? t(
 								"batchTools.analyzeImagesAndRepresentativeVideoThumbnailsWithEmbeddingGemma2",
 							)
 						: t(
 								"batchTools.analyzeImagesAndRepresentativeVideoThumbnailsAndSubmitAI",
-							)}
-				</p>
-			</div>
+							)
+				}
+				title={
+					isVector()
+						? t("types.vectorExtraction")
+						: t("jobTypes.bulk_tagging_parent")
+				}
+			/>
 
 			<section
 				aria-labelledby={`${props.kind}-options-title`}
-				class="border-border border-y bg-card py-4 sm:rounded-md sm:border sm:p-4"
+				class={MANAGER_CARD_CLASS}
 			>
 				<h3 class="sr-only" id={`${props.kind}-options-title`}>
 					{t("batchTools.jobOptions")}
