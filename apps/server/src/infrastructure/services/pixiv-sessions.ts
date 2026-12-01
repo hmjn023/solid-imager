@@ -7,30 +7,49 @@ const loginRequired = () =>
 		message: "pixiv のログインが切れました。接続コードを取得し直してください。",
 	});
 
+const accountId = z
+	.union([z.string(), z.number()])
+	.transform(String)
+	.pipe(z.string().regex(/^[1-9]\d*$/));
+const optionalToken = z.string().optional().catch(undefined);
 const accountPage = z.object({
 	props: z.object({
 		pageProps: z.object({
-			isLoggedIn: z.boolean(),
-			token: z.string().optional(),
+			isLoggedIn: z.boolean().optional(),
+			token: optionalToken,
 			gaUserData: z
-				.object({ userId: z.union([z.string(), z.number()]) })
-				.optional(),
-			serverSerializedPreloadedState: z.string().optional(),
+				.object({
+					login: z.boolean().optional().catch(undefined),
+					userId: accountId.optional().catch(undefined),
+				})
+				.optional()
+				.catch(undefined),
+			serverSerializedPreloadedState: z.string().optional().catch(undefined),
 		}),
 	}),
+});
+
+const accountState = z.object({
+	api: z.object({ token: optionalToken }).optional().catch(undefined),
+	userData: z
+		.object({ self: z.object({ id: accountId }).nullish() })
+		.optional()
+		.catch(undefined),
 });
 
 type FetchAccountPage = (url: string, init: RequestInit) => Promise<Response>;
 
 async function fetchAccountPage(
+	path: string,
 	sessionId: string,
 	fetchPage: FetchAccountPage,
+	signal: AbortSignal,
 ) {
-	let url = new URL("https://www.pixiv.net/");
-	const signal = AbortSignal.timeout(10_000);
+	let url = new URL(path, "https://www.pixiv.net/");
 	for (let hop = 0; hop < 4; hop++) {
 		const response = await fetchPage(url.href, {
 			headers: {
+				Accept: "text/html",
 				Cookie: "PHPSESSID=" + sessionId,
 				"Cache-Control": "no-cache",
 			},
@@ -50,57 +69,66 @@ async function fetchAccountPage(
 	throw new Error("Too many pixiv redirects");
 }
 
+function parsePageJson(value?: string): unknown {
+	if (value === undefined) return undefined;
+	try {
+		return JSON.parse(value);
+	} catch {
+		return undefined;
+	}
+}
+
+function readAccountFromHtml(html: string) {
+	const json =
+		/<script\b[^>]*\sid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/.exec(
+			html,
+		)?.[1];
+	const parsed = accountPage.safeParse(parsePageJson(json));
+	if (!parsed.success) return;
+	const page = parsed.data.props.pageProps;
+	const isLoggedIn = page.isLoggedIn ?? page.gaUserData?.login;
+	if (isLoggedIn === false) throw loginRequired();
+	const state = accountState.safeParse(
+		parsePageJson(page.serverSerializedPreloadedState),
+	).data;
+	const selfId = state?.userData?.self?.id;
+	const userId = selfId ?? (isLoggedIn ? page.gaUserData?.userId : undefined);
+	if (userId) return { userId, csrfToken: page.token || state?.api?.token };
+}
+
 async function readPixivAccount(
 	sessionId: string,
 	fetchPage: FetchAccountPage = fetch,
 ) {
-	let page;
-	try {
-		const response = await fetchAccountPage(sessionId, fetchPage);
-		if (response.status === 401) throw loginRequired();
-		if (!response.ok) throw new Error();
-		const html = await response.text();
-		const json =
-			/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/.exec(
-				html,
-			)?.[1];
-		page = accountPage.parse(JSON.parse(json ?? "")).props.pageProps;
-	} catch (error) {
-		if (error instanceof ORPCError) throw error;
-		throw new ORPCError("BAD_GATEWAY", {
-			message: "pixiv でログイン状態を確認できませんでした。",
-		});
-	}
-	if (!page.isLoggedIn) throw loginRequired();
-	// Prefer the account itself when pixiv returns its serialized page state.
-	const state = z.object({
-		api: z.object({ token: z.string() }).optional(),
-		userData: z
-			.object({
-				self: z.object({ id: z.union([z.string(), z.number()]) }),
-			})
-			.optional(),
-	});
-	let userId = String(page.gaUserData?.userId ?? "");
-	let csrfToken = page.token;
-	if (page.serverSerializedPreloadedState) {
+	const signal = AbortSignal.timeout(10_000);
+	// The rankings page also includes account state when the homepage omits it.
+	for (const path of ["/", "/ranking.php"]) {
 		try {
-			const parsed = state.safeParse(
-				JSON.parse(page.serverSerializedPreloadedState),
+			const response = await fetchAccountPage(
+				path,
+				sessionId,
+				fetchPage,
+				signal,
 			);
-			if (parsed.success) {
-				if (parsed.data.userData) userId = String(parsed.data.userData.self.id);
-				csrfToken ||= parsed.data.api?.token;
-			}
-		} catch {
-			/* The page also exposes the login ID in gaUserData. */
+			if (response.status === 401) throw loginRequired();
+			if (!response.ok)
+				throw new ORPCError("BAD_GATEWAY", {
+					message: `pixiv がログイン確認リクエストに HTTP ${response.status} を返しました。`,
+				});
+			const account = readAccountFromHtml(await response.text());
+			if (account) return account;
+		} catch (error) {
+			if (error instanceof ORPCError) throw error;
+			throw new ORPCError("BAD_GATEWAY", {
+				message:
+					"Solid Imager サーバーから pixiv のログイン確認ページを取得できませんでした。",
+			});
 		}
 	}
-	if (!/^[1-9]\d*$/.test(userId))
-		throw new ORPCError("BAD_GATEWAY", {
-			message: "pixiv のユーザー ID を確認できませんでした。",
-		});
-	return { userId, csrfToken };
+	throw new ORPCError("BAD_GATEWAY", {
+		message:
+			"pixiv の応答からログイン状態とユーザー ID を確認できませんでした。",
+	});
 }
 
 export async function verifyPixivAccount(

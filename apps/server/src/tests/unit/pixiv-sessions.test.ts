@@ -7,18 +7,21 @@ import {
 } from "@solid-imager/core/external-viewer";
 import {
 	createPixivSessions,
+	readPixivBookmarkToken,
 	verifyPixivAccount,
 } from "~/infrastructure/services/pixiv-sessions";
 import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
 import { servePixivAnimation } from "~/infrastructure/services/pixiv-animation";
 
-function accountPage(userId: string) {
-	const data = JSON.stringify({
-		props: { pageProps: { isLoggedIn: !!userId, gaUserData: { userId } } },
-	});
+function nextPage(pageProps: Record<string, unknown>) {
+	const data = JSON.stringify({ props: { pageProps } });
 	return new Response(
 		'<script id="__NEXT_DATA__" type="application/json">' + data + "</script>",
 	);
+}
+
+function accountPage(userId: string) {
+	return nextPage({ isLoggedIn: !!userId, gaUserData: { userId } });
 }
 
 describe("pixiv account connection", () => {
@@ -106,17 +109,79 @@ describe("pixiv account connection", () => {
 		);
 	});
 
-	it("rejects anonymous pages, transport failure and malformed upstream responses", async () => {
+	it("rejects explicit logout without trying a different account page", async () => {
+		const fetchPage = vi.fn(async () =>
+			nextPage({
+				isLoggedIn: false,
+				gaUserData: { login: true, userId: "123" },
+				serverSerializedPreloadedState: JSON.stringify({
+					userData: { self: { id: "123" } },
+				}),
+			}),
+		);
 		await expect(
-			verifyPixivAccount("123_fake", async () => accountPage("")),
+			verifyPixivAccount("123_fake", fetchPage),
 		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+		expect(fetchPage).toHaveBeenCalledTimes(1);
+	});
+
+	it("reports malformed responses, upstream HTTP failures and connection failures separately", async () => {
 		await expect(
 			verifyPixivAccount("cookie", async () => new Response("maintenance")),
+		).rejects.toMatchObject({
+			code: "BAD_GATEWAY",
+			message: expect.stringContaining("ユーザー ID"),
+		});
+		const blocked = vi.fn(async () => new Response(null, { status: 403 }));
+		await expect(verifyPixivAccount("cookie", blocked)).rejects.toMatchObject({
+			code: "BAD_GATEWAY",
+			message: expect.stringContaining("HTTP 403"),
+		});
+		expect(blocked).toHaveBeenCalledTimes(1);
+		await expect(
+			verifyPixivAccount("cookie", async () => {
+				throw new Error("fetch failed");
+			}),
+		).rejects.toMatchObject({
+			code: "BAD_GATEWAY",
+			message: expect.stringContaining("Solid Imager サーバーから"),
+		});
+	});
+
+	it("reads the account and bookmark token from rankings when the homepage has no account state", async () => {
+		const sessionId = "123_fixture";
+		const fetchPage = vi.fn(async (url: string, init: RequestInit) => {
+			expect(new Headers(init.headers).get("Cookie")).toBe(
+				"PHPSESSID=" + sessionId,
+			);
+			expect(init.redirect).toBe("manual");
+			if (url === "https://www.pixiv.net/") return nextPage({});
+			expect(url).toBe("https://www.pixiv.net/ranking.php");
+			return nextPage({
+				gaUserData: null,
+				token: null,
+				serverSerializedPreloadedState: JSON.stringify({
+					userData: { self: { id: "123" } },
+					api: { token: "bookmark-fixture" },
+				}),
+			});
+		});
+		await expect(verifyPixivAccount(sessionId, fetchPage)).resolves.toBe("123");
+		await expect(
+			readPixivBookmarkToken(sessionId, "123", fetchPage),
+		).resolves.toBe("bookmark-fixture");
+		expect(fetchPage).toHaveBeenCalledTimes(4);
+	});
+
+	it("requires evidence of login and never uses the ID in the session cookie", async () => {
+		await expect(
+			verifyPixivAccount("123_fixture", async () =>
+				nextPage({ gaUserData: { userId: "123" } }),
+			),
 		).rejects.toMatchObject({ code: "BAD_GATEWAY" });
 		await expect(
-			verifyPixivAccount(
-				"cookie",
-				async () => new Response(null, { status: 503 }),
+			verifyPixivAccount("123_fixture", async () =>
+				nextPage({ isLoggedIn: true, gaUserData: { userId: "0" } }),
 			),
 		).rejects.toMatchObject({ code: "BAD_GATEWAY" });
 	});
