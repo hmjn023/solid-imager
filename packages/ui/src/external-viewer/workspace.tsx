@@ -23,7 +23,7 @@ import {
 	BreadcrumbList,
 	BreadcrumbSeparator,
 } from "../breadcrumb";
-import { DanbooruSearchComposer } from "../danbooru/search-composer";
+import { ViewerSearchComposer } from "./viewer-search-composer";
 import { CollectionHeader } from "../workspace/collection-header";
 import { ViewerActionsMenu } from "./actions-menu";
 import { ViewerLoadBoundary } from "./load-boundary";
@@ -210,7 +210,7 @@ export function ViewerWorkspace<T extends ViewerResults>(
 								</Show>
 							}
 						>
-							<DanbooruSearchComposer
+							<ViewerSearchComposer
 								actions={
 									<>
 										{props.actions}
@@ -222,7 +222,10 @@ export function ViewerWorkspace<T extends ViewerResults>(
 								provider={props.providerName}
 								draft={browse().draft()}
 								onDraftChange={browse().setDraft}
-								onSubmit={(draft) => browse().submit(draft)}
+								onSubmit={browse().submitDraft}
+								onSelectTag={browse().selectTag}
+								onRemoveTag={browse().removeTag}
+								tags={browse().activeTags()}
 								suggestTags={props.suggestTags}
 							/>
 							{props.toolbarContent}

@@ -85,9 +85,7 @@ export function matchSnapshotTags(
 }
 export async function suggestViewerTags(query: string): Promise<ViewerTag[]> {
 	try {
-		return hasJapanese(query)
-			? await danbooruService.suggestWikiTitles(query)
-			: await danbooruService.suggestTags(query);
+		return await danbooruService.autocompleteTags(query);
 	} catch (error) {
 		const index = await snapshot();
 		if (!Object.keys(index).length) throw error;

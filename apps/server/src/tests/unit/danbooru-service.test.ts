@@ -31,6 +31,16 @@ const remotePost = {
 	tag_string_meta: "highres",
 };
 
+const autocompleteTag = {
+	value: "blue_hair",
+	tag: {
+		name: "blue_hair",
+		category: 0,
+		post_count: 100,
+		is_deprecated: false,
+	},
+};
+
 describe("Danbooru service", () => {
 	it("limits list and detail responses to the post fields consumed by the viewer", async () => {
 		const fetchRemote = vi
@@ -129,9 +139,9 @@ describe("Danbooru service", () => {
 			response: [{ title: "blue_hair", other_names: ["青髪"] }],
 		},
 		{
-			operation: "wiki title suggestions",
-			read: (service) => service.suggestWikiTitles("青髪"),
-			response: [{ title: "blue_hair", category_name: "general" }],
+			operation: "autocomplete",
+			read: (service) => service.autocompleteTags("青髪"),
+			response: [autocompleteTag],
 		},
 		{
 			operation: "tag suggestions",
@@ -156,6 +166,36 @@ describe("Danbooru service", () => {
 			expect(fetchRemote).toHaveBeenCalledTimes(2);
 		},
 	);
+
+	it("returns canonical tags for aliases and skips query modifiers and deprecated tags", async () => {
+		const fetchRemote = vi.fn<typeof fetch>().mockResolvedValue(
+			Response.json([
+				{ ...autocompleteTag, type: "tag-other-name", antecedent: "青髪" },
+				{ value: "rating:general" },
+				{
+					value: "deprecated_tag",
+					tag: {
+						...autocompleteTag.tag,
+						name: "deprecated_tag",
+						is_deprecated: true,
+					},
+				},
+			]),
+		);
+		const service = createDanbooruService({
+			fetch: fetchRemote,
+			wait: async () => undefined,
+		});
+
+		await expect(service.autocompleteTags("青髪")).resolves.toEqual([
+			{ name: "blue_hair", category: 0, postCount: 100 },
+		]);
+		const url = requestUrl(fetchRemote.mock.calls[0][0]);
+		expect(url.pathname).toBe("/autocomplete.json");
+		expect(url.searchParams.get("search[query]")).toBe("青髪");
+		expect(url.searchParams.get("search[type]")).toBe("tag");
+		expect(url.searchParams.get("limit")).toBe("12");
+	});
 
 	it("coalesces concurrent tag requests and caches their results", async () => {
 		const fetchRemote = vi

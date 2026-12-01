@@ -62,6 +62,7 @@ export function MediaActivityControls(props: {
 	};
 
 	const visit = useMutation(() => ({
+		meta: { showGlobalActivity: false },
 		mutationFn: (input: MediaLocation & { viewId: string }) =>
 			props.api.recordView(input),
 		retry: 1,

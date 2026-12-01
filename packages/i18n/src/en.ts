@@ -1492,7 +1492,6 @@ export const en = defineMessages({
 	"pixivScreen.followLatest": "Following feed",
 	"pixivScreen.followLogin":
 		"Log in to pixiv to view your following feed and bookmarks",
-	"pixivScreen.removeTag": "Remove “{tag}” from search",
 	"pixivScreen.dailyRanking": "Daily ranking",
 	"pixivScreen.imageCount": "{count} images",
 	"pixivScreen.noMatchingWorks": "No matching works",
@@ -1654,6 +1653,7 @@ export const en = defineMessages({
 	"searchComposer.moreActiveFilters": "Additional active filters",
 	"searchComposer.pixivHint":
 		"Space for AND, -tag to exclude, ~tag for OR. Converts Danbooru tags to pixiv tags.",
+	"searchComposer.removeTag": "Remove “{tag}” from search",
 	"searchComposer.removeValueValue": "Remove {value0}:{value1}",
 	"searchComposer.removedFilterValueValue": "Removed filter {value0}:{value1}",
 	"searchComposer.search": " search",

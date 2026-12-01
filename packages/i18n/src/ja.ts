@@ -1491,7 +1491,6 @@ export const ja = defineLocale({
 	"pixivScreen.followLatest": "フォロー新着",
 	"pixivScreen.followLogin":
 		"フォロー新着とブックマークは pixiv にログインすると利用できます",
-	"pixivScreen.removeTag": "「{tag}」を検索条件から削除",
 	"pixivScreen.dailyRanking": "デイリーランキング",
 	"pixivScreen.imageCount": "{count}枚",
 	"pixivScreen.noMatchingWorks": "該当する作品がありません",
@@ -1652,6 +1651,7 @@ export const ja = defineLocale({
 	"searchComposer.moreActiveFilters": "その他の有効なフィルター",
 	"searchComposer.pixivHint":
 		"スペースで AND、-タグで除外、~タグで OR。Danbooru タグを pixiv のタグに変換します。",
+	"searchComposer.removeTag": "「{tag}」を検索条件から削除",
 	"searchComposer.removeValueValue": "{value0}:{value1}を解除",
 	"searchComposer.removedFilterValueValue":
 		"フィルター {value0}:{value1} を解除しました",

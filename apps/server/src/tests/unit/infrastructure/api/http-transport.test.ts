@@ -7,7 +7,8 @@ import {
 	jobsContract,
 	mediaContract,
 } from "@solid-imager/core/contract";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { handleApiRequest } from "~/infrastructure/api/http-handler";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const contract = {
@@ -85,3 +86,37 @@ it("assigns each contract procedure a unique HTTP method and path", () => {
 		routes.set(route, operation);
 	});
 });
+
+it.each(["/api/sources/*/events", "/api/jobs/events", "/api/imports/events"])(
+	"sends an SSE keepalive on %s before Bun's idle timeout",
+	async (path) => {
+		vi.useFakeTimers();
+		const abort = new AbortController();
+		try {
+			const request = new Request(`http://localhost${path}`, {
+				signal: abort.signal,
+			});
+			const response = await handleApiRequest(request, () => {});
+			expect(response.headers.get("content-type")).toBe("text/event-stream");
+			const reader = response.body?.getReader();
+			if (!reader) throw new Error("Missing event stream");
+			try {
+				const decoder = new TextDecoder();
+				expect(decoder.decode((await reader.read()).value)).toBe(": \n\n");
+				const receive = vi.fn<(comment: string | null) => void>();
+				void reader
+					.read()
+					.then(({ done, value }) =>
+						receive(done ? null : decoder.decode(value)),
+					);
+				await vi.advanceTimersByTimeAsync(9_000);
+				expect(receive).toHaveBeenCalledExactlyOnceWith(": \n\n");
+			} finally {
+				abort.abort();
+				await reader.cancel();
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	},
+);

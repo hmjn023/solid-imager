@@ -11,13 +11,14 @@ export function getDanbooruCompletion(draft: string, caret = draft.length) {
 	return { start, end, prefix, query: query.includes(":") ? "" : query };
 }
 
-export function completeDanbooruTag(
-	draft: string,
-	caret: number,
-	name: string,
-) {
+export function selectDanbooruTag(draft: string, caret: number, name: string) {
 	const token = getDanbooruCompletion(draft, caret);
-	return `${draft.slice(0, token.start)}${token.prefix}${name} ${draft.slice(token.end).trimStart()}`;
+	const before = draft.slice(0, token.start);
+	return {
+		tag: token.prefix + name,
+		draft: before + draft.slice(token.end).trimStart(),
+		caret: before.length,
+	};
 }
 
 export const danbooruTagCategoryLabels: Record<number, string> = {

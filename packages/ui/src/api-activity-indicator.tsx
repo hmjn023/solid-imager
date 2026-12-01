@@ -1,6 +1,12 @@
 import { t } from "@solid-imager/i18n";
 import { useIsFetching, useIsMutating } from "@tanstack/solid-query";
-import { createMemo, createSignal, onSettled, Show } from "solid-js";
+import {
+	createMemo,
+	createSignal,
+	createTrackedEffect,
+	onSettled,
+	Show,
+} from "solid-js";
 import { isServer } from "@solidjs/web";
 
 const SLOW_REQUEST_DELAY_MS = 900;
@@ -12,28 +18,25 @@ function getOnlineStatus(): boolean {
 	return navigator.onLine;
 }
 
-function getStatusText(isOnline: boolean, activeCount: number): string {
-	if (!isOnline) {
-		return t("apiActivityIndicator.couldNotConnectToTheAPICheckYourNetwork");
-	}
-	if (activeCount > 0) {
-		return t("apiActivityIndicator.waitingForTheAPIResponse");
-	}
-	return "";
-}
-
 export function ApiActivityIndicator() {
-	const isFetching = useIsFetching();
-	const isMutating = useIsMutating();
+	const isFetching = useIsFetching(() => ({
+		type: "active",
+		predicate: (query) =>
+			query.state.data === undefined &&
+			query.meta?.showGlobalActivity !== false,
+	}));
+	const isMutating = useIsMutating(() => ({
+		predicate: (mutation) =>
+			!mutation.state.isPaused && mutation.meta?.showGlobalActivity !== false,
+	}));
 	const [isOnline, setIsOnline] = createSignal(getOnlineStatus());
 	const [showSlowRequest, setShowSlowRequest] = createSignal(false);
 
-	const activeCount = createMemo(() => isFetching() + isMutating());
-	const isActive = createMemo(() => activeCount() > 0);
-	const isVisible = createMemo(() => !isOnline() || showSlowRequest());
+	const isWaiting = createMemo(() => isFetching() > 0 || isMutating() > 0);
+	const isVisible = () => !isOnline() || (isWaiting() && showSlowRequest());
 
 	createTrackedEffect(() => {
-		if (!isActive()) {
+		if (!isOnline() || !isWaiting()) {
 			setShowSlowRequest(false);
 			return;
 		}
@@ -78,12 +81,14 @@ export function ApiActivityIndicator() {
 						/>
 					</Show>
 					<span class="text-foreground">
-						{getStatusText(isOnline(), activeCount())}
+						{isOnline()
+							? t("apiActivityIndicator.waitingForTheAPIResponse")
+							: t(
+									"apiActivityIndicator.couldNotConnectToTheAPICheckYourNetwork",
+								)}
 					</span>
 				</div>
 			</Show>
 		</div>
 	);
 }
-
-import { createTrackedEffect } from "solid-js";

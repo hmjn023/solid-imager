@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeDanbooruTag, getDanbooruCompletion } from "./completion";
+import { getDanbooruCompletion, selectDanbooruTag } from "./completion";
 
 describe("Danbooru tag completion", () => {
 	it("completes the active tag while keeping existing filters and exclusion", () => {
@@ -8,14 +8,18 @@ describe("Danbooru tag completion", () => {
 			query: "blue",
 			prefix: "-",
 		});
-		expect(completeDanbooruTag(draft, draft.length, "blue_sky")).toBe(
-			"rating:g -blue_sky ",
-		);
+		expect(selectDanbooruTag(draft, draft.length, "blue_sky")).toEqual({
+			tag: "-blue_sky",
+			draft: "rating:g ",
+			caret: 9,
+		});
 	});
 	it("replaces a tag at the caret without deleting following tags", () => {
-		expect(completeDanbooruTag("cat bl dog", 6, "blue_sky")).toBe(
-			"cat blue_sky dog",
-		);
+		expect(selectDanbooruTag("cat bl dog", 6, "blue_sky")).toEqual({
+			tag: "blue_sky",
+			draft: "cat dog",
+			caret: 4,
+		});
 	});
 	it("accepts pasted whitespace separators while editing a term", () => {
 		const draft = "cat　-bl\tdog";
@@ -23,12 +27,18 @@ describe("Danbooru tag completion", () => {
 			query: "bl",
 			prefix: "-",
 		});
-		expect(completeDanbooruTag(draft, 7, "blue_sky")).toBe(
-			"cat　-blue_sky dog",
-		);
+		expect(selectDanbooruTag(draft, 7, "blue_sky")).toEqual({
+			tag: "-blue_sky",
+			draft: "cat　dog",
+			caret: 4,
+		});
 	});
 	it("keeps an OR operator and avoids requesting metatag values", () => {
-		expect(completeDanbooruTag("~bl", 3, "blue_sky")).toBe("~blue_sky ");
+		expect(selectDanbooruTag("~bl", 3, "blue_sky")).toEqual({
+			tag: "~blue_sky",
+			draft: "",
+			caret: 0,
+		});
 		expect(getDanbooruCompletion("cat rating:g").query).toBe("");
 		expect(getDanbooruCompletion("cat ").query).toBe("");
 	});
