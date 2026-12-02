@@ -101,7 +101,7 @@ async function readPixivAccount(
 	fetchPage: FetchAccountPage = fetch,
 ) {
 	const signal = AbortSignal.timeout(10_000);
-	// The rankings page also includes account state when the homepage omits it.
+	// The rankings page provides a separate source of account state.
 	for (const path of ["/", "/ranking.php"]) {
 		try {
 			const response = await fetchAccountPage(
@@ -111,6 +111,10 @@ async function readPixivAccount(
 				signal,
 			);
 			if (response.status === 401) throw loginRequired();
+			if (path === "/" && response.status === 403) {
+				await response.body?.cancel();
+				continue;
+			}
 			if (!response.ok)
 				throw new ORPCError("BAD_GATEWAY", {
 					message: `pixiv がログイン確認リクエストに HTTP ${response.status} を返しました。`,

@@ -137,7 +137,15 @@ describe("pixiv account connection", () => {
 			code: "BAD_GATEWAY",
 			message: expect.stringContaining("HTTP 403"),
 		});
-		expect(blocked).toHaveBeenCalledTimes(1);
+		expect(blocked).toHaveBeenCalledTimes(2);
+		const rateLimited = vi.fn(async () => new Response(null, { status: 429 }));
+		await expect(
+			verifyPixivAccount("cookie", rateLimited),
+		).rejects.toMatchObject({
+			code: "BAD_GATEWAY",
+			message: expect.stringContaining("HTTP 429"),
+		});
+		expect(rateLimited).toHaveBeenCalledTimes(1);
 		await expect(
 			verifyPixivAccount("cookie", async () => {
 				throw new Error("fetch failed");
@@ -148,14 +156,17 @@ describe("pixiv account connection", () => {
 		});
 	});
 
-	it("reads the account and bookmark token from rankings when the homepage has no account state", async () => {
+	it.each([
+		["omits account state", () => nextPage({})],
+		["returns HTTP 403", () => new Response("Forbidden", { status: 403 })],
+	])("uses rankings when the homepage %s", async (_, home) => {
 		const sessionId = "123_fixture";
 		const fetchPage = vi.fn(async (url: string, init: RequestInit) => {
 			expect(new Headers(init.headers).get("Cookie")).toBe(
 				"PHPSESSID=" + sessionId,
 			);
 			expect(init.redirect).toBe("manual");
-			if (url === "https://www.pixiv.net/") return nextPage({});
+			if (url === "https://www.pixiv.net/") return home();
 			expect(url).toBe("https://www.pixiv.net/ranking.php");
 			return nextPage({
 				gaUserData: null,
