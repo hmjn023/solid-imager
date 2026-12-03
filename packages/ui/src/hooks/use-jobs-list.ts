@@ -34,6 +34,10 @@ export function useJobsList(
 	);
 	const types = useQuery(() => jobTypesQueryOptions(client));
 	const data = createMemo(() => flattenJobPages(readQueryData(query)));
+	// Keep the controls tied to network activity without tracking Solid's
+	// pending computations while the job list and types refresh together.
+	const isFetching = () => query.fetchStatus === "fetching";
+	const isLoadingMore = () => isFetching() && query.isFetchingNextPage;
 	const list = {
 		get data() {
 			return data();
@@ -63,9 +67,9 @@ export function useJobsList(
 					fetchStatus: query.fetchStatus,
 					error: query.error,
 				}),
-			isRefreshing: () => query.isFetching && !query.isFetchingNextPage,
+			isRefreshing: () => isFetching() && !isLoadingMore(),
 			hasMore: () => query.hasNextPage,
-			isLoadingMore: () => query.isFetchingNextPage,
+			isLoadingMore,
 			loadMoreError: () => query.isFetchNextPageError,
 			onLoadMore: loadMore,
 		},

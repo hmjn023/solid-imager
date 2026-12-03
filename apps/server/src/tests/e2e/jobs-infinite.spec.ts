@@ -1,6 +1,13 @@
-import { apiPathPattern, apiRequestMatches, routeApi } from "./support/api";
+import {
+	apiPathPattern,
+	apiRequest,
+	apiRequestMatches,
+	routeApi,
+} from "./support/api";
 import type { JobDto, JobListRequest } from "@solid-imager/core/jobs";
+import { mediaThumbnailPath } from "@solid-imager/core/http";
 import type { Page } from "@playwright/test";
+import { E2E_PRIMARY_MEDIA_ID, E2E_SOURCE_ID } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 const date = new Date("2026-01-01T00:00:00Z");
@@ -53,6 +60,73 @@ async function openJobsFromWorkspace(page: Page): Promise<void> {
 	await expect(page).toHaveURL(/\/jobs$/);
 	if (mobile) await expect(page.locator('[role="dialog"]')).toHaveCount(0);
 }
+
+test("shows a download sent by another client without freezing the job screen", async ({
+	baseURL,
+	browserHealth,
+	page,
+	request,
+}) => {
+	for (const operation of ["jobs/list", "jobs/types"]) {
+		browserHealth.allowRequestFailure(
+			apiPathPattern(operation),
+			"net::ERR_ABORTED",
+		);
+	}
+	const getDownloads = async () => {
+		const response = await apiRequest(request, "jobs/list", {
+			type: "downloadImage",
+			limit: 20,
+			offset: 0,
+		});
+		expect(response.ok()).toBe(true);
+		const { items }: { items: Pick<JobDto, "id" | "status">[] } =
+			await response.json();
+		return items;
+	};
+	const originalIds = new Set((await getDownloads()).map(({ id }) => id));
+	const subscribed = page.waitForRequest(apiRequestMatches("jobs/events"), {
+		timeout: 60_000,
+	});
+	await page.goto("/jobs", { waitUntil: "domcontentloaded", timeout: 60_000 });
+	await waitForAppHydration(page);
+	await subscribed;
+	const type = page.getByRole("combobox", { name: "ジョブの種類で絞り込む" });
+	await type.focus();
+
+	const targetUrl = new URL(
+		mediaThumbnailPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		baseURL,
+	).href;
+	const queued = await apiRequest(request, "downloads/start", {
+		mediaSourceId: E2E_SOURCE_ID,
+		items: [{ targetUrl, fileName: `job-live-${crypto.randomUUID()}.webp` }],
+	});
+	expect(queued.ok()).toBe(true);
+	expect(await queued.json()).toMatchObject({ jobCount: 1 });
+
+	const addedJob = async () =>
+		(await getDownloads()).find(({ id }) => !originalIds.has(id));
+	await expect.poll(async () => (await addedJob())?.status).toBe("completed");
+	const jobId = (await addedJob())?.id;
+	if (!jobId) throw new Error("Expected the completed download job");
+	const jobButton = page.getByRole("button", { name: new RegExp(jobId) });
+	const row = page.getByRole("row").filter({ has: jobButton });
+	const completed = row.getByText("完了", { exact: true });
+	await expect(completed).toBeVisible();
+	await expect(type).toBeFocused();
+	await type.press("Enter");
+	await expect(
+		page.getByRole("option", { name: "メディアのダウンロード", exact: true }),
+	).toBeVisible();
+	await page.reload({ waitUntil: "domcontentloaded" });
+	await waitForAppHydration(page);
+	await expect(completed).toBeVisible();
+	await jobButton.click();
+	await expect(
+		page.getByRole("complementary", { name: "ジョブの詳細" }),
+	).toBeVisible();
+});
 
 test("keeps the active job status visible on a phone", async ({ page }) => {
 	await page.setViewportSize({ width: 430, height: 932 });
