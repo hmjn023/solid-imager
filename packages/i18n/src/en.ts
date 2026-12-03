@@ -1367,7 +1367,8 @@ export const en = defineMessages({
 		"Connection to inbox lost",
 	"pendingDownloadsIndicatorCore.failedToCheckInboxValue":
 		"Failed to check inbox: {value0}",
-	"pixivAccount.andGenerateAConnectionCode": " and generate a connection code.",
+	"pixivAccount.andGenerateAConnectionCode":
+		" and choose Open pixiv connection tab to generate a connection code.",
 	"pixivAccount.checkYourPHPSESSIDValue": "Check your PHPSESSID value.",
 	"pixivAccount.connect": "Connect",
 	"pixivAccount.connectionCode": "Connection code",
@@ -1451,19 +1452,29 @@ export const en = defineMessages({
 	"pixivViewingHistory.confirmClear": "Clear your viewing history?",
 	"pixivViewingHistory.clearDescription":
 		"This clears all viewing history saved on this device for the current account.",
+	"pixivConnection.accessLimited":
+		"Pixiv restricted access and the connection stopped. Check your Pixiv tab in Chrome.",
 	"pixivConnection.connectionCodeForTheViewerValidFor5Minutes":
 		"Connection code for the viewer (valid for 5 minutes)",
 	"pixivConnection.connectPixivAccount": "Connect pixiv account",
 	"pixivConnection.couldNotGenerateAConnectionCode":
 		"Could not generate a connection code.",
+	"pixivConnection.couldNotOpenConnectionTab":
+		"Could not open the connection tab.",
+	"pixivConnection.destination": "Solid Imager destination {value0}",
+	"pixivConnection.disconnect": "Disconnect",
+	"pixivConnection.disconnected": "The pixiv connection ended.",
 	"pixivConnection.generateViewerConnectionCode":
 		"Generate viewer connection code",
+	"pixivConnection.keepTabsOpen":
+		"Keep the signed-in pixiv tab and the xtracter connection tab open in Chrome while connected.",
 	"pixivConnection.logInToPixivInYourBrowser":
 		"Log in to pixiv in your browser.",
-	"pixivConnection.pressTheButtonToSendYourPixivLoginSession":
-		"Press the button to send your pixiv login session to {value0} .",
+	"pixivConnection.openConnectionTab": "Open pixiv connection tab",
+	"pixivConnection.openSignedInTab": "Open a signed-in pixiv tab in Chrome.",
 	"pixivConnection.setYourDestinationToHTTPSOrLocalhost":
 		"Set your destination to HTTPS or localhost.",
+	"pixivConnection.viewerConnected": "Connected to the viewer",
 	"pixivScreen.couldNotSearchPixiv": "Could not search pixiv",
 	"pixivScreen.clearAuthor": "Clear author filter",
 	"pixivScreen.authorWorks": "Works by {name}",

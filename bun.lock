@@ -57,6 +57,7 @@
         "@solid-imager/core": "workspace:*",
         "@solid-imager/db": "workspace:*",
         "@solid-imager/i18n": "workspace:*",
+        "@solid-imager/pixiv-client": "workspace:*",
         "@solid-imager/ui": "workspace:*",
         "@solidjs/web": "2.0.4",
         "@tanstack/query-core": "5.107.1",
@@ -151,6 +152,7 @@
         "@solid-imager/client": "workspace:*",
         "@solid-imager/core": "workspace:*",
         "@solid-imager/i18n": "workspace:*",
+        "@solid-imager/pixiv-client": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -220,6 +222,18 @@
     "packages/i18n": {
       "name": "@solid-imager/i18n",
       "version": "0.0.0",
+    },
+    "packages/pixiv-client": {
+      "name": "@solid-imager/pixiv-client",
+      "version": "0.0.0",
+      "dependencies": {
+        "@orpc/client": "2.0.0-beta.48",
+        "@solid-imager/core": "workspace:*",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "typescript": "7.0.2",
+      },
     },
     "packages/ui": {
       "name": "@solid-imager/ui",
@@ -808,6 +822,8 @@
     "@solid-imager/db": ["@solid-imager/db@workspace:packages/db"],
 
     "@solid-imager/i18n": ["@solid-imager/i18n@workspace:packages/i18n"],
+
+    "@solid-imager/pixiv-client": ["@solid-imager/pixiv-client@workspace:packages/pixiv-client"],
 
     "@solid-imager/server": ["@solid-imager/server@workspace:apps/server"],
 

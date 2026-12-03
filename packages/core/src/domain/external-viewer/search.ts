@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pixivUserIdSchema } from "./pixiv-session";
 
 export const pixivFeedSchema = z.enum([
 	"daily",
@@ -31,11 +32,7 @@ export type PixivBookmarksRequest = z.infer<typeof pixivBookmarksRequestSchema>;
 export const viewerRequestSchema = externalSearchSchema.extend({
 	provider: viewerProviderSchema,
 	literalPixivTag: z.boolean().optional(),
-	pixivUserId: z
-		.string()
-		.regex(/^[1-9]\d*$/)
-		.max(30)
-		.optional(),
+	pixivUserId: pixivUserIdSchema.optional(),
 	choices: z
 		.record(z.string().min(1).max(200), z.string().min(1).max(200))
 		.optional(),

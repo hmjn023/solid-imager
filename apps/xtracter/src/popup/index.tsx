@@ -4,7 +4,7 @@ import {
 	initializeExtensionLocale,
 	t,
 } from "../i18n";
-import { PixivConnection } from "./pixiv-connection";
+import { PixivConnectionButton, PixivConnectionTab } from "./pixiv-connection";
 import { DEFAULT_API_URL, getClient } from "@ext/api";
 import {
 	downloadItemSchema,
@@ -219,7 +219,7 @@ function Popup() {
 			</div>
 
 			<hr class="popup-divider" />
-			<PixivConnection apiUrl={apiUrl()} />
+			<PixivConnectionButton />
 			<hr class="popup-divider" />
 
 			<button
@@ -254,6 +254,19 @@ const root = document.getElementById("root");
 if (root)
 	void initializeExtensionLocale().then((locale) => {
 		document.documentElement.lang = locale;
-		document.title = t("locale.extensionTitle");
-		render(() => <Popup />, root);
+		const pixivPage = /^#pixiv(?:\/(\d+))?$/.exec(location.hash);
+		document.title = pixivPage
+			? t("pixivConnection.connectPixivAccount")
+			: t("locale.extensionTitle");
+		render(
+			() =>
+				pixivPage ? (
+					<PixivConnectionTab
+						pixivTabId={pixivPage[1] ? Number(pixivPage[1]) : undefined}
+					/>
+				) : (
+					<Popup />
+				),
+			root,
+		);
 	});

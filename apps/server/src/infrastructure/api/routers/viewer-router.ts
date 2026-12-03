@@ -9,9 +9,8 @@ import {
 import {
 	pixivBearerToken,
 	pixivSessions,
-	readPixivBookmarkToken,
 } from "~/infrastructure/services/pixiv-sessions";
-import { createPixivService } from "~/infrastructure/services/pixiv-service";
+import { pixivViewerService } from "~/infrastructure/services/pixiv-viewer";
 import { servePixivAnimation } from "~/infrastructure/services/pixiv-animation";
 import { servePixivImage } from "~/infrastructure/services/pixiv-image";
 import {
@@ -20,24 +19,8 @@ import {
 } from "~/infrastructure/services/viewer-tags";
 type ViewerContext = { pixivAuthorization?: string };
 const os = implement(viewerContract).$context<ViewerContext>();
-const service = (context: ViewerContext) =>
-	createPixivService(
-		fetch,
-		pixivSessions.credential(pixivBearerToken(context.pixivAuthorization)),
-	);
-function bookmarkAccount(context: ViewerContext) {
-	const token = pixivBearerToken(context.pixivAuthorization) ?? "";
-	const { userId, sessionId } = pixivSessions.account(token);
-	return {
-		userId,
-		service: createPixivService(fetch, sessionId),
-		async getWriteToken() {
-			const csrfToken = await readPixivBookmarkToken(sessionId, userId);
-			pixivSessions.account(token);
-			return csrfToken;
-		},
-	};
-}
+const service = (context: ViewerContext, signal?: AbortSignal) =>
+	pixivViewerService(pixivBearerToken(context.pixivAuthorization), signal);
 async function readViewer<T>(operation: () => Promise<T>): Promise<T> {
 	try {
 		return await operation();
@@ -92,6 +75,20 @@ export const viewerRouter = os.router({
 	issuePixivCode: os.issuePixivCode.handler(({ input }) =>
 		pixivSessions.issue(input.sessionId),
 	),
+	issuePixivBrowserCode: os.issuePixivBrowserCode.handler(({ input }) =>
+		pixivSessions.issueBrowser(input.userId),
+	),
+	pollPixivBrowser: os.pollPixivBrowser.handler(({ input, context, signal }) =>
+		pixivSessions
+			.browser(pixivBearerToken(context.pixivAuthorization) ?? "")
+			.poll(input.result, signal),
+	),
+	closePixivBrowser: os.closePixivBrowser.handler(({ context }) => {
+		pixivSessions.closeBrowser(
+			pixivBearerToken(context.pixivAuthorization) ?? "",
+		);
+		return null;
+	}),
 	loginPixiv: os.loginPixiv.handler(({ input }) =>
 		pixivSessions.login(input.code),
 	),
@@ -102,30 +99,21 @@ export const viewerRouter = os.router({
 		pixivSessions.logout(pixivBearerToken(context.pixivAuthorization) ?? "");
 		return null;
 	}),
-	pixivBookmarks: os.pixivBookmarks.handler(({ input, context }) =>
-		readViewer(() => {
-			const account = bookmarkAccount(context);
-			return account.service.bookmarks(account.userId, input);
-		}),
+	pixivBookmarks: os.pixivBookmarks.handler(({ input, context, signal }) =>
+		readViewer(() => service(context, signal).bookmarks(input)),
 	),
-	pixivBookmarkTags: os.pixivBookmarkTags.handler(({ input, context }) =>
-		readViewer(() => {
-			const account = bookmarkAccount(context);
-			return account.service.bookmarkTags(account.userId, input.visibility);
-		}),
+	pixivBookmarkTags: os.pixivBookmarkTags.handler(
+		({ input, context, signal }) =>
+			readViewer(() => service(context, signal).bookmarkTags(input.visibility)),
 	),
-	pixivBookmarkState: os.pixivBookmarkState.handler(({ input, context }) =>
-		readViewer(() => bookmarkAccount(context).service.bookmarkState(input.id)),
+	pixivBookmarkState: os.pixivBookmarkState.handler(
+		({ input, context, signal }) =>
+			readViewer(() => service(context, signal).bookmarkState(input.id)),
 	),
-	setPixivBookmark: os.setPixivBookmark.handler(({ input, context }) =>
-		readViewer(() => {
-			const account = bookmarkAccount(context);
-			return account.service.setBookmark(account.userId, input, () =>
-				account.getWriteToken(),
-			);
-		}),
+	setPixivBookmark: os.setPixivBookmark.handler(({ input, context, signal }) =>
+		readViewer(() => service(context, signal).setBookmark(input)),
 	),
-	search: os.search.handler(({ input, context }) =>
+	search: os.search.handler(({ input, context, signal }) =>
 		readViewer(async () => {
 			if (input.provider === "danbooru")
 				return {
@@ -137,7 +125,10 @@ export const viewerRouter = os.router({
 					provider: "pixiv" as const,
 					word: "",
 					mappings: [],
-					...(await service(context).userWorks(input.pixivUserId, input.page)),
+					...(await service(context, signal).userWorks(
+						input.pixivUserId,
+						input.page,
+					)),
 				};
 			const query = input.literalPixivTag
 				? { word: input.tags, mappings: [] }
@@ -145,7 +136,7 @@ export const viewerRouter = os.router({
 			return {
 				provider: "pixiv" as const,
 				...query,
-				...(await service(context).search(
+				...(await service(context, signal).search(
 					query.word,
 					input.page,
 					input.pixivFeed,
@@ -156,13 +147,15 @@ export const viewerRouter = os.router({
 	suggestTags: os.suggestTags.handler(({ input }) =>
 		readViewer(() => suggestViewerTags(input.query)),
 	),
-	pixivRelatedPage: os.pixivRelatedPage.handler(({ input, context }) =>
-		readViewer(() => service(context).related(input.id, input.ids)),
+	pixivRelatedPage: os.pixivRelatedPage.handler(({ input, context, signal }) =>
+		readViewer(() => service(context, signal).related(input.id, input.ids)),
 	),
-	pixivRelated: os.pixivRelated.handler(({ input, context }) =>
-		readViewer(async () => (await service(context).related(input.id)).posts),
+	pixivRelated: os.pixivRelated.handler(({ input, context, signal }) =>
+		readViewer(
+			async () => (await service(context, signal).related(input.id)).posts,
+		),
 	),
-	pixivArtwork: os.pixivArtwork.handler(({ input, context }) =>
-		readViewer(() => service(context).getPost(input.id)),
+	pixivArtwork: os.pixivArtwork.handler(({ input, context, signal }) =>
+		readViewer(() => service(context, signal).getPost(input.id)),
 	),
 });

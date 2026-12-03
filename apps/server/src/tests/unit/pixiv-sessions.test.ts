@@ -13,15 +13,11 @@ import {
 import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
 import { servePixivAnimation } from "~/infrastructure/services/pixiv-animation";
 
-function nextPage(pageProps: Record<string, unknown>) {
-	const data = JSON.stringify({ props: { pageProps } });
-	return new Response(
-		'<script id="__NEXT_DATA__" type="application/json">' + data + "</script>",
-	);
-}
-
-function accountPage(userId: string) {
-	return nextPage({ isLoggedIn: !!userId, gaUserData: { userId } });
+function accountResponse(userId: string | number | null, token?: string) {
+	return Response.json({
+		userData: userId === null ? null : { id: userId },
+		token,
+	});
 }
 
 describe("pixiv account connection", () => {
@@ -37,18 +33,17 @@ describe("pixiv account connection", () => {
 		expect(a.userId).toBe("42");
 		expect(() => store.login(code.code)).toThrow();
 		const b = store.login((await store.issue("session-B")).code);
-		expect(store.credential(a.token)).toBe("session-A");
-		expect(store.credential(b.token)).toBe("session-B");
-		expect(store.credential()).toBeUndefined();
+		expect(store.account(a.token).sessionId).toBe("session-A");
+		expect(store.account(b.token).sessionId).toBe("session-B");
 		expect(await store.check(a.token)).toEqual({ userId: "42" });
 		store.logout(a.token);
-		expect(() => store.credential(a.token)).toThrow();
-		expect(store.credential(b.token)).toBe("session-B");
+		expect(() => store.account(a.token)).toThrow();
+		expect(store.account(b.token).sessionId).toBe("session-B");
 		const expiredCode = await store.issue("session-A");
 		now += 300_000;
 		expect(() => store.login(expiredCode.code)).toThrow();
 		now = b.expiresAt;
-		expect(() => store.credential(b.token)).toThrow();
+		expect(() => store.account(b.token)).toThrow();
 	});
 
 	it("revokes an upstream-rejected session but preserves it across temporary network errors", async () => {
@@ -57,10 +52,10 @@ describe("pixiv account connection", () => {
 		const session = store.login((await store.issue("cookie")).code);
 		verify.mockRejectedValueOnce(new Error("timeout"));
 		await expect(store.check(session.token)).rejects.toThrow("timeout");
-		expect(store.credential(session.token)).toBe("cookie");
+		expect(store.account(session.token).sessionId).toBe("cookie");
 		verify.mockRejectedValueOnce(new ORPCError("UNAUTHORIZED"));
 		await expect(store.check(session.token)).rejects.toThrow();
-		expect(() => store.credential(session.token)).toThrow();
+		expect(() => store.account(session.token)).toThrow();
 	});
 
 	it("admits concurrent codes per verified account and releases the slots when they expire", async () => {
@@ -100,44 +95,32 @@ describe("pixiv account connection", () => {
 			expect.objectContaining({ code: "TOO_MANY_REQUESTS" }),
 		);
 		const other = store.login((await store.issue("other-cookie")).code);
-		expect(store.credential(other.token)).toBe("other-cookie");
+		expect(store.account(other.token).sessionId).toBe("other-cookie");
 		store.logout(sessions[0].token);
 		const connected = store.login(waiting.code);
-		expect(store.credential(connected.token)).toBe("waiting-cookie");
+		expect(store.account(connected.token).sessionId).toBe("waiting-cookie");
 		expect(() => store.login(waiting.code)).toThrow(
 			expect.objectContaining({ code: "BAD_REQUEST" }),
 		);
 	});
 
-	it("rejects explicit logout without trying a different account page", async () => {
-		const fetchPage = vi.fn(async () =>
-			nextPage({
-				isLoggedIn: false,
-				gaUserData: { login: true, userId: "123" },
-				serverSerializedPreloadedState: JSON.stringify({
-					userData: { self: { id: "123" } },
-				}),
-			}),
+	it("rejects a guest account response even when Pixiv supplies a CSRF token", async () => {
+		const fetchAccount = vi.fn(async () =>
+			accountResponse(null, "guest-token"),
 		);
 		await expect(
-			verifyPixivAccount("123_fake", fetchPage),
+			verifyPixivAccount("123_fake", fetchAccount),
 		).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-		expect(fetchPage).toHaveBeenCalledTimes(1);
+		expect(fetchAccount).toHaveBeenCalledTimes(1);
 	});
 
-	it("reports malformed responses, upstream HTTP failures and connection failures separately", async () => {
+	it("reports malformed responses and connection failures separately", async () => {
 		await expect(
 			verifyPixivAccount("cookie", async () => new Response("maintenance")),
 		).rejects.toMatchObject({
 			code: "BAD_GATEWAY",
 			message: expect.stringContaining("ユーザー ID"),
 		});
-		const blocked = vi.fn(async () => new Response(null, { status: 403 }));
-		await expect(verifyPixivAccount("cookie", blocked)).rejects.toMatchObject({
-			code: "BAD_GATEWAY",
-			message: expect.stringContaining("HTTP 403"),
-		});
-		expect(blocked).toHaveBeenCalledTimes(1);
 		await expect(
 			verifyPixivAccount("cookie", async () => {
 				throw new Error("fetch failed");
@@ -148,54 +131,61 @@ describe("pixiv account connection", () => {
 		});
 	});
 
-	it("reads the account and bookmark token from rankings when the homepage has no account state", async () => {
-		const sessionId = "123_fixture";
-		const fetchPage = vi.fn(async (url: string, init: RequestInit) => {
-			expect(new Headers(init.headers).get("Cookie")).toBe(
-				"PHPSESSID=" + sessionId,
+	it.each([
+		[403, "BAD_GATEWAY"],
+		[429, "TOO_MANY_REQUESTS"],
+	])(
+		"stops after one request when Pixiv returns HTTP %i",
+		async (status, code) => {
+			const fetchAccount = vi.fn(
+				async () => new Response("Blocked", { status }),
 			);
-			expect(init.redirect).toBe("manual");
-			if (url === "https://www.pixiv.net/") return nextPage({});
-			expect(url).toBe("https://www.pixiv.net/ranking.php");
-			return nextPage({
-				gaUserData: null,
-				token: null,
-				serverSerializedPreloadedState: JSON.stringify({
-					userData: { self: { id: "123" } },
-					api: { token: "bookmark-fixture" },
-				}),
+			await expect(
+				verifyPixivAccount("cookie", fetchAccount),
+			).rejects.toMatchObject({
+				code,
+				message: expect.stringContaining(`HTTP ${status}`),
 			});
+			expect(fetchAccount).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it("reads the account and bookmark token from Pixiv's self endpoint", async () => {
+		const sessionId = "123_fixture";
+		const fetchAccount = vi.fn(async (url: string, init: RequestInit) => {
+			const headers = new Headers(init.headers);
+			expect(headers.get("Cookie")).toBe("PHPSESSID=" + sessionId);
+			expect(headers.get("Accept")).toBe("application/json");
+			expect(init.redirect).toBe("manual");
+			expect(init.method ?? "GET").toBe("GET");
+			expect(url).toBe("https://www.pixiv.net/ajax/user/self");
+			return accountResponse(42, "bookmark-fixture");
 		});
-		await expect(verifyPixivAccount(sessionId, fetchPage)).resolves.toBe("123");
+		await expect(verifyPixivAccount(sessionId, fetchAccount)).resolves.toBe(
+			"42",
+		);
+		expect(fetchAccount).toHaveBeenCalledTimes(1);
 		await expect(
-			readPixivBookmarkToken(sessionId, "123", fetchPage),
+			readPixivBookmarkToken(sessionId, "42", fetchAccount),
 		).resolves.toBe("bookmark-fixture");
-		expect(fetchPage).toHaveBeenCalledTimes(4);
+		expect(fetchAccount).toHaveBeenCalledTimes(2);
 	});
 
 	it("requires evidence of login and never uses the ID in the session cookie", async () => {
 		await expect(
 			verifyPixivAccount("123_fixture", async () =>
-				nextPage({ gaUserData: { userId: "123" } }),
+				Response.json({ userId: "123" }),
 			),
 		).rejects.toMatchObject({ code: "BAD_GATEWAY" });
 		await expect(
-			verifyPixivAccount("123_fixture", async () =>
-				nextPage({ isLoggedIn: true, gaUserData: { userId: "0" } }),
-			),
+			verifyPixivAccount("123_fixture", async () => accountResponse("0")),
 		).rejects.toMatchObject({ code: "BAD_GATEWAY" });
 	});
 
-	it("follows locale redirects only on the pixiv origin", async () => {
-		const fetchPage = vi.fn(async (url: string) =>
-			url.endsWith("/en/")
-				? accountPage("42")
-				: Response.redirect("https://www.pixiv.net/en/"),
-		);
-		expect(await verifyPixivAccount("fixture", fetchPage)).toBe("42");
-		expect(fetchPage).toHaveBeenCalledTimes(2);
+	it("recognizes a login redirect without following redirects with the cookie", async () => {
 		for (const [location, code] of [
 			["https://accounts.pixiv.net/login", "UNAUTHORIZED"],
+			["https://www.pixiv.net/en/", "BAD_GATEWAY"],
 			["https://elsewhere.example/", "BAD_GATEWAY"],
 		]) {
 			const redirect = vi.fn(async () => Response.redirect(location));
@@ -212,14 +202,14 @@ describe("pixiv account connection", () => {
 			.mockImplementation(async (url, init) => {
 				const upstream = new URL(url instanceof Request ? url.url : url);
 				expect(upstream.origin).toBe("https://www.pixiv.net");
-				expect(init?.redirect).toBe(
-					upstream.pathname === "/" ? "manual" : "error",
-				);
 				const header = new Headers(init?.headers).get("cookie");
-				if (upstream.pathname === "/") {
+				if (upstream.pathname === "/ajax/user/self") {
+					expect(init?.redirect).toBe("manual");
 					expect(header).toBe("PHPSESSID=123_fixture%3Avalue");
-					return accountPage("123");
+					return accountResponse("123");
 				}
+				expect(upstream.pathname).toBe("/ranking.php");
+				expect(init?.redirect).toBe("error");
 				return Response.json({
 					contents: [
 						{
@@ -293,25 +283,8 @@ describe("pixiv account connection", () => {
 				const headers = new Headers(init?.headers);
 				expect(target.origin).toBe("https://www.pixiv.net");
 				expect(headers.get("cookie")).toBe("PHPSESSID=" + cookie);
-				if (target.pathname === "/") {
-					const state = JSON.stringify({
-						userData: { self: { id: accountId } },
-						api: { token: csrfToken },
-					});
-					const data = JSON.stringify({
-						props: {
-							pageProps: {
-								isLoggedIn: true,
-								serverSerializedPreloadedState: state,
-							},
-						},
-					});
-					return new Response(
-						'<script id="__NEXT_DATA__" type="application/json">' +
-							data +
-							"</script>",
-					);
-				}
+				if (target.pathname === "/ajax/user/self")
+					return accountResponse(accountId, csrfToken);
 				expect(init?.redirect).toBe("error");
 				if (target.pathname === "/ajax/illust/456/bookmarkData")
 					return Response.json({
