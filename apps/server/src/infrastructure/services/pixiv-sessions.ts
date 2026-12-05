@@ -1,161 +1,65 @@
 import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
-import { z } from "zod";
+import { pixivUserIdSchema } from "@solid-imager/core/external-viewer";
+import { readPixivWebAccount } from "@solid-imager/pixiv-client";
+import {
+	PixivBrowserConnection,
+	pixivBrowserOffline,
+} from "./pixiv-browser-connection";
 
 const loginRequired = () =>
 	new ORPCError("UNAUTHORIZED", {
 		message: "pixiv のログインが切れました。接続コードを取得し直してください。",
 	});
 
-const accountId = z
-	.union([z.string(), z.number()])
-	.transform(String)
-	.pipe(z.string().regex(/^[1-9]\d*$/));
-const optionalToken = z.string().optional().catch(undefined);
-const accountPage = z.object({
-	props: z.object({
-		pageProps: z.object({
-			isLoggedIn: z.boolean().optional(),
-			token: optionalToken,
-			gaUserData: z
-				.object({
-					login: z.boolean().optional().catch(undefined),
-					userId: accountId.optional().catch(undefined),
-				})
-				.optional()
-				.catch(undefined),
-			serverSerializedPreloadedState: z.string().optional().catch(undefined),
-		}),
-	}),
-});
+type FetchAccount = (url: string, init: RequestInit) => Promise<Response>;
 
-const accountState = z.object({
-	api: z.object({ token: optionalToken }).optional().catch(undefined),
-	userData: z
-		.object({ self: z.object({ id: accountId }).nullish() })
-		.optional()
-		.catch(undefined),
-});
-
-type FetchAccountPage = (url: string, init: RequestInit) => Promise<Response>;
-
-async function fetchAccountPage(
-	path: string,
-	sessionId: string,
-	fetchPage: FetchAccountPage,
-	signal: AbortSignal,
-) {
-	let url = new URL(path, "https://www.pixiv.net/");
-	for (let hop = 0; hop < 4; hop++) {
-		const response = await fetchPage(url.href, {
-			headers: {
-				Accept: "text/html",
-				Cookie: "PHPSESSID=" + sessionId,
-				"Cache-Control": "no-cache",
-			},
-			redirect: "manual",
-			signal,
-		});
-		if (![301, 302, 303, 307, 308].includes(response.status)) return response;
-		await response.body?.cancel();
-		const location = response.headers.get("location");
-		if (!location) throw new Error("Missing redirect location");
-		const next = new URL(location, url);
-		if (next.origin === "https://accounts.pixiv.net") throw loginRequired();
-		if (next.origin !== url.origin || next.username || next.password)
-			throw new Error("Unexpected pixiv redirect");
-		url = next;
-	}
-	throw new Error("Too many pixiv redirects");
-}
-
-function parsePageJson(value?: string): unknown {
-	if (value === undefined) return undefined;
+async function readPixivAccount(sessionId: string, fetchAccount: FetchAccount) {
 	try {
-		return JSON.parse(value);
-	} catch {
-		return undefined;
+		return await readPixivWebAccount((url, init) => {
+			const headers = new Headers(init.headers);
+			headers.set("Referer", "https://www.pixiv.net/");
+			headers.set("Cookie", "PHPSESSID=" + sessionId);
+			headers.set("Cache-Control", "no-cache");
+			return fetchAccount(url, { ...init, headers });
+		}, "Solid Imager サーバーから pixiv にログイン状態を問い合わせられませんでした。");
+	} catch (error) {
+		if (error instanceof ORPCError && error.code === "UNAUTHORIZED")
+			throw loginRequired();
+		throw error;
 	}
-}
-
-function readAccountFromHtml(html: string) {
-	const json =
-		/<script\b[^>]*\sid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/.exec(
-			html,
-		)?.[1];
-	const parsed = accountPage.safeParse(parsePageJson(json));
-	if (!parsed.success) return;
-	const page = parsed.data.props.pageProps;
-	const isLoggedIn = page.isLoggedIn ?? page.gaUserData?.login;
-	if (isLoggedIn === false) throw loginRequired();
-	const state = accountState.safeParse(
-		parsePageJson(page.serverSerializedPreloadedState),
-	).data;
-	const selfId = state?.userData?.self?.id;
-	const userId = selfId ?? (isLoggedIn ? page.gaUserData?.userId : undefined);
-	if (userId) return { userId, csrfToken: page.token || state?.api?.token };
-}
-
-async function readPixivAccount(
-	sessionId: string,
-	fetchPage: FetchAccountPage = fetch,
-) {
-	const signal = AbortSignal.timeout(10_000);
-	// The rankings page also includes account state when the homepage omits it.
-	for (const path of ["/", "/ranking.php"]) {
-		try {
-			const response = await fetchAccountPage(
-				path,
-				sessionId,
-				fetchPage,
-				signal,
-			);
-			if (response.status === 401) throw loginRequired();
-			if (!response.ok)
-				throw new ORPCError("BAD_GATEWAY", {
-					message: `pixiv がログイン確認リクエストに HTTP ${response.status} を返しました。`,
-				});
-			const account = readAccountFromHtml(await response.text());
-			if (account) return account;
-		} catch (error) {
-			if (error instanceof ORPCError) throw error;
-			throw new ORPCError("BAD_GATEWAY", {
-				message:
-					"Solid Imager サーバーから pixiv のログイン確認ページを取得できませんでした。",
-			});
-		}
-	}
-	throw new ORPCError("BAD_GATEWAY", {
-		message:
-			"pixiv の応答からログイン状態とユーザー ID を確認できませんでした。",
-	});
 }
 
 export async function verifyPixivAccount(
 	sessionId: string,
-	fetchPage: FetchAccountPage = fetch,
+	fetchAccount: FetchAccount = fetch,
 ) {
-	return (await readPixivAccount(sessionId, fetchPage)).userId;
+	return (await readPixivAccount(sessionId, fetchAccount)).userId;
 }
 
 export async function readPixivBookmarkToken(
 	sessionId: string,
 	expectedUserId: string,
-	fetchPage: FetchAccountPage = fetch,
+	fetchAccount: FetchAccount = fetch,
 ) {
-	const { userId, csrfToken } = await readPixivAccount(sessionId, fetchPage);
+	const { userId, csrfToken } = await readPixivAccount(sessionId, fetchAccount);
 	if (userId !== expectedUserId) throw loginRequired();
-	if (!csrfToken || !/^[\x21-\x7e]{1,512}$/.test(csrfToken))
+	if (!csrfToken)
 		throw new ORPCError("BAD_GATEWAY", {
 			message: "pixiv のブックマーク操作に必要な情報を取得できませんでした。",
 		});
 	return csrfToken;
 }
 
-type Entry = { sessionId: string; userId: string; expiresAt: number };
+type Entry = { userId: string; expiresAt: number } & (
+	| { sessionId: string; browser?: never }
+	| { sessionId?: never; browser: PixivBrowserConnection }
+);
 
 const MAX_ENTRIES = 256;
 const MAX_ENTRIES_PER_ACCOUNT = 8;
+const CODE_TTL_MS = 300_000;
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
 export function createPixivSessions(
 	verify = verifyPixivAccount,
@@ -163,17 +67,35 @@ export function createPixivSessions(
 ) {
 	const codes = new Map<string, Entry>();
 	const sessions = new Map<string, Entry>();
+	const browsers = new Map<string, PixivBrowserConnection>();
 	const read = (map: Map<string, Entry>, key: string) => {
 		const entry = map.get(key);
-		if (entry && entry.expiresAt > now()) return entry;
+		if (
+			entry &&
+			entry.expiresAt > now() &&
+			(entry.browser?.available() ?? true)
+		)
+			return entry;
+		entry?.browser?.close();
 		map.delete(key);
+	};
+	const pruneBrowsers = () => {
+		for (const [key, browser] of browsers)
+			if (!browser.available()) browsers.delete(key);
 	};
 	// Discard expired credentials even when no client makes another request.
 	let sweep: ReturnType<typeof setInterval> | undefined;
 	const insert = (map: Map<string, Entry>, key: string, entry: Entry) => {
+		let transportEntries = 0;
 		let accountEntries = 0;
 		for (const existingKey of map.keys()) {
-			if (read(map, existingKey)?.userId === entry.userId) accountEntries++;
+			const existing = read(map, existingKey);
+			if (!existing || Boolean(existing.browser) !== Boolean(entry.browser))
+				continue;
+			transportEntries++;
+			// Browser-reported IDs are scoped to that connection. Only charge
+			// the quota of a Pixiv account when the server verified its session.
+			if (!entry.browser && existing.userId === entry.userId) accountEntries++;
 		}
 		if (accountEntries >= MAX_ENTRIES_PER_ACCOUNT)
 			throw new ORPCError("TOO_MANY_REQUESTS", {
@@ -182,7 +104,7 @@ export function createPixivSessions(
 						? "このアカウントの未使用の接続コードが上限に達しました。発行済みのコードを使うか、期限切れを待ってください。"
 						: "このアカウントの接続数が上限に達しました。使用していない Viewer からログアウトしてください。",
 			});
-		if (map.size >= MAX_ENTRIES)
+		if (transportEntries >= MAX_ENTRIES)
 			throw new ORPCError("TOO_MANY_REQUESTS", {
 				message: "接続数の上限に達しました。",
 			});
@@ -190,6 +112,7 @@ export function createPixivSessions(
 		sweep ??= setInterval(() => {
 			for (const entries of [codes, sessions])
 				for (const k of entries.keys()) read(entries, k);
+			pruneBrowsers();
 			if (!codes.size && !sessions.size) {
 				clearInterval(sweep);
 				sweep = undefined;
@@ -201,12 +124,33 @@ export function createPixivSessions(
 		if (!entry) throw loginRequired();
 		return entry;
 	};
+	const issueCode = (entry: Entry) => {
+		const code = randomBytes(16).toString("base64url");
+		insert(codes, code, entry);
+		return { code };
+	};
 	return {
 		async issue(sessionId: string) {
 			const userId = await verify(sessionId);
-			const code = randomBytes(16).toString("base64url");
-			insert(codes, code, { userId, sessionId, expiresAt: now() + 300_000 });
-			return { code };
+			return issueCode({ userId, sessionId, expiresAt: now() + CODE_TTL_MS });
+		},
+		issueBrowser(userId: string) {
+			pruneBrowsers();
+			const expiresAt = now() + CODE_TTL_MS;
+			const browser = new PixivBrowserConnection(expiresAt, now);
+			const code = issueCode({ userId, browser, expiresAt });
+			const key = randomBytes(32).toString("base64url");
+			browsers.set(key, browser);
+			return { ...code, key };
+		},
+		browser(key: string) {
+			const browser = browsers.get(key);
+			if (!browser) throw pixivBrowserOffline();
+			return browser;
+		},
+		closeBrowser(key: string) {
+			browsers.get(key)?.close();
+			browsers.delete(key);
 		},
 		login(code: string) {
 			const entry = read(codes, code);
@@ -215,13 +159,32 @@ export function createPixivSessions(
 					message: "接続コードが無効か、有効期限が切れています。",
 				});
 			const token = randomBytes(32).toString("base64url"),
-				expiresAt = now() + 12 * 60 * 60 * 1000;
+				expiresAt = now() + SESSION_TTL_MS;
 			insert(sessions, token, { ...entry, expiresAt });
 			codes.delete(code);
-			return { token, expiresAt, userId: entry.userId };
+			entry.browser?.connect(expiresAt);
+			return {
+				token,
+				expiresAt,
+				userId: entry.userId,
+				...(entry.browser ? { connection: "browser" as const } : {}),
+			};
 		},
-		async check(token: string) {
+		async check(token: string, signal?: AbortSignal) {
 			const entry = get(token);
+			if (entry.browser) {
+				const userId = await entry.browser.call(
+					{ operation: "account" },
+					pixivUserIdSchema,
+					signal,
+				);
+				if (userId !== entry.userId) {
+					entry.browser.close();
+					sessions.delete(token);
+					throw loginRequired();
+				}
+				return { userId: get(token).userId };
+			}
 			try {
 				if ((await verify(entry.sessionId)) !== entry.userId)
 					throw loginRequired();
@@ -232,10 +195,9 @@ export function createPixivSessions(
 			}
 			return { userId: get(token).userId };
 		},
-		credential: (token?: string) =>
-			token === undefined ? undefined : get(token).sessionId,
 		account: (token: string) => get(token),
 		logout: (token: string) => {
+			sessions.get(token)?.browser?.close();
 			sessions.delete(token);
 		},
 	};

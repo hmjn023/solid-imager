@@ -9,6 +9,23 @@
 	font-size: 16px;
 }
 
+.pixiv-connection-tab {
+	box-sizing: border-box;
+	width: min(100%, 420px);
+	margin: 24px auto;
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.pixiv-connection-tab a {
+	display: inline-block;
+	margin-bottom: 8px;
+}
+
+.pixiv-connection-destination {
+	overflow-wrap: anywhere;
+}
+
 .popup-field {
 	margin-bottom: 16px;
 }

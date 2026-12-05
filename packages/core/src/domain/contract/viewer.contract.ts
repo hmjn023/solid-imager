@@ -35,6 +35,12 @@ import {
 	pixivViewerSessionSchema,
 	pixivWebSessionSchema,
 } from "../external-viewer/pixiv-session";
+import {
+	pixivBrowserCredentialsSchema,
+	pixivBrowserIssueSchema,
+	pixivBrowserPollInputSchema,
+	pixivBrowserPollOutputSchema,
+} from "../external-viewer/pixiv-browser";
 
 const pixivAccountProcedure = oc.meta(omitFromOpenApi).meta(omitFromMcp);
 
@@ -104,6 +110,17 @@ export const viewerContract = {
 		.meta(openapi({ method: "POST", path: "/viewer/pixiv/session-codes" }))
 		.input(z.object({ sessionId: pixivWebSessionSchema }))
 		.output(pixivCodeSchema),
+	issuePixivBrowserCode: pixivAccountProcedure
+		.meta(openapi({ method: "POST", path: "/viewer/pixiv/browser/codes" }))
+		.input(pixivBrowserIssueSchema)
+		.output(pixivBrowserCredentialsSchema),
+	pollPixivBrowser: pixivAccountProcedure
+		.meta(openapi({ method: "POST", path: "/viewer/pixiv/browser/poll" }))
+		.input(pixivBrowserPollInputSchema)
+		.output(pixivBrowserPollOutputSchema),
+	closePixivBrowser: pixivAccountProcedure
+		.meta(openapi({ method: "DELETE", path: "/viewer/pixiv/browser" }))
+		.output(z.null()),
 	loginPixiv: pixivAccountProcedure
 		.meta(openapi({ method: "POST", path: "/viewer/pixiv/session" }))
 		.input(pixivCodeSchema)

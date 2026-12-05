@@ -1242,14 +1242,14 @@ function JobsLoadMore(props: {
 	const [boundary, setBoundary] = createSignal<HTMLDivElement>();
 	observePageBoundary({
 		target: boundary,
-		root: props.root,
+		root: () => props.root(),
 		enabled: () =>
 			props.screen.hasMore() &&
 			!props.screen.isRefreshing() &&
 			!props.screen.isLoadingMore() &&
 			!props.screen.loadMoreError(),
 		rootMargin: "200px",
-		load: props.screen.onLoadMore,
+		load: () => props.screen.onLoadMore(),
 	});
 	return (
 		<div

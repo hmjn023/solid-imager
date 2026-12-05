@@ -1,6 +1,10 @@
 import type { AppContractClient } from "@solid-imager/core/contract";
 import type { JobListRequest } from "@solid-imager/core/jobs";
-import { useInfiniteQuery, useQuery } from "@tanstack/solid-query";
+import {
+	useInfiniteQuery,
+	useIsFetching,
+	useQuery,
+} from "@tanstack/solid-query";
 import { createMemo, createSignal } from "solid-js";
 import {
 	buildInfiniteJobsQueryOptions,
@@ -26,14 +30,24 @@ export function useJobsList(
 ) {
 	const [status, setStatus] = createSignal<JobListRequest["status"]>();
 	const [type, setType] = createSignal<string>();
-	const query = useInfiniteQuery(() =>
+	const options = () =>
 		buildInfiniteJobsQueryOptions(
 			{ status: status(), type: type() },
 			(input, signal) => client.list(input, { signal }),
-		),
-	);
+		);
+	const query = useInfiniteQuery(options);
 	const types = useQuery(() => jobTypesQueryOptions(client));
 	const data = createMemo(() => flattenJobPages(readQueryData(query)));
+	// Read cache activity even while the observer holds committed data during
+	// a transition. Probing the query's pending computation can stall rendering.
+	const currentQuery = () => ({ queryKey: options().queryKey, exact: true });
+	const fetching = useIsFetching(currentQuery);
+	const fetchingNextPage = useIsFetching(() => ({
+		...currentQuery(),
+		predicate: (entry) =>
+			entry.state.fetchMeta?.fetchMore?.direction === "forward",
+	}));
+	const isLoadingMore = () => fetchingNextPage() > 0;
 	const list = {
 		get data() {
 			return data();
@@ -63,9 +77,9 @@ export function useJobsList(
 					fetchStatus: query.fetchStatus,
 					error: query.error,
 				}),
-			isRefreshing: () => query.isFetching && !query.isFetchingNextPage,
+			isRefreshing: () => fetching() > 0 && !isLoadingMore(),
 			hasMore: () => query.hasNextPage,
-			isLoadingMore: () => query.isFetchingNextPage,
+			isLoadingMore,
 			loadMoreError: () => query.isFetchNextPageError,
 			onLoadMore: loadMore,
 		},

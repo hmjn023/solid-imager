@@ -23,6 +23,11 @@ export default createServerEntry<Register>({
 			async () => {
 				const { pathname } = new URL(request.url);
 				if (pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`)) {
+					if (process.env.NODE_ENV === "development") {
+						const { fetchDevSsrApi } =
+							await import("./infrastructure/api/dev-ssr-transport");
+						return fetchDevSsrApi(request.url, request);
+					}
 					const [{ handleApiRequest }, { startBackgroundWorker }] =
 						await Promise.all([
 							import("./infrastructure/api/http-handler"),
