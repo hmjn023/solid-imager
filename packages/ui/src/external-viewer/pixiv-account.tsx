@@ -325,6 +325,11 @@ export function PixivAccountDialog(props: {
 												account.base +
 												t("pixivAccount.andGenerateAConnectionCode")}
 									</p>
+									<Show when={!useCookie()}>
+										<p class="text-sm text-muted-foreground">
+											{t("pixivConnection.keepTabsOpen")}
+										</p>
+									</Show>
 									<div class="grid gap-2">
 										<Label for="pixiv-code">
 											{useCookie()
@@ -359,11 +364,18 @@ export function PixivAccountDialog(props: {
 							}
 						>
 							{(connected) => (
-								<p>
-									{t("pixivAccount.pixivIDValue", {
-										value0: String(connected().userId),
-									})}
-								</p>
+								<>
+									<p>
+										{t("pixivAccount.pixivIDValue", {
+											value0: connected().userId,
+										})}
+									</p>
+									<Show when={connected().connection === "browser"}>
+										<p class="text-sm text-muted-foreground">
+											{t("pixivConnection.keepTabsOpen")}
+										</p>
+									</Show>
+								</>
 							)}
 						</Show>
 						<Show when={account.notice()}>

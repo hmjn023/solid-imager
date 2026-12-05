@@ -22,7 +22,11 @@
     "drizzle-orm": "1.0.0-rc.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.11",
+    "@electric-sql/pglite-pgvector": "0.0.12",
+    "@tanstack/oracles": "0.0.1",
     "@types/node": "^26.6.6",
+    "fast-check": "4.11.0",
     "typescript": "7.0.2",
     "vitest": "^5.0.5"
   }

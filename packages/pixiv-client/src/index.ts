@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/client";
 import {
 	pixivArtworkSchema,
 	pixivImageUrlSchema,
@@ -121,8 +121,14 @@ function matchesOriginalPage(original: string, postId: number, index: number) {
 
 export function createPixivService(
 	fetchRemote: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-	sessionId?: string,
+	options:
+		| { browser: true; sessionId?: never }
+		| {
+				browser?: false;
+				sessionId?: string;
+		  } = {},
 ) {
+	const { browser, sessionId } = options;
 	async function request(
 		path: string,
 		params: URLSearchParams,
@@ -132,14 +138,14 @@ export function createPixivService(
 		const url = new URL(path, "https://www.pixiv.net");
 		url.search = params.toString();
 		const headers: Record<string, string> = {
-			Referer: "https://www.pixiv.net/",
 			Accept: "application/json",
 		};
+		if (!browser) headers.Referer = url.origin + "/";
 		if (sessionId) headers.Cookie = "PHPSESSID=" + sessionId;
 		if (write) {
 			headers["X-CSRF-TOKEN"] = write.token;
 			headers["X-Requested-With"] = "XMLHttpRequest";
-			headers.Origin = url.origin;
+			if (!browser) headers.Origin = url.origin;
 			if (typeof write.body === "string")
 				headers["Content-Type"] = "application/json";
 		}
@@ -155,7 +161,8 @@ export function createPixivService(
 		} catch {
 			throw unavailable("pixiv に接続できませんでした。");
 		}
-		if (!response.ok)
+		if (!response.ok) {
+			void response.body?.cancel().catch(() => {});
 			throw new ORPCError(
 				response.status === 404
 					? "NOT_FOUND"
@@ -169,6 +176,7 @@ export function createPixivService(
 						")。公開範囲やアクセス制限を確認してください。",
 				},
 			);
+		}
 		const data: unknown = await response.json();
 		if (!ajax) return data;
 		const result = envelope.parse(data);
@@ -430,7 +438,7 @@ export function createPixivService(
 			};
 		},
 		async followLatest(page: number) {
-			if (!sessionId)
+			if (!browser && !sessionId)
 				throw new ORPCError("UNAUTHORIZED", {
 					message: "フォロー新着を見るには pixiv にログインしてください。",
 				});
@@ -632,3 +640,5 @@ export function createPixivService(
 		},
 	};
 }
+
+export { readPixivWebAccount } from "./pixiv-web-account";

@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { PGlite } from "@electric-sql/pglite";
+import { PGlite } from "@electric-sql/pglite";
 import { relations, type DrizzleExecutor } from "@solid-imager/db";
 import { SQL } from "bun";
 import { drizzle as drizzleBunSql } from "drizzle-orm/bun-sql";
@@ -38,6 +38,11 @@ function getSharedDbState(): SharedDbState | undefined {
 function setSharedDbState(state: SharedDbState): void {
 	sharedDbGlobal.__SOLID_IMAGER_DB__ = state;
 	sharedDbProcess.__SOLID_IMAGER_DB__ = state;
+}
+
+export async function closePgliteDatabase(): Promise<void> {
+	const client = getSharedDbState()?.queryClient;
+	if (client instanceof PGlite) await client.close();
 }
 
 export function createBunSqlDatabase(client: SQL) {

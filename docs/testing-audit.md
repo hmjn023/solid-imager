@@ -196,6 +196,39 @@ spec・行番号・`--grep`・`--project` で絞り込める。モードを省�
 
 アプリE2E失敗時は `/tmp/solid-imager-e2e/<mode>-<uuid>/server.log` も残る。成功した隔離runtimeは自動削除する。
 
+## TanStack Oracles
+
+通常の Vitest で生成ケース、固定の回帰ケース、判定器に誤った結果を渡す検査を実行する。
+
+| 対象 | 観測する振る舞い | 残る検証範囲 |
+| --- | --- | --- |
+| [検索条件の正規化](../packages/core/src/domain/search/logic.oracle.test.ts) | 入れ子から未入力の数値条件を除き、`0` と明示的な空判定を保持する | SQL 実行での検索結果 |
+| [検索モード変換とプリセットの復元](../packages/core/src/domain/search/conversion.oracle.test.ts) | 変換後の簡易検索を再構築して条件の意味を照合する。否定付きグループと複数キーワードの AND は既定のフォールバックで処理し、[旧形式セッションの回帰テスト](../packages/core/src/domain/search/session.test.ts)でも保持を確認する | 画面操作と DB 上の全文検索 |
+| [ジョブの状態遷移](../packages/db/src/repositories/job-lifecycle.oracle.test.ts) | マイグレーションを適用した PGlite で、取得順、キャンセル、期限切れ、再取得、古い試行からの完了を照合する | バッチ集計と複数接続のロック競合 |
+| [ローカルメディア移動の障害復旧](../packages/application/src/tests/media-transfer-recovery.oracle.test.ts) | 一時ディレクトリの内容とリポジトリ境界の確定済みデータを照合する。ロールバック後の再試行、同名ファイル、コミット結果が不明な場合を含む | 一括・同時移動、リモートストレージ、HTTP エラーの表現 |
+| [DB 検索とページング](../packages/db/src/repositories/media-search.oracle.test.ts) | 入れ子の条件、タグ、欠損値、ソース指定、同値を ID で並べたページと総件数を PGlite と参照モデルで照合する | ページ取得の間のデータ更新、タグ名のリダイレクト、照合順序 |
+| [インポートバッチの再試行](../packages/db/src/repositories/import-batch-retry.oracle.test.ts) | 子工程の進行や再試行に対して、対象単位の親バッチ集計と成功済み工程の保持を PGlite で照合する | スキャン・アップロードの中断や、複数の DB 接続からの同時更新 |
+| [TAR バックアップの再復元](../apps/server/src/tests/integration/backup-tar-replay.oracle.test.ts) | 同じ TAR を繰り返し復元し、パスごとの原本、メディア種別、タグ、復元先の ID と無関係な既存データを一時ディレクトリと PGlite で照合する | リモートストレージ、Bun.SQL の COPY 経路、復元を中断した場合の復旧 |
+
+オラクルだけを実行する場合は `bun run test oracle.test` を使う。`oracle-gaps` は対象パッケージから実行できる。
+
+```bash
+bun run --cwd packages/core oracle-gaps --package . --source src/domain/search/logic.ts --seed 7351 --contexts 2
+bun run --cwd packages/db oracle-gaps --package . --source src/repositories/job-repository.ts --seed 14113 --contexts 2 --pool forks --only repositories/job-repository.ts:M46,repositories/job-repository.ts:M50,repositories/job-repository.ts:M297,repositories/job-repository.ts:M451,repositories/job-repository.ts:M494,repositories/job-repository.ts:M499,repositories/job-repository.ts:M547
+bun run --cwd packages/application oracle-gaps --package . --source src/services/media-transfer-service.ts,src/services/media-deletion-effects.ts --seed 1523 --contexts 2 --sample 48
+```
+
+`oracle-gaps` が出力する `summary.md` で、検出できた変異、残った変異、対象のオラクルが所有していない関数の変異を確認できる。終了コード 0 は検査の完走を示す。再調査するときは、レポートに記載されたシードや `--only` の変異 ID を使う。
+
+### 変異テストの結果（2026-12-04）
+
+- 検索の正規化・変換では対象内の127件中121件を検出した。残り6件は、呼び出し元で同じ拒否結果になる内部の戻り値4件、二重にある拒否処理の実行量1件、元のモードへの復元で結果に差が出ないパッチ1件。対象外の関数に72件あった。
+- ジョブでは選んだ自動変異7件と、試行番号チェックの削除、キャンセル要求済みの期限切れジョブを `pending` に戻す変更の2件をすべて検出した。
+- メディア移動では変更行の変異7件すべてを検出した。移動と削除処理のサンプルでは選出された81件のうち30件を検出した。残り44件にはメタデータ、ジョブ登録とイベント、単体削除、並行操作で移動元の行が消える経路などがあり、7件は対象外の関数にあった。
+- DB 検索では変更行に対する自動変異7件と、第2ソートキーを外した変異1件をすべて検出した。データが一定のとき、主ソート値が同じ行は ID を同じ昇降順で並べる。
+- インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
+- TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
+
 ## 2026-11-13 の計測
 
 同じマシンで変更前後を各1回実行した。通常テストはコマンド全体の経過時間、ブラウザーテストは隔離環境の起動を含むPlaywrightの所要時間。

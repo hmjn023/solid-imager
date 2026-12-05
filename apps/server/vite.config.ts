@@ -11,6 +11,7 @@ import { nitro } from "nitro/vite";
 import { toNodeHandler } from "srvx/node";
 import { devtools } from "@tanstack/devtools-vite";
 import mkcert from "vite-plugin-mkcert";
+import { startDevSsrApi } from "./src/infrastructure/api/dev-ssr-transport";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isE2e = process.env.E2E === "1";
@@ -119,8 +120,10 @@ async function loadDevApi() {
 			serverModuleUrl("src/infrastructure/logger.ts"),
 		),
 	]);
+	const handle = (request: Request) => handleApiRequest(request, initServices);
 	return {
-		handle: toNodeHandler((request) => handleApiRequest(request, initServices)),
+		handle: toNodeHandler(handle),
+		handleSsr: handle,
 		initServices,
 		startBackgroundWorker,
 		logger,
@@ -134,48 +137,67 @@ function getDevApi() {
 	return devApiPromise;
 }
 
-const devApiMiddlewarePlugin = (): Plugin => ({
-	name: "dev-api-middleware",
-	apply: "serve",
-	configureServer(server) {
-		// Serve all API requests from one process so PGlite and Pixiv sessions
-		// are shared with the worker, MCP, and the media routes.
-		let workerStarted = false;
-		server.middlewares.use(async (req, res, next) => {
-			const { pathname } = new URL(req.url ?? "/", "http://localhost");
-			if (pathname !== API_PREFIX && !pathname.startsWith(`${API_PREFIX}/`)) {
-				next();
-				return;
-			}
-			try {
-				const api = await getDevApi();
-				if (!workerStarted && pathname !== `${API_PREFIX}/health`) {
-					res.once("finish", () => {
-						if (workerStarted || res.statusCode < 200 || res.statusCode >= 300)
-							return;
-						try {
-							api.startBackgroundWorker();
-							workerStarted = true;
-							if (isDevStartupMeasurement) {
-								api.logger.info(
-									"Dev startup measurement: matched API response finished",
+const devApiMiddlewarePlugin = (): Plugin => {
+	let internal: Awaited<ReturnType<typeof startDevSsrApi>> | undefined;
+	return {
+		name: "dev-api-middleware",
+		apply: (_config, env) => env.command === "serve" && !env.isPreview,
+		config: {
+			order: "pre",
+			async handler() {
+				// Configure the endpoint before Nitro initializes its dev worker.
+				internal = await startDevSsrApi(async (request) =>
+					(await getDevApi()).handleSsr(request),
+				);
+			},
+		},
+		closeBundle() {
+			return internal?.close(true);
+		},
+		configureServer(server) {
+			// Serve all API requests from one process so PGlite and Pixiv sessions
+			// are shared across SSR, the worker, MCP, and the media routes.
+			let workerStarted = false;
+			server.middlewares.use(async (req, res, next) => {
+				const { pathname } = new URL(req.url ?? "/", "http://localhost");
+				if (pathname !== API_PREFIX && !pathname.startsWith(`${API_PREFIX}/`)) {
+					next();
+					return;
+				}
+				try {
+					const api = await getDevApi();
+					if (!workerStarted && pathname !== `${API_PREFIX}/health`) {
+						res.once("finish", () => {
+							if (
+								workerStarted ||
+								res.statusCode < 200 ||
+								res.statusCode >= 300
+							)
+								return;
+							try {
+								api.startBackgroundWorker();
+								workerStarted = true;
+								if (isDevStartupMeasurement) {
+									api.logger.info(
+										"Dev startup measurement: matched API response finished",
+									);
+								}
+							} catch (error) {
+								api.logger.error(
+									{ err: error },
+									"Failed to start background worker after dev API response",
 								);
 							}
-						} catch (error) {
-							api.logger.error(
-								{ err: error },
-								"Failed to start background worker after dev API response",
-							);
-						}
-					});
+						});
+					}
+					await api.handle(req, res);
+				} catch (error) {
+					next(error);
 				}
-				await api.handle(req, res);
-			} catch (error) {
-				next(error);
-			}
-		});
-	},
-});
+			});
+		},
+	};
+};
 
 const e2eReadinessPlugin = (): Plugin => ({
 	name: "e2e-readiness",
@@ -395,7 +417,7 @@ export default defineConfig({
 				"ffmpeg-static",
 				"fluent-ffmpeg",
 				"@electric-sql/pglite",
-				"archiver",
+				"tar-stream",
 				"sharp",
 			],
 		},
@@ -416,7 +438,7 @@ export default defineConfig({
 			"ffmpeg-static",
 			"ffmpeg-static-static",
 			"fluent-ffmpeg",
-			"archiver",
+			"tar-stream",
 			"dghs-imgutils-rs",
 			"sharp",
 		],

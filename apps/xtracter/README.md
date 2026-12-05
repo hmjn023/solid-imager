@@ -20,6 +20,14 @@ xtracter is a Chrome extension that extracts images from X (Twitter), Pixiv, pix
 
 Manager → 作者・外部アカウントで現在の@ユーザー名を入力し、確認ダイアログからXプロフィールを開く。Xにログインしたブラウザでプロフィールの読み込みが完了すると、取得結果がManagerへ戻る。本人のアカウントと照合してチェックを入れ、確認ボタンで登録する。取得に失敗した場合は接続先設定とXへのログインを確認し、Managerから新しい確認用リンクを開く。
 
+## Pixiv ビューアーのアカウント連携
+
+1. Chrome で Pixiv にログインし、Pixiv のタブを開いておく。xtracter の API URL をビューアーと同じサーバーに設定する。
+2. xtracter の「pixiv の連携タブを開く」から「ビューアーの接続コードを発行」を押す。
+3. Solid Imager の Pixiv ビューアーにコードを入力する。連携中は Pixiv のタブと xtracter の連携タブを開いておく。「連携を終了」かビューアーのログアウトで切断できる。
+
+発行時のログイン確認とビューアーで選んだ操作は、Chrome の Pixiv タブ内で行う。xtracter から Solid Imager に送るのは接続情報と操作結果で、Pixiv の Cookie や CSRF トークンは Chrome 内に留まる。アクセスを制限された場合は連携を終了する。
+
 ## Development
 
 Pixiv対応を既存環境へ反映するときは、サーバーのDBマイグレーション（`author_platform` への `pixiv` 追加）を適用し、拡張機能を再ビルド・再読み込みする。

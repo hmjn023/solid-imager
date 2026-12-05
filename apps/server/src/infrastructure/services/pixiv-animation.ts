@@ -2,13 +2,17 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pixivDownloadItem } from "@solid-imager/core/external-viewer";
-import { pixivSessions, pixivBearerToken } from "./pixiv-sessions";
-import { createPixivService } from "./pixiv-service";
+import { ORPCError } from "@orpc/server";
+import { pixivBearerToken } from "./pixiv-sessions";
+import { pixivViewerService } from "./pixiv-viewer";
 import { downloadUgoiraArchive } from "./ugoira-download";
 import { convertUgoiraToMp4 } from "./ugoira-converter";
 
-async function render(id: number, sessionId?: string): Promise<Blob> {
-	const post = await createPixivService(fetch, sessionId).getPost(id);
+async function render(
+	id: number,
+	service: ReturnType<typeof pixivViewerService>,
+): Promise<Blob> {
+	const post = await service.getPost(id);
 	const item = pixivDownloadItem(post, 0);
 	if (!post.animation || !item?.ugoira)
 		throw new Error("うごイラを取得できませんでした。");
@@ -33,10 +37,10 @@ export async function servePixivAnimation(
 ) {
 	if (!Number.isSafeInteger(id) || id < 1)
 		return new Response(null, { status: 400 });
-	let token, sessionId;
+	let token, service;
 	try {
 		token = pixivBearerToken(authorization);
-		sessionId = pixivSessions.credential(token);
+		service = pixivViewerService(token);
 	} catch {
 		return new Response(null, { status: 401 });
 	}
@@ -45,7 +49,7 @@ export async function servePixivAnimation(
 	let work = inFlight.get(key);
 	if (!work) {
 		if (inFlight.size >= 2) return new Response(null, { status: 429 });
-		work = render(id, sessionId)
+		work = render(id, service)
 			.then((blob) => {
 				last = { key, blob, expires: Date.now() + 300_000 };
 				return blob;
@@ -55,7 +59,11 @@ export async function servePixivAnimation(
 	}
 	try {
 		return video(await work);
-	} catch {
+	} catch (error) {
+		if (error instanceof ORPCError && error.code === "UNAUTHORIZED")
+			return new Response(null, { status: 401 });
+		if (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS")
+			return new Response(null, { status: 429 });
 		return new Response("うごイラを再生できませんでした。", { status: 502 });
 	}
 }

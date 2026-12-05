@@ -776,7 +776,11 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 			params.sort ?? "",
 		);
 
-		const orderBy = getOrderByClause(params.sort, params.order);
+		// Use the media ID to keep page boundaries stable when primary values tie.
+		const orderBy = [
+			getOrderByClause(params.sort, params.order),
+			params.order === "asc" ? asc(medias.id) : desc(medias.id),
+		];
 		const isSimpleDateSearch =
 			!params.condition &&
 			!needsDetailsJoin &&
@@ -789,7 +793,7 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 				.where(whereClause)
 				.limit(params.limit ?? DEFAULT_LIMIT)
 				.offset(params.offset ?? DEFAULT_OFFSET)
-				.orderBy(orderBy);
+				.orderBy(...orderBy);
 			const [{ count }] = await client
 				.select({ count: sql<number>`count(*)` })
 				.from(medias)
@@ -818,7 +822,7 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 			.where(whereClause)
 			.limit(params.limit ?? DEFAULT_LIMIT)
 			.offset(params.offset ?? DEFAULT_OFFSET)
-			.orderBy(orderBy);
+			.orderBy(...orderBy);
 
 		const total =
 			result.length > 0

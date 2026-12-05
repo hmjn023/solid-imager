@@ -3,10 +3,16 @@ import { z } from "zod";
 export const pixivCodeSchema = z.object({
 	code: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
 });
+export const pixivUserIdSchema = z
+	.string()
+	.regex(/^[1-9]\d*$/)
+	.max(30);
+export const pixivSessionSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const pixivViewerSessionSchema = z.object({
-	token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-	userId: z.string().regex(/^[1-9]\d*$/),
+	token: pixivSessionSecretSchema,
+	userId: pixivUserIdSchema,
 	expiresAt: z.number().int().positive(),
+	connection: z.literal("browser").optional(),
 });
 export type PixivViewerSession = z.infer<typeof pixivViewerSessionSchema>;
 

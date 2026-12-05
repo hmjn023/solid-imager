@@ -31,13 +31,13 @@ if (isServer) {
 	// TanStack Start expects getRouter to synchronously return a router. Keep
 	// initialization asynchronous so server-only dependencies remain outside the
 	// client module graph; route handlers still initialize their own services.
-	void Promise.all([
-		import("./infrastructure/logger"),
-		import("./infrastructure/bootstrap"),
-	])
-		.then(([{ logger }, { initServices }]) => {
+	void import("./infrastructure/logger")
+		.then(async ({ logger }) => {
 			serverLogger = logger;
-			initServices();
+			if (process.env.NODE_ENV !== "development") {
+				const { initServices } = await import("./infrastructure/bootstrap");
+				initServices();
+			}
 		})
 		.catch((error: unknown) => {
 			if (serverLogger) {

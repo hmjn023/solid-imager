@@ -3,7 +3,7 @@ import {
 	resolvePixivQuery,
 	matchSnapshotTags,
 } from "~/infrastructure/services/viewer-tags";
-import { createPixivService } from "~/infrastructure/services/pixiv-service";
+import { createPixivService } from "@solid-imager/pixiv-client";
 import { servePixivImage } from "~/infrastructure/services/pixiv-image";
 import { createRouterClient } from "@orpc/server";
 import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
@@ -42,29 +42,32 @@ it("converts the shared include, exclusion and optional tags while preserving am
 });
 it("searches pixiv exact tags, respects upstream page caps and keeps auth on the metadata host", async () => {
 	let requested: URL | undefined, headers: Headers | undefined;
-	const service = createPixivService(async (input, init) => {
-		requested = input;
-		headers = new Headers(init?.headers);
-		return Response.json({
-			error: false,
-			body: {
-				illustManga: {
-					data: [
-						{
-							id: "123",
-							title: "test",
-							userName: "a",
-							pageCount: 3,
-							url: null,
-						},
-						{ isAdContainer: true },
-					],
-					lastPage: 10,
-					total: 10000,
+	const service = createPixivService(
+		async (input, init) => {
+			requested = input;
+			headers = new Headers(init?.headers);
+			return Response.json({
+				error: false,
+				body: {
+					illustManga: {
+						data: [
+							{
+								id: "123",
+								title: "test",
+								userName: "a",
+								pageCount: 3,
+								url: null,
+							},
+							{ isAdContainer: true },
+						],
+						lastPage: 10,
+						total: 10000,
+					},
 				},
-			},
-		});
-	}, "fixture");
+			});
+		},
+		{ sessionId: "fixture" },
+	);
 	const res = await service.search("初音ミク -モノクロ", 10);
 	expect(requested?.origin).toBe("https://www.pixiv.net");
 	expect(requested?.searchParams.get("word")).toBe("初音ミク -モノクロ");
@@ -196,39 +199,42 @@ it("suggests canonical tags for Japanese spellings and ranks exact aliases first
 
 it("paginates an author's illustrations and manga in newest ID order and keeps credentials on Pixiv", async () => {
 	const calls: URL[] = [];
-	const service = createPixivService(async (url, init) => {
-		calls.push(url);
-		expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
-		if (url.pathname.endsWith("/all"))
+	const service = createPixivService(
+		async (url, init) => {
+			calls.push(url);
+			expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
+			if (url.pathname.endsWith("/all"))
+				return Response.json({
+					error: false,
+					body: {
+						illusts: Object.fromEntries(
+							Array.from({ length: 49 }, (_, i) => [String(i + 1), null]),
+						),
+						manga: { "50": null, "49": null },
+					},
+				});
+			const ids = url.searchParams.getAll("ids[]");
 			return Response.json({
 				error: false,
 				body: {
-					illusts: Object.fromEntries(
-						Array.from({ length: 49 }, (_, i) => [String(i + 1), null]),
+					works: Object.fromEntries(
+						ids.map((id) => [
+							id,
+							{
+								id,
+								title: "work" + id,
+								userId: "23",
+								userName: "author",
+								pageCount: 1,
+								url: null,
+							},
+						]),
 					),
-					manga: { "50": null, "49": null },
 				},
 			});
-		const ids = url.searchParams.getAll("ids[]");
-		return Response.json({
-			error: false,
-			body: {
-				works: Object.fromEntries(
-					ids.map((id) => [
-						id,
-						{
-							id,
-							title: "work" + id,
-							userId: "23",
-							userName: "author",
-							pageCount: 1,
-							url: null,
-						},
-					]),
-				),
-			},
-		});
-	}, "fixture");
+		},
+		{ sessionId: "fixture" },
+	);
 	const first = await service.userWorks("23", 1);
 	expect(first.posts).toHaveLength(48);
 	expect(first.posts[0].id).toBe(50);
@@ -250,24 +256,27 @@ it("returns related cards without the current work, duplicates, ads or masked wo
 		url: null,
 		pageCount: 2,
 	};
-	const service = createPixivService(async (url, init) => {
-		expect(url.pathname).toBe("/ajax/illust/123/recommend/init");
-		expect(url.searchParams.get("limit")).toBe("18");
-		expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
-		return Response.json({
-			error: false,
-			body: {
-				illusts: [
-					row,
-					row,
-					{ ...row, id: "123" },
-					{ isAdContainer: true },
-					{ isMasked: true },
-				],
-				nextIds: ["789"],
-			},
-		});
-	}, "fixture");
+	const service = createPixivService(
+		async (url, init) => {
+			expect(url.pathname).toBe("/ajax/illust/123/recommend/init");
+			expect(url.searchParams.get("limit")).toBe("18");
+			expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
+			return Response.json({
+				error: false,
+				body: {
+					illusts: [
+						row,
+						row,
+						{ ...row, id: "123" },
+						{ isAdContainer: true },
+						{ isMasked: true },
+					],
+					nextIds: ["789"],
+				},
+			});
+		},
+		{ sessionId: "fixture" },
+	);
 	expect(await service.related(123)).toEqual({
 		nextIds: [789],
 		posts: [
@@ -283,24 +292,27 @@ it("returns related cards without the current work, duplicates, ads or masked wo
 });
 
 it("requests only the next batch and excludes unrelated recommendations", async () => {
-	const service = createPixivService(async (url, init) => {
-		expect(url.pathname).toBe("/ajax/illust/recommend/illusts");
-		expect(url.searchParams.getAll("illust_ids[]")).toEqual(["456", "789"]);
-		expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
-		return Response.json({
-			error: false,
-			body: {
-				illusts: [456, 789, 1000].map((id) => ({
-					id,
-					title: "work",
-					userName: "artist",
-					url: null,
-					pageCount: 1,
-				})),
-				nextIds: ["1001"],
-			},
-		});
-	}, "fixture");
+	const service = createPixivService(
+		async (url, init) => {
+			expect(url.pathname).toBe("/ajax/illust/recommend/illusts");
+			expect(url.searchParams.getAll("illust_ids[]")).toEqual(["456", "789"]);
+			expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
+			return Response.json({
+				error: false,
+				body: {
+					illusts: [456, 789, 1000].map((id) => ({
+						id,
+						title: "work",
+						userName: "artist",
+						url: null,
+						pageCount: 1,
+					})),
+					nextIds: ["1001"],
+				},
+			});
+		},
+		{ sessionId: "fixture" },
+	);
 	const result = await service.related(123, [456, 789]);
 	expect(result.posts.map((post) => post.id)).toEqual([456, 789]);
 	expect(result.nextIds).toEqual([]);
@@ -308,30 +320,33 @@ it("requests only the next batch and excludes unrelated recommendations", async 
 
 it("selects ranking periods and retrieves authenticated followed works with pagination", async () => {
 	const requests: URL[] = [];
-	const service = createPixivService(async (url, init) => {
-		requests.push(url);
-		if (url.pathname === "/ranking.php")
-			return Response.json({ contents: [], next: false });
-		expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
-		return Response.json({
-			error: false,
-			body: {
-				page: { isLastPage: url.searchParams.get("p") === "2" },
-				thumbnails: {
-					illust: [
-						{
-							id: "123",
-							title: "followed",
-							userName: "artist",
-							url: null,
-							pageCount: 1,
-						},
-						{ isAdContainer: true },
-					],
+	const service = createPixivService(
+		async (url, init) => {
+			requests.push(url);
+			if (url.pathname === "/ranking.php")
+				return Response.json({ contents: [], next: false });
+			expect(new Headers(init.headers).get("Cookie")).toBe("PHPSESSID=fixture");
+			return Response.json({
+				error: false,
+				body: {
+					page: { isLastPage: url.searchParams.get("p") === "2" },
+					thumbnails: {
+						illust: [
+							{
+								id: "123",
+								title: "followed",
+								userName: "artist",
+								url: null,
+								pageCount: 1,
+							},
+							{ isAdContainer: true },
+						],
+					},
 				},
-			},
-		});
-	}, "fixture");
+			});
+		},
+		{ sessionId: "fixture" },
+	);
 	await service.search("", 1, "weekly");
 	expect(requests[0].searchParams.get("mode")).toBe("weekly");
 	const first = await service.search("", 1, "follow");
