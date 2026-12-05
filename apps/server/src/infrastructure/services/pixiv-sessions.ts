@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { ORPCError } from "@orpc/server";
+import { pixivUserIdSchema } from "@solid-imager/core/external-viewer";
 import { readPixivWebAccount } from "@solid-imager/pixiv-client";
 import {
 	PixivBrowserConnection,
@@ -85,9 +86,16 @@ export function createPixivSessions(
 	// Discard expired credentials even when no client makes another request.
 	let sweep: ReturnType<typeof setInterval> | undefined;
 	const insert = (map: Map<string, Entry>, key: string, entry: Entry) => {
+		let transportEntries = 0;
 		let accountEntries = 0;
 		for (const existingKey of map.keys()) {
-			if (read(map, existingKey)?.userId === entry.userId) accountEntries++;
+			const existing = read(map, existingKey);
+			if (!existing || Boolean(existing.browser) !== Boolean(entry.browser))
+				continue;
+			transportEntries++;
+			// Browser-reported IDs are scoped to that connection. Only charge
+			// the quota of a Pixiv account when the server verified its session.
+			if (!entry.browser && existing.userId === entry.userId) accountEntries++;
 		}
 		if (accountEntries >= MAX_ENTRIES_PER_ACCOUNT)
 			throw new ORPCError("TOO_MANY_REQUESTS", {
@@ -96,7 +104,7 @@ export function createPixivSessions(
 						? "このアカウントの未使用の接続コードが上限に達しました。発行済みのコードを使うか、期限切れを待ってください。"
 						: "このアカウントの接続数が上限に達しました。使用していない Viewer からログアウトしてください。",
 			});
-		if (map.size >= MAX_ENTRIES)
+		if (transportEntries >= MAX_ENTRIES)
 			throw new ORPCError("TOO_MANY_REQUESTS", {
 				message: "接続数の上限に達しました。",
 			});
@@ -162,9 +170,21 @@ export function createPixivSessions(
 				...(entry.browser ? { connection: "browser" as const } : {}),
 			};
 		},
-		async check(token: string) {
+		async check(token: string, signal?: AbortSignal) {
 			const entry = get(token);
-			if (entry.browser) return { userId: entry.userId };
+			if (entry.browser) {
+				const userId = await entry.browser.call(
+					{ operation: "account" },
+					pixivUserIdSchema,
+					signal,
+				);
+				if (userId !== entry.userId) {
+					entry.browser.close();
+					sessions.delete(token);
+					throw loginRequired();
+				}
+				return { userId: get(token).userId };
+			}
 			try {
 				if ((await verify(entry.sessionId)) !== entry.userId)
 					throw loginRequired();

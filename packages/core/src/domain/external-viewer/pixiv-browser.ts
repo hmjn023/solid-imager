@@ -22,6 +22,7 @@ const pageSchema = externalSearchSchema.shape.page;
 // The extension accepts Viewer operations; upstream paths, headers and methods
 // are selected by the packaged Pixiv client within the Pixiv tab.
 const operationSchema = z.discriminatedUnion("operation", [
+	z.object({ operation: z.literal("account") }),
 	z.object({ operation: z.literal("artwork"), input: artworkIdSchema }),
 	z.object({
 		operation: z.literal("related"),

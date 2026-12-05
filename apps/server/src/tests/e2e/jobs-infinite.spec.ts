@@ -56,7 +56,7 @@ async function openJobsFromWorkspace(page: Page): Promise<void> {
 	});
 	const mobile = await menu.isVisible();
 	if (mobile) await menu.click();
-	await page.getByRole("link", { name: "ジョブ", exact: true }).click();
+	await page.getByRole("link", { name: /^ジョブ(?:（|$)/ }).click();
 	await expect(page).toHaveURL(/\/jobs$/);
 	if (mobile) await expect(page.locator('[role="dialog"]')).toHaveCount(0);
 }
@@ -171,6 +171,7 @@ test("loads more jobs on scroll and counts all status/type matches beyond the fi
 }) => {
 	const requests: JobListRequest[] = [];
 	let failMore = true;
+	const releasePage = Promise.withResolvers<void>();
 	browserHealth.allowResponseFailure(apiPathPattern("jobs/list"));
 	browserHealth.allowConsole(
 		"Failed to load resource: the server responded with a status of 503",
@@ -189,6 +190,7 @@ test("loads more jobs on scroll and counts all status/type matches beyond the fi
 		} as JobListRequest;
 		requests.push(input);
 		if (failMore && input.offset > 0) {
+			await releasePage.promise;
 			await route.fulfill({
 				status: 503,
 				contentType: "text/plain",
@@ -218,6 +220,17 @@ test("loads more jobs on scroll and counts all status/type matches beyond the fi
 		page.getByText("全240件中200件を表示", { exact: true }),
 	).toBeVisible();
 	await rows.last().scrollIntoViewIfNeeded();
+	try {
+		const loading = page.getByRole("button", {
+			name: "ジョブ一覧を読み込んでいます...",
+			exact: true,
+		});
+		await expect(loading).toBeDisabled();
+		await expect(loading).toHaveAttribute("aria-busy", "true");
+		await expect(rows).toHaveCount(200);
+	} finally {
+		releasePage.resolve();
+	}
 	await expect(
 		page.getByText("ジョブの追加読み込みに失敗しました。再試行してください。", {
 			exact: true,

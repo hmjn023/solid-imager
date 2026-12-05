@@ -92,8 +92,11 @@ export const viewerRouter = os.router({
 	loginPixiv: os.loginPixiv.handler(({ input }) =>
 		pixivSessions.login(input.code),
 	),
-	checkPixivSession: os.checkPixivSession.handler(({ context }) =>
-		pixivSessions.check(pixivBearerToken(context.pixivAuthorization) ?? ""),
+	checkPixivSession: os.checkPixivSession.handler(({ context, signal }) =>
+		pixivSessions.check(
+			pixivBearerToken(context.pixivAuthorization) ?? "",
+			signal,
+		),
 	),
 	logoutPixiv: os.logoutPixiv.handler(({ context }) => {
 		pixivSessions.logout(pixivBearerToken(context.pixivAuthorization) ?? "");

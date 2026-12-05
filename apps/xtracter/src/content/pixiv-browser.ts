@@ -29,6 +29,7 @@ function runOperation(
 	service: ReturnType<typeof createPixivService>,
 	account: { userId: string; csrfToken?: string },
 ) {
+	if (request.operation === "account") return account.userId;
 	const { input, operation } = request;
 	switch (operation) {
 		case "artwork":
@@ -58,7 +59,7 @@ function bindPort(
 	signal: AbortSignal,
 	disconnect: () => void,
 ) {
-	let account: Awaited<ReturnType<typeof readPixivWebAccount>> | undefined;
+	let userId: string | undefined;
 	let verificationAttempted = false;
 	let busy = false;
 	let blocked: PixivBrowserFailure | undefined;
@@ -85,6 +86,8 @@ function bindPort(
 		return response;
 	};
 	const service = createPixivService(sameOriginFetch, { browser: true });
+	const readAccount = () =>
+		readPixivWebAccount(sameOriginFetch, "pixiv connection failed");
 	port.onMessage.addListener((value: unknown) => {
 		const message = pixivBrowserMessageSchema.safeParse(value);
 		if (!message.success || busy) {
@@ -104,19 +107,21 @@ function bindPort(
 			if (verificationAttempted) return { ok: false, code: "UNAUTHORIZED" };
 			verificationAttempted = true;
 			try {
-				account = await readPixivWebAccount(
-					sameOriginFetch,
-					"pixiv connection failed",
-				);
-				return { ok: true, userId: account.userId };
+				userId = (await readAccount()).userId;
+				return { ok: true, userId };
 			} catch (error) {
 				return { ok: false, code: blocked ?? errorCode(error) };
 			}
 		}
 		const { id, request } = message.task;
-		if (!account || blocked)
+		if (!userId || blocked)
 			return { id, result: { ok: false, code: blocked ?? "UNAUTHORIZED" } };
 		try {
+			const account = await readAccount();
+			if (account.userId !== userId) {
+				blocked = "UNAUTHORIZED";
+				return { id, result: { ok: false, code: blocked } };
+			}
 			const data = await runOperation(request, service, account);
 			if (blocked) return { id, result: { ok: false, code: blocked } };
 			return { id, result: { ok: true, data } };

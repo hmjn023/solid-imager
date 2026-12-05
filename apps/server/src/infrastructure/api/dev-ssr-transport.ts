@@ -54,7 +54,10 @@ export function fetchDevSsrApi(input: string, init?: RequestInit) {
 	if (!endpoint || !token)
 		throw new Error("The local dev SSR API is unavailable");
 	const url = new URL(input);
-	const request = new Request(endpoint + url.pathname + url.search, init);
+	const destination = new URL(endpoint);
+	destination.pathname = url.pathname;
+	destination.search = url.search;
+	const request = new Request(destination, init);
 	request.headers.set(TOKEN_HEADER, token);
 	request.headers.set(ORIGIN_HEADER, url.origin);
 	return fetch(request, { redirect: "error" });

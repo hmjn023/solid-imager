@@ -62,6 +62,8 @@ export async function servePixivAnimation(
 	} catch (error) {
 		if (error instanceof ORPCError && error.code === "UNAUTHORIZED")
 			return new Response(null, { status: 401 });
+		if (error instanceof ORPCError && error.code === "TOO_MANY_REQUESTS")
+			return new Response(null, { status: 429 });
 		return new Response("うごイラを再生できませんでした。", { status: 502 });
 	}
 }
