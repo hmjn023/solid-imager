@@ -645,9 +645,7 @@ export const BackupService = {
 			width: item.width ?? 0,
 			height: item.height ?? 0,
 			fileSize: item.fileSize || 0,
-			mediaType: (item.mediaType === "image" || item.mediaType === "video"
-				? item.mediaType
-				: "image") as "image" | "video",
+			mediaType: item.mediaType ?? ("image" as const),
 			createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
 			modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : new Date(),
 			indexedAt: item.indexedAt ?? new Date(),
@@ -660,6 +658,12 @@ export const BackupService = {
 		const mediaPathToId = new Map<string, string>();
 		for (let i = 0; i < mediaValues.length; i += ChunkSize) {
 			const chunk = mediaValues.slice(i, i + ChunkSize);
+			// The image fallback applies only to new rows from older dumps without a type.
+			const typedPaths = validItems
+				.slice(i, i + ChunkSize)
+				.flatMap((item) =>
+					item.mediaType === undefined ? [] : [item.filePath ?? ""],
+				);
 			const restoredRows = await d
 				.insert(medias)
 				.values(chunk)
@@ -673,6 +677,12 @@ export const BackupService = {
 						width: sql`excluded.width`,
 						height: sql`excluded.height`,
 						fileSize: sql`excluded.file_size`,
+						...(typedPaths.length > 0 && {
+							mediaType:
+								typedPaths.length === chunk.length
+									? sql`excluded.media_type`
+									: sql`case when ${inArray(sql`excluded.file_path`, typedPaths)} then excluded.media_type else ${medias.mediaType} end`,
+						}),
 					},
 				})
 				.returning();

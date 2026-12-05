@@ -1,22 +1,12 @@
-/// <reference types="node" />
-
-import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
-import { vector } from "@electric-sql/pglite-pgvector";
 import type { Job, JobAttemptOutcome } from "@solid-imager/core/jobs";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
-import { relations } from "../relations";
 import { jobs } from "../schema";
+import { createMigratedOracleDatabase } from "../tests/migrated-oracle-database";
 import { createJobRepository } from "./job-repository";
 
-const migrationsFolder = fileURLToPath(
-	new URL("../../../../apps/server/drizzle/", import.meta.url),
-);
 const expiredAt = new Date("2000-01-01T00:00:00.000Z");
 const recoveryCutoff = new Date("2001-01-01T00:00:00.000Z");
 const lawId = "standalone-job-lifecycle";
@@ -208,24 +198,17 @@ function checkpoint(index: number, action: Action) {
 	return `step ${index + 1} ${action.kind}`;
 }
 
-let database: ReturnType<typeof initDatabase>;
-let client: PGlite;
-
-function initDatabase(client: PGlite) {
-	return drizzle({ client, relations });
-}
+let fixture: Awaited<ReturnType<typeof createMigratedOracleDatabase>>;
 
 beforeAll(async () => {
-	client = new PGlite({ extensions: { vector } });
-	database = initDatabase(client);
-	await migrate(database, { migrationsFolder });
+	fixture = await createMigratedOracleDatabase();
 }, 60_000);
 
 afterAll(async () => {
-	await client?.close();
+	await fixture?.client.close();
 });
 
-const repository = createJobRepository(() => database);
+const repository = createJobRepository(() => fixture.database);
 const staleAttempt = "old attempt after a reclaim";
 const requestedCancellation = "cancel request before finishing";
 const reclaimedHistory = "recovery gives the job to a new attempt";
@@ -361,6 +344,7 @@ oracleProperty({
 		});
 	},
 	driver: async (history, observe) => {
+		const { database } = fixture;
 		await database.delete(jobs);
 		let stored = new Map<string, Job>();
 		for (const [index, action] of history.entries()) {
