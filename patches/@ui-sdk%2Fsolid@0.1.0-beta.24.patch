@@ -1,0 +1,38 @@
+diff --git a/dist/solid/use-primitive.jsx b/dist/solid/use-primitive.jsx
+index f54963b1563bc0111718e1d7c1db6cdf5525798d..cf9edc3be666797a2c06d0c9f6428fbe8da24787 100644
+--- a/dist/solid/use-primitive.jsx
++++ b/dist/solid/use-primitive.jsx
+@@ -1169,9 +1169,12 @@ function ownChildren(render) {
+   return [resolved, () => (resolved(), present())];
+ }
+ function mayHaveProp(props, key, allowNull = false) {
+-  return untrack(
+-    () => !isStatic(props, key) || (allowNull ? props[key] !== void 0 : props[key] != null)
+-  );
++  // A client-side spread can make an absent prop look dynamic to isStatic.
++  // Check presence first so SSR and hydration take the same rendering path.
++  return untrack(() => {
++    if (!(key in props)) return false;
++    return !isStatic(props, key) || (allowNull ? props[key] !== void 0 : props[key] != null);
++  });
+ }
+ export {
+   callHandler,
+diff --git a/dist/use-primitive.js b/dist/use-primitive.js
+index e5b2aa6dadcaf6014552d4181a5791a24e3cd1bc..2db9c048c868a0e2bed0de3d7c84eb64d1211ba5 100644
+--- a/dist/use-primitive.js
++++ b/dist/use-primitive.js
+@@ -1051,7 +1051,12 @@ function ownChildren(render) {
+   return [resolved, () => (resolved(), present())];
+ }
+ function mayHaveProp(props, key, allowNull = false) {
+-  return untrack(() => !isStatic(props, key) || (allowNull ? props[key] !== void 0 : props[key] != null));
++  // A client-side spread can make an absent prop look dynamic to isStatic.
++  // Check presence first so SSR and hydration take the same rendering path.
++  return untrack(() => {
++    if (!(key in props)) return false;
++    return !isStatic(props, key) || (allowNull ? props[key] !== void 0 : props[key] != null);
++  });
+ }
+ export {
+   callHandler,
