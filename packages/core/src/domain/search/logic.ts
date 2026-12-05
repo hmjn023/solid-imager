@@ -200,28 +200,24 @@ const addTagConditions = (
 	state: SearchState,
 ) => {
 	// Tags (Positive)
-	if (state.selectedTags.length > 0) {
-		for (const tag of state.selectedTags) {
-			conditions.push({
-				type: "criterion",
-				target: "tag",
-				operator: "equals",
-				value: tag,
-			});
-		}
+	for (const tag of state.selectedTags) {
+		conditions.push({
+			type: "criterion",
+			target: "tag",
+			operator: "equals",
+			value: tag,
+		});
 	}
 
 	// Tags (Negative)
-	if (state.excludeTags.length > 0) {
-		for (const tag of state.excludeTags) {
-			conditions.push({
-				type: "criterion",
-				target: "tag",
-				operator: "equals",
-				value: tag,
-				negate: true,
-			});
-		}
+	for (const tag of state.excludeTags) {
+		conditions.push({
+			type: "criterion",
+			target: "tag",
+			operator: "equals",
+			value: tag,
+			negate: true,
+		});
 	}
 };
 

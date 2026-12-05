@@ -4,4 +4,4 @@ packages:
   - packages/*
 
 allowBuilds:
-  dghs-imgutils-rs@https://codeload.github.com/hmjn023/dghs-imgutils-rs/tar.gz/91b2fe4bdd5a4d0601464754cfce6ded9c0caf0f: true
+  dghs-imgutils-rs@https://codeload.github.com/hmjn023/dghs-imgutils-rs/tar.gz/d5a341c3ad0359afb21edb68d8448bf1976dbe81: true

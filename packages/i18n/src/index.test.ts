@@ -192,4 +192,4 @@ function checkTranslationTypes(): void {
 	// @ts-expect-error Extra keys are rejected.
 	defineLocale({ ...en, unexpected: "Unexpected" });
 }
-void checkTranslationTypes;
+checkTranslationTypes;

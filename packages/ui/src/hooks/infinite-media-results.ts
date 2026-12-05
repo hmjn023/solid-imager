@@ -46,7 +46,7 @@ export function createInfiniteMediaResults(
 		if (isServer) return initial;
 		const { queryKey, meta } = options();
 		const status = query.status;
-		void query.dataUpdatedAt;
+		query.dataUpdatedAt;
 		const data = cached(queryKey);
 		if (data) {
 			const key = JSON.stringify(queryKey);

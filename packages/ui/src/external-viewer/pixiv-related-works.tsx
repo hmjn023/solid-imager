@@ -206,7 +206,7 @@ export function PixivRelatedWorks(props: {
 	const queryClient = useQueryClient();
 	const historyEntry = createMemo(() => {
 		// Persist the immutable pages without walking Solid Query's reactive view.
-		void query.dataUpdatedAt;
+		query.dataUpdatedAt;
 		const data =
 			queryClient.getQueryData<PixivRelatedSnapshot["data"]>(queryKey());
 		return data && { key: key(), data, saved: saved() };

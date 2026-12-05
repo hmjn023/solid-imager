@@ -99,9 +99,8 @@ describe("RelatedMediaService", () => {
 			{ mediaId: second.id, cosineDistance: 0.2 },
 		]);
 		repository.findByIds.mockResolvedValue([second, first]);
-		repository.findRelatedByRelation.mockImplementation(
-			async (_id, relation) =>
-				relation === "character" ? [character, first] : [ip, first],
+		repository.findRelatedByRelation.mockImplementation(async (_id, relation) =>
+			relation === "character" ? [character, first] : [ip, first],
 		);
 
 		const result = await service.getRelated({ sourceId, mediaId, limit: 2 });

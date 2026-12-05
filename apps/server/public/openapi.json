@@ -16211,6 +16211,36 @@
                   }
                 ]
               }
+            },
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaSourceId": {
+                        "type": "string"
+                      },
+                      "mediaId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
             }
           }
         },
@@ -16324,6 +16354,36 @@
                   }
                 ]
               }
+            },
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaSourceId": {
+                        "type": "string"
+                      },
+                      "mediaId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
             }
           }
         },
@@ -16388,6 +16448,36 @@
           "required": true,
           "content": {
             "multipart/form-data": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaSourceId": {
+                        "type": "string"
+                      },
+                      "mediaId": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "application/json": {
               "schema": {
                 "anyOf": [
                   {
@@ -16935,6 +17025,46 @@
           "required": true,
           "content": {
             "multipart/form-data": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "transparent": {
+                        "default": false,
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "mediaId"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary"
+                      },
+                      "transparent": {
+                        "default": false,
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "file"
+                    ]
+                  }
+                ]
+              }
+            },
+            "application/json": {
               "schema": {
                 "anyOf": [
                   {
