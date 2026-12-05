@@ -64,7 +64,7 @@ export function ViewerSearchComposer(props: {
 			tags: ViewerTag[];
 		}) => {
 			// Read the cache so a pending suggestion request cannot suspend the input.
-			void suggestions.dataUpdatedAt;
+			suggestions.dataUpdatedAt;
 			const key = suggestionKey();
 			const tags = queryClient.getQueryData<ViewerTag[]>(key);
 			if (tags) return { provider: key[1], query: key[3], tags };

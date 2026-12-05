@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@orpc/client": "2.0.0-beta.48",
+    "@orpc/client": "2.0.0-beta.55",
     "@solid-imager/core": "workspace:*",
     "zod": "^4.6.7"
   },

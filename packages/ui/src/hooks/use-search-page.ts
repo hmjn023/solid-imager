@@ -206,31 +206,31 @@ export function useSearchPage(
 	const [authorsData, setAuthorsData] = createSignal<Author[] | undefined>();
 
 	createTrackedEffect(() => {
-		void tags.dataUpdatedAt;
+		tags.dataUpdatedAt;
 		setTagsData(queryClient.getQueryData<TagResponse[]>(tagsQueryKey));
 	});
 	createTrackedEffect(() => {
-		void sources.dataUpdatedAt;
+		sources.dataUpdatedAt;
 		setSourcesData(
 			queryClient.getQueryData<SafeMediaSource[]>(sourcesQueryKey),
 		);
 	});
 	createTrackedEffect(() => {
-		void allProjects.dataUpdatedAt;
+		allProjects.dataUpdatedAt;
 		setProjectsData(queryClient.getQueryData<Project[]>(projectsQueryKey));
 	});
 	createTrackedEffect(() => {
-		void allIps.dataUpdatedAt;
+		allIps.dataUpdatedAt;
 		setIpsData(queryClient.getQueryData<Ip[]>(ipsQueryKey));
 	});
 	createTrackedEffect(() => {
-		void allCharacters.dataUpdatedAt;
+		allCharacters.dataUpdatedAt;
 		setCharactersData(
 			queryClient.getQueryData<Character[]>(charactersQueryKey),
 		);
 	});
 	createTrackedEffect(() => {
-		void allAuthors.dataUpdatedAt;
+		allAuthors.dataUpdatedAt;
 		setAuthorsData(queryClient.getQueryData<Author[]>(authorsQueryKey));
 	});
 
@@ -339,7 +339,7 @@ export function useSearchPage(
 		restoreKey: () => historyEntryKey?.() ?? "search",
 		getPosition: () => scrollY(),
 		setPosition: (key, position) => {
-			void key;
+			key;
 			setScrollY(position);
 		},
 		isReady: () => isSearchStateRestored() && results.current(),

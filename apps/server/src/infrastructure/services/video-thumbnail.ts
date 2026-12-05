@@ -29,9 +29,11 @@ export const resolveVideoThumbnail: ResolveVideoThumbnail = async (media) => {
 				return thumbnailPath;
 			}
 		} catch (error) {
-			if (
-				!(error instanceof Error && "code" in error && error.code === "ENOENT")
-			) {
+			if (!(
+				error instanceof Error &&
+				"code" in error &&
+				error.code === "ENOENT"
+			)) {
 				throw error;
 			}
 		}

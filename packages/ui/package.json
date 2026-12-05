@@ -106,37 +106,37 @@
     "typecheck": "sh -c 'tsc --noEmit'"
   },
   "dependencies": {
-    "@lucide/solid": "1.81.0",
+    "@lucide/solid": "1.88.0",
     "@solid-imager/core": "workspace:*",
     "@solid-imager/i18n": "workspace:*",
     "@solidjs/web": "2.0.4",
-    "@tanstack/charts": "^1.2.1",
-    "@tanstack/form-core": "1.33.5",
-    "@tanstack/solid-hotkeys": "0.26.3",
+    "@tanstack/charts": "^1.5.0",
+    "@tanstack/form-core": "1.33.6",
+    "@tanstack/solid-hotkeys": "0.31.0",
     "@tanstack/solid-query": "6.0.0-rc.6",
     "@tanstack/solid-router": "2.0.0-rc.12",
-    "@tanstack/virtual-core": "3.19.9",
-    "@ui-sdk/core": "0.1.0-beta.17",
-    "@ui-sdk/solid": "0.1.0-beta.17",
+    "@tanstack/virtual-core": "3.19.17",
+    "@ui-sdk/core": "0.1.0-beta.24",
+    "@ui-sdk/solid": "0.1.0-beta.24",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "media-chrome": "^4.19.4",
+    "media-chrome": "^4.19.5",
     "solid-js": "2.0.4",
-    "tailwind-merge": "^3.7.0",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7",
     "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "3.0.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitest/browser-playwright": "5.0.5",
-    "playwright": "^1.64.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitest/browser-playwright": "5.1.2",
+    "playwright": "^1.65.2",
     "typescript": "7.0.2",
-    "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.5"
   }
 }
