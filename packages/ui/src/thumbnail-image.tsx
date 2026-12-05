@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, isHydrating, onSettled, Show } from "solid-js";
 
 export interface ThumbnailSource {
 	getUrl(): string | Promise<string>;
@@ -30,6 +30,7 @@ export interface ThumbnailImageProps {
 }
 
 export function ThumbnailImage(props: ThumbnailImageProps) {
+	const hydrating = isHydrating();
 	const [url, setUrl] = createSignal<string | null>(null);
 	const [srcSet, setSrcSet] = createSignal<string | undefined>();
 	const [error, setError] = createSignal(false);
@@ -187,9 +188,17 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 	};
 
 	onSettled(() => {
-		// An image in server-rendered HTML may have failed before hydration.
-		if (staticSource() && image?.complete && !image.naturalWidth)
+		// Recover failures that happened before listeners were attached. A newly
+		// mounted image can report complete before it has selected a source.
+		if (
+			hydrating &&
+			staticSource() &&
+			image?.currentSrc &&
+			image.complete &&
+			!image.naturalWidth
+		) {
 			handleError(image);
+		}
 	});
 
 	return (

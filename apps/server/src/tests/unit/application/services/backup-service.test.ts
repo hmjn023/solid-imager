@@ -1,10 +1,13 @@
+import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import type { MediaDumpItem } from "@solid-imager/core/media";
 import type { TransactionSQL } from "bun";
 import { QueryPromise } from "drizzle-orm";
+import { pack } from "tar-stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { copyBackupMediaTags } from "~/infrastructure/db/backup-media-tags";
@@ -22,6 +25,7 @@ const {
 	mockFindMany,
 	mockFindSource,
 	mockGetStream,
+	mockPut,
 	mockTxDelete,
 } = vi.hoisted(() => {
 	const mkTxDelete = vi.fn(() => ({
@@ -38,6 +42,7 @@ const {
 		mockFindMany: vi.fn(),
 		mockFindSource: vi.fn(),
 		mockGetStream: vi.fn(),
+		mockPut: vi.fn(),
 		mockTxDelete: mkTxDelete,
 	};
 });
@@ -89,7 +94,7 @@ vi.mock("~/infrastructure/db", () => ({
 }));
 
 vi.mock("~/infrastructure/storage/factory", () => ({
-	getDriver: () => ({ getStream: mockGetStream }),
+	getDriver: () => ({ getStream: mockGetStream, put: mockPut }),
 }));
 
 vi.mock("~/infrastructure/db/backup-media-tags", () => ({
@@ -122,10 +127,11 @@ describe("BackupService", () => {
 		vi.clearAllMocks();
 	});
 
-	it("exports the metadata and image paths in a TAR dump", async () => {
+	it("exports and restores metadata and nested images in a TAR dump", async () => {
 		const fixtureDirectory = await fs.mkdtemp(
 			path.join(os.tmpdir(), "backup-tar-test-"),
 		);
+		const importNdjson = vi.spyOn(BackupService, "importSourceNdjson");
 		try {
 			const imagePath = path.join(fixtureDirectory, "image.jpg");
 			await fs.writeFile(imagePath, "image bytes");
@@ -161,6 +167,49 @@ describe("BackupService", () => {
 			});
 			expect(image).toBe("image bytes");
 			expect(mockGetStream).toHaveBeenCalledWith(filePath);
+
+			importNdjson.mockImplementationOnce(async (_sourceId, ndjsonPath) => {
+				expect(await fs.readFile(ndjsonPath, "utf8")).toBe(metadata);
+				return { importedCount: 1, skippedCount: 0, errors: [] };
+			});
+			const archivePath = path.join(fixtureDirectory, "backup.tar");
+			await fs.writeFile(archivePath, archive);
+			await expect(
+				BackupService.importSourceTar("source-1", archivePath),
+			).resolves.toMatchObject({ success: true, importedCount: 1 });
+			expect(mockPut).toHaveBeenCalledExactlyOnceWith(
+				path.join("folder", "image.jpg"),
+				Buffer.from("image bytes"),
+			);
+		} finally {
+			importNdjson.mockRestore();
+			await fs.rm(fixtureDirectory, { recursive: true, force: true });
+		}
+	});
+
+	it("rejects symbolic-link entries before restoring media", async () => {
+		const fixtureDirectory = await fs.mkdtemp(
+			path.join(os.tmpdir(), "backup-tar-test-"),
+		);
+		try {
+			const archivePath = path.join(fixtureDirectory, "backup.tar");
+			const archive = pack();
+			const output = pipeline(archive, createWriteStream(archivePath));
+			archive.entry({ name: "dump.ndjson" }, "");
+			archive.entry({ name: "images/image.jpg" }, "image bytes");
+			archive.entry({
+				name: "images/alias.jpg",
+				type: "symlink",
+				linkname: "image.jpg",
+			});
+			archive.finalize();
+			await output;
+			mockFindSource.mockResolvedValue({ id: "source-1" });
+
+			await expect(
+				BackupService.importSourceTar("source-1", archivePath),
+			).rejects.toThrow("Unsupported TAR entry type: symlink");
+			expect(mockPut).not.toHaveBeenCalled();
 		} finally {
 			await fs.rm(fixtureDirectory, { recursive: true, force: true });
 		}

@@ -1367,7 +1367,7 @@ export const ja = defineLocale({
 	"pendingDownloadsIndicatorCore.failedToCheckInboxValue":
 		"取り込み待ちの確認に失敗しました: {value0}",
 	"pixivAccount.andGenerateAConnectionCode":
-		" に設定し、接続コードを発行してください。",
+		" に設定し、「pixiv の連携タブを開く」から接続コードを発行してください。",
 	"pixivAccount.checkYourPHPSESSIDValue": "PHPSESSID の値を確認してください。",
 	"pixivAccount.connect": "接続する",
 	"pixivAccount.connectionCode": "接続コード",
@@ -1449,19 +1449,29 @@ export const ja = defineLocale({
 	"pixivViewingHistory.confirmClear": "閲覧履歴を消去しますか？",
 	"pixivViewingHistory.clearDescription":
 		"この端末に保存した現在の閲覧履歴をすべて消去します。",
+	"pixivConnection.accessLimited":
+		"pixiv がアクセスを制限しました。連携を停止しました。Chrome の pixiv タブを確認してください。",
 	"pixivConnection.connectionCodeForTheViewerValidFor5Minutes":
-		"ビューアー に入力する接続コード（5 分間有効）",
+		"ビューアーに入力する接続コード（5 分間有効）",
 	"pixivConnection.connectPixivAccount": "pixiv アカウント接続",
 	"pixivConnection.couldNotGenerateAConnectionCode":
 		"接続コードを発行できませんでした。",
+	"pixivConnection.couldNotOpenConnectionTab": "連携タブを開けませんでした。",
+	"pixivConnection.destination": "Solid Imager の接続先 {value0}",
+	"pixivConnection.disconnect": "連携を終了",
+	"pixivConnection.disconnected": "pixiv の連携が終了しました。",
 	"pixivConnection.generateViewerConnectionCode":
-		"ビューアー の接続コードを発行",
+		"ビューアーの接続コードを発行",
+	"pixivConnection.keepTabsOpen":
+		"連携中は、Chrome でログインした pixiv タブと xtracter の連携タブを開いたままにしてください。",
 	"pixivConnection.logInToPixivInYourBrowser":
 		"ブラウザーで pixiv にログインしてください。",
-	"pixivConnection.pressTheButtonToSendYourPixivLoginSession":
-		"ボタンを押すと pixiv のログインセッションを {value0} に送信します。",
+	"pixivConnection.openConnectionTab": "pixiv の連携タブを開く",
+	"pixivConnection.openSignedInTab":
+		"Chrome でログイン済みの pixiv タブを開いてください。",
 	"pixivConnection.setYourDestinationToHTTPSOrLocalhost":
 		"接続先を HTTPS または localhost に設定してください。",
+	"pixivConnection.viewerConnected": "ビューアーに接続済み",
 	"pixivScreen.couldNotSearchPixiv": "pixiv を検索できませんでした",
 	"pixivScreen.clearAuthor": "作者の絞り込みを解除",
 	"pixivScreen.authorWorks": "{name}の作品",
@@ -1491,7 +1501,6 @@ export const ja = defineLocale({
 	"pixivScreen.followLatest": "フォロー新着",
 	"pixivScreen.followLogin":
 		"フォロー新着とブックマークは pixiv にログインすると利用できます",
-	"pixivScreen.removeTag": "「{tag}」を検索条件から削除",
 	"pixivScreen.dailyRanking": "デイリーランキング",
 	"pixivScreen.imageCount": "{count}枚",
 	"pixivScreen.noMatchingWorks": "該当する作品がありません",
@@ -1652,6 +1661,7 @@ export const ja = defineLocale({
 	"searchComposer.moreActiveFilters": "その他の有効なフィルター",
 	"searchComposer.pixivHint":
 		"スペースで AND、-タグで除外、~タグで OR。Danbooru タグを pixiv のタグに変換します。",
+	"searchComposer.removeTag": "「{tag}」を検索条件から削除",
 	"searchComposer.removeValueValue": "{value0}:{value1}を解除",
 	"searchComposer.removedFilterValueValue":
 		"フィルター {value0}:{value1} を解除しました",

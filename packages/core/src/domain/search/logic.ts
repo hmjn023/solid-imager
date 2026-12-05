@@ -74,7 +74,7 @@ export const calculateNextModeState = (
 
 /**
  * Tries to map a SearchGroup back to simple search state.
- * Nested groups, non-AND groups and unsupported criteria cannot be represented.
+ * Simple search supports a flat, non-negated AND group and one keyword.
  *
  * @param group - Advanced search expression to convert.
  * @returns The corresponding simple filter fields, or null if conversion fails.
@@ -82,8 +82,7 @@ export const calculateNextModeState = (
 export const restoreFromSearchGroup = (
 	group: SearchGroup,
 ): Partial<SearchState> | null => {
-	// Simple mode is always a top-level AND group
-	if (group.operator !== "and") {
+	if (group.operator !== "and" || group.negate) {
 		return null;
 	}
 
@@ -118,11 +117,14 @@ const applyCriterionToState = (
 	const { target, operator, value, negate } = criterion;
 
 	if (target === "keyword" && operator === "contains" && !negate) {
-		if (typeof value === "string") {
-			state.searchQuery = value;
-			return true;
+		// Simple search trims its keyword and can represent only one distinct value.
+		if (typeof value !== "string" || value !== value.trim()) {
+			return false;
 		}
-		return false;
+		if (!value) return true;
+		if (state.searchQuery && state.searchQuery !== value) return false;
+		state.searchQuery = value;
+		return true;
 	}
 
 	if (operator !== "equals") {
@@ -198,28 +200,24 @@ const addTagConditions = (
 	state: SearchState,
 ) => {
 	// Tags (Positive)
-	if (state.selectedTags.length > 0) {
-		for (const tag of state.selectedTags) {
-			conditions.push({
-				type: "criterion",
-				target: "tag",
-				operator: "equals",
-				value: tag,
-			});
-		}
+	for (const tag of state.selectedTags) {
+		conditions.push({
+			type: "criterion",
+			target: "tag",
+			operator: "equals",
+			value: tag,
+		});
 	}
 
 	// Tags (Negative)
-	if (state.excludeTags.length > 0) {
-		for (const tag of state.excludeTags) {
-			conditions.push({
-				type: "criterion",
-				target: "tag",
-				operator: "equals",
-				value: tag,
-				negate: true,
-			});
-		}
+	for (const tag of state.excludeTags) {
+		conditions.push({
+			type: "criterion",
+			target: "tag",
+			operator: "equals",
+			value: tag,
+			negate: true,
+		});
 	}
 };
 

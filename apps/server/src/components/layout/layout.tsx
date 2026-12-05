@@ -19,6 +19,7 @@ const JOBS_BADGE_STALE_MS = 15_000;
 export function jobsBadgeQueryOptions(status: "active" | "failed") {
 	return queryOptions({
 		queryKey: [...jobsQueryKeys.all(), "badge", status],
+		meta: { showGlobalActivity: false },
 		queryFn: ({ signal }) =>
 			orpc.jobs.list({ status, limit: 1, offset: 0 }, { signal }),
 		staleTime: JOBS_BADGE_STALE_MS,
@@ -47,6 +48,7 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 	});
 	const publication = useQuery(() => ({
 		queryKey: [...configQueryKeys.all(), "webTools"],
+		meta: { showGlobalActivity: false },
 		queryFn: ({ signal }) => orpc.config.webTools(undefined, { signal }),
 		enabled: !!context(),
 		refetchInterval: 30_000,

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { logger } from "~/infrastructure/logger";
 
 export async function serveViewerImage(
 	url: string,
@@ -9,8 +10,9 @@ export async function serveViewerImage(
 ) {
 	const parsed = urlSchema.safeParse(url);
 	if (!parsed.success) return new Response(null, { status: 400 });
+	const upstreamHost = new URL(parsed.data).hostname;
+	const timeout = AbortSignal.timeout(30_000);
 	try {
-		const timeout = AbortSignal.timeout(30_000);
 		const response = await fetchImage(parsed.data, {
 			redirect: "error",
 			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -26,6 +28,16 @@ export async function serveViewerImage(
 			!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(type)
 		) {
 			await response.body?.cancel();
+			if (response.status !== 404 && !signal?.aborted) {
+				logger.warn(
+					{
+						upstreamHost,
+						upstreamStatus: response.status,
+						contentType: type,
+					},
+					"Viewer image upstream rejected or returned an unsupported response",
+				);
+			}
 			return new Response(null, {
 				status: response.status === 404 ? 404 : 502,
 			});
@@ -37,7 +49,23 @@ export async function serveViewerImage(
 				"X-Content-Type-Options": "nosniff",
 			},
 		});
-	} catch {
+	} catch (error) {
+		if (!signal?.aborted) {
+			logger.warn(
+				{
+					upstreamHost,
+					errorName: error instanceof Error ? error.name : undefined,
+					errorCode:
+						error instanceof Error &&
+						"code" in error &&
+						typeof error.code === "string"
+							? error.code
+							: undefined,
+					timedOut: timeout.aborted,
+				},
+				"Viewer image could not be fetched from upstream",
+			);
+		}
 		return new Response(null, { status: 502 });
 	}
 }

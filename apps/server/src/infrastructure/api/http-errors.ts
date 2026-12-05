@@ -1,7 +1,7 @@
-import { COMMON_ERROR_STATUS_MAP } from "@orpc/openapi";
+import { COMMON_ERROR_STATUSES } from "@orpc/openapi";
 
 export const API_ERROR_STATUS = {
-	...COMMON_ERROR_STATUS_MAP,
+	...COMMON_ERROR_STATUSES,
 	BATCH_CANCELLED: 410,
 	RANGE_NOT_SATISFIABLE: 416,
 };

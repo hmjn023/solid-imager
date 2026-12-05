@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import { flush } from "solid-js";
-import { expect, test, vi } from "vitest";
+import { assert, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import {
 	resetSearchState,
@@ -141,23 +141,33 @@ test("clearing filters cancels a queued search suggestion", async ({
 	// Freeze the debounce only after the browser has rendered the suggestion.
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	await suggestion.click();
+	flush();
 	const chip = page.getByRole("button", {
 		name: t("searchComposer.removeValueValue", {
 			value0: "tag",
 			value1: TAG_NAME,
 		}),
 	});
-	await expect.element(chip).toBeVisible();
+	expect(chip.element()).toBeVisible();
 	expect(searches).toEqual([]);
 
-	await page
+	// Locator actions advance the fake clock while waiting on the browser driver.
+	// Keep the debounce pending while opening the filters and clearing them.
+	const filterTrigger = page
 		.getByRole("button", {
 			name: t("searchToolbar.searchFiltersValueConditions", { value0: "0" }),
 		})
-		.click();
-	await page
+		.element();
+	assert(filterTrigger instanceof HTMLButtonElement);
+	filterTrigger.click();
+	flush();
+	const clearAll = page
 		.getByRole("button", { name: t("searchToolbar.clearAll"), exact: true })
-		.click();
+		.element();
+	assert(clearAll instanceof HTMLButtonElement);
+	expect(searches).toEqual([]);
+	clearAll.click();
+	flush();
 	vi.runOnlyPendingTimers();
 
 	await expect.element(chip).not.toBeInTheDocument();

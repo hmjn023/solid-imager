@@ -58,7 +58,10 @@ import {
 	type SearchSuggestion,
 	type SearchToken,
 } from "./search-composer";
-import { parseSemanticSearchDraft } from "./search-composer-utils";
+import {
+	parseSemanticSearchDraft,
+	SEARCH_APPLY_DEBOUNCE_MS,
+} from "./search-composer-utils";
 
 export type SearchToolbarProps = {
 	actions?: JSX.Element;
@@ -135,8 +138,6 @@ function removeToken(state: SearchState, token: SearchToken) {
 	}
 	state[token.key] = state[token.key].filter((value) => value !== token.value);
 }
-
-const SEARCH_APPLY_DEBOUNCE_MS = 250;
 
 function tokenId(token: Pick<SearchToken, "key" | "value">): string {
 	return `${token.key}\u0000${token.value}`;

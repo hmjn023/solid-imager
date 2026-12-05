@@ -72,6 +72,49 @@ describe("search session", () => {
 		});
 	});
 
+	it.each([
+		{
+			name: "a negated group",
+			condition: {
+				type: "group",
+				operator: "and",
+				negate: true,
+				children: [
+					{
+						type: "criterion",
+						target: "tag",
+						operator: "equals",
+						value: "cat",
+						negate: false,
+					},
+				],
+			},
+		},
+		{
+			name: "multiple required keywords",
+			condition: {
+				type: "group",
+				operator: "and",
+				negate: false,
+				children: ["cat", "dog"].map((value) => ({
+					type: "criterion",
+					target: "keyword",
+					operator: "contains",
+					value,
+					negate: false,
+				})),
+			},
+		},
+	])("restores $name from a legacy session in pro mode", ({ condition }) => {
+		const stored = JSON.stringify({ value: condition });
+		expect(decodeSearchSession(stored, "fallback")).toEqual({
+			...defaultState,
+			mode: "pro",
+			advancedCondition: condition,
+			selectedSource: "fallback",
+		});
+	});
+
 	it.each(["{broken", "null", "{}", '{"value":null}'])(
 		"rejects an invalid session payload %s",
 		(stored) => {

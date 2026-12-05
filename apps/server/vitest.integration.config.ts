@@ -19,7 +19,7 @@ export default defineConfig({
 			hooks: "stack",
 		},
 		pool: "forks",
-		singleFork: true,
+		fileParallelism: false,
 		env: {
 			DB_HOST: "pglite",
 		},

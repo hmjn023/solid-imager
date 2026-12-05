@@ -35,7 +35,13 @@ function canSendWriteRequest(request: Request): boolean {
 }
 
 const handler = new OpenAPIHandler<ApiContext>(appRouter, {
-	errorStatusMap: API_ERROR_STATUS,
+	errorStatuses: API_ERROR_STATUS,
+	toFetchResponse: {
+		eventStream: {
+			// Bun closes an idle request after 10 seconds, before oRPC's default ping.
+			keepAlive: { interval: 5_000 },
+		},
+	},
 	plugins: [
 		new ResponseHeadersHandlerPlugin(),
 		new SmartCoercionHandlerPlugin({

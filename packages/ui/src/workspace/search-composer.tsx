@@ -1,10 +1,12 @@
 import { t } from "@solid-imager/i18n";
 import type { SearchPageFilterData } from "../hooks/use-search-page";
-import { createMemo, createSignal, For, Show } from "solid-js";
-import { Button } from "../button";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
+import { createMemo, createSignal } from "solid-js";
 import { SearchComposerField } from "./search-composer-field";
 import { SearchTokenChip } from "./search-token-chip";
+import {
+	SearchTokenList,
+	VISIBLE_SEARCH_TOKEN_COUNT,
+} from "./search-token-list";
 import { createDebouncedSignal } from "../utils/debounce";
 
 export type {
@@ -71,8 +73,7 @@ export function SearchComposer(props: SearchComposerProps) {
 			props.tokens,
 		);
 	});
-	const visibleTokens = createMemo(() => props.tokens.slice(0, 4));
-	const hiddenTokens = createMemo(() => props.tokens.slice(4));
+	const hiddenTokens = () => props.tokens.slice(VISIBLE_SEARCH_TOKEN_COUNT);
 
 	return (
 		<SearchComposerField
@@ -107,44 +108,12 @@ export function SearchComposer(props: SearchComposerProps) {
 			placeholder={t("searchComposer.searchOrTextTagAuthorSimilarLimit100")}
 			virtualized
 		>
-			<For each={visibleTokens()}>
-				{(token) => (
+			<SearchTokenList
+				tokens={props.tokens}
+				renderToken={(token) => (
 					<ActiveSearchTokenChip onRemove={props.onRemoveToken} token={token} />
 				)}
-			</For>
-			<Show when={hiddenTokens().length > 0}>
-				<Popover placement="bottom-start">
-					<PopoverTrigger
-						aria-label={t("searchComposer.inspectMoreFilters")}
-						as={Button}
-						class="min-h-11 px-2 font-medium text-label-sm text-muted-foreground sm:h-6 sm:min-h-6"
-						size="sm"
-						type="button"
-						variant="secondary"
-					>
-						{t("searchComposer.valueMore", {
-							value0: String(hiddenTokens().length),
-						})}
-					</PopoverTrigger>
-					<PopoverContent class="w-72 p-3">
-						<div class="space-y-2">
-							<p class="font-medium text-xs text-foreground">
-								{t("searchComposer.moreActiveFilters")}
-							</p>
-							<div class="flex flex-wrap gap-1.5">
-								<For each={hiddenTokens()}>
-									{(token) => (
-										<ActiveSearchTokenChip
-											onRemove={props.onRemoveToken}
-											token={token}
-										/>
-									)}
-								</For>
-							</div>
-						</div>
-					</PopoverContent>
-				</Popover>
-			</Show>
+			/>
 			<output class="sr-only" aria-live="polite">
 				{removedAnnouncement()}
 			</output>

@@ -1,4 +1,5 @@
 import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
+import { closePgliteDatabase } from "~/infrastructure/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { NodeFileSystem } from "~/infrastructure/file-system/node-file-system";
@@ -186,22 +187,27 @@ export function startBackgroundWorker() {
 
 	// Cleanup on process exit
 	if (!globalAny.__BOOTSTRAP_CLEANUP_REGISTERED__) {
+		let stopping = false;
 		const cleanup = () => {
+			if (stopping) return;
+			stopping = true;
 			globalAny.__STOP_TAG_DICTIONARY_SCHEDULE__?.();
-			if (globalAny.__JOB_WORKER__) {
-				globalAny.__JOB_WORKER__.stop();
-			}
+			globalAny.__JOB_WORKER__?.stop();
+			if (process.env.NODE_ENV !== "development") process.exit(0);
+			void closePgliteDatabase().then(
+				() => process.exit(0),
+				(err: unknown) => {
+					logger.error(
+						{ err },
+						"Failed to close the development PGlite database",
+					);
+					process.exit(1);
+				},
+			);
 		};
 
-		process.on("SIGINT", () => {
-			cleanup();
-			process.exit(0);
-		});
-
-		process.on("SIGTERM", () => {
-			cleanup();
-			process.exit(0);
-		});
+		process.on("SIGINT", cleanup);
+		process.on("SIGTERM", cleanup);
 
 		globalAny.__BOOTSTRAP_CLEANUP_REGISTERED__ = true;
 	}

@@ -55,6 +55,7 @@ async function mockDanbooru(
 		});
 	await page.route(apiRoute("viewer/danbooruThumbnail"), fulfillImage);
 	await page.route("https://cdn.donmai.us/original/**", fulfillImage);
+	await page.route("https://cdn.donmai.us/sample/**", fulfillImage);
 	for (const operation of ["viewer/search", "danbooru/search"]) {
 		await routeApi(page, operation, (route) => {
 			const query = danbooruSearchSchema.parse(route.request().postDataJSON());
@@ -330,8 +331,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 	});
 	await input.fill("land");
 	await page.getByRole("option", { name: /landscape/ }).click();
-	await expect(input).toHaveValue("landscape ");
-	await page.getByRole("button", { name: "検索", exact: true }).click();
+	await expect(input).toHaveValue("");
 	await expect.poll(() => searches.at(-1)?.tags).toBe("landscape");
 	const scroller = page.locator('[data-media-scroll="Danbooru"]');
 	const first = page.getByRole("link", {
@@ -350,6 +350,11 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		searches.filter((s) => s.tags === "landscape").map((s) => s.page),
 	).toEqual([1, 2]);
 	await expectNoOverflow(page);
+	const originalUrl = "https://cdn.donmai.us/original/201.png";
+	let originalRequests = 0;
+	page.on("request", (request) => {
+		if (request.url() === originalUrl) originalRequests++;
+	});
 	await nextPage.click();
 	await expect(page).toHaveURL(/\/danbooru\/201$/);
 	const detail = page.getByRole("region", {
@@ -365,9 +370,15 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 	});
 	await expect(previous).toBeVisible();
 	await previous.getByRole("button", { name: "次の投稿", exact: true }).click();
-	await expect(
-		detail.getByRole("img", { name: "Danbooru #201", exact: true }),
-	).toBeVisible();
+	const preview = detail.getByRole("img", {
+		name: "Danbooru #201",
+		exact: true,
+	});
+	await expect(preview).toHaveAttribute(
+		"src",
+		"https://cdn.donmai.us/sample/201.jpg",
+	);
+	await expect(preview).toBeVisible();
 	await expect(
 		detail.getByRole("button", { name: "test_artist", exact: true }),
 	).toBeVisible();
@@ -376,10 +387,16 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		path: testInfo.outputPath("danbooru-viewer.png"),
 		animations: "disabled",
 	});
+	expect(originalRequests).toBe(0);
 	await detail
 		.getByRole("button", { name: "Danbooru #201の画像ビューアーを開く" })
 		.click();
-	await expect(page.getByRole("dialog")).toBeVisible();
+	await expect(
+		page
+			.getByRole("dialog")
+			.getByRole("img", { name: "Danbooru #201", exact: true }),
+	).toHaveAttribute("src", originalUrl);
+	await expect.poll(() => originalRequests).toBeGreaterThan(0);
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect(page).toHaveURL(/\/danbooru\/201$/);
@@ -420,6 +437,11 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 	await expect(
 		page.getByRole("link", { name: "Danbooru #201 を開く", exact: true }),
 	).toBeFocused();
+	// A corrupt sample still has a successful HTTP response. The image's
+	// error event must switch the preview to the original.
+	await page.route("https://cdn.donmai.us/sample/333.jpg", (route) =>
+		route.fulfill({ contentType: "image/jpeg", body: "invalid image" }),
+	);
 	await page.goto(appPath("/danbooru/333"));
 	await expect(
 		page.getByRole("region", { name: "Danbooru #333", exact: true }),
@@ -429,7 +451,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		page
 			.getByRole("region", { name: "Danbooru #333", exact: true })
 			.getByRole("img", { name: "Danbooru #333", exact: true }),
-	).toBeVisible();
+	).toHaveAttribute("src", "https://cdn.donmai.us/original/333.png");
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL(/\/danbooru$/);
 });
@@ -516,7 +538,17 @@ test("the collection restores the second-page tile on Back and reload and can sc
 		name: "Danbooru #239 を開く",
 		exact: true,
 	});
+	const lastThumbnailLoaded = () =>
+		last
+			.locator("img")
+			.evaluateAll((images) =>
+				images.some(
+					(image) =>
+						image instanceof HTMLImageElement && image.naturalWidth > 0,
+				),
+			);
 	await expect(last).toBeFocused();
+	await expect.poll(lastThumbnailLoaded).toBe(true);
 	await expectAnchorRestored(page, grid, scroller, 209, searches);
 	await scroller.evaluate((el) => el.scrollTo(0, 0));
 	await expect(first).toHaveCount(1);
@@ -526,6 +558,7 @@ test("the collection restores the second-page tile on Back and reload and can sc
 	).toBeInViewport();
 	await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
 	await expect(last).toBeInViewport();
+	await expect.poll(lastThumbnailLoaded).toBe(true);
 	expect(searches.map(({ page }) => page)).toEqual([1, 2, 2, 1]);
 });
 
@@ -635,7 +668,10 @@ test("the shared search field completes a tag at the caret and submits the full 
 	const searchBounds = await search.boundingBox();
 	const toolsBounds = await moreActions.boundingBox();
 	expect(headingBounds?.y).toBeLessThan(searchBounds?.y ?? 0);
-	expect(searchBounds?.y).toBeLessThan(toolsBounds?.y ?? 0);
+	expect(searchBounds?.y).toBeLessThanOrEqual(toolsBounds?.y ?? 0);
+	if (searchBounds && toolsBounds && searchBounds.y === toolsBounds.y) {
+		expect(searchBounds.x).toBeLessThan(toolsBounds.x);
+	}
 
 	await expect(helpPanel).toBeHidden();
 	await help.focus();
@@ -666,11 +702,15 @@ test("the shared search field completes a tag at the caret and submits the full 
 	await expect(input).toBeFocused();
 	await input.press("ArrowDown");
 	await input.press("Enter");
-	await expect(input).toHaveValue("-landscape ~cat");
+	await expect(input).toHaveValue("~cat");
+	await expect(
+		page.getByRole("button", { name: "「-landscape」を検索条件から削除" }),
+	).toBeVisible();
 	await expect(input).toBeFocused();
 	expect(
 		await input.evaluate((el: HTMLInputElement) => el.selectionStart),
-	).toBe("-landscape ".length);
+	).toBe(0);
+	await expect.poll(() => searches.at(-1)?.tags).toBe("-landscape");
 
 	await input.press("Enter");
 	await expect.poll(() => searches.at(-1)?.tags).toBe("-landscape ~cat");

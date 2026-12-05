@@ -25,6 +25,7 @@ const remotePostSchema = z.object({
 	tag_string_meta: z.string().default(""),
 });
 const remotePostsSchema = z.array(remotePostSchema);
+const POST_FIELDS = Object.keys(remotePostSchema.shape).join(",");
 const remoteTagsSchema = z.array(
 	z.object({
 		name: z.string(),
@@ -32,6 +33,7 @@ const remoteTagsSchema = z.array(
 		post_count: z.number().int().nonnegative(),
 	}),
 );
+const TAG_FIELDS = Object.keys(remoteTagsSchema.element.shape).join(",");
 const remoteWikiNamesSchema = z.array(
 	z.object({ title: z.string(), other_names: z.array(z.string()) }),
 );
@@ -43,8 +45,13 @@ const remoteWikiPagesSchema = z.array(
 		updated_at: z.iso.datetime({ offset: true }),
 	}),
 );
-const remoteWikiTitlesSchema = z.array(
-	z.object({ title: z.string(), category_name: z.string().nullish() }),
+const remoteAutocompleteSchema = z.array(
+	z.object({
+		value: z.string(),
+		tag: remoteTagsSchema.element
+			.extend({ is_deprecated: z.boolean().optional() })
+			.nullish(),
+	}),
 );
 
 const tags = (value: string) => value.split(/\s+/).filter(Boolean);
@@ -197,6 +204,7 @@ export function createDanbooruService(
 					tags: input.tags,
 					page: String(input.page),
 					limit: String(input.limit),
+					only: POST_FIELDS,
 				}),
 				remotePostsSchema,
 			);
@@ -209,7 +217,7 @@ export function createDanbooruService(
 		async getPost(id: number) {
 			const post = await request(
 				`/posts/${id}.json`,
-				new URLSearchParams(),
+				new URLSearchParams({ only: POST_FIELDS }),
 				remotePostSchema,
 			);
 			return mapPost(post);
@@ -244,31 +252,28 @@ export function createDanbooruService(
 			);
 			return rows.find((row) => row.title === tag) ?? null;
 		},
-		async suggestWikiTitles(query: string) {
+		async autocompleteTags(query: string) {
 			const rows = await request(
-				"/wiki_pages.json",
+				"/autocomplete.json",
 				new URLSearchParams({
-					"search[other_names_match]": query + "*",
-					"search[hide_deleted]": "true",
-					"search[order]": "post_count",
-					only: "title,category_name",
+					"search[query]": query,
+					"search[type]": "tag",
 					limit: "12",
 				}),
-				remoteWikiTitlesSchema,
+				remoteAutocompleteSchema,
 				300_000,
 			);
-			const categories: Record<string, number> = {
-				general: 0,
-				artist: 1,
-				copyright: 3,
-				character: 4,
-				meta: 5,
-			};
-			return rows.map((row) => ({
-				name: row.title,
-				category: categories[row.category_name ?? ""] ?? null,
-				postCount: null,
-			}));
+			return rows.flatMap(({ tag }) =>
+				tag && !tag.is_deprecated
+					? [
+							{
+								name: tag.name,
+								category: tag.category,
+								postCount: tag.post_count,
+							},
+						]
+					: [],
+			);
 		},
 		async suggestTags(query: string) {
 			const rows = await request(
@@ -278,6 +283,7 @@ export function createDanbooruService(
 					"search[order]": "count",
 					"search[hide_empty]": "true",
 					"search[is_deprecated]": "false",
+					only: TAG_FIELDS,
 					limit: "12",
 				}),
 				remoteTagsSchema,

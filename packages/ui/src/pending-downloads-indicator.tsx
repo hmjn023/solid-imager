@@ -45,13 +45,14 @@ export function PendingDownloadsIndicator(
 						aria-disabled={hasPendingImports() ? "false" : "true"}
 						aria-label={accessibleLabel()}
 						class={cn(
-							"relative h-11 font-medium text-muted-foreground text-sm disabled:pointer-events-auto disabled:opacity-75 md:h-10",
+							"relative h-11 font-medium text-muted-foreground text-sm aria-disabled:cursor-default aria-disabled:opacity-75 md:h-10",
 							props.compact
 								? "size-11 justify-center px-0 md:h-10 md:w-full"
 								: "px-3",
 						)}
-						disabled={!hasPendingImports()}
-						onClick={onOpen}
+						onClick={() => {
+							if (hasPendingImports()) onOpen();
+						}}
 						tooltip={accessibleLabel()}
 						tooltipDisabled={!props.compact}
 						type="button"
@@ -82,14 +83,14 @@ export function PendingDownloadsIndicator(
 			}}
 			renderFallback={() => (
 				<SidebarMenuButton
+					aria-disabled="true"
 					aria-label={t("navigation.importInbox")}
 					class={cn(
-						"relative h-11 cursor-default font-medium text-muted-foreground text-sm disabled:opacity-75 md:h-10",
+						"relative h-11 cursor-default font-medium text-muted-foreground text-sm opacity-75 md:h-10",
 						props.compact
 							? "size-11 justify-center px-0 md:h-10 md:w-full"
 							: "px-3",
 					)}
-					disabled
 					tooltip={t("navigation.importInbox")}
 					tooltipDisabled={!props.compact}
 					type="button"

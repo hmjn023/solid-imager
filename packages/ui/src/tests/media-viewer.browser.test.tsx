@@ -4,15 +4,16 @@ import { page } from "vitest/browser";
 import { MediaViewer } from "../media-viewer";
 import { renderComponent } from "./render-component";
 
+const onePixelImage =
+	"data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
+
 test("shows retry when the browser cannot decode a resolved image URL", async ({
 	onTestFinished,
 }) => {
 	const getUrl = vi
 		.fn<() => string>()
 		.mockReturnValueOnce("data:image/png;base64,AAAA")
-		.mockReturnValueOnce(
-			"data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==",
-		);
+		.mockReturnValueOnce(onePixelImage);
 	onTestFinished(
 		renderComponent(() => (
 			<MediaViewer fileName="preview.png" source={{ type: "image", getUrl }} />
@@ -31,4 +32,36 @@ test("shows retry when the browser cannot decode a resolved image URL", async ({
 		})
 		.toBe(1);
 	expect(getUrl).toHaveBeenCalledTimes(2);
+});
+
+test("keeps the sample available when the full-size image fails to decode", async ({
+	onTestFinished,
+}) => {
+	onTestFinished(
+		renderComponent(() => (
+			<MediaViewer
+				fileName="sample.gif"
+				source={{
+					type: "image",
+					url: onePixelImage,
+					originalUrl: "data:image/png;base64,AAAA",
+				}}
+			/>
+		)),
+	);
+	await page
+		.getByRole("button", {
+			name: t("mediaViewer.openValueImageViewer", { value0: "sample.gif" }),
+		})
+		.click();
+	const image = page
+		.getByRole("dialog")
+		.getByRole("img", { name: "sample.gif" });
+	await expect.element(image).toHaveAttribute("src", onePixelImage);
+	await expect
+		.poll(() => {
+			const element = image.element();
+			return element instanceof HTMLImageElement ? element.naturalWidth : 0;
+		})
+		.toBe(1);
 });

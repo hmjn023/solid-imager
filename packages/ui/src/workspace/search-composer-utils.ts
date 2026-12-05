@@ -37,6 +37,8 @@ function escapeRegExp(value: string): string {
 }
 
 /** A text: prefix (or its localized equivalent) consumes the remainder as one natural-language query. */
+export const SEARCH_APPLY_DEBOUNCE_MS = 250;
+
 export function parseSemanticSearchDraft(draft: string): string | undefined {
 	const localizedPrefix = t("searchComposerUtils.text").trim();
 	const prefixPattern = localizedPrefix

@@ -50,6 +50,7 @@ function RootRouteComponent() {
 	useJobsQueryEvents((signal) => orpc.jobs.events(undefined, { signal }));
 	const activeJobsBadge = useQuery(() => ({
 		queryKey: [...jobsQueryKeys.all(), "badge", "active"],
+		meta: { showGlobalActivity: false },
 		queryFn: ({ signal }) =>
 			orpc.jobs.list({ status: "active", limit: 1, offset: 0 }, { signal }),
 		staleTime: JOBS_BADGE_STALE_MS,
@@ -57,6 +58,7 @@ function RootRouteComponent() {
 	}));
 	const failedJobsBadge = useQuery(() => ({
 		queryKey: [...jobsQueryKeys.all(), "badge", "failed"],
+		meta: { showGlobalActivity: false },
 		queryFn: ({ signal }) =>
 			orpc.jobs.list({ status: "failed", limit: 1, offset: 0 }, { signal }),
 		staleTime: JOBS_BADGE_STALE_MS,

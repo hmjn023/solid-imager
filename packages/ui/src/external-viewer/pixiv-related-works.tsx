@@ -1,7 +1,9 @@
 import type { PixivRelatedPage } from "@solid-imager/core/external-viewer";
+import type { AppContractClient } from "@solid-imager/core/contract";
 import { t } from "@solid-imager/i18n";
 import {
 	useInfiniteQuery,
+	useQueryClient,
 	onlineManager,
 	type InfiniteData,
 } from "@tanstack/solid-query";
@@ -16,6 +18,7 @@ import {
 	onSettled,
 	Show,
 	Switch,
+	untrack,
 } from "solid-js";
 import { Alert, AlertDescription } from "../alert";
 import {
@@ -42,12 +45,13 @@ export function PixivRelatedWorks(props: {
 	scope: (string | number)[];
 	enabled: boolean;
 	apiBase: string;
-	load: (id: number, ids?: number[]) => Promise<PixivRelatedPage>;
+	load: AppContractClient["viewer"]["pixivRelatedPage"];
 	postHref: (id: number) => string;
 	onOpenPost: (id: number) => void;
 }) {
 	const key = () => JSON.stringify([props.postId, ...props.scope]);
 	const saved = createMemo(() => {
+		if (!props.enabled) return;
 		const currentKey = key();
 		return (
 			props.history.get(currentKey) ?? readPixivRelatedSnapshot(currentKey)
@@ -97,20 +101,25 @@ export function PixivRelatedWorks(props: {
 		restoreObserver = new ResizeObserver(restore);
 		restoreObserver.observe(section);
 	}
-	function remember(focusId?: number) {
-		if (disposed || restoring || (!restored && saved()) || !section) return;
-		const data = readQueryData(query);
-		if (!data) return;
+	function remember(entry: ReturnType<typeof historyEntry>, focusId?: number) {
+		if (
+			!entry ||
+			disposed ||
+			restoring ||
+			(!restored && entry.saved) ||
+			!section
+		)
+			return;
 		const snapshot = {
-			data,
+			data: entry.data,
 			scrollTop: scroller()?.scrollTop ?? 0,
 			focusId,
 		};
-		props.history.set(key(), snapshot);
-		writePixivRelatedSnapshot(key(), snapshot);
+		props.history.set(entry.key, snapshot);
+		writePixivRelatedSnapshot(entry.key, snapshot);
 	}
 	function open(id: number) {
-		remember(id);
+		remember(historyEntry(), id);
 		props.onOpenPost(id);
 	}
 	onSettled(() => {
@@ -121,13 +130,13 @@ export function PixivRelatedWorks(props: {
 			if (saveTimer !== undefined) clearTimeout(saveTimer);
 			saveTimer = setTimeout(() => {
 				saveTimer = undefined;
-				remember();
+				remember(historyEntry());
 			}, 200);
 		};
 		document.addEventListener("scroll", save, { capture: true, passive: true });
 		window.addEventListener("pagehide", rememberPage);
 		function rememberPage() {
-			remember();
+			remember(historyEntry());
 		}
 		return () => {
 			unsubscribeOnline();
@@ -143,6 +152,7 @@ export function PixivRelatedWorks(props: {
 		number[] | undefined
 	>(() => {
 		const postId = props.postId;
+		const load = props.load;
 		return {
 			queryKey: queryKey(),
 			initialData: saved()?.data,
@@ -150,7 +160,8 @@ export function PixivRelatedWorks(props: {
 			refetchOnWindowFocus: false,
 			refetchOnReconnect: false,
 			initialPageParam: undefined,
-			queryFn: ({ pageParam }) => props.load(postId, pageParam?.slice(0, 18)),
+			queryFn: ({ pageParam }) =>
+				load({ id: postId, ids: pageParam?.slice(0, 18) }),
 			getNextPageParam: (last, pages, param) => {
 				const seen = new Set([
 					postId,
@@ -192,12 +203,15 @@ export function PixivRelatedWorks(props: {
 	const retry = async () => {
 		await query.refetch();
 	};
-	createEffect(
-		() => readQueryData(query),
-		(data) => {
-			if (data) remember();
-		},
-	);
+	const queryClient = useQueryClient();
+	const historyEntry = createMemo(() => {
+		// Persist the immutable pages without walking Solid Query's reactive view.
+		query.dataUpdatedAt;
+		const data =
+			queryClient.getQueryData<PixivRelatedSnapshot["data"]>(queryKey());
+		return data && { key: key(), data, saved: saved() };
+	});
+	createEffect(historyEntry, (entry) => remember(entry));
 	const posts = createMemo(() => {
 		const data = readQueryData(query);
 		if (!data) return;
@@ -256,9 +270,11 @@ export function PixivRelatedWorks(props: {
 							postHref={props.postHref}
 							onOpenPost={open}
 							onGridReady={(grid) => {
-								const snapshot = saved();
-								if (!grid || !snapshot || restored) return;
-								const restoreKey = key();
+								if (!grid || restored) return;
+								const entry = untrack(historyEntry);
+								const snapshot = entry?.saved;
+								if (!snapshot) return;
+								const restoreKey = entry.key;
 								restored = true;
 								restoring = true;
 								frame = requestAnimationFrame(() => {

@@ -15,7 +15,7 @@ const generator = new OpenAPIGenerator({
 
 const document = await generator.generate(appContract, {
 	version: "3.1.1",
-	errorStatusMap: API_ERROR_STATUS,
+	errorStatuses: API_ERROR_STATUS,
 	filter: isDocumentedProcedure,
 	base: {
 		info: {

@@ -1,4 +1,4 @@
-import { ORPCError } from "@orpc/server";
+import { ORPCError } from "@orpc/client";
 import {
 	pixivArtworkSchema,
 	pixivImageUrlSchema,
@@ -85,6 +85,7 @@ const artwork = z.object({
 	urls: z.object({
 		regular: pixivImageUrlSchema,
 		small: pixivImageUrlSchema.nullish(),
+		original: pixivImageUrlSchema.nullish().catch(null),
 	}),
 	tags: z.object({ tags: z.array(z.object({ tag: z.string() })) }),
 });
@@ -108,10 +109,26 @@ function thumb(value: string | null | undefined) {
 	return parsed.success ? parsed.data : null;
 }
 
+function matchesOriginalPage(original: string, postId: number, index: number) {
+	const { pathname } = new URL(original);
+	const match = pathname.match(/\/(\d+)(?:-[a-z0-9]+)?_p(\d+)\.[a-z0-9]+$/i);
+	return (
+		pathname.startsWith("/img-original/") &&
+		match?.[1] === String(postId) &&
+		Number(match[2]) === index
+	);
+}
+
 export function createPixivService(
 	fetchRemote: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-	sessionId?: string,
+	options:
+		| { browser: true; sessionId?: never }
+		| {
+				browser?: false;
+				sessionId?: string;
+		  } = {},
 ) {
+	const { browser, sessionId } = options;
 	async function request(
 		path: string,
 		params: URLSearchParams,
@@ -121,14 +138,14 @@ export function createPixivService(
 		const url = new URL(path, "https://www.pixiv.net");
 		url.search = params.toString();
 		const headers: Record<string, string> = {
-			Referer: "https://www.pixiv.net/",
 			Accept: "application/json",
 		};
+		if (!browser) headers.Referer = url.origin + "/";
 		if (sessionId) headers.Cookie = "PHPSESSID=" + sessionId;
 		if (write) {
 			headers["X-CSRF-TOKEN"] = write.token;
 			headers["X-Requested-With"] = "XMLHttpRequest";
-			headers.Origin = url.origin;
+			if (!browser) headers.Origin = url.origin;
 			if (typeof write.body === "string")
 				headers["Content-Type"] = "application/json";
 		}
@@ -144,7 +161,8 @@ export function createPixivService(
 		} catch {
 			throw unavailable("pixiv に接続できませんでした。");
 		}
-		if (!response.ok)
+		if (!response.ok) {
+			void response.body?.cancel().catch(() => {});
 			throw new ORPCError(
 				response.status === 404
 					? "NOT_FOUND"
@@ -158,6 +176,7 @@ export function createPixivService(
 						")。公開範囲やアクセス制限を確認してください。",
 				},
 			);
+		}
 		const data: unknown = await response.json();
 		if (!ajax) return data;
 		const result = envelope.parse(data);
@@ -419,7 +438,7 @@ export function createPixivService(
 			};
 		},
 		async followLatest(page: number) {
-			if (!sessionId)
+			if (!browser && !sessionId)
 				throw new ORPCError("UNAUTHORIZED", {
 					message: "フォロー新着を見るには pixiv にログインしてください。",
 				});
@@ -594,27 +613,22 @@ export function createPixivService(
 					animation: { zip: archive.href, metadata: { frames: meta.frames } },
 				});
 			}
-			const pages = pageList.parse(
-				await request(path + "/pages", new URLSearchParams()),
-			);
+			const pages =
+				detail.pageCount === 1 &&
+				detail.urls.original &&
+				matchesOriginalPage(detail.urls.original, postId, 0)
+					? [detail]
+					: pageList.parse(
+							await request(path + "/pages", new URLSearchParams()),
+						);
 			if (pages.length !== detail.pageCount)
 				throw unavailable("pixiv のページ数が一致しません。");
 			return pixivArtworkSchema.parse({
 				...base,
 				pages: pages.map((row, index) => {
 					const original = row.urls.original;
-					if (original) {
-						const url = new URL(original);
-						const match = url.pathname.match(
-							/\/(\d+)(?:-[a-z0-9]+)?_p(\d+)\.[a-z0-9]+$/i,
-						);
-						if (
-							!url.pathname.startsWith("/img-original/") ||
-							match?.[1] !== String(postId) ||
-							Number(match[2]) !== index
-						)
-							throw unavailable("pixiv の原本が作品ページと一致しません。");
-					}
+					if (original && !matchesOriginalPage(original, postId, index))
+						throw unavailable("pixiv の原本が作品ページと一致しません。");
 					return {
 						preview: row.urls.regular,
 						original: original ?? null,
@@ -626,3 +640,5 @@ export function createPixivService(
 		},
 	};
 }
+
+export { readPixivWebAccount } from "./pixiv-web-account";

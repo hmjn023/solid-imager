@@ -267,18 +267,16 @@ export class MediaUploadService {
 			}
 		}
 
-		if (newMediaItems.length > 0) {
-			for (const item of newMediaItems) {
-				await this.jobRepo.create({
+		for (const item of newMediaItems) {
+			await this.jobRepo.create({
+				type: "processMedia",
+				mediaSourceId: validatedSourceId,
+				payload: {
+					mediaId: item.id,
+					sourcePath: directoryPath,
 					type: "processMedia",
-					mediaSourceId: validatedSourceId,
-					payload: {
-						mediaId: item.id,
-						sourcePath: directoryPath,
-						type: "processMedia",
-					},
-				});
-			}
+				},
+			});
 		}
 	}
 }

@@ -12,13 +12,16 @@ import { resolvePublicOrigin } from "~/infrastructure/api/public-origin";
 
 const getORPCClient = createIsomorphicFn()
 	.server(() => {
-		if (process.env.E2E === "1" && process.env.E2E_MODE === "dev") {
-			const port = process.env.E2E_PORT;
-			if (!port) {
-				throw new Error("E2E_PORT must be set for the dev E2E API client");
-			}
+		if (process.env.NODE_ENV === "development") {
 			return createClient(appContract, {
-				url: `http://127.0.0.1:${port}`,
+				url: () => getRequestUrl().origin,
+				fetch: async (url, init) => {
+					const { fetchDevSsrApi } = await import("../api/dev-ssr-transport");
+					const headers = new Headers(init?.headers);
+					const authorization = getRequestHeaders().get("authorization");
+					if (authorization) headers.set("Authorization", authorization);
+					return fetchDevSsrApi(url, { ...init, headers });
+				},
 			});
 		}
 		return createRouterClient(appRouter, {

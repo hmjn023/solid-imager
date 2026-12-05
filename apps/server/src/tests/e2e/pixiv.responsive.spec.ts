@@ -175,11 +175,15 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 	await page.getByRole("button", { name: "検索", exact: true }).click();
 	await expect.poll(() => requests.at(-1)?.tags).toBe("landscape");
 	await navigateTo(page, "pixiv");
-	await expect(
-		page.getByRole("combobox", { name: "pixiv を検索" }),
-	).toHaveValue("");
-	await expect.poll(() => requests.at(-1)?.provider).toBe("pixiv");
-	expect(requests.at(-1)?.tags).toBe("landscape");
+	const pixivInput = page.getByRole("combobox", { name: "pixiv を検索" });
+	await expect(pixivInput).toHaveValue("");
+	await expect
+		.poll(() => requests.at(-1))
+		.toMatchObject({ provider: "pixiv", tags: "" });
+	await pixivInput.fill("land");
+	await page.getByRole("option", { name: /landscape/ }).click();
+	await page.getByRole("button", { name: "検索", exact: true }).click();
+	await expect.poll(() => requests.at(-1)?.tags).toBe("landscape");
 	await page.getByRole("combobox", { name: "landscape の pixiv タグ" }).click();
 	await page.getByRole("option", { name: "風景画", exact: true }).click();
 	await expect.poll(() => requests.at(-1)?.choices?.landscape).toBe("風景画");
@@ -208,9 +212,85 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL(/\/pixiv$/);
 	await navigateTo(page, "Danbooru");
+	await expect(input).toHaveValue("");
 	await expect(
-		page.getByRole("combobox", { name: "Danbooru を検索" }),
-	).toHaveValue("landscape ");
+		page.getByRole("button", { name: "「landscape」を検索条件から削除" }),
+	).toBeVisible();
+});
+
+test("reuses matching tag suggestions during delayed completion in both viewers", async ({
+	page,
+}, info) => {
+	await routeApi(page, "viewer/search", (route) => {
+		const { provider, tags } = viewerRequestSchema.parse(
+			route.request().postDataJSON(),
+		);
+		return route.fulfill({
+			json: {
+				provider,
+				posts: [],
+				hasNextPage: false,
+				...(provider === "pixiv" ? { word: tags, mappings: [] } : {}),
+			},
+		});
+	});
+	const gate = Promise.withResolvers<void>();
+	const requests: string[] = [];
+	await routeApi(page, "viewer/suggestTags", async (route) => {
+		const { query } = apiRequestInput<{ query: string }>(
+			route.request(),
+			"viewer/suggestTags",
+		);
+		requests.push(query);
+		if (query === "blue_h") await gate.promise;
+		const names =
+			query === "blue"
+				? ["blue_hair", "blue_sky"]
+				: query === "blue_h"
+					? ["blue_headwear"]
+					: [];
+		await route.fulfill({
+			json: names.map((name) => ({ name, category: 0, postCount: 20 })),
+		});
+	});
+	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru", {
+		waitUntil: "domcontentloaded",
+	});
+	if (info.project.name !== "tauri") await waitForAppHydration(page);
+	const hair = page.getByRole("option", { name: /blue_hair/ });
+	const sky = page.getByRole("option", { name: /blue_sky/ });
+	const headwear = page.getByRole("option", { name: /blue_headwear/ });
+	const danbooruInput = page.getByRole("combobox", { name: "Danbooru を検索" });
+	await danbooruInput.fill("blue");
+	await expect(hair).toBeVisible();
+	await expect(sky).toBeVisible();
+	await danbooruInput.fill("blue_h");
+	await expect.poll(() => requests.at(-1)).toBe("blue_h");
+	await expect(hair).toBeVisible();
+	await expect(sky).toBeHidden();
+	await expect(danbooruInput).toBeFocused();
+	gate.resolve();
+	await expect(headwear).toBeVisible();
+	await expect(hair).toBeHidden();
+	await danbooruInput.fill("green");
+	await expect(headwear).toBeHidden();
+	await danbooruInput.fill("blue");
+	await expect(sky).toBeVisible();
+	expect(requests.filter((query) => query === "blue")).toHaveLength(1);
+
+	await navigateTo(page, "pixiv");
+	const pixivInput = page.getByRole("combobox", {
+		name: "pixiv を検索",
+		exact: true,
+	});
+	await pixivInput.fill("blue");
+	await expect(hair).toBeVisible();
+	await expect(pixivInput).toBeFocused();
+	await pixivInput.fill("blue_h");
+	await expect(headwear).toBeVisible();
+	await pixivInput.fill("blue");
+	await expect(sky).toBeVisible();
+	expect(requests.filter((query) => query === "blue")).toHaveLength(2);
 });
 
 test("keeps Pixiv browsing controls on one row and describes empty results by collection", async ({
@@ -295,7 +375,7 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 	).toBeVisible();
 });
 
-test("switches Pixiv rankings and followed works and removes search badges with one click", async ({
+test("switches Pixiv rankings and followed works and removes applied tags with one click", async ({
 	page,
 }, info) => {
 	await mockPixivImage(page);
@@ -366,7 +446,12 @@ test("switches Pixiv rankings and followed works and removes search badges with 
 		name: "pixiv を検索",
 		exact: true,
 	});
-	await input.fill("風景 -monochrome ~cat");
+	const expression = "風景 -monochrome ~cat";
+	await input.pressSequentially(expression);
+	await expect(input).toHaveValue(expression);
+	await expect(
+		page.getByRole("button", { name: "「風景」を検索条件から削除" }),
+	).toHaveCount(0);
 	await page.getByRole("button", { name: "検索", exact: true }).click();
 	await expect(input).toHaveValue("");
 	await expect(
@@ -402,6 +487,82 @@ test("switches Pixiv rankings and followed works and removes search badges with 
 			() => document.documentElement.scrollWidth <= innerWidth,
 		),
 	).toBe(true);
+});
+
+test("keeps Danbooru and Pixiv applied tags and drafts separate across navigation and reload", async ({
+	page,
+}, info) => {
+	const searches: z.infer<typeof viewerRequestSchema>[] = [];
+	await page.addInitScript(() => {
+		const key = "solid-imager:external-viewer:search";
+		if (sessionStorage.getItem(key)) return;
+		sessionStorage.setItem(
+			key,
+			JSON.stringify({ provider: "pixiv", tags: "風景", draft: "風景 " }),
+		);
+	});
+	await routeViewer(page, async (route, method) => {
+		if (method !== "search") {
+			await route.fulfill({ json: [] });
+			return;
+		}
+		const input = viewerRequestSchema.parse(route.request().postDataJSON());
+		searches.push(input);
+		await route.fulfill({
+			json: {
+				provider: input.provider,
+				posts: [],
+				hasNextPage: false,
+				...(input.provider === "pixiv" && { word: input.tags, mappings: [] }),
+			},
+		});
+	});
+	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
+	const danbooru = page.getByRole("combobox", { name: "Danbooru を検索" });
+	const pixiv = page.getByRole("combobox", { name: "pixiv を検索" });
+	const chip = (tag: string) =>
+		page.getByRole("button", {
+			name: `「${tag}」を検索条件から削除`,
+			exact: true,
+		});
+
+	await expect
+		.poll(() => searches.at(-1))
+		.toMatchObject({
+			provider: "danbooru",
+			tags: "",
+		});
+	await danbooru.fill('rating:g description:"blue sky"');
+	await danbooru.press("Enter");
+	await expect(chip('description:"blue sky"')).toBeVisible();
+	await danbooru.fill("unfinished");
+	await navigateTo(page, "pixiv");
+	await expect
+		.poll(() => searches.at(-1))
+		.toMatchObject({
+			provider: "pixiv",
+			tags: "風景",
+		});
+	await expect(chip("風景")).toBeVisible();
+	await expect(chip("rating:g")).toHaveCount(0);
+	await expect(pixiv).toHaveValue("");
+	await pixiv.fill("夕焼け");
+	await pixiv.press("Enter");
+	await expect(chip("夕焼け")).toBeVisible();
+	await pixiv.press("Backspace");
+	await expect(chip("夕焼け")).toHaveCount(0);
+	await expect.poll(() => searches.at(-1)?.tags).toBe("風景");
+	await pixiv.fill("未確定");
+	await page.reload();
+	await expect(chip("風景")).toBeVisible();
+	await expect(pixiv).toHaveValue("未確定");
+	await navigateTo(page, "Danbooru");
+	await expect(chip("rating:g")).toBeVisible();
+	await expect(chip("風景")).toHaveCount(0);
+	await expect(danbooru).toHaveValue("unfinished");
+	await page.reload();
+	await expect(chip('description:"blue sky"')).toBeVisible();
+	await expect(danbooru).toHaveValue("unfinished");
 });
 
 test("browses private Pixiv bookmarks by tag, opens a work and restores the selection", async ({
@@ -1051,22 +1212,28 @@ test("loads the Pixiv preview until original quality is requested", async ({
 		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
 	);
 	const img = page.getByRole("img", { name: artwork.title, exact: true });
-	const toggle = page.getByRole("button", { name: "原寸画像を表示" });
+	const toggle = page.getByRole("menuitemcheckbox", { name: "原寸画像を表示" });
 	await expect(img).toHaveAttribute("src", /img-master.*123_p0/);
 	expect(originals).toHaveLength(0);
+	await pixivActions(page).click();
 	await toggle.press("Enter");
-	await expect(toggle).toHaveAttribute("aria-pressed", "true");
+	await expect(toggle).toBeChecked();
 	await expect(img).toHaveAttribute("src", /img-original.*123_p0/);
 	await expect.poll(() => originals.length).toBeGreaterThan(0);
 	await toggle.click();
 	await expect(img).toHaveAttribute("src", /img-master.*123_p0/);
 	await toggle.click();
+	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "次の画像", exact: true }).click();
 	await expect(img).toHaveAttribute("src", /img-master.*123_p1/);
+	await pixivActions(page).click();
 	await expect(toggle).toHaveCount(0);
+	await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "前の画像", exact: true }).click();
 	await expect(img).toHaveAttribute("src", /img-master.*123_p0/);
-	await expect(toggle).toHaveAttribute("aria-pressed", "false");
+	await pixivActions(page).click();
+	await expect(toggle).toBeVisible();
+	await expect(toggle).not.toBeChecked();
 });
 
 test("searches for the exact artwork tag from Pixiv detail", async ({
@@ -1311,7 +1478,7 @@ test("reopens recent Pixiv works in order and clears the saved viewing history",
 	await expect(
 		page.getByRole("heading", { name: "森の風景", exact: true }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "最近見た作品", exact: true }).click();
+	await open();
 	await expect(history.getByRole("link")).toHaveText([/森の風景/, /海の風景/]);
 	await history.getByRole("link", { name: "海の風景 を開く" }).click();
 	await expect(history).toBeHidden();

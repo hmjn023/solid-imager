@@ -17,6 +17,7 @@ function standaloneContentScripts(mode: string): Plugin {
 			// Manifest content scripts are classic scripts and cannot load shared ESM chunks.
 			for (const [name, entry, globalName] of [
 				["content", "src/content/index.ts", "XtracterContent"],
+				["pixiv-browser", "src/content/pixiv-browser.ts", "XtracterPixivBrowser"],
 				[
 					"twitter-network",
 					"src/content/twitter-network.ts",

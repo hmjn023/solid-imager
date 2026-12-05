@@ -1,9 +1,9 @@
 import type { NewAuthor, AuthorPlatform } from "@solid-imager/core/authors";
-import { createReadStream, createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { Writable } from "node:stream";
-import { finished } from "node:stream/promises";
+import type { Readable, Writable } from "node:stream";
+import { finished, pipeline } from "node:stream/promises";
 import {
 	type MediaDumpItem,
 	mediaDumpItemSchema,
@@ -14,6 +14,7 @@ import { lockTagNames, resolveTagNameRedirects } from "@solid-imager/db";
 import { SQL, type TransactionSQL } from "bun";
 import { inArray, sql } from "drizzle-orm";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
+import { extract, pack, type Pack } from "tar-stream";
 import { createBunSqlDatabase, db } from "~/infrastructure/db";
 import {
 	copyBackupMediaTags,
@@ -39,20 +40,6 @@ import { logger } from "~/infrastructure/logger";
 import { getJobTransferRoot } from "~/infrastructure/services/job-transfer-storage";
 import { getDriver } from "~/infrastructure/storage/factory";
 import { nodeStreamToWebReadable } from "~/infrastructure/utils/stream-utils";
-
-interface ArchiverModule {
-	TarArchive: new (opts?: object) => import("archiver").Archiver;
-}
-
-async function importArchiverModule(): Promise<ArchiverModule> {
-	return import("archiver");
-}
-
-function _createZipArchive(mod: {
-	ZipArchive: new (opts?: object) => import("archiver").Archiver;
-}): import("archiver").Archiver {
-	return new mod.ZipArchive({ zlib: { level: 9 } });
-}
 
 type JsonValue =
 	| string
@@ -139,16 +126,11 @@ type BackupDbClient = Pick<
 	"delete" | "insert" | "query" | "select" | "update"
 >;
 
-type TarArchive = import("archiver").Archiver;
-type TarEntryData = import("archiver").TarEntryData;
-
 const TarStagingDirectory = path.resolve(
 	getJobTransferRoot(),
 	"..",
 	"tar-staging",
 );
-
-// const _IMAGES_PREFIX = /^images\//;
 
 /**
  * Validates that a path is relative and does not contain traversal segments.
@@ -162,12 +144,6 @@ function validateRelativePath(p: string): void {
 	// Note: path.isAbsolute check depends on OS, but we want to block starting with / anywhere basically for backups
 	if (path.isAbsolute(p) || p.startsWith("/") || normalized.includes("..")) {
 		throw new Error(`Invalid path in backup: ${p}`);
-	}
-}
-
-function validateArchiveEntries(entries: string[]): void {
-	for (const entry of entries) {
-		validateRelativePath(entry);
 	}
 }
 
@@ -314,44 +290,60 @@ function normalizeArchiveEntryName(name: string): string {
 	return name.replaceAll("\\", "/").replace(/\/+/g, "/");
 }
 
-function appendTarEntry(
-	archive: TarArchive,
-	source: import("node:stream").Readable,
-	data: TarEntryData,
+async function appendTarEntry(
+	archive: Pack,
+	name: string,
+	source: Readable,
+	stats: Stats,
 ): Promise<void> {
-	const normalizedName = normalizeArchiveEntryName(data.name);
-	const normalizedData = { ...data, name: normalizedName };
-	return new Promise((resolve, reject) => {
-		const cleanup = () => {
-			archive.removeListener("entry", onEntry);
-			archive.removeListener("error", onArchiveError);
-			source.removeListener("error", onSourceError);
-		};
-		const onEntry = (entry: TarEntryData) => {
-			if (entry.name !== normalizedName) {
+	try {
+		await pipeline(
+			source,
+			archive.entry({
+				name: normalizeArchiveEntryName(name),
+				size: stats.size,
+				mode: stats.mode & 0o7777,
+				mtime: stats.mtime,
+			}),
+		);
+	} finally {
+		source.destroy();
+	}
+}
+
+async function extractBackupTar(tarFilePath: string, directory: string) {
+	const archive = extract();
+	let pendingEntry: Promise<void> | undefined;
+	archive.on("entry", (header, source, next) => {
+		pendingEntry = (async () => {
+			const name = normalizeArchiveEntryName(header.name);
+			validateRelativePath(name);
+			if (
+				!name ||
+				path.win32.parse(name).root ||
+				name.split("/").includes("..")
+			) {
+				throw new Error(`Invalid path in backup: ${header.name}`);
+			}
+			const target = path.join(directory, name);
+			if (header.type === "directory") {
+				await fs.mkdir(target, { recursive: true });
 				return;
 			}
-			cleanup();
-			resolve();
-		};
-		const onArchiveError = (error: Error) => {
-			cleanup();
-			reject(error);
-		};
-		const onSourceError = (error: Error) => {
-			cleanup();
-			reject(error);
-		};
-
-		archive.on("entry", onEntry);
-		archive.once("error", onArchiveError);
-		source.once("error", onSourceError);
-		try {
-			archive.append(source, normalizedData);
-		} catch (error) {
-			onArchiveError(error instanceof Error ? error : new Error(String(error)));
-		}
+			if (header.type !== "file") {
+				throw new Error(`Unsupported TAR entry type: ${header.type}`);
+			}
+			await fs.mkdir(path.dirname(target), { recursive: true });
+			await pipeline(source, createWriteStream(target, { flags: "wx" }));
+		})();
+		void pendingEntry.then(() => next(), next);
 	});
+	try {
+		await pipeline(createReadStream(tarFilePath), archive);
+	} finally {
+		// Let an active filesystem operation settle before the caller removes staging.
+		await pendingEntry?.catch(() => {});
+	}
 }
 
 /**
@@ -645,9 +637,7 @@ export const BackupService = {
 			width: item.width ?? 0,
 			height: item.height ?? 0,
 			fileSize: item.fileSize || 0,
-			mediaType: (item.mediaType === "image" || item.mediaType === "video"
-				? item.mediaType
-				: "image") as "image" | "video",
+			mediaType: item.mediaType ?? ("image" as const),
 			createdAt: item.createdAt ? new Date(item.createdAt) : new Date(),
 			modifiedAt: item.modifiedAt ? new Date(item.modifiedAt) : new Date(),
 			indexedAt: item.indexedAt ?? new Date(),
@@ -660,6 +650,12 @@ export const BackupService = {
 		const mediaPathToId = new Map<string, string>();
 		for (let i = 0; i < mediaValues.length; i += ChunkSize) {
 			const chunk = mediaValues.slice(i, i + ChunkSize);
+			// The image fallback applies only to new rows from older dumps without a type.
+			const typedPaths = validItems
+				.slice(i, i + ChunkSize)
+				.flatMap((item) =>
+					item.mediaType === undefined ? [] : [item.filePath ?? ""],
+				);
 			const restoredRows = await d
 				.insert(medias)
 				.values(chunk)
@@ -673,6 +669,12 @@ export const BackupService = {
 						width: sql`excluded.width`,
 						height: sql`excluded.height`,
 						fileSize: sql`excluded.file_size`,
+						...(typedPaths.length > 0 && {
+							mediaType:
+								typedPaths.length === chunk.length
+									? sql`excluded.media_type`
+									: sql`case when ${inArray(sql`excluded.file_path`, typedPaths)} then excluded.media_type else ${medias.mediaType} end`,
+						}),
 					},
 				})
 				.returning();
@@ -1006,67 +1008,38 @@ export const BackupService = {
 			throw new Error("Media source not found");
 		}
 
-		const { execSync } = await import("node:child_process");
-		const pathMod = await import("node:path");
-
-		const extractDir = pathMod.join(
-			process.cwd(),
-			".cache",
-			"import-restore",
-			`restore-${Date.now()}`,
-		);
-		await fs.mkdir(extractDir, { recursive: true });
+		const extractRoot = path.resolve(".cache", "import-restore");
+		await fs.mkdir(extractRoot, { recursive: true });
+		const extractDir = await fs.mkdtemp(path.join(extractRoot, "restore-"));
 
 		try {
-			const listOutput = execSync(`tar -tf "${tarFilePath}"`, {
-				encoding: "utf-8",
-			});
-			validateArchiveEntries(listOutput.split("\n").filter(Boolean));
+			const imagesDir = path.join(extractDir, "images");
+			await fs.mkdir(imagesDir);
+			await extractBackupTar(tarFilePath, extractDir);
+			const ndjsonPath = path.join(extractDir, "dump.ndjson");
+			if (!(await fs.stat(ndjsonPath)).isFile()) {
+				throw new Error("Expected dump.ndjson to be a regular file");
+			}
 
-			// Extract tar (without compression options)
-			execSync(
-				`tar -xf "${tarFilePath}" -C "${extractDir}" --no-same-owner --no-same-permissions`,
-				{
-					stdio: "ignore",
-				},
-			);
-
-			// 1. Import Images
 			const driver = getDriver(mediaSource);
-			const imagesDir = pathMod.join(extractDir, "images");
 
 			const restoreImagesRecursive = async (
 				dir: string,
 				currentRelative: string = "",
 			) => {
-				let files: Array<string> = [];
-				try {
-					files = await fs.readdir(dir);
-				} catch {
-					return; // images folder does not exist or empty
+				for await (const entry of await fs.opendir(dir)) {
+					const fullPath = path.join(dir, entry.name);
+					const relPath = path.join(currentRelative, entry.name);
+					if (entry.isDirectory()) {
+						await restoreImagesRecursive(fullPath, relPath);
+					} else {
+						await driver.put(relPath, await fs.readFile(fullPath));
+					}
 				}
-
-				await Promise.all(
-					files.map(async (file) => {
-						const fullPath = pathMod.join(dir, file);
-						const relPath = currentRelative
-							? pathMod.join(currentRelative, file)
-							: file;
-						const stat = await fs.stat(fullPath);
-						if (stat.isDirectory()) {
-							await restoreImagesRecursive(fullPath, relPath);
-						} else {
-							const buf = await fs.readFile(fullPath);
-							await driver.put(relPath, buf);
-						}
-					}),
-				);
 			};
 
 			await restoreImagesRecursive(imagesDir);
 
-			// 2. Import Metadata
-			const ndjsonPath = pathMod.join(extractDir, "dump.ndjson");
 			const restoreResult = await this.importSourceNdjson(
 				mediaSourceId,
 				ndjsonPath,
@@ -1085,8 +1058,7 @@ export const BackupService = {
 	},
 
 	/**
-	 * Generates a dump of the media source.
-	 * Returns a JSON object or a ReadableStream for ZIP download.
+	 * Streams a media source backup as NDJSON or TAR.
 	 */
 	async createDump(
 		mediaSourceId: string,
@@ -1131,17 +1103,12 @@ export const BackupService = {
 
 		if (mode === "tar") {
 			const driver = getDriver(mediaSource);
-			const archiverMod = await importArchiverModule();
 			const { PassThrough } = await import("node:stream");
 
 			const passThrough = new PassThrough();
-			const archive = new archiverMod.TarArchive();
-			archive.pipe(passThrough);
-			archive.on("error", (error) => {
-				if (!passThrough.destroyed) {
-					passThrough.destroy(error);
-				}
-			});
+			const archive = pack();
+			// Pipeline forwards errors and cancellation to both streams.
+			void pipeline(archive, passThrough).catch(() => {});
 
 			void (async () => {
 				let stagingDirectory: string | undefined;
@@ -1163,10 +1130,12 @@ export const BackupService = {
 					);
 
 					const ndjsonStats = await fs.stat(ndjsonPath);
-					await appendTarEntry(archive, createReadStream(ndjsonPath), {
-						name: "dump.ndjson",
-						stats: ndjsonStats,
-					});
+					await appendTarEntry(
+						archive,
+						"dump.ndjson",
+						createReadStream(ndjsonPath),
+						ndjsonStats,
+					);
 
 					const includeImages = options?.includeImages ?? true;
 					if (includeImages) {
@@ -1179,19 +1148,20 @@ export const BackupService = {
 								continue;
 							}
 
-							await appendTarEntry(archive, file.stream, {
-								name: `images/${filePath}`,
-								stats: file.stats,
-							});
+							await appendTarEntry(
+								archive,
+								`images/${filePath}`,
+								file.stream,
+								file.stats,
+							);
 						}
 					}
 
-					await archive.finalize();
+					archive.finalize();
 				} catch (err) {
 					logger.error({ err }, "Error generating TAR dump");
 					const error = err instanceof Error ? err : new Error(String(err));
-					archive.abort();
-					passThrough.destroy(error);
+					archive.destroy(error);
 				} finally {
 					if (stagingDirectory) {
 						await fs

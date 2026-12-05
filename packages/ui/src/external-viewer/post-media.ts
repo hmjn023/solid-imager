@@ -32,20 +32,27 @@ export function pixivThumbnailSource(
 	thumbnail: string | null,
 ): StaticThumbnailSource | null {
 	if (!thumbnail) return null;
-	const large = pixivImageHref(base, thumbnail);
+	const fallbackUrl = pixivImageHref(base, thumbnail);
 	const cdn = new URL(thumbnail);
-	const largePrefix = "/c/480x960/";
+	const rankingPrefix = "/c/480x960/img-master/";
 	if (
 		cdn.origin !== "https://i.pximg.net" ||
-		!cdn.pathname.startsWith(largePrefix)
+		!cdn.pathname.startsWith(rankingPrefix)
 	)
-		return { url: large };
-	cdn.pathname = "/c/240x480/" + cdn.pathname.slice(largePrefix.length);
-	const small = pixivImageHref(base, cdn.href);
+		return { url: fallbackUrl };
+	const variant = (size: number) => {
+		const url = new URL(cdn);
+		url.pathname = url.pathname.replace(
+			rankingPrefix,
+			`/c/${size}x${size}_70/img-master/`,
+		);
+		return pixivImageHref(base, url.href);
+	};
+	const small = variant(360);
 	return {
 		url: small,
-		srcSet: `${small} 1x, ${large} 2x`,
-		fallbackUrl: large,
+		srcSet: `${small} 1x, ${variant(540)} 2x`,
+		fallbackUrl,
 	};
 }
 
