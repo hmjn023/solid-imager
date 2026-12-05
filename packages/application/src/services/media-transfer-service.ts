@@ -362,7 +362,19 @@ export class MediaTransferService {
 			return await execute(tx);
 		}
 
-		const result = await this.transactionManager.transaction(execute);
+		let transactionWorkComplete = false;
+		let result: Awaited<ReturnType<typeof execute>>;
+		try {
+			result = await this.transactionManager.transaction(async (t) => {
+				const transferred = await execute(t);
+				transactionWorkComplete = true;
+				return transferred;
+			});
+		} catch (error) {
+			// A failed commit acknowledgement may leave the destination committed.
+			if (transactionWorkComplete) throw new UnreconciledStorageError([error]);
+			throw error;
+		}
 
 		if (result.deferred) {
 			await this.deferredActionExecutor.execute(result.deferred);

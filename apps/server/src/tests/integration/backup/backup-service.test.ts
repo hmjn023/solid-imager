@@ -99,6 +99,57 @@ describe("BackupService Integration", () => {
 		expect(processMediaJobs).toHaveLength(0);
 	});
 
+	it("preserves an existing video type when a legacy dump omits it", async () => {
+		const access = vi.spyOn(fs, "access").mockResolvedValue(undefined);
+		try {
+			const existingVideo = {
+				filePath: "old-video.mp4",
+				fileName: "old-video.mp4",
+				width: 10,
+				height: 10,
+			};
+			const reclassified = {
+				...existingVideo,
+				filePath: "restored-audio.mp3",
+				fileName: "restored-audio.mp3",
+			};
+			const [video, audio] = await db
+				.insert(medias)
+				.values([
+					{ ...existingVideo, mediaSourceId: testSourceId, mediaType: "video" },
+					{ ...reclassified, mediaSourceId: testSourceId, mediaType: "image" },
+				])
+				.returning({ id: medias.id });
+			const freshLegacy = {
+				...existingVideo,
+				filePath: "new-legacy.png",
+				fileName: "new-legacy.png",
+			};
+			const result = await BackupService.restoreSource(testSourceId, [
+				{ ...existingVideo, description: "Updated legacy metadata" },
+				{ ...reclassified, mediaType: "audio" },
+				freshLegacy,
+			]);
+			expect(result).toEqual({ processed: 3, skipped: 0, errors: [] });
+			const rows = await db.query.medias.findMany({
+				where: { mediaSourceId: testSourceId },
+			});
+			const byPath = new Map(rows.map((row) => [row.filePath, row]));
+			expect(byPath.get(existingVideo.filePath)).toMatchObject({
+				id: video.id,
+				mediaType: "video",
+				description: "Updated legacy metadata",
+			});
+			expect(byPath.get(reclassified.filePath)).toMatchObject({
+				id: audio.id,
+				mediaType: "audio",
+			});
+			expect(byPath.get(freshLegacy.filePath)?.mediaType).toBe("image");
+		} finally {
+			access.mockRestore();
+		}
+	});
+
 	it("restores pre-migration tag names onto the current tag without recreating them", async () => {
 		const access = vi.spyOn(fs, "access").mockResolvedValue(undefined);
 		const currentName = "backup_canonical";
