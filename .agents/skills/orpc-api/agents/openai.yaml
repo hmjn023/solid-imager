@@ -1,4 +1,0 @@
-interface:
-  display_name: "oRPC API"
-  short_description: "共有Zod schema・oRPC・公開DTO・OpenAPIを一貫して更新"
-  default_prompt: "Use $orpc-api to update shared schemas, API contracts, public DTOs, and OpenAPI together."
