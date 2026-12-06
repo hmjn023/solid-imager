@@ -176,9 +176,15 @@ export function MediaTagEditor(props: {
 	let assignedHeading: HTMLHeadingElement | undefined;
 	let entryInput: HTMLInputElement | undefined;
 
-	createTrackedEffect(() => {
-		props.onDirtyChange(props.open && (dirty() || saving()));
-	});
+	createEffect(
+		() => ({
+			callback: props.onDirtyChange,
+			dirty: props.open && (dirty() || saving()),
+		}),
+		({ callback, dirty }) => {
+			callback(dirty);
+		},
+	);
 
 	const clearInput = () => {
 		setInput("");
@@ -268,13 +274,19 @@ export function MediaTagEditor(props: {
 	};
 	const save = async () => {
 		if (saving() || !dirty()) return;
-		commitInput();
+		const entries = new Map(assignments());
+		const name = pendingName();
+		if (name && !entries.has(name)) {
+			entries.set(name, false);
+			setAssignments(entries);
+		}
+		clearInput();
 		setSaving(true);
 		setError(undefined);
 		try {
 			await props.onSave({
 				expected: expected(),
-				entries: [...assignments()].map(([name, fromDictionary]) => ({
+				entries: [...entries].map(([name, fromDictionary]) => ({
 					name,
 					fromDictionary,
 				})),
@@ -529,6 +541,6 @@ export function MediaTagEditor(props: {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";
 
 import { readQueryData } from "./query-state";

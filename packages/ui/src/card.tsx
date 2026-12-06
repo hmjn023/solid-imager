@@ -34,7 +34,9 @@ export function CardTitle(props: ComponentProps<"h3">) {
 				"font-semibold text-base leading-none tracking-tight",
 				props.class,
 			)}
-		/>
+		>
+			{props.children}
+		</h3>
 	);
 }
 

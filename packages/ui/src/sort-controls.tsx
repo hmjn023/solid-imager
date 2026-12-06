@@ -34,11 +34,14 @@ export function SortControls(props: SortControlsProps) {
 		props.similarityTopK !== undefined ? String(props.similarityTopK) : "",
 	);
 	let topKTimer: ReturnType<typeof setTimeout> | undefined;
-	createTrackedEffect(() => {
-		if (props.similarityTopK !== undefined) {
-			setTopKDraft(String(props.similarityTopK));
-		}
-	});
+	createEffect(
+		() => props.similarityTopK,
+		(topK) => {
+			if (topK !== undefined) {
+				setTopKDraft(String(topK));
+			}
+		},
+	);
 	onCleanup(() => {
 		if (topKTimer) clearTimeout(topKTimer);
 	});
@@ -220,4 +223,4 @@ export function SortControls(props: SortControlsProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

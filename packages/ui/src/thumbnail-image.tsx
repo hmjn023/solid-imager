@@ -1,8 +1,17 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, isHydrating, onSettled, Show } from "solid-js";
+import {
+	createEffect,
+	createSignal,
+	isHydrating,
+	onSettled,
+	Show,
+	untrack,
+} from "solid-js";
 
 export interface ThumbnailSource {
 	getUrl(): string | Promise<string>;
+	/** Reactive inputs for the URL readers, which run in the loading callback. */
+	getRevision?: () => unknown;
 	getSrcSet?(): string | undefined | Promise<string | undefined>;
 	onError?(): void;
 	onLoad?(): void;
@@ -66,85 +75,99 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 		return source ? (staticFailure() ? undefined : source.srcSet) : srcSet();
 	};
 
-	createTrackedEffect(() => {
-		const source = props.source;
-		if (!source || "url" in source) return;
-		++loadGeneration;
-		if (source !== previousSource) {
-			previousSource = source;
-			setUrl(null);
-			setSrcSet(undefined);
-			setError(false);
-		}
-		if (props.enabled === false) {
-			return;
-		}
-		setError(false);
-		let cancelled = false;
-		const isCurrent = (generation: number) =>
-			!cancelled && generation === loadGeneration;
-
-		const applyResolvedUrl = (resolved: string, generation: number) => {
-			if (isCurrent(generation)) {
-				setUrl(resolved);
+	createEffect(
+		() => {
+			const source = props.source;
+			return source && !("url" in source)
+				? {
+						source,
+						enabled: props.enabled !== false,
+						revision: source.getRevision?.(),
+					}
+				: undefined;
+		},
+		(request) => {
+			if (!request) return;
+			const { source, enabled } = request;
+			++loadGeneration;
+			if (source !== previousSource) {
+				previousSource = source;
+				setUrl(null);
+				setSrcSet(undefined);
+				setError(false);
 			}
-		};
+			if (!enabled) {
+				return;
+			}
+			setError(false);
+			let cancelled = false;
+			const isCurrent = (generation: number) =>
+				!cancelled && generation === loadGeneration;
 
-		const load = () => {
-			if (cancelled) return;
-			const generation = ++loadGeneration;
-			try {
-				const resolved = source.getUrl();
-				if (typeof resolved === "string") {
-					applyResolvedUrl(resolved, generation);
-					return;
-				}
-				void resolved
-					.then((value) => applyResolvedUrl(value, generation))
-					.catch(() => {
-						if (isCurrent(generation)) {
-							setError(true);
-							source.onError?.();
-						}
-					});
-			} catch {
+			const applyResolvedUrl = (resolved: string, generation: number) => {
 				if (isCurrent(generation)) {
-					setError(true);
-					source.onError?.();
+					setUrl(resolved);
 				}
-			}
-		};
-		const loadSrcSet = () => {
-			const generation = loadGeneration;
-			try {
-				const resolved = source.getSrcSet?.();
-				if (typeof resolved === "string" || resolved === undefined) {
-					if (isCurrent(generation)) setSrcSet(resolved);
-					return;
+			};
+
+			const load = () => {
+				if (cancelled) return;
+				const generation = ++loadGeneration;
+				try {
+					const resolved = untrack(() => source.getUrl());
+					if (typeof resolved === "string") {
+						applyResolvedUrl(resolved, generation);
+						return;
+					}
+					void resolved
+						.then((value) => applyResolvedUrl(value, generation))
+						.catch(() => {
+							if (isCurrent(generation)) {
+								setError(true);
+								untrack(() => source.onError?.());
+							}
+						});
+				} catch {
+					if (isCurrent(generation)) {
+						setError(true);
+						untrack(() => source.onError?.());
+					}
 				}
-				void resolved.then((value) => {
-					if (isCurrent(generation)) setSrcSet(value);
-				});
-			} catch {
-				if (isCurrent(generation)) setSrcSet(undefined);
-			}
-		};
+			};
+			const loadSrcSet = () => {
+				const generation = loadGeneration;
+				try {
+					const resolved = untrack(() => source.getSrcSet?.());
+					if (typeof resolved === "string" || resolved === undefined) {
+						if (isCurrent(generation)) setSrcSet(resolved);
+						return;
+					}
+					void resolved.then((value) => {
+						if (isCurrent(generation)) setSrcSet(value);
+					});
+				} catch {
+					if (isCurrent(generation)) setSrcSet(undefined);
+				}
+			};
 
-		load();
-		loadSrcSet();
-
-		const unsubscribe = source.subscribe?.(() => {
-			if (cancelled) return;
-			setError(false);
 			load();
 			loadSrcSet();
-		});
 
-		return () => {
-			cancelled = true;
-			unsubscribe?.();
-		};
-	});
+			const unsubscribe = untrack(() =>
+				source.subscribe?.(() => {
+					if (cancelled) return;
+					setError(false);
+					load();
+					loadSrcSet();
+				}),
+			);
+
+			return () => {
+				cancelled = true;
+				unsubscribe?.();
+			};
+		},
+	);
 
 	const handleLoad = () => {
 		const source = props.source;
@@ -167,7 +190,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 		}
 		const generation = ++loadGeneration;
 		setError(true);
-		source.onError?.();
+		untrack(() => source.onError?.());
 		const currentUrl = url();
 		void (async () => {
 			try {
@@ -235,5 +258,3 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 		</Show>
 	);
 }
-
-import { createTrackedEffect } from "solid-js";

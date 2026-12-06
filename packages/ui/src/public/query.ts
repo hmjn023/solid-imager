@@ -13,3 +13,4 @@ export {
 export { createAppQueryOptions } from "../query-options/app";
 export type { QueryUiState } from "../query-state";
 export { readQueryData, toQueryUiState } from "../query-state";
+export { useObservedQuery } from "../utils/observe-query";

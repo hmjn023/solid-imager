@@ -32,7 +32,8 @@ import {
 	type PopupPlacement,
 } from "./utils/popup-placement";
 import { ChevronRight } from "./workspace/icons";
-import { Check, Circle } from "@lucide/solid";
+import Check from "@lucide/solid/icons/check";
+import Circle from "@lucide/solid/icons/circle";
 
 type MenuProps = ComponentProps<typeof MenuPrimitive> & {
 	placement?: PopupPlacement;

@@ -258,13 +258,16 @@ export function MediaActions(props: MediaActionsProps) {
 		);
 	}
 
-	createTrackedEffect(() => {
-		if (!isCcipJobPending() || !activeCcipJobId()) return;
-		const intervalId = setInterval(() => {
-			void refreshCcipStatus();
-		}, CCIP_STATUS_REFRESH_INTERVAL_MS);
-		return () => clearInterval(intervalId);
-	});
+	createEffect(
+		() => (isCcipJobPending() ? activeCcipJobId() : null),
+		(jobId) => {
+			if (!jobId) return;
+			const intervalId = setInterval(() => {
+				void refreshCcipStatus();
+			}, CCIP_STATUS_REFRESH_INTERVAL_MS);
+			return () => clearInterval(intervalId);
+		},
+	);
 
 	const handleDownload = async () => {
 		if (!props.onDownload) return;
@@ -563,5 +566,3 @@ type ShowActionProps = {
 function ShowAction(props: ShowActionProps) {
 	return <>{props.when ? props.children : null}</>;
 }
-
-import { createTrackedEffect } from "solid-js";

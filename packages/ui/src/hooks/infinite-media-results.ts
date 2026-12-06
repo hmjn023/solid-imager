@@ -29,7 +29,7 @@ type MediaQuery = Pick<
 export function createInfiniteMediaResults(
 	client: QueryClient,
 	options: () => MediaQueryOptions,
-	query: MediaQuery,
+	query: () => MediaQuery,
 	settings: { hasInitialData: () => boolean; isRestored: () => boolean },
 ) {
 	const cached = (key: QueryKey) =>
@@ -45,8 +45,8 @@ export function createInfiniteMediaResults(
 	const rendered = createMemo((previous: typeof initial) => {
 		if (isServer) return initial;
 		const { queryKey, meta } = options();
-		const status = query.status;
-		query.dataUpdatedAt;
+		const status = query().status;
+		const { dataUpdatedAt: _dataUpdatedAt } = query();
 		const data = cached(queryKey);
 		if (data) {
 			const key = JSON.stringify(queryKey);
@@ -64,11 +64,15 @@ export function createInfiniteMediaResults(
 	// data projection on the first paint, when it has not settled yet.
 	const nextPage = createSynchronousState(false);
 	const fetchNextPage = async () => {
-		if (!settings.isRestored() || nextPage.current() || !query.hasNextPage)
+		if (
+			!settings.isRestored() ||
+			nextPage.current() ||
+			!untrack(query).hasNextPage
+		)
 			return;
 		nextPage.set(true);
 		try {
-			return await query.fetchNextPage({ cancelRefetch: false });
+			return await untrack(query).fetchNextPage({ cancelRefetch: false });
 		} finally {
 			nextPage.set(false);
 		}
@@ -81,14 +85,14 @@ export function createInfiniteMediaResults(
 		current: () => rendered()?.key === JSON.stringify(options().queryKey),
 		contentState: () => {
 			const items = data() ? results() : undefined;
-			const fetchStatus = query.fetchStatus;
+			const fetchStatus = query().fetchStatus;
 			return toQueryUiState(
 				{
 					data: items,
-					error: query.error,
-					status: query.status,
+					error: query().error,
+					status: query().status,
 					fetchStatus:
-						fetchStatus === "idle" && items && query.isFetching
+						fetchStatus === "idle" && items && query().isFetching
 							? "fetching"
 							: fetchStatus,
 				},

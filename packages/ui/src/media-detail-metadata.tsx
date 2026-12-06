@@ -3,7 +3,7 @@ import { t } from "@solid-imager/i18n";
 import { useQuery } from "@tanstack/solid-query";
 import type { ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Show, Loading } from "solid-js";
+import { createSignal, Show, Loading } from "solid-js";
 import { Badge, type BadgeProps } from "./badge";
 import { ClipboardCopy } from "./clipboard-copy";
 import {
@@ -110,6 +110,7 @@ export function MediaTagBadge(
 		wikiLookup?: WikiLookup;
 	},
 ) {
+	const [wikiOpen, setWikiOpen] = createSignal(false);
 	const badgeProps = () => ({
 		class: [
 			"max-w-full break-all",
@@ -154,7 +155,7 @@ export function MediaTagBadge(
 			}
 		>
 			{(lookup) => (
-				<Tooltip openDelay={350} placement="top">
+				<Tooltip openDelay={350} placement="top" onOpenChange={setWikiOpen}>
 					<TooltipTrigger
 						as={Badge}
 						{...badgeProps()}
@@ -165,15 +166,17 @@ export function MediaTagBadge(
 					</TooltipTrigger>
 					<TooltipContent class="w-popover-small px-3 py-2">
 						{/* Keep the media inspector mounted while the Wiki request resolves. */}
-						<Loading fallback={<p>{t("status.loading")}</p>}>
-							<MediaTagWikiPreview
-								name={props.name}
-								lookup={lookup()}
-								source={
-									typeof props.title === "string" ? props.title : undefined
-								}
-							/>
-						</Loading>
+						<Show when={wikiOpen()}>
+							<Loading fallback={<p>{t("status.loading")}</p>}>
+								<MediaTagWikiPreview
+									name={props.name}
+									lookup={lookup()}
+									source={
+										typeof props.title === "string" ? props.title : undefined
+									}
+								/>
+							</Loading>
+						</Show>
 					</TooltipContent>
 				</Tooltip>
 			)}

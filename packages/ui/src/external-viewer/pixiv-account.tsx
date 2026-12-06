@@ -15,6 +15,7 @@ import {
 	onCleanup,
 	onSettled,
 	Show,
+	untrack,
 } from "solid-js";
 import {
 	AlertDialog,
@@ -85,7 +86,7 @@ export function createPixivAccount(
 		};
 		return {
 			viewer: createViewer(base, request),
-			async animation(id: number) {
+			animation: async (id: number) => {
 				const res = await request(
 					resolveServerUrl(base, pixivAnimationPath(id)),
 				);
@@ -147,7 +148,7 @@ export function createPixivAccount(
 		if (!current) return;
 		if (checkRestoredSession) {
 			checkRestoredSession = false;
-			check();
+			untrack(check);
 		}
 		const timeout = setTimeout(
 			() => {

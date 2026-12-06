@@ -321,9 +321,11 @@ test.describe("loading and recovery", () => {
 		await expect(
 			page.getByRole("link", { name: "ライブラリ", exact: true }),
 		).toBeVisible();
-		await expect(page.getByRole("alert")).toContainText(
-			"メディア情報を読み込めませんでした",
-		);
+		await expect(
+			page.getByRole("alert").filter({
+				hasText: "メディア情報を読み込めませんでした",
+			}),
+		).toBeVisible();
 
 		await page.unroute(mediaDetailsEndpoint);
 		const retryButton = page.getByRole("button", { name: "再試行" });

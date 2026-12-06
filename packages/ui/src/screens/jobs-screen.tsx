@@ -1305,8 +1305,8 @@ export function JobsScreen(props: JobsScreenProps) {
 		else setLocalSelection(job.id);
 	};
 	const selectedId = createMemo(() => selectedJob()?.id);
-	createTrackedEffect(() => {
-		if (selectedId()) setDetailOpen(true);
+	createEffect(selectedId, (id) => {
+		if (id) setDetailOpen(true);
 	});
 	const retryableJobIds = createMemo(() => getRetryableJobIds(props.jobs()));
 	const selectedRetryableJobIds = createMemo(() =>
@@ -1647,6 +1647,6 @@ export function JobsScreen(props: JobsScreenProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";
 
 import { readQueryData } from "../query-state";

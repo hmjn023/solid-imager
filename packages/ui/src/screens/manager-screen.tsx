@@ -204,6 +204,7 @@ export function ManagerScreen(props: {
 						</Show>
 						<Show when={activeCategory() === "clustering"}>
 							<Show
+								keyed
 								when={props.clusteringActions}
 								fallback={
 									<ErrorState
@@ -213,19 +214,20 @@ export function ManagerScreen(props: {
 							>
 								{(actions) => (
 									<CharacterClusteringReviewPanel
-										actions={actions()}
+										actions={actions}
 										scrollRoot={scrollRoot}
 									/>
 								)}
 							</Show>
 						</Show>
 						<Show
+							keyed
 							when={
 								activeCategory() === "tagDictionary" &&
 								props.tagDictionaryActions
 							}
 						>
-							{(actions) => <TagDictionaryPanel actions={actions()} />}
+							{(actions) => <TagDictionaryPanel actions={actions} />}
 						</Show>
 						<Show
 							when={

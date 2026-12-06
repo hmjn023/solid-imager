@@ -1,4 +1,9 @@
-import { apiPathPattern, apiRequest, routeApi } from "./support/api";
+import {
+	apiPathPattern,
+	apiRequest,
+	apiResponse,
+	routeApi,
+} from "./support/api";
 import { selectManagerCategory } from "./support/manager-navigation";
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
@@ -28,6 +33,32 @@ async function navigateWorkspace(page: Page, label: string, pathname: string) {
 	await expect(page).toHaveURL((url) => url.pathname === pathname);
 }
 
+function activeBatchJob(
+	id: string,
+	type: JobDto["type"],
+	progress: JobDto["progress"],
+): JobDto {
+	return {
+		id,
+		type,
+		mediaSourceId: E2E_SOURCE_ID,
+		status: "in_progress",
+		progress,
+		createdAt: new Date(),
+		updatedAt: new Date(),
+		parentId: null,
+		error: null,
+		cancelRequestedAt: null,
+		cancelledAt: null,
+		attemptCount: 1,
+		startedAt: new Date(),
+		finishedAt: null,
+		targetMediaId: null,
+		targetMediaModifiedAt: null,
+		artifact: null,
+	};
+}
+
 for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 	test(`restores ${kind} batch progress after navigation and reload`, async ({
 		page,
@@ -53,32 +84,17 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 				} else await route.continue();
 			});
 		}
-		const job: JobDto = {
-			id: jobId,
-			type:
-				kind === "embedding"
-					? "extract_embedding_batch"
-					: kind === "ccip"
-						? "batch_ccip_parent"
-						: kind === "tagging"
-							? "bulk_tagging_parent"
-							: "thumbnail_generation_parent",
-			mediaSourceId: E2E_SOURCE_ID,
-			status: "in_progress",
-			progress: { processed: 1, failed: 0, total: 4 },
-			createdAt: new Date(),
-			updatedAt: new Date(),
-			parentId: null,
-			error: null,
-			cancelRequestedAt: null,
-			cancelledAt: null,
-			attemptCount: 1,
-			startedAt: new Date(),
-			finishedAt: null,
-			targetMediaId: null,
-			targetMediaModifiedAt: null,
-			artifact: null,
-		};
+		const job = activeBatchJob(
+			jobId,
+			kind === "embedding"
+				? "extract_embedding_batch"
+				: kind === "ccip"
+					? "batch_ccip_parent"
+					: kind === "tagging"
+						? "bulk_tagging_parent"
+						: "thumbnail_generation_parent",
+			{ processed: 1, failed: 0, total: 4 },
+		);
 		const endpoint =
 			kind === "embedding"
 				? "ai/startBatchEmbeddingExtraction"
@@ -90,7 +106,12 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 		// Deterministic job snapshots isolate UI recovery and geometry from AI timing.
 		await routeApi(page, endpoint, (route) =>
 			route.fulfill({
-				json: { success: true, jobId, message: "Batch queued" },
+				json: {
+					success: true,
+					jobId,
+					message: "Batch queued",
+					...(kind === "thumbnails" ? { count: 4 } : {}),
+				},
 			}),
 		);
 		await routeApi(page, "jobs/get", (route) => route.fulfill({ json: job }));
@@ -200,7 +221,6 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 test("shows another client's batch on Manager and after reload", async ({
 	page,
 	request,
-	browserHealth,
 }) => {
 	const id = randomUUID();
 	let visible = false;
@@ -212,21 +232,18 @@ test("shows another client's batch on Manager and after reload", async ({
 		route.fulfill({
 			json: visible
 				? [
-						{
-							id,
-							type: "batch_ccip_parent",
-							mediaSourceId: E2E_SOURCE_ID,
-							status: "in_progress",
-							progress: { processed: 24, failed: 1, total: 50 },
-						},
+						activeBatchJob(id, "batch_ccip_parent", {
+							processed: 24,
+							failed: 1,
+							total: 50,
+						}),
 					]
 				: [],
 		}),
 	);
 	await Promise.all([
 		page.waitForResponse(
-			(response) =>
-				response.ok() && new URL(response.url()).pathname === activeBatches,
+			(response) => response.ok() && apiResponse("jobs/events")(response),
 		),
 		page.goto("/manager"),
 	]);
@@ -244,34 +261,39 @@ test("shows another client's batch on Manager and after reload", async ({
 	await expect(page.getByText("25 / 50 (50%)")).toBeVisible();
 	// With no events replayed, the initial connection must reconcile the SSR list.
 	const stream = Promise.withResolvers<void>();
-	await page.route(
-		apiPathPattern("jobs/events"),
-		async (route) => {
-			await stream.promise;
-			await route.fulfill({
-				contentType: "text/event-stream",
-				body: "event: close\n\n",
-			});
-		},
-		{ times: 1 },
-	);
-	const reloadCheckpoint = browserHealth.requestCheckpoint();
+	const managerStream = (url: URL) =>
+		url.pathname === events && !url.searchParams.has("replaySince");
+	let reloaded = false;
+	page.on("framenavigated", (frame) => {
+		if (frame === page.mainFrame()) reloaded = true;
+	});
+	let intercepted = false;
+	await page.route(managerStream, async (route) => {
+		if (!reloaded || intercepted) return route.fallback();
+		intercepted = true;
+		await stream.promise;
+		await route.fulfill({
+			contentType: "text/event-stream",
+			body: "event: close\n\n",
+		});
+	});
+	let refreshedSnapshots = 0;
+	page.on("request", (request) => {
+		if (reloaded && new URL(request.url()).pathname === activeBatches)
+			refreshedSnapshots++;
+	});
+	let streamRequests = 0;
+	page.on("request", (request) => {
+		if (reloaded && managerStream(new URL(request.url()))) streamRequests++;
+	});
 	try {
 		await page.reload();
 		await waitForAppHydration(page);
-		expect(
-			browserHealth.apiRequestCountPathSince(reloadCheckpoint, activeBatches),
-		).toBe(0);
+		expect(refreshedSnapshots).toBe(0);
 	} finally {
 		stream.resolve();
 	}
-	await expect
-		.poll(() =>
-			browserHealth.apiRequestCountPathSince(reloadCheckpoint, activeBatches),
-		)
-		.toBe(1);
+	await expect.poll(() => refreshedSnapshots).toBe(1);
 	await expect(bar).toHaveAttribute("aria-valuenow", "50");
-	expect(browserHealth.apiRequestCountPathSince(reloadCheckpoint, events)).toBe(
-		1,
-	);
+	expect(streamRequests).toBe(1);
 });

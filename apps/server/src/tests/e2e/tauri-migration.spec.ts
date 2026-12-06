@@ -251,12 +251,7 @@ async function openTauriRoute(page: Page, route: string): Promise<void> {
 }
 
 async function reloadTauriRoute(page: Page): Promise<void> {
-	// The desktop client keeps event streams open while a route reloads. Leave
-	// the document first so route assertions cannot match the outgoing app, then
-	// open the saved hash route as a fresh document.
-	const url = page.url();
-	await page.goto("about:blank");
-	await page.goto(url, { waitUntil: "domcontentloaded" });
+	await page.reload({ waitUntil: "domcontentloaded" });
 	await waitForTauriWorkspace(page);
 }
 
@@ -314,8 +309,46 @@ test(
 	"Tauri root opens the real shared Library workspace",
 	{ tag: "@dev-smoke" },
 	async ({ page }) => {
-		await page.goto("/");
-		await waitForTauriWorkspace(page);
+		const releaseBadgeRefresh = Promise.withResolvers<void>();
+		let activeBadgeRequests = 0;
+		await routeApi(page, "jobs/list", async (route) => {
+			const url = new URL(route.request().url());
+			const status = url.searchParams.get("status");
+			if (status === "failed") {
+				await route.fulfill({ json: { items: [], total: 0 } });
+				return;
+			}
+			if (status !== "active") return route.fallback();
+			const refreshing = ++activeBadgeRequests > 1;
+			if (refreshing) await releaseBadgeRefresh.promise;
+			await route.fulfill({ json: { items: [], total: refreshing ? 2 : 1 } });
+		});
+		await page.route(
+			apiPathPattern("jobs/events"),
+			(route) =>
+				route.fulfill({
+					contentType: "text/event-stream",
+					headers: { "access-control-allow-origin": "*" },
+					body: 'event: message\ndata: {"event":"job-completed","data":{}}\n\nevent: close\n\n',
+				}),
+			{ times: 1 },
+		);
+		try {
+			await page.goto("/");
+			await waitForTauriWorkspace(page);
+			await expect.poll(() => activeBadgeRequests).toBeGreaterThan(1);
+			await expect(
+				page.getByRole("link", { name: "ジョブ（進行中 1件）", exact: true }),
+			).toBeVisible();
+			await expect(
+				page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
+			).toBeVisible();
+		} finally {
+			releaseBadgeRefresh.resolve();
+		}
+		await expect(
+			page.getByRole("link", { name: "ジョブ（進行中 2件）", exact: true }),
+		).toBeVisible();
 		await expect(page).toHaveURL(/\/#\/search(?:\?.*)?$/);
 		await expectWorkspaceShell(page);
 		await expect(
@@ -330,9 +363,6 @@ test(
 		await expect(page).toHaveURL(/\/#\/search(?:\?.*)?$/);
 		await expect(
 			page.getByText("すべてのメディア", { exact: true }),
-		).toBeVisible();
-		await expect(
-			page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
 		).toBeVisible();
 		await expect(
 			page.getByText(

@@ -167,13 +167,20 @@ export function SearchScreen(props: SearchScreenProps) {
 			// Storage can be unavailable in hardened browser contexts.
 		}
 	};
-	createTrackedEffect(() => {
-		props.onVisibleMediaIdsChange?.(
-			page()
-				.searchResults()
-				.map((media) => media.id),
-		);
-	});
+	createEffect(
+		() =>
+			props.onVisibleMediaIdsChange
+				? {
+						notify: props.onVisibleMediaIdsChange,
+						ids: page()
+							.searchResults()
+							.map((media) => media.id),
+					}
+				: undefined,
+		(result) => {
+			result?.notify(result.ids);
+		},
+	);
 
 	onSettled(() => {
 		setIsMounted(true);
@@ -294,10 +301,10 @@ export function SearchScreen(props: SearchScreenProps) {
 							}
 							enableVirtualization={props.enableVirtualization}
 							errorTitle={t("searchScreen.couldNotLoadSearchResults")}
-							hasNextPage={page().searchResultQuery.hasNextPage}
+							hasNextPage={page().searchResultQuery().hasNextPage}
 							isFetchingNextPage={page().isFetchingNextPage()}
 							isFetchNextPageError={
-								page().searchResultQuery.isFetchNextPageError
+								page().searchResultQuery().isFetchNextPageError
 							}
 							itemAspectRatio={4 / 3}
 							isBulkSelectMode={props.isBulkSelectMode}
@@ -324,7 +331,7 @@ export function SearchScreen(props: SearchScreenProps) {
 								void page().fetchNextPage();
 							}}
 							onRetry={async () => {
-								await page().searchResultQuery.refetch();
+								await page().searchResultQuery().refetch();
 							}}
 							onSelectMedia={props.onSelectMedia}
 							onToggleSelect={props.onToggleSelect}
@@ -380,4 +387,4 @@ export function SearchScreen(props: SearchScreenProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

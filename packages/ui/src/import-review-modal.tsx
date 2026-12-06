@@ -328,7 +328,6 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 	const [selectedJobIds, setSelectedJobIds] = createSignal(
 		createEmptySelection(),
 	);
-	const [selectedSourceId, setSelectedSourceId] = createSignal("");
 	const [sourceField, setSourceField] = createSignal<HTMLDivElement>();
 	const [rememberSource, setRememberSource] = createSignal(
 		isImportSourceRemembered(),
@@ -367,33 +366,44 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 		},
 	);
 
-	createTrackedEffect(() => {
-		const jobs = currentJobs();
-		if (jobs?.length) {
-			setSelectedJobIds(new Set(jobs.map((job) => job.id)));
-			return;
-		}
-		setSelectedJobIds(createEmptySelection());
-	});
+	createEffect(
+		() => currentJobs()?.map((job) => job.id),
+		(jobIds) => {
+			if (jobIds?.length) {
+				setSelectedJobIds(new Set(jobIds));
+				return;
+			}
+			setSelectedJobIds(createEmptySelection());
+		},
+	);
 
-	createTrackedEffect(() => {
-		if (!props.isOpen) return;
+	const [chosenSource, setChosenSource] = createSignal<{
+		id: string;
+		sources: ReturnType<typeof localSources>;
+		generation: number | undefined;
+	}>();
+	const preferredSource = createMemo(() => {
 		const sourceList = localSources();
-		if (!sourceList.length) {
-			setSelectedSourceId("");
-			return;
-		}
-
-		const shouldRememberSource = untrack(rememberSource);
-		const rememberedSourceId = shouldRememberSource
+		if (!props.isOpen || sourceList.length === 0) return;
+		const remember = untrack(rememberSource);
+		const remembered = remember
 			? getRememberedImportSourceId(sourceList)
 			: null;
-		const nextSourceId =
-			rememberedSourceId ?? getPreferredImportSourceId(sourceList);
-		setSelectedSourceId(nextSourceId);
-		if (shouldRememberSource && nextSourceId !== rememberedSourceId) {
-			setImportSourcePreference(true, nextSourceId);
-		}
+		return {
+			id: remembered ?? getPreferredImportSourceId(sourceList),
+			persist: remember && remembered === null,
+		};
+	});
+	const selectedSourceId = () => {
+		const choice = chosenSource();
+		return choice &&
+			choice.sources === localSources() &&
+			choice.generation === openGeneration()
+			? choice.id
+			: (preferredSource()?.id ?? "");
+	};
+	createEffect(preferredSource, (source) => {
+		if (source?.persist) setImportSourcePreference(true, source.id);
 	});
 
 	const toggleSelection = (id: string) => {
@@ -531,7 +541,11 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 									)}
 									onChange={(option) => {
 										if (!option) return;
-										setSelectedSourceId(option.id);
+										setChosenSource({
+											id: option.id,
+											sources: localSources(),
+											generation: openGeneration(),
+										});
 										if (rememberSource()) {
 											setImportSourcePreference(true, option.id);
 										}
@@ -800,5 +814,3 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 		</>
 	);
 }
-
-import { createTrackedEffect } from "solid-js";

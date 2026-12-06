@@ -4,7 +4,7 @@ import { t } from "@solid-imager/i18n";
 import * as CommandPrimitive from "@ui-sdk/solid/command";
 import type { Component, ParentProps, VoidProps } from "solid-js";
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { omit } from "solid-js";
+import { createUniqueId, omit } from "solid-js";
 import {
 	Dialog,
 	DialogContent,
@@ -84,7 +84,9 @@ const CommandDialog: Component<CommandDialogProps> = (props) => {
 const CommandInput: Component<
 	VoidProps<ClassProps<ComponentProps<typeof CommandPrimitive.CommandInput>>>
 > = (props) => {
-	const others = omit(props, "class", "aria-label");
+	const others = omit(props, "class", "aria-label", "id");
+	const defaultId = createUniqueId();
+	const inputId = () => props.id || defaultId;
 
 	return (
 		<InputGroup
@@ -92,6 +94,7 @@ const CommandInput: Component<
 			data-command-input-wrapper=""
 		>
 			<CommandPrimitive.CommandInput
+				id={inputId()}
 				data-command-input=""
 				data-ui="input-group-control"
 				aria-label={props["aria-label"] ?? t("actions.search")}
@@ -101,7 +104,7 @@ const CommandInput: Component<
 				)}
 				{...others}
 			/>
-			<InputGroupAddon class="mr-2">
+			<InputGroupAddon class="mr-2" for={inputId()}>
 				<Search aria-hidden="true" class="size-4 shrink-0 opacity-50" />
 			</InputGroupAddon>
 		</InputGroup>

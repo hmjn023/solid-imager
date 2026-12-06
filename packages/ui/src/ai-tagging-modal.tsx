@@ -30,46 +30,49 @@ export function AiTaggingModal(props: AiTaggingModalProps) {
 	const [result, setResult] = createSignal<TaggingResponse | null>(null);
 	const [error, setError] = createSignal<string | null>(null);
 
-	createTrackedEffect(() => {
-		if (props.isOpen) {
-			let isCancelled = false;
+	createEffect(
+		() => (props.isOpen ? props.fetchTags : undefined),
+		(requestTags) => {
+			if (requestTags) {
+				let isCancelled = false;
 
-			const fetchTags = async () => {
-				setIsLoading(true);
+				const fetchTags = async () => {
+					setIsLoading(true);
+					setResult(null);
+					setError(null);
+					try {
+						const data = await requestTags();
+						if (!isCancelled) {
+							setResult(data);
+							props.onSuccess?.();
+						}
+					} catch (err) {
+						if (!isCancelled) {
+							setError(
+								err instanceof Error && err.message
+									? err.message
+									: t("characterCropModal.unknownErrorOccurred"),
+							);
+						}
+					} finally {
+						if (!isCancelled) {
+							setIsLoading(false);
+						}
+					}
+				};
+
+				void fetchTags();
+
+				return () => {
+					isCancelled = true;
+				};
+			} else {
 				setResult(null);
 				setError(null);
-				try {
-					const data = await props.fetchTags();
-					if (!isCancelled) {
-						setResult(data);
-						props.onSuccess?.();
-					}
-				} catch (err) {
-					if (!isCancelled) {
-						setError(
-							err instanceof Error && err.message
-								? err.message
-								: t("characterCropModal.unknownErrorOccurred"),
-						);
-					}
-				} finally {
-					if (!isCancelled) {
-						setIsLoading(false);
-					}
-				}
-			};
-
-			void fetchTags();
-
-			return () => {
-				isCancelled = true;
-			};
-		} else {
-			setResult(null);
-			setError(null);
-			setIsLoading(false);
-		}
-	});
+				setIsLoading(false);
+			}
+		},
+	);
 
 	return (
 		<Dialog
@@ -204,4 +207,4 @@ export function AiTaggingModal(props: AiTaggingModalProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

@@ -7,7 +7,6 @@ import { jobsQueryKeys } from "@solid-imager/ui/query";
 import { JobsScreen } from "@solid-imager/ui/screens/jobs";
 import { toast } from "@solid-imager/ui/toast";
 import { useQueryClient } from "@tanstack/solid-query";
-import { useRouter } from "@tanstack/solid-router";
 import { buildThumbnailUrl } from "~/components/media/thumbnail-image";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
@@ -17,13 +16,12 @@ export function JobsPage() {
 	const jobsList = useJobsList(orpc.jobs);
 	const jobsQuery = jobsList.query;
 	const workspace = useWorkspaceNavigation();
-	const router = useRouter();
 	const inspection = useJobInspection(
 		workspace.selectedJobId,
 		jobsList.list,
 		(id, signal) => orpc.jobs.get({ id }, { signal }),
 		(jobId) => void workspace.open({ kind: "job", jobId }),
-		() => void router.navigate({ to: "/jobs", search: { jobId: undefined } }),
+		workspace.clearSelectedJob,
 	);
 	useWorkspaceView(() => ({
 		kind: "jobs",

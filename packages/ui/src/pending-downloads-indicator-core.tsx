@@ -24,6 +24,7 @@ type PendingDownloadsSharedState = {
 	setPendingCount: Setter<number | undefined>;
 	isModalOpen: Accessor<boolean>;
 	setIsModalOpen: (open: boolean) => void;
+	openModal: (id: string) => void;
 	ownerId: Accessor<string | null>;
 	owns: (id: string) => boolean;
 	registerOwner: (id: string) => { attach: () => void; detach: () => void };
@@ -75,6 +76,11 @@ export function PendingDownloadsProvider(props: ParentProps) {
 				setPendingCount,
 				isModalOpen,
 				setIsModalOpen,
+				openModal: (id) => {
+					// Mount the review beside the trigger the user can currently see.
+					if (owners.get(id)?.attached) owner.set(id);
+					setIsModalOpen(true);
+				},
 				ownerId: owner.read,
 				owns: (id) => owner.current() === id && owners.has(id),
 				registerOwner,
@@ -224,7 +230,8 @@ export function PendingDownloadsIndicatorCore(
 	return (
 		<Errored fallback={props.renderFallback}>
 			{props.renderButton({
-				onOpen: () => setIsModalOpen(true),
+				onOpen: () =>
+					shared ? shared.openModal(instanceId) : setLocalModalOpen(true),
 				pendingCount,
 			})}
 			<Show when={isOwner()}>

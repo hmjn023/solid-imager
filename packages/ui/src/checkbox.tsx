@@ -11,7 +11,8 @@ import {
 	FieldLabel,
 } from "@ui-sdk/solid/field";
 import { createContext, omit, useContext } from "solid-js";
-import { Check, Minus } from "@lucide/solid";
+import Check from "@lucide/solid/icons/check";
+import Minus from "@lucide/solid/icons/minus";
 import { cn } from "./utils/cn";
 
 type CheckboxOptions = Pick<

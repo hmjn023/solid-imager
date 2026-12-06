@@ -40,6 +40,7 @@ function Badge<Tag extends ValidComponent = "div">(props: BadgeProps<Tag>) {
 			as={props.as ?? "div"}
 			data-slot="badge"
 			data-variant={props.variant}
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn(badgeVariants({ variant: props.variant }), props.class)}
 			{...others}
 		/>

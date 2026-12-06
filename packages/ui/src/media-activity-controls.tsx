@@ -188,7 +188,10 @@ export function MediaActivityControls(props: {
 						size="sm"
 						variant="link"
 						onClick={() => {
-							if (visit.variables) visit.mutate(visit.variables);
+							if (visit.variables)
+								void visit.mutate(visit.variables).catch(() => {
+									/* The mutation reports the error in the UI. */
+								});
 						}}
 					>
 						{t("actions.retry")}

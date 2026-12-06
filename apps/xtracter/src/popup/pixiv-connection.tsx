@@ -128,7 +128,7 @@ export function PixivConnectionTab(props: { pixivTabId?: number }) {
 				</button>
 			</Show>
 			<Show when={busy() && !state()}>
-				<p role="status">{t("status.checking")}</p>
+				<output>{t("status.checking")}</output>
 			</Show>
 			<Show when={state()}>
 				{(value) => (
@@ -136,9 +136,7 @@ export function PixivConnectionTab(props: { pixivTabId?: number }) {
 						<p>{t("pixivAccount.pixivIDValue", { value0: value().userId })}</p>
 						<Show
 							when={value().code}
-							fallback={
-								<p role="status">{t("pixivConnection.viewerConnected")}</p>
-							}
+							fallback={<output>{t("pixivConnection.viewerConnected")}</output>}
 						>
 							{(code) => (
 								<label class="popup-label">

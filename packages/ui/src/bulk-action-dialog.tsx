@@ -85,18 +85,21 @@ export function BulkActionDialog(props: BulkActionDialogProps) {
 	const [showDiscardConfirm, setShowDiscardConfirm] = createSignal(false);
 	const isTargetSourceAction = () =>
 		action() === "copy-source" || action() === "move-source";
-	createTrackedEffect(() => {
-		if (!props.open && !isSubmitting()) {
-			setAction("copy-source");
-			setTargetSourceId("");
-			setDestinationPath("");
-			setRetryCommand(null);
-			setUncertainItems([]);
-			setErrorTitle("");
-			setErrorMsg("");
-			setShowDiscardConfirm(false);
-		}
-	});
+	createEffect(
+		() => !props.open && !isSubmitting(),
+		(shouldReset) => {
+			if (shouldReset) {
+				setAction("copy-source");
+				setTargetSourceId("");
+				setDestinationPath("");
+				setRetryCommand(null);
+				setUncertainItems([]);
+				setErrorTitle("");
+				setErrorMsg("");
+				setShowDiscardConfirm(false);
+			}
+		},
+	);
 
 	const sourceList = useMediaDestinationSources(
 		() => props.open && isTargetSourceAction(),
@@ -118,11 +121,14 @@ export function BulkActionDialog(props: BulkActionDialogProps) {
 	const selectedSourceIds = () =>
 		new Set(selectedItems().map((item) => item.mediaSourceId));
 	const isMultiSource = () => selectedSourceIds().size > 1;
-	createTrackedEffect(() => {
-		if (isMultiSource() && action() === "move-folder") {
-			setAction("copy-source");
-		}
-	});
+	createEffect(
+		() => isMultiSource() && action() === "move-folder",
+		(shouldReset) => {
+			if (shouldReset) {
+				setAction("copy-source");
+			}
+		},
+	);
 	const usableSources = () => {
 		const excluded = selectedSourceIds();
 		return sourceList.sources().filter((source) => !excluded.has(source.id));
@@ -395,4 +401,4 @@ export function BulkActionDialog(props: BulkActionDialogProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

@@ -11,10 +11,14 @@ import { expect } from "./test";
 
 const createdEntitySchema = z.object({ id: z.uuid() });
 
-export async function openRelatedMedia(page: Page): Promise<void> {
+export async function selectRelatedMediaTab(page: Page): Promise<void> {
 	if (await page.evaluate(() => !matchMedia("(min-width: 1024px)").matches)) {
 		await page.getByRole("tab", { name: "関連メディア", exact: true }).click();
 	}
+}
+
+export async function openRelatedMedia(page: Page): Promise<void> {
+	await selectRelatedMediaTab(page);
 	await page
 		.getByRole("region", { name: "関連メディア", exact: true })
 		.scrollIntoViewIfNeeded();

@@ -207,7 +207,6 @@ export function useSourceMediaPage(
 		actions,
 		queryClient,
 		presetClient,
-		transport,
 		getSearchCondition,
 		sortBy,
 		sortOrder,
@@ -283,7 +282,7 @@ export function useSourceMediaPage(
 	const results = createInfiniteMediaResults(
 		queryClient,
 		mediaQueryOptions,
-		mediaQuery,
+		() => mediaQuery,
 		{
 			hasInitialData: () => initialSearch?.() !== undefined,
 			isRestored: isSearchStateRestored,
@@ -424,7 +423,9 @@ export function useSourceMediaPage(
 
 	// --- Media source events ---
 	useMediaSourceEvents({
-		transport,
+		get transport() {
+			return options.transport;
+		},
 		onMediaAdded: () => {
 			setAddedCount((prev) => prev + 1);
 

@@ -6,9 +6,20 @@ import {
 	onSettled,
 	Show,
 } from "solid-js";
-import { Dynamic } from "@solidjs/web";
+import { dynamic } from "@solidjs/web";
 import { Button } from "./button";
 import { RefreshCw } from "./workspace/icons";
+
+const MediaController = dynamic(() => "media-controller");
+const MediaTimeRange = dynamic(() => "media-time-range");
+const MediaControlBar = dynamic(() => "media-control-bar");
+const MediaPlayButton = dynamic(() => "media-play-button");
+const MediaMuteButton = dynamic(() => "media-mute-button");
+const MediaVolumeRange = dynamic(() => "media-volume-range");
+const MediaTimeDisplay = dynamic(() => "media-time-display");
+const MediaPlaybackRateButton = dynamic(() => "media-playback-rate-button");
+const MediaPipButton = dynamic(() => "media-pip-button");
+const MediaFullscreenButton = dynamic(() => "media-fullscreen-button");
 
 interface VideoPlayerProps {
 	src: string;
@@ -67,9 +78,8 @@ export function VideoPlayer(props: VideoPlayerProps) {
 	});
 
 	return (
-		<Dynamic
+		<MediaController
 			class="video-player"
-			component="media-controller"
 			defaultstreamtype="on-demand"
 			lang={getLocale()}
 		>
@@ -90,19 +100,12 @@ export function VideoPlayer(props: VideoPlayerProps) {
 			</video>
 			<Show when={controlsReady()}>
 				<div class="video-player-controls" data-media-viewer-controls>
-					<Dynamic component="media-time-range" />
-					<Dynamic
-						aria-label={t("videoPlayer.videoPlaybackControls")}
-						component="media-control-bar"
-					>
-						<Dynamic component="media-play-button" />
-						<Dynamic component="media-mute-button" />
-						<Dynamic component="media-volume-range" />
-						<Dynamic
-							component="media-time-display"
-							notoggle=""
-							showduration=""
-						/>
+					<MediaTimeRange />
+					<MediaControlBar aria-label={t("videoPlayer.videoPlaybackControls")}>
+						<MediaPlayButton />
+						<MediaMuteButton />
+						<MediaVolumeRange />
+						<MediaTimeDisplay notoggle="" showduration="" />
 						<span class="video-player-spacer" />
 						{/* Solid UI supplies the toggle; Media Chrome's loop button is a menu item. */}
 						<Button
@@ -123,12 +126,12 @@ export function VideoPlayer(props: VideoPlayerProps) {
 						>
 							<RefreshCw aria-hidden="true" size={20} />
 						</Button>
-						<Dynamic component="media-playback-rate-button" />
-						<Dynamic component="media-pip-button" />
-						<Dynamic component="media-fullscreen-button" />
-					</Dynamic>
+						<MediaPlaybackRateButton />
+						<MediaPipButton />
+						<MediaFullscreenButton />
+					</MediaControlBar>
 				</div>
 			</Show>
-		</Dynamic>
+		</MediaController>
 	);
 }

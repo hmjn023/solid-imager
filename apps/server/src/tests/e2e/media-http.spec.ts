@@ -103,6 +103,7 @@ test("the oRPC media endpoint serves byte ranges and a bodyless HEAD @dev-smoke"
 test("Chromium seeks a video served by the oRPC media endpoint", async ({
 	page,
 	request,
+	browserHealth,
 }) => {
 	const directory = await mkdtemp(path.join(getE2eRuntimeDir(), "seek-"));
 	const name = "seek-test.webm";
@@ -137,7 +138,10 @@ test("Chromium seeks a video served by the oRPC media endpoint", async ({
 				return mediaId;
 			})
 			.not.toBe("");
-		await page.goto(mediaContentPath(sourceId, mediaId));
+		const contentPath = mediaContentPath(sourceId, mediaId);
+		// Seeking can supersede an outstanding byte-range request for this video.
+		browserHealth.allowRequestFailure(contentPath, /^net::ERR_ABORTED$/);
+		await page.goto(contentPath);
 		const video = page.locator("video");
 		await expect
 			.poll(() =>

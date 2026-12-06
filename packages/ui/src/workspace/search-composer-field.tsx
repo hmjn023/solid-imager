@@ -143,6 +143,7 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 						{props.label}
 					</Label>
 					<Combobox<T>
+						actionSelection
 						noResetInputOnBlur
 						defaultFilter={() => true}
 						disallowEmptySelection={false}
@@ -161,7 +162,10 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 							</ComboboxItem>
 						)}
 						onChange={handleSelect}
-						onOpenChange={setOpen}
+						onOpenChange={(next, details) => {
+							setOpen(next);
+							if (next && !props.options.length) details.cancel();
+						}}
 						open={menuVisible()}
 						query={props.draft}
 						optionLabel="label"

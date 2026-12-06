@@ -2,16 +2,14 @@ import type { PixivRelatedPage } from "@solid-imager/core/external-viewer";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import { t } from "@solid-imager/i18n";
 import {
-	useInfiniteQuery,
+	type InfiniteQueryObserverOptions,
 	useQueryClient,
 	onlineManager,
 	type InfiniteData,
 } from "@tanstack/solid-query";
 import {
-	action,
 	createEffect,
 	createMemo,
-	createOptimistic,
 	createSignal,
 	Match,
 	onCleanup,
@@ -29,8 +27,9 @@ import {
 	RetryButton,
 } from "../async-state";
 import { Button } from "../button";
-import { readQueryData, toQueryUiState } from "../query-state";
+import { toQueryUiState } from "../query-state";
 import { LoadingRegion, MediaGridSkeleton } from "../skeleton";
+import { createSynchronousState } from "../utils/synchronous-state";
 import { ViewerResultsGrid } from "./results-grid";
 import {
 	readPixivRelatedSnapshot,
@@ -38,6 +37,7 @@ import {
 	type PixivRelatedSnapshot,
 } from "./pixiv-related-history";
 import { pixivThumbnailSource } from "./post-media";
+import { observeInfiniteQuery } from "../utils/observe-query";
 
 export function PixivRelatedWorks(props: {
 	history: Map<string, PixivRelatedSnapshot>;
@@ -89,7 +89,7 @@ export function PixivRelatedWorks(props: {
 		const restore = () => {
 			if (!disposed && key() === restoreKey) {
 				const area = scroller();
-				if (!area) return false;
+				if (!area || section.closest("[inert]")) return false;
 				area.scrollTop = top;
 			}
 			restoring = false;
@@ -97,7 +97,7 @@ export function PixivRelatedWorks(props: {
 			return true;
 		};
 		if (restore()) return;
-		// The grid can mount before the stylesheet establishes its scroll area.
+		// A restored grid can mount while its compact detail tab is still inactive.
 		restoreObserver = new ResizeObserver(restore);
 		restoreObserver.observe(section);
 	}
@@ -144,13 +144,14 @@ export function PixivRelatedWorks(props: {
 			window.removeEventListener("pagehide", rememberPage);
 		};
 	});
-	const query = useInfiniteQuery<
+	type RelatedOptions = InfiniteQueryObserverOptions<
 		PixivRelatedPage,
 		Error,
 		InfiniteData<PixivRelatedPage, number[] | undefined>,
 		(string | number)[],
 		number[] | undefined
-	>(() => {
+	>;
+	const options = createMemo<RelatedOptions>(() => {
 		const postId = props.postId;
 		const load = props.load;
 		return {
@@ -178,42 +179,45 @@ export function PixivRelatedWorks(props: {
 			retry: false,
 		};
 	});
-	const fetchStatus = () => (isOnline() ? query.fetchStatus : "paused");
-	const hasData = () => !query.isPending && !query.isLoadingError;
-	const [appending, setAppending] = createOptimistic(false);
+	// The surrounding detail must stay interactive while another page is loading.
+	const query = observeInfiniteQuery(useQueryClient(), options);
+	const fetchStatus = () => (isOnline() ? query().fetchStatus : "paused");
+	const cachedData = () => query().data;
+	const hasData = () => cachedData() !== undefined;
+	const { read: appending, set: setAppending } = createSynchronousState(false);
 	const fetchState = () => {
 		const status = fetchStatus();
 		if (status === "paused") return "paused";
-		return appending() || (hasData() && query.isFetching)
+		return appending() || (hasData() && query().isFetching)
 			? "background-fetching"
 			: "idle";
 	};
-	const loadMore = action(function* () {
+	const loadMore = async () => {
 		if (fetchState() !== "idle") return;
 		setAppending(true);
-		yield query.fetchNextPage({ cancelRefetch: false });
-	});
+		try {
+			await query().fetchNextPage({ cancelRefetch: false });
+		} finally {
+			setAppending(false);
+		}
+	};
 	const state = () =>
 		toQueryUiState({
-			data: readQueryData(query),
-			error: query.error,
-			status: query.status,
+			data: cachedData(),
+			error: query().error,
+			status: query().status,
 			fetchStatus: fetchStatus(),
 		});
 	const retry = async () => {
-		await query.refetch();
+		await query().refetch();
 	};
-	const queryClient = useQueryClient();
 	const historyEntry = createMemo(() => {
-		// Persist the immutable pages without walking Solid Query's reactive view.
-		query.dataUpdatedAt;
-		const data =
-			queryClient.getQueryData<PixivRelatedSnapshot["data"]>(queryKey());
+		const data = cachedData();
 		return data && { key: key(), data, saved: saved() };
 	});
 	createEffect(historyEntry, (entry) => remember(entry));
 	const posts = createMemo(() => {
-		const data = readQueryData(query);
+		const data = cachedData();
 		if (!data) return;
 		return [
 			...new Map(
@@ -235,12 +239,12 @@ export function PixivRelatedWorks(props: {
 			<QueryStatus
 				fetchState={fetchState()}
 				hasData={hasData()}
-				hasError={query.isRefetchError}
+				hasError={query().isRefetchError}
 				hideWhenIdle
 				offlineLabel={t("sourceMediaScreen.offlineShowingSavedData")}
 				updatingLabel={t("pixivArtworkDetail.updatingRelated")}
 			/>
-			<Show when={query.isRefetchError && fetchState() === "idle"}>
+			<Show when={query().isRefetchError && fetchState() === "idle"}>
 				<RetryButton onRetry={retry} />
 			</Show>
 			<Switch>
@@ -305,14 +309,14 @@ export function PixivRelatedWorks(props: {
 					</Show>
 				)}
 			</Show>
-			<Show when={query.isFetchNextPageError}>
+			<Show when={query().isFetchNextPageError}>
 				<Alert variant="destructive">
 					<AlertDescription>
 						{t("pixivArtworkDetail.relatedError")}
 					</AlertDescription>
 				</Alert>
 			</Show>
-			<Show when={query.hasNextPage}>
+			<Show when={query().hasNextPage}>
 				<Button
 					variant="outline"
 					disabled={fetchState() !== "idle"}
@@ -321,7 +325,7 @@ export function PixivRelatedWorks(props: {
 				>
 					{appending()
 						? t("pixivArtworkDetail.loadingRelated")
-						: query.isFetchNextPageError
+						: query().isFetchNextPageError
 							? t("actions.retry")
 							: t("pixivArtworkDetail.moreRelated")}
 				</Button>

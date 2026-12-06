@@ -9,7 +9,7 @@ import { jobsQueryKeys } from "@solid-imager/ui/query";
 import { ManagerScreen } from "@solid-imager/ui/screens/manager";
 import { toast } from "@solid-imager/ui/toast";
 import { useQueryClient } from "@tanstack/solid-query";
-import { useNavigate } from "@tanstack/solid-router";
+import { useLoaderData, useNavigate } from "@tanstack/solid-router";
 import type { JSX } from "@solidjs/web";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
 import {
@@ -190,6 +190,7 @@ function createTransferActions(
 
 export function ManagerPage(): JSX.Element {
 	const navigate = useNavigate({ from: "/manager" });
+	const initialActiveBatches = useLoaderData({ from: "/manager" });
 	const queryClient = useQueryClient();
 	const openJobs = (jobId?: string) => {
 		void navigate({ to: "/jobs", search: jobId ? { jobId } : {} });
@@ -197,6 +198,7 @@ export function ManagerPage(): JSX.Element {
 	const manager = useManagerPage({
 		queryClient,
 		queryOptions: managerQueryOptions,
+		initialActiveBatches,
 		actions: managerActions,
 		useBatchJobEvents,
 		onOpenJobs: openJobs,

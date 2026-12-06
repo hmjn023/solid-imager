@@ -39,13 +39,17 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 		requestId += 1;
 	});
 
-	const detectAndCrop = async (useTransparent: boolean) => {
+	const detectAndCrop = async (
+		useTransparent: boolean,
+		fetchCrops = props.fetchCrops,
+		mediaId = props.media.id,
+	) => {
 		const currentRequestId = ++requestId;
 		setIsLoading(true);
 		setError(null);
 		setResult(null);
 		try {
-			const data = await props.fetchCrops(props.media.id, useTransparent);
+			const data = await fetchCrops(mediaId, useTransparent);
 			if (currentRequestId !== requestId) return;
 			setResult(data);
 		} catch (err) {
@@ -62,16 +66,20 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 		}
 	};
 
-	createTrackedEffect(() => {
-		if (props.isOpen) {
-			void detectAndCrop(untrack(transparent));
-		} else {
-			requestId += 1;
-			setResult(null);
-			setError(null);
-			setIsLoading(false);
-		}
-	});
+	createEffect(
+		() =>
+			props.isOpen ? ([props.fetchCrops, props.media.id] as const) : undefined,
+		(request) => {
+			if (request) {
+				void detectAndCrop(untrack(transparent), ...request);
+			} else {
+				requestId += 1;
+				setResult(null);
+				setError(null);
+				setIsLoading(false);
+			}
+		},
+	);
 
 	const handleTransparentToggle = (checked: boolean) => {
 		setTransparent(checked);
@@ -223,4 +231,4 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

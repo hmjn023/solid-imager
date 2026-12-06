@@ -785,8 +785,8 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 		getScrollElement: () => scrollElement() ?? null,
 		estimateSize: () => LIST_ROW_ESTIMATE_PX,
 		get getItemKey() {
-			const results = props.mediaResults();
-			return (index: number) => results[index]?.id ?? index;
+			const keys = props.mediaResults().map((media) => media.id);
+			return (index: number) => keys[index] ?? index;
 		},
 		overscan: LIST_VIRTUAL_OVERSCAN,
 	});
@@ -799,8 +799,8 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 		},
 		estimateSize: () => LIST_ROW_ESTIMATE_PX,
 		get getItemKey() {
-			const results = props.mediaResults();
-			return (index: number) => results[index]?.id ?? index;
+			const keys = props.mediaResults().map((media) => media.id);
+			return (index: number) => keys[index] ?? index;
 		},
 		overscan: LIST_VIRTUAL_OVERSCAN,
 	});
@@ -1093,7 +1093,9 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 											props.onPreviewSelect?.(media());
 										}
 									}}
-									ref={rowElement}
+									ref={(element) => {
+										rowElement = element;
+									}}
 									tabindex={
 										props.onPreviewSelect ||
 										props.onOpenMediaDetail ||

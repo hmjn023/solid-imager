@@ -22,7 +22,7 @@ export type MediaType = z.infer<typeof mediaTypeSchema>;
  * Ensures all required fields for new media are present and correctly formatted.
  */
 export const addMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid({ message: "Invalid source ID format" }),
+	mediaSourceId: z.uuid({ error: "Invalid source ID format" }),
 	filePath: z.string().min(1, "File path is required"),
 	fileName: z.string().min(1, "File name is required"),
 	fileSize: z.number().int().positive("File size must be a positive integer"),
@@ -98,7 +98,7 @@ export type UpdateMediaRequest = z.infer<typeof updateMediaRequestSchema>;
  * Ensures the ID is a valid UUID format.
  */
 export const mediaIdSchema = z.uuid({
-	message: "Invalid media ID format",
+	error: "Invalid media ID format",
 });
 export type MediaId = z.infer<typeof mediaIdSchema>;
 
@@ -107,7 +107,7 @@ export type MediaId = z.infer<typeof mediaIdSchema>;
  * Ensures the ID is a valid UUID format.
  */
 export const mediaSourceIdSchema = z.uuid({
-	message: "Invalid source ID format",
+	error: "Invalid source ID format",
 });
 export type SourceId = z.infer<typeof mediaSourceIdSchema>;
 
@@ -344,7 +344,7 @@ export const mediaPreferencesPatchSchema = z
 	.refine(
 		(patch) => patch.rating !== undefined || patch.favorite !== undefined,
 		{
-			message: "Specify rating or favorite",
+			error: "Specify rating or favorite",
 		},
 	);
 export type MediaPreferencesPatch = z.infer<typeof mediaPreferencesPatchSchema>;
@@ -524,7 +524,7 @@ export type PendingImportCount = z.infer<typeof pendingImportCountSchema>;
 
 /** Submits one or more download items to a target source. */
 export const bulkDownloadRequestSchema = z.object({
-	mediaSourceId: z.uuid({ message: "Invalid media source ID" }),
+	mediaSourceId: z.uuid({ error: "Invalid media source ID" }),
 	items: z.array(downloadItemSchema).min(1, "At least one item is required"),
 });
 
@@ -549,7 +549,7 @@ export {
 
 export const copyMediaRequestSchema = z.object({
 	targetSourceId: z.uuid({
-		message: "Invalid target source ID",
+		error: "Invalid target source ID",
 	}),
 });
 

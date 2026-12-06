@@ -5,7 +5,21 @@ export function readClipboardImage(page: Page) {
 		const items = await navigator.clipboard.read();
 		const item = items.find((item) => item.types.includes("image/png"));
 		if (!item) return null;
-		const image = await createImageBitmap(await item.getType("image/png"));
+		let png: Blob;
+		try {
+			png = await item.getType("image/png");
+		} catch (error) {
+			if (
+				error instanceof DOMException &&
+				error.name === "InvalidStateError" &&
+				error.message.includes("Clipboard data has changed")
+			) {
+				// The copy can finish between read() and getType(). Poll the next snapshot.
+				return null;
+			}
+			throw error;
+		}
+		const image = await createImageBitmap(png);
 		try {
 			const canvas = new OffscreenCanvas(1, 1);
 			const drawingContext = canvas.getContext("2d");

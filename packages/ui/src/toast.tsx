@@ -167,7 +167,7 @@ export function Toaster() {
 			<ToastRegion
 				align="end"
 				aria-label={t("toast.notifications")}
-				class="toast-notifications fixed end-3 top-3 z-100 w-[min(24rem,calc(100vw-1.5rem))] outline-none sm:end-5 sm:top-5"
+				class="toast-notifications fixed end-3 top-3 z-100 w-96 max-w-toast-viewport outline-none sm:end-5 sm:top-5"
 				maxVisible={4}
 				shortcut="alt+t"
 				side="top"

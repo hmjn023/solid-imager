@@ -55,6 +55,7 @@ const BreadcrumbLink = <T extends ValidComponent = "a">(
 			data-current={props.current ? "" : undefined}
 			class={cn(
 				"transition-colors hover:text-foreground data-[current]:font-normal data-[current]:text-foreground",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				props.class,
 			)}
 			{...others}
@@ -82,6 +83,7 @@ const BreadcrumbSeparator = <T extends ValidComponent = "span">(
 			aria-hidden="true"
 			data-slot="breadcrumb-separator"
 			role="presentation"
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn("[&>svg]:size-3.5", props.class)}
 			{...others}
 		>

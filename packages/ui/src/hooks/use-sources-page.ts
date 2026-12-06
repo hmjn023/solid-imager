@@ -47,13 +47,7 @@ export type UseSourcesPageResult = {
 export function useSourcesPage(
 	options: UseSourcesPageOptions,
 ): UseSourcesPageResult {
-	const {
-		actions,
-		queryClient,
-		invalidateQueryKey,
-		registerEvents,
-		getSourceIds,
-	} = options;
+	const { actions, queryClient, invalidateQueryKey, getSourceIds } = options;
 
 	const [showFormModal, setShowFormModal] = createSignal(false);
 	const [showDeleteModal, setShowDeleteModal] = createSignal(false);
@@ -72,9 +66,11 @@ export function useSourcesPage(
 		void queryClient.invalidateQueries({ queryKey: invalidateQueryKey });
 	};
 
-	if (registerEvents && getSourceIds) {
+	if (getSourceIds) {
 		useSourcesEvents({
-			registerEvents,
+			get registerEvents() {
+				return options.registerEvents;
+			},
 			sourceIds: getSourceIds,
 			queryClient,
 			queryKey: invalidateQueryKey,

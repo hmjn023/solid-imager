@@ -8,7 +8,6 @@ import type {
 	PixivCard,
 	PixivSearchResult,
 } from "@solid-imager/core/external-viewer";
-import { useQuery } from "@tanstack/solid-query";
 import { ClientOnly } from "@tanstack/solid-router";
 import Clock3 from "@lucide/solid/icons/clock-3";
 import Search from "@lucide/solid/icons/search";
@@ -41,6 +40,7 @@ import { ViewerSearchHistoryContent } from "../external-viewer/viewer-search-his
 import { pixivThumbnailSource } from "../external-viewer/post-media";
 import { createViewerSearch } from "../external-viewer/use-viewer-search";
 import { viewerPostQueryOptions } from "../external-viewer/query-options";
+import { useObservedQuery } from "../utils/observe-query";
 import { PixivBookmarkFilters } from "../external-viewer/pixiv-bookmark-filters";
 import { PixivBookmarkAction } from "../external-viewer/pixiv-bookmark-action";
 import { readQueryData } from "../query-state";
@@ -170,7 +170,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 	const browse = createViewerSearch<PixivSearchResult>(
 		"pixiv",
 		async (input, choices, literalPixivTag, pixivUserId, bookmark) => {
-			const viewer = account.transport().viewer;
+			const viewer = untrack(account.transport).viewer;
 			if (bookmark)
 				return viewer.pixivBookmarks({ ...bookmark, page: input.page });
 			const result = await viewer.search({
@@ -195,27 +195,33 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 			if (previous && previous !== scope) {
 				relatedHistory.clear();
 				clearPixivRelatedSnapshots();
-				if (!account.session() && browse.pixivFeed() === "follow")
-					browse.selectFeed("daily");
+				untrack(() => {
+					if (!account.session() && browse.pixivFeed() === "follow")
+						browse.selectFeed("daily");
+				});
 			}
 		},
 	);
-	const detail = useQuery(() => ({
-		...viewerPostQueryOptions(
-			"pixiv",
-			props.selectedPostId,
-			(id) => account.transport().viewer.pixivArtwork({ id }),
-			account.scope(),
-		),
-		enabled: account.ready() && !!props.selectedPostId,
-		gcTime: 0,
-	}));
+	const detail = useObservedQuery(() => {
+		const postId = props.selectedPostId;
+		const { viewer } = account.transport();
+		return {
+			...viewerPostQueryOptions(
+				"pixiv",
+				postId,
+				(id) => viewer.pixivArtwork({ id }),
+				account.scope(),
+			),
+			enabled: account.ready() && !!postId,
+			gcTime: 0,
+		};
+	});
 	const history = createPixivViewingHistory(historyScope);
 	createEffect(
 		() => {
 			const scope = historyScope();
-			if (!scope || !detail.isSuccess) return;
-			const post = readQueryData(detail);
+			if (!scope || !detail().isSuccess) return;
+			const post = readQueryData(detail());
 			if (!post || post.id !== props.selectedPostId) return;
 			const { id, title, author, thumbnail, pageCount } = post;
 			return { scope, card: { id, title, author, thumbnail, pageCount } };
@@ -358,7 +364,9 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 							filter={browse.bookmarkFilter()}
 							scope={account.scope()}
 							loadTags={(visibility) =>
-								account.transport().viewer.pixivBookmarkTags({ visibility })
+								untrack(account.transport).viewer.pixivBookmarkTags({
+									visibility,
+								})
 							}
 							onChange={browse.selectBookmarkFilter}
 						/>
@@ -413,7 +421,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 			renderDetail={(navigation, openNewCollection) => (
 				<PixivArtworkDetail
 					{...navigation}
-					query={detail}
+					query={detail()}
 					imports={props.imports}
 					viewingHistory={{
 						...viewingHistory,
@@ -427,7 +435,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 									title={title}
 									scope={account.scope()}
 									load={(id) =>
-										account.transport().viewer.pixivBookmarkState({ id })
+										untrack(account.transport).viewer.pixivBookmarkState({ id })
 									}
 									save={async (change) => {
 										const result = await account
@@ -466,7 +474,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 					}}
 					apiBase={props.apiBase}
 					readingScope={account.scope()}
-					animation={(id) => account.transport().animation(id)}
+					animation={account.transport().animation}
 				/>
 			)}
 		/>

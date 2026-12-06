@@ -46,8 +46,9 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 		active: readQueryData(activeJobsBadge) ?? 0,
 		failed: readQueryData(failedJobsBadge) ?? 0,
 	});
+	const publicationKey = [...configQueryKeys.all(), "webTools"] as const;
 	const publication = useQuery(() => ({
-		queryKey: [...configQueryKeys.all(), "webTools"],
+		queryKey: publicationKey,
 		meta: { showGlobalActivity: false },
 		queryFn: ({ signal }) => orpc.config.webTools(undefined, { signal }),
 		enabled: !!context(),
@@ -56,9 +57,13 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 	createEffect(
 		() => {
 			const browser = context();
-			return browser
-				? { browser, published: readQueryData(publication) }
-				: undefined;
+			if (!browser) return;
+			const { dataUpdatedAt: _dataUpdatedAt } = publication;
+			const published =
+				queryClient.getQueryData<
+					Awaited<ReturnType<typeof orpc.config.webTools>>
+				>(publicationKey);
+			return published ? { browser, published } : undefined;
 		},
 		(registrationContext) => {
 			if (!registrationContext?.published) return;

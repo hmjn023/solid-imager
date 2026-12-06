@@ -171,7 +171,7 @@ describe("browser language preference", () => {
 });
 
 // Compile-only regression cases. This function is deliberately never invoked.
-function checkTranslationTypes(): void {
+export function checkTranslationTypes(): void {
 	const translate = createTranslator("en");
 	// @ts-expect-error Unknown message keys must fail.
 	translate("missing.key");
@@ -192,4 +192,3 @@ function checkTranslationTypes(): void {
 	// @ts-expect-error Extra keys are rejected.
 	defineLocale({ ...en, unexpected: "Unexpected" });
 }
-checkTranslationTypes;

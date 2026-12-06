@@ -364,8 +364,22 @@ function GroupBuilder(props: {
 
 				<div class="space-y-2 border-border border-l pl-2 sm:pl-4">
 					<For keyed={false} each={props.group.children}>
-						{(child, index) =>
-							child().type === "group" ? (
+						{(child, index) => (
+							<Show
+								when={child().type === "group"}
+								fallback={
+									<CriterionBuilder
+										authors={props.authors}
+										characters={props.characters}
+										criterion={getSearchCriterion(child())}
+										ips={props.ips}
+										onChange={(value) => updateChild(index, value)}
+										onRemove={() => removeChild(index)}
+										projects={props.projects}
+										tags={props.tags}
+									/>
+								}
+							>
 								<GroupBuilder
 									authors={props.authors}
 									characters={props.characters}
@@ -377,19 +391,8 @@ function GroupBuilder(props: {
 									projects={props.projects}
 									tags={props.tags}
 								/>
-							) : (
-								<CriterionBuilder
-									authors={props.authors}
-									characters={props.characters}
-									criterion={getSearchCriterion(child())}
-									ips={props.ips}
-									onChange={(value) => updateChild(index, value)}
-									onRemove={() => removeChild(index)}
-									projects={props.projects}
-									tags={props.tags}
-								/>
-							)
-						}
+							</Show>
+						)}
 					</For>
 					<Show when={props.group.children.length === 0}>
 						<div class="p-2 text-muted-foreground text-sm italic">
@@ -455,19 +458,21 @@ function CriterionBuilder(props: {
 	);
 	const targetLabel = () =>
 		TARGET_LABELS[props.criterion.target] ?? t("proSearchBuilder.value");
-	const [listDraft, setListDraft] = createSignal(
+	const [listDraft, setListDraft] = createSignal(() =>
 		formatListDraft(props.criterion.value),
 	);
-	createTrackedEffect(() => {
-		const value = props.criterion.value;
-		if (!isListOperator(props.criterion.operator)) {
-			setListDraft("");
-			return;
-		}
-		if (!areListValuesEqual(parseCommaList(listDraft()), value)) {
-			setListDraft(formatListDraft(value));
-		}
-	});
+	createEffect(
+		() => {
+			const value = props.criterion.value;
+			if (!isListOperator(props.criterion.operator)) return "";
+			if (!areListValuesEqual(parseCommaList(listDraft()), value)) {
+				return formatListDraft(value);
+			}
+		},
+		(value) => {
+			if (value !== undefined) setListDraft(value);
+		},
+	);
 	const ALL_OPERATORS = [
 		"equals",
 		"contains",
@@ -735,4 +740,4 @@ function CriterionBuilder(props: {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

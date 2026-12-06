@@ -359,14 +359,13 @@ export function MediaSidebar(props: MediaSidebarProps) {
 					<For each={positiveTags()}>
 						{(tag) => (
 							<MediaTagBadge
-								class={{
-									"border-input":
-										tag.source === "AI" || tag.source === "comfyui_workflow",
-									"bg-info": tag.source === "AI",
-									"text-info-foreground": tag.source === "AI",
-									"bg-accent": tag.source === "comfyui_workflow",
-									"text-primary": tag.source === "comfyui_workflow",
-								}}
+								class={
+									tag.source === "AI"
+										? "border-input bg-info text-info-foreground"
+										: tag.source === "comfyui_workflow"
+											? "border-input bg-accent text-primary"
+											: undefined
+								}
 								onSearch={
 									props.onSearchTag
 										? () => props.onSearchTag?.(tag.name)

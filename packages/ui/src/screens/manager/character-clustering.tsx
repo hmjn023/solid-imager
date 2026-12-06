@@ -1,3 +1,7 @@
+import {
+	observeInfiniteQuery,
+	useObservedQuery,
+} from "../../utils/observe-query";
 import type { Accessor } from "solid-js";
 import { t } from "@solid-imager/i18n";
 import type {
@@ -9,8 +13,12 @@ import type {
 	ClusteringRunSummary,
 	StartCharacterClustering,
 } from "@solid-imager/core/characters";
-import { useInfiniteQuery, useQuery } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import {
+	type InfiniteData,
+	type QueryKey,
+	useQueryClient,
+} from "@tanstack/solid-query";
+import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import {
 	EmptyState,
 	ErrorState,
@@ -271,6 +279,7 @@ export function CharacterClusteringReviewPanel(props: {
 	scrollRoot: Accessor<HTMLElement | undefined>;
 	actions: CharacterClusteringReviewActions;
 }) {
+	const queryClient = useQueryClient();
 	const [chosenRun, setChosenRun] = createSignal(readPreference("run"));
 	const [chosenComparison, setChosenComparison] = createSignal(
 		readPreference("comparison"),
@@ -287,13 +296,13 @@ export function CharacterClusteringReviewPanel(props: {
 	const [detailOrder, setDetailOrder] =
 		createSignal<ClusteringMediaRequest["order"]>("weak");
 	const [large, setLarge] = createSignal(false);
-	const runs = useQuery(() => ({
+	const runs = useObservedQuery<ClusteringRunSummary[]>(() => ({
 		queryKey: ["character-clustering", "runs"],
 		queryFn: props.actions.listRuns,
 		staleTime: 30_000,
 	}));
 	// Read resource-backed data only after its initial pending phase; keep controls mounted.
-	const runsData = () => (runs.isPending ? undefined : readQueryData(runs));
+	const runsData = () => (runs().isPending ? undefined : readQueryData(runs()));
 	const current = createMemo(
 		() =>
 			runsData()?.find((run) => run.id === chosenRun()) ??
@@ -309,25 +318,37 @@ export function CharacterClusteringReviewPanel(props: {
 		comparisonOptions().find((run) => run.id === chosenComparison()),
 	);
 	const runId = () => current()?.id ?? "";
-	createTrackedEffect(() => {
-		const run = current();
-		if (run) writePreference("run", run.id);
-		writePreference("comparison", chosenComparison());
-		writePreference("view", view());
-	});
+	createEffect(
+		() => ({
+			currentRunId: current()?.id,
+			comparison: chosenComparison(),
+			currentView: view(),
+		}),
+		({ currentRunId, comparison, currentView }) => {
+			if (currentRunId) writePreference("run", currentRunId);
+			writePreference("comparison", comparison);
+			writePreference("view", currentView);
+		},
+	);
 
 	const input = () => ({
 		runId: runId(),
 		comparisonRunId: comparison()?.id,
 		query: appliedQuery(),
 	});
-	const groups = useInfiniteQuery(() => {
+	const groups = observeInfiniteQuery<
+		ClusteringGroupsResponse,
+		Error,
+		InfiniteData<ClusteringGroupsResponse, number>,
+		QueryKey,
+		number
+	>(queryClient, () => {
 		const request = { ...input(), sort: sort(), limit: PAGE };
+		const { listGroups } = props.actions;
 		return {
 			queryKey: ["character-clustering", "groups-scroll", request],
 			initialPageParam: 0,
-			queryFn: ({ pageParam }) =>
-				props.actions.listGroups({ ...request, offset: pageParam }),
+			queryFn: ({ pageParam }) => listGroups({ ...request, offset: pageParam }),
 			getNextPageParam: (
 				last: ClusteringGroupsResponse,
 				pages: ClusteringGroupsResponse[],
@@ -335,22 +356,29 @@ export function CharacterClusteringReviewPanel(props: {
 				const count = pages.reduce((sum, page) => sum + page.groups.length, 0);
 				return last.groups.length && count < last.total ? count : undefined;
 			},
+			placeholderData: { pages: [], pageParams: [] },
 			staleTime: 30_000,
 			enabled: Boolean(current()) && view() === "groups",
 		};
 	});
-	const noise = useInfiniteQuery(() => {
+	const noise = observeInfiniteQuery<
+		ClusteringMediaResponse,
+		Error,
+		InfiniteData<ClusteringMediaResponse, number>,
+		QueryKey,
+		number
+	>(queryClient, () => {
 		const request = {
 			...input(),
 			clusterId: -1,
 			order: "name" as const,
 			limit: IMAGES,
 		};
+		const { listMedia } = props.actions;
 		return {
 			queryKey: ["character-clustering", "noise-scroll", request],
 			initialPageParam: 0,
-			queryFn: ({ pageParam }) =>
-				props.actions.listMedia({ ...request, offset: pageParam }),
+			queryFn: ({ pageParam }) => listMedia({ ...request, offset: pageParam }),
 			getNextPageParam: (
 				last: ClusteringMediaResponse,
 				pages: ClusteringMediaResponse[],
@@ -358,6 +386,7 @@ export function CharacterClusteringReviewPanel(props: {
 				const count = pages.reduce((sum, page) => sum + page.media.length, 0);
 				return last.media.length && count < last.total ? count : undefined;
 			},
+			placeholderData: { pages: [], pageParams: [] },
 			staleTime: 30_000,
 			enabled: Boolean(current()) && view() === "noise",
 		};
@@ -370,13 +399,19 @@ export function CharacterClusteringReviewPanel(props: {
 		query: "",
 		order: detailOrder(),
 	});
-	const detail = useInfiniteQuery(() => {
+	const detail = observeInfiniteQuery<
+		ClusteringMediaResponse,
+		Error,
+		InfiniteData<ClusteringMediaResponse, number>,
+		QueryKey,
+		number
+	>(queryClient, () => {
 		const request = detailInput();
+		const { listMedia } = props.actions;
 		return {
 			queryKey: ["character-clustering", "detail-scroll", request],
 			initialPageParam: 0,
-			queryFn: ({ pageParam }) =>
-				props.actions.listMedia({ ...request, offset: pageParam }),
+			queryFn: ({ pageParam }) => listMedia({ ...request, offset: pageParam }),
 			getNextPageParam: (
 				last: ClusteringMediaResponse,
 				pages: ClusteringMediaResponse[],
@@ -384,15 +419,24 @@ export function CharacterClusteringReviewPanel(props: {
 				const count = pages.reduce((sum, page) => sum + page.media.length, 0);
 				return last.media.length && count < last.total ? count : undefined;
 			},
+			placeholderData: { pages: [], pageParams: [] },
 			staleTime: 30_000,
 			enabled: Boolean(current()) && detailId() !== null,
 		};
 	});
 	const groupsData = () =>
-		groups.isPending ? undefined : readQueryData(groups);
-	const noiseData = () => (noise.isPending ? undefined : readQueryData(noise));
-	const detailData = () =>
-		detail.isPending ? undefined : readQueryData(detail);
+		groups().isPlaceholderData ? undefined : readQueryData(groups());
+	const noiseData = () =>
+		noise().isPlaceholderData ? undefined : readQueryData(noise());
+	const detailData = () => {
+		if (detailId() === null) return;
+		const { dataUpdatedAt: _dataUpdatedAt } = detail();
+		return queryClient.getQueryData<InfiniteData<ClusteringMediaResponse>>([
+			"character-clustering",
+			"detail-scroll",
+			detailInput(),
+		]);
+	};
 	const groupItems = createMemo(
 		() => groupsData()?.pages.flatMap((page) => page.groups) ?? [],
 	);
@@ -404,13 +448,13 @@ export function CharacterClusteringReviewPanel(props: {
 	);
 	const reviewKey = () => JSON.stringify([input(), sort(), view()]);
 	const loadGroups = () => {
-		void groups.fetchNextPage({ cancelRefetch: false });
+		void untrack(groups).fetchNextPage({ cancelRefetch: false });
 	};
 	const loadNoise = () => {
-		void noise.fetchNextPage({ cancelRefetch: false });
+		void untrack(noise).fetchNextPage({ cancelRefetch: false });
 	};
 	const loadDetail = () => {
-		void detail.fetchNextPage({ cancelRefetch: false });
+		void untrack(detail).fetchNextPage({ cancelRefetch: false });
 	};
 	const reset = () => {
 		setDetailId(null);
@@ -429,25 +473,30 @@ export function CharacterClusteringReviewPanel(props: {
 		}
 	};
 	const refresh = () => {
-		void runs.refetch();
+		void runs().refetch();
 		if (current()) {
-			if (view() === "groups") void groups.refetch();
-			else void noise.refetch();
-			if (detailId() !== null) void detail.refetch();
+			if (view() === "groups") void groups().refetch();
+			else void noise().refetch();
+			if (detailId() !== null) void detail().refetch();
 		}
 	};
 	const visibleError = () =>
 		view() === "groups"
-			? groups.isError && !groupsData()
-			: noise.isError && !noiseData();
+			? groups().isError && !groupsData()
+			: noise().isError && !noiseData();
 	const fetching = () =>
-		view() === "groups" ? groups.isFetching : noise.isFetching;
+		view() === "groups" ? groups().isFetching : noise().isFetching;
 	const fetchingMore = () =>
-		view() === "groups" ? groups.isFetchingNextPage : noise.isFetchingNextPage;
-	const pending = () =>
-		view() === "groups" ? groups.isPending : noise.isPending;
+		view() === "groups"
+			? groups().isFetchingNextPage
+			: noise().isFetchingNextPage;
+	const pending = () => {
+		const query = view() === "groups" ? groups() : noise();
+		return query.isPending || query.isPlaceholderData;
+	};
 	const paused = () =>
-		(view() === "groups" ? groups.fetchStatus : noise.fetchStatus) === "paused";
+		(view() === "groups" ? groups().fetchStatus : noise().fetchStatus) ===
+		"paused";
 	const hasPage = () =>
 		Boolean(view() === "groups" ? groupsData() : noiseData());
 	const total = () =>
@@ -460,7 +509,7 @@ export function CharacterClusteringReviewPanel(props: {
 				actions={
 					<Button
 						class="w-full sm:w-auto"
-						disabled={runs.isFetching}
+						disabled={runs().isFetching}
 						onClick={refresh}
 						variant="outline"
 					>
@@ -480,18 +529,18 @@ export function CharacterClusteringReviewPanel(props: {
 					/>
 				)}
 			</Show>
-			<Show when={runs.isPending && runs.fetchStatus !== "paused"}>
+			<Show when={runs().isPending && runs().fetchStatus !== "paused"}>
 				<p aria-live="polite" class="text-sm">
 					{t("characterClustering.loadingAnalysisResults")}
 				</p>
 			</Show>
-			<Show when={runs.fetchStatus === "paused" && !runsData()}>
+			<Show when={runs().fetchStatus === "paused" && !runsData()}>
 				<OfflineState onRetry={refresh} />
 			</Show>
-			<Show when={runs.isError}>
+			<Show when={runs().isError}>
 				<ErrorState
 					title={t("characterClustering.couldNotLoadAnalysisResults")}
-					onRetry={() => void runs.refetch()}
+					onRetry={() => void runs().refetch()}
 				/>
 			</Show>
 			<Show when={runsData() && runsData()?.length === 0}>
@@ -791,8 +840,8 @@ export function CharacterClusteringReviewPanel(props: {
 							hasData={hasPage()}
 							hasError={
 								view() === "groups"
-									? groups.isError && !groups.isFetchNextPageError
-									: noise.isError && !noise.isFetchNextPageError
+									? groups().isError && !groups().isFetchNextPageError
+									: noise().isError && !noise().isFetchNextPageError
 							}
 							hideWhenIdle
 							offlineLabel={t(
@@ -813,7 +862,7 @@ export function CharacterClusteringReviewPanel(props: {
 							/>
 						</Show>
 						<Show when={!visibleError() && view() === "groups"}>
-							<Show when={groups.isPending && !paused()}>
+							<Show when={groups().isPending && !paused()}>
 								<div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
 									<For each={Array.from({ length: 6 })}>
 										{() => <Skeleton class="aspect-4/3 w-full" />}
@@ -834,10 +883,10 @@ export function CharacterClusteringReviewPanel(props: {
 								resetKey={reviewKey()}
 								total={total()}
 								canLoadMore={
-									Boolean(groups.hasNextPage) &&
-									!groups.isFetching &&
-									!groups.isError &&
-									groups.fetchStatus !== "paused"
+									Boolean(groups().hasNextPage) &&
+									!groups().isFetching &&
+									!groups().isError &&
+									groups().fetchStatus !== "paused"
 								}
 								onLoadMore={loadGroups}
 							>
@@ -853,7 +902,7 @@ export function CharacterClusteringReviewPanel(props: {
 													value1: String(group.size),
 												},
 											)}
-											class="absolute inset-0 z-10 h-full w-full rounded-lg p-0 hover:bg-transparent"
+											class="absolute inset-0 z-10 h-full w-full rounded-lg p-0 hover:bg-transparent sm:h-full"
 											onClick={() =>
 												(() => {
 													setDetailId(group.id);
@@ -977,10 +1026,10 @@ export function CharacterClusteringReviewPanel(props: {
 								resetKey={reviewKey()}
 								total={total()}
 								canLoadMore={
-									Boolean(noise.hasNextPage) &&
-									!noise.isFetching &&
-									!noise.isError &&
-									noise.fetchStatus !== "paused"
+									Boolean(noise().hasNextPage) &&
+									!noise().isFetching &&
+									!noise().isError &&
+									noise().fetchStatus !== "paused"
 								}
 								onLoadMore={loadNoise}
 								onFollow={follow}
@@ -1011,16 +1060,18 @@ export function CharacterClusteringReviewPanel(props: {
 								total={total()}
 								loading={
 									view() === "groups"
-										? groups.isFetchingNextPage
-										: noise.isFetchingNextPage
+										? groups().isFetchingNextPage
+										: noise().isFetchingNextPage
 								}
 								hasMore={Boolean(
-									view() === "groups" ? groups.hasNextPage : noise.hasNextPage,
+									view() === "groups"
+										? groups().hasNextPage
+										: noise().hasNextPage,
 								)}
 								failed={
 									view() === "groups"
-										? groups.isFetchNextPageError
-										: noise.isFetchNextPageError
+										? groups().isFetchNextPageError
+										: noise().isFetchNextPageError
 								}
 								paused={paused()}
 								onLoad={view() === "groups" ? loadGroups : loadNoise}
@@ -1083,21 +1134,21 @@ export function CharacterClusteringReviewPanel(props: {
 								: t("characterClustering.largerImages")}
 						</Toggle>
 					</div>
-					<Show when={detail.isFetching && !detail.isFetchingNextPage}>
+					<Show when={detail().isFetching && !detail().isFetchingNextPage}>
 						<p aria-live="polite" class="text-sm">
 							{t("characterClustering.loadingGroupImages")}
 						</p>
 					</Show>
-					<Show when={detail.fetchStatus === "paused"}>
-						<OfflineState onRetry={() => void detail.refetch()} />
+					<Show when={detail().fetchStatus === "paused"}>
+						<OfflineState onRetry={() => void detail().refetch()} />
 					</Show>
-					<Show when={detail.isError && !detailData()}>
+					<Show when={detail().isError && !detailData()}>
 						<ErrorState
 							title={t("characterClustering.couldNotLoadGroupImages")}
-							onRetry={() => void detail.refetch()}
+							onRetry={() => void detail().refetch()}
 						/>
 					</Show>
-					<Show when={!detail.isError || detailData()}>
+					<Show when={detailData()}>
 						<ImageGrid
 							actions={props.actions}
 							comparing={Boolean(comparison())}
@@ -1108,10 +1159,10 @@ export function CharacterClusteringReviewPanel(props: {
 							resetKey={JSON.stringify(detailInput())}
 							total={detailData()?.pages[0]?.total ?? 0}
 							canLoadMore={
-								Boolean(detail.hasNextPage) &&
-								!detail.isFetching &&
-								!detail.isError &&
-								detail.fetchStatus !== "paused"
+								Boolean(detail().hasNextPage) &&
+								!detail().isFetching &&
+								!detail().isError &&
+								detail().fetchStatus !== "paused"
 							}
 							onLoadMore={loadDetail}
 							onFollow={follow}
@@ -1121,10 +1172,10 @@ export function CharacterClusteringReviewPanel(props: {
 						<Continuation
 							loaded={detailItems().length}
 							total={detailData()?.pages[0]?.total ?? 0}
-							loading={detail.isFetchingNextPage}
-							hasMore={Boolean(detail.hasNextPage)}
-							failed={detail.isFetchNextPageError}
-							paused={detail.fetchStatus === "paused"}
+							loading={detail().isFetchingNextPage}
+							hasMore={Boolean(detail().hasNextPage)}
+							failed={detail().isFetchNextPageError}
+							paused={detail().fetchStatus === "paused"}
 							onLoad={loadDetail}
 						/>
 					</Show>
@@ -1134,6 +1185,6 @@ export function CharacterClusteringReviewPanel(props: {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";
 
 import { readQueryData } from "../../query-state";

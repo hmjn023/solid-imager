@@ -72,7 +72,9 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	};
 
 	useMediaSourceEvents({
-		transport: props.transport,
+		get transport() {
+			return props.transport;
+		},
 		onMediaDeleted: (data: MediaDeletedEvent) => {
 			if (
 				data.mediaId === props.mediaId() ||

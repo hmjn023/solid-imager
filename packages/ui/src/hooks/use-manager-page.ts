@@ -19,11 +19,13 @@ import {
 	onSettled,
 	onCleanup,
 	type Setter,
+	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { prefetchQueryOnClient } from "../query-options";
 import { type QueryUiState, toQueryUiState } from "../query-state";
 import { toast } from "../toast";
+import { useObservedQuery } from "../utils/observe-query";
 import type {
 	ManagerJobHandlers,
 	UseBatchJobEventsOptions,
@@ -143,6 +145,7 @@ export type UseManagerPageOptions = {
 	queryClient: QueryClient;
 	queryOptions: ManagerPageQueryOptions;
 	actions: ManagerPageMutationActions;
+	initialActiveBatches?: Accessor<JobDto[] | undefined>;
 	useBatchJobEvents?: (
 		activeJobId: Accessor<string | null>,
 		handlers: ManagerJobHandlers,
@@ -296,6 +299,7 @@ export function useManagerPage(
 		actions,
 		queryClient,
 		queryOptions,
+		initialActiveBatches,
 		useBatchJobEvents,
 		onBatchTaggingStart,
 		onOpenJobs,
@@ -388,9 +392,12 @@ export function useManagerPage(
 
 	const activeBatchesKey = jobsQueryKeys.activeBatches();
 	const hadActiveBatches =
-		queryClient.getQueryData(activeBatchesKey) !== undefined;
-	const activeBatches = useQuery(() => ({
+		queryClient.getQueryData(activeBatchesKey) !== undefined ||
+		untrack(() => initialActiveBatches?.()) !== undefined;
+	// Keep the last snapshot visible while replayed job events refresh the list.
+	const activeBatches = useObservedQuery(() => ({
 		queryKey: activeBatchesKey,
+		initialData: initialActiveBatches?.(),
 		queryFn: async () => {
 			const versions = batches.readVersions();
 			const jobs = await actions.getActiveBatches();
@@ -400,7 +407,7 @@ export function useManagerPage(
 			}
 			return jobs;
 		},
-		enabled: !isServer,
+		enabled: !isServer && (!useBatchJobEvents || !hadActiveBatches),
 		staleTime: 30_000,
 	}));
 	let connected = false;
@@ -416,7 +423,7 @@ export function useManagerPage(
 			refreshTimer = undefined;
 			reading = true;
 			dirty = false;
-			await activeBatches.refetch();
+			await activeBatches().refetch();
 			reading = false;
 			if (dirty) refreshActiveBatches();
 		}, 250);
@@ -790,14 +797,16 @@ export function useManagerPage(
 			if (
 				event.event === "job-progress" ||
 				event.event === "job-retried" ||
-				activeBatches.isFetching ||
-				readQueryData(activeBatches)?.some((job) => job.id === event.data.jobId)
+				activeBatches().isFetching ||
+				readQueryData(activeBatches())?.some(
+					(job) => job.id === event.data.jobId,
+				)
 			)
 				refreshActiveBatches();
 		},
 		onConnected: () => {
 			// A cached snapshot can predate the stream's bounded replay window.
-			if (connected || hadActiveBatches || activeBatches.isError)
+			if (connected || hadActiveBatches || activeBatches().isError)
 				refreshActiveBatches();
 			connected = true;
 			if (trackedRun()) void trackedJob.refetch();
@@ -833,8 +842,8 @@ export function useManagerPage(
 			batches.invalidateScans();
 			return next;
 		},
-		activeBatches: () => readQueryData(activeBatches) ?? [],
-		activeBatchesFailed: () => activeBatches.isError,
+		activeBatches: () => readQueryData(activeBatches()) ?? [],
+		activeBatchesFailed: () => activeBatches().isError,
 		retryActiveBatches: refreshActiveBatches,
 		taggingStatus,
 		jobProgress,

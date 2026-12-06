@@ -10,19 +10,24 @@ import {
 import {
 	useInfiniteQuery,
 	type InfiniteData,
+	type InfiniteQueryObserverOptions,
 	useQueryClient,
 } from "@tanstack/solid-query";
 import {
 	createEffect,
 	createMemo,
 	createSignal,
+	isHydrating,
 	onCleanup,
 	onSettled,
+	untrack,
 } from "solid-js";
+import { isServer } from "@solidjs/web";
 import { z } from "zod";
-import { readQueryData, toQueryUiState } from "../query-state";
+import { toQueryUiState } from "../query-state";
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
 import { SEARCH_APPLY_DEBOUNCE_MS } from "../workspace/search-composer-utils";
+import { observeInfiniteQuery } from "../utils/observe-query";
 import type { ViewerGridHandle } from "./results-grid";
 import type { ViewerSearchHistoryEntry } from "./viewer-search-history";
 import {
@@ -199,64 +204,82 @@ export function createViewerSearch<T extends ViewerPage>(
 		if (area) area.scrollTop = 0;
 	}
 
-	onSettled(() => {
-		setMounted(true);
-	});
-	createEffect(
-		() => {
-			if (!mounted() || (identity && !identity.ready())) return;
-			const currentScope = initialScope();
-			const previousScope = scope();
-			if (currentScope === previousScope) return;
-			return {
-				currentScope,
-				previousScope,
-				area: scrollArea(),
-				feed: pixivFeed(),
-				onDetail: selectedPostId?.() !== undefined,
-			};
-		},
-		(scopeUpdate) => {
-			if (!scopeUpdate) return;
-			const { currentScope, previousScope, area, feed, onDetail } = scopeUpdate;
-			if (previousScope !== undefined) {
-				// The same Pixiv screen can change accounts while it is mounted.
-				resetScroll(area);
-				setBookmarkFilter(defaultBookmarkFilter);
-				if (feed === "bookmarks") setPixivFeed("daily");
-				setScope(currentScope);
-				return;
-			}
-			const saved = loadSession(provider, key);
-			if (saved) {
-				setLiteralPixivTag(provider === "pixiv" && saved.literalPixivTag);
-				setAuthor(provider === "pixiv" ? saved.author : undefined);
-				const savedFeed =
-					provider === "pixiv" &&
-					((saved.pixivFeed !== "follow" && saved.pixivFeed !== "bookmarks") ||
-						saved.scope === currentScope)
-						? (saved.pixivFeed ?? "daily")
-						: "daily";
-				setPixivFeed(savedFeed);
-				if (savedFeed === "bookmarks")
-					setBookmarkFilter(saved.bookmarkFilter ?? defaultBookmarkFilter);
-				setTags(saved.tags);
-				setDraft(saved.draft);
-				setChoices(saved.choices);
-				if (
-					saved.scope === currentScope ||
-					(!identity && saved.scope === undefined)
-				) {
-					if (saved.anchor) anchor = { page: saved.page, ...saved.anchor };
-					scrollTop = saved.scrollTop;
-					detailPage = onDetail ? saved.detailPage : undefined;
-					setFirstPage(detailPage ?? saved.page);
-					setRestoring(Boolean(anchor || scrollTop));
-				}
-			}
+	function sampleRestoreScope(currentScope: string) {
+		const previousScope = untrack(scope);
+		if (currentScope === previousScope) return;
+		return {
+			currentScope,
+			previousScope,
+			area: untrack(scrollArea),
+			feed: untrack(pixivFeed),
+			onDetail: untrack(() => selectedPostId?.() !== undefined),
+		};
+	}
+	function restoreScope(input: ReturnType<typeof sampleRestoreScope>) {
+		if (!input) return;
+		const { currentScope, previousScope, area, feed, onDetail } = input;
+		if (previousScope !== undefined) {
+			// The same Pixiv screen can change accounts while it is mounted.
+			resetScroll(area);
+			setBookmarkFilter(defaultBookmarkFilter);
+			if (feed === "bookmarks") setPixivFeed("daily");
 			setScope(currentScope);
-		},
-	);
+			return;
+		}
+		const saved = loadSession(provider, key);
+		if (saved) {
+			setLiteralPixivTag(provider === "pixiv" && saved.literalPixivTag);
+			setAuthor(provider === "pixiv" ? saved.author : undefined);
+			const savedFeed =
+				provider === "pixiv" &&
+				((saved.pixivFeed !== "follow" && saved.pixivFeed !== "bookmarks") ||
+					saved.scope === currentScope)
+					? (saved.pixivFeed ?? "daily")
+					: "daily";
+			setPixivFeed(savedFeed);
+			if (savedFeed === "bookmarks")
+				setBookmarkFilter(saved.bookmarkFilter ?? defaultBookmarkFilter);
+			setTags(saved.tags);
+			setDraft(saved.draft);
+			setChoices(saved.choices);
+			if (
+				saved.scope === currentScope ||
+				(!identity && saved.scope === undefined)
+			) {
+				if (saved.anchor) anchor = { page: saved.page, ...saved.anchor };
+				scrollTop = saved.scrollTop;
+				detailPage = onDetail ? saved.detailPage : undefined;
+				setFirstPage(detailPage ?? saved.page);
+				setRestoring(Boolean(anchor || scrollTop));
+			}
+		}
+		setScope(currentScope);
+	}
+	if (identity) {
+		onSettled(() => {
+			setMounted(true);
+		});
+		createEffect(
+			() => (mounted() && identity.ready() ? initialScope() : undefined),
+			(currentScope) => {
+				if (currentScope === undefined) return;
+				let cancelled = false;
+				// Restore saved search state after the account update has committed.
+				// The collection hides results from the previous account in the meantime.
+				queueMicrotask(() => {
+					if (!cancelled)
+						restoreScope(untrack(() => sampleRestoreScope(currentScope)));
+				});
+				return () => {
+					cancelled = true;
+				};
+			},
+		);
+	} else {
+		onSettled(() =>
+			restoreScope(untrack(() => sampleRestoreScope(initialScope()))),
+		);
+	}
 	createEffect(getSessionSnapshot, (snapshot) => {
 		if (snapshot) persist(snapshot);
 	});
@@ -286,13 +309,13 @@ export function createViewerSearch<T extends ViewerPage>(
 			feed,
 			bookmark,
 		);
-	const results = useInfiniteQuery<
+	const queryOptions: () => InfiniteQueryObserverOptions<
 		ViewerQueryPage<T>,
 		Error,
 		InfiniteData<ViewerQueryPage<T>, number>,
 		ReturnType<typeof queryKey>,
 		number
-	>(() => {
+	> = () => {
 		const word = tags(),
 			mappings = choices(),
 			literal = literalPixivTag(),
@@ -318,6 +341,7 @@ export function createViewerSearch<T extends ViewerPage>(
 				),
 			}),
 			...viewerPagination(firstPage()),
+			placeholderData: { pages: [], pageParams: [] },
 			enabled: scope() !== undefined,
 			gcTime: identity ? 0 : undefined,
 			staleTime: 30_000,
@@ -327,12 +351,27 @@ export function createViewerSearch<T extends ViewerPage>(
 			refetchOnReconnect: false,
 			retry: false,
 		};
-	});
+	};
+	const useServerData = isServer || isHydrating();
+	const results = (() => {
+		if (useServerData) {
+			// Keep the adapter's SSR hydration adoption for the route loader's data.
+			const hydrated = useInfiniteQuery(queryOptions);
+			return () => hydrated;
+		}
+		return observeInfiniteQuery(client, queryOptions);
+	})();
 	const collection = createMemo(() => {
 		// A newly connected account must not keep clickable tiles from its predecessor.
 		if (identity && mounted() && scope() !== initialScope()) return;
-		// Pending data suspends the entire route, including the focused search input.
-		const data = readQueryData(results);
+		const query = results();
+		const { dataUpdatedAt: _dataUpdatedAt } = query;
+		// On hydration the cache may be ready before the adapter's data projection.
+		const data = useServerData
+			? client.getQueryData<InfiniteData<ViewerQueryPage<T>, number>>(
+					queryKey(tags(), choices()),
+				)
+			: query.data;
 		if (!data || !data.pages.length) return;
 		const positions = new Map<number, Position>();
 		const posts: T["posts"][number][] = [];
@@ -349,7 +388,7 @@ export function createViewerSearch<T extends ViewerPage>(
 			return posts.length > length;
 		});
 		return {
-			result: { ...firstPage, posts, hasNextPage: results.hasNextPage },
+			result: { ...firstPage, posts, hasNextPage: results().hasNextPage },
 			pages: data,
 			positions,
 			lastPageGrew: grows.at(-1) === true,
@@ -359,9 +398,9 @@ export function createViewerSearch<T extends ViewerPage>(
 	const state = createMemo(() =>
 		toQueryUiState<T>({
 			data: collection()?.result,
-			error: results.error,
-			status: results.status,
-			fetchStatus: results.fetchStatus,
+			error: results().error,
+			status: results().status,
+			fetchStatus: results().fetchStatus,
 		}),
 	);
 
@@ -373,6 +412,11 @@ export function createViewerSearch<T extends ViewerPage>(
 		if (prepending() && collection()?.pages.pageParams[0] !== prependFrom)
 			return;
 		scrollTop = area.scrollTop;
+		if (scrollTop === 0 && collection()?.pages.pageParams[0] === 1) {
+			anchor = undefined;
+			persist();
+			return;
+		}
 		const visible = gridHandle()?.getAnchor();
 		const position = visible && collection()?.positions.get(visible.id);
 		if (position && visible) anchor = { ...position, offset: visible.offset };
@@ -477,18 +521,18 @@ export function createViewerSearch<T extends ViewerPage>(
 		if (
 			scope() !== undefined &&
 			!restoring() &&
-			results.hasNextPage &&
-			!results.isFetching
+			results().hasNextPage &&
+			!results().isFetching
 		) {
-			await results.fetchNextPage({ cancelRefetch: false });
+			await results().fetchNextPage({ cancelRefetch: false });
 		}
 	}
 	async function loadPrevious() {
 		if (
 			scope() === undefined ||
 			restoring() ||
-			!results.hasPreviousPage ||
-			results.isFetching
+			!results().hasPreviousPage ||
+			results().isFetching
 		)
 			return;
 		const area = scrollArea();
@@ -502,7 +546,7 @@ export function createViewerSearch<T extends ViewerPage>(
 			setPrepending(true);
 		}
 		try {
-			const { data } = await results.fetchPreviousPage({
+			const { data } = await results().fetchPreviousPage({
 				cancelRefetch: false,
 			});
 			if (revision !== previousRevision || !area || area !== scrollArea())
@@ -614,7 +658,7 @@ export function createViewerSearch<T extends ViewerPage>(
 	}
 	const canAutoLoadNext = () =>
 		scope() !== undefined &&
-		results.hasNextPage &&
+		results().hasNextPage &&
 		collection()?.lastPageGrew === true;
 
 	return {
@@ -639,7 +683,9 @@ export function createViewerSearch<T extends ViewerPage>(
 		removeTag: (index: number) =>
 			queueTagChanges(activeTags().filter((_, i) => i !== index)),
 		submitDraft,
-		results,
+		get results() {
+			return results();
+		},
 		state,
 		rememberScroll,
 		handleScroll,
@@ -648,13 +694,13 @@ export function createViewerSearch<T extends ViewerPage>(
 		gridHandle,
 		setGridHandle: registerGrid,
 		restoring,
-		hasNextPage: () => results.hasNextPage,
-		hasPreviousPage: () => results.hasPreviousPage,
+		hasNextPage: () => results().hasNextPage,
+		hasPreviousPage: () => results().hasPreviousPage,
 		canAutoLoadNext,
 		onlyFillViewport: () => provider === "pixiv" && !hasScrolled(),
 		canAutoLoadPrevious: () =>
 			scope() !== undefined &&
-			results.hasPreviousPage &&
+			results().hasPreviousPage &&
 			collection()?.firstPageGrew === true,
 		loadMore,
 		loadPrevious,

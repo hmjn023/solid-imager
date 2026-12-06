@@ -3,7 +3,7 @@ import { useIsFetching, useIsMutating } from "@tanstack/solid-query";
 import {
 	createMemo,
 	createSignal,
-	createTrackedEffect,
+	createEffect,
 	onSettled,
 	Show,
 } from "solid-js";
@@ -35,20 +35,23 @@ export function ApiActivityIndicator() {
 	const isWaiting = createMemo(() => isFetching() > 0 || isMutating() > 0);
 	const isVisible = () => !isOnline() || (isWaiting() && showSlowRequest());
 
-	createTrackedEffect(() => {
-		if (!isOnline() || !isWaiting()) {
-			setShowSlowRequest(false);
-			return;
-		}
+	createEffect(
+		() => isOnline() && isWaiting(),
+		(waiting) => {
+			if (!waiting) {
+				setShowSlowRequest(false);
+				return;
+			}
 
-		const timer = setTimeout(() => {
-			setShowSlowRequest(true);
-		}, SLOW_REQUEST_DELAY_MS);
+			const timer = setTimeout(() => {
+				setShowSlowRequest(true);
+			}, SLOW_REQUEST_DELAY_MS);
 
-		return () => {
-			clearTimeout(timer);
-		};
-	});
+			return () => {
+				clearTimeout(timer);
+			};
+		},
+	);
 
 	onSettled(() => {
 		setIsOnline(getOnlineStatus());

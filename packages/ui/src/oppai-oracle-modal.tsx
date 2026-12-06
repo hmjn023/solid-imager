@@ -36,49 +36,52 @@ export function OppaiOracleModal(props: OppaiOracleModalProps) {
 	const [error, setError] = createSignal<string | null>(null);
 	const [copied, setCopied] = createSignal(false);
 
-	createTrackedEffect(() => {
-		if (props.isOpen) {
-			let isCancelled = false;
-			setCopied(false);
+	createEffect(
+		() => (props.isOpen ? props.fetchTags : undefined),
+		(requestTags) => {
+			if (requestTags) {
+				let isCancelled = false;
+				setCopied(false);
 
-			const fetchTags = async () => {
-				setIsLoading(true);
+				const fetchTags = async () => {
+					setIsLoading(true);
+					setResult(null);
+					setError(null);
+					try {
+						const data = await requestTags();
+						if (!isCancelled) {
+							setResult(data);
+							props.onSuccess?.();
+						}
+					} catch (err) {
+						if (!isCancelled) {
+							const message = err instanceof Error ? err.message : err;
+							setError(
+								typeof message === "string" && message.trim()
+									? message
+									: t("characterCropModal.unknownErrorOccurred"),
+							);
+						}
+					} finally {
+						if (!isCancelled) {
+							setIsLoading(false);
+						}
+					}
+				};
+
+				void fetchTags();
+
+				return () => {
+					isCancelled = true;
+				};
+			} else {
 				setResult(null);
 				setError(null);
-				try {
-					const data = await props.fetchTags();
-					if (!isCancelled) {
-						setResult(data);
-						props.onSuccess?.();
-					}
-				} catch (err) {
-					if (!isCancelled) {
-						const message = err instanceof Error ? err.message : err;
-						setError(
-							typeof message === "string" && message.trim()
-								? message
-								: t("characterCropModal.unknownErrorOccurred"),
-						);
-					}
-				} finally {
-					if (!isCancelled) {
-						setIsLoading(false);
-					}
-				}
-			};
-
-			void fetchTags();
-
-			return () => {
-				isCancelled = true;
-			};
-		} else {
-			setResult(null);
-			setError(null);
-			setIsLoading(false);
-			setCopied(false);
-		}
-	});
+				setIsLoading(false);
+				setCopied(false);
+			}
+		},
+	);
 
 	const handleCopyTags = async (tags: readonly [string, number][]) => {
 		const text = tags.map(([name]) => name).join(", ");
@@ -252,4 +255,4 @@ export function OppaiOracleModal(props: OppaiOracleModalProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

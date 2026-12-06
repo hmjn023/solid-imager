@@ -103,14 +103,14 @@ export const authorAccountInputSchema = authorAccountSchema
 		observedAt: true,
 	})
 	.refine((value) => !value.remoteId || Boolean(value.platform), {
-		message: "固定IDにはプラットフォームが必要です。",
+		error: "固定IDにはプラットフォームが必要です。",
 	})
 	.refine(
 		(value) =>
 			value.platform !== "twitter" ||
 			!value.remoteId ||
 			/^[0-9]+$/.test(value.remoteId),
-		{ message: "Twitterの固定IDには数値のユーザーIDを指定してください。" },
+		{ error: "Twitterの固定IDには数値のユーザーIDを指定してください。" },
 	);
 export type AuthorAccountInput = z.infer<typeof authorAccountInputSchema>;
 
@@ -128,7 +128,7 @@ export const newAuthorSchema = z
 	.refine(
 		(value) => !value.remoteId || Boolean(value.platform && value.accountId),
 		{
-			message: "固定IDにはプラットフォームとユーザー名が必要です。",
+			error: "固定IDにはプラットフォームとユーザー名が必要です。",
 		},
 	)
 	.refine(
@@ -137,7 +137,7 @@ export const newAuthorSchema = z
 			!value.remoteId ||
 			/^[0-9]+$/.test(value.remoteId),
 		{
-			message: "Twitterの固定IDには数値のユーザーIDを指定してください。",
+			error: "Twitterの固定IDには数値のユーザーIDを指定してください。",
 		},
 	);
 export type NewAuthor = z.infer<typeof newAuthorSchema>;
@@ -171,7 +171,7 @@ export const correctMediaAuthorsSchema = z
 		targetAuthorId: z.uuid().nullable(),
 	})
 	.refine((value) => value.sourceAuthorId !== value.targetAuthorId, {
-		message: "修正前後の作者を別々に指定してください。",
+		error: "修正前後の作者を別々に指定してください。",
 	});
 export type CorrectMediaAuthorsInput = z.infer<
 	typeof correctMediaAuthorsSchema
@@ -180,7 +180,7 @@ export type CorrectMediaAuthorsInput = z.infer<
 export const mergeAuthorsSchema = z
 	.object({ sourceAuthorId: z.uuid(), targetAuthorId: z.uuid() })
 	.refine((value) => value.sourceAuthorId !== value.targetAuthorId, {
-		message: "統合前後の作者を別々に指定してください。",
+		error: "統合前後の作者を別々に指定してください。",
 	});
 export type MergeAuthorsInput = z.infer<typeof mergeAuthorsSchema>;
 export const updateAuthorNameSchema = z.object({

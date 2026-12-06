@@ -624,9 +624,11 @@ test("Danbooru recovers failed requests without losing search input", async ({
 	await page.goto(
 		testInfo.project.name === "tauri" ? "/#/danbooru" : "/danbooru",
 	);
-	await expect(page.getByRole("alert")).toContainText(
-		"Danbooru を取得できませんでした",
-	);
+	await expect(
+		page
+			.getByRole("alert")
+			.filter({ hasText: "Danbooru を取得できませんでした" }),
+	).toBeVisible();
 	const input = page.getByRole("combobox", {
 		name: "Danbooru を検索",
 		exact: true,

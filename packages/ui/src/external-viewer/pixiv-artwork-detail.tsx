@@ -111,9 +111,11 @@ export function PixivArtworkDetail(
 				const item = createMemo(() => pixivDownloadItem(post, index()));
 				const source = createMemo<MediaViewerProps["source"]>(() => {
 					if (play() && post.animation) {
+						const id = post.id;
+						const { animation } = props;
 						return {
 							type: "video",
-							getUrl: () => props.animation(post.id),
+							getUrl: () => animation(id),
 							revokeUrl: (url) => URL.revokeObjectURL(url),
 						};
 					}

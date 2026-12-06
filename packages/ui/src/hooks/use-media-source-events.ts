@@ -23,7 +23,7 @@ import {
 	type WatcherErrorEvent,
 	watcherErrorEventSchema,
 } from "@solid-imager/core/events";
-import { type Accessor } from "solid-js";
+import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { subscribeToEventStream } from "../event-stream";
 
@@ -49,7 +49,7 @@ export type {
  * cleanup function that cancels the subscription.
  */
 export type MediaSourceEventTransport = {
-	listen(handler: (event: SourceEvent) => void): () => void;
+	listen: (handler: (event: SourceEvent) => void) => () => void;
 };
 
 export type SourceEventStreamFactory = (
@@ -139,110 +139,108 @@ function validateAndDispatch<T>(
 export function useMediaSourceEvents(
 	options: UseMediaSourceEventsOptions,
 ): void {
-	createTrackedEffect(() => {
-		if (isServer) {
-			return;
-		}
-
-		const isEnabled =
-			typeof options.enabled === "function"
+	createEffect(
+		() =>
+			!isServer &&
+			(typeof options.enabled === "function"
 				? options.enabled()
-				: (options.enabled ?? true);
-
-		if (!isEnabled) {
-			return;
-		}
-
-		const cleanup = options.transport.listen((message) => {
-			const { event, data } = message;
-			switch (event) {
-				case "media-added":
-					validateAndDispatch(
-						mediaAddedEventSchema,
-						data,
-						options.onMediaAdded,
-						event,
-					);
-					break;
-				case "media-deleted":
-					validateAndDispatch(
-						mediaDeletedEventSchema,
-						data,
-						options.onMediaDeleted,
-						event,
-					);
-					break;
-				case "media-changed":
-					validateAndDispatch(
-						mediaChangedEventSchema,
-						data,
-						options.onMediaChanged,
-						event,
-					);
-					break;
-				case "media-copied":
-					validateAndDispatch(
-						mediaCopiedEventSchema,
-						data,
-						options.onMediaCopied,
-						event,
-					);
-					break;
-				case "media-moved":
-					validateAndDispatch(
-						mediaMovedEventSchema,
-						data,
-						options.onMediaMoved,
-						event,
-					);
-					break;
-				case "thumbnail-generated":
-					validateAndDispatch(
-						thumbnailGeneratedEventSchema,
-						data,
-						options.onThumbnailGenerated,
-						event,
-					);
-					break;
-				case "all-jobs-completed":
-					validateAndDispatch(
-						allJobsCompletedEventSchema,
-						data,
-						options.onAllJobsCompleted,
-						event,
-					);
-					break;
-				case "watcher-error":
-					validateAndDispatch(
-						watcherErrorEventSchema,
-						data,
-						options.onWatcherError,
-						event,
-					);
-					break;
-				case "source-sync-status":
-					validateAndDispatch(
-						sourceSyncStatusEventSchema,
-						data,
-						options.onSourceSyncStatus,
-						event,
-					);
-					break;
-				case "download-error":
-					validateAndDispatch(
-						downloadErrorEventSchema,
-						data,
-						options.onDownloadError,
-						event,
-					);
-					break;
-				default:
-					assertNever(event);
+				: (options.enabled ?? true))
+				? options.transport
+				: undefined,
+		(transport) => {
+			if (!transport) {
+				return;
 			}
-		});
 
-		return cleanup;
-	});
+			const cleanup = transport.listen((message) => {
+				const { event, data } = message;
+				switch (event) {
+					case "media-added":
+						validateAndDispatch(
+							mediaAddedEventSchema,
+							data,
+							options.onMediaAdded,
+							event,
+						);
+						break;
+					case "media-deleted":
+						validateAndDispatch(
+							mediaDeletedEventSchema,
+							data,
+							options.onMediaDeleted,
+							event,
+						);
+						break;
+					case "media-changed":
+						validateAndDispatch(
+							mediaChangedEventSchema,
+							data,
+							options.onMediaChanged,
+							event,
+						);
+						break;
+					case "media-copied":
+						validateAndDispatch(
+							mediaCopiedEventSchema,
+							data,
+							options.onMediaCopied,
+							event,
+						);
+						break;
+					case "media-moved":
+						validateAndDispatch(
+							mediaMovedEventSchema,
+							data,
+							options.onMediaMoved,
+							event,
+						);
+						break;
+					case "thumbnail-generated":
+						validateAndDispatch(
+							thumbnailGeneratedEventSchema,
+							data,
+							options.onThumbnailGenerated,
+							event,
+						);
+						break;
+					case "all-jobs-completed":
+						validateAndDispatch(
+							allJobsCompletedEventSchema,
+							data,
+							options.onAllJobsCompleted,
+							event,
+						);
+						break;
+					case "watcher-error":
+						validateAndDispatch(
+							watcherErrorEventSchema,
+							data,
+							options.onWatcherError,
+							event,
+						);
+						break;
+					case "source-sync-status":
+						validateAndDispatch(
+							sourceSyncStatusEventSchema,
+							data,
+							options.onSourceSyncStatus,
+							event,
+						);
+						break;
+					case "download-error":
+						validateAndDispatch(
+							downloadErrorEventSchema,
+							data,
+							options.onDownloadError,
+							event,
+						);
+						break;
+					default:
+						assertNever(event);
+				}
+			});
+
+			return cleanup;
+		},
+	);
 }
-
-import { createTrackedEffect } from "solid-js";

@@ -33,7 +33,9 @@ type CommonProps<T> = {
 	name?: string;
 	placeholder?: string;
 	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
+	onOpenChange?: Sdk.ComboboxProps<string, boolean>["onOpenChange"];
+	/** Picking an item runs a command without committing a selected value. */
+	actionSelection?: boolean;
 	query?: string;
 	onInputChange?: (query: string) => void;
 	noResetInputOnBlur?: boolean;
@@ -158,7 +160,7 @@ function Combobox<T>(props: ComboboxProps<T>) {
 							details.cancel();
 							return;
 						}
-						props.onOpenChange?.(open);
+						props.onOpenChange?.(open, details);
 					}}
 					items={props.inline ? undefined : items()}
 					filter={props.defaultFilter ? false : "contains"}
@@ -189,7 +191,8 @@ function Combobox<T>(props: ComboboxProps<T>) {
 							? readOption(props.value, props.optionLabel)
 							: id)
 					}
-					onValueChange={(value) => {
+					onValueChange={(value, details) => {
+						if (props.actionSelection) details.cancel();
 						if (props.multiple) {
 							const selected = Array.isArray(value) ? value : [];
 							const options = new Map(
@@ -216,12 +219,13 @@ function Combobox<T>(props: ComboboxProps<T>) {
 	);
 }
 
-function ComboboxControl(props: JSX.IntrinsicElements["div"]) {
+function ComboboxControl(props: ComponentProps<typeof InputGroup>) {
 	return (
 		<InputGroup
 			{...omit(props, "class")}
 			class={cn(
 				"flex min-h-11 items-center rounded-md border border-input bg-card px-3 ring-offset-background focus-within:outline-none focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 sm:min-h-9",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				props.class,
 			)}
 		/>
@@ -270,6 +274,7 @@ function ComboboxItem<T>(
 		<Sdk.ComboboxItem
 			{...omit(props, "item", "class")}
 			value={props.item.key}
+			data-key={props.item.key}
 			index={props.item.index}
 			label={props.item.textValue}
 			class={cn(
@@ -285,6 +290,7 @@ function ComboboxItemLabel(props: JSX.IntrinsicElements["span"]) {
 	return (
 		<Sdk.ComboboxItemText
 			{...omit(props, "children", "style")}
+			// oxlint-disable-next-line shadcn/no-inline-styles -- The wrapper forwards the caller’s style prop to the rendered element.
 			style={props.style || undefined}
 			children={() => props.children}
 		/>
@@ -311,6 +317,7 @@ function ComboboxTrigger(props: ComponentProps<typeof Sdk.ComboboxTrigger>) {
 			{...omit(props, "class")}
 			class={cn(
 				"flex min-h-11 min-w-11 items-center justify-center opacity-50",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				props.class,
 			)}
 		>
@@ -411,7 +418,7 @@ function ComboboxPopup(props: ContentProps & { virtual?: boolean }) {
 		<Sdk.ComboboxContent
 			{...omit(props, "class", "portalMount", "virtual")}
 			class={cn(
-				"motion-safe:fade-in-80 relative z-50 flex max-h-[min(24rem,var(--available-height,calc(100dvh-2rem)))] min-w-32 max-w-viewport-gutter flex-col overflow-hidden overscroll-contain rounded-lg border bg-popover text-popover-foreground shadow-lg motion-safe:animate-in",
+				"motion-safe:fade-in-80 relative z-50 flex max-h-combobox-popup min-w-32 max-w-viewport-gutter flex-col overflow-hidden overscroll-contain rounded-lg border bg-popover text-popover-foreground shadow-lg motion-safe:animate-in",
 				props.class,
 			)}
 			container={props.portalMount}

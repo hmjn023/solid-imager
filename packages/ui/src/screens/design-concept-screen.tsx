@@ -954,10 +954,12 @@ function DesignFilterField(props: {
 	);
 	let inputElement: HTMLInputElement | undefined;
 
-	createTrackedEffect(() => {
-		const canonicalValue = props.state[props.field.key].join(", ");
-		if (!inputElement?.matches(":focus")) setDraft(canonicalValue);
-	});
+	createEffect(
+		() => props.state[props.field.key].join(", "),
+		(canonicalValue) => {
+			if (!inputElement?.matches(":focus")) setDraft(canonicalValue);
+		},
+	);
 
 	return (
 		<div class="space-y-1.5 sm:space-y-1">
@@ -1673,9 +1675,12 @@ function ImportInboxDialog(props: {
 	const allIds = () => new Set(MOCK_IMPORT_POSTS.map((post) => post.id));
 	const [selectedIds, setSelectedIds] = createSignal(allIds());
 
-	createTrackedEffect(() => {
-		if (props.open) setSelectedIds(allIds());
-	});
+	createEffect(
+		() => (props.open ? allIds() : undefined),
+		(ids) => {
+			if (ids) setSelectedIds(ids);
+		},
+	);
 
 	const togglePost = (id: string) => {
 		const next = new Set(selectedIds());
@@ -4366,4 +4371,4 @@ export function DesignConceptScreen() {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

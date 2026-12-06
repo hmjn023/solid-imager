@@ -76,16 +76,22 @@ export function LegacyTagMigration(props: {
 		},
 		onError: () => void legacy.refetch(),
 	}));
-	createTrackedEffect(() => {
-		if (
-			offset() > 0 &&
-			legacy.isSuccess &&
-			!legacy.isFetching &&
-			readQueryData(legacy)?.items.length === 0
-		) {
-			setOffset(offset() - TAG_DICTIONARY_PAGE_SIZE);
-		}
-	});
+	createEffect(
+		() => {
+			const pageOffset = offset();
+			return pageOffset > 0 &&
+				legacy.isSuccess &&
+				!legacy.isFetching &&
+				readQueryData(legacy)?.items.length === 0
+				? pageOffset
+				: undefined;
+		},
+		(pageOffset) => {
+			if (pageOffset !== undefined) {
+				setOffset(pageOffset - TAG_DICTIONARY_PAGE_SIZE);
+			}
+		},
+	);
 	const close = () => {
 		if (!migrate.isPending) setSource(undefined);
 	};
@@ -134,7 +140,9 @@ export function LegacyTagMigration(props: {
 				</form>
 				<div aria-live="polite" class="text-sm">
 					<Show when={done()}>
-						{(result) => t("tagDictionary.migrationDone", result())}
+						{(result) => (
+							<span>{t("tagDictionary.migrationDone", result())}</span>
+						)}
 					</Show>
 				</div>
 				<Show when={legacy.isPending}>
@@ -269,11 +277,15 @@ export function LegacyTagMigration(props: {
 											type="button"
 											disabled={migrate.isPending}
 											onClick={() =>
-												migrate.mutate({
-													tagId: item.id,
-													sourceName: item.name,
-													target: target(),
-												})
+												void migrate
+													.mutate({
+														tagId: item.id,
+														sourceName: item.name,
+														target: target(),
+													})
+													.catch(() => {
+														/* The mutation reports the error in the UI. */
+													})
 											}
 										>
 											{t(
@@ -293,6 +305,6 @@ export function LegacyTagMigration(props: {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";
 
 import { readQueryData } from "../../query-state";

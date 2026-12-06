@@ -209,15 +209,20 @@ export function MobileSearchFilterDialog(props: MobileSearchFilterDialogProps) {
 	let commitSemanticDraft: (() => boolean) | undefined;
 	let wasOpen = false;
 
-	createTrackedEffect(() => {
-		if (props.open && !wasOpen) {
-			const snapshot = currentSearchState();
-			setBaseline(snapshot);
-			setDraft(() => snapshot);
-			setConfirmDiscard(false);
-		}
-		wasOpen = props.open;
-	});
+	createEffect(
+		() => ({
+			open: props.open,
+			snapshot: props.open ? currentSearchState() : undefined,
+		}),
+		({ open, snapshot }) => {
+			if (open && !wasOpen && snapshot) {
+				setBaseline(snapshot);
+				setDraft(() => snapshot);
+				setConfirmDiscard(false);
+			}
+			wasOpen = open;
+		},
+	);
 
 	const isDirty = () => !deepEqual(copySearchState(draft), baseline());
 	const requestClose = () => {
@@ -340,4 +345,4 @@ export function MobileSearchFilterDialog(props: MobileSearchFilterDialogProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

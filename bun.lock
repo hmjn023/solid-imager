@@ -289,6 +289,7 @@
     "dghs-imgutils-rs",
   ],
   "patchedDependencies": {
+    "@solidjs/web@2.0.4": "patches/@solidjs%2Fweb@2.0.4.patch",
     "@ui-sdk/solid@0.1.0-beta.24": "patches/@ui-sdk%2Fsolid@0.1.0-beta.24.patch",
   },
   "overrides": {

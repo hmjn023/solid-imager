@@ -51,8 +51,7 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 		return current;
 	});
 
-	createTrackedEffect(() => {
-		void isBulkMode();
+	createEffect(isBulkMode, () => {
 		if (!pendingFocusRestore) return;
 		pendingFocusRestore = false;
 		tileRef?.focus({ preventScroll: true });
@@ -181,4 +180,4 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

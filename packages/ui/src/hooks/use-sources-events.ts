@@ -6,7 +6,7 @@ import {
 	watcherErrorEventSchema,
 } from "@solid-imager/core/events";
 import type { QueryClient, QueryKey } from "@tanstack/solid-query";
-import { type Accessor } from "solid-js";
+import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { toast } from "../toast";
 
@@ -21,108 +21,109 @@ export type RawEventHandler = (event: SourceEvent) => void;
 export type RegisterEvents = (handler: RawEventHandler) => () => void;
 
 export type UseSourcesEventsOptions = {
-	registerEvents: RegisterEvents;
+	registerEvents?: RegisterEvents;
 	sourceIds: Accessor<string[]>;
 	queryClient: QueryClient;
 	queryKey: QueryKey;
 };
 
 export function useSourcesEvents(options: UseSourcesEventsOptions): void {
-	createTrackedEffect(() => {
-		if (isServer) {
-			return;
-		}
-
-		const cleanup = options.registerEvents((event) => {
-			const activeSourceIds = new Set(options.sourceIds());
-
-			switch (event.event) {
-				case "all-jobs-completed": {
-					const result = allJobsCompletedEventSchema.safeParse(event.data);
-					if (!result.success) {
-						console.warn(
-							"[useSourcesEvents] Invalid all-jobs-completed payload:",
-							result.error,
-						);
-						return;
-					}
-					if (
-						result.data.mediaSourceId &&
-						!activeSourceIds.has(result.data.mediaSourceId)
-					) {
-						return;
-					}
-					void options.queryClient.invalidateQueries({
-						queryKey: options.queryKey,
-					});
-					break;
-				}
-				case "media-added":
-				case "media-deleted":
-				case "media-copied":
-				case "media-moved":
-					void options.queryClient.invalidateQueries({
-						queryKey: options.queryKey,
-					});
-					break;
-				case "watcher-error": {
-					const result = watcherErrorEventSchema.safeParse(event.data);
-					if (!result.success) {
-						console.warn(
-							"[useSourcesEvents] Invalid watcher-error payload:",
-							result.error,
-						);
-						return;
-					}
-					if (
-						result.data.mediaSourceId &&
-						!activeSourceIds.has(result.data.mediaSourceId)
-					) {
-						return;
-					}
-					toast.error(
-						t("useSourcesEvents.watcherErrorForValueValue", {
-							value0: String(
-								result.data.mediaSourceId?.slice(0, 4) ??
-									t("useSourcesEvents.unknown"),
-							),
-							value1: String(result.data.error || t("feedback.unknownError")),
-						}),
-					);
-					break;
-				}
-				case "source-sync-status": {
-					const result = sourceSyncStatusEventSchema.safeParse(event.data);
-					if (!result.success) {
-						console.warn(
-							"[useSourcesEvents] Invalid source-sync-status payload:",
-							result.error,
-						);
-						return;
-					}
-					if (!activeSourceIds.has(result.data.mediaSourceId)) {
-						return;
-					}
-					void options.queryClient.invalidateQueries({
-						queryKey: options.queryKey,
-					});
-					if (result.data.status === "error") {
-						toast.error(
-							result.data.message ??
-								t("useSourcesEvents.sourceSyncFailedForValue", {
-									value0: String(result.data.mediaSourceId.slice(0, 8)),
-								}),
-						);
-					}
-					break;
-				}
-				default:
-					break;
+	createEffect(
+		() => (isServer ? undefined : options.registerEvents),
+		(registerEvents) => {
+			if (!registerEvents) {
+				return;
 			}
-		});
 
-		return cleanup;
-	});
+			const cleanup = registerEvents((event) => {
+				const activeSourceIds = new Set(options.sourceIds());
+
+				switch (event.event) {
+					case "all-jobs-completed": {
+						const result = allJobsCompletedEventSchema.safeParse(event.data);
+						if (!result.success) {
+							console.warn(
+								"[useSourcesEvents] Invalid all-jobs-completed payload:",
+								result.error,
+							);
+							return;
+						}
+						if (
+							result.data.mediaSourceId &&
+							!activeSourceIds.has(result.data.mediaSourceId)
+						) {
+							return;
+						}
+						void options.queryClient.invalidateQueries({
+							queryKey: options.queryKey,
+						});
+						break;
+					}
+					case "media-added":
+					case "media-deleted":
+					case "media-copied":
+					case "media-moved":
+						void options.queryClient.invalidateQueries({
+							queryKey: options.queryKey,
+						});
+						break;
+					case "watcher-error": {
+						const result = watcherErrorEventSchema.safeParse(event.data);
+						if (!result.success) {
+							console.warn(
+								"[useSourcesEvents] Invalid watcher-error payload:",
+								result.error,
+							);
+							return;
+						}
+						if (
+							result.data.mediaSourceId &&
+							!activeSourceIds.has(result.data.mediaSourceId)
+						) {
+							return;
+						}
+						toast.error(
+							t("useSourcesEvents.watcherErrorForValueValue", {
+								value0: String(
+									result.data.mediaSourceId?.slice(0, 4) ??
+										t("useSourcesEvents.unknown"),
+								),
+								value1: String(result.data.error || t("feedback.unknownError")),
+							}),
+						);
+						break;
+					}
+					case "source-sync-status": {
+						const result = sourceSyncStatusEventSchema.safeParse(event.data);
+						if (!result.success) {
+							console.warn(
+								"[useSourcesEvents] Invalid source-sync-status payload:",
+								result.error,
+							);
+							return;
+						}
+						if (!activeSourceIds.has(result.data.mediaSourceId)) {
+							return;
+						}
+						void options.queryClient.invalidateQueries({
+							queryKey: options.queryKey,
+						});
+						if (result.data.status === "error") {
+							toast.error(
+								result.data.message ??
+									t("useSourcesEvents.sourceSyncFailedForValue", {
+										value0: String(result.data.mediaSourceId.slice(0, 8)),
+									}),
+							);
+						}
+						break;
+					}
+					default:
+						break;
+				}
+			});
+
+			return cleanup;
+		},
+	);
 }
-
-import { createTrackedEffect } from "solid-js";

@@ -1,5 +1,8 @@
 import { t } from "@solid-imager/i18n";
-import { detectPlatform, formatForDisplay } from "@tanstack/solid-hotkeys";
+import {
+	detectPlatform,
+	createFormatForDisplay,
+} from "@tanstack/solid-hotkeys";
 import { type Accessor, createSignal, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
@@ -26,6 +29,7 @@ export function createShortcutDisplayPlatform(): Accessor<ShortcutPlatform> {
 export function ShortcutKbd(props: ShortcutKbdProps): JSX.Element {
 	const preferences = useShortcutPreferences();
 	const platform = createShortcutDisplayPlatform();
+	const formatForDisplay = createFormatForDisplay();
 	const disabledLabel = (): string =>
 		props.disabledLabel ?? t("shortcutKbd.disabled");
 	const binding = (): ShortcutBinding => {

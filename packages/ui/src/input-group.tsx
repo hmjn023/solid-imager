@@ -3,11 +3,10 @@ import type { ComponentProps } from "@solidjs/web";
 import { omit } from "solid-js";
 import { cn } from "./utils/cn";
 
-export function InputGroup(props: ComponentProps<"div">) {
+export function InputGroup(props: ComponentProps<"fieldset">) {
 	return (
-		<div
+		<fieldset
 			data-slot="input-group"
-			role="group"
 			{...omit(props, "class")}
 			class={cn(
 				"group/input-group flex min-w-0 items-center outline-none",
@@ -18,20 +17,19 @@ export function InputGroup(props: ComponentProps<"div">) {
 }
 
 export function InputGroupAddon(
-	props: ComponentProps<"div"> & { align?: "inline-start" | "inline-end" },
+	props: ComponentProps<"label"> & {
+		for: string;
+		align?: "inline-start" | "inline-end";
+	},
 ) {
 	const align = () => props.align ?? "inline-start";
 	return (
-		<div
-			role="group"
+		// oxlint-disable-next-line jsx-a11y/label-has-associated-control -- Solid uses the native for attribute, which points to the input ID.
+		<label
+			for={props.for}
 			data-slot="input-group-addon"
 			data-align={align()}
-			onClick={(event) => {
-				if (event.target instanceof Element && event.target.closest("button"))
-					return;
-				event.currentTarget.parentElement?.querySelector("input")?.focus();
-			}}
-			{...omit(props, "align", "class")}
+			{...omit(props, "align", "class", "for")}
 			class={cn(
 				"flex shrink-0 cursor-text select-none items-center justify-center",
 				align() === "inline-start" ? "order-first" : "order-last",

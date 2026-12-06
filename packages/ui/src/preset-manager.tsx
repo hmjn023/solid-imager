@@ -271,15 +271,16 @@ export function PresetManager(props: PresetManagerProps) {
 				<div class="min-w-0 flex-1">
 					<Select<string>
 						itemComponent={(itemProps) => {
-							const preset = presets().find(
-								(item) => String(item.id) === itemProps.item.rawValue,
-							);
+							const preset = () =>
+								presets().find(
+									(item) => String(item.id) === itemProps.item.rawValue,
+								);
 							return (
 								<SelectItem
 									class="flex w-full justify-between gap-2"
 									item={itemProps.item}
 								>
-									<span>{preset?.name}</span>
+									<span>{preset()?.name}</span>
 								</SelectItem>
 							);
 						}}

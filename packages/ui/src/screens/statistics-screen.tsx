@@ -7,7 +7,15 @@ import type {
 } from "@solid-imager/core/statistics";
 import { useQuery } from "@tanstack/solid-query";
 import { Link, useLocation } from "@tanstack/solid-router";
-import { createSignal, For, Match, onSettled, Show, Switch } from "solid-js";
+import {
+	createSignal,
+	For,
+	Match,
+	onSettled,
+	Show,
+	Switch,
+	untrack,
+} from "solid-js";
 import { EmptyState, ErrorState, OfflineState } from "../async-state";
 import { Button } from "../button";
 import { Card } from "../card";
@@ -49,10 +57,12 @@ export function StatisticsScreen(props: {
 }) {
 	const location = useLocation();
 	const [cumulative, setCumulative] = createSignal(false);
-	const [timeZone, setTimeZone] = createSignal(props.initialTimeZone);
+	// The server value only seeds the query until the browser resolves its time zone.
+	const initialTimeZone = untrack(() => props.initialTimeZone);
+	const [timeZone, setTimeZone] = createSignal(initialTimeZone);
 	onSettled(() => {
 		const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		if (browserTimeZone !== props.initialTimeZone)
+		if (browserTimeZone !== initialTimeZone)
 			props.onTimeZoneResolved?.(browserTimeZone);
 		setTimeZone(browserTimeZone);
 	});

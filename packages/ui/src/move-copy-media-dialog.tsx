@@ -38,13 +38,18 @@ export function MoveCopyMediaDialog(props: MoveCopyMediaDialogProps) {
 			.sources()
 			.filter((source) => source.id !== props.currentSourceId);
 	const target = () =>
-		options().find((source) => source.id === targetSourceId());
+		props.open
+			? options().find((source) => source.id === targetSourceId())
+			: undefined;
 	const canSubmit = () =>
 		!props.isSubmitting && !sourceList.loading() && Boolean(target());
 
-	createTrackedEffect(() => {
-		if (!props.open) setTargetSourceId("");
-	});
+	createEffect(
+		() => props.open,
+		(open) => {
+			if (!open) setTargetSourceId("");
+		},
+	);
 
 	return (
 		<Dialog
@@ -122,4 +127,4 @@ export function MoveCopyMediaDialog(props: MoveCopyMediaDialogProps) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

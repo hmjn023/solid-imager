@@ -126,7 +126,9 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 		actions: props.actions,
 		queryClient,
 		presetClient: props.presetClient,
-		transport: props.transport,
+		get transport() {
+			return props.transport;
+		},
 		getSearchCondition: props.getSearchCondition,
 		sortBy: props.sortBy,
 		sortOrder: props.sortOrder,
@@ -140,11 +142,18 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 		historyEntryKey: searchHistory.historyEntryKey,
 	});
 
-	createTrackedEffect(() => {
-		props.onVisibleMediaIdsChange?.(
-			page.mediaResults().map((media) => media.id),
-		);
-	});
+	createEffect(
+		() =>
+			props.onVisibleMediaIdsChange
+				? {
+						notify: props.onVisibleMediaIdsChange,
+						ids: page.mediaResults().map((media) => media.id),
+					}
+				: undefined,
+		(result) => {
+			result?.notify(result.ids);
+		},
+	);
 
 	return (
 		<SourceMediaScreen
@@ -182,6 +191,6 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";
 
 import { readQueryData } from "./query-state";

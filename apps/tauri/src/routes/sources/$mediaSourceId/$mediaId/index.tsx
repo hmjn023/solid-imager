@@ -67,6 +67,7 @@ function MediaDetailRoute() {
 		readQueryData(mediaSources)?.find((source) => source.id === mediaSourceId())
 			?.name ?? t("mediaDetail.defaultSourceName");
 	const routeKey = () => `${mediaSourceId()}:${mediaId()}`;
+	const transport = createTauriTransport(mediaSourceId);
 
 	return (
 		<Show keyed when={routeKey()}>
@@ -108,7 +109,7 @@ function MediaDetailRoute() {
 						/>
 					)}
 					sourceRootPath={sourceRootPath()}
-					transport={createTauriTransport(mediaSourceId)}
+					transport={transport()}
 				/>
 			)}
 		</Show>

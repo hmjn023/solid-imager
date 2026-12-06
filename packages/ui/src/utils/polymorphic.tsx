@@ -1,6 +1,7 @@
 import {
 	dynamic,
 	type ComponentProps,
+	type JSX,
 	type ValidComponent,
 } from "@solidjs/web";
 import { omit } from "solid-js";
@@ -11,12 +12,14 @@ export type PolymorphicProps<Tag extends ValidComponent, Props> = Props & {
 
 export function Polymorphic<Tag extends ValidComponent>(
 	props: ComponentProps<Tag> & { as: Tag },
-) {
-	const Tag = dynamic(() => props.as);
+): JSX.Element {
+	const Tag = dynamic<ValidComponent>(() => props.as as Tag);
 	return <Tag {...omit(props, "as")} />;
 }
 
 export function renderAs(as: () => ValidComponent | undefined) {
 	const Tag = dynamic(as);
-	return (partProps: Record<string, unknown>) => <Tag {...partProps} />;
+	return (partProps: Record<string, unknown>): JSX.Element => (
+		<Tag {...partProps} />
+	);
 }

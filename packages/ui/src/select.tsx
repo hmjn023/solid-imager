@@ -1,6 +1,7 @@
 // Adapted from the Solid UI v2 select registry recipe.
 import type { ComponentProps, JSX } from "@solidjs/web";
-import { Check, ChevronsUpDown } from "@lucide/solid";
+import Check from "@lucide/solid/icons/check";
+import ChevronsUpDown from "@lucide/solid/icons/chevrons-up-down";
 import { FieldDescription, FieldError } from "@ui-sdk/solid/field";
 import {
 	Select as SelectPrimitiveRoot,
@@ -15,7 +16,7 @@ import {
 	type SelectController,
 } from "@ui-sdk/solid/select";
 import { cva } from "class-variance-authority";
-import { createContext, For, omit, useContext } from "solid-js";
+import { createContext, createMemo, For, omit, useContext } from "solid-js";
 import { cn } from "./utils/cn";
 import {
 	popupAlign,
@@ -43,7 +44,7 @@ type LegacySelectProps<Option> = {
 };
 type SelectRootProps<Option> = LegacySelectProps<Option> &
 	Omit<ComponentProps<"div">, "children" | "onChange" | "aria-invalid"> & {
-		"aria-invalid"?: ComponentProps<"div">["aria-invalid"] | boolean;
+		"aria-invalid"?: "true" | "false" | "grammar" | "spelling" | boolean;
 	} & Pick<
 		ComponentProps<typeof SelectPrimitiveRoot<Option, boolean>>,
 		| "open"
@@ -112,16 +113,26 @@ function Select<Option>(props: SelectRootProps<Option>) {
 		return Boolean(readOption(option, props.optionDisabled));
 	}
 
+	const items = createMemo(() =>
+		props.options.map((option) => ({
+			key: optionKey(option),
+			rawValue: option,
+			label: optionLabel(option),
+			disabled: optionIsDisabled(option),
+		})),
+	);
 	const renderItems = () => (
-		<For each={props.options}>
-			{(rawValue) => {
+		<For each={items()} keyed={(item) => item.key}>
+			{(entry) => {
 				const item = {
-					rawValue,
+					get rawValue() {
+						return entry().rawValue;
+					},
 					get label() {
-						return optionLabel(rawValue);
+						return entry().label;
 					},
 					get disabled() {
-						return optionIsDisabled(rawValue);
+						return entry().disabled;
 					},
 				};
 				return (

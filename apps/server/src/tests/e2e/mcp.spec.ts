@@ -868,7 +868,7 @@ test("an acknowledged tag edit never reopens the image after the user leaves", a
 		});
 		await saved.promise;
 		await page
-			.getByRole("link", { name: "ジョブ", exact: true })
+			.getByRole("link", { name: /^ジョブ(?:（|$)/ })
 			.first()
 			.click();
 		await expect(page).toHaveURL(/\/jobs$/);

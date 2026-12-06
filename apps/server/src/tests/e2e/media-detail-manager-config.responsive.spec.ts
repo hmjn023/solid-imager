@@ -14,7 +14,10 @@ import {
 	sourcePath,
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
-import { selectManagerCategory } from "./support/manager-navigation";
+import {
+	editSelectedManagerItem,
+	selectManagerCategory,
+} from "./support/manager-navigation";
 import {
 	selectSettingsCategory,
 	settingsCategorySelect,
@@ -226,8 +229,10 @@ test("media detail follows the second thumbnail after returning to the list", as
 
 	const primaryResponse = page.waitForResponse(
 		(response) =>
-			response.url().endsWith(mediaPath(E2E_PRIMARY_MEDIA_ID)) &&
-			response.request().resourceType() === "fetch",
+			apiResponse("media/getDetails")(response) &&
+			new URL(response.url()).pathname.endsWith(
+				`/${E2E_PRIMARY_MEDIA_ID}/details`,
+			),
 	);
 	await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, sourcePath());
 	expect((await primaryResponse).headers()["cache-control"]).toBe("no-store");
@@ -240,8 +245,10 @@ test("media detail follows the second thumbnail after returning to the list", as
 	await expect.poll(() => new URL(page.url()).pathname).toBe(sourcePath());
 	const similarResponse = page.waitForResponse(
 		(response) =>
-			response.url().endsWith(mediaPath(E2E_SIMILAR_MEDIA_ID)) &&
-			response.request().resourceType() === "fetch",
+			apiResponse("media/getDetails")(response) &&
+			new URL(response.url()).pathname.endsWith(
+				`/${E2E_SIMILAR_MEDIA_ID}/details`,
+			),
 	);
 	await openMediaDetail(page, E2E_SIMILAR_MEDIA_ID, sourcePath());
 	expect((await similarResponse).headers()["cache-control"]).toBe("no-store");
@@ -396,7 +403,10 @@ test("media detail, manager, and settings remain usable on narrow screens", asyn
 	await page
 		.getByRole("button", { name: "プロジェクトを新規作成", exact: true })
 		.click();
-	const projectDialog = page.getByRole("dialog");
+	const projectDialog = page.getByRole("dialog", {
+		name: "プロジェクトを作成",
+		exact: true,
+	});
 	await expect(projectDialog).toBeVisible();
 	await expect(
 		projectDialog.getByRole("heading", {
@@ -416,15 +426,15 @@ test("media detail, manager, and settings remain usable on narrow screens", asyn
 	await expect(projectRow).toBeVisible();
 	await projectRow.click();
 
-	await page
-		.getByRole("button", { name: `${projectName}を編集`, exact: true })
-		.click();
-	await expect(projectDialog).toBeVisible();
-	await expect(
-		projectDialog.getByLabel("名前", { exact: true }),
-	).toBeInViewport();
+	await editSelectedManagerItem(page, projectName);
+	const editDialog = page.getByRole("dialog", {
+		name: "プロジェクトを編集",
+		exact: true,
+	});
+	await expect(editDialog).toBeVisible();
+	await expect(editDialog.getByLabel("名前", { exact: true })).toBeInViewport();
 	await page.keyboard.press("Escape");
-	await expect(projectDialog).toBeHidden();
+	await expect(editDialog).toBeHidden();
 
 	await selectManagerCategory(page, "一括タグ付け");
 	if (testInfo.project.name !== "responsive-desktop") {

@@ -140,6 +140,7 @@ const SheetTitle = (props: DialogTitleProps) => {
 	const others = omit(props as DialogTitleProps, "class");
 	return (
 		<DialogTitle
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn("font-semibold text-base text-foreground", props.class)}
 			{...others}
 		/>
@@ -155,6 +156,7 @@ const SheetDescription = (props: DialogDescriptionProps) => {
 	const others = omit(props as DialogDescriptionProps, "class");
 	return (
 		<DialogDescription
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn("text-muted-foreground text-sm", props.class)}
 			{...others}
 		/>

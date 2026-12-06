@@ -46,6 +46,7 @@ const Alert = <T extends ValidComponent = "div">(
 			as={props.as ?? "div"}
 			data-slot="alert"
 			role="alert"
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn(alertVariants({ variant: props.variant }), props.class)}
 			{...others}
 		/>
@@ -57,7 +58,9 @@ const AlertTitle: Component<ComponentProps<"h5">> = (props) => (
 		data-slot="alert-title"
 		{...props}
 		class={cn("mb-1 font-medium leading-none tracking-tight", props.class)}
-	/>
+	>
+		{props.children}
+	</h5>
 );
 
 const AlertDescription: Component<ComponentProps<"div">> = (props) => (

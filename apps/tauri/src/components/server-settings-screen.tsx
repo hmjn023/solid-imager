@@ -104,7 +104,9 @@ function HealthStatus(props: { state: () => HealthCheckState | undefined }) {
 }
 
 export function ServerSettingsScreen(props: ServerSettingsScreenProps) {
-	const [localSettings, setLocalSettings] = createSignal(props.initialSettings);
+	const [localSettings, setLocalSettings] = createSignal(
+		() => props.initialSettings,
+	);
 	const hasSavedServers = () => localSettings().servers.length > 0;
 	const [editingId, setEditingId] = createSignal<string | null>(null);
 	const [name, setName] = createSignal("");
@@ -345,52 +347,55 @@ export function ServerSettingsScreen(props: ServerSettingsScreenProps) {
 							</CardHeader>
 							<CardContent>
 								<div class="divide-y divide-border border-border border-t">
-									<For each={localSettings().servers}>
+									<For
+										each={localSettings().servers}
+										keyed={(server) => server.id}
+									>
 										{(server) => (
 											<div
 												class={cn(
 													"grid gap-3 py-3 text-sm transition-colors last:pb-0 @xl:grid-cols-content-action @xl:items-center",
 													{
 														"rounded-md bg-accent/50 px-3":
-															editingId() === server.id,
+															editingId() === server().id,
 													},
 												)}
 											>
 												<div class="min-w-0">
 													<div class="flex flex-wrap items-center gap-2">
 														<span class="min-w-0 wrap-break-word font-medium">
-															{server.name}
+															{server().name}
 														</span>
 														<Show
 															when={
-																localSettings().activeServerId === server.id
+																localSettings().activeServerId === server().id
 															}
 														>
 															<Badge>
 																{t("serverSettingsScreen.activeBadge")}
 															</Badge>
 														</Show>
-														<Show when={editingId() === server.id}>
+														<Show when={editingId() === server().id}>
 															<Badge variant="outline">
 																{t("serverSettingsScreen.editingBadge")}
 															</Badge>
 														</Show>
 													</div>
 													<p class="mt-1 break-all text-muted-foreground">
-														{server.baseUrl}
+														{server().baseUrl}
 													</p>
 													<HealthStatus
-														state={() => healthChecks()[server.id]}
+														state={() => healthChecks()[server().id]}
 													/>
 												</div>
 												<div class="flex flex-wrap gap-2 @xl:justify-end">
 													<Button
 														aria-busy={
-															isCheckingKey(server.id) ? "true" : "false"
+															isCheckingKey(server().id) ? "true" : "false"
 														}
-														disabled={isSaving() || isCheckingKey(server.id)}
+														disabled={isSaving() || isCheckingKey(server().id)}
 														onClick={() =>
-															void runHealthCheck(server.id, server.baseUrl)
+															void runHealthCheck(server().id, server().baseUrl)
 														}
 														class="h-11 sm:h-9"
 														size="sm"
@@ -399,11 +404,13 @@ export function ServerSettingsScreen(props: ServerSettingsScreenProps) {
 														{t("serverSettingsScreen.checkStatus")}
 													</Button>
 													<Show
-														when={localSettings().activeServerId !== server.id}
+														when={
+															localSettings().activeServerId !== server().id
+														}
 													>
 														<Button
 															disabled={isSaving()}
-															onClick={() => void selectServer(server.id)}
+															onClick={() => void selectServer(server().id)}
 															class="h-11 sm:h-9"
 															size="sm"
 														>
@@ -412,7 +419,7 @@ export function ServerSettingsScreen(props: ServerSettingsScreenProps) {
 													</Show>
 													<Button
 														disabled={isSaving()}
-														onClick={() => beginEdit(server)}
+														onClick={() => beginEdit(server())}
 														variant="outline"
 														class="h-11 sm:h-9"
 														size="sm"
@@ -421,7 +428,7 @@ export function ServerSettingsScreen(props: ServerSettingsScreenProps) {
 													</Button>
 													<Button
 														disabled={isSaving()}
-														onClick={() => setPendingDeleteServer(server)}
+														onClick={() => setPendingDeleteServer(server())}
 														class="h-11 sm:h-9"
 														size="sm"
 														variant="destructive"

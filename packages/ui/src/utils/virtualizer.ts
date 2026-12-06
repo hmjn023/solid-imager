@@ -8,6 +8,7 @@ import {
 	windowScroll,
 	type PartialKeys,
 	type VirtualizerOptions,
+	type VirtualItem,
 } from "@tanstack/virtual-core";
 import {
 	createEffect,
@@ -32,7 +33,9 @@ function createVirtualizerBase<
 	const [size, setSize] = createSignal(untrack(instance.getTotalSize));
 
 	const publish = () => {
-		setItems(reconcile(instance.getVirtualItems(), (item) => item.index));
+		setItems(
+			reconcile(instance.getVirtualItems(), (item: VirtualItem) => item.index),
+		);
 		setSize(instance.getTotalSize());
 	};
 	onCleanup(instance._didMount());
@@ -61,7 +64,8 @@ function createVirtualizerBase<
 		get(target, key, receiver) {
 			if (key === "getVirtualItems") return () => items;
 			if (key === "getTotalSize") return size;
-			return Reflect.get(target, key, receiver);
+			const value: unknown = Reflect.get(target, key, receiver);
+			return value;
 		},
 	});
 }

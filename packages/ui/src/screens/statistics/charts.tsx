@@ -357,7 +357,7 @@ export function ModelFavorites(props: { models: LibraryStatistics["models"] }) {
 					}
 				>
 					{(model) => {
-						const percent = (100 * model.favorites) / model.count;
+						const percent = () => (100 * model.favorites) / model.count;
 						return (
 							<li class="grid grid-cols-2 items-center gap-x-4 gap-y-2 py-3 text-sm @2xl:grid-cols-3">
 								<span class="truncate font-medium" title={model.name}>
@@ -375,14 +375,14 @@ export function ModelFavorites(props: { models: LibraryStatistics["models"] }) {
 										class="h-2 min-w-0 flex-1 rounded-sm bg-muted"
 									>
 										<rect
-											width={`${percent}%`}
+											width={`${percent()}%`}
 											height="100%"
 											rx="2"
 											class="fill-primary"
 										/>
 									</svg>
 									<strong class="w-14 text-right font-medium tabular-nums">
-										{percent.toLocaleString(getLocale(), {
+										{percent().toLocaleString(getLocale(), {
 											maximumFractionDigits: 1,
 										})}
 										%

@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import type { Author, NewAuthor } from "@solid-imager/core/authors";
-import { useQuery } from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { Alert, AlertDescription } from "../../alert";
@@ -158,20 +158,22 @@ export function AuthorManagementPanel(props: {
 	const [remoteId, setRemoteId] = createSignal("");
 	const [platform, setPlatform] =
 		createSignal<NonNullable<NewAuthor["platform"]>>("twitter");
+	const client = useQueryClient();
+	const authorsKey = ["authors", "management"] as const;
 	const authors = useQuery(() => ({
-		queryKey: ["authors", "management"],
+		queryKey: authorsKey,
 		queryFn: props.actions.list,
 	}));
-	const source = createMemo(
-		() =>
-			readQueryData(authors)?.find((author) => author.id === sourceId()) ??
-			null,
+	const authorList = createMemo(() => {
+		// Index the committed response without tracking every field of every author.
+		const { dataUpdatedAt: _dataUpdatedAt } = authors;
+		return client.getQueryData<Author[]>(authorsKey) ?? [];
+	});
+	const authorsById = createMemo(
+		() => new Map(authorList().map((author) => [author.id, author])),
 	);
-	const target = createMemo(
-		() =>
-			readQueryData(authors)?.find((author) => author.id === targetId()) ??
-			null,
-	);
+	const source = () => authorsById().get(sourceId() ?? "") ?? null;
+	const target = () => authorsById().get(targetId() ?? "") ?? null;
 	const media = useQuery(() => ({
 		queryKey: ["authors", "media", sourceId(), mediaSourceId(), offset()],
 		enabled: Boolean(sourceId()),
@@ -291,7 +293,7 @@ export function AuthorManagementPanel(props: {
 			<div class={`grid gap-4 lg:grid-cols-2 ${MANAGER_CARD_CLASS}`}>
 				<AuthorPicker
 					label={t("authors.authorToCorrect")}
-					options={readQueryData(authors) ?? []}
+					options={authorList()}
 					value={source()}
 					disabled={busy()}
 					onChange={(author) => {
@@ -302,9 +304,7 @@ export function AuthorManagementPanel(props: {
 				/>
 				<AuthorPicker
 					label={t("authors.correctAuthorDestination")}
-					options={(readQueryData(authors) ?? []).filter(
-						(author) => author.id !== sourceId(),
-					)}
+					options={authorList().filter((author) => author.id !== sourceId())}
 					value={target()}
 					disabled={busy()}
 					onChange={(author) => setTargetId(author?.id ?? null)}

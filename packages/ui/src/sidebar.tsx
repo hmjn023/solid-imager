@@ -220,6 +220,7 @@ const Sidebar: Component<SidebarProps> = (rawProps) => {
 						data-slot="sidebar"
 						position={local.side}
 						{...omit(others, "style")}
+						// oxlint-disable-next-line shadcn/no-inline-styles -- The wrapper forwards the caller’s style prop to the rendered element.
 						style={others.style || undefined}
 					>
 						<SheetHeader class="sr-only">
@@ -244,7 +245,7 @@ const Sidebar: Component<SidebarProps> = (rawProps) => {
 					<div
 						data-slot="sidebar-gap"
 						class={cn(
-							"relative h-dvh w-64 bg-transparent transition-[width] duration-200 ease-linear motion-reduce:transition-none",
+							"relative h-dvh w-64 bg-transparent transition-sidebar-width duration-200 ease-linear motion-reduce:transition-none",
 							"group-data-[collapsible=offcanvas]:w-0",
 							"group-data-[side=right]:rotate-180",
 							local.variant === "floating" || local.variant === "inset"
@@ -255,7 +256,7 @@ const Sidebar: Component<SidebarProps> = (rawProps) => {
 					<div
 						data-slot="sidebar-container"
 						class={cn(
-							"fixed inset-y-0 z-10 hidden h-dvh w-64 transition-[left,right,width] duration-200 ease-linear motion-reduce:transition-none md:flex",
+							"fixed inset-y-0 z-10 hidden h-dvh w-64 transition-sidebar-position duration-200 ease-linear motion-reduce:transition-none md:flex",
 							local.side === "left"
 								? "left-0 group-data-[collapsible=offcanvas]:-left-64"
 								: "right-0 group-data-[collapsible=offcanvas]:-right-64",
@@ -294,6 +295,7 @@ const SidebarTrigger = <T extends ValidComponent = "button">(
 
 	return (
 		<Button
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn("size-7", local.class)}
 			variant="ghost"
 			size="icon"
@@ -377,6 +379,7 @@ const SidebarInput = <T extends ValidComponent = "input">(
 			<TextFieldInput
 				class={cn(
 					"flex h-8 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-none ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+					// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 					local.class,
 				)}
 				data-sidebar="input"
@@ -423,6 +426,7 @@ const SidebarSeparator = <T extends ValidComponent = "hr">(
 	const others = omit(local, "class");
 	return (
 		<Separator
+			// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 			class={cn("mx-2 h-px w-auto shrink-0 bg-border", local.class)}
 			data-sidebar="separator"
 			data-slot="sidebar-separator"
@@ -475,6 +479,7 @@ const SidebarGroupLabel = <T extends ValidComponent = "div">(
 			class={cn(
 				"flex h-8 shrink-0 items-center rounded-md px-2 font-medium text-muted-foreground text-xs outline-none ring-ring transition-all duration-200 ease-linear motion-reduce:transition-none focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
 				"group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				local.class,
 			)}
 			data-sidebar="group-label"
@@ -499,6 +504,7 @@ const SidebarGroupAction = <T extends ValidComponent = "button">(
 				"absolute top-3.5 right-3 flex aspect-square w-5 items-center justify-center rounded-md p-0 text-foreground outline-none ring-ring transition-transform motion-reduce:transition-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
 				"after:absolute after:-inset-2 after:md:hidden",
 				"group-data-[collapsible=icon]:hidden",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				local.class,
 			)}
 			data-sidebar="group-action"
@@ -616,12 +622,14 @@ const SidebarMenuButton = <T extends ValidComponent = "button">(
 							variant: local.variant,
 							size: local.size,
 						}),
+						// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 						local.class,
 					)}
 					data-active={local.isActive ? "true" : "false"}
 					data-sidebar="menu-button"
 					data-slot="sidebar-menu-button"
 					data-size={local.size}
+					// oxlint-disable-next-line shadcn/no-inline-styles -- The wrapper forwards the caller’s style prop to the rendered element.
 					style={local.style}
 					type={buttonType()}
 					{...others}
@@ -651,6 +659,7 @@ const SidebarMenuButton = <T extends ValidComponent = "button">(
 					data-sidebar="menu-button"
 					data-slot="sidebar-menu-button"
 					data-size={local.size}
+					// oxlint-disable-next-line shadcn/no-inline-styles -- The wrapper forwards the caller’s style prop to the rendered element.
 					style={local.style || undefined}
 					type={buttonType()}
 					{...others}
@@ -685,6 +694,7 @@ const SidebarMenuAction = <T extends ValidComponent = "button">(
 				"group-data-[collapsible=icon]:hidden",
 				local.showOnHover &&
 					"group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 data-[state=open]:opacity-100 peer-data-[active=true]/menu-button:text-accent-foreground md:opacity-0",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				local.class,
 			)}
 			data-sidebar="menu-action"
@@ -782,6 +792,7 @@ const SidebarMenuSubButton = <T extends ValidComponent = "a">(
 				local.size === "sm" && "text-xs",
 				local.size === "md" && "text-sm",
 				"group-data-[collapsible=icon]:hidden",
+				// oxlint-disable-next-line shadcn/require-static-classes -- The wrapper forwards classes from its public props.
 				local.class,
 			)}
 			data-active={local.isActive ? "true" : "false"}

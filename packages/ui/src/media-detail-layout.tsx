@@ -44,6 +44,7 @@ export function MediaDetailLayout(props: {
 		props.switchDetailsOnMobile && !isDesktop() && Boolean(related());
 	let panelScroller: HTMLDivElement | undefined;
 	let metadata: HTMLElement | undefined;
+	let swipeStart: { x: number; y: number } | undefined;
 
 	onSettled(() => {
 		const media = window.matchMedia("(min-width: 1024px)");
@@ -67,15 +68,22 @@ export function MediaDetailLayout(props: {
 
 	const showMetadata = () => {
 		if (mobilePanels()) selectPanel("metadata");
-		metadata?.focus({ preventScroll: true });
-		metadata?.scrollIntoView({ block: "start", inline: "nearest" });
+		requestAnimationFrame(() => {
+			const section =
+				panelScroller?.querySelector<HTMLElement>(
+					`#${MEDIA_DETAIL_METADATA_ID}`,
+				) ?? metadata;
+			section?.focus({ preventScroll: true });
+			section?.scrollIntoView({ block: "start", inline: "nearest" });
+		});
 	};
 
-	const renderMetadata = () => (
+	const renderMetadata = (mobile = false) => (
 		<section
 			aria-label={t("mediaDetailLayout.metadata")}
 			class="min-w-0 scroll-mt-14 border-border border-t outline-none lg:min-h-0 lg:border-t-0 lg:border-l"
 			id={MEDIA_DETAIL_METADATA_ID}
+			inert={mobile && panel() !== "metadata"}
 			ref={(element) => {
 				metadata = element;
 			}}
@@ -126,12 +134,35 @@ export function MediaDetailLayout(props: {
 									</TabsTrigger>
 								</TabsList>
 								<div
-									class="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
+									class="flex touch-pan-y touch-pinch-zoom snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
 									data-media-detail-panels
 									onScroll={({ currentTarget }) => {
 										const { scrollLeft, clientWidth } = currentTarget;
 										if (scrollLeft >= clientWidth - 1) setPanel("related");
 										else if (scrollLeft <= 1) setPanel("metadata");
+									}}
+									onTouchStart={(event) => {
+										const touch =
+											event.touches.length === 1 ? event.touches[0] : undefined;
+										swipeStart = touch
+											? { x: touch.clientX, y: touch.clientY }
+											: undefined;
+									}}
+									onTouchEnd={(event) => {
+										const start = swipeStart;
+										swipeStart = undefined;
+										const touch = event.changedTouches[0];
+										if (!start || !touch) return;
+										const horizontal = touch.clientX - start.x;
+										const vertical = touch.clientY - start.y;
+										if (
+											Math.abs(horizontal) > Math.max(64, Math.abs(vertical))
+										) {
+											selectPanel(horizontal < 0 ? "related" : "metadata");
+										}
+									}}
+									onTouchCancel={() => {
+										swipeStart = undefined;
 									}}
 									ref={(element) => {
 										panelScroller = element;
@@ -141,19 +172,17 @@ export function MediaDetailLayout(props: {
 										aria-hidden={panel() !== "metadata"}
 										class={DETAIL_PANEL_CLASS}
 										forceMount
-										inert={panel() !== "metadata"}
 										value="metadata"
 									>
-										{renderMetadata()}
+										{renderMetadata(true)}
 									</TabsContent>
 									<TabsContent
 										aria-hidden={panel() !== "related"}
 										class={DETAIL_PANEL_CLASS}
 										forceMount
-										inert={panel() !== "related"}
 										value="related"
 									>
-										{related()}
+										<div inert={panel() !== "related"}>{related()}</div>
 									</TabsContent>
 								</div>
 							</Tabs>
@@ -300,12 +329,12 @@ export function MediaFileInformation(props: {
 		<div class="space-y-2">
 			<h2 class="font-semibold text-sm">{props.title}</h2>
 			<dl class="grid grid-cols-label-field gap-x-4 gap-y-2 text-sm">
-				<For each={props.rows}>
-					{([label, value]) => (
+				<For each={props.rows} keyed={false}>
+					{(row) => (
 						<>
-							<dt class="font-medium text-muted-foreground">{label}</dt>
+							<dt class="font-medium text-muted-foreground">{row()[0]}</dt>
 							<dd class="min-w-0 break-words text-right text-foreground">
-								{value}
+								{row()[1]}
 							</dd>
 						</>
 					)}

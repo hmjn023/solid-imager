@@ -153,7 +153,7 @@ export function SourceMediaPageController(
 				mediaSourceId={mediaSourceId}
 				mediaSourceName={mediaSourceName}
 				searchHistoryClient={props.searchHistoryClient}
-				transport={transport}
+				transport={transport()}
 				presetClient={PresetClient}
 				actions={{
 					searchMedia,

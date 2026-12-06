@@ -47,9 +47,7 @@ function cloneSearchGroup(group: SearchGroup | null): SearchGroup | null {
 
 export function ProSearchDialog(props: Props) {
 	const [open, setOpen] = createSignal(false);
-	const [draft, setDraft] = createSignal<SearchGroup | null>(
-		cloneSearchGroup(props.value),
-	);
+	const [draft, setDraft] = createSignal<SearchGroup | null>(null);
 	const [confirmDiscard, setConfirmDiscard] = createSignal(false);
 
 	const isDirty = () => !deepEqual(draft(), cloneSearchGroup(props.value));

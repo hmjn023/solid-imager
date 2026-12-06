@@ -14,6 +14,7 @@ test("unsaved server settings block language changes until discarded", async ({
 	});
 	await page.goto("/config");
 	await waitForAppHydration(page);
+	await page.getByRole("tab", { name: /^ジョブ/ }).click();
 	const concurrency = page.getByLabel("同時実行数", { exact: true });
 	const original = await concurrency.inputValue();
 	await concurrency.fill(original === "2" ? "3" : "2");

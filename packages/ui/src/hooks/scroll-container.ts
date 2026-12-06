@@ -1,5 +1,5 @@
 import type { Accessor } from "solid-js";
-import { createEffect, createSignal, onCleanup } from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import { isServer } from "@solidjs/web";
 
 export function resolveScrollContainer(
@@ -199,32 +199,40 @@ export function useScrollRestoration(
 		}, SCROLL_SAVE_DEBOUNCE_MS);
 	};
 
-	createTrackedEffect(() => {
-		const key = options.restoreKey();
-		if (key !== activeKey) {
-			savePosition();
-			activeKey = key;
-			cancelled = false;
-			fetchCount = 0;
-			if (settleTimer !== undefined) {
-				clearTimeout(settleTimer);
-				settleTimer = undefined;
+	createEffect(
+		() => {
+			const key = options.restoreKey();
+			return {
+				key,
+				hasNextPage: options.hasNextPage(),
+				fetching: options.isFetchingNextPage(),
+				ready: key ? options.isReady() : false,
+			};
+		},
+		({ key, ready }) => {
+			const keyChanged = key !== activeKey;
+			if (keyChanged) {
+				untrack(savePosition);
+				activeKey = key;
+				cancelled = false;
+				fetchCount = 0;
+				if (settleTimer !== undefined) {
+					clearTimeout(settleTimer);
+					settleTimer = undefined;
+				}
+				if (scrollSaveTimer !== undefined) {
+					clearTimeout(scrollSaveTimer);
+					scrollSaveTimer = undefined;
+				}
+				restoreGeneration += 1;
+				setIsRestored(false);
 			}
-			if (scrollSaveTimer !== undefined) {
-				clearTimeout(scrollSaveTimer);
-				scrollSaveTimer = undefined;
-			}
-			restoreGeneration += 1;
-			setIsRestored(false);
-		}
 
-		// Track pagination transitions so a completed fetch retries restoration.
-		options.hasNextPage();
-		options.isFetchingNextPage();
-		if (key && options.isReady() && !isRestored() && !cancelled) {
-			requestRestore();
-		}
-	});
+			if (key && ready && (keyChanged || !untrack(isRestored)) && !cancelled) {
+				requestRestore();
+			}
+		},
+	);
 
 	createEffect(
 		() => options.scrollContainerSelector,
@@ -336,5 +344,3 @@ export function useScrollRestoration(
 
 	return isRestored;
 }
-
-import { createTrackedEffect } from "solid-js";

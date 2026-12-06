@@ -43,7 +43,10 @@ export function CharacterClusteringStart(props: {
 			class="space-y-3 border-b pb-4"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!mutation.isPending) mutation.mutate();
+				if (!mutation.isPending)
+					void mutation.mutate().catch(() => {
+						/* The mutation reports the error in the UI. */
+					});
 			}}
 		>
 			<p class="text-sm text-muted-foreground">

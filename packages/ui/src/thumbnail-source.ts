@@ -114,6 +114,14 @@ export function createHttpThumbnailSource(
 	});
 
 	return {
+		getRevision: () => [
+			cacheKey(),
+			props.mediaId,
+			props.mediaSourceId,
+			props.defaultSize,
+			props.responsiveSizes,
+			props.buildUrl,
+		],
 		getUrl() {
 			return props.buildUrl({
 				cacheKey: cacheKey(),
@@ -275,6 +283,7 @@ export function createLocalThumbnailSource(
 	});
 
 	return {
+		getRevision: () => [props.media.id, fallbackUrl() ?? url()],
 		async getUrl() {
 			return fallbackUrl() ?? url() ?? "";
 		},

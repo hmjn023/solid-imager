@@ -46,6 +46,7 @@ function MediaContent(props: {
 	mediaSourceId: Accessor<string>;
 }) {
 	const mediaSources = useQuery(mediaSourcesQueryOptions);
+	const transport = createServerTransport(props.mediaSourceId);
 	const sourceName = () =>
 		readQueryData(mediaSources)?.find(
 			(source) => source.id === props.mediaSourceId(),
@@ -89,7 +90,7 @@ function MediaContent(props: {
 					/>
 				</ClientOnly>
 			)}
-			transport={createServerTransport(props.mediaSourceId)}
+			transport={transport()}
 		/>
 	);
 }

@@ -33,13 +33,16 @@ export function PixivBookmarkAction(props: {
 	const [open, setOpen] = createSignal(false);
 	const [visibility, setVisibility] =
 		createSignal<NonNullable<PixivBookmarkChange["visibility"]>>("private");
-	const state = useQuery(() => ({
-		queryKey: queryKey(),
-		queryFn: () => props.load(props.id),
-		gcTime: 0,
-		staleTime: 15_000,
-		retry: false,
-	}));
+	const state = useQuery(() => {
+		const { id, load } = props;
+		return {
+			queryKey: queryKey(),
+			queryFn: () => load(id),
+			gcTime: 0,
+			staleTime: 15_000,
+			retry: false,
+		};
+	});
 	const change = useMutation(() => ({
 		mutationFn: ({
 			input,

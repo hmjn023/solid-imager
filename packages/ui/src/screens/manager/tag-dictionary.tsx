@@ -132,13 +132,18 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 			},
 		},
 	);
-	createTrackedEffect(() => {
-		// The persisted job outcome also covers terminal events missed while disconnected.
-		const job = readQueryData(status)?.job;
-		if (job && job.status !== "pending" && job.status !== "in_progress") {
-			refreshLibraryFor(job.id);
-		}
-	});
+	// The persisted job outcome also covers terminal events missed while disconnected.
+	createEffect(
+		() => {
+			const job = readQueryData(status)?.job;
+			if (job && job.status !== "pending" && job.status !== "in_progress") {
+				return job.id;
+			}
+		},
+		(id) => {
+			if (id) refreshLibraryFor(id);
+		},
+	);
 	const active = () =>
 		readQueryData(status)?.job?.status === "pending" ||
 		readQueryData(status)?.job?.status === "in_progress";
@@ -156,7 +161,11 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 						type="button"
 						class="min-h-11 w-full sm:min-h-9 sm:w-auto"
 						disabled={!readQueryData(status) || refresh.isPending || active()}
-						onClick={() => refresh.mutate()}
+						onClick={() =>
+							void refresh.mutate().catch(() => {
+								/* The mutation reports the error in the UI. */
+							})
+						}
 					>
 						<Show when={installed()} fallback={<Download size={16} />}>
 							<RefreshCw size={16} />
@@ -307,4 +316,4 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

@@ -115,7 +115,7 @@ export function SourceMediaPage() {
 				mediaSourceId={mediaSourceId}
 				mediaSourceName={mediaSourceName}
 				detailBasePath={router.history.createHref("/sources")}
-				transport={transport}
+				transport={transport()}
 				presetClient={presetClient}
 				searchHistoryClient={searchHistoryClient}
 				actions={{
