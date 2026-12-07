@@ -23,14 +23,14 @@ export function createCollectionInspector(options: {
 				: null,
 		{ loadingValue: null },
 	);
-	const canPreview = () => isWide() && options.enabled();
-	const isVisible = () =>
-		canPreview() &&
+	const shouldRender = () =>
+		options.enabled() &&
 		isOpen() &&
 		(options.phase() === "pending" || options.phase() === "data");
 
 	onSettled(() => {
-		// Use the workspace's 2xl threshold for both the layout and its pointer action.
+		// CSS handles the initial layout. Match its 2xl breakpoint for client-side
+		// preview work and the tile's pointer action.
 		const viewport = window.matchMedia("(min-width: 96rem)");
 		const update = () => setIsWide(viewport.matches);
 		update();
@@ -43,16 +43,17 @@ export function createCollectionInspector(options: {
 		setIsOpen(true);
 	};
 	const previewSelection = createMemo(() =>
-		canPreview() && isOpen() ? selectMedia : undefined,
+		isWide() && options.enabled() && isOpen() ? selectMedia : undefined,
 	);
 
 	return {
-		isVisible,
-		canToggle: canPreview,
+		shouldRender,
+		canToggle: options.enabled,
+		isWide,
 		isOpen,
 		open: () => setIsOpen(true),
 		toggle: () => setIsOpen((open) => !open),
-		previewId: () => (isVisible() ? previewId() : null),
+		previewId: () => (isWide() && shouldRender() ? previewId() : null),
 		media: () => options.media().find((item) => item.id === previewId()),
 		previewSelection,
 		close: () => setIsOpen(false),
@@ -61,6 +62,7 @@ export function createCollectionInspector(options: {
 
 type CollectionInspectorProps = {
 	media: Media | undefined;
+	isWide: boolean;
 	sourceName?: string;
 	onClose?: () => void;
 	onOpenDetail?: (media: Media) => void;
@@ -84,6 +86,7 @@ function formatFileSize(bytes: number | null): string {
 	});
 }
 
+/** Called in the browser so the timestamp uses the user's local time zone. */
 function formatDate(date: Date) {
 	return new Intl.DateTimeFormat(getLocale(), {
 		dateStyle: "medium",
@@ -95,7 +98,7 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 	return (
 		<aside
 			aria-label={t("labels.selectedMedia")}
-			class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-border border-l bg-surface-subtle"
+			class="hidden h-full min-h-0 w-96 shrink-0 flex-col overflow-hidden border-border border-l bg-surface-subtle 2xl:flex"
 		>
 			<header class="z-10 flex h-12 shrink-0 items-center border-border border-b bg-surface-subtle px-4">
 				<h2 class="min-w-0 flex-1 truncate font-semibold text-base text-foreground">
@@ -131,7 +134,7 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 					{(media) => (
 						<>
 							<div class="aspect-landscape overflow-hidden rounded-md bg-muted">
-								<Show keyed when={media()}>
+								<Show keyed when={props.isWide && media()}>
 									{(preview) => props.renderPreview(preview)}
 								</Show>
 							</div>
@@ -172,13 +175,13 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 									{t("collectionInspector.created")}
 								</dt>
 								<dd class="text-right text-foreground">
-									{formatDate(media().createdAt)}
+									{props.isWide ? formatDate(media().createdAt) : "—"}
 								</dd>
 								<dt class="text-muted-foreground">
 									{t("collectionInspector.updated")}
 								</dt>
 								<dd class="text-right text-foreground">
-									{formatDate(media().modifiedAt)}
+									{props.isWide ? formatDate(media().modifiedAt) : "—"}
 								</dd>
 							</dl>
 						</>

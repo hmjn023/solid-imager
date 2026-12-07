@@ -352,23 +352,19 @@ export function SearchScreen(props: SearchScreenProps) {
 						/>
 					</Show>
 				</div>
-				<Show when={props.renderMediaPreview && inspector.isVisible()}>
-					{(() => {
-						const renderPreview = props.renderMediaPreview;
-						return renderPreview ? (
-							<div class="hidden h-full min-h-0 w-96 shrink-0 2xl:block">
-								<CollectionInspector
-									media={inspector.media()}
-									onClose={inspector.close}
-									onOpenDetail={
-										props.onOpenMediaDetail ? openMediaDetail : undefined
-									}
-									renderPreview={renderPreview}
-									sourceName={previewSourceName()}
-								/>
-							</div>
-						) : null;
-					})()}
+				<Show when={inspector.shouldRender() && props.renderMediaPreview}>
+					{(renderPreview) => (
+						<CollectionInspector
+							media={inspector.media()}
+							onClose={inspector.close}
+							onOpenDetail={
+								props.onOpenMediaDetail ? openMediaDetail : undefined
+							}
+							renderPreview={renderPreview()}
+							isWide={inspector.isWide()}
+							sourceName={previewSourceName()}
+						/>
+					)}
 				</Show>
 			</div>
 			<Show
