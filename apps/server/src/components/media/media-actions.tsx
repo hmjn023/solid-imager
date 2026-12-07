@@ -47,9 +47,15 @@ export function MediaActions(props: MediaActionsProps) {
 				getCcipVectorStatus(props.media.mediaSourceId, props.media.id)
 			}
 			onDelete={async () => {
-				await deleteMedia(props.media.mediaSourceId, props.media.id);
+				const { id, mediaSourceId } = props.media;
+				await deleteMedia(mediaSourceId, id);
+				if (
+					props.media.id !== id ||
+					props.media.mediaSourceId !== mediaSourceId
+				)
+					return;
 				await navigate({
-					params: { mediaSourceId: props.media.mediaSourceId },
+					params: { mediaSourceId },
 					replace: true,
 					to: "/sources/$mediaSourceId",
 				});
@@ -59,6 +65,7 @@ export function MediaActions(props: MediaActionsProps) {
 				anchor.href = mediaContentPath(
 					props.media.mediaSourceId,
 					props.media.id,
+					props.media.modifiedAt,
 				);
 				anchor.download = props.media.fileName;
 				anchor.click();

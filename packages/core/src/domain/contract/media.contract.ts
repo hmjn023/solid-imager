@@ -38,7 +38,16 @@ import {
 	statisticsResponseSchema,
 } from "../media/statistics";
 
+const mediaContentRequestHeadersSchema = z.object({
+	range: z.string().optional(),
+	"if-range": z.string().optional(),
+	"if-none-match": z.string().optional(),
+});
+const mediaContentQuerySchema = z.object({ t: z.string().optional() });
 const mediaContentHeadersSchema = z.object({
+	etag: z.string().optional(),
+	"content-security-policy": z.string().optional(),
+	"x-content-type-options": z.string().optional(),
 	"accept-ranges": z.string().optional(),
 	"cache-control": z.string().optional(),
 	"content-length": z.string().optional(),
@@ -210,23 +219,25 @@ export const mediaContract = {
 		.input(
 			z.object({
 				params: mediaLocationSchema,
-				headers: z
-					.object({
-						range: z.string().optional(),
-						"if-range": z.string().optional(),
-					})
-					.optional(),
+				headers: mediaContentRequestHeadersSchema.optional(),
+				query: mediaContentQuerySchema.optional(),
 			}),
 		)
 		.errors({
 			RANGE_NOT_SATISFIABLE: { message: "Requested range is not satisfiable" },
 		})
 		.output(
-			z.object({
-				status: z.union([z.literal(200), z.literal(206)]),
-				headers: mediaContentHeadersSchema,
-				body: binaryResponseBody("*/*"),
-			}),
+			z.union([
+				z.object({
+					status: z.union([z.literal(200), z.literal(206)]),
+					headers: mediaContentHeadersSchema,
+					body: binaryResponseBody("*/*"),
+				}),
+				z.object({
+					status: z.literal(304),
+					headers: mediaContentHeadersSchema,
+				}),
+			]),
 		),
 
 	headContent: oc
@@ -245,12 +256,19 @@ export const mediaContract = {
 				},
 			}),
 		)
-		.input(mediaLocationSchema)
+		.input(mediaLocationSchema.extend(mediaContentQuerySchema.shape))
 		.output(
-			z.object({
-				headers: mediaContentHeadersSchema,
-				body: z.instanceof(ReadableStream<Uint8Array>),
-			}),
+			z.union([
+				z.object({
+					status: z.literal(200),
+					headers: mediaContentHeadersSchema,
+					body: z.instanceof(ReadableStream<Uint8Array>),
+				}),
+				z.object({
+					status: z.literal(304),
+					headers: mediaContentHeadersSchema,
+				}),
+			]),
 		),
 
 	getThumbnail: oc

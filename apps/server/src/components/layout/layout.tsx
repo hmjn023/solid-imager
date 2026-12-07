@@ -16,14 +16,12 @@ import { AppShell } from "./app-shell";
 
 const JOBS_BADGE_STALE_MS = 15_000;
 
-export function jobsBadgeQueryOptions(status: "active" | "failed") {
+export function jobsBadgeQueryOptions() {
 	return queryOptions({
-		queryKey: [...jobsQueryKeys.all(), "badge", status],
+		queryKey: [...jobsQueryKeys.all(), "badge"],
 		meta: { showGlobalActivity: false },
-		queryFn: ({ signal }) =>
-			orpc.jobs.list({ status, limit: 1, offset: 0 }, { signal }),
+		queryFn: ({ signal }) => orpc.jobs.badge(undefined, { signal }),
 		staleTime: JOBS_BADGE_STALE_MS,
-		select: (response) => response.total,
 	});
 }
 
@@ -40,12 +38,8 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 			? undefined
 			: { replaySince: jobsReplaySince };
 	useJobsQueryEvents((signal) => orpc.jobs.events(jobsReplay, { signal }));
-	const activeJobsBadge = useQuery(() => jobsBadgeQueryOptions("active"));
-	const failedJobsBadge = useQuery(() => jobsBadgeQueryOptions("failed"));
-	const jobsCounts = () => ({
-		active: readQueryData(activeJobsBadge) ?? 0,
-		failed: readQueryData(failedJobsBadge) ?? 0,
-	});
+	const jobsBadge = useQuery(jobsBadgeQueryOptions);
+	const jobsCounts = () => readQueryData(jobsBadge) ?? { active: 0, failed: 0 };
 	const publicationKey = [...configQueryKeys.all(), "webTools"] as const;
 	const publication = useQuery(() => ({
 		queryKey: publicationKey,

@@ -35,7 +35,9 @@ export interface MediaSource {
 }
 
 export interface MediaViewerProps {
-	source: MediaSource | { type: "image"; url: string; originalUrl?: string };
+	source:
+		| MediaSource
+		| { type: MediaSource["type"]; url: string; originalUrl?: string };
 	fileName: string;
 	width?: number;
 	height?: number;

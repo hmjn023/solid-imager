@@ -520,13 +520,18 @@ test("Tauri Library separates preview selection from current media detail", asyn
 	await expectRouteHealthy(page);
 });
 
-test("Tauri keeps one in-flight source search while history is saved and after reload", async ({
+test("Tauri keeps one in-flight first source page while history is saved and after reload", async ({
 	page,
 }) => {
 	const operation = "media/search";
 	let release = Promise.withResolvers<void>();
 	let requestCount = 0;
 	await routeApi(page, operation, async (route) => {
+		const params = route.request().postDataJSON()?.params;
+		if (params?.cursor || params?.offset > 0) {
+			await route.continue();
+			return;
+		}
 		requestCount += 1;
 		await release.promise;
 		await route.continue();

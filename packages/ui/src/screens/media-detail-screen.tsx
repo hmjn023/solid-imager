@@ -34,6 +34,7 @@ export function MediaDetailScreen(props: MediaDetailScreenProps) {
 					renderData={(data) => (
 						<MediaDetailLayout
 							switchDetailsOnMobile
+							inert={data.isTransitioning()}
 							header={props.renderHeader?.(
 								data.details,
 								data.isUpdating,

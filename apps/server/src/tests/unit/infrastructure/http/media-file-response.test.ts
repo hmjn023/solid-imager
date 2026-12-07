@@ -21,6 +21,51 @@ describe("media file HTTP responses", () => {
 		expect(await response.text()).toBe("0123456789");
 	});
 
+	const revision = {
+		etag: '"fixture-v1"',
+		size: fixture.size,
+		immutable: false,
+	};
+
+	it("revalidates an unversioned original before processing a byte range", () => {
+		const response = createMediaFileResponse(
+			request({
+				"If-None-Match": 'W/"fixture-v1", "other"',
+				Range: "bytes=0-3",
+			}),
+			fixture,
+			"video/mp4",
+			revision,
+		);
+		expect(response.status).toBe(304);
+		expect(response.body).toBeNull();
+		expect(response.headers.get("ETag")).toBe(revision.etag);
+		expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
+		expect(response.headers.has("Content-Length")).toBe(false);
+	});
+
+	it("uses a matching version for immutable caching and a strong If-Range", async () => {
+		const response = createMediaFileResponse(
+			request({ "If-Range": revision.etag, Range: "bytes=0-3" }),
+			fixture,
+			"video/mp4",
+			{ ...revision, immutable: true },
+		);
+		expect(response.status).toBe(206);
+		expect(response.headers.get("Cache-Control")).toBe(
+			"private, max-age=31536000, immutable",
+		);
+		expect(await response.text()).toBe("0123");
+		const changed = createMediaFileResponse(
+			request({ "If-Range": '"fixture-v0"', Range: "bytes=0-3" }),
+			fixture,
+			"video/mp4",
+			revision,
+		);
+		expect(changed.status).toBe(200);
+		expect(await changed.text()).toBe("0123456789");
+	});
+
 	it.each([
 		["bytes=0-3", "0123", "bytes 0-3/10"],
 		["Bytes=0-3", "0123", "bytes 0-3/10"],

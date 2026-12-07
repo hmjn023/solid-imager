@@ -30,14 +30,18 @@ export function resolveServerUrl(base: string, serverPath: string): string {
 	return new URL(serverPath.replace(/^\//, ""), url).href;
 }
 
-export function mediaContentPath(sourceId: string, mediaId: string): string {
-	return (
+export function mediaContentPath(
+	sourceId: string,
+	mediaId: string,
+	modifiedAt?: Date,
+): string {
+	const path =
 		API_PREFIX +
 		MEDIA_CONTENT_ROUTE.replace(
 			"{sourceId}",
 			encodeURIComponent(sourceId),
-		).replace("{mediaId}", encodeURIComponent(mediaId))
-	);
+		).replace("{mediaId}", encodeURIComponent(mediaId));
+	return modifiedAt ? `${path}?t=${modifiedAt.getTime()}` : path;
 }
 
 export function mediaThumbnailPath(

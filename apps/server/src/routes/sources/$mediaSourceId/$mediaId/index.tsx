@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/solid-router";
+import { createFileRoute, useRouterState } from "@tanstack/solid-router";
 import { isServer } from "@solidjs/web";
 import { MediaDetailPage } from "~/components/pages/media-detail-page";
 import { mediaDetailsQueryOptions } from "~/infrastructure/api-clients/queries";
@@ -11,25 +11,28 @@ interface MediaRouteParams {
 
 export const Route = createFileRoute("/sources/$mediaSourceId/$mediaId/")({
 	loader: async ({ context, params }: RouteLoaderContext<MediaRouteParams>) => {
-		if (isServer) {
-			await context.queryClient
-				.query(mediaDetailsQueryOptions(params.mediaSourceId, params.mediaId))
-				.catch(() => undefined);
-		}
+		const details = context.queryClient
+			.query(mediaDetailsQueryOptions(params.mediaSourceId, params.mediaId))
+			.catch(() => undefined);
+		if (isServer) await details;
 	},
-	remountDeps: ({ params }: { params: MediaRouteParams }) => [
-		params.mediaSourceId,
-		params.mediaId,
-	],
 	component: MediaRoute,
 });
 
 function MediaRoute() {
-	const params = Route.useParams();
+	const initialParams = Route.useParams();
+	const params = useRouterState({
+		select: (state) =>
+			state.matches.find(
+				(match: { routeId: string; params: MediaRouteParams }) =>
+					match.routeId === Route.id,
+			)?.params,
+	});
+	const current = () => params() ?? initialParams();
 	return (
 		<MediaDetailPage
-			mediaId={() => params().mediaId}
-			mediaSourceId={() => params().mediaSourceId}
+			mediaId={() => current().mediaId}
+			mediaSourceId={() => current().mediaSourceId}
 		/>
 	);
 }

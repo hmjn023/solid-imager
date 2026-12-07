@@ -32,6 +32,7 @@ import {
 import { isServer } from "@solidjs/web";
 import { buildSearchResultsQueryOptions } from "../query-options";
 import {
+	type MediaSearchPage,
 	sameMediaResultsOptions,
 	searchQueryKeys,
 } from "../query-options/search-query";
@@ -296,7 +297,7 @@ export function useSearchPage(
 			Error,
 			InfiniteData<MediaSearchResponse>,
 			ReturnType<typeof searchQueryKeys.results>,
-			number
+			MediaSearchPage
 		>(queryClient, searchResultQueryOptions);
 	})();
 	const results = createInfiniteMediaResults(

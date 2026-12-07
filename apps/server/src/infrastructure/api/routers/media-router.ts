@@ -17,10 +17,12 @@ import { logger } from "~/infrastructure/logger";
 import { createMediaFileResponse } from "~/infrastructure/http/media-file-response";
 import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
+import { libraryStatisticsCache } from "~/infrastructure/services/library-read-cache";
 import { MediaService } from "~/infrastructure/services/media-service";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
 import { getRelatedMediaService } from "~/infrastructure/services/related-media-service";
 import {
+	mediaAccelerationPath,
 	readMediaThumbnail,
 	readOriginalMediaFile,
 } from "~/infrastructure/services/media-files";
@@ -28,21 +30,59 @@ import {
 /**
  * Media Router Implementation
  */
-const os =
-	implement(mediaContract).$context<ResponseHeadersHandlerPluginContext>();
+const os = implement(mediaContract).$context<
+	ResponseHeadersHandlerPluginContext & { headers?: Headers }
+>();
+
+function requestHeaders(input?: Record<string, string | undefined>) {
+	const headers = new Headers();
+	for (const [name, value] of Object.entries(input ?? {})) {
+		if (value !== undefined) headers.set(name, value);
+	}
+	return headers;
+}
 
 async function mediaFileResponse(
 	location: { sourceId: string; mediaId: string },
 	request: Pick<Request, "method" | "headers">,
+	version: string | undefined,
+	context: ResponseHeadersHandlerPluginContext & { headers?: Headers },
 ) {
 	const media = await readOriginalMediaFile(
 		location.sourceId,
 		location.mediaId,
+		version,
 	);
 	if (media.error) {
 		throw new ORPCError(media.error, { message: media.message });
 	}
-	return createMediaFileResponse(request, media.file, media.contentType);
+	const response = createMediaFileResponse(
+		request,
+		media.file,
+		media.contentType,
+		media.revision,
+	);
+	if (
+		request.method !== "GET" ||
+		(response.status !== 200 && response.status !== 206) ||
+		request.headers.has("If-Range") ||
+		request.headers.has("If-None-Match") ||
+		(request.headers.has("Range") && response.status !== 206)
+	)
+		return response;
+	const accelerationPath = await mediaAccelerationPath(
+		media.filePath,
+		context.headers?.get("X-Solid-Imager-Accel") === "1" &&
+			!!context.resHeaders,
+	);
+	if (!accelerationPath) return response;
+	await response.body?.cancel();
+	response.headers.delete("content-length");
+	response.headers.delete("content-range");
+	response.headers.delete("accept-ranges");
+	context.resHeaders?.set("X-Accel-Redirect", accelerationPath);
+	context.resHeaders?.set("X-Accel-Media-Etag", media.revision.etag);
+	return new Response(new Blob(), { headers: response.headers });
 }
 
 async function updateActivity(
@@ -75,7 +115,9 @@ export const mediaRouter = os.router({
 		}
 	}),
 	statistics: os.statistics.handler(({ input }) =>
-		services.getMediaRepository().getStatistics(input),
+		libraryStatisticsCache.read(JSON.stringify(input), () =>
+			services.getMediaRepository().getStatistics(input),
+		),
 	),
 	updatePreferences: os.updatePreferences.handler(({ input }) =>
 		updateActivity(input.sourceId, input.mediaId, input.data),
@@ -169,18 +211,20 @@ export const mediaRouter = os.router({
 	),
 
 	getContent: os.getContent.handler(async ({ input, context, errors }) => {
-		const headers = new Headers();
-		if (input.headers?.range) headers.set("range", input.headers.range);
-		if (input.headers?.["if-range"] !== undefined) {
-			headers.set("if-range", input.headers["if-range"]);
-		}
-		const response = await mediaFileResponse(input.params, {
-			method: "GET",
-			headers,
-		});
+		const response = await mediaFileResponse(
+			input.params,
+			{
+				method: "GET",
+				headers: requestHeaders(input.headers),
+			},
+			input.query?.t,
+			context,
+		);
 		const { status, body } = response;
+		const headers = Object.fromEntries(response.headers);
+		if (status === 304) return { status, headers };
 		if (status === 416) {
-			for (const name of ["content-range", "accept-ranges", "cache-control"]) {
+			for (const name of ["content-range", "accept-ranges"]) {
 				const value = response.headers.get(name);
 				if (value !== null) context.resHeaders?.set(name, value);
 			}
@@ -189,18 +233,25 @@ export const mediaRouter = os.router({
 		if ((status !== 200 && status !== 206) || !body) {
 			throw new TypeError("Expected a binary media response");
 		}
-		return { status, headers: Object.fromEntries(response.headers), body };
+		return { status, headers, body };
 	}),
 
-	headContent: os.headContent.handler(async ({ input }) => {
-		const response = await mediaFileResponse(input, {
-			method: "HEAD",
-			headers: new Headers(),
-		});
+	headContent: os.headContent.handler(async ({ input, context }) => {
+		const response = await mediaFileResponse(
+			input,
+			{
+				method: "HEAD",
+				headers: context.headers ?? new Headers(),
+			},
+			input.t,
+			context,
+		);
+		const headers = Object.fromEntries(response.headers);
+		if (response.status === 304) return { status: 304, headers };
 		return {
-			headers: Object.fromEntries(response.headers),
-			// The fetch adapter drops representation headers for undefined bodies.
-			// The HTTP entry point discards this empty stream before sending HEAD.
+			status: 200,
+			headers,
+			// Preserve representation headers through the fetch adapter.
 			body: new ReadableStream<Uint8Array>({
 				start(controller) {
 					controller.close();
@@ -209,9 +260,20 @@ export const mediaRouter = os.router({
 		};
 	}),
 
-	getThumbnail: os.getThumbnail.handler(({ input }) =>
-		readMediaThumbnail(input.sourceId, input.mediaId, input.size, input.t),
-	),
+	getThumbnail: os.getThumbnail.handler(async ({ input, context }) => {
+		const response = await readMediaThumbnail(
+			input.sourceId,
+			input.mediaId,
+			input.size,
+			input.t,
+			context.headers?.get("X-Solid-Imager-Accel") === "1" &&
+				!!context.resHeaders,
+		);
+		if ("accelerationPath" in response && response.accelerationPath) {
+			context.resHeaders?.set("X-Accel-Redirect", response.accelerationPath);
+		}
+		return response;
+	}),
 
 	/**
 	 * Get tags for a media file

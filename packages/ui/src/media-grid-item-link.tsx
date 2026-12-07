@@ -59,6 +59,7 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 
 	const detailLink = () => (
 		<Link
+			preload="intent"
 			aria-current={props.linkProps["aria-current"]}
 			class={props.linkProps.class}
 			data-media-id={props.linkProps["data-media-id"]}

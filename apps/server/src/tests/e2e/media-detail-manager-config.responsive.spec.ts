@@ -1,3 +1,4 @@
+import { mediaSearchResponseSchema } from "@solid-imager/core/media";
 import { apiPathPattern, apiResponse, apiRequest } from "./support/api";
 import type { Page } from "@playwright/test";
 import {
@@ -10,6 +11,7 @@ import {
 	E2E_PRIMARY_MEDIA_ID,
 	E2E_SIMILAR_FILE_NAME,
 	E2E_SIMILAR_MEDIA_ID,
+	E2E_SOURCE_ID,
 	mediaPath,
 	sourcePath,
 } from "./support/fixture";
@@ -25,6 +27,14 @@ import {
 
 const mobileProjects = ["responsive-320", "responsive-390"];
 const entityResponse = z.object({ id: z.uuid() });
+
+test.beforeEach(({ browserHealth }) => {
+	// Leaving a detail aborts its in-flight recommendation request.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getRelated"),
+		"net::ERR_ABORTED",
+	);
+});
 
 test("edits linked IPs and characters without losing the selection across tabs", async ({
 	browserHealth,
@@ -221,21 +231,56 @@ async function openMediaDetail(
 	await expect(page).toHaveURL(detailPath);
 }
 
+test("originals and details support private revalidation", async ({
+	request,
+}) => {
+	const location = { sourceId: E2E_SOURCE_ID, mediaId: E2E_PRIMARY_MEDIA_ID };
+	const detailsUrl = `/api/sources/${location.sourceId}/media/${location.mediaId}/details`;
+	const details = await request.get(detailsUrl);
+	await expect(details).toBeOK();
+	expect(details.headers()["cache-control"]).toBe("private, no-cache");
+	expect(
+		(
+			await request.get(detailsUrl, {
+				headers: { "If-None-Match": details.headers().etag },
+			})
+		).status(),
+	).toBe(304);
+
+	const { modifiedAt } = await details.json();
+	const originalUrl = `/api/sources/${location.sourceId}/media/${location.mediaId}/content`;
+	const original = await request.get(
+		originalUrl + `?t=${Date.parse(modifiedAt)}`,
+	);
+	await expect(original).toBeOK();
+	expect(original.headers()["cache-control"]).toBe(
+		"private, max-age=31536000, immutable",
+	);
+	const etag = original.headers().etag;
+	expect(etag).toBeTruthy();
+	const revalidated = await request.get(originalUrl, {
+		headers: { "If-None-Match": etag },
+	});
+	expect(revalidated.status()).toBe(304);
+	expect(await revalidated.body()).toHaveLength(0);
+	const partial = await request.get(originalUrl, {
+		headers: { Range: "bytes=0-7", "If-Range": etag },
+	});
+	expect(partial.status()).toBe(206);
+	expect(await partial.body()).toEqual((await original.body()).subarray(0, 8));
+	const head = await request.head(originalUrl, {
+		headers: { "If-None-Match": etag },
+	});
+	expect(head.status()).toBe(304);
+});
+
 test("media detail follows the second thumbnail after returning to the list", async ({
 	page,
 }) => {
 	await page.goto(sourcePath());
 	await waitForAppHydration(page);
 
-	const primaryResponse = page.waitForResponse(
-		(response) =>
-			apiResponse("media/getDetails")(response) &&
-			new URL(response.url()).pathname.endsWith(
-				`/${E2E_PRIMARY_MEDIA_ID}/details`,
-			),
-	);
 	await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, sourcePath());
-	expect((await primaryResponse).headers()["cache-control"]).toBe("no-store");
 	await expect(
 		page.getByRole("img", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 	).toBeVisible();
@@ -243,20 +288,94 @@ test("media detail follows the second thumbnail after returning to the list", as
 
 	await page.goBack();
 	await expect.poll(() => new URL(page.url()).pathname).toBe(sourcePath());
-	const similarResponse = page.waitForResponse(
-		(response) =>
-			apiResponse("media/getDetails")(response) &&
-			new URL(response.url()).pathname.endsWith(
-				`/${E2E_SIMILAR_MEDIA_ID}/details`,
-			),
-	);
 	await openMediaDetail(page, E2E_SIMILAR_MEDIA_ID, sourcePath());
-	expect((await similarResponse).headers()["cache-control"]).toBe("no-store");
 	await expect(
 		page.getByRole("img", { name: E2E_SIMILAR_FILE_NAME, exact: true }),
 	).toBeVisible();
 	const similarPixel = await sampleImagePixel(page, E2E_SIMILAR_FILE_NAME);
 	expect(similarPixel).not.toEqual(primaryPixel);
+});
+
+test("image navigation keeps the viewer and source event stream across records", async ({
+	page,
+	request,
+}) => {
+	const sortedState = {
+		...defaultState,
+		sortBy: "name" as const,
+		sortOrder: "asc" as const,
+	};
+	const response = await apiRequest(request, "media/search", {
+		params: {
+			sort: sortedState.sortBy,
+			order: sortedState.sortOrder,
+			limit: 2,
+		},
+	});
+	const [first, second] = mediaSearchResponseSchema.parse(
+		await response.json(),
+	).media;
+	expect(first).toBeDefined();
+	expect(second).toBeDefined();
+	const snapshot = await apiRequest(request, "searchSnapshots/capture", {
+		state: sortedState,
+	});
+	const { id } = captureSearchSnapshotResponseSchema.parse(
+		await snapshot.json(),
+	);
+	const nextDetail = Promise.withResolvers<void>();
+	await page.route(
+		(url) =>
+			apiPathPattern("media/getDetails").test(url.pathname) &&
+			url.pathname.endsWith(`/${second.id}/details`),
+		async (route) => {
+			await nextDetail.promise;
+			await route.continue();
+		},
+	);
+	let sourceStreams = 0;
+	page.on("request", (request) => {
+		if (
+			new URL(request.url()).pathname === `/api/sources/${E2E_SOURCE_ID}/events`
+		)
+			sourceStreams++;
+	});
+	await page.goto(`/search?search=${id}`);
+	await waitForAppHydration(page);
+	await openMediaDetail(page, first.id, "/search");
+	await expect(
+		page.getByRole("heading", { name: first.fileName, exact: true }),
+	).toBeVisible();
+	const viewer = page.locator("[data-media-viewer]");
+	const initialView = await viewer.elementHandle();
+	expect(initialView).not.toBeNull();
+	await expect.poll(() => sourceStreams).toBe(1);
+	try {
+		await page.keyboard.press("ArrowRight");
+		await expect(page).toHaveURL(mediaPath(second.id));
+		await expect(viewer.locator("img")).toHaveAttribute("alt", first.fileName);
+		await expect(page.locator("[inert] [data-media-viewer]")).toBeVisible();
+	} finally {
+		nextDetail.resolve();
+	}
+	await expect(
+		page.getByRole("heading", { name: second.fileName, exact: true }),
+	).toBeVisible();
+	await expect(
+		viewer.getByRole("img", { name: second.fileName, exact: true }),
+	).toBeVisible();
+	expect(
+		await viewer.evaluate(
+			(element, original) => element === original,
+			initialView,
+		),
+	).toBe(true);
+	await page.keyboard.press("ArrowLeft");
+	await expect(page).toHaveURL(mediaPath(first.id));
+	await expect(
+		viewer.getByRole("img", { name: first.fileName, exact: true }),
+	).toBeVisible();
+	expect(sourceStreams).toBe(1);
 });
 
 test("media detail follows the second search result after returning to search", async ({

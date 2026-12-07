@@ -5,9 +5,13 @@ import { expect, test, waitForAppHydration } from "./support/test";
 
 const searchEndpoint = apiPathPattern("media/search");
 
-function getSearchOffset(postData: string | null): number | undefined {
-	const offset = postData?.match(/"offset"\s*:\s*(\d+)/)?.[1];
-	return offset === undefined ? undefined : Number(offset);
+function searchPageKey(postData: string | null): string | undefined {
+	if (!postData) return;
+	const { params } = JSON.parse(postData) as {
+		params?: { cursor?: { id: string }; offset?: number };
+	};
+	if (!params) return;
+	return params.cursor?.id ?? String(params.offset ?? 0);
 }
 
 async function verifyRestoredScrollerDuringFastPageFetch(
@@ -20,7 +24,7 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 	await page.setViewportSize({ width: 1280, height: 633 });
 
 	let delaySearchRequests = false;
-	let highestRequestedOffset = 0;
+	const requestedPages = new Set<string>();
 	let delayedNextPageRequestCount = 0;
 	let delayedNextPageRequestHeld = false;
 	let releaseDelayedNextPageRequest: () => void = () => {};
@@ -34,12 +38,10 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 	});
 	await page.route(searchEndpoint, async (route) => {
 		if (route.request().method() === "POST") {
-			const offset = getSearchOffset(route.request().postData());
+			const key = searchPageKey(route.request().postData());
 			const isBeyondLoadedPages =
-				offset !== undefined && offset > highestRequestedOffset;
-			if (offset !== undefined) {
-				highestRequestedOffset = Math.max(highestRequestedOffset, offset);
-			}
+				key !== undefined && key !== "0" && !requestedPages.has(key);
+			if (key !== undefined) requestedPages.add(key);
 			const shouldHoldRequest =
 				isBeyondLoadedPages &&
 				delaySearchRequests &&
@@ -108,7 +110,7 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 		page.getByRole("heading", { name: mediaFileName, exact: true }),
 	).toBeVisible();
 
-	const loadedOffsetBeforeReturn = highestRequestedOffset;
+	const loadedPagesBeforeReturn = new Set(requestedPages);
 	delaySearchRequests = true;
 	if (returnMethod === "browser") {
 		await page.goBack();
@@ -166,10 +168,15 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 		(element) => element.scrollHeight,
 	);
 	const nextPageResponsePromise = page.waitForResponse(
-		(response) =>
-			apiRoute("media/search")(new URL(response.url())) &&
-			(getSearchOffset(response.request().postData()) ?? 0) >
-				loadedOffsetBeforeReturn,
+		(response) => {
+			const key = searchPageKey(response.request().postData());
+			return (
+				apiRoute("media/search")(new URL(response.url())) &&
+				key !== undefined &&
+				key !== "0" &&
+				!loadedPagesBeforeReturn.has(key)
+			);
+		},
 		{ timeout: 30_000 },
 	);
 	await scroller.hover();
@@ -269,6 +276,7 @@ for (const restorationCase of restorationCases) {
 		browserHealth,
 	}) => {
 		const successfulOffsets: number[] = [];
+		const cursorOffsets = new Map<string, number>();
 		let allowRetry = false;
 		browserHealth.allowResponseFailure(apiPathPattern("media/search"));
 		browserHealth.allowConsole(
@@ -277,7 +285,10 @@ for (const restorationCase of restorationCases) {
 		await page.route(searchEndpoint, async (route) => {
 			const body = route.request().postDataJSON();
 			const params = body.params;
-			const offset = params.offset ?? 0;
+			const offset =
+				(params.cursor && cursorOffsets.get(params.cursor.id)) ??
+				params.offset ??
+				0;
 			if (offset === 4 && !allowRetry) {
 				await route.fulfill({ status: 503, body: "Unavailable" });
 				return;
@@ -296,9 +307,15 @@ for (const restorationCase of restorationCases) {
 				},
 			});
 			const results = await response.json();
+			const nextOffset = offset + results.media.length;
+			const nextCursor =
+				nextOffset < 9 && results.nextCursor
+					? { ...results.nextCursor, total: 9 }
+					: null;
+			if (nextCursor) cursorOffsets.set(nextCursor.id, nextOffset);
 			await route.fulfill({
 				response,
-				json: { ...results, total: 9 },
+				json: { ...results, total: 9, nextCursor },
 			});
 		});
 		// The intercepted first page must come from client-side navigation.

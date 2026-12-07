@@ -1,3 +1,18 @@
+export type MediaFileRevision = {
+	etag: string;
+	size: number;
+	immutable: boolean;
+};
+
+function matchesEntityTag(header: string, etag: string): boolean {
+	return (
+		header.trim() === "*" ||
+		(header.match(/(?:W\/)?"[^"]*"/g) ?? []).some(
+			(tag) => tag.replace(/^W\//, "") === etag,
+		)
+	);
+}
+
 type ByteRange = { start: number; end: number };
 
 function resolveRange(
@@ -24,29 +39,43 @@ export function createMediaFileResponse(
 	request: Pick<Request, "method" | "headers">,
 	file: Blob,
 	contentType: string,
+	revision?: MediaFileRevision,
 ): Response {
+	const size = revision?.size ?? file.size;
 	const headers = new Headers({
 		"Accept-Ranges": "bytes",
-		"Cache-Control": "no-store",
+		"Cache-Control": revision
+			? revision.immutable
+				? "private, max-age=31536000, immutable"
+				: "private, no-cache"
+			: "no-store",
 		"Content-Type": contentType,
-		"Content-Length": String(file.size),
+		"Content-Security-Policy": "sandbox",
+		"X-Content-Type-Options": "nosniff",
 	});
-	// If-Range cannot be validated without a stable representation validator, so send the whole file.
+	if (revision) {
+		headers.set("ETag", revision.etag);
+		const condition = request.headers.get("If-None-Match");
+		if (condition && matchesEntityTag(condition, revision.etag)) {
+			return new Response(null, { status: 304, headers });
+		}
+	}
+	headers.set("Content-Length", String(size));
 	const rangeHeader = request.headers.get("Range");
+	const ifRange = request.headers.get("If-Range");
 	const range =
-		request.method === "GET" && rangeHeader && !request.headers.has("If-Range")
-			? resolveRange(rangeHeader, file.size)
+		request.method === "GET" &&
+		rangeHeader &&
+		(ifRange === null || ifRange === revision?.etag)
+			? resolveRange(rangeHeader, size)
 			: undefined;
 	if (range === null) {
-		headers.set("Content-Range", `bytes */${file.size}`);
+		headers.set("Content-Range", `bytes */${size}`);
 		headers.set("Content-Length", "0");
 		return new Response(null, { status: 416, headers });
 	}
 	if (range) {
-		headers.set(
-			"Content-Range",
-			`bytes ${range.start}-${range.end}/${file.size}`,
-		);
+		headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
 		headers.set("Content-Length", String(range.end - range.start + 1));
 		return new Response(file.slice(range.start, range.end + 1), {
 			status: 206,

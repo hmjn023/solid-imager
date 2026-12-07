@@ -76,7 +76,7 @@ describe("createConnection", () => {
 		// Ensure PgLite constructor was called
 		const { PGlite } = await import("@electric-sql/pglite");
 		expect(PGlite).toHaveBeenCalledWith(config.pglite.path, {
-			extensions: { vector: expect.anything() },
+			extensions: { vector: expect.anything(), pg_trgm: expect.anything() },
 		});
 	});
 

@@ -1,3 +1,8 @@
+import { realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import { medias, mediaSources } from "@solid-imager/db/schema";
+import { and, eq } from "drizzle-orm";
+import { db } from "~/infrastructure/db";
 import { getContentTypeFromExtension } from "@solid-imager/core/media/files";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import type { ThumbnailSize } from "@solid-imager/core/thumbnails";
@@ -8,24 +13,83 @@ import {
 	THUMBNAIL_SIZE_SMALL,
 } from "~/infrastructure/jobs/thumbnails";
 import { logger } from "~/infrastructure/logger";
-import { services } from "~/infrastructure/service-registry";
 import { resolveSafePath } from "~/infrastructure/storage/server-media-storage";
 
-export async function readOriginalMediaFile(sourceId: string, mediaId: string) {
-	const media = await services.getMediaRepository().findById(mediaId);
-	if (!media || media.mediaSourceId !== sourceId) {
+export async function readOriginalMediaFile(
+	sourceId: string,
+	mediaId: string,
+	version?: string,
+) {
+	const [media] = await db
+		.select({
+			filePath: medias.filePath,
+			fileName: medias.fileName,
+			modifiedAt: medias.modifiedAt,
+			sourceType: mediaSources.type,
+			connectionInfo: mediaSources.connectionInfo,
+		})
+		.from(medias)
+		.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
+		.where(and(eq(medias.id, mediaId), eq(medias.mediaSourceId, sourceId)));
+	if (!media) {
 		return { error: "NOT_FOUND", message: "Media not found" } as const;
 	}
-	const source = await services.getSourceRepository().findById(sourceId);
-	if (source?.type !== "local") {
+	if (media.sourceType !== "local") {
 		return { error: "BAD_REQUEST", message: "Invalid media source" } as const;
 	}
-	const connection = localConnectionSchema.parse(source.connectionInfo);
-	const file = Bun.file(resolveSafePath(connection.path, media.filePath));
-	if (!(await file.exists())) {
+	const connection = localConnectionSchema.parse(media.connectionInfo);
+	const filePath = resolveSafePath(connection.path, media.filePath);
+	const stats = await stat(filePath, { bigint: true }).catch(
+		(error: NodeJS.ErrnoException) => {
+			if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
+			throw error;
+		},
+	);
+	if (!stats?.isFile()) {
 		return { error: "NOT_FOUND", message: "File not found on disk" } as const;
 	}
-	return { file, contentType: getContentTypeFromExtension(media.fileName) };
+	const modifiedAt = media.modifiedAt.getTime();
+	const etag =
+		'"' +
+		[stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs]
+			.map((part) => part.toString(16))
+			.join("-") +
+		'"';
+	return {
+		file: Bun.file(filePath),
+		filePath,
+		contentType: getContentTypeFromExtension(media.fileName),
+		revision: {
+			etag,
+			size: Number(stats.size),
+			immutable:
+				version === String(modifiedAt) &&
+				Number(stats.mtimeNs / 1_000_000n) === modifiedAt,
+		},
+	};
+}
+
+/** Offload only files reachable through the operator's shared, read-only mount. */
+export async function mediaAccelerationPath(
+	filePath: string,
+	enabled: boolean,
+) {
+	const root = process.env.NGINX_MEDIA_ROOT;
+	if (!root || !enabled) return;
+	const resolved = await realpath(filePath).catch(() => undefined);
+	if (!resolved) return;
+	const relative = path.relative(path.resolve(root), resolved);
+	if (
+		!relative ||
+		relative === ".." ||
+		relative.startsWith(`..${path.sep}`) ||
+		path.isAbsolute(relative)
+	)
+		return;
+	return (
+		"/_solid-imager-files/" +
+		relative.split(path.sep).map(encodeURIComponent).join("/")
+	);
 }
 
 export async function readMediaThumbnail(
@@ -33,9 +97,12 @@ export async function readMediaThumbnail(
 	mediaId: string,
 	size: ThumbnailSize = THUMBNAIL_SIZE_LARGE,
 	cacheKey?: string,
+	accelerate = false,
 ) {
-	const file = Bun.file(getThumbnailPath(sourceId, mediaId, size));
+	const filePath = getThumbnailPath(sourceId, mediaId, size);
+	const file = Bun.file(filePath);
 	if (await file.exists()) {
+		const accelerationPath = await mediaAccelerationPath(filePath, accelerate);
 		return {
 			status: 200,
 			headers: {
@@ -45,7 +112,8 @@ export async function readMediaThumbnail(
 						: "private, max-age=31536000, immutable",
 				"content-type": "image/webp",
 			},
-			body: file.stream(),
+			body: accelerationPath ? new Blob().stream() : file.stream(),
+			accelerationPath,
 		} as const;
 	}
 

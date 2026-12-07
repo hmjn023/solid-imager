@@ -48,6 +48,22 @@ export const jobsContract = {
 		)
 		.input(z.object({}))
 		.output(z.array(jobDtoSchema)),
+	badge: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "GET",
+				path: "/jobs/badge",
+				tags: ["Jobs"],
+				summary: "進行中と失敗のジョブ件数",
+			}),
+		)
+		.output(
+			z.object({
+				active: z.number().int().nonnegative(),
+				failed: z.number().int().nonnegative(),
+			}),
+		),
 	list: oc
 		.meta(
 			openapi({

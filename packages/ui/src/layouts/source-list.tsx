@@ -177,6 +177,7 @@ export function SourceList(props: SourceListProps) {
 									}`}
 								>
 									<Link
+										preload="intent"
 										aria-current={
 											isCurrentSource(source().id) ? "page" : undefined
 										}

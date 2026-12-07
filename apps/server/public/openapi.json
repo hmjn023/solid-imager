@@ -5881,6 +5881,41 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
+                      },
+                      "pagination": {
+                        "type": "string",
+                        "const": "cursor"
+                      },
+                      "cursor": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 4096
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "value",
+                          "total"
+                        ]
                       }
                     }
                   }
@@ -5991,6 +6026,45 @@
                     },
                     "total": {
                       "type": "number"
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "value": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 4096
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "value",
+                            "total"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -7447,6 +7521,15 @@
             }
           },
           {
+            "in": "query",
+            "name": "t",
+            "schema": {
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
             "in": "header",
             "name": "range",
             "schema": {
@@ -7456,6 +7539,13 @@
           {
             "in": "header",
             "name": "if-range",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "if-none-match",
             "schema": {
               "type": "string"
             }
@@ -7474,6 +7564,21 @@
               }
             },
             "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "accept-ranges": {
                 "schema": {
                   "type": "string"
@@ -7513,6 +7618,66 @@
               }
             },
             "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "accept-ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-range": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "OK",
+            "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "accept-ranges": {
                 "schema": {
                   "type": "string"
@@ -7593,12 +7758,81 @@
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
+          },
+          {
+            "in": "query",
+            "name": "t",
+            "schema": {
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
             "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "accept-ranges": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-length": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-range": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "OK",
+            "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "accept-ranges": {
                 "schema": {
                   "type": "string"
@@ -18995,6 +19229,44 @@
                     ],
                     "additionalProperties": false
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/badge": {
+      "get": {
+        "operationId": "jobs.badge",
+        "summary": "進行中と失敗のジョブ件数",
+        "tags": [
+          "Jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "active": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "failed": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "active",
+                    "failed"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }

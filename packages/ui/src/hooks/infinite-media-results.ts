@@ -6,7 +6,13 @@ import type {
 	QueryKey,
 } from "@tanstack/solid-query";
 import { isServer } from "@solidjs/web";
-import { createMemo, untrack } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	onSettled,
+	untrack,
+} from "solid-js";
 import { type QueryStateLike, toQueryUiState } from "../query-state";
 import { createSynchronousState } from "../utils/synchronous-state";
 import { createStableMediaResults } from "./stable-media-results";
@@ -22,6 +28,7 @@ type MediaQuery = Pick<
 > & {
 	dataUpdatedAt: number;
 	hasNextPage: boolean;
+	isFetchNextPageError: boolean;
 	isFetching: boolean;
 	fetchNextPage: (options: FetchNextPageOptions) => Promise<unknown>;
 };
@@ -77,6 +84,46 @@ export function createInfiniteMediaResults(
 			nextPage.set(false);
 		}
 	};
+	const [mounted, setMounted] = createSignal(false);
+	onSettled(() => {
+		setMounted(true);
+	});
+	let attempted = "";
+	createEffect(
+		() => {
+			if (!mounted()) return;
+			const entry = rendered();
+			const key = JSON.stringify(options().queryKey);
+			return settings.isRestored() &&
+				entry?.key === key &&
+				entry.data.pages.length === 1 &&
+				entry.data.pages[0]?.nextCursor &&
+				!query().isFetchNextPageError &&
+				query().fetchStatus === "idle"
+				? key
+				: undefined;
+		},
+		(key) => {
+			if (!key || key === attempted || document.visibilityState !== "visible")
+				return;
+			if (
+				"connection" in navigator &&
+				(navigator.connection as { saveData?: boolean })?.saveData
+			)
+				return;
+			const load = () => {
+				attempted = key;
+				void fetchNextPage();
+			};
+			if (typeof requestIdleCallback === "function") {
+				const idle = requestIdleCallback(load, { timeout: 1200 });
+				return () => cancelIdleCallback(idle);
+			}
+			const timer = setTimeout(load, 150);
+			return () => clearTimeout(timer);
+		},
+	);
+
 	return {
 		data,
 		fetchNextPage,

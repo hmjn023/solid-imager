@@ -19,8 +19,9 @@ export async function loadInitialSearch(
 	queryClient: QueryClient,
 	snapshotId?: string,
 	sourceId?: string,
+	preload = false,
 ): Promise<InitialSearchState | undefined> {
-	if (!isServer) return;
+	if (!isServer && !preload) return;
 
 	const snapshot = snapshotId
 		? await orpc.searchSnapshots.get({ id: snapshotId }).catch(() => undefined)
@@ -53,6 +54,10 @@ export async function loadInitialSearch(
 					limit: Math.max(state.limit, SEARCH_COLLECTION_PAGE_SIZE),
 				}),
 			);
+	if (!isServer) {
+		void load.catch(() => undefined);
+		return;
+	}
 	await load.catch(() => {
 		// Keep the regular browser query and its retry UI available after a server error.
 		queryClient.removeQueries({

@@ -6,6 +6,12 @@ http {
     include       /etc/nginx/mime.types;
     default_type  application/octet-stream;
 
+    sendfile on;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css text/javascript application/javascript application/json application/xml image/svg+xml;
+
     # Media uploads are sent as multipart request bodies.
     client_max_body_size 100m;
 
@@ -14,6 +20,7 @@ http {
 
     upstream solid_imager {
         server 127.0.0.1:${NITRO_PORT};
+        keepalive 32;
         # Compose を使う場合は上の行と入れ替える。
         # server app:${NITRO_PORT};
     }
@@ -30,6 +37,8 @@ http {
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection $connection_upgrade;
+    # Enable only with the shared read-only mount below and NGINX_MEDIA_ROOT in the app.
+    proxy_set_header X-Solid-Imager-Accel "";
 
     server {
         # mise のローカル検証ではループバックで待ち受ける。
@@ -56,9 +65,26 @@ http {
         location ~ ^/api/(sources/[^/]+|imports|jobs)/events$ {
             proxy_pass http://solid_imager;
             proxy_buffering off;
+            gzip off;
             proxy_cache off;
             proxy_read_timeout 1h;
             proxy_send_timeout 1h;
+        }
+
+        # Optional: mount the same media/thumbnail directory tree here read-only,
+        # set NGINX_MEDIA_ROOT to its absolute path inside the app, then change
+        # X-Solid-Imager-Accel above to "1".
+        location ^~ /_solid-imager-files/ {
+            internal;
+            alias /srv/solid-imager-files/;
+            disable_symlinks on from=/srv/solid-imager-files/;
+            max_ranges 1;
+            etag off;
+            if_modified_since off;
+            gzip off;
+            add_header ETag $upstream_http_x_accel_media_etag;
+            add_header Content-Security-Policy sandbox always;
+            add_header X-Content-Type-Options nosniff always;
         }
 
         location / {

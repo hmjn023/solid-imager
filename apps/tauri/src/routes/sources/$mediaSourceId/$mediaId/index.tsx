@@ -9,7 +9,6 @@ import {
 } from "@solid-imager/ui/screens/media-detail";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, useRouterState } from "@tanstack/solid-router";
-import { Show } from "solid-js";
 import { MediaActions } from "~/components/media/media-actions";
 import { MediaSidebar } from "~/components/media/media-sidebar";
 import { MediaViewer } from "~/components/media/media-viewer";
@@ -66,52 +65,47 @@ function MediaDetailRoute() {
 	const sourceName = () =>
 		readQueryData(mediaSources)?.find((source) => source.id === mediaSourceId())
 			?.name ?? t("mediaDetail.defaultSourceName");
-	const routeKey = () => `${mediaSourceId()}:${mediaId()}`;
 	const transport = createTauriTransport(mediaSourceId);
 
 	return (
-		<Show keyed when={routeKey()}>
-			{(_key) => (
-				<MediaDetailScreen
-					mediaDetailsQueryOptions={mediaDetailsQueryOptions}
-					mediaId={mediaId}
-					mediaSourceId={mediaSourceId}
-					onAdditionalInvalidate={async () => {
-						await queryClient.invalidateQueries({
-							queryKey: projectsQueryKeys.forMedia(mediaId()),
-						});
-					}}
-					renderHeader={(media, _isUpdating, onUpdate) => (
-						<MediaDetailHeader
-							media={media}
-							onUpdate={() => onUpdate()}
-							renderActions={(actionMedia, actionOnUpdate) => (
-								<MediaActions media={actionMedia} onUpdate={actionOnUpdate} />
-							)}
-							sourceName={sourceName()}
-						/>
+		<MediaDetailScreen
+			mediaDetailsQueryOptions={mediaDetailsQueryOptions}
+			mediaId={mediaId}
+			mediaSourceId={mediaSourceId}
+			onAdditionalInvalidate={async () => {
+				await queryClient.invalidateQueries({
+					queryKey: projectsQueryKeys.forMedia(mediaId()),
+				});
+			}}
+			renderHeader={(media, _isUpdating, onUpdate) => (
+				<MediaDetailHeader
+					media={media}
+					onUpdate={() => onUpdate()}
+					renderActions={(actionMedia, actionOnUpdate) => (
+						<MediaActions media={actionMedia} onUpdate={actionOnUpdate} />
 					)}
-					renderMediaSidebar={(media, isUpdating, onUpdate) => (
-						<MediaSidebar
-							isUpdating={isUpdating}
-							media={media}
-							onUpdate={onUpdate}
-						/>
-					)}
-					renderMediaViewer={(media) => <MediaViewer media={media} />}
-					renderRelatedMedia={(media) => (
-						<RelatedMedia
-							media={media}
-							queryOptions={relatedMediaQueryOptions}
-							renderThumbnail={(thumbnailProps) => (
-								<ThumbnailImage {...thumbnailProps} />
-							)}
-						/>
-					)}
-					sourceRootPath={sourceRootPath()}
-					transport={transport()}
+					sourceName={sourceName()}
 				/>
 			)}
-		</Show>
+			renderMediaSidebar={(media, isUpdating, onUpdate) => (
+				<MediaSidebar
+					isUpdating={isUpdating}
+					media={media}
+					onUpdate={onUpdate}
+				/>
+			)}
+			renderMediaViewer={(media) => <MediaViewer media={media} />}
+			renderRelatedMedia={(media) => (
+				<RelatedMedia
+					media={media}
+					queryOptions={relatedMediaQueryOptions}
+					renderThumbnail={(thumbnailProps) => (
+						<ThumbnailImage {...thumbnailProps} />
+					)}
+				/>
+			)}
+			sourceRootPath={sourceRootPath()}
+			transport={transport()}
+		/>
 	);
 }

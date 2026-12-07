@@ -1,11 +1,14 @@
 /// <reference types="node" />
 
-import type { MediaSearchRequest } from "@solid-imager/core/media";
+import type {
+	MediaSearchCursor,
+	MediaSearchRequest,
+} from "@solid-imager/core/media";
 import type { SearchCriterion, SearchGroup } from "@solid-imager/core/search";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { TransactionRollbackError } from "drizzle-orm";
+import { sql, TransactionRollbackError } from "drizzle-orm";
 import fc from "fast-check";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { mediaDetails, medias, mediaSources, mediaTags, tags } from "../schema";
 import { createMigratedOracleDatabase } from "../tests/migrated-oracle-database";
 import { createMediaRepository } from "./media-repository";
@@ -396,6 +399,65 @@ const nested: History = {
 		]),
 	]),
 };
+
+it("keeps every cursor page in offset order across NULLs, ties and sub-millisecond dates", async () => {
+	await expect(
+		database.transaction(async (tx) => {
+			await tx.insert(medias).values(
+				[null, 15, 15, 20].map((fileSize, index) => ({
+					id: mediaId(index),
+					mediaSourceId: sourceIds.first,
+					fileName: "tied.png",
+					filePath: `cursor-test-${index}.png`,
+					mediaType: "image" as const,
+					width: 1,
+					height: 1,
+					fileSize,
+					createdAt: sql`timestamp '2025-01-01T00:00:00' + ${index % 2} * interval '1 microsecond'`,
+				})),
+			);
+			const repository = createMediaRepository(() => tx);
+			for (const sort of [
+				"date",
+				"name",
+				"size",
+				"resolution",
+				"rating",
+				"viewCount",
+			] as const) {
+				for (const order of ["asc", "desc"] as const) {
+					const expected = await repository.search(sourceIds.first, {
+						sort,
+						order,
+						limit: 4,
+						offset: 0,
+					});
+					let cursor: MediaSearchCursor | undefined;
+					const received: string[] = [];
+					for (let page = 0; page < 5; page++) {
+						const result = await repository.search(sourceIds.first, {
+							sort,
+							order,
+							limit: 1,
+							offset: 0,
+							pagination: "cursor",
+							cursor,
+						});
+						expect(result.total).toBe(expected.total);
+						received.push(...result.media.map(({ id }) => id));
+						if (!result.nextCursor) {
+							expect(result.nextCursor).toBeNull();
+							break;
+						}
+						cursor = result.nextCursor;
+					}
+					expect(received).toEqual(expected.media.map(({ id }) => id));
+				}
+			}
+			tx.rollback();
+		}),
+	).rejects.toBeInstanceOf(TransactionRollbackError);
+});
 
 const lawId = "media-search-pages";
 

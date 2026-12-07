@@ -1,3 +1,5 @@
+import { mediaContentPath } from "@solid-imager/core/http";
+import { readMediaContext } from "@solid-imager/ui/media-context";
 import { t } from "@solid-imager/i18n";
 import { MediaDetailHeader } from "@solid-imager/ui/media-detail-header";
 import type { MediaDetails } from "@solid-imager/core/media";
@@ -6,9 +8,15 @@ import {
 	MediaDetailScreen,
 	RelatedMedia,
 } from "@solid-imager/ui/screens/media-detail";
-import { useQuery } from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { ClientOnly } from "@tanstack/solid-router";
-import { type Accessor, Show } from "solid-js";
+import {
+	type Accessor,
+	createEffect,
+	createSignal,
+	onCleanup,
+	onSettled,
+} from "solid-js";
 import { MediaActions } from "~/components/media/media-actions";
 import { MediaSidebar } from "~/components/media/media-sidebar";
 import { MediaViewer } from "~/components/media/media-viewer";
@@ -25,26 +33,7 @@ export function MediaDetailPage(props: {
 	mediaId: Accessor<string>;
 	mediaSourceId: Accessor<string>;
 }) {
-	const routeKey = () => `${props.mediaSourceId()}:${props.mediaId()}`;
-	return (
-		<Show keyed when={routeKey()}>
-			{(key) => {
-				const [mediaSourceId, mediaId] = key.split(":");
-				return (
-					<MediaContent
-						mediaId={() => mediaId}
-						mediaSourceId={() => mediaSourceId}
-					/>
-				);
-			}}
-		</Show>
-	);
-}
-
-function MediaContent(props: {
-	mediaId: Accessor<string>;
-	mediaSourceId: Accessor<string>;
-}) {
+	useAdjacentMediaPrefetch(props.mediaId, props.mediaSourceId);
 	const mediaSources = useQuery(mediaSourcesQueryOptions);
 	const transport = createServerTransport(props.mediaSourceId);
 	const sourceName = () =>
@@ -93,6 +82,83 @@ function MediaContent(props: {
 			transport={transport()}
 		/>
 	);
+}
+
+const ADJACENT_IMAGES = 2;
+const MAX_PREFETCH_BYTES = 12 * 1024 * 1024;
+
+function useAdjacentMediaPrefetch(
+	mediaId: Accessor<string>,
+	sourceId: Accessor<string>,
+) {
+	const queryClient = useQueryClient();
+	const [mounted, setMounted] = createSignal(false);
+	onSettled(() => {
+		setMounted(true);
+	});
+	let disposed = false;
+	const warmed = new Set<string>();
+	createEffect(
+		() => (mounted() ? { id: mediaId(), sourceId: sourceId() } : undefined),
+		(current) => {
+			if (!current) return;
+			const context = readMediaContext();
+			if (!context || document.visibilityState !== "visible") return;
+			if (
+				"connection" in navigator &&
+				(navigator.connection as { saveData?: boolean })?.saveData
+			)
+				return;
+			const index = context.items.findIndex(
+				(item) =>
+					item.id === current.id && item.mediaSourceId === current.sourceId,
+			);
+			if (index < 0) return;
+			const adjacent = context.items.slice(
+				Math.max(0, index - ADJACENT_IMAGES),
+				index + ADJACENT_IMAGES + 1,
+			);
+			for (const item of adjacent) {
+				if (item.id === current.id) continue;
+				void queryClient
+					.query(mediaDetailsQueryOptions(item.mediaSourceId, item.id))
+					.then(
+						(detail) => {
+							if (
+								disposed ||
+								mediaId() !== current.id ||
+								sourceId() !== current.sourceId ||
+								detail.mediaType !== "image" ||
+								!detail.fileSize ||
+								detail.fileSize > MAX_PREFETCH_BYTES
+							)
+								return;
+							const url = mediaContentPath(
+								detail.mediaSourceId,
+								detail.id,
+								detail.modifiedAt,
+							);
+							if (warmed.has(url)) return;
+							if (warmed.size >= 24) {
+								const oldest = warmed.values().next().value;
+								if (oldest) warmed.delete(oldest);
+							}
+							warmed.add(url);
+							const image = new Image();
+							image.fetchPriority = "low";
+							image.src = url;
+							void image.decode().catch(() => {
+								warmed.delete(url);
+							});
+						},
+						() => undefined,
+					);
+			}
+		},
+	);
+	onCleanup(() => {
+		disposed = true;
+	});
 }
 
 function ObservedMediaViewer(props: { media: MediaDetails }) {

@@ -1,0 +1,370 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ccc335e4-8a23-4926-9cf8-f86d9a86c3b2",
+  "prevIds": [
+    "b3211078-2e1c-4595-8f69-5fdfec21ed05"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media",
+        "idx_media_created_at"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_created_at",
+        "n|idx|public.idx_media_created_at",
+        "e|idx|public.idx_media_created_at",
+        "n|rel|public.idx_media_created_at"
+      ],
+      "reads": [
+        "e|tbl|public.media",
+        "n|sch|public",
+        "e|col|public.media.created_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media_generation_info",
+        "idx_media_generation_info_prompt_trgm"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_generation_info_prompt_trgm",
+        "n|idx|public.idx_media_generation_info_prompt_trgm",
+        "e|idx|public.idx_media_generation_info_prompt_trgm",
+        "n|rel|public.idx_media_generation_info_prompt_trgm"
+      ],
+      "reads": [
+        "n|tbl|public.media_generation_info",
+        "n|sch|public",
+        "n|col|public.media_generation_info.prompt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media",
+        "idx_media_created_at_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_created_at_id",
+        "n|idx|public.idx_media_created_at_id",
+        "e|idx|public.idx_media_created_at_id",
+        "n|rel|public.idx_media_created_at_id"
+      ],
+      "reads": [
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media.created_at",
+        "n|col|public.media.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media",
+        "idx_media_indexed_at_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_indexed_at_id",
+        "n|idx|public.idx_media_indexed_at_id",
+        "e|idx|public.idx_media_indexed_at_id",
+        "n|rel|public.idx_media_indexed_at_id"
+      ],
+      "reads": [
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media.indexed_at",
+        "n|col|public.media.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media",
+        "idx_media_file_name_trgm"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_file_name_trgm",
+        "n|idx|public.idx_media_file_name_trgm",
+        "e|idx|public.idx_media_file_name_trgm",
+        "n|rel|public.idx_media_file_name_trgm"
+      ],
+      "reads": [
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media.file_name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media",
+        "idx_media_file_path_trgm"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_file_path_trgm",
+        "n|idx|public.idx_media_file_path_trgm",
+        "e|idx|public.idx_media_file_path_trgm",
+        "n|rel|public.idx_media_file_path_trgm"
+      ],
+      "reads": [
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media.file_path"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media",
+        "idx_media_description_trgm"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_description_trgm",
+        "n|idx|public.idx_media_description_trgm",
+        "e|idx|public.idx_media_description_trgm",
+        "n|rel|public.idx_media_description_trgm"
+      ],
+      "reads": [
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media.description"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "tags",
+        "idx_tags_name_trgm"
+      ],
+      "writes": [
+        "s|idx|public.idx_tags_name_trgm",
+        "n|idx|public.idx_tags_name_trgm",
+        "e|idx|public.idx_tags_name_trgm",
+        "n|rel|public.idx_tags_name_trgm"
+      ],
+      "reads": [
+        "n|tbl|public.tags",
+        "n|sch|public",
+        "n|col|public.tags.name"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_generation_info",
+        "name": "idx_media_generation_info_prompt_trgm",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "prompt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "gin_trgm_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media",
+        "name": "idx_media_created_at_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media",
+        "name": "idx_media_indexed_at_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "indexed_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media",
+        "name": "idx_media_file_name_trgm",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "file_name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "gin_trgm_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media",
+        "name": "idx_media_file_path_trgm",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "file_path",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "gin_trgm_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media",
+        "name": "idx_media_description_trgm",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "description",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "gin_trgm_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tags",
+        "name": "idx_tags_name_trgm",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "gin_trgm_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_media_created_at\"]"
+    }
+  ]
+}

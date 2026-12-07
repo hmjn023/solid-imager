@@ -69,6 +69,7 @@ export function NavigationItem(props: {
 				aria-current={active() ? "page" : undefined}
 				aria-label={accessibleLabel()}
 				as={Link}
+				preload="intent"
 				class={cn(
 					"relative h-11 font-medium md:h-10",
 					props.expanded ? "px-3" : "justify-center px-0",
