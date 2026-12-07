@@ -19,6 +19,11 @@ import {
 import type { JSX } from "@solidjs/web";
 import { observePageBoundary } from "./hooks/observe-page-boundary";
 import type { MediaGridImageLoadPolicy } from "./media-grid-item";
+import {
+	createScrollThumbnailQueue,
+	isFastThumbnailScroll,
+} from "./scroll-thumbnail-queue";
+import { MediaGridLinkScope } from "./media-grid-item-link";
 import { getMediaGridColumnCount, mediaGridClassName } from "./skeleton";
 import {
 	getCollectionNavigationIndex,
@@ -28,8 +33,9 @@ import {
 const VIRTUALIZATION_THRESHOLD = 100;
 const GRID_GAP_PX = 12;
 const WINDOW_VIRTUAL_ROWS_OVERSCAN = 4;
-const ELEMENT_PREFETCH_ROWS = 3;
-const ELEMENT_RETAIN_ROWS = 4;
+const ELEMENT_PREFETCH_ROWS = 2;
+const ELEMENT_RETAIN_ROWS = 1;
+const THUMBNAIL_SCROLL_IDLE_MS = 48;
 // Start the next page before the user reaches the last prefetched rows. The
 // request itself is independent of image loading, so this does not increase
 // the number of mounted grid items.
@@ -69,7 +75,9 @@ type TileGridProps<T extends { id: string | number }> = {
 	itemAspectRatio?: number;
 	scrollMode?: "element" | "window";
 	enableVirtualization?: boolean;
+	delegateTileLinks?: boolean;
 	eagerCount?: number;
+	hasThumbnail?: (item: T) => boolean;
 	ariaLabel?: string;
 	onNavigate?: (item: T) => void;
 	onDelete?: (id: T["id"]) => void;
@@ -93,8 +101,10 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		null,
 	);
 	const [scrollMargin, setScrollMargin] = createSignal(0);
+	const thumbnailQueue = createScrollThumbnailQueue();
+	let thumbnailFrame: number | undefined;
+	let fastThumbnailScroll = false;
 	const [elementLoadState, setElementLoadState] = createSignal<{
-		direction: ScrollDirection;
 		endIndex: number;
 		startIndex: number;
 	} | null>(null);
@@ -137,6 +147,11 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		get count() {
 			return rowCount();
 		},
+		get enabled() {
+			return (
+				props.scrollMode !== "element" && Boolean(props.enableVirtualization)
+			);
+		},
 		get estimateSize() {
 			const height = mediaItemHeight() || 320;
 			return () => height;
@@ -149,6 +164,28 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		},
 	});
 
+	const scheduleThumbnails = () => {
+		if (thumbnailFrame !== undefined) return;
+		thumbnailFrame = requestAnimationFrame(() => {
+			thumbnailFrame = undefined;
+			const virtualizer = elementRowVirtualizer;
+			if (!virtualizer?.range) return;
+			const motion = virtualizer.isScrolling
+				? fastThumbnailScroll
+					? "fast"
+					: "slow"
+				: "idle";
+			if (
+				thumbnailQueue.update(
+					virtualizer.range,
+					motion,
+					virtualizer.scrollDirection,
+				)
+			)
+				scheduleThumbnails();
+		});
+	};
+
 	let elementRowVirtualizer:
 		| Virtualizer<HTMLElement, HTMLDivElement>
 		| undefined;
@@ -157,9 +194,14 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			return rowCount();
 		},
 		get enabled() {
-			return props.scrollMode === "element" && scrollElement() !== null;
+			return (
+				props.scrollMode === "element" &&
+				Boolean(props.enableVirtualization) &&
+				scrollElement() !== null
+			);
 		},
 		getScrollElement: () => scrollElement(),
+		initialOffset: () => scrollElement()?.scrollTop ?? 0,
 		get estimateSize() {
 			const height = mediaItemHeight() || 320;
 			return () => height;
@@ -167,18 +209,18 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		gap: GRID_GAP_PX,
 		getItemKey: (index) => index,
 		overscan: 0,
+		isScrollingResetDelay: THUMBNAIL_SCROLL_IDLE_MS,
 		onChange: (instance) => {
 			const range = instance.range;
+			if (range) scheduleThumbnails();
 			const nextState = range
 				? {
-						direction: instance.scrollDirection,
 						endIndex: range.endIndex,
 						startIndex: range.startIndex,
 					}
 				: null;
 			setElementLoadState((previous) => {
 				if (
-					previous?.direction === nextState?.direction &&
 					previous?.endIndex === nextState?.endIndex &&
 					previous?.startIndex === nextState?.startIndex
 				) {
@@ -267,65 +309,44 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	const initialPriorityMediaCount = createMemo(() =>
 		Math.max(columnCount() * INITIAL_PRIORITY_ROWS, 1),
 	);
-	const resolveElementImageLoadPolicy = (
-		rowIndex: number,
-		mediaIndex: number,
-	): MediaGridImageLoadPolicy => {
-		const state = elementLoadState();
-		if (!state) {
-			// A virtualizer can briefly have no measured range while its scroll
-			// container is being restored. Keep mounted rows loadable so a
-			// transient range reset does not blank the entire viewport.
-			return {
-				enabled: true,
-				fetchpriority:
-					mediaIndex < HIGH_PRIORITY_THUMBNAILS ? "high" : undefined,
-				loading: "eager",
-			};
-		}
-
-		const isVisible =
-			rowIndex >= state.startIndex && rowIndex <= state.endIndex;
-		const isForwardPrefetch =
-			state.direction !== "backward" &&
-			rowIndex > state.endIndex &&
-			rowIndex <= state.endIndex + ELEMENT_PREFETCH_ROWS;
-		const isBackwardPrefetch =
-			state.direction === "backward" &&
-			rowIndex < state.startIndex &&
-			rowIndex >= state.startIndex - ELEMENT_PREFETCH_ROWS;
-		const isPrefetch = isForwardPrefetch || isBackwardPrefetch;
-
-		return {
-			// The element virtualizer already bounds the DOM to the visible range
-			// plus a small directional buffer. Keep every mounted row loadable:
-			// during navigation restoration the virtualizer can report the previous
-			// range for one frame, and disabling those rows leaves the viewport blank
-			// when the user scrolls again.
-			enabled: true,
-			fetchpriority:
-				isVisible && mediaIndex < HIGH_PRIORITY_THUMBNAILS
-					? "high"
-					: isPrefetch
-						? "low"
-						: undefined,
-			loading: "eager",
-		};
-	};
 	const createElementImageLoadPolicy = (
 		rowIndex: number,
-		mediaIndex: number,
-	): MediaGridImageLoadPolicy => ({
-		get enabled() {
-			return resolveElementImageLoadPolicy(rowIndex, mediaIndex).enabled;
-		},
-		get fetchpriority() {
-			return resolveElementImageLoadPolicy(rowIndex, mediaIndex).fetchpriority;
-		},
-		get loading() {
-			return resolveElementImageLoadPolicy(rowIndex, mediaIndex).loading;
-		},
-	});
+		column: number,
+	): MediaGridImageLoadPolicy => {
+		const virtualizer = elementRowVirtualizer;
+		const range = virtualizer?.range;
+		const [enabled, setEnabled] = createSignal(
+			!virtualizer?.isScrolling &&
+				(!range ||
+					(rowIndex >= range.startIndex && rowIndex <= range.endIndex)),
+		);
+		const item = thumbnailQueue.register(
+			rowIndex,
+			column,
+			untrack(enabled),
+			setEnabled,
+		);
+		onCleanup(item.remove);
+		scheduleThumbnails();
+		return {
+			get enabled() {
+				return enabled();
+			},
+			get fetchpriority() {
+				const state = elementLoadState();
+				return rowIndex === (state?.startIndex ?? 0) &&
+					column < HIGH_PRIORITY_THUMBNAILS
+					? "high"
+					: undefined;
+			},
+			onSettled: () => {
+				item.settle();
+				scheduleThumbnails();
+			},
+			loading: "eager",
+			cancelOnUnmount: true,
+		};
+	};
 
 	const resolveScrollElement = () => {
 		if (props.scrollMode !== "element") return null;
@@ -378,7 +399,11 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		};
 		window.addEventListener("resize", handleResize);
 
-		const resizeObserver = new ResizeObserver(scheduleMediaGridMetrics);
+		const resizeObserver = new ResizeObserver(([entry]) => {
+			if (entry && entry.contentRect.width !== mediaGridWidth()) {
+				scheduleMediaGridMetrics();
+			}
+		});
 		mediaGridResizeObserver = resizeObserver;
 		if (mediaGridRef) {
 			resizeObserver.observe(mediaGridRef);
@@ -397,29 +422,31 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		};
 	});
 
-	// Re-measure after the grid discovers its scroller or the content offset changes.
-	createEffect(
-		() => ({
-			rowCount: rowCount(),
-			itemHeight: mediaItemHeight(),
-			columnCount: columnCount(),
-			element: scrollElement(),
-			margin: scrollMargin(),
-			virtualizer: mediaRowVirtualizer(),
-			elementMode: props.scrollMode === "element",
-		}),
-		({ element, virtualizer, elementMode }) => {
-			virtualizer.measure();
-			if (elementMode && element) {
-				// Element scroll containers do not consistently emit a native scroll
-				// event when their content is replaced or clamped. Window scrolling in
-				// the v1 screen gets that notification from the browser automatically.
-				// Dispatching lets the virtualizer read the element's current offset
-				// without imperatively writing a possibly stale offset back to it.
-				untrack(() => element.dispatchEvent(new Event("scroll")));
-			}
-		},
-	);
+	createEffect(scrollElement, (element) => {
+		if (!element) return;
+		let offset = element.scrollTop;
+		let sampledAt = performance.now();
+		fastThumbnailScroll = false;
+		const sample = () => {
+			const nextOffset = element.scrollTop;
+			if (nextOffset === offset) return;
+			const now = performance.now();
+			fastThumbnailScroll = isFastThumbnailScroll(
+				Math.abs(nextOffset - offset),
+				now - sampledAt,
+			);
+			offset = nextOffset;
+			sampledAt = now;
+			scheduleThumbnails();
+		};
+		element.addEventListener("scroll", sample, { passive: true });
+		return () => element.removeEventListener("scroll", sample);
+	});
+
+	// Fixed row sizes only need a manual refresh when the estimate changes.
+	createEffect(mediaItemHeight, () => mediaRowVirtualizer().measure(), {
+		defer: true,
+	});
 
 	// A virtualization-enabled library can receive a short page. Observe its
 	// footer until row virtualization takes over; ordinary grids have their
@@ -561,6 +588,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	});
 	onCleanup(() => {
 		disposed = true;
+		if (thumbnailFrame !== undefined) cancelAnimationFrame(thumbnailFrame);
 		props.onReady?.(undefined);
 	});
 
@@ -603,7 +631,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		void focusItem(props.items[next].id);
 	};
 
-	return (
+	const grid = () => (
 		// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegated navigation for the focused tile links/buttons.
 		<section
 			class={cn("@container relative min-w-0 w-full", {
@@ -664,36 +692,43 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				}
 			>
 				<For each={visibleRows()}>
-					{(row) => (
-						<div
-							class={`absolute top-0 left-0 w-full ${mediaGridClassName} virtualized-media-row`}
-							style={{
-								"--media-grid-columns": columnCount(),
-								"--media-grid-row-height": `${row.size}px`,
-								"--media-grid-row-offset": `${row.start - scrollMargin()}px`,
-							}}
-						>
-							<For each={getRowMedia(row.index)}>
-								{(item, index) =>
-									untrack(() =>
-										props.renderItem(
-											item,
-											props.scrollMode === "element"
-												? createElementImageLoadPolicy(
-														row.index,
-														row.index * columnCount() + index(),
-													)
-												: undefined,
-											props.scrollMode === "element" &&
-												row.index < INITIAL_PRIORITY_ROWS,
-										),
-									)
-								}
-							</For>
-						</div>
-					)}
+					{(row) => {
+						return (
+							<div
+								class={`absolute top-0 left-0 w-full ${mediaGridClassName} virtualized-media-row`}
+								style={{
+									"--media-grid-columns": columnCount(),
+									"--media-grid-row-height": `${row.size}px`,
+									"--media-grid-row-offset": `${row.start - scrollMargin()}px`,
+								}}
+							>
+								<For each={getRowMedia(row.index)}>
+									{(item, index) =>
+										untrack(() =>
+											props.renderItem(
+												item,
+												props.scrollMode === "element" &&
+													(props.hasThumbnail?.(item) ?? true)
+													? createElementImageLoadPolicy(row.index, index())
+													: undefined,
+												props.scrollMode === "element" &&
+													row.index < INITIAL_PRIORITY_ROWS,
+											),
+										)
+									}
+								</For>
+							</div>
+						);
+					}}
 				</For>
 			</Show>
 		</section>
+	);
+	return props.delegateTileLinks ? (
+		<MediaGridLinkScope isScrolling={() => mediaRowVirtualizer().isScrolling}>
+			{grid()}
+		</MediaGridLinkScope>
+	) : (
+		grid()
 	);
 }

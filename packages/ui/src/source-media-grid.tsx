@@ -49,7 +49,6 @@ import {
 	DropdownMenuGroupLabel,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
-	DropdownMenuTrigger,
 } from "./dropdown-menu";
 import type { MediaCollectionSelectionMode } from "./hooks/use-media-collection-selection";
 import { useOpenOriginalMedia } from "./media-content-access";
@@ -230,7 +229,15 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 
 	const [collectionRoot, setCollectionRoot] = createSignal<HTMLDivElement>();
 	const actionMenu = createMenuController<Media["id"]>();
-	const actionTriggers = new Map<Media["id"], HTMLButtonElement>();
+	const [openActionMediaId, setOpenActionMediaId] = createSignal<Media["id"]>();
+	const openActionTrigger = createProjection<Record<string, true>>((draft) => {
+		const id = openActionMediaId();
+		for (const previous of Object.keys(draft)) delete draft[previous];
+		if (id) draft[id] = true;
+	}, {});
+	let activeActionTrigger: HTMLButtonElement | undefined;
+	let actionAnchorObserver: MutationObserver | undefined;
+	onCleanup(() => actionAnchorObserver?.disconnect());
 	const [internalContextMenuMedia, setInternalContextMenuMedia] =
 		createSignal<Media>();
 	const [scrollElement, setScrollElement] = createSignal<HTMLElement>();
@@ -444,70 +451,93 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 			"noopener,noreferrer",
 		);
 	};
+	const openActionMenu = (
+		mediaId: Media["id"],
+		trigger: HTMLButtonElement,
+		event: Event,
+		focus: "first" | "last",
+	) => {
+		if (activeActionTrigger === trigger && actionMenu.isOpen()) {
+			actionMenu.close({ event });
+			return;
+		}
+		activeActionTrigger = trigger;
+		setOpenActionMediaId(mediaId);
+		actionAnchorObserver?.disconnect();
+		const root = collectionRoot();
+		if (root) {
+			actionAnchorObserver = new MutationObserver(() => {
+				if (activeActionTrigger === trigger && !trigger.isConnected)
+					actionMenu.close();
+			});
+			actionAnchorObserver.observe(root, { childList: true, subtree: true });
+		}
+		void actionMenu
+			.open({ payload: mediaId, anchor: trigger, event, focus })
+			.then(() => {
+				if (activeActionTrigger !== trigger || actionMenu.isOpen()) return;
+				actionAnchorObserver?.disconnect();
+				setOpenActionMediaId(undefined);
+			});
+	};
 	const ActionMenuTrigger = (triggerProps: {
 		mediaId: Media["id"];
 		fileName: string;
 		inList?: boolean;
-	}) => {
-		const mediaId = untrack(() => triggerProps.mediaId);
-		let trigger: HTMLButtonElement | undefined;
-		onCleanup(() => {
-			const detached = trigger;
-			if (!detached) return;
-			if (actionTriggers.get(mediaId) === detached)
-				actionTriggers.delete(mediaId);
-			if (!actionMenu.isOpen() || actionMenu.getPayload() !== mediaId) return;
-			// Finish the virtual row's removal before returning focus elsewhere.
-			queueMicrotask(() => {
-				if (
-					!detached.isConnected &&
-					actionMenu.isOpen() &&
-					actionMenu.getPayload() === mediaId
-				)
-					actionMenu.close();
-			});
-		});
-		return (
-			<DropdownMenuTrigger
-				controller={actionMenu}
-				payload={mediaId}
-				aria-label={t("sourceList.actionsForValue", {
-					value0: triggerProps.fileName,
-				})}
+	}) => (
+		<button
+			aria-label={t("sourceList.actionsForValue", {
+				value0: triggerProps.fileName,
+			})}
+			aria-haspopup="menu"
+			aria-expanded={openActionTrigger[triggerProps.mediaId] ? "true" : "false"}
+			class={
+				triggerProps.inList
+					? "flex size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:size-8"
+					: "absolute top-0 left-0 z-20 flex size-11 items-start justify-start p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:top-1.5 sm:left-1.5 sm:size-8 sm:items-center sm:justify-center sm:rounded-md sm:border sm:border-border sm:bg-card/90 sm:p-0 sm:text-foreground sm:opacity-0 sm:shadow-2xs sm:transition-opacity sm:hover:bg-muted sm:focus-visible:opacity-100 sm:group-focus-within/tile:opacity-100 sm:group-hover/tile:opacity-100"
+			}
+			data-media-action-trigger={triggerProps.mediaId}
+			data-collection-row-control={triggerProps.inList ? "" : undefined}
+			onClick={(event) => {
+				event.stopPropagation();
+				openActionMenu(
+					triggerProps.mediaId,
+					event.currentTarget,
+					event,
+					"first",
+				);
+			}}
+			onKeyDown={(event) => {
+				if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+				event.preventDefault();
+				openActionMenu(
+					triggerProps.mediaId,
+					event.currentTarget,
+					event,
+					event.key === "ArrowUp" ? "last" : "first",
+				);
+			}}
+			onPointerDown={(event) => {
+				if (!triggerProps.inList) event.stopPropagation();
+			}}
+			type="button"
+		>
+			<span
 				class={
 					triggerProps.inList
-						? "flex size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:size-8"
-						: "absolute top-0 left-0 z-20 flex size-11 items-start justify-start p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:top-1.5 sm:left-1.5 sm:size-8 sm:items-center sm:justify-center sm:rounded-md sm:border sm:border-border sm:bg-card/90 sm:p-0 sm:text-foreground sm:opacity-0 sm:shadow-2xs sm:transition-opacity sm:hover:bg-muted sm:focus-visible:opacity-100 sm:group-focus-within/tile:opacity-100 sm:group-hover/tile:opacity-100"
+						? "contents"
+						: "flex size-7 items-center justify-center rounded-full bg-foreground/45 text-background backdrop-blur-xs sm:contents"
 				}
-				data-collection-row-control={triggerProps.inList ? "" : undefined}
-				onClick={(event) => event.stopPropagation()}
-				onPointerDown={(event) => {
-					if (!triggerProps.inList) event.stopPropagation();
-				}}
-				ref={(element) => {
-					trigger = element;
-					actionTriggers.set(mediaId, element);
-				}}
-				type="button"
 			>
-				<span
-					class={
-						triggerProps.inList
-							? "contents"
-							: "flex size-7 items-center justify-center rounded-full bg-foreground/45 text-background backdrop-blur-xs sm:contents"
-					}
-				>
-					<Ellipsis aria-hidden="true" size={14} />
-				</span>
-			</DropdownMenuTrigger>
-		);
-	};
-	const restoreActionMenuFocus = () => {
-		const mediaId = actionMenu.getPayload();
-		const trigger =
-			mediaId === undefined ? undefined : actionTriggers.get(mediaId);
-		return trigger?.isConnected ? trigger : untrack(collectionRoot);
-	};
+				<Ellipsis aria-hidden="true" size={14} />
+			</span>
+		</button>
+	);
+	const restoreActionMenuFocus = () =>
+		activeActionTrigger?.isConnected
+			? activeActionTrigger
+			: untrack(collectionRoot);
+
 	const renderMenuActionItems = (
 		media: Accessor<Media>,
 		kind: "context" | "dropdown",
@@ -698,6 +728,8 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 
 	const GridContent = () => (
 		<MediaTileGrid
+			delegateTileLinks
+			hasThumbnail={(media) => media.mediaType !== "audio"}
 			items={props.mediaResults()}
 			ariaLabel={t("sourceMediaScreen.mediaList")}
 			itemAspectRatio={props.itemAspectRatio}
@@ -1319,6 +1351,37 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 						</ContextMenu>
 						<DropdownMenu
 							controller={actionMenu}
+							onOpenChange={(open, details) => {
+								if (
+									open ||
+									details.reason !== "outside-press" ||
+									!details.event
+								)
+									return;
+								const event = details.event;
+								if ("button" in event && event.button !== 0) return;
+								const target = event.composedPath()[0];
+								const trigger =
+									target instanceof Element
+										? target.closest<HTMLButtonElement>(
+												"[data-media-action-trigger]",
+											)
+										: null;
+								const mediaId = trigger?.dataset.mediaActionTrigger;
+								if (
+									!trigger ||
+									!mediaId ||
+									!collectionRoot()?.contains(trigger)
+								)
+									return;
+								// The pointer-modal layer consumes this click. Switch its anchor and
+								// payload in place instead of closing the shared menu.
+								details.cancel();
+								queueMicrotask(() => {
+									if (trigger.isConnected)
+										openActionMenu(mediaId, trigger, event, "first");
+								});
+							}}
 							placement={viewMode() === "list" ? "bottom-end" : "bottom-start"}
 						>
 							<DropdownMenuContent<Media["id"]>

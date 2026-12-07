@@ -7,7 +7,7 @@ export const nativeMediaSandboxMessage =
 
 type UrlMatcher = RegExp | string;
 
-type BrowserHealth = {
+export type BrowserHealth = {
 	allowConsole: (matcher: UrlMatcher) => void;
 	allowRequestFailure: (matcher: UrlMatcher, errorMatcher?: UrlMatcher) => void;
 	allowResponseFailure: (matcher: UrlMatcher) => void;

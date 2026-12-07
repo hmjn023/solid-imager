@@ -4,12 +4,14 @@ import type {
 	InfiniteData,
 	QueryClient,
 	QueryKey,
+	RefetchOptions,
 } from "@tanstack/solid-query";
 import { isServer } from "@solidjs/web";
 import {
 	createEffect,
 	createMemo,
 	createSignal,
+	onCleanup,
 	onSettled,
 	untrack,
 } from "solid-js";
@@ -30,6 +32,7 @@ type MediaQuery = Pick<
 	hasNextPage: boolean;
 	isFetchNextPageError: boolean;
 	isFetching: boolean;
+	refetch: (options: RefetchOptions) => Promise<unknown>;
 	fetchNextPage: (options: FetchNextPageOptions) => Promise<unknown>;
 };
 
@@ -70,6 +73,17 @@ export function createInfiniteMediaResults(
 	// Track the actual pagination command without reading the query's async
 	// data projection on the first paint, when it has not settled yet.
 	const nextPage = createSynchronousState(false);
+	let refreshAfterPage: string | undefined;
+	onCleanup(() => {
+		refreshAfterPage = undefined;
+	});
+	const refresh = () => {
+		if (nextPage.current()) {
+			refreshAfterPage = JSON.stringify(options().queryKey);
+			return;
+		}
+		void untrack(query).refetch({ cancelRefetch: false });
+	};
 	const fetchNextPage = async () => {
 		if (
 			!settings.isRestored() ||
@@ -82,6 +96,10 @@ export function createInfiniteMediaResults(
 			return await untrack(query).fetchNextPage({ cancelRefetch: false });
 		} finally {
 			nextPage.set(false);
+			const refreshKey = refreshAfterPage;
+			refreshAfterPage = undefined;
+			if (refreshKey && refreshKey === JSON.stringify(options().queryKey))
+				refresh();
 		}
 	};
 	const [mounted, setMounted] = createSignal(false);
@@ -128,6 +146,7 @@ export function createInfiniteMediaResults(
 		data,
 		fetchNextPage,
 		isFetchingNextPage: nextPage.read,
+		refresh,
 		results,
 		current: () => rendered()?.key === JSON.stringify(options().queryKey),
 		contentState: () => {

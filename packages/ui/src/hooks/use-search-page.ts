@@ -361,13 +361,13 @@ export function useSearchPage(
 		if (refreshDebounceMs <= 0) {
 			// Refetching the observer targets its current exact query key. Do not
 			// invalidate cached results for other sources, modes, or conditions.
-			void untrack(() => searchResultQuery().refetch());
+			results.refresh();
 			setRefreshTimer(null);
 			return;
 		}
 		setRefreshTimer(
 			setTimeout(() => {
-				void untrack(() => searchResultQuery().refetch());
+				results.refresh();
 				setRefreshTimer(null);
 			}, refreshDebounceMs),
 		);

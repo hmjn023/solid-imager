@@ -454,8 +454,16 @@ test("source intent prefetch uses saved filters and revalidates on entry @deskto
 
 test("a source change invalidates an inactive prefetched detail @desktop-only", async ({
 	page,
+	browserHealth,
 	request,
 }) => {
+	// Leaving the detail can cancel its speculative reads for neighboring items.
+	for (const operation of ["media/getDetails", "media/getContent"]) {
+		const neighborRequest = new RegExp(
+			`^(?!.*/${E2E_PRIMARY_MEDIA_ID}/).*${apiPathPattern(operation).source}`,
+		);
+		browserHealth.allowRequestFailure(neighborRequest, "net::ERR_ABORTED");
+	}
 	const location = { sourceId: E2E_SOURCE_ID, mediaId: E2E_PRIMARY_MEDIA_ID };
 	const description = "Updated after the detail was prefetched";
 	const getDetails = apiResponse("media/getDetails");

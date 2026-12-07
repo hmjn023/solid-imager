@@ -383,9 +383,7 @@ export function useSourceMediaPage(
 	);
 
 	// --- Refresh helpers ---
-	const refreshMediaQuery = () => {
-		void mediaQuery.refetch();
-	};
+	const refreshMediaQuery = results.refresh;
 
 	const [mediaRefreshTimer, setMediaRefreshTimer] = createSignal<ReturnType<
 		typeof setTimeout

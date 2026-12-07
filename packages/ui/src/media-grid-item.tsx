@@ -8,6 +8,8 @@ export const MEDIA_GRID_IMAGE_SIZES =
 	"(min-width: 1536px) 12vw, (min-width: 1120px) 14vw, (min-width: 960px) 17vw, (min-width: 640px) 25vw, 50vw";
 
 export type MediaGridImageLoadPolicy = {
+	cancelOnUnmount?: boolean;
+	onSettled?: () => void;
 	enabled?: boolean;
 	fetchpriority?: "high" | "low" | "auto";
 	loading?: "eager" | "lazy";
@@ -19,6 +21,8 @@ export type MediaGridMedia = Pick<
 >;
 
 type TileThumbnailProps = {
+	cancelOnUnmount?: boolean;
+	onSettled?: () => void;
 	alt: string;
 	class: string;
 	enabled?: boolean;
@@ -126,7 +130,7 @@ export function MediaGridTile(
 	return (
 		<LinkComponent
 			class={cn(
-				"group relative block aspect-landscape w-full overflow-hidden rounded-md bg-muted text-start outline-none ring-offset-2 ring-offset-background transition focus-visible:ring-2 focus-visible:ring-ring",
+				"group relative block aspect-landscape w-full overflow-hidden rounded-md bg-muted text-start outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
 				props.isSelected
 					? "ring-2 ring-primary"
 					: props.isPreviewSelected
@@ -166,10 +170,16 @@ export function MediaGridTile(
 					alt: props.title,
 					class: cn(
 						"h-full w-full object-cover",
-						"transition duration-200 motion-safe:group-hover:scale-105 motion-reduce:transition-none",
+						"transition-transform duration-200 motion-safe:group-hover:scale-105 motion-reduce:transition-none",
 						props.thumbnailClass,
 					),
 					height: props.height,
+					get onSettled() {
+						return props.imageLoadPolicy?.onSettled;
+					},
+					get cancelOnUnmount() {
+						return props.imageLoadPolicy?.cancelOnUnmount;
+					},
 					get enabled() {
 						return props.imageLoadPolicy?.enabled;
 					},

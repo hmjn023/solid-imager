@@ -3,6 +3,7 @@ import {
 	createEffect,
 	createSignal,
 	isHydrating,
+	onCleanup,
 	onSettled,
 	Show,
 	untrack,
@@ -25,6 +26,8 @@ export interface StaticThumbnailSource {
 }
 
 export interface ThumbnailImageProps {
+	cancelOnUnmount?: boolean;
+	onSettled?: () => void;
 	alt: string;
 	class?: string;
 	enabled?: boolean;
@@ -36,6 +39,150 @@ export interface ThumbnailImageProps {
 	sizes?: string;
 	source: ThumbnailSource | StaticThumbnailSource | null;
 	width?: number | null;
+}
+
+type ThumbnailPresentationProps = Omit<ThumbnailImageProps, "source">;
+
+function cancelPendingImage(image: HTMLImageElement | undefined) {
+	if (!image || image.complete) return;
+	image.removeAttribute("srcset");
+	image.removeAttribute("src");
+}
+
+function ThumbnailFallback(
+	props: Pick<ThumbnailPresentationProps, "alt" | "fallback">,
+) {
+	return (
+		<div class="flex h-full w-full items-center justify-center overflow-hidden bg-muted p-2 text-center text-muted-foreground text-xs break-words">
+			<span class="line-clamp-3">{props.fallback ?? props.alt}</span>
+		</div>
+	);
+}
+
+type RetriableStaticSource = StaticThumbnailSource & {
+	retry?: {
+		delayMs: number;
+		maxAttempts: number;
+		build: () => StaticThumbnailSource;
+	};
+};
+
+const DISPLAYED_THUMBNAIL_LIMIT = 512;
+const displayedThumbnails = new Set<string>();
+
+function thumbnailDisplayKey(source: StaticThumbnailSource, sizes?: string) {
+	return JSON.stringify([
+		source.url,
+		source.srcSet,
+		sizes ? window.innerWidth : undefined,
+		source.srcSet ? window.devicePixelRatio : undefined,
+		sizes,
+	]);
+}
+
+/** Renders HTTP thumbnails directly and schedules work only after a failed load. */
+export function StaticThumbnailImage(
+	props: ThumbnailPresentationProps & { source: RetriableStaticSource },
+) {
+	const [retry, setRetry] = createSignal<{
+		source: RetriableStaticSource;
+		attempt: number;
+		replacement?: StaticThumbnailSource;
+	}>();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let image: HTMLImageElement | undefined;
+	const current = () => {
+		const source = props.source;
+		const state = retry();
+		return state?.source === source ? state.replacement : source;
+	};
+	const clearTimer = () => clearTimeout(timer);
+	const onLoad = () => {
+		const source = current();
+		if (props.cancelOnUnmount && source) {
+			const key = thumbnailDisplayKey(source, props.sizes);
+			if (
+				displayedThumbnails.size >= DISPLAYED_THUMBNAIL_LIMIT &&
+				!displayedThumbnails.has(key)
+			) {
+				const first = displayedThumbnails.values().next().value;
+				if (first !== undefined) displayedThumbnails.delete(first);
+			}
+			displayedThumbnails.add(key);
+		}
+		props.onSettled?.();
+	};
+	const allowedSource = () => {
+		const source = current();
+		if (props.enabled !== false) return source;
+		if (
+			source &&
+			props.cancelOnUnmount &&
+			typeof window !== "undefined" &&
+			displayedThumbnails.has(thumbnailDisplayKey(source, props.sizes))
+		)
+			return source;
+	};
+	const onError = () => {
+		const source = props.source;
+		const state = retry();
+		const attempt = state?.source === source ? state.attempt : 0;
+		clearTimer();
+		setRetry({ source, attempt });
+		if (!source.retry || attempt >= source.retry.maxAttempts) {
+			props.onSettled?.();
+			return;
+		}
+		const { build, delayMs } = source.retry;
+		timer = setTimeout(() => {
+			if (source === props.source)
+				setRetry({ source, attempt: attempt + 1, replacement: build() });
+		}, delayMs);
+	};
+
+	if (isHydrating()) {
+		onSettled(() => {
+			if (!image?.currentSrc || !image.complete) return;
+			if (image.naturalWidth) onLoad();
+			else onError();
+		});
+	}
+	onCleanup(clearTimer);
+
+	return (
+		<Show
+			when={allowedSource()}
+			fallback={<ThumbnailFallback alt={props.alt} fallback={props.fallback} />}
+		>
+			{(source) => {
+				onCleanup(() => {
+					if (props.cancelOnUnmount) cancelPendingImage(image);
+					image = undefined;
+				});
+				return (
+					<img
+						alt={props.alt}
+						class={props.class}
+						decoding="async"
+						draggable="false"
+						fetchpriority={props.fetchpriority}
+						height={props.height ?? undefined}
+						loading={props.loading}
+						onError={onError}
+						onLoad={onLoad}
+						ref={(element) => {
+							image = element;
+						}}
+						referrerpolicy={props.referrerPolicy}
+						sizes={source().srcSet ? props.sizes : undefined}
+						srcset={source().srcSet}
+						src={source().url}
+						width={props.width ?? undefined}
+					/>
+				);
+			}}
+		</Show>
+	);
 }
 
 export function ThumbnailImage(props: ThumbnailImageProps) {
@@ -60,9 +207,9 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 		return failure?.source === staticSource() ? failure : undefined;
 	};
 	const imageUrl = () => {
+		if (props.enabled === false) return;
 		const source = staticSource();
 		if (!source) return error() || !props.source ? undefined : url();
-		if (props.enabled === false) return;
 		const failure = staticFailure();
 		return failure
 			? failure.retry
@@ -172,6 +319,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 	const handleLoad = () => {
 		const source = props.source;
 		if (source && !("url" in source)) source.onLoad?.();
+		props.onSettled?.();
 	};
 
 	const handleError = (element: HTMLImageElement) => {
@@ -190,6 +338,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 		}
 		const generation = ++loadGeneration;
 		setError(true);
+		props.onSettled?.();
 		untrack(() => source.onError?.());
 		const currentUrl = url();
 		void (async () => {
@@ -226,35 +375,37 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 
 	return (
 		<Show
-			fallback={
-				<div class="flex h-full w-full items-center justify-center overflow-hidden bg-muted p-2 text-center text-muted-foreground text-xs break-words">
-					<span class="line-clamp-3">{props.fallback ?? props.alt}</span>
-				</div>
-			}
+			fallback={<ThumbnailFallback alt={props.alt} fallback={props.fallback} />}
 			when={imageUrl()}
 		>
-			{(resolvedUrl) => (
-				<img
-					alt={props.alt}
-					class={props.class}
-					decoding="async"
-					draggable="false"
-					fetchpriority={props.fetchpriority}
-					height={props.height ?? undefined}
-					loading={props.loading}
-					onDragStart={(event) => event.preventDefault()}
-					onError={(event) => handleError(event.currentTarget)}
-					onLoad={handleLoad}
-					ref={(element) => {
-						image = element;
-					}}
-					referrerpolicy={props.referrerPolicy}
-					sizes={!staticSource() && srcSet() ? props.sizes : undefined}
-					srcset={imageSrcSet()}
-					src={resolvedUrl()}
-					width={props.width ?? undefined}
-				/>
-			)}
+			{(resolvedUrl) => {
+				onCleanup(() => {
+					if (props.cancelOnUnmount) cancelPendingImage(image);
+					image = undefined;
+				});
+				return (
+					<img
+						alt={props.alt}
+						class={props.class}
+						decoding="async"
+						draggable="false"
+						fetchpriority={props.fetchpriority}
+						height={props.height ?? undefined}
+						loading={props.loading}
+						onDragStart={(event) => event.preventDefault()}
+						onError={(event) => handleError(event.currentTarget)}
+						onLoad={handleLoad}
+						ref={(element) => {
+							image = element;
+						}}
+						referrerpolicy={props.referrerPolicy}
+						sizes={!staticSource() && srcSet() ? props.sizes : undefined}
+						srcset={imageSrcSet()}
+						src={resolvedUrl()}
+						width={props.width ?? undefined}
+					/>
+				);
+			}}
 		</Show>
 	);
 }

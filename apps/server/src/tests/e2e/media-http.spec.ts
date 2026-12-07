@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdtemp, readFile } from "node:fs/promises";
 import path from "node:path";
-import { mediaContentPath } from "@solid-imager/core/http";
+import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
 import { apiRequest } from "./support/api";
 import {
@@ -74,6 +74,41 @@ test("opens the original file in a new tab from collection and detail menus", as
 	await page.getByRole("button", { name: "その他の操作", exact: true }).click();
 	await openOriginal(E2E_PRIMARY_MEDIA_ID);
 	await expect(page).toHaveURL((url) => url.pathname === mediaPath());
+});
+
+test("a static collection thumbnail retries a transient empty response", async ({
+	page,
+	browserHealth,
+}) => {
+	const path = mediaThumbnailPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID);
+	browserHealth.allowRequestFailure(path, "net::ERR_ABORTED");
+	const keys: Array<string | null> = [];
+	await page.route(
+		(url) => url.pathname === path,
+		async (route) => {
+			const cacheKey = new URL(route.request().url()).searchParams.get("t");
+			keys.push(cacheKey);
+			if (keys[0] === cacheKey) {
+				await route.fulfill({
+					status: 204,
+					headers: { "cache-control": "no-store" },
+				});
+			} else {
+				await route.continue();
+			}
+		},
+	);
+	await page.goto(sourcePath());
+	await waitForAppHydration(page);
+	const tile = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
+	await expect.poll(() => new Set(keys).size).toBeGreaterThan(1);
+	await expect
+		.poll(() =>
+			tile
+				.getByRole("img")
+				.evaluate((image: HTMLImageElement) => image.naturalWidth),
+		)
+		.toBeGreaterThan(0);
 });
 
 test("the oRPC media endpoint serves byte ranges and a bodyless HEAD @dev-smoke", async ({

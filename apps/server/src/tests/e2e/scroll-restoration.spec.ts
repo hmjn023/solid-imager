@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 import { apiPathPattern, apiRoute } from "./support/api";
 import { E2E_SOURCE_ID, E2E_SOURCE_NAME } from "./support/fixture";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	type BrowserHealth,
+	expect,
+	test,
+	waitForAppHydration,
+} from "./support/test";
 
 const searchEndpoint = apiPathPattern("media/search");
 
@@ -16,6 +21,7 @@ function searchPageKey(postData: string | null): string | undefined {
 
 async function verifyRestoredScrollerDuringFastPageFetch(
 	page: Page,
+	browserHealth: BrowserHealth,
 	entryPath: string,
 	heading: string,
 	scrollerSelector: string,
@@ -96,6 +102,11 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 	});
 	expect(mediaId).toBeDefined();
 	if (!mediaId) throw new Error("A visible media item was not found");
+	// Returning to the collection can discard a refresh of the detail being left.
+	browserHealth.allowRequestFailure(
+		`/media/${mediaId}/details`,
+		"net::ERR_ABORTED",
+	);
 	const mediaFileName = await page
 		.locator(`[data-media-id="${mediaId}"] img`)
 		.getAttribute("alt");
@@ -254,6 +265,69 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 	expect(probeAfterFetch.finalScrollTop).toBeGreaterThan(1000);
 }
 
+test("virtual thumbnails keep an overlapping row and defer images in new rows", async ({
+	page,
+	browserHealth,
+}) => {
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_ABORTED",
+	);
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const scroller = page.locator('[data-media-scroll="search"]');
+	await expect(
+		scroller.locator(".virtualized-media-row img").first(),
+	).toBeVisible();
+
+	const result = await scroller.evaluate(async (element) => {
+		const rows = () =>
+			Array.from(element.querySelectorAll(".virtualized-media-row"));
+		const initialRows = rows();
+		const keptImage = initialRows[1]?.querySelector("img");
+		if (!keptImage) throw new Error("Expected an overlapping thumbnail");
+		const frame = () =>
+			new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		const stride = initialRows[0].getBoundingClientRect().height + 12;
+		const previousTop = element.scrollTop;
+		element.scrollTop = previousTop + stride;
+		let mountedRowWasDeferred = false;
+		for (let frameIndex = 0; frameIndex < 8; frameIndex++) {
+			await frame();
+			const added = rows().filter((row) => !initialRows.includes(row));
+			if (added.length) {
+				mountedRowWasDeferred = added.some((row) => !row.querySelector("img"));
+				break;
+			}
+		}
+		return { keptImage: keptImage.isConnected, mountedRowWasDeferred };
+	});
+	expect(result).toEqual({ keptImage: true, mountedRowWasDeferred: true });
+	await expect
+		.poll(() =>
+			scroller.evaluate((element) => {
+				const bounds = element.getBoundingClientRect();
+				const visible = Array.from(
+					element.querySelectorAll("[data-media-id]"),
+				).filter((tile) => {
+					const tileBounds = tile.getBoundingClientRect();
+					return (
+						tileBounds.top < bounds.bottom - 2 &&
+						tileBounds.bottom > bounds.top + 2
+					);
+				});
+				return (
+					visible.length > 0 &&
+					visible.every((tile) => {
+						const image = tile.querySelector("img");
+						return image && image.naturalWidth > 0;
+					})
+				);
+			}),
+		)
+		.toBe(true);
+});
+
 const restorationCases = [
 	{
 		name: "search",
@@ -347,6 +421,7 @@ for (const restorationCase of restorationCases) {
 			);
 			await verifyRestoredScrollerDuringFastPageFetch(
 				page,
+				browserHealth,
 				restorationCase.entryPath,
 				restorationCase.heading,
 				restorationCase.scrollerSelector,

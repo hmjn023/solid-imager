@@ -114,7 +114,13 @@ test("Tauri tag recommendations refresh and survive reload", async ({
 
 test("Tauri related media loads thumbnails and follows the selected image", async ({
 	page,
+	browserHealth,
 }) => {
+	// Opening the related image can abort a revalidation of the original being left.
+	browserHealth.allowRequestFailure(
+		mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		"net::ERR_ABORTED",
+	);
 	await withRelatedMedia(
 		page.request,
 		async () => {

@@ -53,11 +53,13 @@ export function MediaGridItem(props: ServerMediaGridItemProps) {
 			renderThumbnail={(thumbnailProps) => (
 				<ThumbnailImage
 					alt={thumbnailProps.alt}
+					cancelOnUnmount={thumbnailProps.cancelOnUnmount}
 					class={thumbnailProps.class}
 					enabled={thumbnailProps.enabled}
 					fetchpriority={thumbnailProps.fetchpriority}
 					height={thumbnailProps.height}
 					loading={thumbnailProps.loading}
+					onSettled={thumbnailProps.onSettled}
 					media={thumbnailProps.media}
 					sizes={thumbnailProps.sizes}
 					sourceRootPath={thumbnailProps.sourceRootPath}
