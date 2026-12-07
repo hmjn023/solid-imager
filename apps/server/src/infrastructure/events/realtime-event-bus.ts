@@ -135,6 +135,7 @@ export const RealtimeEventBus = {
 		eventType: TName,
 		data: ImportEventData<TName>,
 	): void {
+		jobBadgeCache.clear();
 		publish(
 			IMPORT_EVENTS_CHANNEL,
 			importEventSchema.parse({ event: eventType, data }),

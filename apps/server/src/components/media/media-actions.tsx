@@ -3,7 +3,7 @@ import { mediaContentPath } from "@solid-imager/core/http";
 import type { MediaDetails } from "@solid-imager/core/media";
 import { MediaActions as SharedMediaActions } from "@solid-imager/ui/media-actions";
 import { activateSimilaritySearch } from "@solid-imager/ui/search/state";
-import { useNavigate } from "@tanstack/solid-router";
+import { useNavigate, useRouter } from "@tanstack/solid-router";
 import { AiTaggingModal } from "~/components/media/ai-tagging-modal";
 import CharacterCropModal from "~/components/media/character-crop-modal";
 import { OppaiOracleModal } from "~/components/media/oppai-oracle-modal";
@@ -23,6 +23,7 @@ export type MediaActionsProps = {
 export function MediaActions(props: MediaActionsProps) {
 	const workspace = useWorkspaceNavigation();
 	const navigate = useNavigate();
+	const router = useRouter();
 
 	return (
 		<SharedMediaActions
@@ -49,9 +50,13 @@ export function MediaActions(props: MediaActionsProps) {
 			onDelete={async () => {
 				const { id, mediaSourceId } = props.media;
 				await deleteMedia(mediaSourceId, id);
+				const deletedLocation = router.buildLocation({
+					to: "/sources/$mediaSourceId/$mediaId",
+					params: { mediaSourceId, mediaId: id },
+				});
 				if (
-					props.media.id !== id ||
-					props.media.mediaSourceId !== mediaSourceId
+					router.history.location.pathname.replace(/\/$/, "") !==
+					deletedLocation.pathname.replace(/\/$/, "")
 				)
 					return;
 				await navigate({

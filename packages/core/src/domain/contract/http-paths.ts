@@ -41,7 +41,7 @@ export function mediaContentPath(
 			"{sourceId}",
 			encodeURIComponent(sourceId),
 		).replace("{mediaId}", encodeURIComponent(mediaId));
-	return modifiedAt ? `${path}?t=${modifiedAt.getTime()}` : path;
+	return modifiedAt ? `${path}?mtime=${modifiedAt.getTime()}` : path;
 }
 
 export function mediaThumbnailPath(

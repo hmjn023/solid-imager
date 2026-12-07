@@ -41,6 +41,16 @@ function getCurrentSessionName(sourceId: string | null | undefined) {
 	return sourceId ? `current-${sourceId}` : null;
 }
 
+/** Reads the session a route will restore without updating the current search. */
+export function readPersistedSearchSession(sourceId: string) {
+	const sessionName = getCurrentSessionName(sourceId);
+	const storage = getSessionStorage();
+	if (!sessionName || !storage) return;
+	const stored = readSearchStateStorageValue(storage, sessionName);
+	if (!stored) return defaultState;
+	return decodeSearchSession(stored, searchState.selectedSource) ?? undefined;
+}
+
 function readScrollPosition(
 	sessionName: string,
 	historyEntryKey?: string,

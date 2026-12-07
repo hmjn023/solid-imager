@@ -1,6 +1,10 @@
 import type { Page, Request } from "@playwright/test";
 import { test as base, expect } from "@playwright/test";
 
+// Chromium injects a script into its own standalone media document.
+export const nativeMediaSandboxMessage =
+	/Blocked script execution in '[^']+\/content(?:\?[^']*)?' because the document's frame is sandboxed/;
+
 type UrlMatcher = RegExp | string;
 
 type BrowserHealth = {

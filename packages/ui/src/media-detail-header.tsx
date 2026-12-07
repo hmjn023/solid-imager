@@ -1,7 +1,7 @@
 import type { MediaDetails } from "@solid-imager/core/media";
 import { useNavigate, useRouter } from "@tanstack/solid-router";
 import type { RouterHistory } from "@tanstack/solid-router";
-import { onCleanup, onSettled } from "solid-js";
+import { type Accessor, onCleanup, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { MediaDetailToolbar } from "./media-detail-layout";
 import {
@@ -17,6 +17,7 @@ export type MediaDetailHeaderProps = {
 	media: MediaDetails;
 	sourceName: string;
 	onUpdate: () => void;
+	isTransitioning?: Accessor<boolean>;
 	renderActions?: (media: MediaDetails, onUpdate: () => void) => JSX.Element;
 };
 
@@ -44,6 +45,7 @@ export function MediaDetailHeader(props: MediaDetailHeaderProps) {
 
 	/** Replaces the detail entry while carrying a verified collection-return marker. */
 	const navigateToNeighbor = (direction: "next" | "previous") => {
+		if (props.isTransitioning?.()) return;
 		const neighbor = neighbors()[direction];
 		if (!neighbor) return;
 		void navigate({
@@ -107,6 +109,7 @@ export function MediaDetailHeader(props: MediaDetailHeaderProps) {
 	onSettled(() => {
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (
+				props.isTransitioning?.() ||
 				event.defaultPrevented ||
 				event.isComposing ||
 				event.altKey ||

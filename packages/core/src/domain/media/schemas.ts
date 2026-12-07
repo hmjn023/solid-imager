@@ -299,7 +299,7 @@ export type MediaGenerationInfo = z.infer<typeof mediaGenerationInfoSchema>;
 
 const mediaSearchCursorSchema = z.object({
 	id: z.uuid(),
-	value: z.string().max(4096).nullable(),
+	value: z.string().nullable(),
 	total: z.number().int().nonnegative(),
 });
 export type MediaSearchCursor = z.infer<typeof mediaSearchCursorSchema>;

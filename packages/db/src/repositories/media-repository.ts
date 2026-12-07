@@ -1201,11 +1201,13 @@ export function createMediaRepository(
 					dbUpdates.createdAt = updates.createdAt;
 				}
 
-				dbUpdates.modifiedAt = updates.modifiedAt || new Date();
-
 				const result = await client
 					.update(medias)
-					.set(dbUpdates)
+					.set({
+						...dbUpdates,
+						// Metadata edits preserve the original's file modification time.
+						modifiedAt: updates.modifiedAt ?? sql`${medias.modifiedAt}`,
+					})
 					.where(eq(medias.id, mediaId))
 					.returning();
 

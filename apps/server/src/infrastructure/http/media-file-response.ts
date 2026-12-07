@@ -1,7 +1,5 @@
 export type MediaFileRevision = {
 	etag: string;
-	size: number;
-	immutable: boolean;
 };
 
 function matchesEntityTag(header: string, etag: string): boolean {
@@ -14,6 +12,11 @@ function matchesEntityTag(header: string, etag: string): boolean {
 }
 
 type ByteRange = { start: number; end: number };
+
+type MediaFile = {
+	size: number;
+	stream(range?: ByteRange): ReadableStream<Uint8Array>;
+};
 
 function resolveRange(
 	value: string,
@@ -34,23 +37,26 @@ function resolveRange(
 	return { start, end: Math.min(requestedEnd, size - 1) };
 }
 
+export function mediaFileSandbox(contentType: string): string {
+	// Chromium's standalone audio and video documents load the file again from the same origin.
+	return /^(audio|video)\//.test(contentType)
+		? "sandbox allow-same-origin"
+		: "sandbox";
+}
+
 /** Preserves byte-range streaming when a Bun file passes through Node/Nitro adapters. */
 export function createMediaFileResponse(
 	request: Pick<Request, "method" | "headers">,
-	file: Blob,
+	file: Blob | MediaFile,
 	contentType: string,
 	revision?: MediaFileRevision,
 ): Response {
-	const size = revision?.size ?? file.size;
+	const size = file.size;
 	const headers = new Headers({
 		"Accept-Ranges": "bytes",
-		"Cache-Control": revision
-			? revision.immutable
-				? "private, max-age=31536000, immutable"
-				: "private, no-cache"
-			: "no-store",
+		"Cache-Control": revision ? "private, no-cache" : "no-store",
 		"Content-Type": contentType,
-		"Content-Security-Policy": "sandbox",
+		"Content-Security-Policy": mediaFileSandbox(contentType),
 		"X-Content-Type-Options": "nosniff",
 	});
 	if (revision) {
@@ -77,10 +83,21 @@ export function createMediaFileResponse(
 	if (range) {
 		headers.set("Content-Range", `bytes ${range.start}-${range.end}/${size}`);
 		headers.set("Content-Length", String(range.end - range.start + 1));
-		return new Response(file.slice(range.start, range.end + 1), {
+		const body =
+			file instanceof Blob
+				? file.slice(range.start, range.end + 1)
+				: file.stream(range);
+		return new Response(body, {
 			status: 206,
 			headers,
 		});
 	}
-	return new Response(request.method === "HEAD" ? null : file, { headers });
+	return new Response(
+		request.method === "HEAD"
+			? null
+			: file instanceof Blob
+				? file
+				: file.stream(),
+		{ headers },
+	);
 }

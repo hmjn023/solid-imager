@@ -1,5 +1,6 @@
 export {
 	persistSearchScrollPosition,
+	readPersistedSearchSession,
 	useCurrentSearchPersistence,
 } from "../hooks/use-current-search-persistence";
 export { useSearchHistoryPersistence } from "../hooks/use-search-history-persistence";

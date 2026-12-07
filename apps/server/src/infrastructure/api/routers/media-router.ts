@@ -13,8 +13,12 @@ import {
 } from "@solid-imager/core/errors";
 import { asyncPool } from "@solid-imager/core/utils";
 import { services } from "~/infrastructure/service-registry";
+import { notifySource } from "~/infrastructure/events/state-notifications";
 import { logger } from "~/infrastructure/logger";
-import { createMediaFileResponse } from "~/infrastructure/http/media-file-response";
+import {
+	createMediaFileResponse,
+	mediaFileSandbox,
+} from "~/infrastructure/http/media-file-response";
 import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
 import { libraryStatisticsCache } from "~/infrastructure/services/library-read-cache";
@@ -45,44 +49,62 @@ function requestHeaders(input?: Record<string, string | undefined>) {
 async function mediaFileResponse(
 	location: { sourceId: string; mediaId: string },
 	request: Pick<Request, "method" | "headers">,
-	version: string | undefined,
 	context: ResponseHeadersHandlerPluginContext & { headers?: Headers },
 ) {
 	const media = await readOriginalMediaFile(
 		location.sourceId,
 		location.mediaId,
-		version,
 	);
 	if (media.error) {
 		throw new ORPCError(media.error, { message: media.message });
 	}
-	const response = createMediaFileResponse(
-		request,
-		media.file,
-		media.contentType,
-		media.revision,
-	);
-	if (
-		request.method !== "GET" ||
-		(response.status !== 200 && response.status !== 206) ||
-		request.headers.has("If-Range") ||
-		request.headers.has("If-None-Match") ||
-		(request.headers.has("Range") && response.status !== 206)
-	)
-		return response;
-	const accelerationPath = await mediaAccelerationPath(
-		media.filePath,
+	const headers = context.headers ?? request.headers;
+	const canAccelerate =
+		request.method === "GET" &&
 		context.headers?.get("X-Solid-Imager-Accel") === "1" &&
-			!!context.resHeaders,
-	);
-	if (!accelerationPath) return response;
-	await response.body?.cancel();
-	response.headers.delete("content-length");
-	response.headers.delete("content-range");
-	response.headers.delete("accept-ranges");
-	context.resHeaders?.set("X-Accel-Redirect", accelerationPath);
-	context.resHeaders?.set("X-Accel-Media-Etag", media.revision.etag);
-	return new Response(new Blob(), { headers: response.headers });
+		!!context.resHeaders &&
+		!headers.has("Range") &&
+		![...headers.keys()].some((name) => name.startsWith("if-"));
+	try {
+		const accelerationPath = await mediaAccelerationPath(
+			media.filePath,
+			canAccelerate,
+		);
+		if (accelerationPath) {
+			await media.close();
+			context.resHeaders?.set("X-Accel-Redirect", accelerationPath);
+			return new Response(new Blob(), {
+				headers: {
+					"Cache-Control": "private, no-cache",
+					"Content-Type": media.contentType,
+					"Content-Security-Policy": mediaFileSandbox(media.contentType),
+					"X-Content-Type-Options": "nosniff",
+				},
+			});
+		}
+
+		const response = createMediaFileResponse(
+			request,
+			media.file,
+			media.contentType,
+			media.revision,
+		);
+		if (!response.body) await media.close();
+		if (
+			response.status === 206 &&
+			Number(response.headers.get("Content-Length")) <= 64 * 1024
+		) {
+			// Bun retains Content-Length for fixed-size bodies. Bound buffering to small ranges.
+			return new Response(await response.arrayBuffer(), {
+				status: response.status,
+				headers: response.headers,
+			});
+		}
+		return response;
+	} catch (error) {
+		await media.close();
+		throw error;
+	}
 }
 
 async function updateActivity(
@@ -217,7 +239,6 @@ export const mediaRouter = os.router({
 				method: "GET",
 				headers: requestHeaders(input.headers),
 			},
-			input.query?.t,
 			context,
 		);
 		const { status, body } = response;
@@ -243,7 +264,6 @@ export const mediaRouter = os.router({
 				method: "HEAD",
 				headers: context.headers ?? new Headers(),
 			},
-			input.t,
 			context,
 		);
 		const headers = Object.fromEntries(response.headers);
@@ -286,10 +306,19 @@ export const mediaRouter = os.router({
 	/**
 	 * Update media metadata
 	 */
-	update: os.update.handler(
-		async ({ input }) =>
-			await MediaService.updateMedia(input.sourceId, input.mediaId, input.data),
-	),
+	update: os.update.handler(async ({ input }) => {
+		const media = await MediaService.updateMedia(
+			input.sourceId,
+			input.mediaId,
+			input.data,
+		);
+		notifySource(input.sourceId, "media-changed", {
+			mediaSourceId: input.sourceId,
+			mediaId: media.id,
+			filePath: media.filePath,
+		});
+		return media;
+	}),
 
 	/**
 	 * Sync (reprocess) multiple media items

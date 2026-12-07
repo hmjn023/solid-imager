@@ -46,8 +46,15 @@ export function MediaDetailPage(props: {
 			mediaDetailsQueryOptions={mediaDetailsQueryOptions}
 			mediaId={props.mediaId}
 			mediaSourceId={props.mediaSourceId}
-			renderHeader={(media, _isUpdating, onUpdate) => (
+			renderHeader={(
+				media,
+				_isUpdating,
+				onUpdate,
+				_sourceRootPath,
+				isTransitioning,
+			) => (
 				<MediaDetailHeader
+					isTransitioning={isTransitioning}
 					media={media}
 					onUpdate={() => onUpdate()}
 					renderActions={(actionMedia, actionOnUpdate) => (

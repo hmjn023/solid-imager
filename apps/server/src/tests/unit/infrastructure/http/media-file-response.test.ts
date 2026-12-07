@@ -23,8 +23,6 @@ describe("media file HTTP responses", () => {
 
 	const revision = {
 		etag: '"fixture-v1"',
-		size: fixture.size,
-		immutable: false,
 	};
 
 	it("revalidates an unversioned original before processing a byte range", () => {
@@ -44,17 +42,15 @@ describe("media file HTTP responses", () => {
 		expect(response.headers.has("Content-Length")).toBe(false);
 	});
 
-	it("uses a matching version for immutable caching and a strong If-Range", async () => {
+	it("serves partial bytes only with a matching strong If-Range", async () => {
 		const response = createMediaFileResponse(
 			request({ "If-Range": revision.etag, Range: "bytes=0-3" }),
 			fixture,
 			"video/mp4",
-			{ ...revision, immutable: true },
+			revision,
 		);
 		expect(response.status).toBe(206);
-		expect(response.headers.get("Cache-Control")).toBe(
-			"private, max-age=31536000, immutable",
-		);
+		expect(response.headers.get("Cache-Control")).toBe("private, no-cache");
 		expect(await response.text()).toBe("0123");
 		const changed = createMediaFileResponse(
 			request({ "If-Range": '"fixture-v0"', Range: "bytes=0-3" }),

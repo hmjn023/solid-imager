@@ -6,6 +6,7 @@ import {
 	buildSearchResultsQueryOptions,
 	buildSourceMediaResultsQueryOptions,
 	type InitialSearchState,
+	readPersistedSearchSession,
 	SEARCH_COLLECTION_PAGE_SIZE,
 } from "@solid-imager/ui/search";
 import { searchQueryKeys, sourceMediaQueryKeys } from "@solid-imager/ui/query";
@@ -26,7 +27,11 @@ export async function loadInitialSearch(
 	const snapshot = snapshotId
 		? await orpc.searchSnapshots.get({ id: snapshotId }).catch(() => undefined)
 		: undefined;
-	const state = { ...defaultState, ...snapshot?.state };
+	const state =
+		isServer || snapshot
+			? { ...defaultState, ...snapshot?.state }
+			: readPersistedSearchSession(sourceId ?? "current-all");
+	if (!state || (snapshotId && !snapshot && !isServer)) return;
 	const condition = getSearchConditionFromState(state);
 	const input = {
 		condition,
@@ -42,18 +47,32 @@ export async function loadInitialSearch(
 		searchSemantic,
 		searchSimilar,
 	};
-	const load = sourceId
-		? queryClient.infiniteQuery(
-				buildSourceMediaResultsQueryOptions({ ...input, sourceId }),
-			)
-		: queryClient.infiniteQuery(
-				buildSearchResultsQueryOptions({
-					...input,
-					mode: state.mode,
-					sourceId: state.selectedSource || undefined,
-					limit: Math.max(state.limit, SEARCH_COLLECTION_PAGE_SIZE),
-				}),
-			);
+	const prime = (queryKey: readonly unknown[], load: Promise<unknown>) => {
+		if (isServer) return load;
+		// Show the warmed result immediately and revalidate on mount, even when
+		// the previous route had no active source stream.
+		return load.then(() =>
+			queryClient.invalidateQueries({
+				queryKey,
+				exact: true,
+				type: "inactive",
+				refetchType: "none",
+			}),
+		);
+	};
+	let load: Promise<unknown>;
+	if (sourceId) {
+		const options = buildSourceMediaResultsQueryOptions({ ...input, sourceId });
+		load = prime(options.queryKey, queryClient.infiniteQuery(options));
+	} else {
+		const options = buildSearchResultsQueryOptions({
+			...input,
+			mode: state.mode,
+			sourceId: state.selectedSource || undefined,
+			limit: Math.max(state.limit, SEARCH_COLLECTION_PAGE_SIZE),
+		});
+		load = prime(options.queryKey, queryClient.infiniteQuery(options));
+	}
 	if (!isServer) {
 		void load.catch(() => undefined);
 		return;

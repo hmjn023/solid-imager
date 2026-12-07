@@ -23,7 +23,10 @@ import { allocateJobId } from "~/infrastructure/db/repositories";
 import { services } from "~/infrastructure/service-registry";
 import { DirectorySyncService } from "~/infrastructure/services/directory-sync-service";
 import { persistJobInput } from "~/infrastructure/services/job-transfer-storage";
-import { sourceMediaCountsCache } from "~/infrastructure/services/library-read-cache";
+import {
+	jobBadgeCache,
+	sourceMediaCountsCache,
+} from "~/infrastructure/services/library-read-cache";
 import { MediaSourceService } from "~/infrastructure/services/media-source-service";
 
 /**
@@ -236,6 +239,7 @@ export const sourcesRouter = os.router({
 				includeImages: input.includeImages,
 			},
 		});
+		jobBadgeCache.clear();
 		return toJobDto(job);
 	}),
 	enqueueImport: os.enqueueImport.handler(async ({ input }) => {
@@ -258,6 +262,7 @@ export const sourcesRouter = os.router({
 					inputPath,
 				},
 			});
+			jobBadgeCache.clear();
 			return toJobDto(job);
 		} catch (error) {
 			const fs = await import("node:fs/promises");

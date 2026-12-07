@@ -22,21 +22,18 @@ afterEach(async () => {
 });
 
 describe("storage copy metadata failure", () => {
-	it("propagates an unsafe-retry marker when metadata extraction and physical cleanup both fail", async () => {
+	it("preserves the previous file when replacement metadata is invalid", async () => {
+		const original = path.join(target, "image.png");
+		await fs.writeFile(original, "previous bytes");
+		const metadataError = new Error("metadata failed");
 		vi.spyOn(ServerMediaStorage, "getFileMetadata").mockRejectedValueOnce(
-			new Error("metadata failed"),
+			metadataError,
 		);
-		vi.spyOn(fs, "unlink").mockRejectedValueOnce(
-			new Error(`cleanup failed ${directory}`),
-		);
-		const error = await ServerMediaStorage.copyFile(source, target, {}).catch(
-			(cause: unknown) => cause,
-		);
-		expect(error).toMatchObject({ name: "UnreconciledStorageError" });
-		expect(error instanceof Error && error.message).not.toContain(directory);
-		expect(await fs.readFile(path.join(target, "image.png"), "utf8")).toBe(
-			"fixture bytes",
-		);
+		await expect(
+			ServerMediaStorage.copyFile(source, target, { overwrite: true }),
+		).rejects.toBe(metadataError);
+		expect(await fs.readFile(original, "utf8")).toBe("previous bytes");
+		expect(await fs.readdir(target)).toEqual(["image.png"]);
 	});
 	it("retains the metadata error after successful cleanup removes the copied file", async () => {
 		const metadataError = new Error("metadata failed");

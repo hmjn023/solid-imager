@@ -1,8 +1,9 @@
 /// <reference types="node" />
 
-import type {
-	MediaSearchCursor,
-	MediaSearchRequest,
+import {
+	mediaSearchResponseSchema,
+	type MediaSearchCursor,
+	type MediaSearchRequest,
 } from "@solid-imager/core/media";
 import type { SearchCriterion, SearchGroup } from "@solid-imager/core/search";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
@@ -407,7 +408,7 @@ it("keeps every cursor page in offset order across NULLs, ties and sub-milliseco
 				[null, 15, 15, 20].map((fileSize, index) => ({
 					id: mediaId(index),
 					mediaSourceId: sourceIds.first,
-					fileName: "tied.png",
+					fileName: "tied".repeat(1100) + ".png",
 					filePath: `cursor-test-${index}.png`,
 					mediaType: "image" as const,
 					width: 1,
@@ -435,14 +436,16 @@ it("keeps every cursor page in offset order across NULLs, ties and sub-milliseco
 					let cursor: MediaSearchCursor | undefined;
 					const received: string[] = [];
 					for (let page = 0; page < 5; page++) {
-						const result = await repository.search(sourceIds.first, {
-							sort,
-							order,
-							limit: 1,
-							offset: 0,
-							pagination: "cursor",
-							cursor,
-						});
+						const result = mediaSearchResponseSchema.parse(
+							await repository.search(sourceIds.first, {
+								sort,
+								order,
+								limit: 1,
+								offset: 0,
+								pagination: "cursor",
+								cursor,
+							}),
+						);
 						expect(result.total).toBe(expected.total);
 						received.push(...result.media.map(({ id }) => id));
 						if (!result.nextCursor) {

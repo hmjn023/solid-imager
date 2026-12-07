@@ -30,6 +30,11 @@ http {
         '' '';
     }
 
+    map $sent_http_content_type $media_sandbox {
+        default sandbox;
+        ~^(audio|video)/ "sandbox allow-same-origin";
+    }
+
     proxy_http_version 1.1;
     proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -79,11 +84,11 @@ http {
             alias /srv/solid-imager-files/;
             disable_symlinks on from=/srv/solid-imager-files/;
             max_ranges 1;
-            etag off;
+            # Conditional and range requests for originals are served by Bun.
+            etag on;
             if_modified_since off;
             gzip off;
-            add_header ETag $upstream_http_x_accel_media_etag;
-            add_header Content-Security-Policy sandbox always;
+            add_header Content-Security-Policy $media_sandbox always;
             add_header X-Content-Type-Options nosniff always;
         }
 

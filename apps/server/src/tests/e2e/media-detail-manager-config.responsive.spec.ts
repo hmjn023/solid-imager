@@ -1,9 +1,16 @@
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
-import { apiPathPattern, apiResponse, apiRequest } from "./support/api";
+import {
+	apiPathPattern,
+	apiResponse,
+	apiRequest,
+	apiRequestInput,
+} from "./support/api";
 import type { Page } from "@playwright/test";
 import {
 	captureSearchSnapshotResponseSchema,
 	defaultState,
+	encodeSearchSession,
+	getSearchConditionFromState,
 } from "@solid-imager/core/search";
 import { z } from "zod";
 import {
@@ -12,6 +19,7 @@ import {
 	E2E_SIMILAR_FILE_NAME,
 	E2E_SIMILAR_MEDIA_ID,
 	E2E_SOURCE_ID,
+	E2E_SOURCE_NAME,
 	mediaPath,
 	sourcePath,
 } from "./support/fixture";
@@ -253,9 +261,7 @@ test("originals and details support private revalidation", async ({
 		originalUrl + `?t=${Date.parse(modifiedAt)}`,
 	);
 	await expect(original).toBeOK();
-	expect(original.headers()["cache-control"]).toBe(
-		"private, max-age=31536000, immutable",
-	);
+	expect(original.headers()["cache-control"]).toBe("private, no-cache");
 	const etag = original.headers().etag;
 	expect(etag).toBeTruthy();
 	const revalidated = await request.get(originalUrl, {
@@ -309,10 +315,10 @@ test("image navigation keeps the viewer and source event stream across records",
 		params: {
 			sort: sortedState.sortBy,
 			order: sortedState.sortOrder,
-			limit: 2,
+			limit: 3,
 		},
 	});
-	const [first, second] = mediaSearchResponseSchema.parse(
+	const [, first, second] = mediaSearchResponseSchema.parse(
 		await response.json(),
 	).media;
 	expect(first).toBeDefined();
@@ -334,11 +340,12 @@ test("image navigation keeps the viewer and source event stream across records",
 		},
 	);
 	let sourceStreams = 0;
+	const visits: string[] = [];
 	page.on("request", (request) => {
-		if (
-			new URL(request.url()).pathname === `/api/sources/${E2E_SOURCE_ID}/events`
-		)
-			sourceStreams++;
+		const pathname = new URL(request.url()).pathname;
+		if (apiPathPattern("media/recordView").test(pathname))
+			visits.push(pathname);
+		if (pathname === `/api/sources/${E2E_SOURCE_ID}/events`) sourceStreams++;
 	});
 	await page.goto(`/search?search=${id}`);
 	await waitForAppHydration(page);
@@ -350,11 +357,31 @@ test("image navigation keeps the viewer and source event stream across records",
 	const initialView = await viewer.elementHandle();
 	expect(initialView).not.toBeNull();
 	await expect.poll(() => sourceStreams).toBe(1);
+	await expect
+		.poll(() => visits.filter((path) => path.includes(first.id)))
+		.toHaveLength(1);
+	const description = page
+		.getByRole("heading", { name: "説明", exact: true })
+		.locator("..");
+	await description.getByRole("button", { name: "編集", exact: true }).click();
+	await expect(
+		page.getByRole("textbox", { name: "説明", exact: true }),
+	).toBeVisible();
 	try {
 		await page.keyboard.press("ArrowRight");
 		await expect(page).toHaveURL(mediaPath(second.id));
 		await expect(viewer.locator("img")).toHaveAttribute("alt", first.fileName);
 		await expect(page.locator("[inert] [data-media-viewer]")).toBeVisible();
+		await page.keyboard.press("ArrowLeft");
+		// Give any unintended navigation an opportunity to commit while the next detail is blocked.
+		await expect
+			.poll(async () => {
+				await page.evaluate(
+					() => new Promise((resolve) => requestAnimationFrame(resolve)),
+				);
+				return new URL(page.url()).pathname;
+			})
+			.toBe(mediaPath(second.id));
 	} finally {
 		nextDetail.resolve();
 	}
@@ -370,12 +397,104 @@ test("image navigation keeps the viewer and source event stream across records",
 			initialView,
 		),
 	).toBe(true);
+	await expect
+		.poll(() => visits.filter((path) => path.includes(second.id)))
+		.toHaveLength(1);
+	await expect(
+		page.getByRole("textbox", { name: "説明", exact: true }),
+	).toHaveCount(0);
 	await page.keyboard.press("ArrowLeft");
 	await expect(page).toHaveURL(mediaPath(first.id));
 	await expect(
 		viewer.getByRole("img", { name: first.fileName, exact: true }),
 	).toBeVisible();
 	expect(sourceStreams).toBe(1);
+});
+
+test("source intent prefetch uses saved filters and revalidates on entry @desktop-only", async ({
+	page,
+}) => {
+	const state = { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME };
+	await page.addInitScript(
+		({ key, value }) => sessionStorage.setItem(key, value),
+		{
+			key: `solid-imager:search-state:current-${E2E_SOURCE_ID}`,
+			value: encodeSearchSession(state),
+		},
+	);
+	await page.goto("/manager");
+	await waitForAppHydration(page);
+	const sourceLink = page.getByRole("link", {
+		name: new RegExp(E2E_SOURCE_NAME),
+	});
+	const matchesSourceSearch = (response: import("@playwright/test").Response) =>
+		apiResponse("media/search")(response) &&
+		apiRequestInput(response.request(), "media/search").sourceId ===
+			E2E_SOURCE_ID;
+	const prefetched = page.waitForResponse(matchesSourceSearch);
+	await sourceLink.hover();
+	const warmed = await prefetched;
+	const { params } = apiRequestInput<{ params: { condition: object } }>(
+		warmed.request(),
+		"media/search",
+	);
+	expect(params.condition).toEqual(getSearchConditionFromState(state));
+
+	const revalidated = page.waitForResponse(matchesSourceSearch);
+	await sourceLink.click();
+	await expect(page).toHaveURL((url) => url.pathname === sourcePath());
+	await revalidated;
+	await expect(
+		page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
+	).toBeVisible();
+	await expect(
+		page.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`),
+	).toHaveCount(0);
+});
+
+test("a source change invalidates an inactive prefetched detail @desktop-only", async ({
+	page,
+	request,
+}) => {
+	const location = { sourceId: E2E_SOURCE_ID, mediaId: E2E_PRIMARY_MEDIA_ID };
+	const description = "Updated after the detail was prefetched";
+	const getDetails = apiResponse("media/getDetails");
+	const original = await apiRequest(request, "media/getDetails", location);
+	await expect(original).toBeOK();
+	const { description: previousDescription, modifiedAt } =
+		await original.json();
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const tile = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
+	const prefetched = page.waitForResponse(
+		(response) =>
+			getDetails(response) &&
+			new URL(response.url()).pathname.endsWith(
+				`/${E2E_PRIMARY_MEDIA_ID}/details`,
+			),
+	);
+	await tile.hover();
+	expect((await prefetched).ok()).toBe(true);
+	try {
+		const refreshed = page.waitForResponse(apiResponse("media/search"));
+		const updated = await apiRequest(request, "media/update", {
+			...location,
+			data: { description },
+		});
+		await expect(updated).toBeOK();
+		expect((await updated.json()).modifiedAt).toBe(modifiedAt);
+		await refreshed;
+		await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, "/search");
+		await expect(page.getByText(description, { exact: true })).toBeVisible();
+	} finally {
+		await page.goto("about:blank");
+		await expect(
+			await apiRequest(request, "media/update", {
+				...location,
+				data: { description: previousDescription },
+			}),
+		).toBeOK();
+	}
 });
 
 test("media detail follows the second search result after returning to search", async ({

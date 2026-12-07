@@ -1,8 +1,10 @@
-import { realpath, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, realpath } from "node:fs/promises";
 import path from "node:path";
 import { medias, mediaSources } from "@solid-imager/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "~/infrastructure/db";
+import { notifySource } from "~/infrastructure/events/state-notifications";
 import { getContentTypeFromExtension } from "@solid-imager/core/media/files";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import type { ThumbnailSize } from "@solid-imager/core/thumbnails";
@@ -14,12 +16,9 @@ import {
 } from "~/infrastructure/jobs/thumbnails";
 import { logger } from "~/infrastructure/logger";
 import { resolveSafePath } from "~/infrastructure/storage/server-media-storage";
+import { nodeStreamToWebReadable } from "~/infrastructure/utils/stream-utils";
 
-export async function readOriginalMediaFile(
-	sourceId: string,
-	mediaId: string,
-	version?: string,
-) {
+export async function readOriginalMediaFile(sourceId: string, mediaId: string) {
 	const [media] = await db
 		.select({
 			filePath: medias.filePath,
@@ -39,34 +38,78 @@ export async function readOriginalMediaFile(
 	}
 	const connection = localConnectionSchema.parse(media.connectionInfo);
 	const filePath = resolveSafePath(connection.path, media.filePath);
-	const stats = await stat(filePath, { bigint: true }).catch(
-		(error: NodeJS.ErrnoException) => {
-			if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
-			throw error;
-		},
-	);
-	if (!stats?.isFile()) {
+	const handle = await open(
+		filePath,
+		constants.O_RDONLY | constants.O_NONBLOCK,
+	).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
+		throw error;
+	});
+	if (!handle) {
 		return { error: "NOT_FOUND", message: "File not found on disk" } as const;
 	}
-	const modifiedAt = media.modifiedAt.getTime();
-	const etag =
-		'"' +
-		[stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs]
-			.map((part) => part.toString(16))
-			.join("-") +
-		'"';
-	return {
-		file: Bun.file(filePath),
-		filePath,
-		contentType: getContentTypeFromExtension(media.fileName),
-		revision: {
-			etag,
-			size: Number(stats.size),
-			immutable:
-				version === String(modifiedAt) &&
-				Number(stats.mtimeNs / 1_000_000n) === modifiedAt,
-		},
-	};
+
+	try {
+		const stats = await handle.stat({ bigint: true });
+		if (!stats.isFile()) {
+			await handle.close();
+			return { error: "NOT_FOUND", message: "File not found on disk" } as const;
+		}
+		const size = Number(stats.size);
+		const diskModifiedAt = Number(stats.mtimeNs / 1_000_000n);
+		const modifiedAt = media.modifiedAt.getTime();
+		if (diskModifiedAt !== modifiedAt) {
+			// A scan or watcher can update the row while the original is being opened.
+			await db
+				.update(medias)
+				.set({ modifiedAt: new Date(diskModifiedAt), fileSize: size })
+				.where(
+					and(
+						eq(medias.id, mediaId),
+						eq(medias.mediaSourceId, sourceId),
+						eq(medias.filePath, media.filePath),
+						sql`date_trunc('milliseconds', ${medias.modifiedAt}) = ${media.modifiedAt.toISOString()}::timestamp`,
+					),
+				)
+				.returning({ id: medias.id })
+				.then((updated) => {
+					if (updated.length)
+						notifySource(sourceId, "media-changed", {
+							mediaSourceId: sourceId,
+							mediaId,
+							filePath: media.filePath,
+						});
+				})
+				.catch((err) =>
+					logger.warn(
+						{ err, mediaId },
+						"Failed to reconcile original file modification time",
+					),
+				);
+		}
+		const etag =
+			'"' +
+			[stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs]
+				.map((part) => part.toString(16))
+				.join("-") +
+			'"';
+		return {
+			file: {
+				size,
+				stream: (range?: { start: number; end: number }) =>
+					nodeStreamToWebReadable(
+						handle.createReadStream({ ...range, autoClose: true }),
+					),
+			},
+			close: () => handle.close(),
+			filePath,
+			contentType: getContentTypeFromExtension(media.fileName),
+			revision: { etag },
+		};
+	} catch (error) {
+		await handle.close();
+		throw error;
+	}
 }
 
 /** Offload only files reachable through the operator's shared, read-only mount. */

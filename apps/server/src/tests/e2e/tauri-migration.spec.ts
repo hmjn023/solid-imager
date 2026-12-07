@@ -22,14 +22,21 @@ import {
 	withRelatedMedia,
 	withRelatedMediaTag,
 } from "./support/related-media-fixture";
-import { expect, expectRouteHealthy, test } from "./support/test";
+import {
+	expect,
+	expectRouteHealthy,
+	nativeMediaSandboxMessage,
+	test,
+} from "./support/test";
 
 const sourcePath = `/sources/${E2E_SOURCE_ID}`;
 const mediaPath = `${sourcePath}/${E2E_PRIMARY_MEDIA_ID}`;
 
 test("Tauri copies the original image and opens the original file in a new tab", async ({
 	page,
+	browserHealth,
 }) => {
+	browserHealth.allowConsole(nativeMediaSandboxMessage);
 	await openTauriRoute(page, mediaPath);
 	await expectTauriMediaDetail(page);
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
@@ -111,7 +118,22 @@ test("Tauri related media loads thumbnails and follows the selected image", asyn
 	await withRelatedMedia(
 		page.request,
 		async () => {
+			const expectOriginalLoaded = async (fileName: string) => {
+				const image = page.locator("[data-media-viewer]").getByRole("img", {
+					name: fileName,
+					exact: true,
+				});
+				await expect
+					.poll(() =>
+						image.evaluate(
+							(element: HTMLImageElement) =>
+								element.complete && element.naturalWidth > 0,
+						),
+					)
+					.toBe(true);
+			};
 			await openTauriRoute(page, mediaPath);
+			await expectOriginalLoaded(E2E_PRIMARY_FILE_NAME);
 			const related = page.getByRole("region", {
 				name: "関連メディア",
 				exact: true,
@@ -144,7 +166,9 @@ test("Tauri related media loads thumbnails and follows the selected image", asyn
 			await expect(
 				page.getByRole("heading", { name: E2E_SIMILAR_FILE_NAME, exact: true }),
 			).toBeVisible();
+			await expectOriginalLoaded(E2E_SIMILAR_FILE_NAME);
 			await reloadTauriRoute(page);
+			await expectOriginalLoaded(E2E_SIMILAR_FILE_NAME);
 			await related.scrollIntoViewIfNeeded();
 			await expect(
 				related.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),

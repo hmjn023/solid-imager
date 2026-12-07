@@ -15,11 +15,18 @@ import {
 	mediaPath,
 	sourcePath,
 } from "./support/fixture";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	expect,
+	nativeMediaSandboxMessage,
+	test,
+	waitForAppHydration,
+} from "./support/test";
 
 test("opens the original file in a new tab from collection and detail menus", async ({
 	page,
+	browserHealth,
 }) => {
+	browserHealth.allowConsole(nativeMediaSandboxMessage);
 	await page.goto(sourcePath());
 	await waitForAppHydration(page);
 	const openOriginal = async (mediaId: string) => {
@@ -105,6 +112,7 @@ test("Chromium seeks a video served by the oRPC media endpoint", async ({
 	request,
 	browserHealth,
 }) => {
+	browserHealth.allowConsole(nativeMediaSandboxMessage);
 	const directory = await mkdtemp(path.join(getE2eRuntimeDir(), "seek-"));
 	const name = "seek-test.webm";
 	const sourceId = randomUUID();

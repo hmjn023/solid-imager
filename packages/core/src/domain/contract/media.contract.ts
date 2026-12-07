@@ -43,7 +43,10 @@ const mediaContentRequestHeadersSchema = z.object({
 	"if-range": z.string().optional(),
 	"if-none-match": z.string().optional(),
 });
-const mediaContentQuerySchema = z.object({ t: z.string().optional() });
+const mediaContentQuerySchema = z.object({
+	t: z.string().optional(),
+	mtime: z.string().optional(),
+});
 const mediaContentHeadersSchema = z.object({
 	etag: z.string().optional(),
 	"content-security-policy": z.string().optional(),

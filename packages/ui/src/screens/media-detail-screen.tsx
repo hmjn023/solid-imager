@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { Loading } from "solid-js";
+import { Loading, Show } from "solid-js";
 import { MediaDetailLayout } from "../media-detail-layout";
 import { MediaDetailSkeleton } from "../media-detail-skeleton";
 import { LoadingRegion } from "../skeleton";
@@ -13,7 +13,8 @@ export type MediaDetailScreenProps = MediaDetailScreenBaseProps & {
 		media: Parameters<MediaDetailScreenProps["renderMediaViewer"]>[0],
 		isUpdating: import("solid-js").Accessor<boolean>,
 		onUpdate: () => void,
-		sourceRootPath?: string,
+		sourceRootPath: string | undefined,
+		isTransitioning: import("solid-js").Accessor<boolean>,
 	) => import("@solidjs/web").JSX.Element;
 };
 
@@ -40,18 +41,26 @@ export function MediaDetailScreen(props: MediaDetailScreenProps) {
 								data.isUpdating,
 								() => void data.onUpdate(),
 								data.sourceRootPath,
+								data.isTransitioning,
 							)}
 							viewer={props.renderMediaViewer(
 								data.details,
 								data.sourceRootPath,
 							)}
 							related={props.renderRelatedMedia?.(data.details)}
-							sidebar={props.renderMediaSidebar(
-								data.details,
-								data.isUpdating,
-								() => void data.onUpdate(),
-								data.sourceRootPath,
-							)}
+							sidebar={
+								<Show
+									keyed
+									when={`${data.details.mediaSourceId}/${data.details.id}`}
+								>
+									{props.renderMediaSidebar(
+										data.details,
+										data.isUpdating,
+										() => void data.onUpdate(),
+										data.sourceRootPath,
+									)}
+								</Show>
+							}
 						/>
 					)}
 					renderPending={renderPending}
