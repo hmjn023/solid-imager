@@ -19,7 +19,7 @@ import {
 	getSessionStorage,
 	readSearchScrollStorageValue,
 	readSearchStateStorageValue,
-} from "../ui-storage";
+} from "../shared/ui-storage";
 
 const DEBOUNCE_MS = 1000;
 

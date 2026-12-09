@@ -8,13 +8,13 @@ import { t } from "@solid-imager/i18n";
 import { useMutation, useQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { ErrorState } from "../../async-state";
-import { Button } from "../../button";
+import { ErrorState } from "../../primitives/async-state";
+import { Button } from "../../primitives/button";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
-} from "../../collapsible";
+} from "../../primitives/collapsible";
 import {
 	Dialog,
 	DialogContent,
@@ -22,13 +22,17 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "../../dialog";
+} from "../../primitives/dialog";
 import { TAG_DICTIONARY_QUERY_KEY } from "../../query-options/tags-query";
 import {
 	TagDictionaryBrowser,
 	type TagDictionaryLookup,
-} from "../../tag-dictionary-browser";
-import { TextField, TextFieldInput, TextFieldLabel } from "../../text-field";
+} from "../../search/tag-dictionary-browser";
+import {
+	TextField,
+	TextFieldInput,
+	TextFieldLabel,
+} from "../../primitives/text-field";
 import { ChevronDown } from "../../workspace/icons";
 
 export type LegacyTagMigrationActions = TagDictionaryLookup & {
@@ -307,4 +311,4 @@ export function LegacyTagMigration(props: {
 
 import { createEffect } from "solid-js";
 
-import { readQueryData } from "../../query-state";
+import { readQueryData } from "../../shared/query-state";

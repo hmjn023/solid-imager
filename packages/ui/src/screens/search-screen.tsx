@@ -1,22 +1,30 @@
-import { useRenderedSearchState } from "../search-initial-state";
+import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
 import { createSignal, onSettled, Show, useContext } from "solid-js";
-import { EmptyState, FilterErrorBanner, QueryStatus } from "../async-state";
-import { Button } from "../button";
+import {
+	EmptyState,
+	FilterErrorBanner,
+	QueryStatus,
+} from "../primitives/async-state";
+import { Button } from "../primitives/button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
 import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
-import type { SearchSourceSelectController } from "../search-control-panel";
-import { ListSkeleton, LoadingRegion, MediaGridSkeleton } from "../skeleton";
+import type { SearchSourceSelectController } from "../search/search-control-panel";
+import {
+	ListSkeleton,
+	LoadingRegion,
+	MediaGridSkeleton,
+} from "../primitives/skeleton";
 import {
 	SourceMediaGrid,
 	type SourceMediaViewMode,
-} from "../source-media-grid";
+} from "../media/source-media-grid";
 import {
 	clearPresetFilters,
 	hasSearchConditions,
 } from "../stores/search-store";
-import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
+import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { AddSourceContext } from "../workspace/add-source-context";
 import { CollectionBulkActions } from "../workspace/collection-bulk-actions";
 import {
@@ -34,7 +42,7 @@ import {
 export {
 	createSearchSourceSelectController,
 	type SearchSourceSelectController,
-} from "../search-control-panel";
+} from "../search/search-control-panel";
 
 type SearchWorkspaceComponentProps = Pick<
 	SearchScreenProps,

@@ -7,7 +7,7 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "../../select";
+} from "../../primitives/select";
 
 type SourceOption = { id: string; name: string };
 const ALL_SOURCES_ID = "__all__";

@@ -1,10 +1,10 @@
 import { t } from "@solid-imager/i18n";
 import type { JobDto } from "@solid-imager/core/jobs";
 import { For, Show } from "solid-js";
-import { Badge } from "../../badge";
-import { Button } from "../../button";
+import { Badge } from "../../primitives/badge";
+import { Button } from "../../primitives/button";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
-import { Progress } from "../../progress";
+import { Progress } from "../../primitives/progress";
 
 /** Shows the locally tracked run’s progress and terminal status in its batch tool. */
 export function ManagerJobStatus(props: { manager: UseManagerPageResult }) {

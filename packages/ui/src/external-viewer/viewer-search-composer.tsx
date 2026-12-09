@@ -8,8 +8,8 @@ import {
 	createUniqueId,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
+import { Button } from "../primitives/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { createDebouncedSignal } from "../utils/debounce";
 import { CircleHelp } from "../workspace/icons";

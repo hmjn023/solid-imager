@@ -5,7 +5,7 @@ import {
 	PIXIV_IMAGE_ROUTE,
 	resolveServerUrl,
 } from "@solid-imager/core/http";
-import type { StaticThumbnailSource } from "../thumbnail-image";
+import type { StaticThumbnailSource } from "../media/thumbnail-image";
 
 const ratingLabels = new Map<string, StaticMessageKey>([
 	["g", "labels.general"],

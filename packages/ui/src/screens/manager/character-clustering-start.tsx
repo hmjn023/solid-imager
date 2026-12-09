@@ -5,7 +5,7 @@ import {
 } from "@solid-imager/core/characters";
 import { useMutation } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
-import { Button } from "../../button";
+import { Button } from "../../primitives/button";
 import {
 	Select,
 	SelectContent,
@@ -13,8 +13,12 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "../../select";
-import { TextField, TextFieldInput, TextFieldLabel } from "../../text-field";
+} from "../../primitives/select";
+import {
+	TextField,
+	TextFieldInput,
+	TextFieldLabel,
+} from "../../primitives/text-field";
 
 export function CharacterClusteringStart(props: {
 	start: (input: StartCharacterClustering) => Promise<{ jobId: string }>;

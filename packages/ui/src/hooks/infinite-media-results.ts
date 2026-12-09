@@ -15,7 +15,7 @@ import {
 	onSettled,
 	untrack,
 } from "solid-js";
-import { type QueryStateLike, toQueryUiState } from "../query-state";
+import { type QueryStateLike, toQueryUiState } from "../shared/query-state";
 import { createSynchronousState } from "../utils/synchronous-state";
 import { createStableMediaResults } from "./stable-media-results";
 

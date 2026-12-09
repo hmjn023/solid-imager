@@ -2,7 +2,7 @@ import { cn } from "../utils/cn";
 import { Link, useLocation } from "@tanstack/solid-router";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
-import { SidebarMenuButton, SidebarMenuItem } from "../sidebar";
+import { SidebarMenuButton, SidebarMenuItem } from "../primitives/sidebar";
 import {
 	BriefcaseBusiness,
 	ChartColumn,

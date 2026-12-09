@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import { Show } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 
 export function CollectionBulkActions(props: {
 	loadedCount: number;

@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { getSearchExecutionKind } from "../search-execution";
+import { getSearchExecutionKind } from "../search/search-execution";
 import { mediaIdSchema } from "@solid-imager/core/media";
 import type { SearchState } from "@solid-imager/core/search";
 import type { SearchPageFilterData } from "../hooks/use-search-page";

@@ -3,8 +3,8 @@ import {
 	getSearchConditionFromState,
 	type SimilarityModel,
 } from "@solid-imager/core/search";
-import type { SearchHistoryClient } from "../search-history-client";
-import { useRenderedSearchState } from "../search-initial-state";
+import type { SearchHistoryClient } from "../search/search-history-client";
+import { useRenderedSearchState } from "../search/search-initial-state";
 import { SEARCH_COLLECTION_PAGE_SIZE } from "../query-options/search-query";
 import {
 	activateSimilaritySearch,

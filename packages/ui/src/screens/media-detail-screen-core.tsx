@@ -15,13 +15,17 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
-import { ErrorState, OfflineState, QueryStatus } from "../async-state";
+import {
+	ErrorState,
+	OfflineState,
+	QueryStatus,
+} from "../primitives/async-state";
 import { useMediaSourceEvents } from "../hooks/use-media-source-events";
 import {
 	MediaDetailStatusContext,
 	MediaDetailToolbar,
-} from "../media-detail-layout";
-import { readQueryData, toQueryUiState } from "../query-state";
+} from "../media/media-detail-layout";
+import { readQueryData, toQueryUiState } from "../shared/query-state";
 import { relatedMediaQueryKeys } from "../query-options/media-query";
 import type {
 	MediaDetailDataRenderProps,

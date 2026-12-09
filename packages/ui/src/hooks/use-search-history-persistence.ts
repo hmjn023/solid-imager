@@ -15,8 +15,8 @@ import {
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
-import type { SearchHistoryClient } from "../search-history-client";
-import { useInitialSearch } from "../search-initial-state";
+import type { SearchHistoryClient } from "../search/search-history-client";
+import { useInitialSearch } from "../search/search-initial-state";
 import { searchState, setSearchState } from "../stores/search-store";
 import {
 	readPersistedSearchScrollPosition,

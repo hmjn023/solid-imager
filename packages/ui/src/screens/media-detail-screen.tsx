@@ -1,12 +1,12 @@
 import { t } from "@solid-imager/i18n";
 import { Loading, Show } from "solid-js";
-import { MediaDetailLayout } from "../media-detail-layout";
-import { MediaDetailSkeleton } from "../media-detail-skeleton";
-import { LoadingRegion } from "../skeleton";
+import { MediaDetailLayout } from "../media/media-detail-layout";
+import { MediaDetailSkeleton } from "../media/media-detail-skeleton";
+import { LoadingRegion } from "../primitives/skeleton";
 import type { MediaDetailScreenProps as MediaDetailScreenBaseProps } from "./media-detail-screen.types";
 import { MediaDetailScreenController } from "./media-detail-screen-core";
 
-export { RelatedMedia, type RelatedMediaProps } from "../related-media";
+export { RelatedMedia, type RelatedMediaProps } from "../media/related-media";
 
 export type MediaDetailScreenProps = MediaDetailScreenBaseProps & {
 	renderHeader?: (

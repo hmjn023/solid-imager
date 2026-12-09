@@ -1,9 +1,9 @@
-import { useRenderedSearchState } from "../search-initial-state";
+import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import {
 	getSearchConditionCount,
 	getSearchExecutionKind,
-} from "../search-execution";
+} from "../search/search-execution";
 import {
 	encodeSearchSession,
 	type SearchState,
@@ -28,19 +28,19 @@ import {
 	BreadcrumbItem,
 	BreadcrumbList,
 	BreadcrumbSeparator,
-} from "../breadcrumb";
-import { Button } from "../button";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
-import { ToggleGroup, ToggleGroupItem } from "../toggle-group";
+} from "../primitives/breadcrumb";
+import { Button } from "../primitives/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover";
+import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
 import {
 	SearchControlPanel,
 	type PresetManagerClient,
 	type SearchSourceSelectController,
-} from "../search-control-panel";
+} from "../search/search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
-import { getSortLabel } from "../sort-options";
-import { SortControls } from "../sort-controls";
-import type { SourceMediaViewMode } from "../source-media-grid";
+import { getSortLabel } from "../search/sort-options";
+import { SortControls } from "../search/sort-controls";
+import type { SourceMediaViewMode } from "../media/source-media-grid";
 import {
 	clearPresetFilters,
 	getSearchFiltersRevision,

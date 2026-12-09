@@ -1,5 +1,5 @@
 import { cn } from "../../utils/cn";
-import { readQueryData } from "../../query-state";
+import { readQueryData } from "../../shared/query-state";
 import type {
 	TagDictionarySource,
 	TagDictionaryStatus,
@@ -9,15 +9,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
 import { createUniqueId, For, Show } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { ErrorState } from "../../async-state";
-import { Button } from "../../button";
-import { Card } from "../../card";
+import { ErrorState } from "../../primitives/async-state";
+import { Button } from "../../primitives/button";
+import { Card } from "../../primitives/card";
 import {
 	type JobEventStreamFactory,
 	useBatchJobEvents,
 } from "../../hooks/use-batch-job-events";
-import { StatusBadge } from "../../status-badge";
-import { TagDictionaryBrowser } from "../../tag-dictionary-browser";
+import { StatusBadge } from "../../primitives/status-badge";
+import { TagDictionaryBrowser } from "../../search/tag-dictionary-browser";
 import {
 	searchQueryKeys,
 	sourceMediaQueryKeys,

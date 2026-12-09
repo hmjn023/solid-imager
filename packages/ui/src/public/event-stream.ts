@@ -2,4 +2,4 @@ export {
 	createSharedEventSubscription,
 	type EventStreamFactory,
 	type EventStreamConnectedHandler,
-} from "../event-stream";
+} from "../shared/event-stream";

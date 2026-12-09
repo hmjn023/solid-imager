@@ -3,7 +3,7 @@ import {
 	MediaAuthorRow,
 	MediaMetadataSection,
 	MediaTagBadge,
-} from "../media-detail-metadata";
+} from "../media/media-detail-metadata";
 import { t } from "@solid-imager/i18n";
 import {
 	pixivDownloadItem,
@@ -14,21 +14,21 @@ import Clock3 from "@lucide/solid/icons/clock-3";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
-import { Dialog } from "../dialog";
+import { Button } from "../primitives/button";
+import { Dialog } from "../primitives/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "../dropdown-menu";
+} from "../primitives/dropdown-menu";
 import {
 	MediaDetailInspector,
 	MediaDetailLayout,
 	MediaFileInformation,
-} from "../media-detail-layout";
-import { MediaViewer, type MediaViewerProps } from "../media-viewer";
+} from "../media/media-detail-layout";
+import { MediaViewer, type MediaViewerProps } from "../media/media-viewer";
 import {
 	ViewerActions,
 	ViewerDetail,
@@ -42,7 +42,7 @@ import {
 	PixivViewingHistoryContent,
 	type PixivViewingHistoryProps,
 } from "./pixiv-viewing-history-dialog";
-import { readUiStorageValue } from "../ui-storage";
+import { readUiStorageValue } from "../shared/ui-storage";
 
 export function PixivArtworkDetail(
 	props: ViewerDetailProps<PixivArtwork> & {

@@ -3,8 +3,8 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { SourceMediaGrid } from "../source-media-grid";
-import { ProSearchBuilder } from "../pro-search-builder";
+import { SourceMediaGrid } from "../media/source-media-grid";
+import { ProSearchBuilder } from "../search/pro-search-builder";
 import { SearchComposer, type SearchToken } from "../workspace/search-composer";
 import { renderComponent } from "./render-component";
 

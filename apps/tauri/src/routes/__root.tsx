@@ -1,10 +1,12 @@
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
+import { t } from "@solid-imager/i18n";
 import { subscribeAllSourceEvents } from "~/hooks/use-media-source-events";
 import { useSourcesPage } from "@solid-imager/ui/sources";
 import { ApiActivityIndicator } from "@solid-imager/ui/api-activity-indicator";
 import { AppShell } from "@solid-imager/ui/app-shell";
 import { useJobsQueryEvents } from "@solid-imager/ui/jobs";
 import { MediaContentAccessContext } from "@solid-imager/ui/media-actions";
+import { MediaRuntimeContext } from "@solid-imager/ui/media-runtime";
 import { jobsQueryKeys, useObservedQuery } from "@solid-imager/ui/query";
 import {
 	RoutePendingScreen,
@@ -13,6 +15,7 @@ import {
 import { Loading } from "solid-js";
 import { ShortcutPreferencesProvider } from "@solid-imager/ui/shortcuts";
 import { Toaster } from "@solid-imager/ui/toast";
+import { triggerBlobDownload } from "@solid-imager/ui/utils";
 import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import {
 	createRootRouteWithContext,
@@ -23,6 +26,8 @@ import { getCollections, refetchCollection } from "~/collections";
 import { observeSources } from "~/collections/live-sources";
 import { collectionQueryKeys } from "~/collections/query-keys";
 import { PendingDownloadsIndicator } from "~/components/imports/pending-downloads-indicator";
+import { ThumbnailImage } from "~/components/media/thumbnail-image";
+import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import { getApiDocsUrl } from "~/infrastructure/settings/server-settings";
 import { buildMediaContentUrl } from "~/infrastructure/media/thumbnail-runtime";
@@ -33,6 +38,12 @@ import {
 	syncMediaSources,
 	updateMediaSource,
 } from "~/infrastructure/api-clients/sources-api";
+import {
+	allCharactersQueryOptions,
+	allIpsQueryOptions,
+	allProjectsQueryOptions,
+	projectsForMediaQueryOptions,
+} from "~/queries";
 
 type AppRouterContext = { queryClient: QueryClient };
 
@@ -108,33 +119,81 @@ function RootRouteComponent() {
 				.filter((id): id is string => Boolean(id)),
 	});
 
+	const mediaRuntime = {
+		client: orpc,
+		renderThumbnail: (thumbnailProps: Parameters<typeof ThumbnailImage>[0]) => (
+			<ThumbnailImage {...thumbnailProps} />
+		),
+		downloadMedia: async (media: {
+			id: string;
+			mediaSourceId: string;
+			fileName: string;
+		}) => {
+			const response = await getApiFetch()(
+				buildMediaContentUrl(media.mediaSourceId, media.id),
+			);
+			if (!response.ok) {
+				throw new Error(
+					t("mediaViewer.failedToFetchMediaValue", {
+						value0: String(response.status),
+					}),
+				);
+			}
+			const blob = await response.blob();
+			triggerBlobDownload(blob, media.fileName);
+		},
+		fetchUploadBlob: async (url: string) => {
+			const response = await fetch(url);
+			if (!response.ok) {
+				throw new Error(
+					t("uploadMediaModalContent.failedToFetchURLValue", {
+						value0: String(response.status),
+					}),
+				);
+			}
+			return response.blob();
+		},
+		openJobs: (jobId?: string) => {
+			void navigate({ to: "/jobs", search: jobId ? { jobId } : {} });
+		},
+		useBatchJobEvents,
+		queries: {
+			allCharactersQueryOptions,
+			allIpsQueryOptions,
+			allProjectsQueryOptions,
+			projectsForMediaQueryOptions,
+		},
+	};
+
 	return (
 		<ShortcutPreferencesProvider>
 			<Toaster />
-			<AppShell
-				apiDocsHref={getApiDocsUrl()}
-				jobsCounts={jobsCounts}
-				mediaSources={sourceData}
-				onNavigate={(to) => void navigate({ to })}
-				renderPendingDownloadsIndicator={(compact) => (
-					<PendingDownloadsIndicator compact={compact()} />
-				)}
-				sourcePage={sourcePage}
-				statusIndicator={<RouteTransitionIndicator />}
-				serverConnectionsHref="/servers"
-			>
-				<ApiActivityIndicator />
-				<MediaContentAccessContext
-					value={{
-						getUrl: buildMediaContentUrl,
-						fetchContent: (url) => getApiFetch()(url),
-					}}
+			<MediaRuntimeContext value={mediaRuntime}>
+				<AppShell
+					apiDocsHref={getApiDocsUrl()}
+					jobsCounts={jobsCounts}
+					mediaSources={sourceData}
+					onNavigate={(to) => void navigate({ to })}
+					renderPendingDownloadsIndicator={(compact) => (
+						<PendingDownloadsIndicator compact={compact()} />
+					)}
+					sourcePage={sourcePage}
+					statusIndicator={<RouteTransitionIndicator />}
+					serverConnectionsHref="/servers"
 				>
-					<Loading fallback={<RoutePendingScreen />}>
-						<Outlet />
-					</Loading>
-				</MediaContentAccessContext>
-			</AppShell>
+					<ApiActivityIndicator />
+					<MediaContentAccessContext
+						value={{
+							getUrl: buildMediaContentUrl,
+							fetchContent: (url) => getApiFetch()(url),
+						}}
+					>
+						<Loading fallback={<RoutePendingScreen />}>
+							<Outlet />
+						</Loading>
+					</MediaContentAccessContext>
+				</AppShell>
+			</MediaRuntimeContext>
 		</ShortcutPreferencesProvider>
 	);
 }

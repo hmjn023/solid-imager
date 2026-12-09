@@ -5,8 +5,8 @@ import X from "@lucide/solid/icons/x";
 import type { Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
-import { Button } from "../button";
-import type { QueryUiState } from "../query-state";
+import { Button } from "../primitives/button";
+import type { QueryUiState } from "../shared/query-state";
 import { reconcileCollectionPreviewId } from "./collection-navigation";
 
 export function createCollectionInspector(options: {

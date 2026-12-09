@@ -3,7 +3,7 @@ import type {
 	AppConfig,
 	AppConfigUpdate,
 } from "@solid-imager/core/config";
-import type { QueryUiState } from "../query-state";
+import type { QueryUiState } from "../shared/query-state";
 
 export type ConfigStateScreenProps = {
 	class?: string;

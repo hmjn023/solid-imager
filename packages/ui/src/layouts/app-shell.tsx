@@ -11,19 +11,19 @@ import {
 	useContext,
 } from "solid-js";
 import type { UseSourcesPageResult } from "../hooks/use-sources-page";
-import { PendingDownloadsProvider } from "../pending-downloads-indicator-core";
+import { PendingDownloadsProvider } from "../imports/pending-downloads-indicator-core";
 import {
 	Sheet,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
 	SheetTitle,
-} from "../sheet";
+} from "../primitives/sheet";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
-import { SidebarProvider } from "../sidebar";
-import { SourceDeleteModal } from "../source-delete-modal";
-import { SourceFormModal } from "../source-form-modal";
-import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
+import { SidebarProvider } from "../primitives/sidebar";
+import { SourceDeleteModal } from "../sources/source-delete-modal";
+import { SourceFormModal } from "../sources/source-form-modal";
+import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { AddSourceContext } from "../workspace/add-source-context";
 import { CommandCenter } from "./command-center";
 import { MobileHeader } from "./mobile-header";
