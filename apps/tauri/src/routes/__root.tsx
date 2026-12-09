@@ -6,7 +6,10 @@ import { ApiActivityIndicator } from "@solid-imager/ui/api-activity-indicator";
 import { AppShell } from "@solid-imager/ui/app-shell";
 import { useJobsQueryEvents } from "@solid-imager/ui/jobs";
 import { MediaContentAccessContext } from "@solid-imager/ui/media-actions";
-import { MediaRuntimeContext } from "@solid-imager/ui/media-runtime";
+import {
+	type DeletedMediaIdentity,
+	MediaRuntimeContext,
+} from "@solid-imager/ui/media-runtime";
 import { jobsQueryKeys, useObservedQuery } from "@solid-imager/ui/query";
 import {
 	RoutePendingScreen,
@@ -21,6 +24,7 @@ import {
 	createRootRouteWithContext,
 	Outlet,
 	useNavigate,
+	useRouter,
 } from "@tanstack/solid-router";
 import { getCollections, refetchCollection } from "~/collections";
 import { observeSources } from "~/collections/live-sources";
@@ -56,6 +60,7 @@ export const Route = createRootRouteWithContext<AppRouterContext>()({
 function RootRouteComponent() {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
+	const router = useRouter();
 	const { sources } = getCollections();
 	const sourceCollection = observeSources(sources);
 	useJobsQueryEvents((signal) => orpc.jobs.events(undefined, { signal }));
@@ -155,6 +160,24 @@ function RootRouteComponent() {
 		},
 		openJobs: (jobId?: string) => {
 			void navigate({ to: "/jobs", search: jobId ? { jobId } : {} });
+		},
+		onAfterDeleteMedia: async (media: DeletedMediaIdentity) => {
+			const deletedLocation = router.buildLocation({
+				to: "/sources/$mediaSourceId/$mediaId",
+				params: { mediaSourceId: media.mediaSourceId, mediaId: media.id },
+			});
+			// Leave the viewer alone when the user already moved to another media.
+			if (
+				router.history.location.pathname.replace(/\/$/, "") !==
+				deletedLocation.pathname.replace(/\/$/, "")
+			) {
+				return;
+			}
+			await navigate({
+				params: { mediaSourceId: media.mediaSourceId },
+				replace: true,
+				to: "/sources/$mediaSourceId",
+			});
 		},
 		useBatchJobEvents,
 		queries: {

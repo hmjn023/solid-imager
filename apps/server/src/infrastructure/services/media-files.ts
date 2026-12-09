@@ -14,9 +14,75 @@ import {
 	THUMBNAIL_SIZE_LARGE,
 	THUMBNAIL_SIZE_SMALL,
 } from "~/infrastructure/jobs/thumbnails";
+import { matchesEntityTag } from "~/infrastructure/http/media-file-response";
 import { logger } from "~/infrastructure/logger";
 import { resolveSafePath } from "~/infrastructure/storage/server-media-storage";
 import { nodeStreamToWebReadable } from "~/infrastructure/utils/stream-utils";
+
+type FileGenerationStats = {
+	dev: bigint;
+	ino: bigint;
+	size: bigint;
+	mtimeNs: bigint;
+	ctimeNs: bigint;
+};
+
+/** Identifies the bytes an open descriptor points at. */
+function fileGeneration(stats: FileGenerationStats): string {
+	return [stats.dev, stats.ino, stats.size, stats.mtimeNs]
+		.map((part) => part.toString())
+		.join("-");
+}
+
+function fileRevision(stats: FileGenerationStats): string {
+	return `"${[stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs]
+		.map((part) => part.toString(16))
+		.join("-")}"`;
+}
+
+/** Thumbnails carry the source generation as their mtime, so both parts move together. */
+function thumbnailRevision(stats: { mtime: Date; size: number }): string {
+	return `"${Math.trunc(stats.mtime.getTime()).toString(16)}-${stats.size.toString(16)}"`;
+}
+
+/**
+ * Passes bytes through untouched and runs a final check before the body ends.
+ * A failure errors the body, so a reader never accepts bytes from two
+ * generations as one complete response. The identity excludes ctime because
+ * replacing the path (atomic rename) legitimately bumps it on the old inode.
+ */
+function guardFileGeneration(
+	source: ReadableStream<Uint8Array>,
+	finalize: () => Promise<void>,
+): ReadableStream<Uint8Array> {
+	const reader = source.getReader();
+	let settled = false;
+	const settle = async () => {
+		if (settled) return;
+		settled = true;
+		await finalize();
+	};
+	return new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			try {
+				const result = await reader.read();
+				if (result.done) {
+					await settle();
+					controller.close();
+					return;
+				}
+				controller.enqueue(result.value);
+			} catch (error) {
+				await settle().catch(() => undefined);
+				controller.error(error);
+			}
+		},
+		async cancel(reason) {
+			await reader.cancel(reason).catch(() => undefined);
+			await settle().catch(() => undefined);
+		},
+	});
+}
 
 export async function readOriginalMediaFile(sourceId: string, mediaId: string) {
 	const [media] = await db
@@ -73,12 +139,29 @@ export async function readOriginalMediaFile(sourceId: string, mediaId: string) {
 				)
 				.returning({ id: medias.id })
 				.then((updated) => {
-					if (updated.length)
-						notifySource(sourceId, "media-changed", {
-							mediaSourceId: sourceId,
+					if (!updated.length) return;
+					notifySource(sourceId, "media-changed", {
+						mediaSourceId: sourceId,
+						mediaId,
+						filePath: media.filePath,
+					});
+					// The new generation invalidates both cached sizes, and the next
+					// thumbnail request must be able to serve bytes that match it.
+					for (const thumbnailSize of [
+						THUMBNAIL_SIZE_LARGE,
+						THUMBNAIL_SIZE_SMALL,
+					]) {
+						void queueThumbnailGeneration(
+							sourceId,
 							mediaId,
-							filePath: media.filePath,
-						});
+							thumbnailSize,
+						).catch((err) =>
+							logger.warn(
+								{ err, mediaId, size: thumbnailSize },
+								"Failed to queue thumbnail regeneration",
+							),
+						);
+					}
 				})
 				.catch((err) =>
 					logger.warn(
@@ -87,19 +170,29 @@ export async function readOriginalMediaFile(sourceId: string, mediaId: string) {
 					),
 				);
 		}
-		const etag =
-			'"' +
-			[stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs]
-				.map((part) => part.toString(16))
-				.join("-") +
-			'"';
+		const generation = fileGeneration(stats);
+		const etag = fileRevision(stats);
 		return {
 			file: {
 				size,
-				stream: (range?: { start: number; end: number }) =>
-					nodeStreamToWebReadable(
-						handle.createReadStream({ ...range, autoClose: true }),
-					),
+				stream: (range?: { start: number; end: number }) => {
+					const source = nodeStreamToWebReadable(
+						handle.createReadStream({ ...range, autoClose: false }),
+					);
+					return guardFileGeneration(source, async () => {
+						try {
+							// An external writer can rewrite the same inode in place, which
+							// keeps the descriptor valid but changes the bytes. Detect it
+							// instead of finishing a response that mixes generations.
+							const latest = await handle.stat({ bigint: true });
+							if (fileGeneration(latest) !== generation) {
+								throw new Error("Media changed while it was being streamed");
+							}
+						} finally {
+							await handle.close().catch(() => undefined);
+						}
+					});
+				},
 			},
 			close: () => handle.close(),
 			filePath,
@@ -141,20 +234,58 @@ export async function readMediaThumbnail(
 	size: ThumbnailSize = THUMBNAIL_SIZE_LARGE,
 	cacheKey?: string,
 	accelerate = false,
+	ifNoneMatch?: string,
 ) {
 	const filePath = getThumbnailPath(sourceId, mediaId, size);
 	const file = Bun.file(filePath);
-	if (await file.exists()) {
+	const stats = await file.stat().catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
+	if (stats) {
 		const accelerationPath = await mediaAccelerationPath(filePath, accelerate);
+		const requestedGeneration =
+			cacheKey === undefined ? undefined : Number(cacheKey);
+		// The generator stamps each thumbnail with the source mtime it read. A
+		// thumbnail older than the requested generation is stale; imports and
+		// copies can keep an older DB modifiedAt, so only "provably older" counts.
+		const servesRequestedGeneration =
+			requestedGeneration !== undefined &&
+			Number.isFinite(requestedGeneration) &&
+			stats.mtime.getTime() >= requestedGeneration - 1;
+		if (requestedGeneration !== undefined && !servesRequestedGeneration) {
+			// Heal the cache instead of freezing an older generation under the new URL.
+			void queueThumbnailGeneration(sourceId, mediaId, size).catch((error) =>
+				logger.warn(
+					{ err: error, mediaId, mediaSourceId: sourceId, size },
+					"Failed to queue stale thumbnail regeneration",
+				),
+			);
+		}
+		const headers = {
+			"cache-control":
+				cacheKey === undefined
+					? "private, max-age=300"
+					: servesRequestedGeneration
+						? "private, max-age=31536000, immutable"
+						: "private, no-cache",
+			"content-type": "image/webp",
+			etag: thumbnailRevision(stats),
+		} as const;
+		// nginx is configured with `etag off`, so this response is the only
+		// validator a revalidating request can be matched against.
+		if (ifNoneMatch && matchesEntityTag(ifNoneMatch, headers.etag)) {
+			return {
+				status: 304,
+				headers: {
+					"cache-control": headers["cache-control"],
+					etag: headers.etag,
+				},
+			} as const;
+		}
 		return {
 			status: 200,
-			headers: {
-				"cache-control":
-					cacheKey === undefined
-						? "private, max-age=300"
-						: "private, max-age=31536000, immutable",
-				"content-type": "image/webp",
-			},
+			headers,
 			body: accelerationPath ? new Blob().stream() : file.stream(),
 			accelerationPath,
 		} as const;
@@ -170,13 +301,27 @@ export async function readMediaThumbnail(
 		const fallback = Bun.file(
 			getThumbnailPath(sourceId, mediaId, THUMBNAIL_SIZE_LARGE),
 		);
-		if (await fallback.exists()) {
+		const fallbackStats = await fallback
+			.stat()
+			.catch((error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT") return undefined;
+				throw error;
+			});
+		if (fallbackStats) {
+			const etag = thumbnailRevision(fallbackStats);
+			if (ifNoneMatch && matchesEntityTag(ifNoneMatch, etag)) {
+				return {
+					status: 304,
+					headers: { "cache-control": "private, max-age=30", etag },
+				} as const;
+			}
 			return {
 				status: 200,
 				headers: {
 					"cache-control": "private, max-age=30",
 					"content-type": "image/webp",
 					"x-thumbnail-fallback": "512",
+					etag,
 				},
 				body: fallback.stream(),
 			} as const;

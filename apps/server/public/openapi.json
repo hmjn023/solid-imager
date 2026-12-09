@@ -7940,6 +7940,11 @@
               }
             },
             "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "cache-control": {
                 "schema": {
                   "type": "string"
@@ -7960,6 +7965,36 @@
           "204": {
             "description": "OK",
             "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-type": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "x-thumbnail-fallback": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "OK",
+            "headers": {
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "cache-control": {
                 "schema": {
                   "type": "string"

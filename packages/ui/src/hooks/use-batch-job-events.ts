@@ -148,8 +148,9 @@ export function useBatchJobEvents(
 						rememberJobEvent(bufferedEvents, event);
 					}
 				},
-				undefined,
+				() => options.onDisconnected?.(),
 				subscription.onConnected,
+				() => options.onDisconnected?.(),
 			);
 
 			return cleanup;

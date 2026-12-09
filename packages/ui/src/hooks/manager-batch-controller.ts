@@ -127,6 +127,7 @@ export function createManagerBatchController(options: {
 	const hadActiveBatches =
 		queryClient.getQueryData(activeBatchesKey) !== undefined ||
 		untrack(() => initialActiveBatches?.()) !== undefined;
+	const [eventsConnected, setEventsConnected] = createSignal(false);
 
 	const activeBatches = useObservedQuery(() => ({
 		queryKey: activeBatchesKey,
@@ -140,7 +141,14 @@ export function createManagerBatchController(options: {
 			}
 			return jobs;
 		},
-		enabled: !isServer && (!useBatchJobEvents || !hadActiveBatches),
+		// A cached snapshot is only trusted while the event stream feeds it. Until
+		// the stream is connected (and again after it drops) poll the server so a
+		// batch that finished while the page was closed cannot stay stale.
+		enabled:
+			!isServer &&
+			(!useBatchJobEvents || !eventsConnected() || !hadActiveBatches),
+		refetchInterval:
+			useBatchJobEvents && !isServer && !eventsConnected() ? 30_000 : false,
 		staleTime: 30_000,
 	}));
 
@@ -409,7 +417,12 @@ export function createManagerBatchController(options: {
 				refreshActiveBatches();
 			}
 			connected = true;
+			setEventsConnected(true);
 			if (trackedRun()) void trackedJob.refetch();
+		},
+		onDisconnected: () => {
+			setEventsConnected(false);
+			refreshActiveBatches();
 		},
 	});
 

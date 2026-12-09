@@ -1,7 +1,10 @@
 import { mediaContentPath } from "@solid-imager/core/http";
 import { JobsBadgeContext } from "@solid-imager/ui/app-shell";
 import { useJobsQueryEvents } from "@solid-imager/ui/jobs";
-import { MediaRuntimeContext } from "@solid-imager/ui/media-runtime";
+import {
+	type DeletedMediaIdentity,
+	MediaRuntimeContext,
+} from "@solid-imager/ui/media-runtime";
 import { RouteTransitionIndicator } from "@solid-imager/ui/router-status";
 import {
 	configQueryKeys,
@@ -122,10 +125,7 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 			}
 			void navigate({ to: "/jobs" });
 		},
-		onAfterDeleteMedia: async (media: {
-			id: string;
-			mediaSourceId: string;
-		}) => {
+		onAfterDeleteMedia: async (media: DeletedMediaIdentity) => {
 			const deletedLocation = router.buildLocation({
 				to: "/sources/$mediaSourceId/$mediaId",
 				params: { mediaSourceId: media.mediaSourceId, mediaId: media.id },

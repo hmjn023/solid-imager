@@ -269,17 +269,22 @@ export function ConnectedMediaActions(props: ConnectedMediaActionsProps) {
 				})
 			}
 			onDelete={async () => {
-				const { id, mediaSourceId } = props.media;
+				// Snapshot the deleted row before awaiting: the viewer can move to
+				// another media while the request runs, and props.media follows it.
+				const deleted = {
+					id: props.media.id,
+					mediaSourceId: props.media.mediaSourceId,
+				};
 				await runtime.client.media.delete({
-					sourceId: mediaSourceId,
-					mediaId: id,
+					sourceId: deleted.mediaSourceId,
+					mediaId: deleted.id,
 				});
 				if (runtime.onAfterDeleteMedia) {
-					await runtime.onAfterDeleteMedia(props.media);
+					await runtime.onAfterDeleteMedia(deleted);
 					return;
 				}
 				await navigate({
-					params: { mediaSourceId },
+					params: { mediaSourceId: deleted.mediaSourceId },
 					replace: true,
 					to: "/sources/$mediaSourceId",
 				});

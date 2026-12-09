@@ -117,13 +117,16 @@ export type MediaRuntimeClient = {
 	tags: TagDictionaryLookup;
 };
 
+/** Identifies the row a delete call removed; the viewer may already show another media. */
+export type DeletedMediaIdentity = Pick<MediaDetails, "id" | "mediaSourceId">;
+
 export type MediaRuntimeValue = {
 	client: MediaRuntimeClient;
 	renderThumbnail: (props: MediaRuntimeThumbnailProps) => JSX.Element;
 	downloadMedia: (media: MediaDetails) => void | Promise<void>;
 	fetchUploadBlob: (url: string) => Promise<Blob>;
 	openJobs: (jobId?: string) => void;
-	onAfterDeleteMedia?: (media: MediaDetails) => void | Promise<void>;
+	onAfterDeleteMedia?: (media: DeletedMediaIdentity) => void | Promise<void>;
 	useBatchJobEvents: (
 		activeJobId: Accessor<string | null>,
 		handlers: ManagerJobHandlers,
