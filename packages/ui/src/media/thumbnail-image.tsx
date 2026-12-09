@@ -140,13 +140,12 @@ export function StaticThumbnailImage(
 		}, delayMs);
 	};
 
-	if (isHydrating()) {
-		onSettled(() => {
-			if (!image?.currentSrc || !image.complete) return;
-			if (image.naturalWidth) onLoad();
-			else onError();
-		});
-	}
+	const hydrating = isHydrating();
+	onSettled(() => {
+		if (!hydrating || !image?.currentSrc || !image.complete) return;
+		if (image.naturalWidth) onLoad();
+		else onError();
+	});
 	onCleanup(clearTimer);
 
 	return (

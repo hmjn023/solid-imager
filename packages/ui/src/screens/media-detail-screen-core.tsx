@@ -14,6 +14,7 @@ import {
 	Match,
 	Show,
 	Switch,
+	untrack,
 } from "solid-js";
 import {
 	ErrorState,
@@ -45,7 +46,7 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const mediaDetails = useQuery<MediaDetails>(() => ({
 		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
 		// Solid Query calls the placeholder function without a previous-data argument.
-		placeholderData: previousMedia,
+		placeholderData: () => untrack(previousMedia),
 	}));
 	const state = createMemo(() => toQueryUiState(mediaDetails));
 	createEffect(

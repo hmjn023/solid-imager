@@ -3,7 +3,7 @@ import type { Media } from "@solid-imager/core/media";
 import type { OppaiOracleResponse } from "@solid-imager/core/tagging";
 import Check from "@lucide/solid/icons/check";
 import Copy from "@lucide/solid/icons/copy";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 import { Badge } from "../primitives/badge";
 import { Button } from "../primitives/button";
 import {
@@ -48,7 +48,7 @@ export function OppaiOracleModal(props: OppaiOracleModalProps) {
 					setResult(null);
 					setError(null);
 					try {
-						const data = await requestTags();
+						const data = await untrack(() => requestTags());
 						if (!isCancelled) {
 							setResult(data);
 							props.onSuccess?.();

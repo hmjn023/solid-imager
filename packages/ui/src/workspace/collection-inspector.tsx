@@ -134,9 +134,7 @@ export function CollectionInspector(props: CollectionInspectorProps) {
 					{(media) => (
 						<>
 							<div class="aspect-landscape overflow-hidden rounded-md bg-muted">
-								<Show keyed when={props.isWide && media()}>
-									{(preview) => props.renderPreview(preview)}
-								</Show>
+								<Show when={props.isWide}>{props.renderPreview(media())}</Show>
 							</div>
 							<section class="border-border border-b py-4">
 								<h3

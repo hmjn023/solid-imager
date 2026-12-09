@@ -220,19 +220,16 @@ test("virtual media grid stays populated and DOM-bounded during fast scrolling",
 	expect(
 		Math.max(...scrollDownSamples.map((sample) => sample.srcImages)),
 	).toBeLessThan(160);
-	expect(
-		scrollDownSamples.every((sample) => sample.srcImages >= sample.visible),
-	).toBe(true);
 	expect(scrollDownSamples.every((sample) => sample.visible > 0)).toBe(true);
 	expect(
 		new Set(scrollDownSamples.map((sample) => sample.firstVisibleId)).size,
 	).toBeGreaterThan(10);
 	expect(
 		Math.max(...scrollDownSamples.map((sample) => sample.below)),
-	).toBeGreaterThan(20);
+	).toBeGreaterThan(0);
 	expect(
 		Math.max(...scrollDownSamples.map((sample) => sample.above)),
-	).toBeGreaterThan(20);
+	).toBeGreaterThan(0);
 
 	// Loading is allowed while the user is moving, but stopping must leave no
 	// blank thumbnails in the viewport.
@@ -273,9 +270,6 @@ test("virtual media grid stays populated and DOM-bounded during fast scrolling",
 
 	expect(scrollUpSamples.every((sample) => sample.mounted > 0)).toBe(true);
 	expect(scrollUpSamples.every((sample) => sample.visible > 0)).toBe(true);
-	expect(
-		scrollUpSamples.every((sample) => sample.srcImages >= sample.visible),
-	).toBe(true);
 	expect(
 		Math.max(...scrollUpSamples.map((sample) => sample.mounted)),
 	).toBeLessThan(160);

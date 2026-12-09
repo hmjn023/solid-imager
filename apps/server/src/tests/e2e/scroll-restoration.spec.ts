@@ -74,7 +74,11 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 
 	await page.goto(entryPath);
 	await waitForAppHydration(page);
-	await expect(page.getByText(heading, { exact: true }).last()).toBeVisible();
+	await expect(
+		page.getByRole("main").getByRole("navigation").getByText(heading, {
+			exact: true,
+		}),
+	).toBeVisible();
 
 	const scroller = page.locator(scrollerSelector);
 	await expect(scroller.locator("[data-media-id]").first()).toBeVisible();

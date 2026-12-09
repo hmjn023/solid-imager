@@ -1,7 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
 import type { TaggingResponse } from "@solid-imager/core/tagging";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 import { Badge } from "../primitives/badge";
 import {
 	Dialog,
@@ -41,7 +41,7 @@ export function AiTaggingModal(props: AiTaggingModalProps) {
 					setResult(null);
 					setError(null);
 					try {
-						const data = await requestTags();
+						const data = await untrack(() => requestTags());
 						if (!isCancelled) {
 							setResult(data);
 							props.onSuccess?.();

@@ -25,7 +25,7 @@ import {
 import { Button } from "../primitives/button";
 import type { useJobInspection } from "../hooks/use-job-inspection";
 import type { QueryUiState } from "../shared/query-state";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
+import { Tabs, TabsList, TabsTrigger } from "../primitives/tabs";
 import type { BuildThumbnailUrlArgs } from "../media/thumbnail-source";
 import {
 	CategoryLabel,
@@ -237,6 +237,7 @@ export function JobsScreen(props: JobsScreenProps) {
 										<TabsTrigger
 											aria-controls={resultsPanelId}
 											class="min-h-10 w-full justify-start gap-2.5 rounded-md px-2.5 text-muted-foreground shadow-none data-[selected]:bg-accent data-[selected]:text-primary"
+											id={`${resultsPanelId}-tab-${filter.value}`}
 											type="button"
 											value={filter.value}
 										>
@@ -250,11 +251,11 @@ export function JobsScreen(props: JobsScreenProps) {
 								}}
 							</For>
 						</TabsList>
-						<TabsContent
+						<div
+							aria-labelledby={`${resultsPanelId}-tab-${activeFilter()}`}
 							class="@container/jobs-list mt-0 min-w-0"
-							forceMount
 							id={resultsPanelId}
-							value={activeFilter()}
+							role="tabpanel"
 						>
 							<JobsFilterControls
 								activeFilter={activeFilter()}
@@ -362,7 +363,7 @@ export function JobsScreen(props: JobsScreenProps) {
 									/>
 								</Match>
 							</Switch>
-						</TabsContent>
+						</div>
 					</Tabs>
 				</ManagementScrollArea>
 

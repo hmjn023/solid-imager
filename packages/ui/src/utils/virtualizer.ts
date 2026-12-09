@@ -50,16 +50,18 @@ function createVirtualizerBase<
 			return { ...resolved, getScrollElement: () => scrollElement };
 		},
 		(resolved) => {
-			instance.setOptions({
-				...resolved,
-				onChange: (current, sync) => {
-					current._willUpdate();
-					publish();
-					resolved.onChange?.(current, sync);
-				},
+			untrack(() => {
+				instance.setOptions({
+					...resolved,
+					onChange: (current, sync) => {
+						current._willUpdate();
+						publish();
+						resolved.onChange?.(current, sync);
+					},
+				});
+				instance._willUpdate();
+				publish();
 			});
-			instance._willUpdate();
-			publish();
 		},
 	);
 

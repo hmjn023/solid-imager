@@ -204,7 +204,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			);
 		},
 		getScrollElement: () => scrollElement(),
-		initialOffset: () => scrollElement()?.scrollTop ?? 0,
+		initialOffset: () => untrack(scrollElement)?.scrollTop ?? 0,
 		get estimateSize() {
 			const height = mediaItemHeight() || 320;
 			return () => height;
@@ -371,7 +371,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		const gridRect = mediaGridRef.getBoundingClientRect();
 		setMediaGridWidth(gridRect.width);
 		const resolvedScrollElement = resolveScrollElement();
-		if (resolvedScrollElement !== scrollElement()) {
+		if (resolvedScrollElement !== untrack(scrollElement)) {
 			setScrollElement(resolvedScrollElement);
 		}
 		const scroller = resolvedScrollElement;
@@ -403,7 +403,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		window.addEventListener("resize", handleResize);
 
 		const resizeObserver = new ResizeObserver(([entry]) => {
-			if (entry && entry.contentRect.width !== mediaGridWidth()) {
+			if (entry && entry.contentRect.width !== untrack(mediaGridWidth)) {
 				scheduleMediaGridMetrics();
 			}
 		});
