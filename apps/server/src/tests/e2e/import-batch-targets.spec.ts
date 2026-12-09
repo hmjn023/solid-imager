@@ -21,8 +21,13 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 	page,
 	browserHealth,
 }) => {
-	// SSE invalidation supersedes in-flight reads of these same two queries.
-	for (const operation of ["jobs/list", "jobs/targets", "jobs/types"]) {
+	// SSE invalidation supersedes in-flight reads of these same queries.
+	for (const operation of [
+		"jobs/list",
+		"jobs/targets",
+		"jobs/types",
+		"jobs/badge",
+	]) {
 		browserHealth.allowRequestFailure(
 			apiPathPattern(operation),
 			"net::ERR_ABORTED",
@@ -180,7 +185,12 @@ test("retries a failed upload from the parent and replaces only its file", async
 	request,
 	browserHealth,
 }) => {
-	for (const operation of ["jobs/list", "jobs/targets", "jobs/types"]) {
+	for (const operation of [
+		"jobs/list",
+		"jobs/targets",
+		"jobs/types",
+		"jobs/badge",
+	]) {
 		browserHealth.allowRequestFailure(
 			apiPathPattern(operation),
 			"net::ERR_ABORTED",

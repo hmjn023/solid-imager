@@ -1,3 +1,8 @@
+import {
+	jobBadgeCache,
+	libraryStatisticsCache,
+	sourceMediaCountsCache,
+} from "../services/library-read-cache";
 import { EventEmitter } from "node:events";
 import {
 	type ImportEvent,
@@ -76,6 +81,24 @@ function subscribe<TEvent>(
 	};
 }
 
+function publishSourceEvent(mediaSourceId: string, event: SourceEvent) {
+	switch (event.event) {
+		case "media-added":
+		case "media-deleted":
+		case "media-copied":
+		case "media-moved":
+			sourceMediaCountsCache.clear();
+			libraryStatisticsCache.clear();
+			break;
+		case "media-changed":
+		case "all-jobs-completed":
+			libraryStatisticsCache.clear();
+			break;
+	}
+	publish(`source:${mediaSourceId}`, event);
+	publish(ALL_SOURCE_EVENTS_CHANNEL, event);
+}
+
 export const RealtimeEventBus = {
 	publishSource<TName extends SourceEventName>(
 		mediaSourceId: string,
@@ -83,8 +106,7 @@ export const RealtimeEventBus = {
 		data: SourceEventData<TName>,
 	): void {
 		const event = sourceEventSchema.parse({ event: eventType, data });
-		publish(`source:${mediaSourceId}`, event);
-		publish(ALL_SOURCE_EVENTS_CHANNEL, event);
+		publishSourceEvent(mediaSourceId, event);
 	},
 
 	publishSourceCommand(
@@ -95,8 +117,7 @@ export const RealtimeEventBus = {
 			event: command.event,
 			data: command.payload,
 		});
-		publish(`source:${mediaSourceId}`, event);
-		publish(ALL_SOURCE_EVENTS_CHANNEL, event);
+		publishSourceEvent(mediaSourceId, event);
 	},
 
 	publishJob<TName extends JobEventName>(
@@ -104,6 +125,8 @@ export const RealtimeEventBus = {
 		data: JobEventData<TName>,
 	): void {
 		const event = jobEventSchema.parse({ event: eventType, data });
+		if (event.event !== "job-progress" || event.data.created)
+			jobBadgeCache.clear();
 		rememberJobEvent(event);
 		publish(JOB_EVENTS_CHANNEL, event);
 	},
@@ -112,6 +135,7 @@ export const RealtimeEventBus = {
 		eventType: TName,
 		data: ImportEventData<TName>,
 	): void {
+		jobBadgeCache.clear();
 		publish(
 			IMPORT_EVENTS_CHANNEL,
 			importEventSchema.parse({ event: eventType, data }),

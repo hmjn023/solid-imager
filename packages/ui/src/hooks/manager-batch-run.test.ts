@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UI_STORAGE_KEYS } from "../ui-storage";
+import { UI_STORAGE_KEYS } from "../shared/ui-storage";
 import {
 	readManagerBatchRun,
 	saveManagerBatchRun,

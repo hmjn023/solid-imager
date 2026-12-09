@@ -1,12 +1,15 @@
 import type { ParentProps } from "solid-js";
 import { createSignal } from "solid-js";
-import { Tooltip } from "../tooltip";
+import { Tooltip } from "../primitives/tooltip";
 
 export function SidebarTooltip(props: ParentProps<{ disabled: boolean }>) {
 	const [open, setOpen] = createSignal(false);
-	createTrackedEffect(() => {
-		if (props.disabled) setOpen(false);
-	});
+	createEffect(
+		() => props.disabled,
+		(disabled) => {
+			if (disabled) setOpen(false);
+		},
+	);
 
 	return (
 		<Tooltip
@@ -20,4 +23,4 @@ export function SidebarTooltip(props: ParentProps<{ disabled: boolean }>) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

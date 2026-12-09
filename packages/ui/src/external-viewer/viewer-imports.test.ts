@@ -1,8 +1,8 @@
 import { expect, it, vi } from "vitest";
-import { toast } from "../toast";
+import { toast } from "../primitives/toast";
 import { createViewerImports } from "./viewer-imports";
 
-vi.mock("../toast", () => ({
+vi.mock("../primitives/toast", () => ({
 	toast: { error: vi.fn(), success: vi.fn() },
 }));
 

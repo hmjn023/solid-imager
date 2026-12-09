@@ -1,6 +1,6 @@
 import type { ViewerTag } from "@solid-imager/core/external-viewer";
 import { t } from "@solid-imager/i18n";
-import { useQuery, useQueryClient } from "@tanstack/solid-query";
+import { useQueryClient } from "@tanstack/solid-query";
 import {
 	createEffect,
 	createMemo,
@@ -8,8 +8,8 @@ import {
 	createUniqueId,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
+import { Button } from "../primitives/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { createDebouncedSignal } from "../utils/debounce";
 import { CircleHelp } from "../workspace/icons";
@@ -45,32 +45,68 @@ export function ViewerSearchComposer(props: {
 	const word = createMemo(() => token().query.toLowerCase());
 	createEffect(word, setDebouncedQuery);
 	const queryClient = useQueryClient();
-	const suggestionKey = () =>
-		["external-viewer", props.provider, "tags", word()] as const;
-	const suggestions = useQuery(() => {
-		const query = word();
-		return {
-			queryKey: suggestionKey(),
-			queryFn: () => props.suggestTags(query),
-			enabled: query.length > 0 && query === debouncedQuery(),
-			staleTime: 300_000,
-			retry: false,
-		};
-	});
-	const latest = createMemo(
-		(previous?: {
-			provider: typeof props.provider;
-			query: string;
-			tags: ViewerTag[];
-		}) => {
-			// Read the cache so a pending suggestion request cannot suspend the input.
-			suggestions.dataUpdatedAt;
-			const key = suggestionKey();
-			const tags = queryClient.getQueryData<ViewerTag[]>(key);
-			if (tags) return { provider: key[1], query: key[3], tags };
-			return previous?.provider === key[1] ? previous : undefined;
+	type SuggestionRequest = { provider: typeof props.provider; query: string };
+	const suggestionKey = ({ provider, query }: SuggestionRequest) =>
+		["external-viewer", provider, "tags", query] as const;
+	const [completed, setCompleted] = createSignal<
+		SuggestionRequest & { error: boolean }
+	>();
+	createEffect(
+		() => ({
+			provider: props.provider,
+			query: debouncedQuery(),
+			suggestTags: props.suggestTags,
+		}),
+		(request) => {
+			const { query, suggestTags } = request;
+			if (!query) return;
+			let current = true;
+			const finish = (error: boolean) => {
+				if (current) setCompleted({ provider: request.provider, query, error });
+			};
+			// Suggestions may finish independently of the workspace's render transition.
+			void queryClient
+				.query({
+					queryKey: suggestionKey(request),
+					queryFn: () => suggestTags(query),
+					staleTime: 300_000,
+					retry: false,
+				})
+				.then(
+					() => finish(false),
+					() => finish(true),
+				);
+			return () => {
+				current = false;
+			};
 		},
 	);
+	const latest = createMemo(
+		(previous?: SuggestionRequest & { tags: ViewerTag[] }) => {
+			const request = completed();
+			const provider = props.provider;
+			const query = word();
+			const tags = queryClient.getQueryData<ViewerTag[]>(
+				suggestionKey({ provider, query }),
+			);
+			if (tags) return { provider, query, tags };
+			if (request?.provider === provider && query.startsWith(request.query)) {
+				const recent = queryClient.getQueryData<ViewerTag[]>(
+					suggestionKey(request),
+				);
+				if (recent) return { provider, query: request.query, tags: recent };
+			}
+			return previous?.provider === provider ? previous : undefined;
+		},
+	);
+	const suggestionsFailed = () => {
+		const request = completed();
+		return (
+			request?.provider === props.provider &&
+			request.query === word() &&
+			request.error
+		);
+	};
 	const options = createMemo(() => {
 		const query = word();
 		const result = latest();
@@ -124,7 +160,7 @@ export function ViewerSearchComposer(props: {
 				submitLabel={t("actions.search")}
 				virtualized
 				status={
-					suggestions.isError
+					suggestionsFailed()
 						? t("searchComposer.couldNotLoadTagSuggestionsYouCanStillEnter")
 						: undefined
 				}

@@ -16,18 +16,18 @@ import {
 	ErrorState,
 	OfflineState,
 	QueryStatus,
-} from "../async-state";
+} from "../primitives/async-state";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
 	BreadcrumbList,
 	BreadcrumbSeparator,
-} from "../breadcrumb";
+} from "../primitives/breadcrumb";
 import { ViewerSearchComposer } from "./viewer-search-composer";
 import { CollectionHeader } from "../workspace/collection-header";
 import { ViewerActionsMenu } from "./actions-menu";
 import { ViewerLoadBoundary } from "./load-boundary";
-import { LoadingRegion, MediaGridSkeleton } from "../skeleton";
+import { LoadingRegion, MediaGridSkeleton } from "../primitives/skeleton";
 import type { ViewerDetailNavigation } from "./detail";
 import {
 	ViewerResultsGrid,

@@ -1,4 +1,4 @@
-import { createStore } from "solid-js";
+import { createStore, untrack } from "solid-js";
 import { z } from "zod";
 
 // Shared browser scroll state for the web and Tauri source pages.
@@ -39,7 +39,7 @@ const persistToStorage = (scrollPositions: SourcesState["scrollPositions"]) => {
 	if (!canUseSessionStorage) {
 		return;
 	}
-	const data = JSON.stringify({ ...sourcesState, scrollPositions });
+	const data = JSON.stringify({ scrollPositions });
 	sessionStorage.setItem(STORAGE_KEY, data);
 };
 
@@ -68,9 +68,12 @@ export const setScrollPosition = (
 	historyEntryKey?: string,
 ) => {
 	const key = getScrollKey(mediaSourceId, historyEntryKey);
-	const scrollPositions = { ...sourcesState.scrollPositions, [key]: scrollY };
+	const scrollPositions = untrack(() => ({
+		...sourcesState.scrollPositions,
+		[key]: scrollY,
+	}));
 	setSourcesState((draft) => {
-		draft.scrollPositions = scrollPositions;
+		draft.scrollPositions[key] = scrollY;
 	});
 	persistToStorage(scrollPositions);
 };

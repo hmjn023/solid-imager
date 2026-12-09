@@ -4,6 +4,11 @@ export type {
 } from "../hooks/batch-job-events.types";
 export { useBatchJobEvents } from "../hooks/use-batch-job-events";
 export { useJobInspection } from "../hooks/use-job-inspection";
+export {
+	type JobsPageActionsClient,
+	type UseJobsPageActionsOptions,
+	useJobsPageActions,
+} from "../hooks/use-jobs-page-actions";
 export { useJobsQueryEvents } from "../hooks/use-jobs-query-events";
 export { jobSelectionSearchSchema } from "../screens/jobs-selection";
 

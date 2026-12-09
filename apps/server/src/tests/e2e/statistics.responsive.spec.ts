@@ -2,6 +2,13 @@ import { apiPathPattern } from "./support/api";
 import { E2E_SOURCE_ID } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
+test.beforeAll(async ({ request }) => {
+	if (process.env.E2E_MODE !== "dev") return;
+	// Compile the cold Vite SSR graph before the browser's navigation timer starts.
+	const response = await request.get("/statistics", { timeout: 60_000 });
+	await expect(response).toBeOK();
+});
+
 test("statistics switches period and keeps the monthly drill-down across reload", async ({
 	page,
 }) => {

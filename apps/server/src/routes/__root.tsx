@@ -32,8 +32,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 		const jobsReplaySince = Date.now();
 		await Promise.allSettled([
 			context.queryClient.query(mediaSourcesQueryOptions()),
-			context.queryClient.query(jobsBadgeQueryOptions("active")),
-			context.queryClient.query(jobsBadgeQueryOptions("failed")),
+			context.queryClient.query(jobsBadgeQueryOptions()),
 		]);
 		return { jobsReplaySince };
 	},

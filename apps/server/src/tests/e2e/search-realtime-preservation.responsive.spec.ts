@@ -43,12 +43,6 @@ test(
 		await fileNameInput.fill("e2e");
 		await fileNameInput.focus();
 		await expect(fileNameInput).toBeFocused();
-		const resultCount = page.getByText(/^[\d,]+件$/);
-		await expect(resultCount).toBeVisible();
-		const initialResultCount = Number.parseInt(
-			(await resultCount.textContent()) ?? "0",
-			10,
-		);
 
 		const syncedFileName = `e2e-global-sse-${randomUUID()}.png`;
 		await copyFile(
@@ -58,15 +52,11 @@ test(
 
 		await syncFixtureSource(browser, page.url());
 
-		await expect
-			.poll(
-				async () =>
-					Number.parseInt((await resultCount.textContent()) ?? "0", 10),
-				{
-					timeout: 30_000,
-				},
-			)
-			.toBeGreaterThan(initialResultCount);
+		await expect(
+			page.getByAltText(syncedFileName, { exact: true }),
+		).toBeAttached({
+			timeout: 30_000,
+		});
 		await expect(filterDialog).toBeVisible();
 		await expect(fileNameInput).toHaveValue("e2e");
 		await expect(fileNameInput).toBeFocused();
@@ -98,12 +88,6 @@ test(
 		await fileNameInput.fill("e2e");
 		await fileNameInput.focus();
 		await expect(fileNameInput).toBeFocused();
-		const resultCount = page.getByText(/^[\d,]+件$/);
-		await expect(resultCount).toBeVisible();
-		const initialMediaCount = Number.parseInt(
-			(await resultCount.textContent()) ?? "0",
-			10,
-		);
 
 		const syncedFileName = `e2e-source-filter-sse-${randomUUID()}.png`;
 		await copyFile(
@@ -113,15 +97,11 @@ test(
 
 		await syncFixtureSource(browser, page.url());
 
-		await expect
-			.poll(
-				async () =>
-					Number.parseInt((await resultCount.textContent()) ?? "0", 10),
-				{
-					timeout: 30_000,
-				},
-			)
-			.toBeGreaterThan(initialMediaCount);
+		await expect(
+			page.getByAltText(syncedFileName, { exact: true }),
+		).toBeAttached({
+			timeout: 30_000,
+		});
 		await expect(filterDialog).toBeVisible();
 		await expect(fileNameInput).toHaveValue("e2e");
 		await expect(fileNameInput).toBeFocused();

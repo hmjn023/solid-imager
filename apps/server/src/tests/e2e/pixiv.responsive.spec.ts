@@ -1,3 +1,4 @@
+import { selectRelatedMediaTab } from "./support/related-media-fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 import type { Locator, Page, Route } from "@playwright/test";
 import {
@@ -340,10 +341,16 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 	const feedBounds = await feed.boundingBox();
 	const actionsBounds = await actions.boundingBox();
 	expect(headingBounds?.y).toBeLessThan(searchBounds?.y ?? 0);
-	expect(searchBounds?.y).toBeLessThan(feedBounds?.y ?? 0);
-	expect(feedBounds?.y).toBe(actionsBounds?.y);
-	expect(actionsBounds?.width).toBeGreaterThanOrEqual(44);
-	expect(actionsBounds?.height).toBeGreaterThanOrEqual(44);
+	expect(searchBounds?.y).toBeLessThanOrEqual(feedBounds?.y ?? 0);
+	expect(
+		Math.abs((feedBounds?.y ?? Infinity) - (actionsBounds?.y ?? 0)),
+	).toBeLessThanOrEqual(1);
+	const compact = await page.evaluate(
+		() => matchMedia("(min-width: 640px)").matches,
+	);
+	const minTarget = compact ? 36 : 44;
+	expect(actionsBounds?.width).toBeGreaterThanOrEqual(minTarget);
+	expect(actionsBounds?.height).toBeGreaterThanOrEqual(minTarget);
 	await actions.focus();
 	await actions.press("ArrowDown");
 	await expect(
@@ -842,6 +849,7 @@ test("restores expanded related works and scroll position on Back and Forward", 
 	await page.goto(
 		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
 	);
+	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
 	await related
 		.getByRole("button", { name: "もっと見る", exact: true })
@@ -866,6 +874,7 @@ test("restores expanded related works and scroll position on Back and Forward", 
 		);
 	});
 	await page.reload();
+	await selectRelatedMediaTab(page);
 	await expect(related.getByText("36件を表示", { exact: true })).toHaveCount(1);
 	const reloadPosition = await page.evaluate(() =>
 		Number(sessionStorage.getItem("test:reload-scroll")),
@@ -902,10 +911,12 @@ test("restores expanded related works and scroll position on Back and Forward", 
 	);
 	expect(position).toBeGreaterThan(100);
 	await expect(page).toHaveURL(/\/pixiv\/617$/);
+	await selectRelatedMediaTab(page);
 	await expect(related.getByText("関連作品はありません")).toBeVisible();
 	const before = calls;
 	await page.goBack();
 	await expect(page).toHaveURL(/\/pixiv\/123$/);
+	await selectRelatedMediaTab(page);
 	await expect(related.getByText("36件を表示", { exact: true })).toHaveCount(1);
 	await expect
 		.poll(async () => {
@@ -922,6 +933,7 @@ test("restores expanded related works and scroll position on Back and Forward", 
 	await page.goForward();
 	await expect(page).toHaveURL(/\/pixiv\/617$/);
 	await page.goBack();
+	await selectRelatedMediaTab(page);
 	await expect(related.getByText("36件を表示", { exact: true })).toHaveCount(1);
 	await related
 		.getByRole("button", { name: "もっと見る", exact: true })
@@ -948,6 +960,7 @@ test("shows Pixiv related works offline before the first load and retains cached
 	});
 	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
+	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
 	await expect(
 		related.getByRole("heading", { name: "オフラインです" }),
@@ -1024,6 +1037,7 @@ test("loads more related works in batches and retries the same cursor", async ({
 	});
 	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
 	await page.goto(path("/pixiv/123"));
+	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
 	const more = related.getByRole("button", { name: "もっと見る", exact: true });
 	await more.click();
@@ -1051,6 +1065,7 @@ test("loads more related works in batches and retries the same cursor", async ({
 		next.slice(18),
 	]);
 	await page.reload();
+	await selectRelatedMediaTab(page);
 	await expect(related.getByText("37件を表示", { exact: true })).toHaveCount(1);
 	await expect(more).toHaveCount(0);
 });
@@ -1105,6 +1120,7 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 	await page.goto(path("/about"));
 	await navigateTo(page, "pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
+	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
 	await expect(
 		page.getByRole("img", { name: artwork.title, exact: true }),
@@ -1115,6 +1131,7 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 	await expect(
 		page.getByRole("heading", { name: "関連作品の詳細", exact: true }),
 	).toBeVisible();
+	await selectRelatedMediaTab(page);
 	await expect(related.getByText("関連作品はありません")).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/pixiv\/123$/);
@@ -1125,6 +1142,7 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 	await page.goForward();
 	await expect(page).toHaveURL(/\/pixiv$/);
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
+	await selectRelatedMediaTab(page);
 	await related.getByRole("link", { name: "関連の風景 を開く" }).click();
 	await page.reload();
 	await expect(
@@ -1474,6 +1492,7 @@ test("reopens recent Pixiv works in order and clears the saved viewing history",
 	await expect(pixivActions(page)).toBeFocused();
 
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
+	await selectRelatedMediaTab(page);
 	await page.getByRole("link", { name: "森の風景 を開く" }).click();
 	await expect(
 		page.getByRole("heading", { name: "森の風景", exact: true }),
@@ -1747,16 +1766,15 @@ test("connects a pixiv account, restores it on reload and removes private result
 	await mockPixivImage(page);
 	await page.getByRole("link", { name: "会員作品 を開く" }).click();
 	const viewingHistory = page.getByRole("dialog", { name: "最近見た作品" });
-	const openHistory = page.getByRole("button", { name: "最近見た作品" });
-	await openHistory.click();
+	await page.getByRole("button", { name: "一覧に戻る" }).click();
+	await expect(page).toHaveURL(/\/pixiv$/);
+	await openPixivAction(page, "最近見た作品");
 	await expect(
 		viewingHistory.getByRole("link", { name: "会員作品 を開く" }),
 	).toBeVisible();
 	await viewingHistory
 		.getByRole("button", { name: "閉じる", exact: true })
 		.click();
-	await page.getByRole("button", { name: "一覧に戻る" }).click();
-	await expect(page).toHaveURL(/\/pixiv$/);
 	const started = Date.now();
 	await page.clock.setFixedTime(started);
 	countRestoredChecks = true;

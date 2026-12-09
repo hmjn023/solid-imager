@@ -4,7 +4,7 @@ import {
 	readUiStorageValue,
 	removeUiStorageValue,
 	UI_STORAGE_KEYS,
-} from "../ui-storage";
+} from "../shared/ui-storage";
 
 const managerBatchRunSchema = z.object({
 	jobId: z.uuid(),

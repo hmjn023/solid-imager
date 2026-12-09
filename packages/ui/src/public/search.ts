@@ -1,5 +1,6 @@
 export {
 	persistSearchScrollPosition,
+	readPersistedSearchSession,
 	useCurrentSearchPersistence,
 } from "../hooks/use-current-search-persistence";
 export { useSearchHistoryPersistence } from "../hooks/use-search-history-persistence";
@@ -12,7 +13,7 @@ export {
 export {
 	InitialSearchProvider,
 	type InitialSearchState,
-} from "../search-initial-state";
+} from "../search/search-initial-state";
 export {
 	buildSearchResultsQueryOptions,
 	buildSourceMediaResultsQueryOptions,

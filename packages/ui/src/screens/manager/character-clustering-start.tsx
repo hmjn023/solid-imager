@@ -5,7 +5,7 @@ import {
 } from "@solid-imager/core/characters";
 import { useMutation } from "@tanstack/solid-query";
 import { createSignal, Show } from "solid-js";
-import { Button } from "../../button";
+import { Button } from "../../primitives/button";
 import {
 	Select,
 	SelectContent,
@@ -13,8 +13,12 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "../../select";
-import { TextField, TextFieldInput, TextFieldLabel } from "../../text-field";
+} from "../../primitives/select";
+import {
+	TextField,
+	TextFieldInput,
+	TextFieldLabel,
+} from "../../primitives/text-field";
 
 export function CharacterClusteringStart(props: {
 	start: (input: StartCharacterClustering) => Promise<{ jobId: string }>;
@@ -43,7 +47,10 @@ export function CharacterClusteringStart(props: {
 			class="space-y-3 border-b pb-4"
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!mutation.isPending) mutation.mutate();
+				if (!mutation.isPending)
+					void mutation.mutate().catch(() => {
+						/* The mutation reports the error in the UI. */
+					});
 			}}
 		>
 			<p class="text-sm text-muted-foreground">

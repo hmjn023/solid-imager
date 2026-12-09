@@ -7,7 +7,7 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "../select";
+} from "../primitives/select";
 
 import { cn } from "../utils/cn";
 

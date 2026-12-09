@@ -5,6 +5,7 @@ import {
 } from "@solid-imager/core/search";
 import {
 	type Accessor,
+	createEffect,
 	createMemo,
 	createSignal,
 	onCleanup,
@@ -18,7 +19,7 @@ import {
 	getSessionStorage,
 	readSearchScrollStorageValue,
 	readSearchStateStorageValue,
-} from "../ui-storage";
+} from "../shared/ui-storage";
 
 const DEBOUNCE_MS = 1000;
 
@@ -38,6 +39,16 @@ function getCurrentSessionName(sourceId: string | null | undefined) {
 		return "current-all";
 	}
 	return sourceId ? `current-${sourceId}` : null;
+}
+
+/** Reads the session a route will restore without updating the current search. */
+export function readPersistedSearchSession(sourceId: string) {
+	const sessionName = getCurrentSessionName(sourceId);
+	const storage = getSessionStorage();
+	if (!sessionName || !storage) return;
+	const stored = readSearchStateStorageValue(storage, sessionName);
+	if (!stored) return defaultState;
+	return decodeSearchSession(stored, searchState.selectedSource) ?? undefined;
 }
 
 function readScrollPosition(
@@ -189,7 +200,10 @@ export function useCurrentSearchPersistence(
 				storage && readSearchStateStorageValue(storage, sessionName);
 			if (storage) {
 				const state = saved
-					? decodeSearchSession(saved, searchState.selectedSource)
+					? decodeSearchSession(
+							saved,
+							untrack(() => searchState.selectedSource),
+						)
 					: null;
 				if (state) {
 					const serialized = encodeSearchSession(state);
@@ -216,53 +230,60 @@ export function useCurrentSearchPersistence(
 		setRestoredSession(sessionName);
 	});
 
-	createTrackedEffect(() => {
-		if (debounceTimer) {
-			clearTimeout(debounceTimer);
-			debounceTimer = null;
-		}
-
-		const sessionName = resolveSessionName();
-		if (!isRestored() || !sessionName || isServer) {
-			return;
-		}
-		const nextScrollKey = getSearchScrollStorageKey(
-			sessionName,
-			resolveHistoryEntryKey(),
-		);
-		if (pendingScrollKey && pendingScrollKey !== nextScrollKey) {
-			persistPendingScrollPosition();
-		}
-		pendingScrollKey = nextScrollKey;
-		pendingScrollPosition = searchState.scrollY;
-		const trackedSession = trackSession();
-		const initialSave = lastPersistedSessionName !== sessionName;
-		const serializedSession = trackedSession;
-
-		const persistCurrentState = () => {
-			try {
-				const storage = getSessionStorage();
-				if (!storage) return;
-				storage.setItem(
-					getSearchStateStorageKey(sessionName),
-					serializedSession,
-				);
-				lastPersistedSessionName = sessionName;
-				persistPendingScrollPosition();
-			} catch {
-				// Persistence errors must not disrupt the UI.
+	createEffect(
+		() => {
+			const sessionName = resolveSessionName();
+			if (!isRestored() || !sessionName || isServer) return;
+			return {
+				sessionName,
+				nextScrollKey: getSearchScrollStorageKey(
+					sessionName,
+					resolveHistoryEntryKey(),
+				),
+				scrollY: searchState.scrollY,
+				serializedSession: trackSession(),
+			};
+		},
+		(state) => {
+			if (debounceTimer) {
+				clearTimeout(debounceTimer);
+				debounceTimer = null;
 			}
-		};
 
-		// Persist the initial state synchronously so navigating to a media detail
-		// before the debounce expires cannot reset the list on return.
-		if (initialSave) {
-			persistCurrentState();
-			return;
-		}
+			if (!state) return;
+			const { sessionName, nextScrollKey, scrollY, serializedSession } = state;
+			if (pendingScrollKey && pendingScrollKey !== nextScrollKey) {
+				persistPendingScrollPosition();
+			}
+			pendingScrollKey = nextScrollKey;
+			pendingScrollPosition = scrollY;
+			const initialSave = lastPersistedSessionName !== sessionName;
 
-		debounceTimer = setTimeout(persistCurrentState, DEBOUNCE_MS);
-	});
+			const persistCurrentState = () => {
+				try {
+					const storage = getSessionStorage();
+					if (!storage) return;
+					storage.setItem(
+						getSearchStateStorageKey(sessionName),
+						serializedSession,
+					);
+					lastPersistedSessionName = sessionName;
+					persistPendingScrollPosition();
+				} catch {
+					// Persistence errors must not disrupt the UI.
+				}
+			};
+
+			// Persist the initial state synchronously so navigating to a media detail
+			// before the debounce expires cannot reset the list on return.
+			if (initialSave) {
+				persistCurrentState();
+				return;
+			}
+
+			debounceTimer = setTimeout(persistCurrentState, DEBOUNCE_MS);
+		},
+	);
 
 	onCleanup(() => {
 		if (debounceTimer) {
@@ -273,5 +294,3 @@ export function useCurrentSearchPersistence(
 
 	return isRestored;
 }
-
-import { createEffect, createTrackedEffect } from "solid-js";

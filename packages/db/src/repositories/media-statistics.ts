@@ -4,7 +4,7 @@ import {
 	type LibraryStatistics,
 	type StatisticsRequest,
 } from "@solid-imager/core/statistics";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import {
 	characters,
 	ips,
@@ -25,12 +25,18 @@ export async function readLibraryStatistics(
 	const unit = recent ? "day" : "month";
 	const today = sql`(now() at time zone ${input.timeZone})::date`;
 	const localDate = sql`(indexed_at at time zone 'UTC' at time zone ${input.timeZone})::date`;
+	const toUtc = (date: SQL) =>
+		sql`((${date})::timestamp at time zone ${input.timeZone}) at time zone 'UTC'`;
 	const periodStart = recent
 		? sql`${today} - 29`
 		: sql`(select min(bucket) from library)`;
+	// Widen the index bounds before checking the local date at the boundary.
+	// A time zone can repeat or skip midnight, or even skip a calendar date.
+	const startUtc = toUtc(periodStart);
+	const endUtc = toUtc(sql`${today} + 1`);
 	// Rows before the visible window still contribute to every cumulative point.
 	const openingCount = recent
-		? sql`(select count(*) from ${medias} where status <> 'deleted' and ${localDate} < ${periodStart})`
+		? sql`(select count(*) from ${medias} where status <> 'deleted' and indexed_at < ${startUtc} + interval '1 day' and (indexed_at < ${startUtc} - interval '1 day' or ${localDate} < ${periodStart}))`
 		: sql`0`;
 	const periodEnd = recent
 		? today
@@ -52,7 +58,7 @@ export async function readLibraryStatistics(
 			select id, source_id, file_name, indexed_at, media_type, date_trunc(${unit}, ${localDate}::timestamp)::date as bucket
 			from ${medias}
 			where status <> 'deleted'
-				${recent ? sql`and ${localDate} between ${periodStart} and ${today}` : sql``}
+				${recent ? sql`and indexed_at >= ${startUtc} - interval '1 day' and indexed_at < ${endUtc} + interval '1 day' and ${localDate} between ${periodStart} and ${today}` : sql``}
 		), counts as (
 			select bucket, count(*) as count from library group by bucket
 		), trend as (

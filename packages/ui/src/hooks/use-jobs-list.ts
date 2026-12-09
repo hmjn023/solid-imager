@@ -11,7 +11,7 @@ import {
 	flattenJobPages,
 	jobsQueryKeys,
 } from "../query-options/jobs-query";
-import { toQueryUiState } from "../query-state";
+import { toQueryUiState } from "../shared/query-state";
 
 export function jobTypesQueryOptions(
 	client: Pick<AppContractClient["jobs"], "types">,
@@ -86,4 +86,4 @@ export function useJobsList(
 	};
 }
 
-import { readQueryData } from "../query-state";
+import { readQueryData } from "../shared/query-state";

@@ -2,6 +2,7 @@
 
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -12,7 +13,7 @@ const migrationsFolder = fileURLToPath(
 );
 
 export async function createMigratedOracleDatabase() {
-	const client = new PGlite({ extensions: { vector } });
+	const client = new PGlite({ extensions: { vector, pg_trgm } });
 	const database = drizzle({ client, relations });
 	try {
 		await migrate(database, { migrationsFolder });

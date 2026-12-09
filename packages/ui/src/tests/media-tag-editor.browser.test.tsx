@@ -7,8 +7,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { createSignal } from "solid-js";
 import { expect, test, type TestContext, vi } from "vitest";
 import { page } from "vitest/browser";
-import { MediaTagEditor } from "../media-tag-editor";
-import type { TagDictionaryLookup } from "../tag-dictionary-browser";
+import { MediaTagEditor } from "../media/media-tag-editor";
+import type { TagDictionaryLookup } from "../search/tag-dictionary-browser";
 import { renderComponent } from "./render-component";
 
 const TAG_NAME = "wavy_hair";

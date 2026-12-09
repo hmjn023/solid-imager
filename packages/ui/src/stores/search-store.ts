@@ -11,7 +11,10 @@ import {
 } from "@solid-imager/core/search";
 import { createSignal } from "solid-js";
 import { createStore } from "solid-js";
-import { getSearchStateStorageKey, getSessionStorage } from "../ui-storage";
+import {
+	getSearchStateStorageKey,
+	getSessionStorage,
+} from "../shared/ui-storage";
 
 export const [searchState, setSearchState] = createStore<SearchState>({
 	...defaultState,

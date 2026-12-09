@@ -198,3 +198,32 @@
 		transition: none;
 	}
 }
+
+@utility max-h-combobox-popup {
+	max-height: min(
+		calc(var(--spacing) * 96),
+		var(--available-height, calc(100dvh - var(--spacing) * 8))
+	);
+}
+
+@utility transition-sidebar-width {
+	transition-property: width;
+}
+
+@utility transition-sidebar-position {
+	transition-property: left, right, width;
+}
+
+@utility ts-chart-host {
+	position: relative;
+	width: 100%;
+}
+
+@utility ts-chart-surface {
+	width: 100%;
+	height: 100%;
+}
+
+@utility max-w-toast-viewport {
+	max-width: calc(100vw - var(--spacing) * 6);
+}

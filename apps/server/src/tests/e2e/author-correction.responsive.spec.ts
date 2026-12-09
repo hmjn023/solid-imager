@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { apiPathPattern, apiRequest, apiRoute, routeApi } from "./support/api";
+import { apiPathPattern, apiRequest, routeApi } from "./support/api";
 import {
 	E2E_CORRECT_AUTHOR_ID,
 	E2E_PRIMARY_MEDIA_ID,
@@ -29,7 +29,9 @@ async function openAuthors(page: Page) {
 async function choose(page: Page, label: string, query: string) {
 	const input = page.getByRole("combobox", { name: label, exact: true });
 	await input.fill(query);
-	const option = page.getByRole("option", { name: new RegExp(query) });
+	const option = page
+		.getByRole("listbox", { name: label, exact: true })
+		.getByRole("option", { name: new RegExp(query) });
 	await expect(option).toHaveAttribute(
 		"data-key",
 		query === "E2E incorrect author"
@@ -86,15 +88,7 @@ test("large author lists debounce suggestions and preserve selections @desktop-o
 			],
 		}),
 	);
-	// Finish the initial SSE reconciliation before advancing the browser clock.
-	await Promise.all([
-		page.waitForResponse(
-			(response) =>
-				response.ok() &&
-				apiRoute("jobs/activeBatches")(new URL(response.url())),
-		),
-		page.goto("/manager"),
-	]);
+	await page.goto("/manager");
 	await waitForAppHydration(page);
 	await openAuthors(page);
 	await page.getByRole("button", { name: /修正対象の作者の候補/ }).click();

@@ -2,13 +2,13 @@ import { t } from "@solid-imager/i18n";
 import Ellipsis from "@lucide/solid/icons/ellipsis";
 import Globe from "@lucide/solid/icons/globe";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "../dropdown-menu";
+} from "../primitives/dropdown-menu";
 
 export function ViewerActionsMenu(props: {
 	siteUrl: string;

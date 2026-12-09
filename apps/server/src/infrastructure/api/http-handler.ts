@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import {
+	libraryStatisticsCache,
+	sourceMediaCountsCache,
+} from "../services/library-read-cache";
 import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { ORPCError } from "@orpc/server";
@@ -34,6 +39,24 @@ function canSendWriteRequest(request: Request): boolean {
 	);
 }
 
+const LIBRARY_WRITE_ROUTERS = new Set([
+	"media",
+	"tags",
+	"sources",
+	"ips",
+	"characters",
+]);
+const READ_ONLY_PROCEDURES = new Set([
+	"statistics",
+	"search",
+	"searchSimilar",
+	"searchSemantic",
+	"findDuplicates",
+	"recordView",
+]);
+const REVALIDATABLE_READS =
+	/^\/(?:sources(?:\/[^/]+)?|tags|ips|characters|projects|sources\/[^/]+\/media\/[^/]+\/details)$/;
+
 const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 	errorStatuses: API_ERROR_STATUS,
 	toFetchResponse: {
@@ -61,10 +84,45 @@ const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 				});
 			}
 			if (path[0] !== "health") context.initialize();
-			return options.next();
+			const result = options.next();
+			if (
+				request.method !== "GET" &&
+				request.method !== "HEAD" &&
+				LIBRARY_WRITE_ROUTERS.has(path[0]) &&
+				!READ_ONLY_PROCEDURES.has(path[1])
+			) {
+				return Promise.resolve(result).then((output) => {
+					libraryStatisticsCache.clear();
+					if (path[0] === "sources") sourceMediaCountsCache.clear();
+					return output;
+				});
+			}
+			return result;
 		},
 	],
 });
+
+async function revalidateJson(request: Request, response: Response) {
+	const body = await response.arrayBuffer();
+	const etag =
+		'W/"' +
+		createHash("sha256").update(new Uint8Array(body)).digest("base64url") +
+		'"';
+	const headers = new Headers(response.headers);
+	headers.set("Cache-Control", "private, no-cache");
+	headers.set("ETag", etag);
+	const condition = request.headers.get("If-None-Match");
+	if (
+		condition?.trim() === "*" ||
+		condition
+			?.split(",")
+			.some((value) => value.trim().replace(/^W\//, "") === etag.slice(2))
+	) {
+		headers.delete("Content-Length");
+		return new Response(null, { status: 304, headers });
+	}
+	return new Response(body, { status: response.status, headers });
+}
 
 export async function handleApiRequest(
 	request: Request,
@@ -85,6 +143,15 @@ export async function handleApiRequest(
 		},
 	});
 	if (!response) return new Response("Not Found", { status: 404 });
+	if (
+		request.method === "GET" &&
+		response.status === 200 &&
+		!response.headers.has("cache-control") &&
+		response.headers.get("content-type")?.startsWith("application/json") &&
+		REVALIDATABLE_READS.test(pathname.slice(API_PREFIX.length))
+	) {
+		return revalidateJson(request, response);
+	}
 	if (!response.headers.has("cache-control")) {
 		response.headers.set("cache-control", "no-store");
 	}

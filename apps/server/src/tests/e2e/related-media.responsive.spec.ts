@@ -70,7 +70,7 @@ test(
 			const bounds = await panels.boundingBox();
 			if (!bounds) throw new Error("Missing mobile detail panels");
 			const x = Math.round(bounds.x + bounds.width - 24);
-			const y = Math.round(bounds.y + 32);
+			const y = Math.round(bounds.y + 90);
 			const session = await page.context().newCDPSession(page);
 			try {
 				await session.send("Input.dispatchTouchEvent", {
@@ -460,7 +460,7 @@ test(
 					),
 				),
 			);
-			await page.getByRole("link", { name: "ジョブ", exact: true }).click();
+			await page.getByRole("link", { name: /^ジョブ(?:（|$)/ }).click();
 			await expect(page).toHaveURL("/jobs");
 			await Promise.all(
 				(await jobsReady).map((response) => response.finished()),

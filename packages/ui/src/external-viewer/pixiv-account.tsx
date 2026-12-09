@@ -15,6 +15,7 @@ import {
 	onCleanup,
 	onSettled,
 	Show,
+	untrack,
 } from "solid-js";
 import {
 	AlertDialog,
@@ -25,8 +26,8 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-} from "../alert-dialog";
-import { Button, buttonVariants } from "../button";
+} from "../primitives/alert-dialog";
+import { Button, buttonVariants } from "../primitives/button";
 import {
 	Dialog,
 	DialogContent,
@@ -34,9 +35,9 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "../dialog";
-import { Input } from "../input";
-import { Label } from "../label";
+} from "../primitives/dialog";
+import { Input } from "../primitives/input";
+import { Label } from "../primitives/label";
 import { pixivQueryScope } from "./query-options";
 
 const SESSION_CHECK_INTERVAL_MS = 60_000;
@@ -85,7 +86,7 @@ export function createPixivAccount(
 		};
 		return {
 			viewer: createViewer(base, request),
-			async animation(id: number) {
+			animation: async (id: number) => {
 				const res = await request(
 					resolveServerUrl(base, pixivAnimationPath(id)),
 				);
@@ -147,7 +148,7 @@ export function createPixivAccount(
 		if (!current) return;
 		if (checkRestoredSession) {
 			checkRestoredSession = false;
-			check();
+			untrack(check);
 		}
 		const timeout = setTimeout(
 			() => {

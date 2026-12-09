@@ -3,11 +3,11 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	SourceFormModal,
 	type SourceFormSubmitData,
-} from "../source-form-modal";
+} from "../sources/source-form-modal";
 import { renderComponent } from "./render-component";
 
 test.for([

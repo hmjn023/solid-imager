@@ -15,7 +15,11 @@ const noRawText = {
 			return {};
 
 		// The design lab is a static design reference rather than a localized product surface.
-		if (file.endsWith("/screens/design-concept-screen.tsx")) return {};
+		if (
+			file.endsWith("/screens/design-concept-screen.tsx") ||
+			file.includes("/screens/design-lab/")
+		)
+			return {};
 		const displayName =
 			/^(?:aria-label|aria-description|alt|title|label|description|placeholder|fallback|message|messages|error|heading|caption|eyebrow|text|(?:.*)(?:Label|Placeholder|Message|Title|Description|Text|Error|Errors|Msg))$/;
 		const reported = new Set();

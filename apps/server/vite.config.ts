@@ -11,7 +11,7 @@ import { nitro } from "nitro/vite";
 import { toNodeHandler } from "srvx/node";
 import { devtools } from "@tanstack/devtools-vite";
 import mkcert from "vite-plugin-mkcert";
-import { startDevSsrApi } from "./src/infrastructure/api/dev-ssr-transport";
+import { startDevSsrApi } from "./src/infrastructure/api/dev-ssr-transport.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isE2e = process.env.E2E === "1";

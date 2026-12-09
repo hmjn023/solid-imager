@@ -5,10 +5,11 @@ import {
 	createHttpThumbnailSource,
 	type ThumbnailRequestSize,
 } from "@solid-imager/ui/thumbnail-source";
-import { createMemo } from "solid-js";
 import { buildThumbnailUrl } from "~/infrastructure/media/thumbnail-runtime";
 
 type ThumbnailImageProps = {
+	cancelOnUnmount?: boolean;
+	onSettled?: () => void;
 	alt: string;
 	class?: string;
 	enabled?: boolean;
@@ -29,21 +30,36 @@ function buildUrl(args: BuildThumbnailUrlArgs): string {
 	return buildThumbnailUrl(args);
 }
 
+const RESPONSIVE_SIZES = [256, 512] as const;
+
 export function ThumbnailImage(props: ThumbnailImageProps) {
-	const source = createMemo(() =>
-		createHttpThumbnailSource({
-			buildUrl,
-			defaultSize: props.requestedSize ?? (props.sizes ? 512 : undefined),
-			maxRetries: props.maxRetries,
-			mediaId: props.media.id,
-			mediaSourceId: props.media.mediaSourceId,
-			modifiedAt: props.media.modifiedAt,
-			responsiveSizes: props.sizes ? [256, 512] : undefined,
-			retryDelayMs: props.retryDelayMs,
-		}),
-	);
+	const source = createHttpThumbnailSource({
+		buildUrl,
+		get defaultSize() {
+			return props.requestedSize ?? (props.sizes ? 512 : undefined);
+		},
+		get maxRetries() {
+			return props.maxRetries;
+		},
+		get mediaId() {
+			return props.media.id;
+		},
+		get mediaSourceId() {
+			return props.media.mediaSourceId;
+		},
+		get modifiedAt() {
+			return props.media.modifiedAt;
+		},
+		get responsiveSizes() {
+			return props.sizes ? RESPONSIVE_SIZES : undefined;
+		},
+		get retryDelayMs() {
+			return props.retryDelayMs;
+		},
+	});
 	return (
 		<SharedThumbnailImage
+			cancelOnUnmount={props.cancelOnUnmount}
 			alt={props.alt}
 			class={props.class}
 			enabled={props.enabled}
@@ -51,8 +67,9 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 			fetchpriority={props.fetchpriority}
 			height={props.height}
 			loading={props.loading}
+			onSettled={props.onSettled}
 			sizes={props.sizes}
-			source={source()}
+			source={source}
 			width={props.width}
 		/>
 	);

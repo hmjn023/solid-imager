@@ -48,6 +48,15 @@ class ApiMediaSource implements MediaSource {
 					: "image";
 	}
 
+	matches(media: MediaSourceIdentity) {
+		return (
+			this.media.id === media.id &&
+			this.media.mediaSourceId === media.mediaSourceId &&
+			this.media.mediaType === media.mediaType &&
+			this.media.fileName === media.fileName
+		);
+	}
+
 	async getUrl(signal?: AbortSignal) {
 		const url = buildMediaContentUrl(this.media.mediaSourceId, this.media.id);
 		// Like thumbnails, native media elements can load the remote URL without a JS CORS fetch.
@@ -85,13 +94,11 @@ class ApiMediaSource implements MediaSource {
 
 export function MediaViewer(props: { media: MediaDetails }) {
 	const source = createMemo((prev: ApiMediaSource | undefined) => {
+		const { id, mediaSourceId, mediaType, fileName } = props.media;
+		const identity = { id, mediaSourceId, mediaType, fileName };
+		if (prev?.matches(identity)) return prev;
 		prev?.cleanup();
-		return new ApiMediaSource({
-			id: props.media.id,
-			mediaSourceId: props.media.mediaSourceId,
-			mediaType: props.media.mediaType,
-			fileName: props.media.fileName,
-		});
+		return new ApiMediaSource(identity);
 	});
 
 	onCleanup(() => source().cleanup());

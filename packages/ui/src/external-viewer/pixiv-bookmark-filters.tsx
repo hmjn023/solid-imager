@@ -2,13 +2,13 @@ import type { PixivBookmarkFilter } from "@solid-imager/core/external-viewer";
 import { t } from "@solid-imager/i18n";
 import { useQuery } from "@tanstack/solid-query";
 import { Show } from "solid-js";
-import { Button } from "../button";
-import { readQueryData } from "../query-state";
+import { Button } from "../primitives/button";
+import { readQueryData } from "../shared/query-state";
 import {
 	RadioGroup,
 	RadioGroupItem,
 	RadioGroupItemLabel,
-} from "../radio-group";
+} from "../primitives/radio-group";
 import {
 	Select,
 	SelectContent,
@@ -16,7 +16,7 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "../select";
+} from "../primitives/select";
 
 export function PixivBookmarkFilters(props: {
 	filter: PixivBookmarkFilter;

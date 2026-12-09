@@ -2,7 +2,7 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { SelectedRelationItems } from "../selected-relation-items";
+import { SelectedRelationItems } from "../media/selected-relation-items";
 import { renderComponent } from "./render-component";
 
 test("keeps keyboard focus in the selected relations after removing a chip", async ({

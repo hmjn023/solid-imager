@@ -96,7 +96,7 @@ test("browses the imported dictionary after reload and assigns a tag from the me
 	await search.fill("waved_hair");
 	await search.press("Enter");
 	const result = page.getByRole("button", { name: /^wavy_hair/ });
-	const category = page.getByRole("button", { name: /^分類 / });
+	const category = page.getByRole("combobox", { name: "分類", exact: true });
 	await category.click();
 	await page.getByRole("option", { name: "作者", exact: true }).click();
 	await expect(page.getByText("一致するタグがありません")).toBeVisible();
@@ -271,8 +271,13 @@ test("confirms manual migration and keeps the tag attached to the media after re
 	const input = editor.getByRole("combobox", { name: "タグ名", exact: true });
 	await input.fill(oldName);
 	await editor.getByRole("button", { name: "保存", exact: true }).click();
-	await expect(tags.getByText(oldName, { exact: true })).toBeVisible();
 	try {
+		await expect(
+			tags.getByRole("button", {
+				name: `タグ「${oldName}」で検索`,
+				exact: true,
+			}),
+		).toBeVisible();
 		await page.goto("/manager");
 		await waitForAppHydration(page);
 		await page
@@ -322,11 +327,21 @@ test("confirms manual migration and keeps the tag attached to the media after re
 		await page.goto(imagePath);
 		await waitForAppHydration(page);
 		await tags.getByRole("button", { name: "編集", exact: true }).click();
-		await editor
-			.getByRole("button", { name: "「wavy_hair」の割り当てを外す" })
-			.click();
-		await editor.getByRole("button", { name: "保存", exact: true }).click();
-		await expect(tags.getByText("wavy_hair", { exact: true })).toBeHidden();
+		await expect(editor).toBeVisible();
+		let changed = false;
+		for (const name of [oldName, "wavy_hair"]) {
+			const remove = editor.getByRole("button", {
+				name: `「${name}」の割り当てを外す`,
+			});
+			if (await remove.isVisible()) {
+				await remove.click();
+				changed = true;
+			}
+		}
+		if (changed) {
+			await editor.getByRole("button", { name: "保存", exact: true }).click();
+			await expect(editor).toBeHidden();
+		}
 	}
 });
 

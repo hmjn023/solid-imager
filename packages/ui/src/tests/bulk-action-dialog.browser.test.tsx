@@ -4,8 +4,8 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import type { BulkCommandOperations } from "../bulk-action-command";
-import { BulkActionDialog } from "../bulk-action-dialog";
+import type { BulkCommandOperations } from "../media/bulk-action-command";
+import { BulkActionDialog } from "../media/bulk-action-dialog";
 import { renderComponent } from "./render-component";
 
 const SOURCE_ID = "00000000-0000-4000-8000-000000000001";

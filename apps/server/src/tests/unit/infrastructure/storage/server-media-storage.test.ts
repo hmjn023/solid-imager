@@ -16,6 +16,10 @@ describe("ServerMediaStorage Unit Tests", () => {
 
 	beforeEach(() => {
 		vi.resetAllMocks();
+		vi.mocked(fs.rm).mockResolvedValue(undefined);
+		vi.mocked(fs.mkdtemp).mockResolvedValue(
+			"/tmp/test-storage/.solid-imager-test",
+		);
 
 		// Setup default mocks using vi.mocked checks for type safety if needed,
 		// or just casting for convenience in this simple test file.
@@ -99,7 +103,7 @@ describe("ServerMediaStorage Unit Tests", () => {
 			// Verify
 			expect(result).toBeDefined();
 			expect(getImageMetadata).toHaveBeenCalledWith(
-				"/tmp/test-storage/image.png",
+				"/tmp/test-storage/.solid-imager-test/image.png",
 			);
 			expect(result.width).toBe(ExpectedWidth);
 		});

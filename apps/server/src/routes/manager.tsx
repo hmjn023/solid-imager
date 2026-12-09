@@ -13,15 +13,18 @@ import type { RouteLoaderContext } from "~/infrastructure/router/route-types";
 export const Route = createFileRoute("/manager")({
 	loader: async ({ context }: RouteLoaderContext) => {
 		if (!isServer) return;
-		await Promise.allSettled([
-			context.queryClient.query(allProjectsQueryOptions()),
-			context.queryClient.query(allIpsQueryOptions()),
-			context.queryClient.query(allCharactersQueryOptions()),
+		const [activeBatches] = await Promise.allSettled([
 			context.queryClient.query({
 				queryKey: jobsQueryKeys.activeBatches(),
 				queryFn: ({ signal }) => orpc.jobs.activeBatches({}, { signal }),
 			}),
+			context.queryClient.query(allProjectsQueryOptions()),
+			context.queryClient.query(allIpsQueryOptions()),
+			context.queryClient.query(allCharactersQueryOptions()),
 		]);
+		return activeBatches.status === "fulfilled"
+			? activeBatches.value
+			: undefined;
 	},
 	component: ManagerPage,
 });

@@ -14,8 +14,9 @@ export const Route = createFileRoute("/search")({
 	loader: ({
 		context,
 		deps,
+		preload,
 	}: RouteLoaderContext & { deps: { snapshotId?: string } }) =>
-		loadInitialSearch(context.queryClient, deps.snapshotId),
+		loadInitialSearch(context.queryClient, deps.snapshotId, undefined, preload),
 	component: SearchRoute,
 });
 

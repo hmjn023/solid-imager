@@ -5,18 +5,18 @@ import {
 import { t } from "@solid-imager/i18n";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	Checkbox,
 	CheckboxControl,
 	CheckboxDescription,
 	CheckboxLabel,
-} from "../checkbox";
+} from "../primitives/checkbox";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
-} from "../collapsible";
+} from "../primitives/collapsible";
 import type { ViewerDetailProps } from "./detail";
 import { pixivImageHref } from "./post-media";
 

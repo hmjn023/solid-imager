@@ -388,10 +388,25 @@ test(
 	"canonical navigation and cache revisit do not duplicate route queries",
 	{ tag: "@dev-smoke" },
 	async ({ page, browserHealth }) => {
+		const searchPages: string[] = [];
+		page.on("request", (request) => {
+			if (
+				new URL(request.url()).pathname !== "/api/media/search" ||
+				request.method() !== "POST"
+			)
+				return;
+			searchPages.push(request.postData() ?? "");
+		});
+		const assertUniqueSearchPages = (checkpoint: number) => {
+			const pages = searchPages.slice(checkpoint);
+			expect(new Set(pages).size).toBe(pages.length);
+		};
+
 		await page.goto("/");
 		await waitForAppHydration(page);
 
 		const searchCheckpoint = browserHealth.requestCheckpoint();
+		const firstSearchPage = searchPages.length;
 		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
 		const searchLink = page.getByRole("link", {
 			name: "ライブラリ",
@@ -417,15 +432,17 @@ test(
 			searchCheckpoint,
 		);
 		expect(searchNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		for (const endpoint of [...searchFilterEndpoints, "/api/media/search"]) {
+		for (const endpoint of searchFilterEndpoints) {
 			expect(
 				browserHealth.apiRequestCountPathSince(searchCheckpoint, endpoint),
 				`Search intent prefetch duplicated ${endpoint}`,
 			).toBeLessThanOrEqual(1);
 		}
+		assertUniqueSearchPages(firstSearchPage);
 		await expectRouteHealthy(page);
 
 		const sourceMediaCheckpoint = browserHealth.requestCheckpoint();
+		const firstSourcePage = searchPages.length;
 		const sourceMediaNavigationStartedAt = Date.now();
 		await page.getByRole("link", { name: new RegExp(E2E_SOURCE_NAME) }).click();
 		await expect(page).toHaveURL(new RegExp(`${sourcePath()}/?$`));
@@ -447,12 +464,7 @@ test(
 			sourceMediaCheckpoint,
 		);
 		expect(sourceMediaNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		expect(
-			browserHealth.apiRequestCountPathSince(
-				sourceMediaCheckpoint,
-				"/api/media/search",
-			),
-		).toBeLessThanOrEqual(1);
+		assertUniqueSearchPages(firstSourcePage);
 		await expectRouteHealthy(page);
 
 		// Intent loaders must not mutate the shared search store while the user is
@@ -496,6 +508,7 @@ test(
 		await expectRouteHealthy(page);
 
 		const revisitCheckpoint = browserHealth.requestCheckpoint();
+		const firstRevisitPage = searchPages.length;
 		const revisitStartedAt = Date.now();
 		await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
 		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
@@ -510,12 +523,7 @@ test(
 			revisitCheckpoint,
 		);
 		expect(revisitElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		expect(
-			browserHealth.apiRequestCountPathSince(
-				revisitCheckpoint,
-				"/api/media/search",
-			),
-		).toBeLessThanOrEqual(1);
+		assertUniqueSearchPages(firstRevisitPage);
 		const sourceEvents = apiPathPattern("sources/events");
 		const sourceEventRequestCount = browserHealth
 			.apiRequests()

@@ -100,7 +100,8 @@ export default defineConfig({
 		screenshot: "only-on-failure",
 		video: "retain-on-failure",
 		actionTimeout: 10_000,
-		navigationTimeout: 30_000,
+		// The first dev navigation also compiles Vite's isolated SSR and client graph.
+		navigationTimeout: mode === "dev" ? 90_000 : 30_000,
 	},
 	projects: [
 		{

@@ -14,9 +14,13 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-} from "../../alert-dialog";
-import { Button } from "../../button";
-import { Checkbox, CheckboxControl, CheckboxLabel } from "../../checkbox";
+} from "../../primitives/alert-dialog";
+import { Button } from "../../primitives/button";
+import {
+	Checkbox,
+	CheckboxControl,
+	CheckboxLabel,
+} from "../../primitives/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -24,8 +28,12 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "../../dialog";
-import { TextField, TextFieldInput, TextFieldLabel } from "../../text-field";
+} from "../../primitives/dialog";
+import {
+	TextField,
+	TextFieldInput,
+	TextFieldLabel,
+} from "../../primitives/text-field";
 import type { AuthorManagementActions } from "./authors.types";
 
 export function AuthorAccountVerificationPanel(props: {
@@ -350,4 +358,4 @@ export function AuthorAccountVerificationPanel(props: {
 	);
 }
 
-import { readQueryData } from "../../query-state";
+import { readQueryData } from "../../shared/query-state";

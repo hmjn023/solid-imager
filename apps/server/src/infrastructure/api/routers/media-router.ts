@@ -13,14 +13,20 @@ import {
 } from "@solid-imager/core/errors";
 import { asyncPool } from "@solid-imager/core/utils";
 import { services } from "~/infrastructure/service-registry";
+import { notifySource } from "~/infrastructure/events/state-notifications";
 import { logger } from "~/infrastructure/logger";
-import { createMediaFileResponse } from "~/infrastructure/http/media-file-response";
+import {
+	createMediaFileResponse,
+	mediaFileSandbox,
+} from "~/infrastructure/http/media-file-response";
 import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
+import { libraryStatisticsCache } from "~/infrastructure/services/library-read-cache";
 import { MediaService } from "~/infrastructure/services/media-service";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
 import { getRelatedMediaService } from "~/infrastructure/services/related-media-service";
 import {
+	mediaAccelerationPath,
 	readMediaThumbnail,
 	readOriginalMediaFile,
 } from "~/infrastructure/services/media-files";
@@ -28,12 +34,27 @@ import {
 /**
  * Media Router Implementation
  */
-const os =
-	implement(mediaContract).$context<ResponseHeadersHandlerPluginContext>();
+const os = implement(mediaContract).$context<
+	ResponseHeadersHandlerPluginContext & { headers?: Headers }
+>();
+
+function requestHeaders(input?: Record<string, string | undefined>) {
+	const headers = new Headers();
+	for (const [name, value] of Object.entries(input ?? {})) {
+		if (value !== undefined) headers.set(name, value);
+	}
+	return headers;
+}
+
+/** Conditional requests must reach the code that owns the validators. */
+function hasConditionalHeaders(headers: Headers): boolean {
+	return [...headers.keys()].some((name) => name.startsWith("if-"));
+}
 
 async function mediaFileResponse(
 	location: { sourceId: string; mediaId: string },
 	request: Pick<Request, "method" | "headers">,
+	context: ResponseHeadersHandlerPluginContext & { headers?: Headers },
 ) {
 	const media = await readOriginalMediaFile(
 		location.sourceId,
@@ -42,7 +63,56 @@ async function mediaFileResponse(
 	if (media.error) {
 		throw new ORPCError(media.error, { message: media.message });
 	}
-	return createMediaFileResponse(request, media.file, media.contentType);
+	const headers = context.headers ?? request.headers;
+	const canAccelerate =
+		request.method === "GET" &&
+		context.headers?.get("X-Solid-Imager-Accel") === "1" &&
+		!!context.resHeaders &&
+		!headers.has("Range") &&
+		!hasConditionalHeaders(headers);
+	try {
+		const accelerationPath = await mediaAccelerationPath(
+			media.filePath,
+			canAccelerate,
+		);
+		if (accelerationPath) {
+			await media.close();
+			context.resHeaders?.set("X-Accel-Redirect", accelerationPath);
+			// nginx runs with `etag off`: this is the only validator a later
+			// conditional or range request (served by Bun) can match.
+			context.resHeaders?.set("ETag", media.revision.etag);
+			return new Response(new Blob(), {
+				headers: {
+					"Cache-Control": "private, no-cache",
+					"Content-Type": media.contentType,
+					"Content-Security-Policy": mediaFileSandbox(media.contentType),
+					"X-Content-Type-Options": "nosniff",
+				},
+			});
+		}
+
+		const response = createMediaFileResponse(
+			request,
+			media.file,
+			media.contentType,
+			media.revision,
+		);
+		if (!response.body) await media.close();
+		if (
+			response.status === 206 &&
+			Number(response.headers.get("Content-Length")) <= 64 * 1024
+		) {
+			// Bun retains Content-Length for fixed-size bodies. Bound buffering to small ranges.
+			return new Response(await response.arrayBuffer(), {
+				status: response.status,
+				headers: response.headers,
+			});
+		}
+		return response;
+	} catch (error) {
+		await media.close();
+		throw error;
+	}
 }
 
 async function updateActivity(
@@ -75,7 +145,9 @@ export const mediaRouter = os.router({
 		}
 	}),
 	statistics: os.statistics.handler(({ input }) =>
-		services.getMediaRepository().getStatistics(input),
+		libraryStatisticsCache.read(JSON.stringify(input), () =>
+			services.getMediaRepository().getStatistics(input),
+		),
 	),
 	updatePreferences: os.updatePreferences.handler(({ input }) =>
 		updateActivity(input.sourceId, input.mediaId, input.data),
@@ -169,18 +241,19 @@ export const mediaRouter = os.router({
 	),
 
 	getContent: os.getContent.handler(async ({ input, context, errors }) => {
-		const headers = new Headers();
-		if (input.headers?.range) headers.set("range", input.headers.range);
-		if (input.headers?.["if-range"] !== undefined) {
-			headers.set("if-range", input.headers["if-range"]);
-		}
-		const response = await mediaFileResponse(input.params, {
-			method: "GET",
-			headers,
-		});
+		const response = await mediaFileResponse(
+			input.params,
+			{
+				method: "GET",
+				headers: requestHeaders(input.headers),
+			},
+			context,
+		);
 		const { status, body } = response;
+		const headers = Object.fromEntries(response.headers);
+		if (status === 304) return { status, headers };
 		if (status === 416) {
-			for (const name of ["content-range", "accept-ranges", "cache-control"]) {
+			for (const name of ["content-range", "accept-ranges"]) {
 				const value = response.headers.get(name);
 				if (value !== null) context.resHeaders?.set(name, value);
 			}
@@ -189,18 +262,24 @@ export const mediaRouter = os.router({
 		if ((status !== 200 && status !== 206) || !body) {
 			throw new TypeError("Expected a binary media response");
 		}
-		return { status, headers: Object.fromEntries(response.headers), body };
+		return { status, headers, body };
 	}),
 
-	headContent: os.headContent.handler(async ({ input }) => {
-		const response = await mediaFileResponse(input, {
-			method: "HEAD",
-			headers: new Headers(),
-		});
+	headContent: os.headContent.handler(async ({ input, context }) => {
+		const response = await mediaFileResponse(
+			input,
+			{
+				method: "HEAD",
+				headers: context.headers ?? new Headers(),
+			},
+			context,
+		);
+		const headers = Object.fromEntries(response.headers);
+		if (response.status === 304) return { status: 304, headers };
 		return {
-			headers: Object.fromEntries(response.headers),
-			// The fetch adapter drops representation headers for undefined bodies.
-			// The HTTP entry point discards this empty stream before sending HEAD.
+			status: 200,
+			headers,
+			// Preserve representation headers through the fetch adapter.
 			body: new ReadableStream<Uint8Array>({
 				start(controller) {
 					controller.close();
@@ -209,9 +288,23 @@ export const mediaRouter = os.router({
 		};
 	}),
 
-	getThumbnail: os.getThumbnail.handler(({ input }) =>
-		readMediaThumbnail(input.sourceId, input.mediaId, input.size, input.t),
-	),
+	getThumbnail: os.getThumbnail.handler(async ({ input, context }) => {
+		const response = await readMediaThumbnail(
+			input.sourceId,
+			input.mediaId,
+			input.size,
+			input.t,
+			context.headers?.get("X-Solid-Imager-Accel") === "1" &&
+				!!context.resHeaders &&
+				!!context.headers &&
+				!hasConditionalHeaders(context.headers),
+			context.headers?.get("if-none-match") ?? undefined,
+		);
+		if ("accelerationPath" in response && response.accelerationPath) {
+			context.resHeaders?.set("X-Accel-Redirect", response.accelerationPath);
+		}
+		return response;
+	}),
 
 	/**
 	 * Get tags for a media file
@@ -224,10 +317,19 @@ export const mediaRouter = os.router({
 	/**
 	 * Update media metadata
 	 */
-	update: os.update.handler(
-		async ({ input }) =>
-			await MediaService.updateMedia(input.sourceId, input.mediaId, input.data),
-	),
+	update: os.update.handler(async ({ input }) => {
+		const media = await MediaService.updateMedia(
+			input.sourceId,
+			input.mediaId,
+			input.data,
+		);
+		notifySource(input.sourceId, "media-changed", {
+			mediaSourceId: input.sourceId,
+			mediaId: media.id,
+			filePath: media.filePath,
+		});
+		return media;
+	}),
 
 	/**
 	 * Sync (reprocess) multiple media items

@@ -3,4 +3,4 @@ export {
 	type BuildThumbnailUrlArgs,
 	type CreateHttpThumbnailSourceProps,
 	type ThumbnailRequestSize,
-} from "../thumbnail-source";
+} from "../media/thumbnail-source";

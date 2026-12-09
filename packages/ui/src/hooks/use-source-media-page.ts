@@ -1,201 +1,48 @@
-import { t } from "@solid-imager/i18n";
-import type { Character } from "@solid-imager/core/characters";
-import type { Ip } from "@solid-imager/core/ips";
-import { type Author } from "@solid-imager/core/authors";
-import {
-	type DownloadItem,
-	type MediaSearchRequest,
-	type MediaSearchResponse,
-	downloadItemSchema,
-	type UploadResponse,
-} from "@solid-imager/core/media";
-import type { Project } from "@solid-imager/core/projects";
-import {
-	getSearchConditionFromState,
-	type SemanticSearchRequest,
-} from "@solid-imager/core/search";
-import type { JobProgressEvent } from "@solid-imager/core/events";
-import type { TagResponse } from "@solid-imager/core/tags";
-import { getErrorMessage } from "@solid-imager/core/utils";
-import type { QueryClient } from "@tanstack/solid-query";
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/solid-query";
-import type { Accessor, Setter } from "solid-js";
-import {
-	createEffect,
-	createMemo,
-	createSignal,
-	onCleanup,
-	onSettled,
-	untrack,
-} from "solid-js";
+import { getSearchConditionFromState } from "@solid-imager/core/search";
 import { isServer } from "@solidjs/web";
-import { z } from "zod";
+import { useInfiniteQuery } from "@tanstack/solid-query";
+import { createEffect, createMemo, createSignal, untrack } from "solid-js";
 import {
 	buildSourceMediaResultsQueryOptions,
-	isSourceMediaResultsQueryKey,
-	removeMediaFromInfiniteQueryData,
 	sourceMediaQueryKeys,
 } from "../query-options";
 import {
 	sameMediaResultsOptions,
 	SEARCH_COLLECTION_PAGE_SIZE,
 } from "../query-options/search-query";
-import type { QueryUiState } from "../query-state";
 import {
 	useInitialSearch,
 	useRenderedSearchState,
-} from "../search-initial-state";
-import type { PresetManagerClient } from "../search-control-panel";
-import { toast } from "../toast";
+} from "../search/search-initial-state";
 import { getGlobalSimilarityActivation } from "../stores/search-store";
 import {
 	getScrollPosition,
 	setScrollPosition,
 } from "../stores/source-scroll-store";
-import { scrollToPosition, useScrollRestoration } from "./scroll-container";
+import { toast } from "../primitives/toast";
 import { createInfiniteMediaResults } from "./infinite-media-results";
+import { scrollToPosition, useScrollRestoration } from "./scroll-container";
+import { useSourceMediaEventsAndSync } from "./source-media-events-sync";
+import type {
+	SourceMediaPageFilterData,
+	UseSourceMediaPageOptions,
+	UseSourceMediaPageResult,
+} from "./source-media-page.types";
+import { useSourceMediaUploadIntake } from "./source-media-upload-intake";
 import { useMediaItemActions } from "./use-media-collection-actions";
-import type { MediaSourceEventTransport } from "./use-media-source-events";
-import { useMediaSourceEvents } from "./use-media-source-events";
+
+export type {
+	SourceMediaPageActions,
+	SourceMediaPageFilterData,
+	SourceMediaPagePresetClient,
+	SourceMediaPageQueries,
+	SourceMediaPageQueryStates,
+	UploadOptions,
+	UseSourceMediaPageOptions,
+	UseSourceMediaPageResult,
+} from "./source-media-page.types";
 
 export const SOURCE_MEDIA_ITEMS_PER_PAGE = SEARCH_COLLECTION_PAGE_SIZE;
-const DEBOUNCE_DELAY_MS = 1000;
-const MEDIA_REFRESH_DEBOUNCE_MS = 300;
-
-export type UploadOptions = {
-	reservationId?: string;
-	file: File;
-	filename: string;
-	description: string;
-	sourceUrl?: string;
-	overwrite: boolean;
-	autoIncrement: boolean;
-};
-
-export type SourceMediaPageFilterData = {
-	tags: TagResponse[] | undefined;
-	projects: Project[] | undefined;
-	ips: Ip[] | undefined;
-	characters: Character[] | undefined;
-	authors: Author[] | undefined;
-};
-
-export type SourceMediaPageQueries = {
-	tags: Accessor<TagResponse[] | undefined>;
-	projects: Accessor<Project[] | undefined>;
-	ips: Accessor<Ip[] | undefined>;
-	characters: Accessor<Character[] | undefined>;
-	authors: Accessor<Author[] | undefined>;
-};
-
-export type SourceMediaPageQueryStates = {
-	tags: QueryUiState<TagResponse[]>;
-	projects: QueryUiState<Project[]>;
-	ips: QueryUiState<Ip[]>;
-	characters: QueryUiState<Character[]>;
-	authors: QueryUiState<Author[]>;
-};
-
-export type SourceMediaPageActions = {
-	searchSimilar?: import("../query-options").SourceMediaResultsQueryOptionsInput["searchSimilar"];
-	searchSemantic: (
-		input: SemanticSearchRequest,
-		signal?: AbortSignal,
-	) => Promise<MediaSearchResponse>;
-	searchMedia: (
-		sourceId: string,
-		params: MediaSearchRequest,
-		signal?: AbortSignal,
-	) => Promise<MediaSearchResponse>;
-	uploadMedia: (
-		sourceId: string,
-		file: File,
-		opts: Omit<UploadOptions, "file">,
-	) => Promise<UploadResponse>;
-	deleteMedia: (sourceId: string, mediaId: string) => Promise<unknown>;
-	copyMedia: (mediaId: string, targetId: string) => Promise<unknown>;
-	moveMedia: (mediaId: string, targetId: string) => Promise<unknown>;
-	syncMediaItems: (sourceId: string, ids: string[]) => Promise<unknown>;
-	startDownloadJobs: (
-		sourceId: string,
-		items: DownloadItem[],
-	) => Promise<unknown>;
-};
-
-export type SourceMediaPagePresetClient = PresetManagerClient;
-
-export type UseSourceMediaPageOptions = {
-	mediaSourceId: () => string | undefined;
-	queries: SourceMediaPageQueries;
-	queryStates: () => SourceMediaPageQueryStates;
-	actions: SourceMediaPageActions;
-	queryClient: QueryClient;
-	presetClient: SourceMediaPagePresetClient;
-	transport: MediaSourceEventTransport;
-	getSearchCondition: () => MediaSearchRequest["condition"];
-	sortBy: () => MediaSearchRequest["sort"];
-	sortOrder: () => "asc" | "desc";
-	itemsPerPage?: number;
-	onThumbnailReady?: (mediaId: string) => void;
-	onViewJobs?: () => void;
-	isSearchStateRestored?: Accessor<boolean>;
-	commitSearchHistory?: () => void;
-	historyEntryKey?: Accessor<string | undefined>;
-	enableVirtualization?: boolean;
-	scrollContainerSelector?: string;
-};
-
-export type UseSourceMediaPageResult = {
-	mediaSourceId: () => string | undefined;
-	mediaQuery: ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>;
-	mediaResults: () => MediaSearchResponse["media"];
-	resultsCurrent: () => boolean;
-	fetchNextPage: () => Promise<unknown>;
-	isFetchingNextPage: () => boolean;
-	hasData: () => boolean;
-	totalCount: () => number | undefined;
-	contentState: () => QueryUiState<MediaSearchResponse["media"]>;
-	filterData: () => SourceMediaPageFilterData;
-	filterStates: () => SourceMediaPageQueryStates;
-	handleSearch: () => void;
-	loadMoreRef: () => HTMLDivElement | undefined;
-	setLoadMoreRef: (el: HTMLDivElement) => void;
-	showUploadModal: () => boolean;
-	setShowUploadModal: Setter<boolean>;
-	filesToUpload: Accessor<File[]>;
-	setFilesToUpload: Setter<File[]>;
-	fileToUpload: () => File | null;
-	setFileToUpload: Setter<File | null>;
-	pastedUrl: () => string | null;
-	setPastedUrl: Setter<string | null>;
-	deleteDialogOpen: () => boolean;
-	setDeleteDialogOpen: (open: boolean) => void;
-	deleteFileName: () => string | undefined;
-	isDeletingMedia: () => boolean;
-	deleteError: () => string | undefined;
-	moveCopyDialogOpen: () => boolean;
-	setMoveCopyDialogOpen: (open: boolean) => void;
-	moveCopyMode: () => "copy" | "move";
-	moveCopySourceId: () => string | undefined;
-	isMoveCopySubmitting: () => boolean;
-	moveCopyError: () => string | undefined;
-	contextMenuMediaId: () => string | null;
-	setContextMenuMediaId: (
-		value: string | null | ((prev: string | null) => string | null),
-	) => void;
-	isSyncingMedia: () => boolean;
-	jobProgress: () => JobProgressEvent | null;
-	presetClient: SourceMediaPagePresetClient;
-	handleUpload: (options: UploadOptions) => Promise<void>;
-	acceptPickedFiles: (files: readonly File[]) => Promise<void>;
-	openUploadWithFiles: (files: File[]) => void;
-	handleDelete: (mediaId: string) => void;
-	confirmDelete: () => Promise<boolean>;
-	handleCopyMove: (mediaId: string, mode: "copy" | "move") => void;
-	handleConfirmCopyMove: (targetSourceId: string) => Promise<void>;
-	handleSyncLoadedMedia: () => Promise<void>;
-	handleSyncSingleMedia: (mediaId: string) => Promise<void>;
-};
 
 export function useSourceMediaPage(
 	options: UseSourceMediaPageOptions,
@@ -207,7 +54,6 @@ export function useSourceMediaPage(
 		actions,
 		queryClient,
 		presetClient,
-		transport,
 		getSearchCondition,
 		sortBy,
 		sortOrder,
@@ -236,11 +82,8 @@ export function useSourceMediaPage(
 	const id = mediaSourceId;
 	const initialSearch = useInitialSearch()?.initial;
 	const state = useRenderedSearchState();
-	// Global Find Similar sets shared search state before navigation can unmount
-	// this view. Its successor owns that request; do not launch a transient
-	// source-scoped query that will immediately be cancelled by navigation.
 	const sourceActivation = untrack(getGlobalSimilarityActivation);
-	// --- Filter data queries ---
+
 	const filterData = (): SourceMediaPageFilterData => ({
 		tags: queries.tags(),
 		projects: queries.projects(),
@@ -249,7 +92,6 @@ export function useSourceMediaPage(
 		authors: queries.authors(),
 	});
 
-	// --- Infinite query ---
 	const mediaQueryOptions = createMemo(
 		() => {
 			const initial = initialSearch?.()?.state;
@@ -279,11 +121,12 @@ export function useSourceMediaPage(
 		},
 		{ equals: sameMediaResultsOptions },
 	);
+
 	const mediaQuery = useInfiniteQuery(mediaQueryOptions);
 	const results = createInfiniteMediaResults(
 		queryClient,
 		mediaQueryOptions,
-		mediaQuery,
+		() => mediaQuery,
 		{
 			hasInitialData: () => initialSearch?.() !== undefined,
 			isRestored: isSearchStateRestored,
@@ -292,7 +135,6 @@ export function useSourceMediaPage(
 	const mediaQueryData = results.data;
 	const mediaResults = results.results;
 
-	// --- Search handler ---
 	const handleSearch = () => {
 		commitSearchHistory?.();
 		const sourceId = id();
@@ -300,7 +142,6 @@ export function useSourceMediaPage(
 		scrollToPosition(options.scrollContainerSelector, 0);
 	};
 
-	// --- Scroll restoration ---
 	useScrollRestoration({
 		restoreKey: () => historyEntryKey?.() ?? id(),
 		getPosition: () => {
@@ -322,10 +163,6 @@ export function useSourceMediaPage(
 		},
 	});
 
-	// --- Infinite scroll ---
-	// Virtualized grids own their load-more threshold. Their sentinel is mounted
-	// before the first layout measurement and would otherwise look visible at
-	// the top of the page, causing an eager second-page request on navigation.
 	const [loadMoreRef, setLoadMoreRef] = createSignal<
 		HTMLDivElement | undefined
 	>(undefined);
@@ -357,331 +194,31 @@ export function useSourceMediaPage(
 					},
 					{ threshold: 0.5, rootMargin: "2400px" },
 				);
-
 				observer.observe(target.el);
 				return () => observer.disconnect();
 			},
 		);
 	}
 
-	// --- UI state ---
-	const [showUploadModal, setShowUploadModal] = createSignal(false);
-	const [filesToUpload, setFilesToUpload] = createSignal<File[]>([]);
-	const fileToUpload = () => filesToUpload()[0] ?? null;
-	const setFileToUpload: Setter<File | null> = (value) =>
-		setFilesToUpload((previous) => {
-			const resolved =
-				typeof value === "function" ? value(previous[0] ?? null) : value;
-			return resolved ? [resolved] : [];
-		});
-	const [pastedUrl, setPastedUrl] = createSignal<string | null>(null);
 	const [contextMenuMediaId, setContextMenuMediaId] = createSignal<
 		string | null
 	>(null);
-	const [isSyncingMedia, setIsSyncingMedia] = createSignal(false);
-	const [jobProgress, setJobProgress] = createSignal<JobProgressEvent | null>(
-		null,
-	);
 
-	// --- Refresh helpers ---
-	const refreshMediaQuery = () => {
-		void mediaQuery.refetch();
-	};
-
-	const [mediaRefreshTimer, setMediaRefreshTimer] = createSignal<ReturnType<
-		typeof setTimeout
-	> | null>(null);
-
-	const scheduleMediaRefresh = () => {
-		const timer = mediaRefreshTimer();
-		if (timer) {
-			clearTimeout(timer);
-		}
-		setMediaRefreshTimer(
-			setTimeout(() => {
-				refreshMediaQuery();
-				setMediaRefreshTimer(null);
-			}, MEDIA_REFRESH_DEBOUNCE_MS),
-		);
-	};
-
-	// --- Debounce for media-added events ---
-	const [addedCount, setAddedCount] = createSignal(0);
-	const [debounceTimer, setDebounceTimer] = createSignal<ReturnType<
-		typeof setTimeout
-	> | null>(null);
-
-	onCleanup(() => {
-		const timer = debounceTimer();
-		if (timer) {
-			clearTimeout(timer);
-		}
-		const refreshTimer = mediaRefreshTimer();
-		if (refreshTimer) {
-			clearTimeout(refreshTimer);
-		}
+	const eventsAndSync = useSourceMediaEventsAndSync({
+		sourceId: id,
+		getTransport: () => options.transport,
+		queryClient,
+		getMediaQueryData: mediaQueryData,
+		refreshMediaQuery: results.refresh,
+		syncMediaItems: actions.syncMediaItems,
+		onThumbnailReady,
 	});
 
-	// --- Media source events ---
-	useMediaSourceEvents({
-		transport,
-		onMediaAdded: () => {
-			setAddedCount((prev) => prev + 1);
-
-			const timer = debounceTimer();
-			if (timer) {
-				clearTimeout(timer);
-			}
-
-			setDebounceTimer(
-				setTimeout(() => {
-					const count = addedCount();
-					if (count > 0) {
-						toast.success(
-							t("useSourceMediaPage.valueNewMediaDetectedRefreshingList", {
-								value0: String(count),
-							}),
-						);
-						setAddedCount(0);
-					}
-					refreshMediaQuery();
-				}, DEBOUNCE_DELAY_MS),
-			);
-		},
-		onMediaDeleted: (data) => {
-			const sourceId = id();
-			if (!sourceId) {
-				return;
-			}
-			queryClient.setQueriesData<InfiniteData<MediaSearchResponse>>(
-				{
-					predicate: (query) =>
-						isSourceMediaResultsQueryKey(query.queryKey, sourceId),
-				},
-				(previous) => removeMediaFromInfiniteQueryData(previous, data.mediaId),
-			);
-			scheduleMediaRefresh();
-		},
-		onMediaChanged: () => {
-			scheduleMediaRefresh();
-		},
-		onMediaCopied: () => {
-			scheduleMediaRefresh();
-		},
-		onMediaMoved: () => {
-			scheduleMediaRefresh();
-		},
-		onThumbnailGenerated: (data) => {
-			if (onThumbnailReady) {
-				onThumbnailReady(data.mediaId);
-			}
-		},
-		onAllJobsCompleted: (data) => {
-			setJobProgress(null);
-			toast.success(
-				t("useSourceMediaPage.allJobsCompletedProcessedValue", {
-					value0: String(data.processed ?? t("useSourceMediaPage.nA")),
-				}),
-			);
-			refreshMediaQuery();
-		},
-		onWatcherError: (data) => {
-			toast.error(
-				t("useSourceMediaPage.watcherErrorValue", {
-					value0: String(data.error || t("feedback.unknownError")),
-				}),
-			);
-		},
-	});
-
-	// --- Handlers ---
-	const handleUpload = async (options: UploadOptions) => {
-		const result = await actions.uploadMedia(id() || "", options.file, {
-			filename: options.filename,
-			reservationId: options.reservationId,
-			description: options.description,
-			sourceUrl: options.sourceUrl,
-			overwrite: options.overwrite,
-			autoIncrement: options.autoIncrement,
-		});
-		if (!result.success) {
-			toast.info(
-				t("useSourceMediaPage.skippedValueBecauseItAlreadyExists", {
-					value0: String(result.conflict?.existingFile ?? options.filename),
-				}),
-			);
-			return;
-		}
-		toast.success(t("useSourceMediaPage.mediaUploadedSuccessfully"));
-		refreshMediaQuery();
-	};
-
-	const handleJsonFileUpload = async (file: File) => {
-		try {
-			const text = await file.text();
-			const jsonContent: unknown = JSON.parse(text);
-			const record =
-				typeof jsonContent === "object" &&
-				jsonContent !== null &&
-				!Array.isArray(jsonContent)
-					? jsonContent
-					: null;
-			const candidateItems = Array.isArray(jsonContent)
-				? jsonContent
-				: record && "items" in record && Array.isArray(record.items)
-					? record.items
-					: null;
-			if (!candidateItems) {
-				throw new Error(
-					t("useSourceMediaPage.theJSONFileMustBeAnArrayOfItems"),
-				);
-			}
-			const parsedItems = z.array(downloadItemSchema).safeParse(candidateItems);
-			if (!parsedItems.success) {
-				throw new Error(
-					t("useSourceMediaPage.theJSONFileContainsInvalidDownloadData"),
-				);
-			}
-			const items: DownloadItem[] = parsedItems.data;
-
-			if (items.length === 0) {
-				throw new Error(
-					t("useSourceMediaPage.theJSONFileContainsNoItemsToDownload"),
-				);
-			}
-
-			await actions.startDownloadJobs(id() || "", items);
-			toast.success(t("useSourceMediaPage.bulkDownloadStarted"), {
-				duration: 7_000,
-				action: {
-					label: t("actions.viewJobs"),
-					onClick: navigateToJobs,
-				},
-			});
-		} catch (error) {
-			toast.error(
-				t("useSourceMediaPage.failedToStartDownloadValue", {
-					value0: String(getErrorMessage(error)),
-				}),
-			);
-		}
-	};
-
-	const openUploadWithFiles = (files: File[]) => {
-		if (files.length === 0) return;
-		setFilesToUpload(files);
-		setShowUploadModal(true);
-	};
-
-	const acceptPickedFiles = async (files: readonly File[]) => {
-		const jsonFiles: File[] = [];
-		const mediaFiles: File[] = [];
-		for (const file of files) {
-			if (
-				file.type === "application/json" ||
-				file.name.toLowerCase().endsWith(".json")
-			) {
-				jsonFiles.push(file);
-			} else {
-				mediaFiles.push(file);
-			}
-		}
-
-		for (const jsonFile of jsonFiles) {
-			await handleJsonFileUpload(jsonFile);
-		}
-		openUploadWithFiles(mediaFiles);
-	};
-
-	const handleImagePasteItem = (
-		item: DataTransferItem,
-		e: ClipboardEvent,
-	): boolean => {
-		if (item.type.indexOf("image") !== -1) {
-			const blob = item.getAsFile();
-			if (blob) {
-				const subtype = blob.type.split("/")[1]?.split(";")[0];
-				const extension =
-					blob.type === "image/jpeg"
-						? "jpg"
-						: subtype?.replace(/[^a-z0-9]/gi, "") || "png";
-				const file = new File(
-					[blob],
-					`pasted-image-${Date.now()}.${extension}`,
-					{
-						type: blob.type,
-					},
-				);
-				setFileToUpload(file);
-				setShowUploadModal(true);
-				e.preventDefault();
-				return true;
-			}
-		}
-		return false;
-	};
-
-	const handleUrlPasteItem = async (
-		item: DataTransferItem,
-		e: ClipboardEvent,
-	): Promise<boolean> => {
-		if (item.type === "text/plain") {
-			const text = await new Promise<string | null>((resolve) => {
-				item.getAsString((str) => resolve(str));
-			});
-
-			const normalizedText = text?.trim();
-			if (normalizedText && z.url().safeParse(normalizedText).success) {
-				setPastedUrl(normalizedText);
-				setShowUploadModal(true);
-				e.preventDefault();
-				return true;
-			}
-		}
-		return false;
-	};
-
-	const processClipboardItems = async (
-		items: DataTransferItemList,
-		e: ClipboardEvent,
-	): Promise<boolean> => {
-		for (const item of items) {
-			if (handleImagePasteItem(item, e)) {
-				return true;
-			}
-		}
-
-		for (const item of items) {
-			if (await handleUrlPasteItem(item, e)) {
-				return true;
-			}
-		}
-
-		return false;
-	};
-
-	const handlePaste = async (e: ClipboardEvent) => {
-		const target = e.target;
-		if (
-			e.defaultPrevented ||
-			(target instanceof Element &&
-				(target.closest("input, textarea, select, [contenteditable]") ||
-					target.closest("[role='textbox']")))
-		) {
-			return;
-		}
-		if (!e.clipboardData?.items) {
-			return;
-		}
-		await processClipboardItems(e.clipboardData.items, e);
-	};
-	const handlePasteListener = (event: ClipboardEvent) => {
-		void handlePaste(event);
-	};
-
-	onSettled(() => {
-		document.addEventListener("paste", handlePasteListener);
-		return () => document.removeEventListener("paste", handlePasteListener);
+	const uploadIntake = useSourceMediaUploadIntake({
+		sourceId: id,
+		actions,
+		onUploaded: results.refresh,
+		navigateToJobs,
 	});
 
 	const itemActions = useMediaItemActions({
@@ -697,61 +234,14 @@ export function useSourceMediaPage(
 		},
 		operations: actions,
 		notify: toast,
-		onDeleted: refreshMediaQuery,
+		onDeleted: results.refresh,
 		onTransferred: (_media, targetSourceId) => {
-			refreshMediaQuery();
+			results.refresh();
 			void queryClient.invalidateQueries({
 				queryKey: sourceMediaQueryKeys.forSource(targetSourceId),
 			});
 		},
 	});
-
-	const handleSyncLoadedMedia = async () => {
-		const allPages = mediaQueryData()?.pages;
-		if (!allPages || isSyncingMedia()) {
-			return;
-		}
-		const mediaIds = allPages.flatMap((page) => page.media).map((m) => m.id);
-
-		if (mediaIds.length === 0) {
-			return;
-		}
-
-		setIsSyncingMedia(true);
-		toast.info(t("useSourceMediaPage.startingBatchSyncForLoadedMedia"));
-		try {
-			await actions.syncMediaItems(id() || "", mediaIds);
-			toast.success(
-				t("useSourceMediaPage.batchSyncCompletedForValueItems", {
-					value0: String(mediaIds.length),
-				}),
-			);
-			refreshMediaQuery();
-		} catch (error) {
-			toast.error(
-				t("useSourceMediaPage.failedToBatchSyncValue", {
-					value0: String(getErrorMessage(error)),
-				}),
-			);
-		} finally {
-			setIsSyncingMedia(false);
-		}
-	};
-
-	const handleSyncSingleMedia = async (mediaId: string) => {
-		toast.info(t("useSourceMediaPage.startingMetadataSync"));
-		try {
-			await actions.syncMediaItems(id() || "", [mediaId]);
-			toast.success(t("useSourceMediaPage.metadataSyncedSuccessfully"));
-			refreshMediaQuery();
-		} catch (e) {
-			toast.error(
-				t("useSourceMediaPage.failedToSyncMetadataValue", {
-					value0: String(getErrorMessage(e)),
-				}),
-			);
-		}
-	};
 
 	return {
 		mediaSourceId: id,
@@ -768,14 +258,7 @@ export function useSourceMediaPage(
 		handleSearch,
 		loadMoreRef,
 		setLoadMoreRef,
-		showUploadModal,
-		setShowUploadModal,
-		filesToUpload,
-		setFilesToUpload,
-		fileToUpload,
-		setFileToUpload,
-		pastedUrl,
-		setPastedUrl,
+		...uploadIntake,
 		deleteDialogOpen: itemActions.isDeleteDialogOpen,
 		setDeleteDialogOpen: itemActions.changeDeleteOpen,
 		deleteFileName: () => itemActions.deleteTarget()?.fileName,
@@ -789,17 +272,11 @@ export function useSourceMediaPage(
 		moveCopyError: itemActions.moveCopyError,
 		contextMenuMediaId,
 		setContextMenuMediaId,
-		isSyncingMedia,
-		jobProgress,
+		...eventsAndSync,
 		presetClient,
-		handleUpload,
-		acceptPickedFiles,
-		openUploadWithFiles,
 		handleDelete: itemActions.openDelete,
 		confirmDelete: itemActions.confirmDelete,
 		handleCopyMove: itemActions.openCopyMove,
 		handleConfirmCopyMove: itemActions.confirmCopyMove,
-		handleSyncLoadedMedia,
-		handleSyncSingleMedia,
 	};
 }

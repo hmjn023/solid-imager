@@ -1,5 +1,5 @@
 import { cn } from "../../utils/cn";
-import { readQueryData } from "../../query-state";
+import { readQueryData } from "../../shared/query-state";
 import type {
 	TagDictionarySource,
 	TagDictionaryStatus,
@@ -9,15 +9,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
 import { createUniqueId, For, Show } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { ErrorState } from "../../async-state";
-import { Button } from "../../button";
-import { Card } from "../../card";
+import { ErrorState } from "../../primitives/async-state";
+import { Button } from "../../primitives/button";
+import { Card } from "../../primitives/card";
 import {
 	type JobEventStreamFactory,
 	useBatchJobEvents,
 } from "../../hooks/use-batch-job-events";
-import { StatusBadge } from "../../status-badge";
-import { TagDictionaryBrowser } from "../../tag-dictionary-browser";
+import { StatusBadge } from "../../primitives/status-badge";
+import { TagDictionaryBrowser } from "../../search/tag-dictionary-browser";
 import {
 	searchQueryKeys,
 	sourceMediaQueryKeys,
@@ -132,13 +132,18 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 			},
 		},
 	);
-	createTrackedEffect(() => {
-		// The persisted job outcome also covers terminal events missed while disconnected.
-		const job = readQueryData(status)?.job;
-		if (job && job.status !== "pending" && job.status !== "in_progress") {
-			refreshLibraryFor(job.id);
-		}
-	});
+	// The persisted job outcome also covers terminal events missed while disconnected.
+	createEffect(
+		() => {
+			const job = readQueryData(status)?.job;
+			if (job && job.status !== "pending" && job.status !== "in_progress") {
+				return job.id;
+			}
+		},
+		(id) => {
+			if (id) refreshLibraryFor(id);
+		},
+	);
 	const active = () =>
 		readQueryData(status)?.job?.status === "pending" ||
 		readQueryData(status)?.job?.status === "in_progress";
@@ -156,7 +161,11 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 						type="button"
 						class="min-h-11 w-full sm:min-h-9 sm:w-auto"
 						disabled={!readQueryData(status) || refresh.isPending || active()}
-						onClick={() => refresh.mutate()}
+						onClick={() =>
+							void refresh.mutate().catch(() => {
+								/* The mutation reports the error in the UI. */
+							})
+						}
 					>
 						<Show when={installed()} fallback={<Download size={16} />}>
 							<RefreshCw size={16} />
@@ -307,4 +316,4 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 	);
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

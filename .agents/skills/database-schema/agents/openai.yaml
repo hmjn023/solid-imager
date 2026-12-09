@@ -1,4 +1,0 @@
-interface:
-  display_name: "Database Development"
-  short_description: "Drizzle schema・migration・repository・domain mapperを更新"
-  default_prompt: "Use $database-schema to update database schemas, migrations, repositories, and domain mappings."

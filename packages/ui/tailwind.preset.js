@@ -7,6 +7,7 @@ const mediaUtilities = plugin(({ addUtilities }) => {
 			height: "var(--media-grid-height)",
 		},
 		".virtualized-media-row": {
+			contain: "layout style paint",
 			display: "grid",
 			gridTemplateColumns: "repeat(var(--media-grid-columns), minmax(0, 1fr))",
 			height: "var(--media-grid-row-height)",

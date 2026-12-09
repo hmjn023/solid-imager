@@ -6,8 +6,9 @@ import type { UUID } from "@solid-imager/core/shared";
 import type { QueryFunctionContext } from "@tanstack/solid-query";
 
 export const mediaDetailsQueryKeys = {
+	all: () => ["mediaDetails"] as const,
 	detail: (mediaSourceId: UUID, mediaId: UUID) =>
-		["mediaDetails", mediaSourceId, mediaId] as const,
+		[...mediaDetailsQueryKeys.all(), mediaSourceId, mediaId] as const,
 };
 
 export const defaultMediaDetailsQueryConfig = {

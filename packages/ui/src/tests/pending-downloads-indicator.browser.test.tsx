@@ -3,7 +3,7 @@ import { page } from "vitest/browser";
 import {
 	PendingDownloadsIndicatorCore,
 	PendingDownloadsProvider,
-} from "../pending-downloads-indicator-core";
+} from "../imports/pending-downloads-indicator-core";
 import { createSignal, Show } from "solid-js";
 import { renderComponent } from "./render-component";
 

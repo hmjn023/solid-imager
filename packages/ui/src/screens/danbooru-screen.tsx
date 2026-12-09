@@ -7,7 +7,7 @@ import type {
 	ExternalSearch,
 	ViewerTag,
 } from "@solid-imager/core/external-viewer";
-import { useQuery } from "@tanstack/solid-query";
+import { useObservedQuery } from "../utils/observe-query";
 import { createSignal, onSettled, untrack } from "solid-js";
 import { DanbooruPostDetail } from "../external-viewer/danbooru-post-detail";
 import type { createViewerImports } from "../external-viewer/viewer-imports";
@@ -41,7 +41,7 @@ export function DanbooruScreen(props: DanbooruScreenProps) {
 		undefined,
 		() => props.selectedPostId,
 	);
-	const detail = useQuery(() => {
+	const detail = useObservedQuery(() => {
 		const id = props.selectedPostId;
 		return {
 			...viewerPostQueryOptions("danbooru", id, props.getPost),
@@ -76,7 +76,7 @@ export function DanbooruScreen(props: DanbooruScreenProps) {
 			renderDetail={(navigation, openNewCollection) => (
 				<DanbooruPostDetail
 					{...navigation}
-					query={detail}
+					query={detail()}
 					imports={props.imports}
 					onSearchTag={(tag) => {
 						browse.submit(tag);

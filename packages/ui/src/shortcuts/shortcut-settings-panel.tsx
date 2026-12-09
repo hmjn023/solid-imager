@@ -1,14 +1,14 @@
 import { t } from "@solid-imager/i18n";
 import {
 	createHotkeyRecorder,
-	formatForDisplay,
+	createFormatForDisplay,
 	type Hotkey,
 } from "@tanstack/solid-hotkeys";
 import { createSignal, createUniqueId, For, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { Button } from "../button";
-import { Input } from "../input";
+import { Button } from "../primitives/button";
+import { Input } from "../primitives/input";
 import { cn } from "../utils/cn";
 import {
 	getShortcutDefinition,
@@ -46,6 +46,7 @@ export function ShortcutSettingsPanel(
 	const optionalPreferences = useOptionalShortcutPreferences();
 	const preferences = useShortcutPreferences();
 	const platform = createShortcutDisplayPlatform();
+	const formatForDisplay = createFormatForDisplay();
 	const idPrefix = createUniqueId();
 	const headingId = `${idPrefix}-heading`;
 	const statusId = `${idPrefix}-status`;
