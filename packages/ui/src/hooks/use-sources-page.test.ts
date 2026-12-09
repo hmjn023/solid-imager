@@ -1,10 +1,10 @@
 import { QueryClient } from "@tanstack/solid-query";
 import { createRoot, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toast } from "../toast";
+import { toast } from "../primitives/toast";
 import { useSourcesPage, type SourcesPageActions } from "./use-sources-page";
 
-vi.mock("../toast", () => ({
+vi.mock("../primitives/toast", () => ({
 	toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() },
 }));
 const disposers: Array<() => void> = [];

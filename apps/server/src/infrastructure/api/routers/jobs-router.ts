@@ -25,6 +25,7 @@ import {
 	resolveJobArtifact,
 } from "~/infrastructure/api/job-artifact";
 import { db } from "~/infrastructure/db";
+import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
 import { jobs } from "~/infrastructure/db/schema";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
@@ -205,6 +206,29 @@ export const jobsRouter = os.router({
 			.orderBy(desc(jobs.createdAt), desc(jobs.id));
 		return rows.map((job) => toJobDto(job, null));
 	}),
+	badge: os.badge.handler(() =>
+		jobBadgeCache.read("jobs", async () => {
+			const [counts] = await db
+				.select({
+					active:
+						sql<number>`count(*) filter (where ${jobs.status} in ('pending', 'in_progress'))`.mapWith(
+							Number,
+						),
+					failed:
+						sql<number>`count(*) filter (where ${jobs.status} = 'failed')`.mapWith(
+							Number,
+						),
+				})
+				.from(jobs)
+				.where(
+					and(
+						jobWhere(),
+						inArray(jobs.status, ["pending", "in_progress", "failed"]),
+					),
+				);
+			return counts;
+		}),
+	),
 	list: os.list.handler(async ({ input }) => {
 		const where = jobWhere(input);
 		const [rows, totalRows] = await Promise.all([

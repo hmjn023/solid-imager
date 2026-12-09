@@ -2,7 +2,7 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { UploadMediaModal } from "../upload-media-modal";
+import { UploadMediaModal } from "../imports/upload-media-modal";
 import { renderComponent } from "./render-component";
 
 const ONE_PIXEL_PNG =

@@ -11,9 +11,9 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 	AlertDialogTrigger,
-} from "../alert-dialog";
-import { EmptyState } from "../async-state";
-import { Button } from "../button";
+} from "../primitives/alert-dialog";
+import { EmptyState } from "../primitives/async-state";
+import { Button } from "../primitives/button";
 import {
 	Dialog,
 	DialogContent,
@@ -22,7 +22,7 @@ import {
 	DialogTitle,
 	DialogTrigger,
 	useDialogContext,
-} from "../dialog";
+} from "../primitives/dialog";
 import {
 	ViewerResultsGrid,
 	type ViewerGridItemDescription,

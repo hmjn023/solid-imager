@@ -44,7 +44,9 @@ export function AppShell(props: AppShellProps) {
 		},
 		queryClient,
 		invalidateQueryKey: mediaSourcesQueryOptions().queryKey,
-		registerEvents: (handler) => sourceEventTransport.listen(handler),
+		get registerEvents() {
+			return sourceEventTransport().listen;
+		},
 		getSourceIds: () =>
 			(readQueryData(mediaSources) ?? []).flatMap((source) =>
 				source.id ? [source.id] : [],

@@ -5,7 +5,7 @@ import {
 	type UseMediaSourceEventsOptions,
 	useMediaSourceEvents as useMediaSourceEventsShared,
 } from "@solid-imager/ui/source-events";
-import { type Accessor, merge } from "solid-js";
+import { type Accessor, createMemo, merge } from "solid-js";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
 export type {
@@ -27,18 +27,21 @@ export const subscribeAllSourceEvents = createSharedEventSubscription(
 	(signal) => orpc.sources.events({ id: "*" }, { signal }),
 );
 
+const ALL_SOURCE_TRANSPORT: MediaSourceEventTransport = {
+	listen: subscribeAllSourceEvents,
+};
+
 export function createTauriTransport(
 	mediaSourceId: Accessor<string | undefined>,
-): MediaSourceEventTransport {
-	const scoped = createSourceEventTransport(mediaSourceId, (id, signal) =>
-		orpc.sources.events({ id }, { signal }),
-	);
-	return {
-		listen: (handler) =>
-			mediaSourceId() === "*"
-				? subscribeAllSourceEvents(handler)
-				: scoped.listen(handler),
-	};
+): Accessor<MediaSourceEventTransport> {
+	return createMemo(() => {
+		const id = mediaSourceId();
+		if (id === "*") return ALL_SOURCE_TRANSPORT;
+		return createSourceEventTransport(
+			() => id,
+			(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),
+		);
+	});
 }
 
 export function useMediaSourceEvents(
@@ -47,5 +50,11 @@ export function useMediaSourceEvents(
 ): void {
 	const transport = createTauriTransport(mediaSourceId);
 
-	useMediaSourceEventsShared(merge(options, { transport }));
+	useMediaSourceEventsShared(
+		merge(options, {
+			get transport() {
+				return transport();
+			},
+		}),
+	);
 }

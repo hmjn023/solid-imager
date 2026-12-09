@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import { createSignal, Show } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import { observePageBoundary } from "../hooks/observe-page-boundary";
 
 export function ViewerLoadBoundary(props: {

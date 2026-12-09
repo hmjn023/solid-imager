@@ -1,3 +1,4 @@
+import { mediaSearchRequestSchema } from "@solid-imager/core/media";
 import {
 	captureSearchSnapshotResponseSchema,
 	defaultState,
@@ -35,35 +36,54 @@ for (const [name, path] of [
 		const primary = `#main-content [data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`;
 		const other = `#main-content [data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`;
 
+		// Cursor requests can prefetch later pages even when the first page is
+		// reused from the document.
+		let firstPageRequests = 0;
+		page.on("request", (request) => {
+			if (new URL(request.url()).pathname !== searchEndpoint) return;
+			const params = mediaSearchRequestSchema.parse(
+				request.postDataJSON()?.params,
+			);
+			if (!params.cursor) firstPageRequests += 1;
+		});
+
 		const noScripts = await browser.newContext({
 			baseURL,
 			javaScriptEnabled: false,
+			viewport: { width: 1600, height: 900 },
 		});
 		try {
 			const document = await noScripts.newPage();
+			const inspector = document.getByRole("complementary", {
+				name: "選択中のメディア",
+			});
 			await document.goto(path);
 			await expect(document.locator(primary)).toBeVisible();
 			await expect(document.locator(other)).toBeVisible();
+			await expect(inspector).toBeVisible();
 			await document.goto(savedPath);
 			await expect(document.locator(primary)).toBeVisible();
 			await expect(document.locator(other)).toHaveCount(0);
+			await expect(
+				inspector.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME }),
+			).toBeVisible();
 			await expect(
 				document.getByRole("button", {
 					name: `name:${E2E_PRIMARY_FILE_NAME}を解除`,
 				}),
 			).toBeVisible();
+			await document.setViewportSize({ width: 1440, height: 900 });
+			await expect(inspector).toBeHidden();
+			await expect(document.locator(primary)).toBeVisible();
 		} finally {
 			await noScripts.close();
 		}
 
-		const defaultCheckpoint = browserHealth.requestCheckpoint();
 		await page.goto(path);
 		await waitForAppHydration(page);
 		await expect(page.locator(primary)).toBeVisible();
 		await expect(page).toHaveURL(/\?search=[0-9a-f-]{36}$/);
-		expect(
-			browserHealth.apiRequestCountPathSince(defaultCheckpoint, searchEndpoint),
-		).toBe(0);
+		expect(firstPageRequests).toBe(0);
 
 		for (const navigate of [() => page.goto(savedPath), () => page.reload()]) {
 			const checkpoint = browserHealth.requestCheckpoint();
@@ -75,9 +95,7 @@ for (const [name, path] of [
 			);
 			await expect(page.locator(primary)).toBeVisible();
 			await expect(page.locator(other)).toHaveCount(0);
-			expect(
-				browserHealth.apiRequestCountPathSince(checkpoint, searchEndpoint),
-			).toBe(0);
+			expect(firstPageRequests).toBe(0);
 			expect(
 				browserHealth.apiRequestCountPathSince(
 					checkpoint,

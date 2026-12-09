@@ -6,7 +6,7 @@ import {
 } from "@tanstack/solid-query";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { ApiActivityIndicator } from "../api-activity-indicator";
+import { ApiActivityIndicator } from "../primitives/api-activity-indicator";
 import { renderComponent } from "./render-component";
 
 test("clears the foreground wait while a cached refresh and a prefetch remain pending", async () => {

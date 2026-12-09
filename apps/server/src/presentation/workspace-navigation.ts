@@ -27,6 +27,7 @@ function destination(target: WorkspaceTarget) {
 export type WorkspaceNavigation = {
 	href: () => string;
 	selectedJobId: () => string | undefined;
+	clearSelectedJob: () => void;
 	pathname: () => string;
 	open: (
 		target: WorkspaceTarget,
@@ -52,9 +53,12 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
 		return router.navigate(destination(target));
 	}
 	return {
-		href: () => location().href,
+		// The browser history already changed while the next route is still rendering.
+		href: () => router.history.location.href,
 		selectedJobId: () => location().search.jobId,
-		pathname: () => location().pathname,
+		clearSelectedJob: () =>
+			void router.navigate({ to: "/jobs", search: { jobId: undefined } }),
+		pathname: () => router.history.location.pathname,
 		open,
 		at(target: WorkspaceTarget) {
 			const current = location();

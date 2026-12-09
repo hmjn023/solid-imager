@@ -3,16 +3,20 @@ import type { DownloadItem } from "@solid-imager/core/media";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { Match, onSettled, Show, Switch } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { ErrorState, OfflineState, QueryStatus } from "../async-state";
-import { Button, buttonVariants } from "../button";
-import { MediaDetailSkeleton } from "../media-detail-skeleton";
-import { MediaDetailToolbar } from "../media-detail-layout";
+import {
+	ErrorState,
+	OfflineState,
+	QueryStatus,
+} from "../primitives/async-state";
+import { Button, buttonVariants } from "../primitives/button";
+import { MediaDetailSkeleton } from "../media/media-detail-skeleton";
+import { MediaDetailToolbar } from "../media/media-detail-layout";
 import {
 	readQueryData,
 	toQueryUiState,
 	type QueryStateLike,
-} from "../query-state";
-import { LoadingRegion } from "../skeleton";
+} from "../shared/query-state";
+import { LoadingRegion } from "../primitives/skeleton";
 import type { createViewerImports } from "./viewer-imports";
 
 type ViewerNavigation = {

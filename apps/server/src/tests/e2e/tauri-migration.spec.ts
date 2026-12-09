@@ -22,14 +22,21 @@ import {
 	withRelatedMedia,
 	withRelatedMediaTag,
 } from "./support/related-media-fixture";
-import { expect, expectRouteHealthy, test } from "./support/test";
+import {
+	expect,
+	expectRouteHealthy,
+	nativeMediaSandboxMessage,
+	test,
+} from "./support/test";
 
 const sourcePath = `/sources/${E2E_SOURCE_ID}`;
 const mediaPath = `${sourcePath}/${E2E_PRIMARY_MEDIA_ID}`;
 
 test("Tauri copies the original image and opens the original file in a new tab", async ({
 	page,
+	browserHealth,
 }) => {
+	browserHealth.allowConsole(nativeMediaSandboxMessage);
 	await openTauriRoute(page, mediaPath);
 	await expectTauriMediaDetail(page);
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
@@ -107,11 +114,32 @@ test("Tauri tag recommendations refresh and survive reload", async ({
 
 test("Tauri related media loads thumbnails and follows the selected image", async ({
 	page,
+	browserHealth,
 }) => {
+	// Opening the related image can abort a revalidation of the original being left.
+	browserHealth.allowRequestFailure(
+		mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		"net::ERR_ABORTED",
+	);
 	await withRelatedMedia(
 		page.request,
 		async () => {
+			const expectOriginalLoaded = async (fileName: string) => {
+				const image = page.locator("[data-media-viewer]").getByRole("img", {
+					name: fileName,
+					exact: true,
+				});
+				await expect
+					.poll(() =>
+						image.evaluate(
+							(element: HTMLImageElement) =>
+								element.complete && element.naturalWidth > 0,
+						),
+					)
+					.toBe(true);
+			};
 			await openTauriRoute(page, mediaPath);
+			await expectOriginalLoaded(E2E_PRIMARY_FILE_NAME);
 			const related = page.getByRole("region", {
 				name: "関連メディア",
 				exact: true,
@@ -144,7 +172,9 @@ test("Tauri related media loads thumbnails and follows the selected image", asyn
 			await expect(
 				page.getByRole("heading", { name: E2E_SIMILAR_FILE_NAME, exact: true }),
 			).toBeVisible();
+			await expectOriginalLoaded(E2E_SIMILAR_FILE_NAME);
 			await reloadTauriRoute(page);
+			await expectOriginalLoaded(E2E_SIMILAR_FILE_NAME);
 			await related.scrollIntoViewIfNeeded();
 			await expect(
 				related.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
@@ -251,12 +281,7 @@ async function openTauriRoute(page: Page, route: string): Promise<void> {
 }
 
 async function reloadTauriRoute(page: Page): Promise<void> {
-	// The desktop client keeps event streams open while a route reloads. Leave
-	// the document first so route assertions cannot match the outgoing app, then
-	// open the saved hash route as a fresh document.
-	const url = page.url();
-	await page.goto("about:blank");
-	await page.goto(url, { waitUntil: "domcontentloaded" });
+	await page.reload({ waitUntil: "domcontentloaded" });
 	await waitForTauriWorkspace(page);
 }
 
@@ -314,8 +339,46 @@ test(
 	"Tauri root opens the real shared Library workspace",
 	{ tag: "@dev-smoke" },
 	async ({ page }) => {
-		await page.goto("/");
-		await waitForTauriWorkspace(page);
+		const releaseBadgeRefresh = Promise.withResolvers<void>();
+		let activeBadgeRequests = 0;
+		await routeApi(page, "jobs/list", async (route) => {
+			const url = new URL(route.request().url());
+			const status = url.searchParams.get("status");
+			if (status === "failed") {
+				await route.fulfill({ json: { items: [], total: 0 } });
+				return;
+			}
+			if (status !== "active") return route.fallback();
+			const refreshing = ++activeBadgeRequests > 1;
+			if (refreshing) await releaseBadgeRefresh.promise;
+			await route.fulfill({ json: { items: [], total: refreshing ? 2 : 1 } });
+		});
+		await page.route(
+			apiPathPattern("jobs/events"),
+			(route) =>
+				route.fulfill({
+					contentType: "text/event-stream",
+					headers: { "access-control-allow-origin": "*" },
+					body: 'event: message\ndata: {"event":"job-completed","data":{}}\n\nevent: close\n\n',
+				}),
+			{ times: 1 },
+		);
+		try {
+			await page.goto("/");
+			await waitForTauriWorkspace(page);
+			await expect.poll(() => activeBadgeRequests).toBeGreaterThan(1);
+			await expect(
+				page.getByRole("link", { name: "ジョブ（進行中 1件）", exact: true }),
+			).toBeVisible();
+			await expect(
+				page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
+			).toBeVisible();
+		} finally {
+			releaseBadgeRefresh.resolve();
+		}
+		await expect(
+			page.getByRole("link", { name: "ジョブ（進行中 2件）", exact: true }),
+		).toBeVisible();
 		await expect(page).toHaveURL(/\/#\/search(?:\?.*)?$/);
 		await expectWorkspaceShell(page);
 		await expect(
@@ -330,9 +393,6 @@ test(
 		await expect(page).toHaveURL(/\/#\/search(?:\?.*)?$/);
 		await expect(
 			page.getByText("すべてのメディア", { exact: true }),
-		).toBeVisible();
-		await expect(
-			page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
 		).toBeVisible();
 		await expect(
 			page.getByText(
@@ -490,13 +550,18 @@ test("Tauri Library separates preview selection from current media detail", asyn
 	await expectRouteHealthy(page);
 });
 
-test("Tauri keeps one in-flight source search while history is saved and after reload", async ({
+test("Tauri keeps one in-flight first source page while history is saved and after reload", async ({
 	page,
 }) => {
 	const operation = "media/search";
 	let release = Promise.withResolvers<void>();
 	let requestCount = 0;
 	await routeApi(page, operation, async (route) => {
+		const params = route.request().postDataJSON()?.params;
+		if (params?.cursor || params?.offset > 0) {
+			await route.continue();
+			return;
+		}
 		requestCount += 1;
 		await release.promise;
 		await route.continue();

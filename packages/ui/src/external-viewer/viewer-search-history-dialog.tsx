@@ -10,16 +10,16 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 	AlertDialogTrigger,
-} from "../alert-dialog";
-import { EmptyState } from "../async-state";
-import { Button } from "../button";
+} from "../primitives/alert-dialog";
+import { EmptyState } from "../primitives/async-state";
+import { Button } from "../primitives/button";
 import {
 	DialogContent,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 	useDialogContext,
-} from "../dialog";
+} from "../primitives/dialog";
 import type { ViewerSearchHistoryEntry } from "./viewer-search-history";
 
 export function ViewerSearchHistoryContent(props: {

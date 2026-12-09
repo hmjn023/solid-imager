@@ -1,4 +1,5 @@
 import {
+	defaultState,
 	type SafeSearchSnapshot,
 	type SearchSnapshotState,
 	searchSnapshotStateSchema,
@@ -9,18 +10,14 @@ import {
 	createEffect,
 	createMemo,
 	createSignal,
-	createTrackedEffect,
 	onCleanup,
+	reconcile,
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
-import type { SearchHistoryClient } from "../search-history-client";
-import { useInitialSearch } from "../search-initial-state";
-import {
-	resetSearchState,
-	searchState,
-	setSearchState,
-} from "../stores/search-store";
+import type { SearchHistoryClient } from "../search/search-history-client";
+import { useInitialSearch } from "../search/search-initial-state";
+import { searchState, setSearchState } from "../stores/search-store";
 import {
 	readPersistedSearchScrollPosition,
 	type SearchPersistenceOptions,
@@ -101,10 +98,7 @@ function stateKey(state: SearchSnapshotState): string {
 }
 
 function applySnapshotState(state: SearchSnapshotState, scrollY = 0): void {
-	resetSearchState();
-	setSearchState((draft) => {
-		Object.assign(draft, { ...state, offset: 0, scrollY });
-	});
+	setSearchState(reconcile({ ...defaultState, ...state, offset: 0, scrollY }));
 }
 
 function createPathWithoutSnapshot(href: string): string {
@@ -330,7 +324,7 @@ export function useSearchHistoryPersistence(
 		) {
 			return;
 		}
-		const state = readSnapshotState();
+		const state = untrack(readSnapshotState);
 		if (!state) return;
 		const key = stateKey(state);
 		if (skipNextCommitState === key) {
@@ -390,21 +384,22 @@ export function useSearchHistoryPersistence(
 				},
 			});
 
-	createTrackedEffect(() => {
-		if (isServer || !isRestored()) return;
-		const state = readSnapshotState();
-		if (!state) return;
-		const key = stateKey(state);
-		if (skipNextCommitState === key) {
-			skipNextCommitState = null;
-			return;
-		}
-		if (commitTimer) clearTimeout(commitTimer);
-		commitTimer = setTimeout(() => {
-			commitTimer = null;
-			commitCurrentState();
-		}, HISTORY_COMMIT_DEBOUNCE_MS);
-	});
+	createEffect(
+		() => (isServer || !isRestored() ? undefined : readSnapshotState()),
+		(state) => {
+			if (!state) return;
+			const key = stateKey(state);
+			if (skipNextCommitState === key) {
+				skipNextCommitState = null;
+				return;
+			}
+			if (commitTimer) clearTimeout(commitTimer);
+			commitTimer = setTimeout(() => {
+				commitTimer = null;
+				commitCurrentState();
+			}, HISTORY_COMMIT_DEBOUNCE_MS);
+		},
+	);
 
 	onCleanup(() => {
 		disposeNavigationBlocker?.();

@@ -1,3 +1,7 @@
+import {
+	libraryStatisticsCache,
+	sourceMediaCountsCache,
+} from "./library-read-cache";
 import type { NewAuthor, AuthorPlatform } from "@solid-imager/core/authors";
 import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import fs from "node:fs/promises";
@@ -443,6 +447,9 @@ export const BackupService = {
 		} else {
 			await db.transaction(restore);
 		}
+
+		sourceMediaCountsCache.clear();
+		libraryStatisticsCache.clear();
 
 		// Thumbnail generation is intentionally not part of restore. Restoring a
 		// large dump must not start one processMedia job per item while the import

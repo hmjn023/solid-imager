@@ -18,20 +18,27 @@ import {
 	useInfiniteQuery,
 	useQuery,
 	type QueryOptions,
+	type InfiniteData,
 	useQueryClient,
 } from "@tanstack/solid-query";
 import {
 	type Accessor,
 	createMemo,
 	createSignal,
+	isHydrating,
 	onCleanup,
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { buildSearchResultsQueryOptions } from "../query-options";
-import { sameMediaResultsOptions } from "../query-options/search-query";
-import { useInitialSearch } from "../search-initial-state";
-import { type QueryUiState, toQueryUiState } from "../query-state";
+import {
+	type MediaSearchPage,
+	sameMediaResultsOptions,
+	searchQueryKeys,
+} from "../query-options/search-query";
+import { useInitialSearch } from "../search/search-initial-state";
+import { type QueryUiState, toQueryUiState } from "../shared/query-state";
+import { observeInfiniteQuery } from "../utils/observe-query";
 import { createInfiniteMediaResults } from "./infinite-media-results";
 import { observePageBoundary } from "./observe-page-boundary";
 import { scrollToPosition, useScrollRestoration } from "./scroll-container";
@@ -105,7 +112,12 @@ export interface UseSearchPageOptions {
 }
 
 export interface UseSearchPageResult {
-	searchResultQuery: ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>;
+	searchResultQuery: Accessor<
+		Pick<
+			ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>,
+			"hasNextPage" | "isFetchNextPageError" | "refetch"
+		>
+	>;
 	searchResults: () => MediaSearchResponse["media"];
 	resultsCurrent: () => boolean;
 	hasData: () => boolean;
@@ -205,34 +217,46 @@ export function useSearchPage(
 	>();
 	const [authorsData, setAuthorsData] = createSignal<Author[] | undefined>();
 
-	createTrackedEffect(() => {
-		tags.dataUpdatedAt;
-		setTagsData(queryClient.getQueryData<TagResponse[]>(tagsQueryKey));
-	});
-	createTrackedEffect(() => {
-		sources.dataUpdatedAt;
-		setSourcesData(
-			queryClient.getQueryData<SafeMediaSource[]>(sourcesQueryKey),
-		);
-	});
-	createTrackedEffect(() => {
-		allProjects.dataUpdatedAt;
-		setProjectsData(queryClient.getQueryData<Project[]>(projectsQueryKey));
-	});
-	createTrackedEffect(() => {
-		allIps.dataUpdatedAt;
-		setIpsData(queryClient.getQueryData<Ip[]>(ipsQueryKey));
-	});
-	createTrackedEffect(() => {
-		allCharacters.dataUpdatedAt;
-		setCharactersData(
-			queryClient.getQueryData<Character[]>(charactersQueryKey),
-		);
-	});
-	createTrackedEffect(() => {
-		allAuthors.dataUpdatedAt;
-		setAuthorsData(queryClient.getQueryData<Author[]>(authorsQueryKey));
-	});
+	createEffect(
+		() => tags.dataUpdatedAt,
+		() => {
+			setTagsData(queryClient.getQueryData<TagResponse[]>(tagsQueryKey));
+		},
+	);
+	createEffect(
+		() => sources.dataUpdatedAt,
+		() => {
+			setSourcesData(
+				queryClient.getQueryData<SafeMediaSource[]>(sourcesQueryKey),
+			);
+		},
+	);
+	createEffect(
+		() => allProjects.dataUpdatedAt,
+		() => {
+			setProjectsData(queryClient.getQueryData<Project[]>(projectsQueryKey));
+		},
+	);
+	createEffect(
+		() => allIps.dataUpdatedAt,
+		() => {
+			setIpsData(queryClient.getQueryData<Ip[]>(ipsQueryKey));
+		},
+	);
+	createEffect(
+		() => allCharacters.dataUpdatedAt,
+		() => {
+			setCharactersData(
+				queryClient.getQueryData<Character[]>(charactersQueryKey),
+			);
+		},
+	);
+	createEffect(
+		() => allAuthors.dataUpdatedAt,
+		() => {
+			setAuthorsData(queryClient.getQueryData<Author[]>(authorsQueryKey));
+		},
+	);
 
 	const conditionKey = createMemo(() =>
 		JSON.stringify(getSearchCondition() ?? null),
@@ -261,7 +285,21 @@ export function useSearchPage(
 		},
 		{ equals: sameMediaResultsOptions },
 	);
-	const searchResultQuery = useInfiniteQuery(searchResultQueryOptions);
+	// Search renders committed cache entries and keeps its own loading UI. Use
+	// the observer on the client so history updates don't restart a suspense projection.
+	const searchResultQuery = (() => {
+		if (isServer || isHydrating()) {
+			const hydrated = useInfiniteQuery(searchResultQueryOptions);
+			return () => hydrated;
+		}
+		return observeInfiniteQuery<
+			MediaSearchResponse,
+			Error,
+			InfiniteData<MediaSearchResponse>,
+			ReturnType<typeof searchQueryKeys.results>,
+			MediaSearchPage
+		>(queryClient, searchResultQueryOptions);
+	})();
 	const results = createInfiniteMediaResults(
 		queryClient,
 		searchResultQueryOptions,
@@ -323,13 +361,13 @@ export function useSearchPage(
 		if (refreshDebounceMs <= 0) {
 			// Refetching the observer targets its current exact query key. Do not
 			// invalidate cached results for other sources, modes, or conditions.
-			void searchResultQuery.refetch();
+			results.refresh();
 			setRefreshTimer(null);
 			return;
 		}
 		setRefreshTimer(
 			setTimeout(() => {
-				void searchResultQuery.refetch();
+				results.refresh();
 				setRefreshTimer(null);
 			}, refreshDebounceMs),
 		);
@@ -338,12 +376,11 @@ export function useSearchPage(
 	const isRestored = useScrollRestoration({
 		restoreKey: () => historyEntryKey?.() ?? "search",
 		getPosition: () => scrollY(),
-		setPosition: (key, position) => {
-			key;
+		setPosition: (_key, position) => {
 			setScrollY(position);
 		},
 		isReady: () => isSearchStateRestored() && results.current(),
-		hasNextPage: () => searchResultQuery.hasNextPage,
+		hasNextPage: () => searchResultQuery().hasNextPage,
 		isFetchingNextPage: results.isFetchingNextPage,
 		fetchNextPage: results.fetchNextPage,
 		scrollContainerSelector: options.scrollContainerSelector,
@@ -372,10 +409,10 @@ export function useSearchPage(
 		enabled: () =>
 			!enableVirtualization &&
 			isSearchStateRestored() &&
-			searchResultQuery.hasNextPage &&
+			searchResultQuery().hasNextPage &&
 			!results.isFetchingNextPage() &&
-			searchResultQuery.fetchStatus === "idle" &&
-			!searchResultQuery.isFetchNextPageError,
+			searchResultQuery().fetchStatus === "idle" &&
+			!searchResultQuery().isFetchNextPageError,
 		rootMargin: "2400px",
 		load: results.fetchNextPage,
 	});
@@ -428,4 +465,4 @@ export function useSearchPage(
 	};
 }
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect } from "solid-js";

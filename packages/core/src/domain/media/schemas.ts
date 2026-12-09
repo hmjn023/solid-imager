@@ -22,7 +22,7 @@ export type MediaType = z.infer<typeof mediaTypeSchema>;
  * Ensures all required fields for new media are present and correctly formatted.
  */
 export const addMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid({ message: "Invalid source ID format" }),
+	mediaSourceId: z.uuid({ error: "Invalid source ID format" }),
 	filePath: z.string().min(1, "File path is required"),
 	fileName: z.string().min(1, "File name is required"),
 	fileSize: z.number().int().positive("File size must be a positive integer"),
@@ -98,7 +98,7 @@ export type UpdateMediaRequest = z.infer<typeof updateMediaRequestSchema>;
  * Ensures the ID is a valid UUID format.
  */
 export const mediaIdSchema = z.uuid({
-	message: "Invalid media ID format",
+	error: "Invalid media ID format",
 });
 export type MediaId = z.infer<typeof mediaIdSchema>;
 
@@ -107,7 +107,7 @@ export type MediaId = z.infer<typeof mediaIdSchema>;
  * Ensures the ID is a valid UUID format.
  */
 export const mediaSourceIdSchema = z.uuid({
-	message: "Invalid source ID format",
+	error: "Invalid source ID format",
 });
 export type SourceId = z.infer<typeof mediaSourceIdSchema>;
 
@@ -297,14 +297,53 @@ export const mediaGenerationInfoSchema = z.object({
 });
 export type MediaGenerationInfo = z.infer<typeof mediaGenerationInfoSchema>;
 
-/** Search conditions and pagination; offset defaults to zero and order to descending. */
-export const mediaSearchRequestSchema = z.object({
-	condition: searchGroupSchema.optional(),
-	sort: mediaSortSchema.optional(),
-	order: z.enum(["asc", "desc"]).default("desc"),
-	limit: z.coerce.number().int().positive().optional(),
-	offset: z.coerce.number().int().nonnegative().default(0),
+const mediaSearchCursorSchema = z.object({
+	id: z.uuid(),
+	value: z.string().nullable(),
+	total: z.number().int().nonnegative(),
 });
+export type MediaSearchCursor = z.infer<typeof mediaSearchCursorSchema>;
+
+function validCursorValue(
+	sort: z.infer<typeof mediaSortSchema>,
+	value: string | null,
+): boolean {
+	if (value === null) return sort === "size";
+	if (sort === "name") return !value.includes("\0");
+	if (sort === "date" || sort === "modifiedAt" || sort === "indexedAt")
+		return z.iso.datetime({ local: true }).safeParse(value).success;
+	if (!/^-?\d{1,19}$/.test(value)) return false;
+	const number = BigInt(value);
+	const limit =
+		sort === "size" || sort === "resolution" ? 1n << 63n : 1n << 31n;
+	return number >= -limit && number < limit;
+}
+
+/** Search conditions and pagination; offset remains the default for existing clients. */
+export const mediaSearchRequestSchema = z
+	.object({
+		condition: searchGroupSchema.optional(),
+		sort: mediaSortSchema.optional(),
+		order: z.enum(["asc", "desc"]).default("desc"),
+		limit: z.coerce.number().int().positive().optional(),
+		offset: z.coerce.number().int().nonnegative().default(0),
+		pagination: z.literal("cursor").optional(),
+		cursor: mediaSearchCursorSchema.optional(),
+	})
+	.superRefine((input, ctx) => {
+		const cursor = input.cursor;
+		if (!cursor) return;
+		if (
+			input.pagination !== "cursor" ||
+			!validCursorValue(input.sort ?? "date", cursor.value)
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["cursor"],
+				message: "Invalid search cursor",
+			});
+		}
+	});
 
 export type MediaSearchRequestInput = z.input<typeof mediaSearchRequestSchema>;
 export type MediaSearchRequest = z.infer<typeof mediaSearchRequestSchema>;
@@ -313,6 +352,7 @@ export type MediaSearchRequest = z.infer<typeof mediaSearchRequestSchema>;
 export const mediaSearchResponseSchema = z.object({
 	media: z.array(mediaSchema),
 	total: z.number(),
+	nextCursor: mediaSearchCursorSchema.nullable().optional(),
 });
 
 export type MediaSearchResponse = z.infer<typeof mediaSearchResponseSchema>;
@@ -344,7 +384,7 @@ export const mediaPreferencesPatchSchema = z
 	.refine(
 		(patch) => patch.rating !== undefined || patch.favorite !== undefined,
 		{
-			message: "Specify rating or favorite",
+			error: "Specify rating or favorite",
 		},
 	);
 export type MediaPreferencesPatch = z.infer<typeof mediaPreferencesPatchSchema>;
@@ -524,7 +564,7 @@ export type PendingImportCount = z.infer<typeof pendingImportCountSchema>;
 
 /** Submits one or more download items to a target source. */
 export const bulkDownloadRequestSchema = z.object({
-	mediaSourceId: z.uuid({ message: "Invalid media source ID" }),
+	mediaSourceId: z.uuid({ error: "Invalid media source ID" }),
 	items: z.array(downloadItemSchema).min(1, "At least one item is required"),
 });
 
@@ -549,7 +589,7 @@ export {
 
 export const copyMediaRequestSchema = z.object({
 	targetSourceId: z.uuid({
-		message: "Invalid target source ID",
+		error: "Invalid target source ID",
 	}),
 });
 

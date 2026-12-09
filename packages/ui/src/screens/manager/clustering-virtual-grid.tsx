@@ -8,10 +8,11 @@ import {
 	createMemo,
 	createSignal,
 	For,
+	untrack,
 	type Accessor,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { getMediaGridColumnCount } from "../../skeleton";
+import { getMediaGridColumnCount } from "../../primitives/skeleton";
 
 /** Uses the Manager or dialog scroller; cards may have different measured heights. */
 export function ClusteringVirtualGrid<T>(props: {
@@ -68,13 +69,9 @@ export function ClusteringVirtualGrid<T>(props: {
 			return () => estimate;
 		},
 		get getItemKey() {
-			const items = props.items;
 			const columnsPerRow = columns();
-			const keyOf = props.itemKey;
-			return (index: number) => {
-				const item = items[index * columnsPerRow];
-				return item ? keyOf(item) : index;
-			};
+			const rowKeys = props.items.map((item) => props.itemKey(item));
+			return (index: number) => rowKeys[index * columnsPerRow] ?? index;
 		},
 		gap: 12,
 		overscan: 2,
@@ -89,23 +86,24 @@ export function ClusteringVirtualGrid<T>(props: {
 			};
 		},
 	});
-	const updateMetrics = () => {
-		const owner = scroller();
-		if (!root || !owner) return;
+	const updateMetrics = (owner: HTMLElement) => {
+		if (!root) return;
 		const bounds = root.getBoundingClientRect();
-		setWidth(bounds.width);
-		setMargin(
+		const offset =
 			bounds.top -
-				owner.getBoundingClientRect().top +
-				owner.scrollTop -
-				owner.clientTop,
-		);
+			owner.getBoundingClientRect().top +
+			owner.scrollTop -
+			owner.clientTop;
+		setWidth(bounds.width);
+		setMargin(offset);
+		return offset;
 	};
 	const scheduleMetrics = () => {
 		if (metricsFrame !== undefined) return;
 		metricsFrame = requestAnimationFrame(() => {
 			metricsFrame = undefined;
-			updateMetrics();
+			const owner = scroller();
+			if (owner) updateMetrics(owner);
 		});
 	};
 	const remeasure = () => {
@@ -129,17 +127,18 @@ export function ClusteringVirtualGrid<T>(props: {
 	};
 	createEffect(scroller, (owner) => {
 		if (!owner || !root) return;
-		updateMetrics();
+		const measure = () => updateMetrics(owner);
+		measure();
 		const observer = new ResizeObserver(scheduleMetrics);
 		observer.observe(root);
 		observer.observe(owner);
 		if (root.parentElement) observer.observe(root.parentElement);
-		owner.addEventListener("scroll", updateMetrics, { passive: true });
+		owner.addEventListener("scroll", measure, { passive: true });
 		return () => {
 			if (metricsFrame !== undefined) cancelAnimationFrame(metricsFrame);
 			if (measureFrame !== undefined) cancelAnimationFrame(measureFrame);
 			observer.disconnect();
-			owner.removeEventListener("scroll", updateMetrics);
+			owner.removeEventListener("scroll", measure);
 		};
 	});
 	createEffect(
@@ -147,9 +146,12 @@ export function ClusteringVirtualGrid<T>(props: {
 		(_key, previous) => {
 			if (previous === undefined) return;
 			setFocusedKey(null);
-			updateMetrics();
-			const owner = scroller();
-			if (owner) owner.scrollTop = Math.min(owner.scrollTop, margin());
+			const owner = untrack(scroller);
+			if (owner) {
+				const offset = updateMetrics(owner);
+				if (offset !== undefined)
+					owner.scrollTop = Math.min(owner.scrollTop, offset);
+			}
 			remeasure();
 			owner?.dispatchEvent(new Event("scroll"));
 		},
@@ -158,7 +160,7 @@ export function ClusteringVirtualGrid<T>(props: {
 		() => [columns(), width(), props.layout],
 		() => {
 			remeasure();
-			scroller()?.dispatchEvent(new Event("scroll"));
+			untrack(scroller)?.dispatchEvent(new Event("scroll"));
 		},
 	);
 	createEffect(
@@ -190,54 +192,57 @@ export function ClusteringVirtualGrid<T>(props: {
 				"--clustering-columns": `repeat(${columns()}, minmax(0, 1fr))`,
 			}}
 		>
-			<For each={virtualizer.getVirtualItems()}>
-				{(row) => (
-					<li
-						class="absolute top-0 left-0 w-full translate-y-(--clustering-row-offset)"
-						data-index={row.index}
-						ref={(element) => {
-							// Solid runs refs before applying dynamic attributes.
-							element.setAttribute("data-index", String(row.index));
-							virtualizer.measureElement(element);
-						}}
-						role="presentation"
-						style={{
-							"--clustering-row-offset": `${row.start - margin()}px`,
-						}}
-					>
-						<ul
-							class="grid grid-cols-(--clustering-columns) gap-3"
+			<For each={virtualizer.getVirtualItems()} keyed={(row) => row.key}>
+				{(row) => {
+					const rowIndex = createMemo(() => row().index);
+					return (
+						<li
+							class="absolute top-0 left-0 w-full translate-y-(--clustering-row-offset)"
+							data-index={rowIndex()}
+							ref={(element) => {
+								// Solid runs refs before applying dynamic attributes.
+								element.setAttribute("data-index", String(rowIndex()));
+								virtualizer.measureElement(element);
+							}}
 							role="presentation"
+							style={{
+								"--clustering-row-offset": `${row().start - virtualizer.options.scrollMargin}px`,
+							}}
 						>
-							<For
-								each={props.items.slice(
-									row.index * columns(),
-									(row.index + 1) * columns(),
-								)}
+							<ul
+								class="grid grid-cols-(--clustering-columns) gap-3"
+								role="presentation"
 							>
-								{(item, index) => (
-									<li
-										aria-posinset={row.index * columns() + index() + 1}
-										aria-setsize={props.total}
-										class="min-w-0"
-										data-review-key={props.itemKey(item)}
-										onFocusIn={() => setFocusedKey(props.itemKey(item))}
-										onFocusOut={(event) => {
-											if (
-												!(event.relatedTarget instanceof Node) ||
-												!root?.contains(event.relatedTarget)
-											)
-												setFocusedKey(null);
-										}}
-										role="listitem"
-									>
-										{props.children(item, row.index * columns() + index())}
-									</li>
-								)}
-							</For>
-						</ul>
-					</li>
-				)}
+								<For
+									each={props.items.slice(
+										rowIndex() * columns(),
+										(rowIndex() + 1) * columns(),
+									)}
+								>
+									{(item, index) => (
+										<li
+											aria-posinset={rowIndex() * columns() + index() + 1}
+											aria-setsize={props.total}
+											class="min-w-0"
+											data-review-key={props.itemKey(item)}
+											onFocusIn={() => setFocusedKey(props.itemKey(item))}
+											onFocusOut={(event) => {
+												if (
+													!(event.relatedTarget instanceof Node) ||
+													!root?.contains(event.relatedTarget)
+												)
+													setFocusedKey(null);
+											}}
+											role="listitem"
+										>
+											{props.children(item, rowIndex() * columns() + index())}
+										</li>
+									)}
+								</For>
+							</ul>
+						</li>
+					);
+				}}
 			</For>
 		</ul>
 	);

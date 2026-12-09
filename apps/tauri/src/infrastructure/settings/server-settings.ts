@@ -32,7 +32,7 @@ const serverConnectionSchema = z.object({
 				);
 			},
 			{
-				message: t("serverSettings.serverURLMustUseHttpOrHttpsWithoutEmbedded"),
+				error: t("serverSettings.serverURLMustUseHttpOrHttpsWithoutEmbedded"),
 			},
 		),
 });

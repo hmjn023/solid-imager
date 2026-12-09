@@ -15,6 +15,7 @@ export type {
 	MediaMetadataContext,
 	MediaPreferencesPatch,
 	MediaSafe,
+	MediaSearchCursor,
 	MediaSearchRequest,
 	MediaSearchRequestInput,
 	MediaSearchResponse,

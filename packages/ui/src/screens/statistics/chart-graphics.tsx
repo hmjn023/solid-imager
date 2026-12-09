@@ -53,17 +53,14 @@ function Chart<TDatum, TXValue extends ChartValue, TYValue extends ChartValue>(
 
 	return (
 		<div
-			class="ts-chart-host"
-			style={{
-				position: "relative",
-				width: "100%",
-				height: `${props.height}px`,
-			}}
+			class="ts-chart-host h-(--chart-height)"
+			style={{ "--chart-height": `${props.height}px` }}
 		>
 			<div
-				ref={surface}
+				ref={(element) => {
+					surface = element;
+				}}
 				class="ts-chart-surface"
-				style={{ width: "100%", height: "100%" }}
 				innerHTML={initialSvg}
 			/>
 		</div>
@@ -79,11 +76,18 @@ export type TrendGraphProps = {
 };
 
 export function TrendGraph(props: TrendGraphProps) {
-	const chart = createMemo(() =>
-		defineChart({
-			marks: props.cumulative
+	const chart = createMemo(() => {
+		// Chart adapters read data and invoke formatters during layout, outside Solid tracking.
+		const trend = props.trend.map(({ bucket, count, cumulative }) => ({
+			bucket,
+			count,
+			cumulative,
+		}));
+		const { cumulative, monthly, selected } = props;
+		return defineChart({
+			marks: cumulative
 				? [
-						areaY(props.trend, {
+						areaY(trend, {
 							id: t("charts.libraryTotal"),
 							x: "bucket",
 							y: "cumulative",
@@ -91,23 +95,23 @@ export function TrendGraph(props: TrendGraphProps) {
 							fill: chartPrimary,
 							fillOpacity: 0.1,
 						}),
-						lineY(props.trend, {
+						lineY(trend, {
 							id: t("charts.cumulative"),
 							x: "bucket",
 							y: "cumulative",
 							stroke: chartPrimary,
-							points: props.trend.length < 2,
+							points: trend.length < 2,
 						}),
 					]
 				: [
-						barY(props.trend, {
+						barY(trend, {
 							id: t("charts.imports"),
 							x: "bucket",
 							y: "count",
 							maxThickness: 46,
 							radius: [3, 3, 0, 0],
 							fill: (item) =>
-								props.selected && props.selected !== item.bucket
+								selected && selected !== item.bucket
 									? "color-mix(in srgb, hsl(var(--primary)) 30%, hsl(var(--card)))"
 									: chartPrimary,
 						}),
@@ -117,8 +121,7 @@ export function TrendGraph(props: TrendGraphProps) {
 					scale: () => scaleBand<string>().padding(0.22),
 					axis: {
 						ticks: {
-							format: (value) =>
-								props.monthly ? value.slice(0, 7) : value.slice(5),
+							format: (value) => (monthly ? value.slice(0, 7) : value.slice(5)),
 						},
 						tickLabels: { thin: true },
 					},
@@ -137,8 +140,8 @@ export function TrendGraph(props: TrendGraphProps) {
 			},
 			theme: chartTheme,
 			tooltip,
-		}),
-	);
+		});
+	});
 	return (
 		<Chart
 			ariaLabel={

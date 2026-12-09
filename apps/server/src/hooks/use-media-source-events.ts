@@ -1,11 +1,18 @@
+import type { SourceEvent } from "@solid-imager/core/events";
+import {
+	mediaDetailsQueryKeys,
+	searchQueryKeys,
+	sourceMediaQueryKeys,
+} from "@solid-imager/ui/query";
 import {
 	createSourceEventTransport,
 	type MediaSourceEventTransport,
 	type UseMediaSourceEventsOptions,
 	useMediaSourceEvents as useMediaSourceEventsShared,
 } from "@solid-imager/ui/source-events";
+import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { useLocation } from "@tanstack/solid-router";
-import { type Accessor, merge } from "solid-js";
+import { type Accessor, createMemo, merge } from "solid-js";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import { logger } from "~/infrastructure/logger";
 
@@ -41,6 +48,9 @@ type ServerTransportOptions = {
 // them instead of opening another long-lived browser connection.
 const SOURCE_TRANSPORT_IDLE_TIMEOUT_MS = 30_000;
 const MAX_IDLE_SOURCE_TRANSPORTS = 2;
+const INACTIVE_TRANSPORT: MediaSourceEventTransport = {
+	listen: () => () => undefined,
+};
 
 type SourceTransportGlobal = typeof globalThis & {
 	__solidImagerSharedSourceTransports?: Map<string, SharedSourceTransport>;
@@ -76,105 +86,148 @@ function evictOldestIdleSourceTransport(): void {
 	sharedSourceTransports.delete(oldest.id);
 }
 
+function invalidatePrefetchedMedia(
+	queryClient: QueryClient,
+	streamSourceId: string,
+	event: SourceEvent,
+) {
+	let sourceId = streamSourceId === "*" ? undefined : streamSourceId;
+	let mediaId: string | undefined;
+	switch (event.event) {
+		case "media-added":
+		case "media-changed":
+		case "media-deleted":
+			sourceId ??= event.data.mediaSourceId;
+			mediaId = event.data.mediaId;
+			break;
+		case "media-copied":
+			sourceId ??= event.data.targetId;
+			mediaId = event.data.mediaId;
+			break;
+		case "media-moved":
+			sourceId ??=
+				event.data.type === "source"
+					? event.data.sourceId
+					: event.data.targetId;
+			mediaId = event.data.mediaId;
+			break;
+		default:
+			return;
+	}
+	const inactive = { type: "inactive", refetchType: "none" } as const;
+	void queryClient.invalidateQueries({
+		...inactive,
+		queryKey: mediaDetailsQueryKeys.all(),
+		predicate: ({ queryKey }) =>
+			(!sourceId || queryKey[1] === sourceId) &&
+			(!mediaId || queryKey[2] === mediaId),
+	});
+	void queryClient.invalidateQueries({
+		...inactive,
+		queryKey: searchQueryKeys.all(),
+	});
+	void queryClient.invalidateQueries({
+		...inactive,
+		queryKey: sourceId
+			? sourceMediaQueryKeys.forSource(sourceId)
+			: sourceMediaQueryKeys.all(),
+	});
+}
+
 export function createServerTransport(
 	mediaSourceId: Accessor<string | undefined>,
 	options: ServerTransportOptions = {},
-): MediaSourceEventTransport {
+): Accessor<MediaSourceEventTransport> {
 	const location = useLocation();
-	const isActiveRoute = () => {
+	const queryClient = useQueryClient();
+	const eligibleSourceId = createMemo(() => {
 		const id = mediaSourceId();
+		if (!id) return;
 		const pathname = location().pathname;
-		if (!id) {
-			return false;
-		}
-		if (id === "*" && (pathname === "/search" || pathname === "/sources")) {
-			return true;
-		}
 		if (id === "*") {
-			return false;
+			return pathname === "/search" || pathname === "/sources" ? id : undefined;
 		}
-		return (
-			pathname === `/sources/${id}` || pathname.startsWith(`/sources/${id}/`)
-		);
-	};
+		const sourcePath = `/sources/${id}`;
+		return pathname === sourcePath || pathname.startsWith(`${sourcePath}/`)
+			? id
+			: undefined;
+	});
 
-	return {
-		listen(handler) {
-			const id = mediaSourceId();
-			if (!id || !isActiveRoute()) {
-				return () => {
-					/* no-op */
-				};
+	function listen(id: string, handler: SourceEventHandler) {
+		let shared = sharedSourceTransports.get(id);
+		if (!shared) {
+			while (
+				[...sharedSourceTransports.values()].filter(
+					(transport) => transport.idleSince !== null,
+				).length >= MAX_IDLE_SOURCE_TRANSPORTS
+			) {
+				evictOldestIdleSourceTransport();
 			}
-
-			let shared = sharedSourceTransports.get(id);
-			if (!shared) {
-				while (
-					[...sharedSourceTransports.values()].filter(
-						(transport) => transport.idleSince !== null,
-					).length >= MAX_IDLE_SOURCE_TRANSPORTS
-				) {
-					evictOldestIdleSourceTransport();
-				}
-				const handlers = new Set<SourceEventHandler>();
-				const transport = createSourceEventTransport(
-					() => id,
-					(sourceId, signal) =>
-						orpc.sources.events({ id: sourceId }, { signal }),
-					(err, retryCount, delay) => {
-						logger.error(
-							{ err, retryCount, delay },
-							"Event stream error, retrying",
-						);
-					},
-				);
-				shared = {
-					handlers,
-					idleTimer: null,
-					cleanup: transport.listen((event) => {
-						for (const listener of handlers) {
-							try {
-								listener(event);
-							} catch (err) {
-								logger.error({ err }, "Source event listener failed");
-							}
+			const handlers = new Set<SourceEventHandler>();
+			const transport = createSourceEventTransport(
+				() => id,
+				(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),
+				(err, retryCount, delay) => {
+					logger.error(
+						{ err, retryCount, delay },
+						"Event stream error, retrying",
+					);
+				},
+			);
+			shared = {
+				handlers,
+				idleTimer: null,
+				cleanup: transport.listen((event) => {
+					invalidatePrefetchedMedia(queryClient, id, event);
+					for (const listener of handlers) {
+						try {
+							listener(event);
+						} catch (err) {
+							logger.error({ err }, "Source event listener failed");
 						}
-					}),
-					idleSince: null,
-				};
-				sharedSourceTransports.set(id, shared);
-			}
-
-			const isResumingFromIdle = shared.idleSince !== null;
-			if (shared.idleTimer) {
-				clearTimeout(shared.idleTimer);
-				shared.idleTimer = null;
-			}
-			shared.idleSince = null;
-			shared.handlers.add(handler);
-			if (isResumingFromIdle) {
-				options.onResumeFromIdle?.();
-			}
-			let isListening = true;
-			return () => {
-				if (!isListening) {
-					return;
-				}
-				isListening = false;
-				shared.handlers.delete(handler);
-				if (shared.handlers.size === 0) {
-					shared.idleSince = Date.now();
-					shared.idleTimer = setTimeout(() => {
-						if (shared.handlers.size === 0) {
-							shared.cleanup();
-							sharedSourceTransports.delete(id);
-							shared.idleSince = null;
-						}
-					}, SOURCE_TRANSPORT_IDLE_TIMEOUT_MS);
-				}
+					}
+				}),
+				idleSince: null,
 			};
-		},
-	};
+			sharedSourceTransports.set(id, shared);
+		}
+
+		const isResumingFromIdle = shared.idleSince !== null;
+		if (shared.idleTimer) {
+			clearTimeout(shared.idleTimer);
+			shared.idleTimer = null;
+		}
+		shared.idleSince = null;
+		shared.handlers.add(handler);
+		if (isResumingFromIdle) {
+			options.onResumeFromIdle?.();
+		}
+		let isListening = true;
+		return () => {
+			if (!isListening) {
+				return;
+			}
+			isListening = false;
+			shared.handlers.delete(handler);
+			if (shared.handlers.size === 0) {
+				shared.idleSince = Date.now();
+				shared.idleTimer = setTimeout(() => {
+					if (shared.handlers.size === 0) {
+						shared.cleanup();
+						sharedSourceTransports.delete(id);
+						shared.idleSince = null;
+					}
+				}, SOURCE_TRANSPORT_IDLE_TIMEOUT_MS);
+			}
+		};
+	}
+
+	return createMemo<MediaSourceEventTransport>(() => {
+		const id = eligibleSourceId();
+		return id
+			? { listen: (handler) => listen(id, handler) }
+			: INACTIVE_TRANSPORT;
+	});
 }
 
 export function useMediaSourceEvents(
@@ -183,5 +236,11 @@ export function useMediaSourceEvents(
 ): void {
 	const transport = createServerTransport(mediaSourceId);
 
-	useMediaSourceEventsShared(merge(options, { transport }));
+	useMediaSourceEventsShared(
+		merge(options, {
+			get transport() {
+				return transport();
+			},
+		}),
+	);
 }

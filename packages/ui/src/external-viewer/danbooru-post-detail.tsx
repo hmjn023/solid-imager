@@ -1,10 +1,10 @@
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	MediaAuthorsSection,
 	MediaAuthorRow,
 	MediaMetadataSection,
 	MediaTagBadge,
-} from "../media-detail-metadata";
+} from "../media/media-detail-metadata";
 import { t } from "@solid-imager/i18n";
 import {
 	danbooruPostToDownloadItem,
@@ -13,14 +13,14 @@ import {
 	type DanbooruPost,
 } from "@solid-imager/core/danbooru";
 import { createMemo, For, Show } from "solid-js";
-import { EmptyState } from "../async-state";
+import { EmptyState } from "../primitives/async-state";
 import {
 	formatBytes,
 	MediaDetailInspector,
 	MediaDetailLayout,
 	MediaFileInformation,
-} from "../media-detail-layout";
-import { MediaViewer } from "../media-viewer";
+} from "../media/media-detail-layout";
+import { MediaViewer } from "../media/media-viewer";
 import {
 	ViewerActions,
 	ViewerDetail,

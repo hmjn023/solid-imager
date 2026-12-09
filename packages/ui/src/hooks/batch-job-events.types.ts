@@ -16,4 +16,6 @@ export type UseBatchJobEventsOptions = {
 	subscribeImmediately?: boolean;
 	onEvent?: (event: JobEvent) => void;
 	onConnected?: () => void | Promise<void>;
+	/** Runs when the stream ends or fails, so callers can fall back to polling. */
+	onDisconnected?: () => void;
 };

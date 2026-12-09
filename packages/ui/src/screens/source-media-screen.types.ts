@@ -7,8 +7,8 @@ import type {
 	UploadOptions,
 	UseSourceMediaPageResult,
 } from "../hooks/use-source-media-page";
-import type { MediaGridImageLoadPolicy } from "../media-grid-item";
-import type { MoveCopyMediaDialogProps } from "../move-copy-media-dialog";
+import type { MediaGridImageLoadPolicy } from "../media/media-grid-item";
+import type { MoveCopyMediaDialogProps } from "../media/move-copy-media-dialog";
 
 /** Presentation contract shared by source-media workspaces. */
 export type SourceMediaScreenProps = {

@@ -4,8 +4,8 @@ import { Link } from "@tanstack/solid-router";
 import type { Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
-import { Dynamic } from "@solidjs/web";
-import { Button } from "../button";
+import { dynamic } from "@solidjs/web";
+import { Button } from "../primitives/button";
 import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
 import {
 	SidebarContent,
@@ -15,8 +15,8 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarSeparator,
-} from "../sidebar";
-import { TooltipContent, TooltipTrigger } from "../tooltip";
+} from "../primitives/sidebar";
+import { TooltipContent, TooltipTrigger } from "../primitives/tooltip";
 import { cn } from "../utils/cn";
 import {
 	CircleHelp,
@@ -81,8 +81,9 @@ function getJobsAccessibleLabel(counts?: JobsBadgeCounts): string {
 }
 
 export function Sidebar(props: SidebarProps) {
+	const Container = dynamic(() => props.as ?? "div");
 	return (
-		<Dynamic
+		<Container
 			aria-label={props["aria-label"]}
 			class={cn(
 				"flex min-h-0 flex-col bg-surface-subtle text-foreground *:shrink-0",
@@ -91,7 +92,6 @@ export function Sidebar(props: SidebarProps) {
 					: "h-full overflow-y-auto overscroll-contain scrollbar-stable",
 				props.class,
 			)}
-			component={props.as ?? "div"}
 			data-state={props.expanded ? "expanded" : "collapsed"}
 		>
 			<SidebarHeader>
@@ -377,6 +377,6 @@ export function Sidebar(props: SidebarProps) {
 					</Show>
 				</SidebarMenu>
 			</SidebarFooter>
-		</Dynamic>
+		</Container>
 	);
 }

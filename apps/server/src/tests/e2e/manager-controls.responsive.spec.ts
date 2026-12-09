@@ -2,7 +2,10 @@ import { apiPathPattern, apiRequest } from "./support/api";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { E2E_SOURCE_NAME } from "./support/fixture";
-import { selectManagerCategory } from "./support/manager-navigation";
+import {
+	editSelectedManagerItem,
+	selectManagerCategory,
+} from "./support/manager-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 const entityIdResponse = z.object({ id: z.uuid() });
@@ -102,9 +105,7 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await page
 			.getByRole("button", { name: characterName, exact: true })
 			.click();
-		await page
-			.getByRole("button", { name: `${characterName}を編集`, exact: true })
-			.click();
+		await editSelectedManagerItem(page, characterName);
 		const dialog = page.getByRole("dialog", { name: "キャラクターを編集" });
 		const firstIp = dialog.getByRole("button", {
 			name: `「${firstIpName}」を選択から外す`,
@@ -159,9 +160,7 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await expect(page.locator('[data-slot="dialog-backdrop"]')).toHaveCount(0);
 
 		await page.getByRole("button", { name: updatedName, exact: true }).click();
-		await page
-			.getByRole("button", { name: `${updatedName}を編集`, exact: true })
-			.click();
+		await editSelectedManagerItem(page, updatedName);
 		await expect(firstIp).toHaveCount(0);
 		await expect(secondIp).toBeVisible();
 		await page.keyboard.press("Escape");

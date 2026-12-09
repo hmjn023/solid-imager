@@ -195,7 +195,7 @@ export default defineConfig({
 		port: tauriPort,
 		strictPort: true,
 		cors: { origin: fixtureOrigin },
-		hmr: {
+		ws: {
 			host: "127.0.0.1",
 			port: tauriHmrPort,
 			clientPort: tauriHmrPort,

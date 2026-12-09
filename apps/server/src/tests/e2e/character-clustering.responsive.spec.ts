@@ -81,9 +81,9 @@ test("manager submits clustering conditions and prevents duplicate pending submi
 			: route.fallback(),
 	);
 	await start.click();
-	await expect(page.getByRole("alert")).toContainText(
-		"解析を開始できませんでした",
-	);
+	await expect(
+		page.getByRole("alert").filter({ hasText: "解析を開始できませんでした" }),
+	).toBeVisible();
 	await expect(start).toBeEnabled();
 });
 
@@ -397,6 +397,12 @@ test("initial loading, next-page failure and offline recovery preserve the curre
 		page.getByText("画像一覧を取得できませんでした", { exact: true }),
 	).toBeVisible({ timeout: 30_000 });
 	await page.unroute(apiPathPattern("characters/clusteringMedia"));
+	await page.route(apiPathPattern("characters/clusteringMedia"), (route) => {
+		const offset = new URL(route.request().url()).searchParams.get("offset");
+		return Number(offset) >= 48
+			? route.fulfill({ status: 503, body: "Temporarily unavailable" })
+			: route.continue();
+	});
 	await page
 		.getByRole("button", { name: "結果を再読み込み", exact: true })
 		.click();
@@ -407,12 +413,7 @@ test("initial loading, next-page failure and offline recovery preserve the curre
 	const noise = page.getByRole("list", { name: "ノイズ画像", exact: true });
 	await expect(noise).toHaveAttribute("data-loaded", "48");
 	await expect(filter).toBeFocused();
-	await page.route(apiPathPattern("characters/clusteringMedia"), (route) => {
-		const offset = new URL(route.request().url()).searchParams.get("offset");
-		return Number(offset) >= 48
-			? route.fulfill({ status: 503, body: "Temporarily unavailable" })
-			: route.continue();
-	});
+
 	await scrollList(noise, true);
 	await expect(
 		page.getByText("続きを取得できませんでした", { exact: true }),

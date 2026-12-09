@@ -3,21 +3,27 @@ import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { createDialogController } from "@ui-sdk/solid/dialog";
 import type { Accessor, ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { createContext, createSignal, onSettled, useContext } from "solid-js";
+import {
+	createEffect,
+	createContext,
+	createSignal,
+	onSettled,
+	useContext,
+} from "solid-js";
 import type { UseSourcesPageResult } from "../hooks/use-sources-page";
-import { PendingDownloadsProvider } from "../pending-downloads-indicator-core";
+import { PendingDownloadsProvider } from "../imports/pending-downloads-indicator-core";
 import {
 	Sheet,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
 	SheetTitle,
-} from "../sheet";
+} from "../primitives/sheet";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
-import { SidebarProvider } from "../sidebar";
-import { SourceDeleteModal } from "../source-delete-modal";
-import { SourceFormModal } from "../source-form-modal";
-import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
+import { SidebarProvider } from "../primitives/sidebar";
+import { SourceDeleteModal } from "../sources/source-delete-modal";
+import { SourceFormModal } from "../sources/source-form-modal";
+import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { AddSourceContext } from "../workspace/add-source-context";
 import { CommandCenter } from "./command-center";
 import { MobileHeader } from "./mobile-header";
@@ -104,17 +110,17 @@ export function AppShell(props: AppShellProps) {
 		}
 		setSidebarPreferenceReady(true);
 	});
-	createTrackedEffect(() => {
-		if (!sidebarPreferenceReady()) return;
-		try {
-			localStorage.setItem(
-				UI_STORAGE_KEYS.sidebarExpanded,
-				String(sidebarExpanded()),
-			);
-		} catch {
-			// Storage can be unavailable in hardened browser contexts.
-		}
-	});
+	createEffect(
+		() => (sidebarPreferenceReady() ? sidebarExpanded() : undefined),
+		(expanded) => {
+			if (expanded === undefined) return;
+			try {
+				localStorage.setItem(UI_STORAGE_KEYS.sidebarExpanded, String(expanded));
+			} catch {
+				// Storage can be unavailable in hardened browser contexts.
+			}
+		},
+	);
 
 	const inheritedJobsCounts = useContext(JobsBadgeContext);
 	const resolvedJobsCounts = () =>
@@ -252,5 +258,3 @@ export function AppShell(props: AppShellProps) {
 
 	return renderWorkspace();
 }
-
-import { createTrackedEffect } from "solid-js";

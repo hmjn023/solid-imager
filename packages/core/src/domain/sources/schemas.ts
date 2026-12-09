@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 export const mediaSourceIdSchema = z.uuid({
-	message: "Invalid source ID format",
+	error: "Invalid source ID format",
 });
 export type MedioaSourceId = z.infer<typeof mediaSourceIdSchema>;
 

@@ -1,7 +1,7 @@
 import Search from "@lucide/solid/icons/search";
 import { createSignal, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	Combobox,
 	ComboboxContent,
@@ -10,8 +10,8 @@ import {
 	ComboboxItem,
 	ComboboxItemLabel,
 	VirtualComboboxContent,
-} from "../combobox";
-import { Label } from "../label";
+} from "../primitives/combobox";
+import { Label } from "../primitives/label";
 import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
 
 type ComposerOption = {
@@ -143,6 +143,7 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 						{props.label}
 					</Label>
 					<Combobox<T>
+						actionSelection
 						noResetInputOnBlur
 						defaultFilter={() => true}
 						disallowEmptySelection={false}
@@ -161,7 +162,10 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 							</ComboboxItem>
 						)}
 						onChange={handleSelect}
-						onOpenChange={setOpen}
+						onOpenChange={(next, details) => {
+							setOpen(next);
+							if (next && !props.options.length) details.cancel();
+						}}
 						open={menuVisible()}
 						query={props.draft}
 						optionLabel="label"

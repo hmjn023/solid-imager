@@ -1,0 +1,39 @@
+diff --git a/dist/web.dev.js b/dist/web.dev.js
+--- a/dist/web.dev.js
++++ b/dist/web.dev.js
+@@ -1379,8 +1379,8 @@
+   if (!entry.element || !entry.element.isConnected) {
+     entry.element = mountAssetElement(descriptor);
+   } else if (descriptor.type === "style" && entry.element.getAttribute("rel") === "preload") {
++    entry.element.setAttribute("rel", "stylesheet");
+     entry.element.removeAttribute("as");
+-    entry.element.setAttribute("rel", "stylesheet");
+   }
+   let released = false;
+   return () => {
+diff --git a/dist/web.js b/dist/web.js
+--- a/dist/web.js
++++ b/dist/web.js
+@@ -1120,8 +1120,8 @@
+   if (!entry.element || !entry.element.isConnected) {
+     entry.element = mountAssetElement(descriptor);
+   } else if (descriptor.type === "style" && entry.element.getAttribute("rel") === "preload") {
++    entry.element.setAttribute("rel", "stylesheet");
+     entry.element.removeAttribute("as");
+-    entry.element.setAttribute("rel", "stylesheet");
+   }
+   let released = false;
+   return () => {
+diff --git a/dist/web.observe.js b/dist/web.observe.js
+--- a/dist/web.observe.js
++++ b/dist/web.observe.js
+@@ -1171,8 +1171,8 @@
+   if (!entry.element || !entry.element.isConnected) {
+     entry.element = mountAssetElement(descriptor);
+   } else if (descriptor.type === "style" && entry.element.getAttribute("rel") === "preload") {
++    entry.element.setAttribute("rel", "stylesheet");
+     entry.element.removeAttribute("as");
+-    entry.element.setAttribute("rel", "stylesheet");
+   }
+   let released = false;
+   return () => {

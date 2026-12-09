@@ -292,7 +292,9 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 			page.getByRole("link", { name: new RegExp(videoName) }),
 		).toHaveCount(0);
 	} finally {
-		await page.goto("about:blank");
+		// An HTTP navigation lets the browser fixture observe the unload before
+		// Chromium cancels the search page's optional background fetches.
+		await page.goto("/about");
 		try {
 			if (sourceCreated) await callApi("sources/delete", { id: sourceId });
 		} finally {

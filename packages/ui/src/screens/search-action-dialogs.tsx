@@ -1,10 +1,10 @@
 import {
 	BulkActionDialog,
 	type BulkActionDialogProps,
-} from "../bulk-action-dialog";
+} from "../media/bulk-action-dialog";
 import type { MediaCollectionActions } from "../hooks/use-media-collection-actions";
-import { MediaDeleteDialog } from "../media-delete-dialog";
-import { MoveCopyMediaDialog } from "../move-copy-media-dialog";
+import { MediaDeleteDialog } from "../media/media-delete-dialog";
+import { MoveCopyMediaDialog } from "../media/move-copy-media-dialog";
 
 export type SearchBulkOperations = Pick<
 	BulkActionDialogProps,

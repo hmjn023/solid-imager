@@ -46,4 +46,4 @@ export function useJobInspection(
 	};
 }
 
-import { readQueryData } from "../query-state";
+import { readQueryData } from "../shared/query-state";

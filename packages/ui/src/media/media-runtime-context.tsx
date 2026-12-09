@@ -1,0 +1,150 @@
+import type { Character } from "@solid-imager/core/characters";
+import type { Ip } from "@solid-imager/core/ips";
+import type {
+	MediaDetails,
+	MediaSafe,
+	UpdatePositiveMediaTags,
+} from "@solid-imager/core/media";
+import type { Project } from "@solid-imager/core/projects";
+import type { SafeMediaSource } from "@solid-imager/core/sources";
+import type {
+	CcipVectorStatus,
+	DetectAndCropResponse,
+	OppaiOracleResponse,
+	StartCcipExtractionResponse,
+	TaggingResponse,
+} from "@solid-imager/core/tagging";
+import type { JSX } from "@solidjs/web";
+import type { QueryFunctionContext } from "@tanstack/solid-query";
+import { type Accessor, createContext, useContext } from "solid-js";
+import type { ManagerJobHandlers } from "../hooks/batch-job-events.types";
+import type { MediaActivityApi } from "./media-activity-controls";
+import type { MediaGridThumbnailProps } from "./media-grid-item";
+import type { TagDictionaryLookup } from "../search/tag-dictionary-browser";
+
+type QueryOptions<TData> = {
+	queryKey: readonly unknown[];
+	queryFn: (context: QueryFunctionContext) => Promise<TData>;
+};
+
+export type MediaRuntimeThumbnailProps = MediaGridThumbnailProps<MediaSafe>;
+
+export type MediaRuntimeClient = {
+	ai: {
+		tag: (input: {
+			mediaSourceId: string;
+			mediaId: string;
+		}) => Promise<TaggingResponse>;
+		tagOppaiOracle: (input: {
+			mediaSourceId: string;
+			mediaId: string;
+		}) => Promise<OppaiOracleResponse>;
+		detectAndCropCharacters: (input: {
+			mediaId: string;
+			transparent?: boolean;
+		}) => Promise<DetectAndCropResponse>;
+		ccipVectorStatus: (input: {
+			mediaSourceId: string;
+			mediaId: string;
+		}) => Promise<CcipVectorStatus>;
+		startCcipExtraction: (input: {
+			mediaSourceId: string;
+			mediaId: string;
+			force?: boolean;
+		}) => Promise<StartCcipExtractionResponse>;
+		startEmbeddingExtraction: (input: {
+			mediaSourceId: string;
+			mediaId: string;
+			force?: boolean;
+		}) => Promise<StartCcipExtractionResponse>;
+	};
+	characters: {
+		create: (input: {
+			name: string;
+			description?: string;
+			ipIds?: string[];
+		}) => Promise<{ id: string }>;
+		addToMedia: (input: {
+			mediaId: string;
+			characterId: string;
+		}) => Promise<unknown>;
+		removeFromMedia: (input: {
+			mediaId: string;
+			characterId: string;
+		}) => Promise<unknown>;
+	};
+	ips: {
+		create: (input: {
+			name: string;
+			description?: string;
+		}) => Promise<{ id: string }>;
+		addToMedia: (input: { mediaId: string; ipId: string }) => Promise<unknown>;
+		removeFromMedia: (input: {
+			mediaId: string;
+			ipId: string;
+		}) => Promise<unknown>;
+	};
+	media: MediaActivityApi & {
+		updatePositiveTags: (data: UpdatePositiveMediaTags) => Promise<unknown>;
+		update: (input: {
+			sourceId: string;
+			mediaId: string;
+			data: { description?: string | null };
+		}) => Promise<unknown>;
+		delete: (input: { sourceId: string; mediaId: string }) => Promise<unknown>;
+		reserveUploads: (input: {
+			sourceId: string;
+			filenames: string[];
+		}) => Promise<{ reservations: string[] }>;
+	};
+	projects: {
+		create: (input: {
+			name: string;
+			description?: string;
+		}) => Promise<{ id: string }>;
+		addToMedia: (input: {
+			mediaId: string;
+			projectId: string;
+		}) => Promise<unknown>;
+		removeFromMedia: (input: {
+			mediaId: string;
+			projectId: string;
+		}) => Promise<unknown>;
+	};
+	sources: {
+		list: () => Promise<SafeMediaSource[]>;
+	};
+	tags: TagDictionaryLookup;
+};
+
+/** Identifies the row a delete call removed; the viewer may already show another media. */
+export type DeletedMediaIdentity = Pick<MediaDetails, "id" | "mediaSourceId">;
+
+export type MediaRuntimeValue = {
+	client: MediaRuntimeClient;
+	renderThumbnail: (props: MediaRuntimeThumbnailProps) => JSX.Element;
+	downloadMedia: (media: MediaDetails) => void | Promise<void>;
+	fetchUploadBlob: (url: string) => Promise<Blob>;
+	openJobs: (jobId?: string) => void;
+	onAfterDeleteMedia?: (media: DeletedMediaIdentity) => void | Promise<void>;
+	useBatchJobEvents: (
+		activeJobId: Accessor<string | null>,
+		handlers: ManagerJobHandlers,
+		options?: { subscribeImmediately?: boolean },
+	) => void;
+	queries: {
+		allCharactersQueryOptions: () => QueryOptions<Character[]>;
+		allIpsQueryOptions: () => QueryOptions<Ip[]>;
+		allProjectsQueryOptions: () => QueryOptions<Project[]>;
+		projectsForMediaQueryOptions: (
+			mediaSourceId: string,
+			mediaId: string,
+		) => QueryOptions<Project[]>;
+	};
+};
+
+export const MediaRuntimeContext = createContext<MediaRuntimeValue>();
+
+export function useMediaRuntime(): MediaRuntimeValue {
+	return useContext(MediaRuntimeContext);
+}

@@ -7,7 +7,7 @@ import type {
 import type { Accessor } from "solid-js";
 
 import { isServer } from "@solidjs/web";
-import { subscribeToEventStream } from "../event-stream";
+import { subscribeToEventStream } from "../shared/event-stream";
 import type {
 	ManagerJobHandlers,
 	UseBatchJobEventsOptions,
@@ -110,8 +110,7 @@ export function useBatchJobEvents(
 ): void {
 	const bufferedEvents = new Map<string, JobEvent>();
 
-	createTrackedEffect(() => {
-		const jobId = activeJobId();
+	createEffect(activeJobId, (jobId) => {
 		if (!jobId) {
 			return;
 		}
@@ -120,39 +119,45 @@ export function useBatchJobEvents(
 			return;
 		}
 		bufferedEvents.delete(jobId);
-		dispatchJobEvent(jobId, bufferedEvent, handlers);
+		untrack(() => dispatchJobEvent(jobId, bufferedEvent, handlers));
 	});
 
-	createTrackedEffect(() => {
-		if (isServer) {
-			return;
-		}
+	createEffect(
+		() =>
+			!isServer && shouldSubscribeToJobEvents(activeJobId, options)
+				? {
+						onConnected: options.onConnected,
+						jobId: options.subscribeImmediately ? null : activeJobId(),
+					}
+				: undefined,
+		(subscription) => {
+			if (!subscription) {
+				return;
+			}
 
-		if (!shouldSubscribeToJobEvents(activeJobId, options)) {
-			return;
-		}
+			const cleanup = subscribeToEventStream(
+				openStream,
+				(event) => {
+					options.onEvent?.(event);
+					const jobId = activeJobId();
+					if (event.data.jobId === jobId) {
+						dispatchJobEvent(jobId, event, handlers);
+						return;
+					}
+					if (options.subscribeImmediately) {
+						rememberJobEvent(bufferedEvents, event);
+					}
+				},
+				() => options.onDisconnected?.(),
+				subscription.onConnected,
+				() => options.onDisconnected?.(),
+			);
 
-		const cleanup = subscribeToEventStream(
-			openStream,
-			(event) => {
-				options.onEvent?.(event);
-				const jobId = activeJobId();
-				if (event.data.jobId === jobId) {
-					dispatchJobEvent(jobId, event, handlers);
-					return;
-				}
-				if (options.subscribeImmediately) {
-					rememberJobEvent(bufferedEvents, event);
-				}
-			},
-			undefined,
-			options.onConnected,
-		);
-
-		return cleanup;
-	});
+			return cleanup;
+		},
+	);
 }
 
 export type { JobFailedEvent, JobProgressEvent };
 
-import { createTrackedEffect } from "solid-js";
+import { createEffect, untrack } from "solid-js";

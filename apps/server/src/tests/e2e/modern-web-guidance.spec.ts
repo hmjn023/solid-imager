@@ -307,19 +307,22 @@ for (const mediaType of ["audio", "video"] as const) {
 				},
 			});
 		});
-		await page.route(`**${contentPath}`, async (route) => {
-			requested = true;
-			await gate;
-			await route.fulfill({
-				status: 200,
-				...(mediaType === "audio"
-					? { contentType: "audio/wav", body: silentWav() }
-					: {
-							contentType: "video/webm",
-							path: "src/tests/e2e/ui-gallery/video-player.webm",
-						}),
-			});
-		});
+		await page.route(
+			(url) => url.pathname === contentPath,
+			async (route) => {
+				requested = true;
+				await gate;
+				await route.fulfill({
+					status: 200,
+					...(mediaType === "audio"
+						? { contentType: "audio/wav", body: silentWav() }
+						: {
+								contentType: "video/webm",
+								path: "src/tests/e2e/ui-gallery/video-player.webm",
+							}),
+				});
+			},
+		);
 		try {
 			await page.goto("/search");
 			await waitForAppHydration(page);
@@ -343,7 +346,9 @@ for (const mediaType of ["audio", "video"] as const) {
 						});
 			await expect(media).toBeVisible();
 			await expect(controls).toBeVisible();
-			await expect(media).toHaveAttribute("src", contentPath);
+			const mediaSrc = await media.getAttribute("src");
+			expect(mediaSrc).toBeTruthy();
+			expect(new URL(mediaSrc ?? "", page.url()).pathname).toBe(contentPath);
 			if (mediaType === "audio") {
 				await expect(media).toHaveAttribute("controls", "");
 				// The browser may defer metadata preload until loading is requested.

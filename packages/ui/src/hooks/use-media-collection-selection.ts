@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal, untrack } from "solid-js";
+import { type Accessor, createMemo, createSignal, untrack } from "solid-js";
 
 /** Selection and navigation cursors for an ordered media collection. The anchor starts range selections; focus can differ from the active item. */
 export type MediaCollectionSelectionState<Id extends string = string> = {
@@ -311,31 +311,38 @@ export function useMediaCollectionSelection<Id extends string>(
 		untrack(visibleIds),
 		reducerOptions,
 	);
-	const [state, setState] = createSignal(initialState);
+	const [requested, setRequested] = createSignal(initialState);
+	const initialResolution = { requested: initialState, state: initialState };
+	const resolved = createMemo(
+		(previous: typeof initialResolution = initialResolution) => {
+			const desired = requested();
+			const current = desired === previous.requested ? previous.state : desired;
+			const state = reconcileMediaCollectionSelection(
+				current,
+				visibleIds(),
+				reducerOptions,
+			);
+			return desired === previous.requested && state === previous.state
+				? previous
+				: { requested: desired, state };
+		},
+	);
+	const state = () => resolved().state;
 	const selectedIds = () => state().selectedIds;
 	const isSelected = (id: Id) => selectedIds().has(id);
 
 	const dispatch = (action: MediaCollectionSelectionAction<Id>): void => {
-		setState((current) =>
+		const visible = visibleIds();
+		const committed = resolved();
+		setRequested((current) =>
 			reduceMediaCollectionSelection(
-				current,
+				current === committed.requested ? committed.state : current,
 				action,
-				visibleIds(),
+				visible,
 				reducerOptions,
 			),
 		);
 	};
-
-	createEffect(visibleIds, (currentVisibleIds) => {
-		setState((current) =>
-			reduceMediaCollectionSelection(
-				current,
-				{ type: "reconcile" },
-				currentVisibleIds,
-				reducerOptions,
-			),
-		);
-	});
 
 	return {
 		state,

@@ -16,7 +16,7 @@ export const startCharacterClusteringSchema = z
 		selectionMethod: z.enum(["eom", "leaf"]).default("leaf"),
 	})
 	.refine((value) => value.minSamples <= value.neighbors, {
-		message: "密度の最小サンプル数は近傍数以下にしてください。",
+		error: "密度の最小サンプル数は近傍数以下にしてください。",
 		path: ["minSamples"],
 	});
 export type StartCharacterClustering = z.infer<

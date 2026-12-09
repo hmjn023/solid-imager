@@ -27,6 +27,7 @@ import {
 	type MediaDetails,
 	type MediaActivity,
 	type MediaGenerationInfo,
+	type MediaSearchCursor,
 	type MediaSearchRequest,
 	type MediaSearchResponse,
 	type MediaTag,
@@ -413,25 +414,22 @@ function makeBuildKeywordCondition(
 ) {
 	return (node: SearchCriterion): SQL | undefined => {
 		const pattern = `%${escapeLikePattern(String(node.value))}%`;
-		const condition = or(
-			ilike(medias.fileName, pattern),
-			ilike(medias.filePath, pattern),
-			ilike(medias.description, pattern),
-			exists(
-				getExecutor()
-					.select({ id: mediaGenerationInfo.mediaId })
-					.from(mediaGenerationInfo)
-					.where(
-						and(
-							eq(mediaGenerationInfo.mediaId, medias.id),
-							ilike(mediaGenerationInfo.prompt, pattern),
-						),
-					),
-			),
-		);
-		if (!condition) {
-			return;
-		}
+		const client = getExecutor();
+		const textMatches = client
+			.select({ id: medias.id })
+			.from(medias)
+			.where(
+				or(
+					ilike(medias.fileName, pattern),
+					ilike(medias.filePath, pattern),
+					ilike(medias.description, pattern),
+				),
+			);
+		const promptMatches = client
+			.select({ id: mediaGenerationInfo.mediaId })
+			.from(mediaGenerationInfo)
+			.where(ilike(mediaGenerationInfo.prompt, pattern));
+		const condition = inArray(medias.id, textMatches.unionAll(promptMatches));
 		return node.negate ? not(condition) : condition;
 	};
 }
@@ -561,14 +559,36 @@ function makeBuildRelationQuery(
 	};
 }
 
-function buildDetailsQuery(node: SearchCriterion): SQL | undefined {
+function buildDetailsQuery(
+	client: DrizzleExecutor,
+	node: SearchCriterion,
+): SQL | undefined {
 	const column = getColumnForTarget(node.target);
 	if (!column) return;
-	// A media item may not have a details row until its first view or preference change.
 	const fallback = node.target === "favorite" ? sql`false` : sql`0`;
-	const field = sql`coalesce((select ${column} from ${mediaDetails} where ${mediaDetails.mediaId} = ${medias.id}), ${fallback})`;
-	const condition = buildValueCondition(field, node.operator, node.value);
-	return node.negate && condition ? not(condition) : condition;
+	const condition = buildValueCondition(column, node.operator, node.value);
+	const fallbackCondition = buildValueCondition(
+		fallback,
+		node.operator,
+		node.value,
+	);
+	if (!condition || !fallbackCondition) return;
+
+	const details = () =>
+		client.select({ id: mediaDetails.mediaId }).from(mediaDetails);
+	const matchingMedia = details().where(
+		and(isNotNull(column), node.negate ? not(condition) : condition),
+	);
+	const definedMedia = details().where(isNotNull(column));
+	// Missing rows and NULL values have the same default. PostgreSQL can fold
+	// away the fallback branch for predicates that reject that default.
+	return or(
+		inArray(medias.id, matchingMedia),
+		and(
+			node.negate ? not(fallbackCondition) : fallbackCondition,
+			notInArray(medias.id, definedMedia),
+		),
+	);
 }
 
 function makeBuildGenerationInfoQuery(
@@ -637,7 +657,7 @@ function makeBuildCriterionQuery(
 		}
 
 		if (["rating", "favorite", "viewCount"].includes(target)) {
-			return buildDetailsQuery(node);
+			return buildDetailsQuery(getExecutor(), node);
 		}
 
 		if (target === "aiGenerated") {
@@ -718,33 +738,56 @@ function makeBuildSearchQuery(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 	return buildSearchQueryInner;
 }
 
-function getOrderByClause(sort: MediaSort | undefined, order: "asc" | "desc") {
-	const direction = order === "asc" ? asc : desc;
-
-	if (!sort) {
-		return direction(medias.createdAt);
-	}
-
+function getSearchSortColumn(sort: MediaSort | undefined): SQLWrapper {
 	switch (sort) {
 		case "modifiedAt":
-			return direction(medias.modifiedAt);
+			return medias.modifiedAt;
 		case "indexedAt":
-			return direction(medias.indexedAt);
+			return medias.indexedAt;
 		case "name":
-			return direction(medias.fileName);
+			return medias.fileName;
 		case "size":
-			return direction(medias.fileSize);
+			return medias.fileSize;
 		case "resolution":
-			return direction(sql`(${medias.width} * ${medias.height})`);
-		case "date":
-			return direction(medias.createdAt);
+			return sql`(${medias.width}::bigint * ${medias.height})`;
 		case "rating":
-			return direction(sql`coalesce(${mediaDetails.rating}, 0)`);
+			return sql`coalesce(${mediaDetails.rating}, 0)`;
 		case "viewCount":
-			return direction(sql`coalesce(${mediaDetails.viewCount}, 0)`);
+			return sql`coalesce(${mediaDetails.viewCount}, 0)`;
 		default:
-			return direction(medias.createdAt);
+			return medias.createdAt;
 	}
+}
+
+function isDateSort(sort: MediaSort | undefined) {
+	return (
+		!sort || sort === "date" || sort === "modifiedAt" || sort === "indexedAt"
+	);
+}
+
+function searchCursorCondition(
+	column: SQLWrapper,
+	params: MediaSearchRequest,
+	cursor: MediaSearchCursor,
+) {
+	const ascending = params.order === "asc";
+	const nextId = ascending
+		? gt(medias.id, cursor.id)
+		: lt(medias.id, cursor.id);
+	if (cursor.value === null) {
+		const sameValue = and(isNull(column), nextId);
+		return ascending ? sameValue : or(sameValue, isNotNull(column));
+	}
+	const comparison = ascending ? sql`>` : sql`<`;
+	const value = isDateSort(params.sort)
+		? sql`${cursor.value}::timestamp`
+		: params.sort === "name"
+			? sql`${cursor.value}::text`
+			: params.sort === "size" || params.sort === "resolution"
+				? sql`${cursor.value}::bigint`
+				: sql`${cursor.value}::integer`;
+	const seek = sql`(${column}, ${medias.id}) ${comparison} (${value}, ${cursor.id}::uuid)`;
+	return params.sort === "size" && ascending ? or(seek, isNull(column)) : seek;
 }
 
 function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
@@ -776,69 +819,54 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 			params.sort ?? "",
 		);
 
-		// Use the media ID to keep page boundaries stable when primary values tie.
-		const orderBy = [
-			getOrderByClause(params.sort, params.order),
-			params.order === "asc" ? asc(medias.id) : desc(medias.id),
-		];
-		const isSimpleDateSearch =
-			!params.condition &&
-			!needsDetailsJoin &&
-			(!params.sort || params.sort === "date");
-
-		if (isSimpleDateSearch) {
-			const mediaResult = await client
-				.select({ media: medias })
-				.from(medias)
-				.where(whereClause)
-				.limit(params.limit ?? DEFAULT_LIMIT)
-				.offset(params.offset ?? DEFAULT_OFFSET)
-				.orderBy(...orderBy);
-			const [{ count }] = await client
-				.select({ count: sql<number>`count(*)` })
-				.from(medias)
-				.where(whereClause);
-
-			return mediaSearchResponseSchema.parse({
-				media: mediaResult.map((row) => mapToMedia(row.media)),
-				total: Number(count ?? 0),
-			});
-		}
-
-		let query = client
+		const column = getSearchSortColumn(params.sort);
+		const direction = params.order === "asc" ? asc : desc;
+		const orderBy = [direction(column), direction(medias.id)];
+		const limit = params.limit ?? DEFAULT_LIMIT;
+		const cursorMode = params.pagination === "cursor";
+		const cursor = cursorMode ? params.cursor : undefined;
+		const cursorValue = isDateSort(params.sort)
+			? sql<string>`to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`
+			: sql<string | null>`${column}::text`;
+		const page = client
 			.select({
 				media: medias,
-				totalCount: sql<number>`count(*) over()`,
+				cursorValue: cursorMode ? cursorValue : sql<null>`null`,
 			})
 			.from(medias)
 			.$dynamic();
-
-		if (needsDetailsJoin) {
-			// Drizzle's conditional .leftJoin() changes the query type in a way TS can't track
-			query = query.leftJoin(mediaDetails, eq(mediaDetails.mediaId, medias.id));
-		}
-
-		const result = await query
-			.where(whereClause)
-			.limit(params.limit ?? DEFAULT_LIMIT)
-			.offset(params.offset ?? DEFAULT_OFFSET)
-			.orderBy(...orderBy);
-
-		const total =
-			result.length > 0
-				? Number(result[0].totalCount)
-				: Number(
-						(
-							await client
-								.select({ count: sql<number>`count(*)` })
-								.from(medias)
-								.where(whereClause)
-						)[0].count,
-					);
-
+		const query = needsDetailsJoin
+			? page.leftJoin(mediaDetails, eq(mediaDetails.mediaId, medias.id))
+			: page;
+		const pageQuery = query
+			.where(
+				and(
+					whereClause,
+					cursor && searchCursorCondition(column, params, cursor),
+				),
+			)
+			.orderBy(...orderBy)
+			.limit(cursorMode ? limit + 1 : limit)
+			.offset(cursorMode ? 0 : (params.offset ?? DEFAULT_OFFSET));
+		const totalQuery = cursor
+			? Promise.resolve(cursor.total)
+			: client
+					.select({ total: sql<number>`count(*)`.mapWith(Number) })
+					.from(medias)
+					.where(whereClause)
+					.then(([row]) => row.total);
+		const [rows, total] = await Promise.all([pageQuery, totalQuery]);
+		const result = cursorMode ? rows.slice(0, limit) : rows;
+		const last = result.at(-1);
 		return mediaSearchResponseSchema.parse({
 			media: result.map((row) => mapToMedia(row.media)),
 			total,
+			...(cursorMode && {
+				nextCursor:
+					last && rows.length > limit
+						? { id: last.media.id, value: last.cursorValue, total }
+						: null,
+			}),
 		});
 	};
 }
@@ -1173,11 +1201,13 @@ export function createMediaRepository(
 					dbUpdates.createdAt = updates.createdAt;
 				}
 
-				dbUpdates.modifiedAt = updates.modifiedAt || new Date();
-
 				const result = await client
 					.update(medias)
-					.set(dbUpdates)
+					.set({
+						...dbUpdates,
+						// Metadata edits preserve the original's file modification time.
+						modifiedAt: updates.modifiedAt ?? sql`${medias.modifiedAt}`,
+					})
 					.where(eq(medias.id, mediaId))
 					.returning();
 

@@ -1,4 +1,6 @@
 import { config } from "dotenv";
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
 import { SERVER_ENV_FILE } from "./paths";
 import { beforeEach, vi } from "vitest";
 
@@ -56,6 +58,25 @@ if (typeof (globalThis as any).Bun === "undefined") {
 					} catch {
 						return false;
 					}
+				},
+				stat: async () => {
+					const fs = await import("node:fs/promises");
+					const stats = await fs.stat(path);
+					return {
+						size: stats.size,
+						mtime: stats.mtime,
+						atime: stats.atime,
+						birthtime: stats.birthtime,
+						mode: stats.mode,
+						isFile: () => stats.isFile(),
+						isDirectory: () => stats.isDirectory(),
+					};
+				},
+				stream: () => {
+					// Lazily read the file so tests can assert on the headers only.
+					return Readable.toWeb(
+						createReadStream(path),
+					) as unknown as ReadableStream;
 				},
 				arrayBuffer: async () => {
 					const fs = await import("node:fs/promises");

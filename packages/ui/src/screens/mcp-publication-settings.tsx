@@ -2,11 +2,15 @@ import { t } from "@solid-imager/i18n";
 import type { McpConfig, McpToolInfo } from "@solid-imager/core/config";
 import { useQuery } from "@tanstack/solid-query";
 import { createSignal, For, Show } from "solid-js";
-import { EmptyState, ErrorState } from "../async-state";
-import { Checkbox, CheckboxControl, CheckboxLabel } from "../checkbox";
-import { Input } from "../input";
+import { EmptyState, ErrorState } from "../primitives/async-state";
+import {
+	Checkbox,
+	CheckboxControl,
+	CheckboxLabel,
+} from "../primitives/checkbox";
+import { Input } from "../primitives/input";
 import { configQueryKeys } from "../query-options/config-query";
-import { ListSkeleton, LoadingRegion } from "../skeleton";
+import { ListSkeleton, LoadingRegion } from "../primitives/skeleton";
 
 type Props = {
 	value: McpConfig;
@@ -114,4 +118,4 @@ export function McpPublicationSettings(props: Props) {
 	);
 }
 
-import { readQueryData } from "../query-state";
+import { readQueryData } from "../shared/query-state";

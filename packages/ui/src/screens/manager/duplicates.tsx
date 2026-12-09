@@ -3,8 +3,8 @@ import type { DuplicateGroup } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import { createSignal, For, Show } from "solid-js";
-import { Badge } from "../../badge";
-import { Button } from "../../button";
+import { Badge } from "../../primitives/badge";
+import { Button } from "../../primitives/button";
 import {
 	Dialog,
 	DialogContent,
@@ -12,9 +12,9 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "../../dialog";
+} from "../../primitives/dialog";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
-import { ManagedThumbnailImage } from "../../managed-thumbnail-image";
+import { ManagedThumbnailImage } from "../../media/managed-thumbnail-image";
 import {
 	Table,
 	TableBody,
@@ -23,7 +23,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
-} from "../../table";
+} from "../../primitives/table";
 import type { DuplicateToolActions } from "./types";
 import { formatBytes, formatDate } from "./utils";
 import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";

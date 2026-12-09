@@ -2,8 +2,8 @@ import { t } from "@solid-imager/i18n";
 import type { DialogController } from "@ui-sdk/solid/dialog";
 import { createSignal, onSettled, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
-import { SheetTrigger } from "../sheet";
+import { Button } from "../primitives/button";
+import { SheetTrigger } from "../primitives/sheet";
 import { Image, Menu, Search } from "../workspace/icons";
 
 export function MobileHeader(props: {
