@@ -5,13 +5,11 @@ import type {
 	MediaMetadata,
 	MediaStorageResult,
 } from "@solid-imager/core/ports";
-import {
-	MediaFileConflictError,
-	UnreconciledStorageError,
-} from "@solid-imager/core/errors";
+import { MediaFileConflictError } from "@solid-imager/core/errors";
 import type { conflictSchema } from "@solid-imager/core/media";
 import type { z } from "zod";
 import { getErrorMessage } from "@solid-imager/core/utils";
+import { logger } from "~/infrastructure/logger";
 import { getImageMetadata } from "~/infrastructure/processing/bun-image";
 
 /**
@@ -29,6 +27,32 @@ export function resolveSafePath(basePath: string, targetPath: string): string {
 		throw new Error(`Invalid path: ${targetPath}`);
 	}
 	return resolvedPath;
+}
+
+async function publishMediaFile(
+	targetPath: string,
+	contents: Blob | ArrayBuffer | Uint8Array,
+	overwrite: boolean | undefined,
+): Promise<MediaMetadata> {
+	const parent = path.dirname(targetPath);
+	const staging = await fs.mkdtemp(path.join(parent, ".solid-imager-"));
+	const stagedPath = path.join(staging, path.basename(targetPath));
+
+	try {
+		await Bun.write(stagedPath, contents);
+		const metadata = await ServerMediaStorage.getFileMetadata(stagedPath);
+		// Existing readers keep the previous inode while new readers get the entire replacement.
+		if (overwrite) {
+			await fs.rename(stagedPath, targetPath);
+		} else {
+			await fs.link(stagedPath, targetPath);
+		}
+		return metadata;
+	} finally {
+		await fs.rm(staging, { force: true, recursive: true }).catch((err) => {
+			logger.warn({ err, staging }, "Failed to remove staged media");
+		});
+	}
 }
 
 export const ServerMediaStorage: IMediaStorage = {
@@ -79,32 +103,21 @@ export const ServerMediaStorage: IMediaStorage = {
 			};
 		}
 
-		// Save the file
-		const arrayBuffer = await file.arrayBuffer();
-		await Bun.write(targetFilePath, arrayBuffer);
-
-		// Extract valid metadata using getFileMetadata to support both images and videos
-		try {
-			const metadata = await ServerMediaStorage.getFileMetadata(targetFilePath);
-
-			return {
-				filePath: relativeFilePath,
-				fileName: targetFileName,
-				width: metadata.width,
-				height: metadata.height,
-				size: metadata.size,
-				createdAt: metadata.createdAt,
-				modifiedAt: metadata.modifiedAt,
-				conflict,
-			};
-		} catch (e) {
-			try {
-				await fs.unlink(targetFilePath);
-			} catch (_) {
-				/* ignore unlink error */
-			}
-			throw e;
-		}
+		const metadata = await publishMediaFile(
+			targetFilePath,
+			await file.arrayBuffer(),
+			uploadRequest.overwrite,
+		).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "EEXIST")
+				throw new MediaFileConflictError(relativeFilePath);
+			throw error;
+		});
+		return {
+			filePath: relativeFilePath,
+			fileName: targetFileName,
+			...metadata,
+			conflict,
+		};
 	},
 
 	async deleteFile(basePath: string, filePath: string): Promise<void> {
@@ -347,32 +360,21 @@ export const ServerMediaStorage: IMediaStorage = {
 			};
 		}
 
-		// Copy the file
-		await Bun.write(targetFilePath, Bun.file(sourcePath));
-
-		// Extract metadata using getFileMetadata
-		try {
-			// Use ServerMediaStorage.getFileMetadata to support video files as well
-			const metadata = await ServerMediaStorage.getFileMetadata(targetFilePath);
-
-			return {
-				filePath: relativeFilePath,
-				fileName: targetFileName,
-				width: metadata.width,
-				height: metadata.height,
-				size: metadata.size,
-				createdAt: metadata.createdAt,
-				modifiedAt: metadata.modifiedAt,
-				conflict,
-			};
-		} catch (e) {
-			try {
-				await fs.unlink(targetFilePath);
-			} catch (cleanupError) {
-				throw new UnreconciledStorageError([e, cleanupError]);
-			}
-			throw e;
-		}
+		const metadata = await publishMediaFile(
+			targetFilePath,
+			Bun.file(sourcePath),
+			uploadRequest.overwrite,
+		).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "EEXIST")
+				throw new MediaFileConflictError(relativeFilePath);
+			throw error;
+		});
+		return {
+			filePath: relativeFilePath,
+			fileName: targetFileName,
+			...metadata,
+			conflict,
+		};
 	},
 
 	async moveFile(

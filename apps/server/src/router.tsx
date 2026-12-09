@@ -71,7 +71,7 @@ export function getRouter() {
 			// Loader-heavy routes opt into intent preloading individually. Keeping the
 			// global default disabled avoids stale matches from aborted preloads.
 			defaultPreload: false,
-			defaultPreloadStaleTime: 0,
+			defaultPreloadStaleTime: 30_000,
 			defaultErrorComponent: RouteErrorScreen,
 			defaultNotFoundComponent: NotFoundScreen,
 			Wrap: (props: ParentProps) => (

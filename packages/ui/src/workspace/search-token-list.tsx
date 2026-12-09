@@ -1,8 +1,8 @@
 import { t } from "@solid-imager/i18n";
 import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
-import { Popover, PopoverContent, PopoverTrigger } from "../popover";
+import { Button } from "../primitives/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover";
 
 export const VISIBLE_SEARCH_TOKEN_COUNT = 4;
 

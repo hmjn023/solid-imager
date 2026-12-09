@@ -7,8 +7,8 @@ import {
 import { createSignal, createUniqueId, For, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-import { Button } from "../button";
-import { Input } from "../input";
+import { Button } from "../primitives/button";
+import { Input } from "../primitives/input";
 import { cn } from "../utils/cn";
 import {
 	getShortcutDefinition,

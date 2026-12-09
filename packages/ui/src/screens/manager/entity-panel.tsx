@@ -4,21 +4,21 @@ import Plus from "@lucide/solid/icons/plus";
 import Search from "@lucide/solid/icons/search";
 import Trash2 from "@lucide/solid/icons/trash";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { EmptyState } from "../../async-state";
-import { Button } from "../../button";
+import { EmptyState } from "../../primitives/async-state";
+import { Button } from "../../primitives/button";
 import type {
 	ManagerEntity,
 	UseManagerPageResult,
 } from "../../hooks/use-manager-page";
-import { Input } from "../../input";
+import { Input } from "../../primitives/input";
 import {
 	Sheet,
 	SheetContent,
 	SheetDescription,
 	SheetHeader,
 	SheetTitle,
-} from "../../sheet";
-import { LoadingRegion } from "../../skeleton";
+} from "../../primitives/sheet";
+import { LoadingRegion } from "../../primitives/skeleton";
 import {
 	Table,
 	TableBody,
@@ -27,7 +27,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
-} from "../../table";
+} from "../../primitives/table";
 import { ManagerSectionHeader } from "./section-header";
 import {
 	categoryLabel,

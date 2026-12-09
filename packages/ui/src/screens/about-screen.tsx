@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import { Show } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import { Binary, ChevronRight, FileText, Image } from "../workspace/icons";
 import {
 	ManagementHeader,

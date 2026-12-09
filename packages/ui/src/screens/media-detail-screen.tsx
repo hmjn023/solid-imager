@@ -1,19 +1,20 @@
 import { t } from "@solid-imager/i18n";
-import { Loading } from "solid-js";
-import { MediaDetailLayout } from "../media-detail-layout";
-import { MediaDetailSkeleton } from "../media-detail-skeleton";
-import { LoadingRegion } from "../skeleton";
+import { Loading, Show } from "solid-js";
+import { MediaDetailLayout } from "../media/media-detail-layout";
+import { MediaDetailSkeleton } from "../media/media-detail-skeleton";
+import { LoadingRegion } from "../primitives/skeleton";
 import type { MediaDetailScreenProps as MediaDetailScreenBaseProps } from "./media-detail-screen.types";
 import { MediaDetailScreenController } from "./media-detail-screen-core";
 
-export { RelatedMedia, type RelatedMediaProps } from "../related-media";
+export { RelatedMedia, type RelatedMediaProps } from "../media/related-media";
 
 export type MediaDetailScreenProps = MediaDetailScreenBaseProps & {
 	renderHeader?: (
 		media: Parameters<MediaDetailScreenProps["renderMediaViewer"]>[0],
 		isUpdating: import("solid-js").Accessor<boolean>,
 		onUpdate: () => void,
-		sourceRootPath?: string,
+		sourceRootPath: string | undefined,
+		isTransitioning: import("solid-js").Accessor<boolean>,
 	) => import("@solidjs/web").JSX.Element;
 };
 
@@ -34,23 +35,32 @@ export function MediaDetailScreen(props: MediaDetailScreenProps) {
 					renderData={(data) => (
 						<MediaDetailLayout
 							switchDetailsOnMobile
+							inert={data.isTransitioning()}
 							header={props.renderHeader?.(
 								data.details,
 								data.isUpdating,
 								() => void data.onUpdate(),
 								data.sourceRootPath,
+								data.isTransitioning,
 							)}
 							viewer={props.renderMediaViewer(
 								data.details,
 								data.sourceRootPath,
 							)}
 							related={props.renderRelatedMedia?.(data.details)}
-							sidebar={props.renderMediaSidebar(
-								data.details,
-								data.isUpdating,
-								() => void data.onUpdate(),
-								data.sourceRootPath,
-							)}
+							sidebar={
+								<Show
+									keyed
+									when={`${data.details.mediaSourceId}/${data.details.id}`}
+								>
+									{props.renderMediaSidebar(
+										data.details,
+										data.isUpdating,
+										() => void data.onUpdate(),
+										data.sourceRootPath,
+									)}
+								</Show>
+							}
 						/>
 					)}
 					renderPending={renderPending}

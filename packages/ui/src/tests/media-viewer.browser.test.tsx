@@ -1,7 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
-import { MediaViewer } from "../media-viewer";
+import { MediaViewer } from "../media/media-viewer";
 import { renderComponent } from "./render-component";
 
 const onePixelImage =

@@ -7,20 +7,26 @@ import type {
 } from "@solid-imager/core/events";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import {
+	createEffect,
 	createMemo,
 	createProjection,
+	createSignal,
 	Match,
 	Show,
 	Switch,
 	untrack,
 } from "solid-js";
-import { ErrorState, OfflineState, QueryStatus } from "../async-state";
+import {
+	ErrorState,
+	OfflineState,
+	QueryStatus,
+} from "../primitives/async-state";
 import { useMediaSourceEvents } from "../hooks/use-media-source-events";
 import {
 	MediaDetailStatusContext,
 	MediaDetailToolbar,
-} from "../media-detail-layout";
-import { readQueryData, toQueryUiState } from "../query-state";
+} from "../media/media-detail-layout";
+import { readQueryData, toQueryUiState } from "../shared/query-state";
 import { relatedMediaQueryKeys } from "../query-options/media-query";
 import type {
 	MediaDetailDataRenderProps,
@@ -36,15 +42,24 @@ export type MediaDetailScreenControllerProps = MediaDetailScreenProps & {
 
 function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const queryClient = useQueryClient();
-	const mediaDetails = useQuery<MediaDetails>(() =>
-		props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
-	);
+	const [previousMedia, setPreviousMedia] = createSignal<MediaDetails>();
+	const mediaDetails = useQuery<MediaDetails>(() => ({
+		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
+		// Solid Query calls the placeholder function without a previous-data argument.
+		placeholderData: () => untrack(previousMedia),
+	}));
 	const state = createMemo(() => toQueryUiState(mediaDetails));
-	const detailState = createProjection<{ details?: MediaDetails }>(
-		() => ({
-			details: state().data,
-		}),
-		{},
+	createEffect(
+		() => {
+			const media = state().data;
+			return media?.id === props.mediaId() &&
+				media.mediaSourceId === props.mediaSourceId()
+				? media
+				: undefined;
+		},
+		(media) => {
+			if (media) setPreviousMedia(media);
+		},
 	);
 	const errorMessage = () => {
 		const error = state().error;
@@ -53,22 +68,24 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 			: t("mediaDetailScreenCore.failedToLoadMediaDetails");
 	};
 
-	const handleUpdate = async () => {
+	const invalidateMedia = async (
+		mediaId: string,
+		sourceId = props.mediaSourceId(),
+	) => {
 		await Promise.all([
 			queryClient.invalidateQueries({
-				queryKey: props.mediaDetailsQueryOptions(
-					props.mediaSourceId(),
-					props.mediaId(),
-				).queryKey,
+				queryKey: props.mediaDetailsQueryOptions(sourceId, mediaId).queryKey,
 			}),
 			queryClient.invalidateQueries({
-				queryKey: relatedMediaQueryKeys.detail(
-					props.mediaSourceId(),
-					props.mediaId(),
-				),
+				queryKey: relatedMediaQueryKeys.detail(sourceId, mediaId),
 			}),
 		]);
-		await props.onAdditionalInvalidate?.();
+		if (mediaId === props.mediaId()) await props.onAdditionalInvalidate?.();
+	};
+	const handleUpdate = () => invalidateMedia(props.mediaId());
+	const matchesCurrentPath = (filePath: string) => {
+		const media = readQueryData(mediaDetails);
+		return media?.id === props.mediaId() && media.filePath === filePath;
 	};
 
 	useMediaSourceEvents({
@@ -76,25 +93,15 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 			return props.transport;
 		},
 		onMediaDeleted: (data: MediaDeletedEvent) => {
-			if (
-				data.mediaId === props.mediaId() ||
-				data.filePath === readQueryData(mediaDetails)?.filePath
-			) {
-				void handleUpdate();
-			}
+			if (data.mediaId) void invalidateMedia(data.mediaId);
+			else if (matchesCurrentPath(data.filePath)) void handleUpdate();
 		},
 		onMediaChanged: (data: MediaChangedEvent) => {
-			if (
-				data.mediaId === props.mediaId() ||
-				data.filePath === readQueryData(mediaDetails)?.filePath
-			) {
-				void handleUpdate();
-			}
+			if (data.mediaId) void invalidateMedia(data.mediaId);
+			else if (matchesCurrentPath(data.filePath)) void handleUpdate();
 		},
 		onThumbnailGenerated: (data: ThumbnailGeneratedEvent) => {
-			if (data.mediaId === props.mediaId()) {
-				void handleUpdate();
-			}
+			void invalidateMedia(data.mediaId);
 		},
 	});
 
@@ -121,24 +128,20 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 		<MediaDetailStatusContext value={renderInlineStatus}>
 			<Switch>
 				<Match when={state().phase === "data"}>
-					<Show keyed when={detailState.details?.id}>
-						{(mediaId) => {
-							// The keyed branch owns this record while its fields reconcile.
-							const details = untrack(() => {
-								const current = detailState.details;
-								return current?.id === mediaId ? current : undefined;
+					<Show when={state().data}>
+						{(data) => {
+							const details = createProjection(() => data());
+							return props.renderData({
+								details,
+								isUpdating: () => mediaDetails.isRefetching,
+								isTransitioning: () =>
+									details.id !== props.mediaId() ||
+									details.mediaSourceId !== props.mediaSourceId(),
+								onUpdate: handleUpdate,
+								get sourceRootPath() {
+									return props.sourceRootPath;
+								},
 							});
-							return (
-								details &&
-								props.renderData({
-									details,
-									isUpdating: () => mediaDetails.isRefetching,
-									onUpdate: handleUpdate,
-									get sourceRootPath() {
-										return props.sourceRootPath;
-									},
-								})
-							);
 						}}
 					</Show>
 				</Match>

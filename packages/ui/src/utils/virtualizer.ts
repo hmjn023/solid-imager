@@ -29,13 +29,16 @@ function createVirtualizerBase<
 	options: () => VirtualizerOptions<TScroll, TItem>,
 ): Virtualizer<TScroll, TItem> {
 	const instance = new Virtualizer(untrack(options));
-	const [items, setItems] = createStore(untrack(instance.getVirtualItems));
+	let lastItems = untrack(instance.getVirtualItems);
+	const [items, setItems] = createStore([...lastItems]);
 	const [size, setSize] = createSignal(untrack(instance.getTotalSize));
 
 	const publish = () => {
-		setItems(
-			reconcile(instance.getVirtualItems(), (item: VirtualItem) => item.index),
-		);
+		const nextItems = instance.getVirtualItems();
+		if (nextItems !== lastItems) {
+			lastItems = nextItems;
+			setItems(reconcile(nextItems, (item: VirtualItem) => item.index));
+		}
 		setSize(instance.getTotalSize());
 	};
 	onCleanup(instance._didMount());
@@ -47,16 +50,18 @@ function createVirtualizerBase<
 			return { ...resolved, getScrollElement: () => scrollElement };
 		},
 		(resolved) => {
-			instance.setOptions({
-				...resolved,
-				onChange: (current, sync) => {
-					current._willUpdate();
-					publish();
-					resolved.onChange?.(current, sync);
-				},
+			untrack(() => {
+				instance.setOptions({
+					...resolved,
+					onChange: (current, sync) => {
+						current._willUpdate();
+						publish();
+						resolved.onChange?.(current, sync);
+					},
+				});
+				instance._willUpdate();
+				publish();
 			});
-			instance._willUpdate();
-			publish();
 		},
 	);
 

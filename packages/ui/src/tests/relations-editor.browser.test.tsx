@@ -2,7 +2,7 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, type TestContext, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { RelationsEditor } from "../relations-editor";
+import { RelationsEditor } from "../media/relations-editor";
 import { renderComponent } from "./render-component";
 
 const IP_TITLE = "IP";

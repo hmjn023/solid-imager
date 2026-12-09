@@ -5,7 +5,7 @@ import type { Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { dynamic } from "@solidjs/web";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
 import {
 	SidebarContent,
@@ -15,8 +15,8 @@ import {
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarSeparator,
-} from "../sidebar";
-import { TooltipContent, TooltipTrigger } from "../tooltip";
+} from "../primitives/sidebar";
+import { TooltipContent, TooltipTrigger } from "../primitives/tooltip";
 import { cn } from "../utils/cn";
 import {
 	CircleHelp,

@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { getSearchExecutionKind } from "../search-execution";
+import { getSearchExecutionKind } from "../search/search-execution";
 import type {
 	SearchCriterion,
 	SearchGroup,
@@ -7,6 +7,7 @@ import type {
 	SemanticSearchRequest,
 } from "@solid-imager/core/search";
 import type {
+	MediaSearchCursor,
 	MediaSearchRequest,
 	MediaSearchResponse,
 } from "@solid-imager/core/media";
@@ -17,7 +18,7 @@ import {
 } from "@tanstack/solid-query";
 
 export const MEDIA_RESULTS_STALE_TIME_MS = 1000 * 60 * 5;
-export const SEARCH_COLLECTION_PAGE_SIZE = 200;
+export const SEARCH_COLLECTION_PAGE_SIZE = 72;
 
 export type SearchResultsQueryKeyInput = {
 	similarityModel?: SimilarityModel;
@@ -205,9 +206,22 @@ function usesMediaActivity(
 	);
 }
 
+export type MediaSearchPage = number | MediaSearchCursor;
+
+function nextSearchPage(
+	lastPage: MediaSearchResponse,
+	pages: MediaSearchResponse[],
+): MediaSearchPage | undefined {
+	if (lastPage.nextCursor !== undefined)
+		return lastPage.nextCursor ?? undefined;
+	if (lastPage.media.length === 0) return;
+	const loaded = pages.reduce((sum, page) => sum + page.media.length, 0);
+	return loaded < lastPage.total ? loaded : undefined;
+}
+
 async function executeSearch(
 	input: SearchResultsQueryOptionsInput,
-	pageParam: number,
+	pageParam: MediaSearchPage,
 	signal: AbortSignal,
 ): Promise<MediaSearchResponse> {
 	if (getSearchExecutionKind(input) === "semantic") {
@@ -252,6 +266,11 @@ async function executeSearch(
 			order: input.order,
 			limit: input.limit,
 			offset: typeof pageParam === "number" ? pageParam : 0,
+			...(pageParam === 0 && { pagination: "cursor" }),
+			...(typeof pageParam !== "number" && {
+				pagination: "cursor",
+				cursor: pageParam,
+			}),
 		},
 		signal,
 	);
@@ -279,15 +298,8 @@ export function buildSearchResultsQueryOptions(
 			semanticQuery: input.semanticQuery,
 		}),
 		queryFn: ({ pageParam, signal }) => executeSearch(input, pageParam, signal),
-		initialPageParam: 0,
-		getNextPageParam: (lastPage, allPages) => {
-			if (lastPage.media.length === 0) return;
-			const loadedCount = allPages.reduce(
-				(sum, page) => sum + page.media.length,
-				0,
-			);
-			return loadedCount < lastPage.total ? loadedCount : undefined;
-		},
+		initialPageParam: 0 as MediaSearchPage,
+		getNextPageParam: nextSearchPage,
 		enabled: input.enabled,
 		gcTime: input.gcTime,
 		staleTime: MEDIA_RESULTS_STALE_TIME_MS,
@@ -358,15 +370,8 @@ export function buildSourceMediaResultsQueryOptions(
 				signal,
 			);
 		},
-		initialPageParam: 0,
-		getNextPageParam: (lastPage, allPages) => {
-			if (lastPage.media.length === 0) return;
-			const loadedCount = allPages.reduce(
-				(sum, page) => sum + page.media.length,
-				0,
-			);
-			return loadedCount < lastPage.total ? loadedCount : undefined;
-		},
+		initialPageParam: 0 as MediaSearchPage,
+		getNextPageParam: nextSearchPage,
 		enabled: input.enabled,
 		staleTime: MEDIA_RESULTS_STALE_TIME_MS,
 	});

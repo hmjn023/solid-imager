@@ -1,7 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { toast, Toaster } from "../toast";
+import { toast, Toaster } from "../primitives/toast";
 import { renderComponent } from "./render-component";
 
 test("updates an early loading toast and restores focus after its action", async ({

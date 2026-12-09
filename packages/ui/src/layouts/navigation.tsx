@@ -2,7 +2,7 @@ import { cn } from "../utils/cn";
 import { Link, useLocation } from "@tanstack/solid-router";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
-import { SidebarMenuButton, SidebarMenuItem } from "../sidebar";
+import { SidebarMenuButton, SidebarMenuItem } from "../primitives/sidebar";
 import {
 	BriefcaseBusiness,
 	ChartColumn,
@@ -69,6 +69,7 @@ export function NavigationItem(props: {
 				aria-current={active() ? "page" : undefined}
 				aria-label={accessibleLabel()}
 				as={Link}
+				preload="intent"
 				class={cn(
 					"relative h-11 font-medium md:h-10",
 					props.expanded ? "px-3" : "justify-center px-0",

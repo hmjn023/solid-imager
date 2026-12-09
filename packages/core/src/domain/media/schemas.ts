@@ -297,14 +297,53 @@ export const mediaGenerationInfoSchema = z.object({
 });
 export type MediaGenerationInfo = z.infer<typeof mediaGenerationInfoSchema>;
 
-/** Search conditions and pagination; offset defaults to zero and order to descending. */
-export const mediaSearchRequestSchema = z.object({
-	condition: searchGroupSchema.optional(),
-	sort: mediaSortSchema.optional(),
-	order: z.enum(["asc", "desc"]).default("desc"),
-	limit: z.coerce.number().int().positive().optional(),
-	offset: z.coerce.number().int().nonnegative().default(0),
+const mediaSearchCursorSchema = z.object({
+	id: z.uuid(),
+	value: z.string().nullable(),
+	total: z.number().int().nonnegative(),
 });
+export type MediaSearchCursor = z.infer<typeof mediaSearchCursorSchema>;
+
+function validCursorValue(
+	sort: z.infer<typeof mediaSortSchema>,
+	value: string | null,
+): boolean {
+	if (value === null) return sort === "size";
+	if (sort === "name") return !value.includes("\0");
+	if (sort === "date" || sort === "modifiedAt" || sort === "indexedAt")
+		return z.iso.datetime({ local: true }).safeParse(value).success;
+	if (!/^-?\d{1,19}$/.test(value)) return false;
+	const number = BigInt(value);
+	const limit =
+		sort === "size" || sort === "resolution" ? 1n << 63n : 1n << 31n;
+	return number >= -limit && number < limit;
+}
+
+/** Search conditions and pagination; offset remains the default for existing clients. */
+export const mediaSearchRequestSchema = z
+	.object({
+		condition: searchGroupSchema.optional(),
+		sort: mediaSortSchema.optional(),
+		order: z.enum(["asc", "desc"]).default("desc"),
+		limit: z.coerce.number().int().positive().optional(),
+		offset: z.coerce.number().int().nonnegative().default(0),
+		pagination: z.literal("cursor").optional(),
+		cursor: mediaSearchCursorSchema.optional(),
+	})
+	.superRefine((input, ctx) => {
+		const cursor = input.cursor;
+		if (!cursor) return;
+		if (
+			input.pagination !== "cursor" ||
+			!validCursorValue(input.sort ?? "date", cursor.value)
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["cursor"],
+				message: "Invalid search cursor",
+			});
+		}
+	});
 
 export type MediaSearchRequestInput = z.input<typeof mediaSearchRequestSchema>;
 export type MediaSearchRequest = z.infer<typeof mediaSearchRequestSchema>;
@@ -313,6 +352,7 @@ export type MediaSearchRequest = z.infer<typeof mediaSearchRequestSchema>;
 export const mediaSearchResponseSchema = z.object({
 	media: z.array(mediaSchema),
 	total: z.number(),
+	nextCursor: mediaSearchCursorSchema.nullable().optional(),
 });
 
 export type MediaSearchResponse = z.infer<typeof mediaSearchResponseSchema>;

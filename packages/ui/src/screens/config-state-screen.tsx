@@ -1,8 +1,12 @@
 import { t } from "@solid-imager/i18n";
 import type { AiHealthResponse } from "@solid-imager/core/tagging";
 import { Match, Switch } from "solid-js";
-import { ErrorState, OfflineState, QueryStatus } from "../async-state";
-import { ConfigSkeleton, LoadingRegion } from "../skeleton";
+import {
+	ErrorState,
+	OfflineState,
+	QueryStatus,
+} from "../primitives/async-state";
+import { ConfigSkeleton, LoadingRegion } from "../primitives/skeleton";
 import { cn } from "../utils/cn";
 import {
 	MANAGEMENT_CONTENT_PADDING,

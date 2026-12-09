@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { Button } from "../../button";
+import { Button } from "../../primitives/button";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
 import { ManagerJobStatus } from "./job-status";
 import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";

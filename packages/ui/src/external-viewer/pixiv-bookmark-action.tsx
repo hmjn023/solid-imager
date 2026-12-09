@@ -5,7 +5,7 @@ import type {
 import { t } from "@solid-imager/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createSignal, Match, Show, Switch } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	Dialog,
 	DialogContent,
@@ -14,12 +14,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
-} from "../dialog";
+} from "../primitives/dialog";
 import {
 	RadioGroup,
 	RadioGroupItem,
 	RadioGroupItemLabel,
-} from "../radio-group";
+} from "../primitives/radio-group";
 
 export function PixivBookmarkAction(props: {
 	id: number;
@@ -196,4 +196,4 @@ export function PixivBookmarkAction(props: {
 	);
 }
 
-import { readQueryData } from "../query-state";
+import { readQueryData } from "../shared/query-state";

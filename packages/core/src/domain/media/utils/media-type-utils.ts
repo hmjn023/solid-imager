@@ -39,6 +39,10 @@ export function getContentTypeFromExtension(fileName: string): string {
 			return "image/jpeg";
 		case "png":
 			return "image/png";
+		case "bmp":
+			return "image/bmp";
+		case "svg":
+			return "image/svg+xml";
 		case "gif":
 			return "image/gif";
 		case "webp":

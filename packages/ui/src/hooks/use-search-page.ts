@@ -32,11 +32,12 @@ import {
 import { isServer } from "@solidjs/web";
 import { buildSearchResultsQueryOptions } from "../query-options";
 import {
+	type MediaSearchPage,
 	sameMediaResultsOptions,
 	searchQueryKeys,
 } from "../query-options/search-query";
-import { useInitialSearch } from "../search-initial-state";
-import { type QueryUiState, toQueryUiState } from "../query-state";
+import { useInitialSearch } from "../search/search-initial-state";
+import { type QueryUiState, toQueryUiState } from "../shared/query-state";
 import { observeInfiniteQuery } from "../utils/observe-query";
 import { createInfiniteMediaResults } from "./infinite-media-results";
 import { observePageBoundary } from "./observe-page-boundary";
@@ -296,7 +297,7 @@ export function useSearchPage(
 			Error,
 			InfiniteData<MediaSearchResponse>,
 			ReturnType<typeof searchQueryKeys.results>,
-			number
+			MediaSearchPage
 		>(queryClient, searchResultQueryOptions);
 	})();
 	const results = createInfiniteMediaResults(
@@ -360,13 +361,13 @@ export function useSearchPage(
 		if (refreshDebounceMs <= 0) {
 			// Refetching the observer targets its current exact query key. Do not
 			// invalidate cached results for other sources, modes, or conditions.
-			void untrack(() => searchResultQuery().refetch());
+			results.refresh();
 			setRefreshTimer(null);
 			return;
 		}
 		setRefreshTimer(
 			setTimeout(() => {
-				void untrack(() => searchResultQuery().refetch());
+				results.refresh();
 				setRefreshTimer(null);
 			}, refreshDebounceMs),
 		);

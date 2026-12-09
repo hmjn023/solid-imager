@@ -6,7 +6,7 @@ import type {
 	UseSearchPageResult,
 } from "../hooks/use-search-page";
 import type { SourceMediaPagePresetClient } from "../hooks/use-source-media-page";
-import type { MediaGridImageLoadPolicy } from "../media-grid-item";
+import type { MediaGridImageLoadPolicy } from "../media/media-grid-item";
 
 export type SearchMediaItemOptions = {
 	imageLoadPolicy?: MediaGridImageLoadPolicy;

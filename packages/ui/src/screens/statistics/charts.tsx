@@ -3,14 +3,14 @@ import type { MediaType } from "@solid-imager/core/media";
 import type { LibraryStatistics } from "@solid-imager/core/statistics";
 import { ClientOnly } from "@tanstack/solid-router";
 import { createMemo, For, lazy, Show, Loading } from "solid-js";
-import { Card } from "../../card";
+import { Card } from "../../primitives/card";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
-} from "../../collapsible";
-import { Toggle } from "../../toggle";
-import { ToggleGroup, ToggleGroupItem } from "../../toggle-group";
+} from "../../primitives/collapsible";
+import { Toggle } from "../../primitives/toggle";
+import { ToggleGroup, ToggleGroupItem } from "../../primitives/toggle-group";
 
 const TrendGraph = lazy(async () => ({
 	default: (await import("./chart-graphics")).TrendGraph,

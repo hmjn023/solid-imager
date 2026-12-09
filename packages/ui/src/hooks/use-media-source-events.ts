@@ -25,7 +25,7 @@ import {
 } from "@solid-imager/core/events";
 import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { subscribeToEventStream } from "../event-stream";
+import { subscribeToEventStream } from "../shared/event-stream";
 
 export type {
 	AllJobsCompletedEvent,

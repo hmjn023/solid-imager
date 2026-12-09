@@ -85,6 +85,16 @@ test("restores an archive's original media and metadata into the selected source
 			.getByRole("option", { name: "TARアーカイブ", exact: true })
 			.click();
 
+		const readSourceCount = async () => {
+			const listed = await apiRequest(request, "sources/list");
+			await expect(listed).toBeOK();
+			return z
+				.array(z.object({ id: z.uuid(), mediaCount: z.number() }))
+				.parse(await listed.json())
+				.find((source) => source.id === sourceId)?.mediaCount;
+		};
+		expect(await readSourceCount()).toBe(0);
+
 		const queued = page.waitForResponse(
 			apiPathPattern("sources/enqueueImport"),
 		);
@@ -125,6 +135,7 @@ test("restores an archive's original media and metadata into the selected source
 			"completed",
 		);
 
+		expect(await readSourceCount()).toBe(1);
 		expect(await readFile(path.join(destination, fileName))).toEqual(original);
 		const listing = await apiRequest(request, "media/search", {
 			sourceId,

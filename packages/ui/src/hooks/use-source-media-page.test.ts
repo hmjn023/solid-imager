@@ -36,7 +36,7 @@ vi.mock("./scroll-container", () => ({
 vi.mock("./use-media-source-events", () => ({
 	useMediaSourceEvents: vi.fn(),
 }));
-vi.mock("../toast", () => ({
+vi.mock("../primitives/toast", () => ({
 	toast: { info: vi.fn(), error: vi.fn(), success: vi.fn() },
 }));
 

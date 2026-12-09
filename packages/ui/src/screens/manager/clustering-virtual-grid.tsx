@@ -12,7 +12,7 @@ import {
 	type Accessor,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { getMediaGridColumnCount } from "../../skeleton";
+import { getMediaGridColumnCount } from "../../primitives/skeleton";
 
 /** Uses the Manager or dialog scroller; cards may have different measured heights. */
 export function ClusteringVirtualGrid<T>(props: {

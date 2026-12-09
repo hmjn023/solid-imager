@@ -14,6 +14,7 @@ export const Route = createFileRoute("/sources/$mediaSourceId/")({
 		context,
 		params,
 		deps,
+		preload,
 	}: RouteLoaderContext<{ mediaSourceId: string }> & {
 		deps: { snapshotId?: string };
 	}) =>
@@ -21,6 +22,7 @@ export const Route = createFileRoute("/sources/$mediaSourceId/")({
 			context.queryClient,
 			deps.snapshotId,
 			params.mediaSourceId,
+			preload,
 		),
 	remountDeps: ({ params }: { params: { mediaSourceId: string } }) => [
 		params.mediaSourceId,

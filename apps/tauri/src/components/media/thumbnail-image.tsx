@@ -8,6 +8,8 @@ import {
 import { buildThumbnailUrl } from "~/infrastructure/media/thumbnail-runtime";
 
 type ThumbnailImageProps = {
+	cancelOnUnmount?: boolean;
+	onSettled?: () => void;
 	alt: string;
 	class?: string;
 	enabled?: boolean;
@@ -57,6 +59,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 	});
 	return (
 		<SharedThumbnailImage
+			cancelOnUnmount={props.cancelOnUnmount}
 			alt={props.alt}
 			class={props.class}
 			enabled={props.enabled}
@@ -64,6 +67,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 			fetchpriority={props.fetchpriority}
 			height={props.height}
 			loading={props.loading}
+			onSettled={props.onSettled}
 			sizes={props.sizes}
 			source={source}
 			width={props.width}

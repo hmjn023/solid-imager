@@ -1,9 +1,16 @@
+import type { SourceEvent } from "@solid-imager/core/events";
+import {
+	mediaDetailsQueryKeys,
+	searchQueryKeys,
+	sourceMediaQueryKeys,
+} from "@solid-imager/ui/query";
 import {
 	createSourceEventTransport,
 	type MediaSourceEventTransport,
 	type UseMediaSourceEventsOptions,
 	useMediaSourceEvents as useMediaSourceEventsShared,
 } from "@solid-imager/ui/source-events";
+import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { useLocation } from "@tanstack/solid-router";
 import { type Accessor, createMemo, merge } from "solid-js";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
@@ -79,11 +86,60 @@ function evictOldestIdleSourceTransport(): void {
 	sharedSourceTransports.delete(oldest.id);
 }
 
+function invalidatePrefetchedMedia(
+	queryClient: QueryClient,
+	streamSourceId: string,
+	event: SourceEvent,
+) {
+	let sourceId = streamSourceId === "*" ? undefined : streamSourceId;
+	let mediaId: string | undefined;
+	switch (event.event) {
+		case "media-added":
+		case "media-changed":
+		case "media-deleted":
+			sourceId ??= event.data.mediaSourceId;
+			mediaId = event.data.mediaId;
+			break;
+		case "media-copied":
+			sourceId ??= event.data.targetId;
+			mediaId = event.data.mediaId;
+			break;
+		case "media-moved":
+			sourceId ??=
+				event.data.type === "source"
+					? event.data.sourceId
+					: event.data.targetId;
+			mediaId = event.data.mediaId;
+			break;
+		default:
+			return;
+	}
+	const inactive = { type: "inactive", refetchType: "none" } as const;
+	void queryClient.invalidateQueries({
+		...inactive,
+		queryKey: mediaDetailsQueryKeys.all(),
+		predicate: ({ queryKey }) =>
+			(!sourceId || queryKey[1] === sourceId) &&
+			(!mediaId || queryKey[2] === mediaId),
+	});
+	void queryClient.invalidateQueries({
+		...inactive,
+		queryKey: searchQueryKeys.all(),
+	});
+	void queryClient.invalidateQueries({
+		...inactive,
+		queryKey: sourceId
+			? sourceMediaQueryKeys.forSource(sourceId)
+			: sourceMediaQueryKeys.all(),
+	});
+}
+
 export function createServerTransport(
 	mediaSourceId: Accessor<string | undefined>,
 	options: ServerTransportOptions = {},
 ): Accessor<MediaSourceEventTransport> {
 	const location = useLocation();
+	const queryClient = useQueryClient();
 	const eligibleSourceId = createMemo(() => {
 		const id = mediaSourceId();
 		if (!id) return;
@@ -122,6 +178,7 @@ export function createServerTransport(
 				handlers,
 				idleTimer: null,
 				cleanup: transport.listen((event) => {
+					invalidatePrefetchedMedia(queryClient, id, event);
 					for (const listener of handlers) {
 						try {
 							listener(event);

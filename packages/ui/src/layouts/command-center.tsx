@@ -17,14 +17,14 @@ import {
 	CommandItem,
 	CommandList,
 	CommandShortcut,
-} from "../command";
+} from "../primitives/command";
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-} from "../dialog";
+} from "../primitives/dialog";
 import {
 	getShortcutDefinitionsForGroup,
 	SHORTCUT_GROUPS,

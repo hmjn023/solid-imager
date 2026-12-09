@@ -228,7 +228,20 @@ export const medias = pgTable(
 		),
 		index("idx_media_file_size").on(table.fileSize),
 		index("idx_media_file_name").on(table.fileName),
-		index("idx_media_created_at").on(table.createdAt),
+		index("idx_media_created_at_id").on(table.createdAt, table.id),
+		index("idx_media_indexed_at_id").on(table.indexedAt, table.id),
+		index("idx_media_file_name_trgm").using(
+			"gin",
+			table.fileName.op("gin_trgm_ops"),
+		),
+		index("idx_media_file_path_trgm").using(
+			"gin",
+			table.filePath.op("gin_trgm_ops"),
+		),
+		index("idx_media_description_trgm").using(
+			"gin",
+			table.description.op("gin_trgm_ops"),
+		),
 		index("idx_media_description").on(table.description),
 	],
 );
@@ -376,6 +389,7 @@ export const tags = pgTable(
 	(table) => [
 		unique("tags_name_unique").on(table.name),
 		index("idx_tags_author_id").on(table.authorId),
+		index("idx_tags_name_trgm").using("gin", table.name.op("gin_trgm_ops")),
 	],
 );
 
@@ -543,6 +557,10 @@ export const mediaGenerationInfo = pgTable(
 		index("idx_media_generation_info_metadata").on(table.metadata),
 		index("idx_media_generation_info_ai_generated").on(table.aiGenerated),
 		index("idx_media_generation_info_model_name").on(table.modelName),
+		index("idx_media_generation_info_prompt_trgm").using(
+			"gin",
+			table.prompt.op("gin_trgm_ops"),
+		),
 	],
 );
 
