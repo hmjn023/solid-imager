@@ -36,8 +36,8 @@ import {
 	sameMediaResultsOptions,
 	searchQueryKeys,
 } from "../query-options/search-query";
-import { useInitialSearch } from "../search-initial-state";
-import { type QueryUiState, toQueryUiState } from "../query-state";
+import { useInitialSearch } from "../search/search-initial-state";
+import { type QueryUiState, toQueryUiState } from "../shared/query-state";
 import { observeInfiniteQuery } from "../utils/observe-query";
 import { createInfiniteMediaResults } from "./infinite-media-results";
 import { observePageBoundary } from "./observe-page-boundary";

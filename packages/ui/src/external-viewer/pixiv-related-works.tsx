@@ -18,17 +18,17 @@ import {
 	Switch,
 	untrack,
 } from "solid-js";
-import { Alert, AlertDescription } from "../alert";
+import { Alert, AlertDescription } from "../primitives/alert";
 import {
 	EmptyState,
 	ErrorState,
 	OfflineState,
 	QueryStatus,
 	RetryButton,
-} from "../async-state";
-import { Button } from "../button";
-import { toQueryUiState } from "../query-state";
-import { LoadingRegion, MediaGridSkeleton } from "../skeleton";
+} from "../primitives/async-state";
+import { Button } from "../primitives/button";
+import { toQueryUiState } from "../shared/query-state";
+import { LoadingRegion, MediaGridSkeleton } from "../primitives/skeleton";
 import { createSynchronousState } from "../utils/synchronous-state";
 import { ViewerResultsGrid } from "./results-grid";
 import {

@@ -46,6 +46,11 @@ function requestHeaders(input?: Record<string, string | undefined>) {
 	return headers;
 }
 
+/** Conditional requests must reach the code that owns the validators. */
+function hasConditionalHeaders(headers: Headers): boolean {
+	return [...headers.keys()].some((name) => name.startsWith("if-"));
+}
+
 async function mediaFileResponse(
 	location: { sourceId: string; mediaId: string },
 	request: Pick<Request, "method" | "headers">,
@@ -64,7 +69,7 @@ async function mediaFileResponse(
 		context.headers?.get("X-Solid-Imager-Accel") === "1" &&
 		!!context.resHeaders &&
 		!headers.has("Range") &&
-		![...headers.keys()].some((name) => name.startsWith("if-"));
+		!hasConditionalHeaders(headers);
 	try {
 		const accelerationPath = await mediaAccelerationPath(
 			media.filePath,
@@ -73,6 +78,9 @@ async function mediaFileResponse(
 		if (accelerationPath) {
 			await media.close();
 			context.resHeaders?.set("X-Accel-Redirect", accelerationPath);
+			// nginx runs with `etag off`: this is the only validator a later
+			// conditional or range request (served by Bun) can match.
+			context.resHeaders?.set("ETag", media.revision.etag);
 			return new Response(new Blob(), {
 				headers: {
 					"Cache-Control": "private, no-cache",
@@ -287,7 +295,10 @@ export const mediaRouter = os.router({
 			input.size,
 			input.t,
 			context.headers?.get("X-Solid-Imager-Accel") === "1" &&
-				!!context.resHeaders,
+				!!context.resHeaders &&
+				!!context.headers &&
+				!hasConditionalHeaders(context.headers),
+			context.headers?.get("if-none-match") ?? undefined,
 		);
 		if ("accelerationPath" in response && response.accelerationPath) {
 			context.resHeaders?.set("X-Accel-Redirect", response.accelerationPath);

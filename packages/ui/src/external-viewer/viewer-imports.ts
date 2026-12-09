@@ -2,7 +2,7 @@ import { t } from "@solid-imager/i18n";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import type { DownloadItem } from "@solid-imager/core/media";
 import { createSignal } from "solid-js";
-import { toast } from "../toast";
+import { toast } from "../primitives/toast";
 
 type QueuedImports = Pick<
 	Awaited<ReturnType<AppContractClient["imports"]["bulkAdd"]>>,

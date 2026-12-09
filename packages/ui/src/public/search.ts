@@ -13,7 +13,7 @@ export {
 export {
 	InitialSearchProvider,
 	type InitialSearchState,
-} from "../search-initial-state";
+} from "../search/search-initial-state";
 export {
 	buildSearchResultsQueryOptions,
 	buildSourceMediaResultsQueryOptions,

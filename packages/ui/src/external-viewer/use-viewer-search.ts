@@ -24,8 +24,8 @@ import {
 } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { z } from "zod";
-import { toQueryUiState } from "../query-state";
-import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
+import { toQueryUiState } from "../shared/query-state";
+import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { SEARCH_APPLY_DEBOUNCE_MS } from "../workspace/search-composer-utils";
 import { observeInfiniteQuery } from "../utils/observe-query";
 import type { ViewerGridHandle } from "./results-grid";

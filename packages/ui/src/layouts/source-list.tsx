@@ -2,19 +2,19 @@ import { getLocale, t } from "@solid-imager/i18n";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { Link, useLocation } from "@tanstack/solid-router";
 import { createSignal, For, Show } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
-} from "../collapsible";
+} from "../primitives/collapsible";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "../dropdown-menu";
-import { TooltipContent, TooltipTrigger } from "../tooltip";
+} from "../primitives/dropdown-menu";
+import { TooltipContent, TooltipTrigger } from "../primitives/tooltip";
 import { cn } from "../utils/cn";
 import {
 	ChevronDown,
@@ -23,7 +23,7 @@ import {
 	Plus,
 	RefreshCw,
 } from "../workspace/icons";
-import { sourceTypeLabel } from "../display-labels";
+import { sourceTypeLabel } from "../shared/display-labels";
 import { SidebarTooltip } from "./sidebar-tooltip";
 
 export type SourceListProps = {

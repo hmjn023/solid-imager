@@ -1,14 +1,14 @@
 import type { PixivArtwork } from "@solid-imager/core/external-viewer";
 import { t } from "@solid-imager/i18n";
 import { createEffect, For, onSettled } from "solid-js";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
 	DialogTitle,
 	DialogTrigger,
-} from "../dialog";
+} from "../primitives/dialog";
 import { pixivImageHref } from "./post-media";
 
 type PixivPageReaderProps = {

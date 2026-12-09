@@ -16,17 +16,25 @@ import {
 	Switch,
 	untrack,
 } from "solid-js";
-import { EmptyState, ErrorState, OfflineState } from "../async-state";
-import { Button } from "../button";
-import { Card } from "../card";
-import { saveMediaContext } from "../media-context";
+import {
+	EmptyState,
+	ErrorState,
+	OfflineState,
+} from "../primitives/async-state";
+import { Button } from "../primitives/button";
+import { Card } from "../primitives/card";
+import { saveMediaContext } from "../media/media-context";
 import {
 	statisticsPeriod,
 	statisticsQueryOptions,
 } from "../query-options/statistics-query";
-import { CardGridSkeleton, LoadingRegion, Skeleton } from "../skeleton";
-import { ThumbnailImage } from "../thumbnail-image";
-import { ToggleGroup, ToggleGroupItem } from "../toggle-group";
+import {
+	CardGridSkeleton,
+	LoadingRegion,
+	Skeleton,
+} from "../primitives/skeleton";
+import { ThumbnailImage } from "../media/thumbnail-image";
+import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
 import {
 	ManagementHeader,
 	ManagementScreen,
@@ -375,4 +383,4 @@ export function StatisticsScreen(props: {
 	);
 }
 
-import { readQueryData } from "../query-state";
+import { readQueryData } from "../shared/query-state";

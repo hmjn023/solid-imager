@@ -56,7 +56,10 @@ export function ComboboxGallery() {
 										}
 									/>
 								</ComboboxControl>
-								<Show when={virtual} fallback={<ComboboxContent />}>
+								<Show
+									when={virtual}
+									fallback={<ComboboxContent class="max-h-75" />}
+								>
 									<VirtualComboboxContent class="max-h-75" />
 								</Show>
 							</Combobox>

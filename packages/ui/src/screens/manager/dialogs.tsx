@@ -9,8 +9,8 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-} from "../../alert-dialog";
-import { Button } from "../../button";
+} from "../../primitives/alert-dialog";
+import { Button } from "../../primitives/button";
 import {
 	Combobox,
 	ComboboxContent,
@@ -21,7 +21,7 @@ import {
 	ComboboxItemLabel,
 	ComboboxTrigger,
 	useComboboxContext,
-} from "../../combobox";
+} from "../../primitives/combobox";
 import {
 	Dialog,
 	DialogContent,
@@ -29,12 +29,12 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "../../dialog";
-import { FormError } from "../../form-message";
+} from "../../primitives/dialog";
+import { FormError } from "../../primitives/form-message";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
-import { Input } from "../../input";
-import { Label } from "../../label";
-import { SelectedRelationItems } from "../../selected-relation-items";
+import { Input } from "../../primitives/input";
+import { Label } from "../../primitives/label";
+import { SelectedRelationItems } from "../../media/selected-relation-items";
 import { isCharacter, singularLabel } from "./utils";
 
 type IpOption = { id: string; name: string };

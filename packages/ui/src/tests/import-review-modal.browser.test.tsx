@@ -3,14 +3,14 @@ import { t } from "@solid-imager/i18n";
 import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { sourceTypeLabel } from "../display-labels";
-import { ImportReviewModal } from "../import-review-modal";
+import { sourceTypeLabel } from "../shared/display-labels";
+import { ImportReviewModal } from "../imports/import-review-modal";
 import type {
 	ImportReviewModalProps,
 	PendingImportJob,
-} from "../import-review-modal.types";
-import { setImportSourcePreference } from "../import-source-preference";
-import { Toaster } from "../toast";
+} from "../imports/import-review-modal.types";
+import { setImportSourcePreference } from "../imports/import-source-preference";
+import { Toaster } from "../primitives/toast";
 import { renderComponent } from "./render-component";
 
 const SOURCE_ID = "00000000-0000-4000-8000-000000000001";

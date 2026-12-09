@@ -12,9 +12,13 @@ import {
 	AlertDialogFooter,
 	AlertDialogHeader,
 	AlertDialogTitle,
-} from "../../alert-dialog";
-import { Button } from "../../button";
-import { Checkbox, CheckboxControl, CheckboxLabel } from "../../checkbox";
+} from "../../primitives/alert-dialog";
+import { Button } from "../../primitives/button";
+import {
+	Checkbox,
+	CheckboxControl,
+	CheckboxLabel,
+} from "../../primitives/checkbox";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
 import {
 	Select,
@@ -23,7 +27,7 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "../../select";
+} from "../../primitives/select";
 import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 import type { ManagerTransferActions, ManagerTransferFormat } from "./types";
 

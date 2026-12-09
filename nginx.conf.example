@@ -85,7 +85,9 @@ http {
             disable_symlinks on from=/srv/solid-imager-files/;
             max_ranges 1;
             # Conditional and range requests for originals are served by Bun.
-            etag on;
+            # The app sends its own ETag with every offloaded response, so nginx
+            # must not add a second, different validator.
+            etag off;
             if_modified_since off;
             gzip off;
             add_header Content-Security-Policy $media_sandbox always;

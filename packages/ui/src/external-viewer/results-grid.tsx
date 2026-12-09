@@ -1,14 +1,17 @@
 import { t } from "@solid-imager/i18n";
 import { createMemo, Show } from "solid-js";
-import { MediaGridTile } from "../media-grid-item";
-import { isPlainPrimaryClick } from "../media-grid-item-link";
+import { MediaGridTile } from "../media/media-grid-item";
+import { isPlainPrimaryClick } from "../media/media-grid-item-link";
 import {
 	HIGH_PRIORITY_THUMBNAILS,
 	MediaTileGrid,
 	type MediaGridAnchor,
 	type MediaGridHandle,
-} from "../media-tile-grid";
-import { ThumbnailImage, type StaticThumbnailSource } from "../thumbnail-image";
+} from "../media/media-tile-grid";
+import {
+	ThumbnailImage,
+	type StaticThumbnailSource,
+} from "../media/thumbnail-image";
 
 export type ViewerGridItemDescription = {
 	title: string;

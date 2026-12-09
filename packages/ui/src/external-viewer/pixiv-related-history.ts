@@ -1,6 +1,6 @@
 import { pixivRelatedPageSchema } from "@solid-imager/core/external-viewer";
 import { z } from "zod";
-import { readUiStorageValue, removeUiStorageValue } from "../ui-storage";
+import { readUiStorageValue, removeUiStorageValue } from "../shared/ui-storage";
 
 const prefix = "solid-imager:pixiv-related-history:v1:";
 const snapshotSchema = z.object({

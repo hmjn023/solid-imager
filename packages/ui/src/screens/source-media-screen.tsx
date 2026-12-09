@@ -1,4 +1,4 @@
-import { useRenderedSearchState } from "../search-initial-state";
+import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import Upload from "@lucide/solid/icons/upload";
 import {
@@ -7,25 +7,33 @@ import {
 	FileInputTrigger,
 } from "@ui-sdk/solid/file-input";
 import { createSignal, onSettled, Show } from "solid-js";
-import { EmptyState, FilterErrorBanner, QueryStatus } from "../async-state";
-import { Button } from "../button";
+import {
+	EmptyState,
+	FilterErrorBanner,
+	QueryStatus,
+} from "../primitives/async-state";
+import { Button } from "../primitives/button";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "../dropdown-menu";
-import { MediaDeleteDialog } from "../media-delete-dialog";
-import { ListSkeleton, LoadingRegion, MediaGridSkeleton } from "../skeleton";
+} from "../primitives/dropdown-menu";
+import { MediaDeleteDialog } from "../media/media-delete-dialog";
+import {
+	ListSkeleton,
+	LoadingRegion,
+	MediaGridSkeleton,
+} from "../primitives/skeleton";
 import {
 	SourceMediaGrid,
 	type SourceMediaViewMode,
-} from "../source-media-grid";
+} from "../media/source-media-grid";
 import {
 	clearPresetFilters,
 	hasSearchConditions,
 } from "../stores/search-store";
-import { readUiStorageValue, UI_STORAGE_KEYS } from "../ui-storage";
+import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { CollectionBulkActions } from "../workspace/collection-bulk-actions";
 import {
 	CollectionInspector,

@@ -1,7 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { DropdownMenuItem } from "../dropdown-menu";
+import { DropdownMenuItem } from "../primitives/dropdown-menu";
 import { ViewerActionsMenu } from "../external-viewer/actions-menu";
 import { renderComponent } from "./render-component";
 

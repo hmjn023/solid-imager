@@ -1,7 +1,7 @@
 import Search from "@lucide/solid/icons/search";
 import { createSignal, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	Combobox,
 	ComboboxContent,
@@ -10,8 +10,8 @@ import {
 	ComboboxItem,
 	ComboboxItemLabel,
 	VirtualComboboxContent,
-} from "../combobox";
-import { Label } from "../label";
+} from "../primitives/combobox";
+import { Label } from "../primitives/label";
 import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
 
 type ComposerOption = {

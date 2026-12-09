@@ -6,7 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import {
 	MoveCopyMediaDialog,
 	type MoveCopyMediaDialogProps,
-} from "../move-copy-media-dialog";
+} from "../media/move-copy-media-dialog";
 import { renderComponent } from "./render-component";
 
 const CURRENT_SOURCE_ID = "00000000-0000-4000-8000-000000000001";

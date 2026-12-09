@@ -129,33 +129,34 @@
 		{
 			"files": [
 				"packages/ui/src/layouts/command-center.tsx",
-				"packages/ui/src/router-status.tsx",
+				"packages/ui/src/primitives/router-status.tsx",
 				"packages/ui/src/screens/jobs-screen.tsx"
 			],
 			"rules": { "jsx-a11y/prefer-tag-over-role": "off" }
 		},
 		{
 			"files": [
-				"packages/ui/src/media-viewer.tsx",
-				"packages/ui/src/source-media-grid.tsx",
+				"packages/ui/src/media/media-viewer.tsx",
+				"packages/ui/src/media/source-media-grid.tsx",
 				"packages/ui/src/screens/source-media-screen.tsx",
-				"packages/ui/src/thumbnail-image.tsx"
+				"packages/ui/src/media/thumbnail-image.tsx"
 			],
 			"rules": { "jsx-a11y/no-noninteractive-element-interactions": "off" }
 		},
 		// Shared components and settings layout accept caller-provided classes that cannot be checked statically.
 		{
 			"files": [
-				"packages/ui/src/async-state.tsx",
-				"packages/ui/src/skeleton.tsx",
-				"packages/ui/src/router-status.tsx",
-				"packages/ui/src/media-card-item.tsx",
-				"packages/ui/src/command.tsx",
+				"packages/ui/src/primitives/async-state.tsx",
+				"packages/ui/src/primitives/skeleton.tsx",
+				"packages/ui/src/primitives/router-status.tsx",
+				"packages/ui/src/media/media-card-item.tsx",
+				"packages/ui/src/primitives/command.tsx",
 				"packages/ui/src/screens/jobs-screen.tsx",
+				"packages/ui/src/screens/jobs/jobs-inspector.tsx",
+				"packages/ui/src/screens/jobs/job-progress.tsx",
 				"packages/ui/src/screens/config-state-screen.tsx",
 				"apps/tauri/src/components/media/thumbnail-image.tsx",
-				"apps/server/src/components/media/thumbnail-image.tsx",
-				"apps/server/src/components/media/preset-manager.tsx"
+				"apps/server/src/components/media/thumbnail-image.tsx"
 			],
 			"rules": { "shadcn/require-static-classes": "off" }
 		},

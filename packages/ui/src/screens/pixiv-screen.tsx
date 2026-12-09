@@ -12,7 +12,7 @@ import { ClientOnly } from "@tanstack/solid-router";
 import Clock3 from "@lucide/solid/icons/clock-3";
 import Search from "@lucide/solid/icons/search";
 import UserRound from "@lucide/solid/icons/user-round";
-import { Button } from "../button";
+import { Button } from "../primitives/button";
 import {
 	createEffect,
 	createMemo,
@@ -21,8 +21,11 @@ import {
 	Show,
 	untrack,
 } from "solid-js";
-import { Dialog } from "../dialog";
-import { DropdownMenuItem, DropdownMenuSeparator } from "../dropdown-menu";
+import { Dialog } from "../primitives/dialog";
+import {
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+} from "../primitives/dropdown-menu";
 import { ViewerActionsMenu } from "../external-viewer/actions-menu";
 import type { createViewerImports } from "../external-viewer/viewer-imports";
 import {
@@ -43,7 +46,7 @@ import { viewerPostQueryOptions } from "../external-viewer/query-options";
 import { useObservedQuery } from "../utils/observe-query";
 import { PixivBookmarkFilters } from "../external-viewer/pixiv-bookmark-filters";
 import { PixivBookmarkAction } from "../external-viewer/pixiv-bookmark-action";
-import { readQueryData } from "../query-state";
+import { readQueryData } from "../shared/query-state";
 import {
 	ViewerWorkspace,
 	type ViewerNavigation,
@@ -54,7 +57,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from "../select";
+} from "../primitives/select";
 
 type PixivToolbarDialog = "viewingHistory" | "searchHistory" | "account";
 

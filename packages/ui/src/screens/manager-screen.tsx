@@ -16,8 +16,8 @@ import {
 	OfflineState,
 	QueryStatus,
 	RetryButton,
-} from "../async-state";
-import { Button } from "../button";
+} from "../primitives/async-state";
+import { Button } from "../primitives/button";
 import type { UseManagerPageResult } from "../hooks/use-manager-page";
 import {
 	MANAGEMENT_CONTENT_PADDING,

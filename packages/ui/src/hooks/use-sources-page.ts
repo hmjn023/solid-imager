@@ -6,7 +6,7 @@ import type {
 } from "@solid-imager/core/sources";
 import type { QueryClient, QueryKey } from "@tanstack/solid-query";
 import { type Accessor, createSignal } from "solid-js";
-import { toast } from "../toast";
+import { toast } from "../primitives/toast";
 import { type RegisterEvents, useSourcesEvents } from "./use-sources-events";
 
 export type SourcesPageActions = {

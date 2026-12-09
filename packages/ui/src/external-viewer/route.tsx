@@ -13,7 +13,7 @@ import { PixivScreen } from "../screens/pixiv-screen";
 import type {
 	ImportEventConnectedHandler,
 	ImportEventHandler,
-} from "../pending-downloads-indicator.types";
+} from "../imports/pending-downloads-indicator.types";
 import { createViewerImports } from "./viewer-imports";
 
 export {

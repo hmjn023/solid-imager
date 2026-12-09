@@ -7,7 +7,7 @@ import type {
 import type { Accessor } from "solid-js";
 
 import { isServer } from "@solidjs/web";
-import { subscribeToEventStream } from "../event-stream";
+import { subscribeToEventStream } from "../shared/event-stream";
 import type {
 	ManagerJobHandlers,
 	UseBatchJobEventsOptions,
@@ -148,8 +148,9 @@ export function useBatchJobEvents(
 						rememberJobEvent(bufferedEvents, event);
 					}
 				},
-				undefined,
+				() => options.onDisconnected?.(),
 				subscription.onConnected,
+				() => options.onDisconnected?.(),
 			);
 
 			return cleanup;

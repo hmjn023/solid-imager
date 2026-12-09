@@ -14,14 +14,19 @@ import {
 	Match,
 	Show,
 	Switch,
+	untrack,
 } from "solid-js";
-import { ErrorState, OfflineState, QueryStatus } from "../async-state";
+import {
+	ErrorState,
+	OfflineState,
+	QueryStatus,
+} from "../primitives/async-state";
 import { useMediaSourceEvents } from "../hooks/use-media-source-events";
 import {
 	MediaDetailStatusContext,
 	MediaDetailToolbar,
-} from "../media-detail-layout";
-import { readQueryData, toQueryUiState } from "../query-state";
+} from "../media/media-detail-layout";
+import { readQueryData, toQueryUiState } from "../shared/query-state";
 import { relatedMediaQueryKeys } from "../query-options/media-query";
 import type {
 	MediaDetailDataRenderProps,
@@ -41,7 +46,7 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const mediaDetails = useQuery<MediaDetails>(() => ({
 		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
 		// Solid Query calls the placeholder function without a previous-data argument.
-		placeholderData: previousMedia,
+		placeholderData: () => untrack(previousMedia),
 	}));
 	const state = createMemo(() => toQueryUiState(mediaDetails));
 	createEffect(

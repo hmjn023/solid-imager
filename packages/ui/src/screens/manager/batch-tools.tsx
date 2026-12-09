@@ -1,9 +1,13 @@
 import { t } from "@solid-imager/i18n";
 import { Show } from "solid-js";
-import { Button } from "../../button";
-import { Checkbox, CheckboxControl, CheckboxLabel } from "../../checkbox";
+import { Button } from "../../primitives/button";
+import {
+	Checkbox,
+	CheckboxControl,
+	CheckboxLabel,
+} from "../../primitives/checkbox";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
-import { Label } from "../../label";
+import { Label } from "../../primitives/label";
 import { ManagerJobStatus } from "./job-status";
 import { MANAGER_CARD_CLASS, ManagerSectionHeader } from "./section-header";
 import { SourceSelect } from "./source-select";
@@ -13,7 +17,7 @@ import {
 	SelectItem,
 	SelectTrigger,
 	SelectValue,
-} from "../../select";
+} from "../../primitives/select";
 
 export function BatchToolPanel(props: {
 	kind: "tagging" | "vectors";

@@ -59,6 +59,7 @@ const mediaContentHeadersSchema = z.object({
 });
 
 const thumbnailHeadersSchema = z.object({
+	etag: z.string().optional(),
 	"cache-control": z.string().optional(),
 	"content-type": z.string().optional(),
 	"x-thumbnail-fallback": z.string().optional(),
@@ -297,6 +298,10 @@ export const mediaContract = {
 					status: z.literal(200),
 					headers: thumbnailHeadersSchema,
 					body: binaryResponseBody("image/webp"),
+				}),
+				z.object({
+					status: z.literal(304),
+					headers: thumbnailHeadersSchema,
 				}),
 				z.object({
 					status: z.literal(204),

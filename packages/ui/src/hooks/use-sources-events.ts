@@ -8,7 +8,7 @@ import {
 import type { QueryClient, QueryKey } from "@tanstack/solid-query";
 import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { toast } from "../toast";
+import { toast } from "../primitives/toast";
 
 export type RawEventHandler = (event: SourceEvent) => void;
 

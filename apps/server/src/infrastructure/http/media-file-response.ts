@@ -2,7 +2,7 @@ export type MediaFileRevision = {
 	etag: string;
 };
 
-function matchesEntityTag(header: string, etag: string): boolean {
+export function matchesEntityTag(header: string, etag: string): boolean {
 	return (
 		header.trim() === "*" ||
 		(header.match(/(?:W\/)?"[^"]*"/g) ?? []).some(
