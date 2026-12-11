@@ -13,10 +13,13 @@ export function createPresetRepository(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
 ): PresetRepository {
 	function mapToEntity(row: InferSelectModel<typeof presets>): Preset {
+		// Older rows may store the search group as a JSON string inside JSONB.
+		const value: unknown =
+			typeof row.value === "string" ? JSON.parse(row.value) : row.value;
 		return presetSchema.parse({
 			id: row.id,
 			name: row.name,
-			value: row.value,
+			value,
 			sort: row.sort ?? undefined,
 			order: row.order ?? undefined,
 			mode: row.mode ?? undefined,
