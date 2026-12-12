@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
 import { jobs, mediaSources } from "../schema";
-import { createMigratedOracleDatabase } from "../tests/migrated-oracle-database";
+import { createTestDatabase } from "../tests/test-database";
 import { createImportBatch } from "./import-batch";
 import { createJobRepository } from "./job-repository";
 
@@ -181,13 +181,13 @@ function stepModel(targets: Target[], action: Action) {
 	}
 }
 
-type Fixture = Awaited<ReturnType<typeof createMigratedOracleDatabase>>;
+type Fixture = Awaited<ReturnType<typeof createTestDatabase>>;
 type StoredJob = typeof jobs.$inferSelect;
 let fixture: Fixture;
 const repository = createJobRepository(() => fixture.database);
 
 beforeAll(async () => {
-	fixture = await createMigratedOracleDatabase();
+	fixture = await createTestDatabase();
 	await fixture.database.insert(mediaSources).values({
 		id: sourceId,
 		name: "Import batch oracle",

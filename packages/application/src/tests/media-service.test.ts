@@ -45,6 +45,7 @@ describe("MediaService Unit Tests", () => {
 		vi.resetAllMocks();
 		mockJobRepository = {
 			create: vi.fn(),
+			enqueueMany: vi.fn(),
 			createBatch: vi.fn(),
 			finishAttempt: vi.fn(),
 			retryFailedBatch: vi.fn(),
@@ -52,6 +53,7 @@ describe("MediaService Unit Tests", () => {
 			createIfUnique: vi.fn(),
 			findById: vi.fn(),
 			findPending: vi.fn(),
+			peekPendingTypes: vi.fn(),
 			claimPending: vi.fn(),
 			requeueStaleInProgress: vi.fn(),
 			markAsInProgress: vi.fn(),

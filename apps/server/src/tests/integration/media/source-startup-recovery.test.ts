@@ -2,7 +2,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db";
 import { jobs, mediaSources, medias } from "~/infrastructure/db/schema";
 import { FileWatcherManager } from "~/infrastructure/jobs/file-watcher-manager";
@@ -35,12 +44,9 @@ describe("interrupted source startup recovery", () => {
 	let directory: string;
 	let sourceId: string;
 
+	beforeAll(initServices);
+
 	beforeEach(async () => {
-		// Let the initial bootstrap finish before simulating a second startup.
-		await vi.waitFor(() =>
-			expect(FileWatcherService.startMonitoringAll).toHaveBeenCalled(),
-		);
-		services.getJobWorker().stop();
 		directory = await fs.mkdtemp(
 			path.join(os.tmpdir(), "solid-imager-source-recovery-"),
 		);
@@ -75,6 +81,7 @@ describe("interrupted source startup recovery", () => {
 	});
 
 	afterEach(async () => {
+		vi.restoreAllMocks();
 		if (sourceId) {
 			await db.delete(jobs).where(eq(jobs.mediaSourceId, sourceId));
 			await db.delete(mediaSources).where(eq(mediaSources.id, sourceId));
@@ -91,7 +98,7 @@ describe("interrupted source startup recovery", () => {
 		const resume = async () => {
 			await FileWatcherService.startMonitoring(sourceId);
 		};
-		vi.mocked(FileWatcherService.startMonitoringAll).mockImplementationOnce(
+		vi.spyOn(FileWatcherService, "startMonitoringAll").mockImplementationOnce(
 			resume,
 		);
 		await maintenance.performStartupChecks();

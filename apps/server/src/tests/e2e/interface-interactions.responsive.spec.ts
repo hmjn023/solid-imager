@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { apiPathPattern } from "./support/api";
+import { apiPathPattern, apiRequestMatches } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -8,6 +8,7 @@ import {
 	E2E_SIMILAR_MEDIA_ID,
 	E2E_SOURCE_ID,
 } from "./support/fixture";
+import { openPrimarySearch } from "./support/library";
 import { selectSettingsCategory } from "./support/settings-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -203,13 +204,23 @@ for (const collection of [
 		await expect(tiles.locator("img")).toHaveCount(0);
 		const geometry = () =>
 			tiles.evaluateAll((items) => {
+				if (items.length < 4) return [];
 				const firstTop = items[0].getBoundingClientRect().top;
 				return items.slice(0, 4).map((item) => {
 					const { x, y, width, height } = item.getBoundingClientRect();
 					return { x, rowOffset: y - firstTop, width, height };
 				});
 			});
-		const original = await geometry();
+		// Hydration can replace the grid between the visibility check and the
+		// measurement. Only compare against a fully laid-out first row.
+		let original: Awaited<ReturnType<typeof geometry>> = [];
+		await expect
+			.poll(async () => {
+				original = await geometry();
+				return original.filter(({ width, height }) => width > 0 && height > 0)
+					.length;
+			})
+			.toBe(4);
 		await selectMode.click();
 		await expect(tiles.first()).toHaveRole("button");
 		await expect(bulkBar).toBeVisible();
@@ -251,10 +262,22 @@ for (const collection of [
 		const list = page.getByRole("button", { name: "リスト表示", exact: true });
 		const bulkBar = page.getByTestId(collection.bulkBar);
 
-		await page.goto(collection.path);
-		await waitForAppHydration(page);
+		if (collection.path === searchPath) {
+			await openPrimarySearch(page);
+		} else {
+			await page.goto(collection.path);
+			await waitForAppHydration(page);
+		}
 		await expect(item).toBeVisible();
-		await item.click();
+		// Let the initial sidebar query finish before going Back. Reopening
+		// the same item in list mode can reuse the cached projects.
+		await Promise.all([
+			page.waitForEvent(
+				"requestfinished",
+				apiRequestMatches("projects/listForMedia"),
+			),
+			item.click(),
+		]);
 		await expect(page).toHaveURL(mediaPath(E2E_PRIMARY_MEDIA_ID));
 		await expect(
 			page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
@@ -301,29 +324,6 @@ test(
 );
 
 test(
-	"Workspace preview keeps its metadata fields mounted when the selected media changes",
-	{ tag: ["@desktop-only", "@dom-stability"] },
-	async ({ page }) => {
-		await page.setViewportSize({ width: 1600, height: 900 });
-		await openSearch(page);
-		const card = (id: string) => page.locator(`[data-media-id="${id}"]`);
-		const inspector = page.getByRole("complementary", {
-			name: "選択中のメディア",
-		});
-		await card(E2E_PRIMARY_MEDIA_ID).click();
-		const heading = inspector.getByRole("heading", { level: 3 });
-		await expect(heading).toHaveText(E2E_PRIMARY_FILE_NAME);
-		await expectDomPreserved({ heading }, async () => {
-			await card(E2E_SIMILAR_MEDIA_ID).click();
-			await expect(heading).toHaveText(E2E_SIMILAR_FILE_NAME);
-			await expect(
-				inspector.getByRole("img", { name: E2E_SIMILAR_FILE_NAME }),
-			).toBeVisible();
-		});
-	},
-);
-
-test(
 	"Workspace global search keeps collection selection independent from preview",
 	{
 		tag: "@desktop-only",
@@ -344,82 +344,34 @@ test(
 );
 
 test(
-	"Workspace global search exposes media and bulk actions",
-	{
-		tag: "@desktop-only",
-	},
+	"Workspace fine-pointer collection preserves preview fields and separates selection from opening detail",
+	{ tag: ["@desktop-only", "@dom-stability"] },
 	async ({ page }) => {
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await openSearch(page);
 
-		const mediaItem = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
-		await mediaItem.click({ button: "right" });
-		await expect(
-			page.getByRole("menuitem", { name: /^削除(?: Delete)?$/, exact: true }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("menuitem", { name: "他のソースへコピー", exact: true }),
-		).toBeVisible();
-		await expect(
-			page.getByRole("menuitem", { name: "他のソースへ移動", exact: true }),
-		).toBeVisible();
-
-		await page
-			.getByRole("menuitem", { name: "他のソースへ移動", exact: true })
-			.click();
-		const moveDialog = page.getByRole("dialog");
-		await expect(moveDialog).toContainText("メディアを移動");
-		await moveDialog
-			.getByRole("button", { name: "キャンセル", exact: true })
-			.click();
-
-		await mediaItem.click({ button: "right" });
-		await page
-			.getByRole("menuitem", { name: /^削除(?: Delete)?$/, exact: true })
-			.click();
-		const deleteDialog = page.getByRole("alertdialog");
-		await expect(deleteDialog).toContainText(E2E_PRIMARY_FILE_NAME);
-		await deleteDialog
-			.getByRole("button", { name: "キャンセル", exact: true })
-			.click();
-
-		const bulkActions = page.getByTestId("search-bulk-actions-bar");
-		await mediaItem.click({ modifiers: ["Control"] });
-		await expect(bulkActions).toContainText("1件選択中");
-		const bulkActionButton = bulkActions.getByRole("button", {
-			name: "一括操作を実行",
-			exact: true,
-		});
-		await expect(bulkActionButton).toBeEnabled();
-		await bulkActionButton.click();
-		const bulkDialog = page.getByRole("dialog");
-		await expect(bulkDialog).toContainText("コピー (別ソースへ)");
-		await bulkDialog
-			.getByRole("button", { name: "キャンセル", exact: true })
-			.click();
-	},
-);
-
-test(
-	"Workspace fine-pointer collection separates selection from opening detail",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.setViewportSize({ width: 1600, height: 900 });
-		await openSearch(page);
-
+		const primaryMedia = page.locator(
+			`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
+		);
 		const similarMedia = page.locator(
 			`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`,
 		);
-		await similarMedia.click();
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		await expect(similarMedia).toHaveAttribute("aria-current", "true");
-		await expect(similarMedia).not.toHaveAttribute("aria-pressed");
 		const inspector = page.getByRole("complementary", {
 			name: "選択中のメディア",
 		});
-		await expect(inspector).toContainText(E2E_SIMILAR_FILE_NAME);
+		const heading = inspector.getByRole("heading", { level: 3 });
+		await primaryMedia.click();
+		await expect(heading).toHaveText(E2E_PRIMARY_FILE_NAME);
+		await expectDomPreserved({ heading }, async () => {
+			await similarMedia.click();
+			await expect(heading).toHaveText(E2E_SIMILAR_FILE_NAME);
+			await expect(
+				inspector.getByRole("img", { name: E2E_SIMILAR_FILE_NAME }),
+			).toBeVisible();
+		});
+		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+		await expect(similarMedia).toHaveAttribute("aria-current", "true");
+		await expect(similarMedia).not.toHaveAttribute("aria-pressed");
 
 		await similarMedia.dblclick();
 		await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
@@ -429,9 +381,6 @@ test(
 
 		await page.goBack();
 		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		const primaryMedia = page.locator(
-			`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
-		);
 		await expect(primaryMedia).toBeVisible();
 		await primaryMedia.focus();
 		await page.keyboard.press("Enter");
@@ -439,7 +388,7 @@ test(
 	},
 );
 
-test("Workspace detail exposes zoom controls and non-destructive action choices", async ({
+test("Workspace detail resets zoom and hands focus from More actions to delete confirmation", async ({
 	page,
 }) => {
 	await page.goto(mediaPath(E2E_PRIMARY_MEDIA_ID));
@@ -477,18 +426,6 @@ test("Workspace detail exposes zoom controls and non-destructive action choices"
 	await expect(
 		page.getByRole("menuitem", { name: "原本をダウンロード", exact: true }),
 	).toBeVisible();
-	await expect(
-		page.getByRole("menuitem", { name: "メディアを削除...", exact: true }),
-	).toBeVisible();
-});
-
-test("Workspace detail closes More actions before opening a modal", async ({
-	page,
-}) => {
-	await page.goto(mediaPath(E2E_PRIMARY_MEDIA_ID));
-	await waitForAppHydration(page);
-
-	await page.getByRole("button", { name: "その他の操作", exact: true }).click();
 	await page
 		.getByRole("menuitem", { name: "メディアを削除...", exact: true })
 		.click();

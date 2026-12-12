@@ -29,6 +29,7 @@ const jobResultSchema = z.object({
 });
 
 test("indexes real video thumbnails for tags, character similarity and semantic search", async ({
+	baseURL,
 	page,
 	browserHealth,
 }, testInfo) => {
@@ -72,9 +73,8 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 	const videoName = "video-ai-fixture.webm";
 	let sourceCreated = false;
 	try {
-		await callApi("config/update", {
-			ai: { ...config.ai, provider: "cpu", device: "" },
-		});
+		const ai = { ...config.ai, provider: "cpu", device: "", baseUrl: "" };
+		await callApi("config/update", { ai });
 		await mkdir(directory);
 		await copyFile(
 			getFixtureMediaPath(E2E_PRIMARY_FILE_NAME),
@@ -184,16 +184,33 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 			["ai/startCcipExtraction", "extract_ccip_vector"],
 			["ai/startEmbeddingExtraction", "extract_embedding_vector"],
 		] as const) {
-			for (const mediaId of [imageId, videoId]) {
-				const queued = startCcipExtractionResponseSchema.parse(
-					await callApi(endpoint, {
-						mediaSourceId: sourceId,
-						mediaId,
-						force: true,
-					}),
-				);
-				await waitForJob(queued.jobId, jobType);
+			// The still image also appears in the search spec. Share only the
+			// identical bytes. The video thumbnail gets its own real encoding.
+			const encoder = process.env.E2E_EMBEDDING_URL;
+			const share = encoder && jobType === "extract_embedding_vector";
+			if (share) {
+				if (!baseURL) throw new Error("Missing isolated server URL");
+				await callApi("config/update", {
+					ai: { ...ai, baseUrl: `${encoder}/${new URL(baseURL).port}` },
+				});
 			}
+			// Queue both inputs while the same model is resident. Even if one
+			// fails, finish observing its sibling before removing the source.
+			const results = await Promise.allSettled(
+				[imageId, videoId].map(async (mediaId) => {
+					const queued = startCcipExtractionResponseSchema.parse(
+						await callApi(endpoint, {
+							mediaSourceId: sourceId,
+							mediaId,
+							force: true,
+						}),
+					);
+					await waitForJob(queued.jobId, jobType);
+				}),
+			);
+			const failure = results.find((result) => result.status === "rejected");
+			if (failure) throw failure.reason;
+			if (share) await callApi("config/update", { ai });
 		}
 		for (const model of ["ccip", "embeddinggemma2"]) {
 			for (const [anchorMediaId, candidateId] of [

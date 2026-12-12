@@ -11,7 +11,7 @@ import { sql, TransactionRollbackError } from "drizzle-orm";
 import fc from "fast-check";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { mediaDetails, medias, mediaSources, mediaTags, tags } from "../schema";
-import { createMigratedOracleDatabase } from "../tests/migrated-oracle-database";
+import { createTestDatabase } from "../tests/test-database";
 import { createMediaRepository } from "./media-repository";
 
 const sourceIds = {
@@ -277,14 +277,12 @@ function model(history: History) {
 	}));
 }
 
-type MigratedDatabase = Awaited<
-	ReturnType<typeof createMigratedOracleDatabase>
->;
+type MigratedDatabase = Awaited<ReturnType<typeof createTestDatabase>>;
 let client: MigratedDatabase["client"];
 let database: MigratedDatabase["database"];
 
 beforeAll(async () => {
-	({ client, database } = await createMigratedOracleDatabase());
+	({ client, database } = await createTestDatabase());
 	await database.insert(mediaSources).values(
 		Object.entries(sourceIds).map(([name, id]) => ({
 			id,

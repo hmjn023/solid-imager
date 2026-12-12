@@ -1,6 +1,9 @@
 import { AppConfigSchema } from "@solid-imager/core/config";
 import { apiPathPattern, apiRequest } from "./support/api";
-import { selectSettingsCategory } from "./support/settings-navigation";
+import {
+	selectSettingsCategory,
+	settingsSavedNotification,
+} from "./support/settings-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 test("settings fields associate help and errors and save corrected values", async ({
@@ -62,9 +65,7 @@ test("settings fields associate help and errors and save corrected values", asyn
 		const update = page.waitForResponse(apiPathPattern("config/update"));
 		await save.click();
 		expect((await update).ok()).toBe(true);
-		await expect(
-			page.getByText("設定を保存しました", { exact: true }),
-		).toBeVisible();
+		await expect(settingsSavedNotification(page)).toBeVisible();
 		await expect(save).toBeHidden();
 
 		await page.reload({ waitUntil: "domcontentloaded" });

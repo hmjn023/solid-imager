@@ -114,8 +114,18 @@ export type MediaDetailsReader = {
 	getStatistics(input: StatisticsRequest): Promise<LibraryStatistics>;
 };
 
+type RelatedMediaAnchor = Pick<
+	Media,
+	"id" | "mediaSourceId" | "status" | "mediaType" | "modifiedAt"
+> & {
+	hasCharacters: boolean;
+	hasIps: boolean;
+	hasPositiveTags: boolean;
+};
+
 /** Read-only candidates and metadata for related-media recommendations. */
 export type MediaRelatedReader = {
+	findRelatedAnchor(mediaId: string): Promise<RelatedMediaAnchor | null>;
 	findRelatedByRelation(
 		mediaId: string,
 		relation: "character" | "ip",

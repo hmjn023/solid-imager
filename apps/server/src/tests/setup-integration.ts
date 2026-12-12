@@ -1,6 +1,7 @@
 import { config } from "dotenv";
-import { MIGRATIONS_DIR, SERVER_ENV_FILE } from "./paths";
-import { beforeAll, beforeEach, vi } from "vitest";
+import path from "node:path";
+import { SERVER_ENV_FILE } from "./paths";
+import { afterAll, beforeEach, inject, vi } from "vitest";
 
 function createBunImageMock(input: string) {
 	const operations: Array<(pipeline: any) => any> = [];
@@ -178,68 +179,38 @@ vi.mock("bun", () => {
 	};
 });
 
-// Generic integration fixtures use placeholder source paths such as "/".
-// Do not let automatic startup monitoring scan those paths during unrelated tests;
-// recovery tests explicitly exercise monitoring with their own temporary directories.
-vi.mock(
-	"~/infrastructure/jobs/file-watcher-service",
-	async (importOriginal) => {
-		const actual =
-			await importOriginal<
-				typeof import("~/infrastructure/jobs/file-watcher-service")
-			>();
-		return {
-			...actual,
-			FileWatcherService: {
-				...actual.FileWatcherService,
-				startMonitoringAll: vi.fn().mockResolvedValue(undefined),
-			},
-		};
-	},
-);
-
-// Bootstrap
-beforeAll(async () => {
-	// 1. Ensure DB migration is completed first
-	await mockDbFactory();
-
-	// 2. Then bootstrap the application
-	const { startBackgroundWorker } = await import("~/infrastructure/bootstrap");
-	startBackgroundWorker();
-});
-
 config({ path: SERVER_ENV_FILE });
 
+const directory = inject("integrationDir");
+const id = crypto.randomUUID();
+process.env.CONFIG_PATH = path.join(directory, id + ".json");
+process.env.CONFIG_STORAGE_THUMBNAIL_DIR = path.join(directory, id);
 process.env.DB_HOST = "pglite";
 if (process.env.NODE_ENV !== "production") {
 	process.env.NODE_ENV = "test";
 }
 
-const { mockDbFactory } = vi.hoisted(() => {
-	let dbInstance: { db: unknown } | null = null;
+async function loadDatabase() {
+	const { createTestDatabase } = await import("@solid-imager/db/testing");
+	const { database } = await createTestDatabase();
+	return { db: database };
+}
+
+const { mockDbFactory, currentDatabase } = vi.hoisted(() => {
+	let database: ReturnType<typeof loadDatabase> | undefined;
 	return {
-		mockDbFactory: async () => {
-			if (dbInstance) {
-				return dbInstance;
-			}
-
-			const { createPglite } = await import("~/infrastructure/db/pglite");
-			const { drizzle } = await import("drizzle-orm/pglite");
-			const { migrate } = await import("drizzle-orm/pglite/migrator");
-			const { relations } = await import("@solid-imager/db");
-
-			const client = createPglite();
-			const testDb = drizzle({ client, relations });
-			await migrate(testDb, { migrationsFolder: MIGRATIONS_DIR });
-
-			dbInstance = { db: testDb };
-			return dbInstance;
-		},
+		mockDbFactory: () => (database ??= loadDatabase()),
+		currentDatabase: () => database,
 	};
 });
 
 vi.mock("~/infrastructure/db", mockDbFactory);
 vi.mock("~/infrastructure/db/index", mockDbFactory);
+
+afterAll(async () => {
+	const instance = await currentDatabase();
+	await instance?.db.$client.close();
+});
 
 beforeEach(() => {
 	vi.clearAllMocks();

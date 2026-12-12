@@ -138,18 +138,22 @@ it("aborts a body when an external writer rewrites the open inode", async () => 
 	try {
 		const megabytes = 2 * 1024 * 1024;
 		await writeFile(file, Buffer.alloc(megabytes, "a"));
+		// Keep the stored and descriptor timestamps identical even on sub-ms filesystems.
+		const original = new Date("2026-01-01T00:00:01.000Z");
+		await utimes(file, original, original);
 		findMedia.mockResolvedValue([
 			{
 				filePath: fileName,
 				fileName,
 				sourceType: "local",
 				connectionInfo: { path: directory },
-				modifiedAt: (await stat(file)).mtime,
+				modifiedAt: original,
 			},
 		]);
 		const media = await readOriginalMediaFile(sourceId, mediaId);
 		if (media.error) throw new Error(media.message);
 		close = media.close;
+		expect(updateMedia).not.toHaveBeenCalled();
 
 		const response = createMediaFileResponse(
 			{
@@ -208,6 +212,49 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 			`"${Math.trunc(stats.mtime.getTime()).toString(16)}-${stats.size.toString(16)}"`,
 		);
 		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
+
+		const snapshot = await readMediaThumbnail(
+			sourceId,
+			mediaId,
+			512,
+			generation.toISOString(),
+		);
+		expect(snapshot.headers["cache-control"]).toBe("private, no-cache");
+		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
+
+		for (const key of [
+			"snapshot-v2",
+			"2026-02-04",
+			"2026-02-03T04:05:08Z-extra",
+		]) {
+			const opaque = await readMediaThumbnail(sourceId, mediaId, 512, key);
+			expect(opaque.headers["cache-control"]).toBe("private, no-cache");
+		}
+		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
+
+		for (const key of [
+			"2026-02-03T04:05:07.007Z",
+			"2026-02-03 04:05:07",
+			"2026-02-03 04:05:06.009123",
+			"2026-02-03T13:05:07+09:00",
+		]) {
+			const old = await readMediaThumbnail(
+				sourceId,
+				mediaId,
+				512,
+				key,
+				false,
+				current.headers.etag,
+			);
+			expect(old.status).toBe(304);
+			expect(old.headers["cache-control"]).toBe("private, no-cache");
+			expect(queueThumbnailGeneration).toHaveBeenCalledExactlyOnceWith(
+				sourceId,
+				mediaId,
+				512,
+			);
+			vi.mocked(queueThumbnailGeneration).mockClear();
+		}
 
 		const stale = await readMediaThumbnail(
 			sourceId,

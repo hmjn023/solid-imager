@@ -3,8 +3,18 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { db } from "~/infrastructure/db";
+import { AuthorRepository } from "~/infrastructure/db/repositories";
+import { services } from "~/infrastructure/service-registry";
 import {
 	authors,
 	characters,
@@ -20,6 +30,8 @@ import {
 	tags,
 } from "~/infrastructure/db/schema";
 import { BackupService } from "~/infrastructure/services/backup-service";
+
+beforeAll(() => services.registerAuthorRepository(AuthorRepository));
 
 describe("BackupService ZIP Integration", () => {
 	const sourceId1 = "dce7b2a1-93ba-4c49-b1eb-f25dafb12949";

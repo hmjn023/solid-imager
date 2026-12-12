@@ -48,8 +48,7 @@ function toSafeMedia(media: Media): MediaSafe {
 export class RelatedMediaService {
 	constructor(
 		private readonly deps: {
-			mediaRepository: Pick<MediaReader, "findById" | "findByIds"> &
-				MediaRelatedReader;
+			mediaRepository: Pick<MediaReader, "findByIds"> & MediaRelatedReader;
 			embeddingStore: RelatedEmbeddingReader;
 			logger: Pick<ILogger, "warn">;
 		},
@@ -65,7 +64,8 @@ export class RelatedMediaService {
 	): Promise<RelatedMediaResponse> {
 		const { sourceId, mediaId, limit, seed } =
 			relatedMediaRequestSchema.parse(input);
-		const anchor = await this.deps.mediaRepository.findById(mediaId);
+		const repository = this.deps.mediaRepository;
+		const anchor = await repository.findRelatedAnchor(mediaId);
 		if (
 			!anchor ||
 			anchor.mediaSourceId !== sourceId ||
@@ -78,23 +78,20 @@ export class RelatedMediaService {
 		const candidateLimit = Math.min(192, Math.max(96, limit * 8));
 		const [similar, characters, ips, tags] = await Promise.all([
 			this.findSimilar(anchor, candidateLimit),
-			this.deps.mediaRepository.findRelatedByRelation(
-				mediaId,
-				"character",
-				candidateLimit,
-				seed,
-			),
-			this.deps.mediaRepository.findRelatedByRelation(
-				mediaId,
-				"ip",
-				candidateLimit,
-				seed,
-			),
-			this.deps.mediaRepository.findRelatedByTags(
-				mediaId,
-				candidateLimit,
-				seed,
-			),
+			anchor.hasCharacters
+				? repository.findRelatedByRelation(
+						mediaId,
+						"character",
+						candidateLimit,
+						seed,
+					)
+				: [],
+			anchor.hasIps
+				? repository.findRelatedByRelation(mediaId, "ip", candidateLimit, seed)
+				: [],
+			anchor.hasPositiveTags
+				? repository.findRelatedByTags(mediaId, candidateLimit, seed)
+				: [],
 		]);
 		const tagWeights = new Map(
 			tags.map((candidate) => [candidate.media.id, candidate.score]),
@@ -170,9 +167,7 @@ export class RelatedMediaService {
 		}
 		const signals =
 			candidates.size > 0
-				? await this.deps.mediaRepository.getRelatedMediaSignals([
-						...candidates.keys(),
-					])
+				? await repository.getRelatedMediaSignals([...candidates.keys()])
 				: [];
 		return {
 			items,
@@ -191,7 +186,7 @@ export class RelatedMediaService {
 	 * Missing or failed vector searches leave metadata-based recommendations usable.
 	 */
 	private async findSimilar(
-		anchor: Media,
+		anchor: Pick<Media, "id" | "mediaType" | "modifiedAt">,
 		limit: number,
 	): Promise<SimilarCandidates> {
 		if (anchor.mediaType !== "image" && anchor.mediaType !== "video") {

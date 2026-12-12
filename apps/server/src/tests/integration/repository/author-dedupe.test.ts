@@ -1,6 +1,8 @@
-import type { AuthorAccountInput } from "@solid-imager/core/authors";
+import { PGlite } from "@electric-sql/pglite";
+import type { AuthorAccountInput, NewAuthor } from "@solid-imager/core/authors";
 import { and, count, eq, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { drizzle } from "drizzle-orm/pglite";
+import { afterEach, assert, describe, expect, it } from "vitest";
 import { db } from "~/infrastructure/db";
 import {
 	authorAccounts,
@@ -224,6 +226,105 @@ describe("AuthorRepository Deduplication", () => {
 		expect(result).toHaveLength(2);
 		expect(result[0].id).toBe(result[1].id);
 		expect(result[0].name).toBe("Last");
+	});
+	it("resolves name-only batches in input order without matching an account by name", async () => {
+		const linked = await AuthorRepository.create({
+			name: "Shared",
+			platform: "twitter",
+			accountId: "linked",
+		});
+		const existing = await AuthorRepository.create({ name: "Existing" });
+		const input = [
+			{ name: " Shared " },
+			{ name: "Existing" },
+			{ name: "New" },
+			{ name: "Shared", accountId: null },
+		];
+		// Trace only this transaction, using the same migrated database as the fixture.
+		const client = db.$client;
+		assert.instanceOf(client, PGlite);
+		let statements = 0;
+		const traced = drizzle({
+			client,
+			logger: { logQuery: () => statements++ },
+		});
+		const resolve = () =>
+			traced.transaction((tx) => AuthorRepository.findOrCreateBulk(input, tx));
+		const authors = await resolve();
+		expect(statements).toBeGreaterThan(0);
+		expect(statements).toBeLessThanOrEqual(3); // Lock, lookup, insert.
+		expect(authors.map((author) => author.name)).toEqual([
+			"Shared",
+			"Existing",
+			"New",
+			"Shared",
+		]);
+		expect(authors[0].id).not.toBe(linked.id);
+		expect(authors[0].accounts).toEqual([]);
+		expect(authors[0].id).toBe(authors[3].id);
+		expect(authors[1].id).toBe(existing.id);
+		statements = 0;
+		expect(await resolve()).toEqual(authors);
+		expect(statements).toBeGreaterThan(0);
+		expect(statements).toBeLessThanOrEqual(2); // Existing names need no writes.
+	});
+	it("batches mixed identities and skips unchanged profile writes on replay", async () => {
+		const client = db.$client;
+		assert.instanceOf(client, PGlite);
+		const statements: string[] = [];
+		const traced = drizzle({
+			client,
+			logger: {
+				logQuery(query) {
+					statements.push(query);
+				},
+			},
+		});
+		const observedAt = new Date("2026-02-01");
+		const input: NewAuthor[] = [
+			{ name: "Shared" },
+			{
+				name: "Shared",
+				platform: "twitter",
+				accountId: "@Artist",
+				remoteId: "123",
+				observedAt,
+			},
+			{ name: "Other", accountId: "legacy" },
+			{ name: "Shared", platform: "twitter", accountId: "@Artist" },
+			{
+				name: "Shared",
+				platform: "pixiv",
+				accountId: "artist",
+				remoteId: "123",
+			},
+			...Array.from({ length: 20 }, (_, i) => ({
+				name: "Shared",
+				accountId: "user" + i,
+			})),
+			{ name: " Shared " },
+		];
+		const resolve = () =>
+			traced.transaction((tx) => AuthorRepository.findOrCreateBulk(input, tx));
+		const first = await resolve();
+		expect(statements.length).toBeLessThanOrEqual(9);
+		expect(new Set(first.map((row) => row.id)).size).toBe(input.length - 1);
+		expect(first[0].id).toBe(first.at(-1)?.id);
+		expect(first.map((a) => a.accountId)).toEqual(
+			input.map((i) => i.accountId?.replace("@Artist", "artist") ?? null),
+		);
+		statements.length = 0;
+		expect(await resolve()).toEqual(first);
+		expect(statements.length).toBeLessThanOrEqual(5);
+		expect(statements.some((q) => /^\s*(insert|update)/i.test(q))).toBe(false);
+		input[1] = {
+			...input[1],
+			accountId: "renamed",
+			observedAt: new Date("2026-02-02"),
+		};
+		const changed = await resolve();
+		expect(changed[1]).toMatchObject({ id: first[1].id, accountId: "renamed" });
+		expect(changed[3]).toEqual(first[3]);
 	});
 	it("restores a merged author using an existing secondary account as the anchor", async () => {
 		const author = await AuthorRepository.create({
@@ -474,5 +575,7 @@ describe("AuthorRepository Deduplication", () => {
 		expect(await totalFor(correct.id)).toBe(32768);
 		expect(await totalFor(coauthor.id)).toBe(2);
 		expect(await AuthorRepository.findById(wrong.id)).toBeNull();
+		// This file owns its database. Avoid cascading 32K individual media deletes.
+		await db.execute(sql`TRUNCATE ${medias} CASCADE`);
 	}, 20000);
 });

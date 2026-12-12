@@ -49,6 +49,7 @@ const mockMediaRepo = {
 };
 
 const mockJobRepo = {
+	enqueueMany: vi.fn(),
 	createIfUnique: vi.fn(),
 };
 
@@ -85,6 +86,9 @@ describe("MaintenanceService", () => {
 			mockSourceRepo as any,
 		);
 		mockSourceRepo.findAll.mockResolvedValue([]);
+		mockJobRepo.enqueueMany.mockImplementation(
+			async (batch: unknown[]) => batch.length,
+		);
 	});
 
 	afterEach(() => {
@@ -129,10 +133,11 @@ describe("MaintenanceService", () => {
 
 			await service.performStartupChecks();
 
+			expect(mockJobRepo.enqueueMany).not.toHaveBeenCalled();
 			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 		});
 
-		it("should create a job for each media that is missing generation info", async () => {
+		it("retries individual media if a source disappears during bulk enqueue", async () => {
 			const media1 = makeMedia("media-1");
 			const media2 = makeMedia("media-2");
 
@@ -145,11 +150,14 @@ describe("MaintenanceService", () => {
 			mockSourceRepo.findById.mockResolvedValue(
 				makeLocalSource("source-1", "/local/images"),
 			);
+			mockJobRepo.enqueueMany.mockRejectedValueOnce(
+				new Error("source removed", { cause: { code: "23503" } }),
+			);
 			mockJobRepo.createIfUnique.mockResolvedValue({ id: "job-new" });
 
 			await service.performStartupChecks();
 
-			// One job per missing-metadata media item
+			expect(mockJobRepo.enqueueMany).toHaveBeenCalledOnce();
 			expect(mockJobRepo.createIfUnique).toHaveBeenCalledTimes(2);
 
 			// Jobs should be created with skipThumbnailGeneration: true
@@ -166,8 +174,25 @@ describe("MaintenanceService", () => {
 			);
 		});
 
-		it("should process items in chunks of 50", async () => {
-			const TOTAL_ITEMS = 110;
+		it("does not replay an unconfirmed batch when the connection drops", async () => {
+			mockMediaRepo.findIdsWithMissingGenerationInfo.mockResolvedValue([
+				makeMedia("m1"),
+				makeMedia("m2"),
+			]);
+			mockMediaRepo.findAllMediaIndices.mockResolvedValue([]);
+			mockSourceRepo.findById.mockResolvedValue(
+				makeLocalSource("source-1", "/local/images"),
+			);
+			mockJobRepo.enqueueMany.mockRejectedValueOnce(
+				new Error("connection dropped"),
+			);
+			await service.performStartupChecks();
+			expect(mockJobRepo.enqueueMany).toHaveBeenCalledOnce();
+			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
+		});
+
+		it("batches startup jobs without dropping the last partial batch", async () => {
+			const TOTAL_ITEMS = 1010;
 			const items = Array.from({ length: TOTAL_ITEMS }, (_, i) =>
 				makeMedia(`media-${i}`),
 			);
@@ -177,11 +202,19 @@ describe("MaintenanceService", () => {
 			mockSourceRepo.findById.mockResolvedValue(
 				makeLocalSource("source-1", "/local/images"),
 			);
-			mockJobRepo.createIfUnique.mockResolvedValue({ id: "job-new" });
 
 			await service.performStartupChecks();
-
-			expect(mockJobRepo.createIfUnique).toHaveBeenCalledTimes(TOTAL_ITEMS);
+			expect(
+				mockJobRepo.enqueueMany.mock.calls.map(([batch]) => batch.length),
+			).toEqual([500, 500, 10]);
+			expect(
+				mockJobRepo.enqueueMany.mock.calls.flatMap(([batch]) =>
+					batch.map(
+						(job: { payload: { mediaId: string } }) => job.payload.mediaId,
+					),
+				),
+			).toEqual(items.map((item) => item.id));
+			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 		});
 
 		it("should skip media whose source is not a local source", async () => {
@@ -201,6 +234,7 @@ describe("MaintenanceService", () => {
 
 			await service.performStartupChecks();
 
+			expect(mockJobRepo.enqueueMany).not.toHaveBeenCalled();
 			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 		});
 
@@ -244,6 +278,7 @@ describe("MaintenanceService", () => {
 
 			await service.performStartupChecks();
 
+			expect(mockJobRepo.enqueueMany).not.toHaveBeenCalled();
 			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 		});
 
@@ -354,6 +389,7 @@ describe("MaintenanceService", () => {
 			expect(fs.readdir).toHaveBeenCalledTimes(2);
 			expect(fs.readdir).toHaveBeenCalledWith("/cache/source-1");
 			expect(fs.readdir).toHaveBeenCalledWith("/cache/source-2");
+			expect(mockJobRepo.enqueueMany).not.toHaveBeenCalled();
 			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 		});
 
@@ -377,12 +413,18 @@ describe("MaintenanceService", () => {
 			await service.performStartupChecks();
 
 			expect(fs.readdir).toHaveBeenCalledOnce();
-			expect(mockJobRepo.createIfUnique).toHaveBeenCalledTimes(1001);
-			expect(
-				mockJobRepo.createIfUnique.mock.calls.map(
-					([job]) => job.payload.mediaId,
-				),
-			).toEqual([...firstPage, ...secondPage].map((media) => media.id));
+			expect(mockJobRepo.enqueueMany).toHaveBeenCalledTimes(2);
+			expect(mockJobRepo.createIfUnique).toHaveBeenCalledOnce();
+			const queued = [
+				...mockJobRepo.enqueueMany.mock.calls.flatMap(([batch]) => batch),
+				mockJobRepo.createIfUnique.mock.calls[0][0],
+			];
+			expect(queued.map((job) => job.payload.mediaId)).toEqual(
+				[...firstPage, ...secondPage].map((media) => media.id),
+			);
+			expect(queued.every((job) => job.payload.skipMetadataExtraction)).toBe(
+				true,
+			);
 		});
 
 		it("should refresh source listings for the next startup scan", async () => {
@@ -399,6 +441,7 @@ describe("MaintenanceService", () => {
 			mockJobRepo.createIfUnique.mockResolvedValue({ id: "job-new" });
 
 			await service.performStartupChecks();
+			expect(mockJobRepo.enqueueMany).not.toHaveBeenCalled();
 			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 			await service.performStartupChecks();
 
@@ -463,6 +506,7 @@ describe("MaintenanceService", () => {
 				limit: 1000,
 				afterId: "m-999",
 			});
+			expect(mockJobRepo.enqueueMany).not.toHaveBeenCalled();
 			expect(mockJobRepo.createIfUnique).not.toHaveBeenCalled();
 		});
 	});

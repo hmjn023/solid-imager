@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
@@ -15,7 +16,9 @@ import { expect, test as base, waitForAppHydration } from "./support/test";
 const test = base.extend<{
 	embeddingSource: { sourceId: string; sourceName: string };
 }>({
-	embeddingSource: async ({ request }, use) => {
+	embeddingSource: async ({ request, baseURL }, use) => {
+		if (!baseURL) throw new Error("Missing isolated server URL");
+		const encoder = process.env.E2E_EMBEDDING_URL;
 		const configResponse = await apiRequest(request, "config/get", {});
 		await expect(configResponse).toBeOK();
 		const config = await configResponse.json();
@@ -23,9 +26,14 @@ const test = base.extend<{
 		const sourceName = `Embedding test ${sourceId}`;
 		const directory = path.join(getE2eRuntimeDir(), sourceId);
 		try {
-			// Run real inference on the portable CPU provider.
+			// The fixture forwards cache misses to this worker's real CPU encoder.
 			const configured = await apiRequest(request, "config/update", {
-				ai: { ...config.ai, provider: "cpu", device: "" },
+				ai: {
+					...config.ai,
+					provider: "cpu",
+					device: "",
+					baseUrl: encoder ? `${encoder}/${new URL(baseURL).port}` : "",
+				},
 			});
 			await expect(configured).toBeOK();
 			await mkdir(directory);
@@ -159,13 +167,16 @@ test("indexes real EmbeddingGemma 2 images and restores natural language and ima
 	const sourceSearch = page.locator("#search-composer");
 	await expect(sourceSearch).toBeVisible();
 	await sourceSearch.fill("text:アニメの キャラクター");
-	const sourceSearchResponse = page.waitForResponse(
-		(response) =>
-			apiRoute("media/searchSemantic")(new URL(response.url())) &&
-			response.status() === 200,
-	);
-	await sourceSearch.press("Enter");
-	await sourceSearchResponse;
+	// The first text inference can load the model after the image stage
+	// offloads it. Use the result's existing budget and fail on HTTP errors.
+	const [sourceSearchResponse] = await Promise.all([
+		page.waitForResponse(
+			(response) => apiRoute("media/searchSemantic")(new URL(response.url())),
+			{ timeout: 60_000 },
+		),
+		sourceSearch.press("Enter"),
+	]);
+	expect(sourceSearchResponse.status()).toBe(200);
 	await expect(
 		page.getByRole("button", { name: "文章:アニメの キャラクターを解除" }),
 	).toBeVisible();
@@ -307,10 +318,12 @@ test("indexes real EmbeddingGemma 2 images and restores natural language and ima
 			),
 		)
 		.toBeLessThanOrEqual(1);
-	await page.screenshot({
-		path: testInfo.outputPath("embedding-search.png"),
-		animations: "disabled",
-	});
+	if (E2E_RECORDING !== "off") {
+		await page.screenshot({
+			path: testInfo.outputPath("embedding-search.png"),
+			animations: "disabled",
+		});
+	}
 	// Both collection entry points must preserve the explicitly chosen model.
 	await page.goto(`/sources/${sourceId}`);
 	await waitForAppHydration(page);

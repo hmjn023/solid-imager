@@ -1,3 +1,4 @@
+import { openLibraryWithPrefetch } from "./support/library";
 import type { Page } from "@playwright/test";
 import { apiPathPattern, apiRequest } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
@@ -66,7 +67,7 @@ test("keeps search filters available when presets fail to load", async ({
 	await waitForAppHydration(page);
 	const mobileMenu = page.getByRole("button", { name: "メニューを開く" });
 	if (await mobileMenu.isVisible()) await mobileMenu.click();
-	await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
+	await openLibraryWithPrefetch(page);
 	await expect(page).toHaveURL((url) => url.pathname === "/search");
 	const filterButton = page.getByRole("button", { name: /^検索フィルター、/ });
 	await filterButton.click();
@@ -118,7 +119,7 @@ test("keeps search filters available when presets fail to load", async ({
 	await expect(presets).toBeVisible();
 });
 
-test("search keeps controls usable without horizontal overflow", async ({
+test("search keeps controls usable without horizontal overflow @390 @768", async ({
 	page,
 }, testInfo) => {
 	await page.goto("/search");

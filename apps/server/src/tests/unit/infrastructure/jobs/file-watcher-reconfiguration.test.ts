@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import chokidar from "chokidar";
 import type { MediaSource } from "@solid-imager/core/sources";
 import type { Media } from "@solid-imager/core/media";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +79,15 @@ function mediaRecord(id: string, filePath: string): Media {
 
 beforeEach(async () => {
 	vi.clearAllMocks();
+	// Keep real OS events and write stability polling, but the fixtures are
+	// tiny single writes and do not need the production two-second quiet period.
+	const watch = chokidar.watch;
+	vi.spyOn(chokidar, "watch").mockImplementation((paths, options) =>
+		watch(paths, {
+			...options,
+			awaitWriteFinish: { stabilityThreshold: 50, pollInterval: 10 },
+		}),
+	);
 	vi.spyOn(FileWatcherManager, "start");
 	registered.splice(0);
 	directory = await fs.mkdtemp(

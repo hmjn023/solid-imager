@@ -1,5 +1,6 @@
 import { readLibraryStatistics } from "./media-statistics";
 import {
+	readRelatedAnchor,
 	readRelatedMedia,
 	readRelatedMediaSignals,
 	readRelatedTagMatches,
@@ -928,6 +929,7 @@ export function createMediaRepository(
 
 	return {
 		getStatistics: (input) => readLibraryStatistics(getExecutor(), input),
+		findRelatedAnchor: (mediaId) => readRelatedAnchor(getExecutor(), mediaId),
 		async findRelatedByRelation(mediaId, relation, limit, seed) {
 			const rows = await readRelatedMedia(
 				getExecutor(),

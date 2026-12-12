@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { apiPathPattern, apiRequest, routeApi } from "./support/api";
@@ -176,10 +177,12 @@ test("author correction preserves coauthors after direct navigation and F5", asy
 	await page
 		.getByRole("checkbox", { name: `${E2E_PRIMARY_FILE_NAME}を選択` })
 		.press("Space");
-	await testInfo.attach("author-management", {
-		body: await page.screenshot({ fullPage: true, animations: "disabled" }),
-		contentType: "image/png",
-	});
+	if (E2E_RECORDING !== "off") {
+		await testInfo.attach("author-management", {
+			body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+			contentType: "image/png",
+		});
+	}
 	await page
 		.getByRole("button", {
 			name: "選択したメディアの作者を付け替え",
@@ -188,10 +191,12 @@ test("author correction preserves coauthors after direct navigation and F5", asy
 		.click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog).toContainText("ほかの作者の関連付けは維持します");
-	await testInfo.attach("author-correction-confirmation", {
-		body: await page.screenshot({ fullPage: true, animations: "disabled" }),
-		contentType: "image/png",
-	});
+	if (E2E_RECORDING !== "off") {
+		await testInfo.attach("author-correction-confirmation", {
+			body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+			contentType: "image/png",
+		});
+	}
 	await dialog.getByRole("button", { name: "キャンセル", exact: true }).click();
 	await expect(
 		page.getByRole("checkbox", { name: `${E2E_PRIMARY_FILE_NAME}を選択` }),

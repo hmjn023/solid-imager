@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import { apiPathPattern } from "./support/api";
 import { E2E_SOURCE_ID } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
@@ -84,7 +85,7 @@ test("statistics opens from the sidebar and recovers a failed request @desktop-o
 	).toBeVisible();
 });
 
-test("chart views show composition, cumulative counts and selectable ranking bars", async ({
+test("chart views show composition, cumulative counts and selectable ranking bars @320", async ({
 	page,
 }, testInfo) => {
 	if (testInfo.project.name === "responsive-desktop")
@@ -164,10 +165,12 @@ test("chart views show composition, cumulative counts and selectable ranking bar
 	const leadingWidth = await width(leading);
 	expect(leadingWidth).toBeGreaterThan(80);
 	expect((await width(runnerUp)) / leadingWidth).toBeCloseTo(155 / 214, 1);
-	await page.screenshot({
-		path: testInfo.outputPath("statistics-overview.png"),
-		animations: "disabled",
-	});
+	if (E2E_RECORDING !== "off") {
+		await page.screenshot({
+			path: testInfo.outputPath("statistics-overview.png"),
+			animations: "disabled",
+		});
+	}
 	await page.getByRole("button", { name: "累計", exact: true }).click();
 	await expect(
 		page.getByRole("img", { name: "ライブラリの累計メディア数" }),

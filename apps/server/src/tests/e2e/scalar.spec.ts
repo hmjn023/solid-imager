@@ -42,10 +42,15 @@ async function listSourcesFromScalar(page: Page, apiPrefix: string) {
 	).toBeVisible();
 }
 
-test("Scalar sends its documented request to the local HTTP API", async ({
+test("Scalar reloads the bundled documentation and sends a request to the local HTTP API", async ({
 	page,
+	context,
 }) => {
 	await page.goto("/about");
+	let specRequests = 0;
+	context.on("request", (request) => {
+		if (new URL(request.url()).pathname === "/openapi.json") specRequests++;
+	});
 	const popup = page.waitForEvent("popup");
 	await page
 		.getByRole("main")
@@ -53,6 +58,14 @@ test("Scalar sends its documented request to the local HTTP API", async ({
 		.click();
 	const reference = await popup;
 	await expect(reference).toHaveURL(/\/docs\/scalar\/?(?:#.*)?$/);
+	const heading = reference.getByRole("heading", {
+		name: "Solid Imager oRPC API",
+		exact: true,
+	});
+	await expect(heading).toBeVisible();
+	await reference.reload();
+	await expect(heading).toBeVisible();
+	expect(specRequests).toBe(0);
 	await listSourcesFromScalar(reference, "/api");
 	await reference.close();
 });
@@ -109,25 +122,6 @@ test("HTTP API accepts the documented multipart upload and detects an existing f
 		success: false,
 		conflict: { existingFile: expect.stringContaining(E2E_PRIMARY_FILE_NAME) },
 	});
-});
-
-test("the API documentation opens the bundled Scalar page on navigation and reload", async ({
-	page,
-}) => {
-	let specRequests = 0;
-	page.on("request", (request) => {
-		if (new URL(request.url()).pathname === "/openapi.json") specRequests++;
-	});
-	await page.goto("/docs/scalar");
-	await expect(page).toHaveURL(/\/docs\/scalar\/?(?:#.*)?$/);
-	await expect(
-		page.getByRole("heading", { name: "Solid Imager oRPC API", exact: true }),
-	).toBeVisible();
-	await page.reload();
-	await expect(
-		page.getByRole("heading", { name: "Solid Imager oRPC API", exact: true }),
-	).toBeVisible();
-	expect(specRequests).toBe(0);
 });
 
 test("the API reference lists operations with JavaScript disabled", async ({

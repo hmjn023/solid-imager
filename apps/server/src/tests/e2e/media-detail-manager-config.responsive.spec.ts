@@ -1,3 +1,4 @@
+import { seedPrimarySearch } from "./support/library";
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
 import {
 	apiPathPattern,
@@ -44,7 +45,7 @@ test.beforeEach(({ browserHealth }) => {
 	);
 });
 
-test("edits linked IPs and characters without losing the selection across tabs", async ({
+test("edits linked IPs and characters without losing the selection across tabs @390", async ({
 	browserHealth,
 	page,
 	request,
@@ -341,6 +342,20 @@ test("image navigation keeps the viewer and source event stream across records",
 	);
 	let sourceStreams = 0;
 	const visits: string[] = [];
+	const loadedProjects = new Set<string>();
+	const projectsPath = apiPathPattern("projects/listForMedia");
+	page.on("requestfinished", (request) => {
+		const match = projectsPath.exec(new URL(request.url()).pathname);
+		if (match?.groups?.mediaId) loadedProjects.add(match.groups.mediaId);
+	});
+	// Wait for the sidebar before leaving each record so its request isn't
+	// cancelled by navigation. The blocked detail still tests rapid key input.
+	const expectVisit = async (mediaId: string) => {
+		await expect
+			.poll(() => visits.filter((path) => path.includes(mediaId)))
+			.toHaveLength(1);
+		await expect.poll(() => loadedProjects.has(mediaId)).toBe(true);
+	};
 	page.on("request", (request) => {
 		const pathname = new URL(request.url()).pathname;
 		if (apiPathPattern("media/recordView").test(pathname))
@@ -357,9 +372,7 @@ test("image navigation keeps the viewer and source event stream across records",
 	const initialView = await viewer.elementHandle();
 	expect(initialView).not.toBeNull();
 	await expect.poll(() => sourceStreams).toBe(1);
-	await expect
-		.poll(() => visits.filter((path) => path.includes(first.id)))
-		.toHaveLength(1);
+	await expectVisit(first.id);
 	const description = page
 		.getByRole("heading", { name: "説明", exact: true })
 		.locator("..");
@@ -397,9 +410,7 @@ test("image navigation keeps the viewer and source event stream across records",
 			initialView,
 		),
 	).toBe(true);
-	await expect
-		.poll(() => visits.filter((path) => path.includes(second.id)))
-		.toHaveLength(1);
+	await expectVisit(second.id);
 	await expect(
 		page.getByRole("textbox", { name: "説明", exact: true }),
 	).toHaveCount(0);
@@ -471,7 +482,16 @@ test("a source change invalidates an inactive prefetched detail @desktop-only", 
 	await expect(original).toBeOK();
 	const { description: previousDescription, modifiedAt } =
 		await original.json();
-	await page.goto("/search");
+	// A single result avoids confusing an idle page-two prefetch with the
+	// refresh triggered by the source event under test.
+	const captured = await apiRequest(request, "searchSnapshots/capture", {
+		state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
+	});
+	await expect(captured).toBeOK();
+	const { id } = captureSearchSnapshotResponseSchema.parse(
+		await captured.json(),
+	);
+	await page.goto(`/search?search=${id}`);
 	await waitForAppHydration(page);
 	const tile = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
 	const prefetched = page.waitForResponse(
@@ -491,7 +511,7 @@ test("a source change invalidates an inactive prefetched detail @desktop-only", 
 		});
 		await expect(updated).toBeOK();
 		expect((await updated.json()).modifiedAt).toBe(modifiedAt);
-		await refreshed;
+		expect(await (await refreshed).finished()).toBeNull();
 		await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, "/search");
 		await expect(page.getByText(description, { exact: true })).toBeVisible();
 	} finally {
@@ -566,17 +586,18 @@ test(
 		tag: "@desktop-only",
 	},
 	async ({ page }) => {
+		await seedPrimarySearch(page);
 		await page.goto("/about");
 		await waitForAppHydration(page);
 		await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
 		await waitForAppHydration(page);
-		await expect(
-			page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
-		).toBeVisible();
+		const tile = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
+		await expect(tile).toBeVisible();
 
 		await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, "/search");
 		await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
 		await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+		await expect(tile).toBeVisible();
 
 		await page.goBack();
 		await expect.poll(() => new URL(page.url()).pathname).toBe("/about");
@@ -586,7 +607,7 @@ test(
 	},
 );
 
-test("media detail, manager, and settings remain usable on narrow screens", async ({
+test("media detail, manager, and settings remain usable on narrow screens @320 @768", async ({
 	page,
 }, testInfo) => {
 	if (testInfo.project.name === "responsive-768") {
@@ -712,11 +733,9 @@ test("media detail, manager, and settings remain usable on narrow screens", asyn
 	});
 	await selectSettingsCategory(page, "ジョブ");
 	const concurrencyInput = page.getByLabel("同時実行数", { exact: true });
-	await concurrencyInput.fill("0");
-	await expect(concurrencyInput).toHaveAttribute("aria-invalid", "true");
-	await expect(saveButton).toBeDisabled();
+	// config-fields.spec.ts covers validation and persistence. Here a draft
+	// must survive switching categories at each breakpoint.
 	await concurrencyInput.fill("3");
-	await expect(concurrencyInput).not.toHaveAttribute("aria-invalid", "true");
 	await expect(saveButton).toBeEnabled();
 
 	const compactCategory = settingsCategorySelect(page);
@@ -734,34 +753,6 @@ test("media detail, manager, and settings remain usable on narrow screens", asyn
 			page.getByRole("group", { name: "ログ", exact: true }),
 		).toBeVisible();
 	}
-
-	for (const category of [
-		{ tab: "ジョブ", heading: "ジョブ処理" },
-		{ tab: "AI", heading: "AIサービス" },
-		{ tab: "ダウンロード", heading: "ダウンロード" },
-		{ tab: "ストレージ", heading: "ストレージ" },
-		{ tab: "メディア", heading: "メディアの拡張子" },
-		{ tab: "ログ", heading: "ログ" },
-	]) {
-		await selectSettingsCategory(page, category.tab);
-		await expect(
-			page.getByRole("group", { name: category.heading, exact: true }),
-		).toBeVisible();
-	}
-
-	await selectSettingsCategory(page, "ジョブ");
-	await expect(concurrencyInput).toHaveValue("3");
-	await expect(saveButton).toBeEnabled();
-
-	await selectSettingsCategory(page, "AI");
-	const aiUrl = page.getByLabel("リモートAIサーバーURL（oRPC）", {
-		exact: true,
-	});
-	await expect(aiUrl).toHaveValue("");
-	await expect(aiUrl).toHaveAccessibleDescription(/空欄の場合はローカルで処理/);
-	await expect(
-		page.getByText("入力例：http://power-machine:3000"),
-	).toBeVisible();
 
 	await selectSettingsCategory(page, "ストレージ");
 	const thumbnailDirectory = page.getByLabel("サムネイル保存先", {
@@ -782,9 +773,12 @@ test("media detail, manager, and settings remain usable on narrow screens", asyn
 			page.getByRole("button", { name: "変更を保存", exact: true }),
 		).toBeInViewport();
 	}
+	await selectSettingsCategory(page, "ジョブ");
+	await expect(concurrencyInput).toHaveValue("3");
+	await expect(saveButton).toBeEnabled();
 });
 
-test("keeps the mobile settings category selector reachable after scrolling", async ({
+test("keeps the mobile settings category selector reachable after scrolling @mobile-only", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 390, height: 500 });

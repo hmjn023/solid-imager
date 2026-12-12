@@ -1,7 +1,16 @@
 import fs from "node:fs/promises";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { db } from "~/infrastructure/db";
+import { services } from "~/infrastructure/service-registry";
 import {
 	authorAccounts,
 	authors,
@@ -22,6 +31,7 @@ import {
 	tags,
 } from "~/infrastructure/db/schema";
 import {
+	AuthorRepository,
 	MediaRepository,
 	TagDictionaryRepository,
 } from "~/infrastructure/db/repositories";
@@ -34,6 +44,8 @@ vi.mock("~/infrastructure/storage/factory", () => ({
 		put: vi.fn().mockResolvedValue(undefined),
 	}),
 }));
+
+beforeAll(() => services.registerAuthorRepository(AuthorRepository));
 
 describe("BackupService Integration", () => {
 	const testSourceId = "dce7b2a1-93ba-4c49-b1eb-f25dafb12949";

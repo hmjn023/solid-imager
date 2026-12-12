@@ -13,6 +13,26 @@ import {
 } from "../schema";
 import type { DrizzleExecutor } from "../types";
 
+const ELIGIBLE_TAG = sql`tag_type = 'positive' and coalesce(confidence, 1.0) > 0`;
+
+/** Check which candidate searches can match while reading the anchor itself. */
+export async function readRelatedAnchor(db: DrizzleExecutor, mediaId: string) {
+	const [anchor] = await db
+		.select({
+			id: medias.id,
+			mediaSourceId: medias.mediaSourceId,
+			status: medias.status,
+			mediaType: medias.mediaType,
+			modifiedAt: medias.modifiedAt,
+			hasCharacters: sql<boolean>`exists (select 1 from ${mediaCharacters} where media_id = ${mediaId})`,
+			hasIps: sql<boolean>`exists (select 1 from ${mediaIps} where media_id = ${mediaId})`,
+			hasPositiveTags: sql<boolean>`exists (select 1 from ${mediaTags} where media_id = ${mediaId} and ${ELIGIBLE_TAG})`,
+		})
+		.from(medias)
+		.where(eq(medias.id, mediaId));
+	return anchor ?? null;
+}
+
 /** Match direct relation IDs without multiplying rows for multi-character images. */
 export function readRelatedMedia(
 	db: DrizzleExecutor,
@@ -103,8 +123,7 @@ export function readRelatedTagMatches(
 		), anchor_tags as (
 			select tag_id, least(1.0, greatest(0.0, coalesce(confidence, 1.0))) as confidence
 			from ${mediaTags}
-			where media_id = ${mediaId} and tag_type = 'positive'
-				and coalesce(confidence, 1.0) > 0
+			where media_id = ${mediaId} and ${ELIGIBLE_TAG}
 		), weights as (
 			select f.tag_id,
 				ln(1.0 + (select images from population) / (1.0 + f.image_count)) as weight
@@ -132,8 +151,7 @@ export function readRelatedTagMatches(
 			from matching_ids c
 			cross join lateral (
 				select media_id, tag_id, confidence from ${mediaTags}
-				where media_id = c.media_id and tag_type = 'positive'
-					and coalesce(confidence, 1.0) > 0
+				where media_id = c.media_id and ${ELIGIBLE_TAG}
 				-- Keep the indexed lookup bounded by the shortlist.
 				offset 0
 			) mt
@@ -175,15 +193,9 @@ export async function readRelatedMediaSignals(
 			.where(inArray(mediaAuthors.mediaId, mediaIds))
 			.orderBy(mediaAuthors.authorId),
 		db
-			.select()
+			.select({ mediaId: mediaTags.mediaId, tagId: mediaTags.tagId })
 			.from(mediaTags)
-			.where(
-				and(
-					inArray(mediaTags.mediaId, mediaIds),
-					eq(mediaTags.tagType, "positive"),
-					sql`coalesce(${mediaTags.confidence}, 1.0) > 0`,
-				),
-			)
+			.where(and(inArray(mediaTags.mediaId, mediaIds), ELIGIBLE_TAG))
 			.orderBy(mediaTags.tagId),
 	]);
 	for (const row of authors)

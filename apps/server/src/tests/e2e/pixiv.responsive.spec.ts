@@ -1,5 +1,10 @@
 import { selectRelatedMediaTab } from "./support/related-media-fixture";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	dismissNotification,
+	expect,
+	test,
+	waitForAppHydration,
+} from "./support/test";
 import type { Locator, Page, Route } from "@playwright/test";
 import {
 	viewerRequestSchema,
@@ -19,6 +24,12 @@ import {
 	apiRoute,
 	routeApi,
 } from "./support/api";
+
+// Each case owns its viewer routes and browser session. Only production
+// provisions a separate import queue per Web worker. Tauri stays serial.
+if (process.env.E2E_MODE === "production") {
+	test.describe.configure({ mode: "parallel" });
+}
 
 const VIEWER_PROCEDURES = [
 	"issuePixivCode",
@@ -129,7 +140,20 @@ async function pendingImports(page: Page) {
 	return z.array(pendingImportJobSchema).parse(await response.json());
 }
 
-test("switches the same canonical tag between viewers, chooses a pixiv name and imports the selected page", async ({
+function waitForViewerSearch(
+	page: Page,
+	provider: "danbooru" | "pixiv",
+	tags: string,
+) {
+	const isSearch = apiResponse("viewer/search");
+	return page.waitForResponse((response) => {
+		if (!isSearch(response)) return false;
+		const input = viewerRequestSchema.parse(response.request().postDataJSON());
+		return input.provider === provider && input.tags === tags;
+	});
+}
+
+test("switches the same canonical tag between viewers, chooses a pixiv name and imports the selected page @mobile-only @tauri", async ({
 	page,
 }, info) => {
 	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
@@ -197,19 +221,27 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 		"src",
 		/123_p1/,
 	);
-	await detail
-		.getByRole("button", { name: "この画像を取り込み待ちへ" })
-		.click();
-	await expect(
-		detail.getByRole("button", { name: "取り込み待ちに追加済み" }),
-	).toBeDisabled();
-	const jobs = await pendingImports(page);
-	const job = jobs.find((x) => x.item.targetUrl === base + "1.png");
-	expect(job?.item.sourceUrls?.at(-1)).toBe(
-		"https://www.pixiv.net/artworks/123",
-	);
-	if (job)
-		await apiRequest(page.request, "imports/cancel", { jobIds: [job.id] });
+	let queuedSource: string | undefined;
+	try {
+		await detail
+			.getByRole("button", { name: "この画像を取り込み待ちへ" })
+			.click();
+		await expect(
+			detail.getByRole("button", { name: "取り込み待ちに追加済み" }),
+		).toBeDisabled();
+		await dismissNotification(page, "取り込み待ちに追加しました");
+	} finally {
+		const jobs = await pendingImports(page);
+		const job = jobs.find((x) => x.item.targetUrl === base + "1.png");
+		if (job) {
+			queuedSource = job.item.sourceUrls?.at(-1);
+			const cancel = await apiRequest(page.request, "imports/cancel", {
+				jobIds: [job.id],
+			});
+			await expect(cancel).toBeOK();
+		}
+	}
+	expect(queuedSource).toBe("https://www.pixiv.net/artworks/123");
 	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL(/\/pixiv$/);
 	await navigateTo(page, "Danbooru");
@@ -265,8 +297,14 @@ test("reuses matching tag suggestions during delayed completion in both viewers"
 	await danbooruInput.fill("blue");
 	await expect(hair).toBeVisible();
 	await expect(sky).toBeVisible();
+	const isSuggestion = apiRequestMatches("viewer/suggestTags");
+	const delayedSuggestion = page.waitForRequest(
+		(request) =>
+			isSuggestion(request) &&
+			apiRequestInput(request, "viewer/suggestTags").query === "blue_h",
+	);
 	await danbooruInput.fill("blue_h");
-	await expect.poll(() => requests.at(-1)).toBe("blue_h");
+	await delayedSuggestion;
 	await expect(hair).toBeVisible();
 	await expect(sky).toBeHidden();
 	await expect(danbooruInput).toBeFocused();
@@ -294,7 +332,7 @@ test("reuses matching tag suggestions during delayed completion in both viewers"
 	expect(requests.filter((query) => query === "blue")).toHaveLength(2);
 });
 
-test("keeps Pixiv browsing controls on one row and describes empty results by collection", async ({
+test("keeps Pixiv browsing controls on one row and describes empty results by collection @320", async ({
 	page,
 }, info) => {
 	await routeApi(page, "viewer/search", (route) => {
@@ -382,7 +420,7 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 	).toBeVisible();
 });
 
-test("switches Pixiv rankings and followed works and removes applied tags with one click", async ({
+test("switches Pixiv rankings and followed works and removes applied tags with one click @320", async ({
 	page,
 }, info) => {
 	await mockPixivImage(page);
@@ -467,13 +505,14 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 			exact: true,
 		}),
 	).toBeVisible();
+	const withoutExcludedTag = waitForViewerSearch(page, "pixiv", "風景 ~cat");
 	await page
 		.getByRole("button", {
 			name: "「-monochrome」を検索条件から削除",
 			exact: true,
 		})
 		.click();
-	await expect.poll(() => inputs.at(-1)?.tags).toBe("風景 ~cat");
+	await withoutExcludedTag;
 	await page.reload();
 	await expect(
 		page.getByRole("button", {
@@ -484,10 +523,11 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 	await page
 		.getByRole("button", { name: "「風景」を検索条件から削除", exact: true })
 		.click();
+	const cleared = waitForViewerSearch(page, "pixiv", "");
 	await page
 		.getByRole("button", { name: "「~cat」を検索条件から削除", exact: true })
 		.click();
-	await expect.poll(() => inputs.at(-1)?.tags).toBe("");
+	await cleared;
 	await expect(feed).toContainText("フォロー新着");
 	expect(
 		await page.evaluate(
@@ -499,7 +539,6 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 test("keeps Danbooru and Pixiv applied tags and drafts separate across navigation and reload", async ({
 	page,
 }, info) => {
-	const searches: z.infer<typeof viewerRequestSchema>[] = [];
 	await page.addInitScript(() => {
 		const key = "solid-imager:external-viewer:search";
 		if (sessionStorage.getItem(key)) return;
@@ -514,7 +553,6 @@ test("keeps Danbooru and Pixiv applied tags and drafts separate across navigatio
 			return;
 		}
 		const input = viewerRequestSchema.parse(route.request().postDataJSON());
-		searches.push(input);
 		await route.fulfill({
 			json: {
 				provider: input.provider,
@@ -524,6 +562,7 @@ test("keeps Danbooru and Pixiv applied tags and drafts separate across navigatio
 			},
 		});
 	});
+	const initial = waitForViewerSearch(page, "danbooru", "");
 	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
 	const danbooru = page.getByRole("combobox", { name: "Danbooru を検索" });
 	const pixiv = page.getByRole("combobox", { name: "pixiv を検索" });
@@ -533,32 +572,24 @@ test("keeps Danbooru and Pixiv applied tags and drafts separate across navigatio
 			exact: true,
 		});
 
-	await expect
-		.poll(() => searches.at(-1))
-		.toMatchObject({
-			provider: "danbooru",
-			tags: "",
-		});
+	await initial;
 	await danbooru.fill('rating:g description:"blue sky"');
 	await danbooru.press("Enter");
 	await expect(chip('description:"blue sky"')).toBeVisible();
 	await danbooru.fill("unfinished");
+	const restored = waitForViewerSearch(page, "pixiv", "風景");
 	await navigateTo(page, "pixiv");
-	await expect
-		.poll(() => searches.at(-1))
-		.toMatchObject({
-			provider: "pixiv",
-			tags: "風景",
-		});
+	await restored;
 	await expect(chip("風景")).toBeVisible();
 	await expect(chip("rating:g")).toHaveCount(0);
 	await expect(pixiv).toHaveValue("");
 	await pixiv.fill("夕焼け");
 	await pixiv.press("Enter");
 	await expect(chip("夕焼け")).toBeVisible();
+	const removed = waitForViewerSearch(page, "pixiv", "風景");
 	await pixiv.press("Backspace");
 	await expect(chip("夕焼け")).toHaveCount(0);
-	await expect.poll(() => searches.at(-1)?.tags).toBe("風景");
+	await removed;
 	await pixiv.fill("未確定");
 	await page.reload();
 	await expect(chip("風景")).toBeVisible();
@@ -1526,7 +1557,7 @@ test("reopens recent Pixiv works in order and clears the saved viewing history",
 	await expect(empty).toBeVisible();
 });
 
-test("reads Pixiv pages vertically, jumps by thumbnail and resumes after reload", async ({
+test("reads Pixiv pages vertically, jumps by thumbnail and resumes after reload @mobile-only", async ({
 	page,
 }, info) => {
 	const work = pixivArtworkSchema.parse({
@@ -1664,7 +1695,7 @@ test("queues selected pixiv pages then all remaining originals in the import inb
 	}
 });
 
-test("connects a pixiv account, restores it on reload and removes private results on logout", async ({
+test("connects a pixiv account, restores it on reload and removes private results on logout @tauri", async ({
 	page,
 }, info) => {
 	const code = "A".repeat(22),
@@ -1866,7 +1897,7 @@ test("pixiv ugoira switches between the preview and shared video player", async 
 	await expect(detail.getByRole("img", { name: artwork.title })).toBeVisible();
 });
 
-test("pixiv keeps the ranking on a failed append, retries the same page and starts a new tag from the top", async ({
+test("pixiv keeps the ranking on a failed append, retries the same page and starts a new tag from the top @320", async ({
 	page,
 	browserHealth,
 }, info) => {

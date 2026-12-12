@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { getE2eRuntimeDir } from "./fixture";
 import type { Page, Request } from "@playwright/test";
 import { test as base, expect } from "@playwright/test";
 
@@ -78,13 +80,28 @@ export async function expectRouteHealthy(page: Page): Promise<void> {
 	);
 }
 
+/** Dismiss a known toast before it obscures the next control. */
+export async function dismissNotification(page: Page, text: string) {
+	await page
+		.getByRole("listitem")
+		.filter({ hasText: text })
+		.getByRole("button", { name: "通知を閉じる", exact: true })
+		.click();
+}
+
 export async function waitForAppHydration(page: Page): Promise<void> {
-	await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
+	// Check on the browser's next frame instead of backing off between
+	// assertions. Allow the hydrated UI to paint before interacting with it.
+	await page.waitForFunction(
+		async () => {
+			if (document.documentElement.dataset.hydrated !== "true") return false;
+			await new Promise<void>((resolve) => {
 				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-			}),
+			});
+			return true;
+		},
+		undefined,
+		{ timeout: 15_000 },
 	);
 }
 
@@ -114,7 +131,32 @@ async function collectPagePerformance(
 	});
 }
 
-export const test = base.extend<{ browserHealth: BrowserHealth }>({
+export const test = base.extend<
+	{ browserHealth: BrowserHealth },
+	{ appServer: string | undefined }
+>({
+	// Worker fixtures run before beforeAll, including specs writing files
+	// that the server must read from the same isolated runtime.
+	appServer: [
+		// oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
+		async ({}, use, worker) => {
+			const ports = process.env.E2E_WORKER_PORTS;
+			if (!ports || worker.project.name === "tauri") return use(undefined);
+
+			const port = ports.split(",")[worker.parallelIndex];
+			if (!port)
+				throw new Error(`Missing server for worker ${worker.parallelIndex}`);
+			if (port !== process.env.E2E_PORT) {
+				process.env.E2E_RUNTIME_DIR = join(
+					getE2eRuntimeDir(),
+					`worker-${worker.parallelIndex}`,
+				);
+			}
+			await use(`http://127.0.0.1:${port}`);
+		},
+		{ scope: "worker", auto: true },
+	],
+	baseURL: async ({ baseURL, appServer }, use) => use(appServer ?? baseURL),
 	browserHealth: [
 		async ({ context, page }, use, testInfo) => {
 			const failures: string[] = [];

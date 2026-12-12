@@ -1,5 +1,5 @@
-import { isRecord } from "../../utils/type-guards";
-import type { TagData, Workflow } from "./schemas";
+import { isUiGraph } from "./schemas";
+import type { TagData, Workflow, UiGraph } from "./schemas";
 
 /**
  * Options for tag extraction from ComfyUI workflow
@@ -15,21 +15,6 @@ const DEFAULT_OPTIONS: Required<TagExtractionOptions> = {
 	negativeKeywords: ["negative"],
 	negativeTags: ["lowres"],
 };
-
-/*
-function _extractTagsFromWidgetValue(
-  widgetValue: unknown,
-  extractedTags: string[]
-) {
-  if (typeof widgetValue === "string") {
-    const tags = widgetValue
-      .split(",")
-      .map((tag) => tag.trim())
-      .filter((tag) => tag.length > 0);
-    extractedTags.push(...tags);
-  }
-}
-*/
 
 /**
  * Splits a widget string into normalized tags and classifies the entire value
@@ -83,62 +68,68 @@ export function processWidgetValueTags(
 	return { positiveTags: newPositiveTags, negativeTags: newNegativeTags };
 }
 
-type ProcessWorkflowNodeParams = {
-	node: unknown;
-	positiveNodeTypes: string[];
-	options: TagExtractionOptions | undefined;
-	positiveTags: TagData[];
-	negativeTags: TagData[];
-};
+function* uiWidgetValues(node: UiGraph["nodes"][number]) {
+	const values = node.widgets_values;
+	if (!values) return;
+	const connected = new Set<string>();
+	if (Array.isArray(node.inputs)) {
+		for (const input of node.inputs) {
+			if (input.link == null) continue;
+			const widget = input.widget;
+			if (
+				widget &&
+				typeof widget === "object" &&
+				"name" in widget &&
+				typeof widget.name === "string"
+			) {
+				connected.add(widget.name);
+			}
+			if (widget || input.type === "STRING" || input.name === "text")
+				connected.add(input.name);
+		}
+	}
+	// Positional values have no reliable name mapping for custom nodes.
+	if (Array.isArray(values) && connected.size > 0) return;
+	for (const [name, value] of Object.entries(values)) {
+		if (!connected.has(name)) yield value;
+	}
+}
 
-function processWorkflowNode({
-	node,
-	positiveNodeTypes,
-	options,
-	positiveTags,
-	negativeTags,
-}: ProcessWorkflowNodeParams) {
-	if (!isRecord(node)) {
+function* promptValues(workflow: Workflow, nodeTypes: string[]) {
+	if (!isUiGraph(workflow)) {
+		for (const node of Object.values(workflow)) {
+			if (!nodeTypes.includes(node.class_type)) continue;
+			const title =
+				typeof node.title === "string" ? node.title : node._meta?.title;
+			for (const value of Object.values(node.inputs)) yield { value, title };
+		}
 		return;
 	}
 
-	const nodeType = node.type || node.class_type;
-	const meta = node._meta;
-	const nodeTitle =
-		typeof node.title === "string"
-			? node.title
-			: isRecord(meta) && typeof meta.title === "string"
-				? meta.title
-				: undefined;
-
-	if (typeof nodeType === "string" && positiveNodeTypes.includes(nodeType)) {
-		const valuesToProcess: unknown[] = [];
-		if (Array.isArray(node.widgets_values)) {
-			const widgetValues: unknown[] = node.widgets_values;
-			valuesToProcess.push(...widgetValues);
+	// Follow only instantiated definitions, once each even for cyclic references.
+	const pending = [workflow];
+	const visited = new Set<UiGraph>();
+	const definitions = new Map<string, UiGraph>();
+	while (pending.length) {
+		const graph = pending.pop();
+		if (!graph || visited.has(graph)) continue;
+		visited.add(graph);
+		for (const subgraph of graph.definitions?.subgraphs ?? []) {
+			if (subgraph.id) definitions.set(subgraph.id, subgraph);
 		}
-		if (isRecord(node.inputs)) {
-			valuesToProcess.push(...Object.values(node.inputs));
-		}
-
-		const negativeTagSet = new Set(
-			options?.negativeTags ?? DEFAULT_OPTIONS.negativeTags,
-		);
-		for (const widgetValue of valuesToProcess) {
-			const { positiveTags: newPosTags, negativeTags: newNegTags } =
-				processWidgetValueTags(widgetValue, nodeTitle, negativeTagSet, options);
-			positiveTags.push(
-				...newPosTags.map((tag) => ({
-					name: tag,
-					source: "extracted" as const,
-				})),
-			);
-			negativeTags.push(
-				...newNegTags.map((tag) => ({
-					name: tag,
-					source: "extracted" as const,
-				})),
-			);
+		for (const node of graph.nodes) {
+			// NEVER and BYPASS also disable traversal into a subgraph.
+			if (node.mode === 2 || node.mode === 4) continue;
+			const child = definitions.get(node.type);
+			if (child) pending.push(child);
+			if (!nodeTypes.includes(node.type)) continue;
+			const title = node.title ?? node._meta?.title;
+			for (const value of uiWidgetValues(node)) {
+				yield { value, title };
+			}
+			if (node.inputs && !Array.isArray(node.inputs)) {
+				for (const value of Object.values(node.inputs)) yield { value, title };
+			}
 		}
 	}
 }
@@ -160,26 +151,15 @@ export function extractTagsFromWorkflow(
 	const positiveTags: TagData[] = [];
 	const negativeTags: TagData[] = [];
 
-	let nodesToProcess: unknown[] = [];
-	if (workflow && Array.isArray(workflow.nodes)) {
-		nodesToProcess = workflow.nodes;
-	} else if (
-		workflow &&
-		typeof workflow === "object" &&
-		!Array.isArray(workflow)
-	) {
-		// API format (Record<string, Node>)
-		nodesToProcess = Object.values(workflow);
-	}
-
-	for (const node of nodesToProcess) {
-		processWorkflowNode({
-			node,
-			positiveNodeTypes,
-			options,
-			positiveTags,
-			negativeTags,
-		});
+	const negativeTagSet = new Set(
+		options?.negativeTags ?? DEFAULT_OPTIONS.negativeTags,
+	);
+	for (const { value, title } of promptValues(workflow, positiveNodeTypes)) {
+		const tags = processWidgetValueTags(value, title, negativeTagSet, options);
+		for (const name of tags.positiveTags)
+			positiveTags.push({ name, source: "extracted" });
+		for (const name of tags.negativeTags)
+			negativeTags.push({ name, source: "extracted" });
 	}
 
 	if (positiveTags.length > 0 || negativeTags.length > 0) {

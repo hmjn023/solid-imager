@@ -13,28 +13,6 @@ import { expect, test, waitForAppHydration } from "./support/test";
 
 const searchEndpoint = apiPathPattern("media/search");
 const mediaDetailsEndpoint = apiPathPattern("media/getDetails");
-const networkFailures = [
-	{
-		name: "connection failed",
-		errorCode: "connectionfailed",
-		consoleMessage: "net::ERR_CONNECTION_FAILED",
-	},
-	{
-		name: "connection refused",
-		errorCode: "connectionrefused",
-		consoleMessage: "net::ERR_CONNECTION_REFUSED",
-	},
-	{
-		name: "timed out",
-		errorCode: "timedout",
-		consoleMessage: "net::ERR_TIMED_OUT",
-	},
-	{
-		name: "connection reset",
-		errorCode: "connectionreset",
-		consoleMessage: "net::ERR_CONNECTION_RESET",
-	},
-] as const;
 
 async function getGridColumnCount(
 	root: Locator | Page,
@@ -119,16 +97,13 @@ test.describe("loading and recovery", () => {
 			page.getByRole("link", { name: "ライブラリ", exact: true }),
 		).toBeVisible();
 		const screenSkeleton = page.locator('[data-screen-skeleton="media-grid"]');
-		// Production can mount the route content before the route-level fallback
-		// becomes observable. The media-grid loading region is the stable state
-		// shared by both render paths while the search request is gated.
-		const loadingRegion = page
-			.locator('[aria-busy="true"]')
-			.filter({ has: page.locator('[data-skeleton="media-grid"]') })
-			.first();
-		const skeletonGrid = loadingRegion
-			.locator('[data-skeleton="media-grid"]:visible')
-			.first();
+		// The route fallback also has a skeleton, but only the search scroller
+		// has the same available width as the resulting media grid.
+		const results = page.locator('[data-media-scroll="search"]');
+		const loadingRegion = results.locator('[aria-busy="true"]').filter({
+			has: page.locator('[data-skeleton="media-grid"]'),
+		});
+		const skeletonGrid = loadingRegion.locator('[data-skeleton="media-grid"]');
 		await expect(loadingRegion).toBeVisible();
 		await expect(skeletonGrid).toBeVisible();
 		await page.waitForLoadState("load");
@@ -159,21 +134,20 @@ test.describe("loading and recovery", () => {
 		await expect(
 			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
 		).toBeVisible();
-		const firstRowItems = await page
-			.locator("[data-media-id]")
-			.evaluateAll((items) => {
-				const top = items[0]?.getBoundingClientRect().top;
-				return items.filter((item) => item.getBoundingClientRect().top === top)
-					.length;
-			});
-		expect(firstRowItems).toBe(skeletonColumnCount);
-		const tile = await page
+		// Virtualization can replace the initial tiles between Playwright calls.
+		// Read the current row and its dimensions in the same layout pass.
+		const tile = await results
 			.locator("[data-media-grid] [data-media-id]")
-			.first()
-			.evaluate((element) => {
-				const { width, height } = element.getBoundingClientRect();
-				return { width, height };
+			.evaluateAll((items) => {
+				const boxes = items.map((item) => item.getBoundingClientRect());
+				const { top, width, height } = boxes[0];
+				return {
+					width,
+					height,
+					columns: boxes.filter((box) => box.top === top).length,
+				};
 			});
+		expect(tile.columns).toBe(skeletonColumnCount);
 		expect(Math.abs(tile.width - placeholder.width)).toBeLessThan(1);
 		expect(Math.abs(tile.height - placeholder.height)).toBeLessThan(1);
 		await expect(screenSkeleton).toHaveCount(0);
@@ -337,29 +311,27 @@ test.describe("loading and recovery", () => {
 		).toBeVisible();
 	});
 
-	for (const failure of networkFailures) {
-		test(`shows a recoverable error when search ${failure.name}`, async ({
-			page,
-			browserHealth,
-		}) => {
-			browserHealth.allowRequestFailure(apiPathPattern("media/search"));
-			browserHealth.allowConsole(failure.consoleMessage);
-			await page.route(searchEndpoint, (route) =>
-				route.abort(failure.errorCode),
-			);
+	// Fetch reports connection failures and timeouts as the same TypeError.
+	// Exercise the transport retry separately from HTTP 503 and offline recovery.
+	test("shows a recoverable error when search timed out", async ({
+		page,
+		browserHealth,
+	}) => {
+		browserHealth.allowRequestFailure(searchEndpoint, "net::ERR_TIMED_OUT");
+		browserHealth.allowConsole("net::ERR_TIMED_OUT");
+		await page.route(searchEndpoint, (route) => route.abort("timedout"));
 
-			await openLibraryFromAbout(page);
-			await expect(
-				page.getByText("検索結果を取得できませんでした", { exact: true }),
-			).toBeVisible();
+		await openLibraryFromAbout(page);
+		await expect(
+			page.getByText("検索結果を取得できませんでした", { exact: true }),
+		).toBeVisible();
 
-			await page.unroute(searchEndpoint);
-			await page.getByRole("button", { name: "再試行" }).click();
-			await expect(
-				page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-			).toBeVisible();
-		});
-	}
+		await page.unroute(searchEndpoint);
+		await page.getByRole("button", { name: "再試行" }).click();
+		await expect(
+			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
+		).toBeVisible();
+	});
 
 	test("shows a recoverable error when the search service rejects the request", async ({
 		page,

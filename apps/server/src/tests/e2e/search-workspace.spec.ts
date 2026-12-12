@@ -140,12 +140,16 @@ test("shared search selection, bulk dialog, copy, move and delete workflows", as
 		await expect(mediaItem(E2E_PRIMARY_MEDIA_ID)).toBeVisible();
 		await expect(mediaItem(E2E_SIMILAR_MEDIA_ID)).toBeVisible();
 		await mediaItem(E2E_PRIMARY_MEDIA_ID).click({ modifiers: ["Control"] });
-		await mediaItem(E2E_SIMILAR_MEDIA_ID).click({ modifiers: ["Control"] });
 		const bulkActions = page.getByTestId("search-bulk-actions-bar");
+		const bulkActionButton = bulkActions.getByRole("button", {
+			name: "一括操作を実行",
+			exact: true,
+		});
+		await expect(bulkActions).toContainText("1件選択中");
+		await expect(bulkActionButton).toBeEnabled();
+		await mediaItem(E2E_SIMILAR_MEDIA_ID).click({ modifiers: ["Control"] });
 		await expect(bulkActions).toContainText("2件選択中");
-		await bulkActions
-			.getByRole("button", { name: "一括操作を実行", exact: true })
-			.click();
+		await bulkActionButton.click();
 		const bulkDialog = page.getByRole("dialog", {
 			name: "一括操作を実行",
 			exact: true,
@@ -154,6 +158,7 @@ test("shared search selection, bulk dialog, copy, move and delete workflows", as
 			bulkDialog.getByRole("button", { name: "確定", exact: true }),
 		).toBeDisabled();
 		await expect(bulkDialog).toContainText("2件のメディア");
+		await expect(bulkDialog).toContainText("コピー (別ソースへ)");
 		await bulkDialog
 			.getByRole("button", { name: "キャンセル", exact: true })
 			.click();

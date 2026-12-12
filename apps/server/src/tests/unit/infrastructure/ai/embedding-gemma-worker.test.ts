@@ -2,7 +2,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNativeInferenceOptions } from "~/infrastructure/ai/inference-options";
 import { EmbeddingGemmaWorker } from "~/infrastructure/ai/embedding-gemma-worker";
 
@@ -21,12 +21,13 @@ vi.mock("~/infrastructure/ai/dghs-imgutils-loader", () => ({
 describe("EmbeddingGemma worker inference settings", () => {
 	let directory: string;
 	afterEach(async () => {
+		vi.unstubAllEnvs();
 		await inferenceLifecycle.offload();
 		if (directory) await rm(directory, { recursive: true, force: true });
 		vi.clearAllMocks();
 	});
 
-	it("passes provider/device to both native encoders and isolates queued configuration changes", async () => {
+	beforeEach(async () => {
 		directory = await mkdtemp(path.join(tmpdir(), "embedding-worker-test-"));
 		mocks.modulePath = path.join(directory, "native.cjs");
 		// Run the actual worker transport against a deterministic native boundary.
@@ -41,6 +42,7 @@ describe("EmbeddingGemma worker inference settings", () => {
         vector[0] = kind;
         vector[1] = options.provider === 'cuda' ? 1 : options.provider === 'intel_gpu' ? 2 : 3;
         vector[2] = options.device === 'GPU.1' ? 1 : 0;
+        vector[3] = model.maxSoftTokens ?? 0;
         return [vector];
       }
       exports.embeddinggemma2ImageEncode = (paths, model, options) => encode(1, model, options);
@@ -51,6 +53,30 @@ describe("EmbeddingGemma worker inference settings", () => {
       };
     `,
 		);
+	});
+
+	it("reduces the vision budget only for isolated E2E images", async () => {
+		const worker = new EmbeddingGemmaWorker();
+		const options = createNativeInferenceOptions({ provider: "cpu" });
+		const budget = async (kind: "image" | "text") =>
+			(await worker.encode(kind, "fixture", options))[3];
+
+		vi.stubEnv("E2E", undefined);
+		vi.stubEnv("E2E_FRESH", undefined);
+		vi.stubEnv("DB_HOST", "pglite");
+		vi.stubEnv("E2E_RUNTIME_DIR", directory);
+		expect(await budget("image")).toBe(0);
+		vi.stubEnv("E2E", "1");
+		expect(await budget("image")).toBe(70);
+		expect(await budget("text")).toBe(0);
+		vi.stubEnv("E2E_FRESH", "1");
+		expect(await budget("image")).toBe(0);
+		vi.stubEnv("E2E_FRESH", undefined);
+		vi.stubEnv("E2E_RUNTIME_DIR", undefined);
+		expect(await budget("image")).toBe(0);
+	});
+
+	it("passes provider/device to both native encoders and isolates queued configuration changes", async () => {
 		const worker = new EmbeddingGemmaWorker();
 		const cuda = createNativeInferenceOptions({
 			provider: "cuda",

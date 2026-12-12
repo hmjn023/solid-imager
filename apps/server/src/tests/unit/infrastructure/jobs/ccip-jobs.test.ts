@@ -16,12 +16,14 @@ const recordOutcome = vi.fn();
 
 const jobRepository: IJobRepository = {
 	create: vi.fn(),
+	enqueueMany: vi.fn(),
 	createBatch: vi.fn(),
 	finishAttempt: vi.fn().mockResolvedValue("completed"),
 	finishBatch: vi.fn().mockResolvedValue("completed"),
 	createIfUnique: vi.fn(),
 	findById: vi.fn(),
 	findPending: vi.fn(),
+	peekPendingTypes: vi.fn(),
 	markAsInProgress: vi.fn(),
 	markAsCompleted: vi.fn(),
 	markAsFailed: vi.fn(),

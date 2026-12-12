@@ -116,15 +116,21 @@ test("the oRPC media endpoint serves byte ranges and a bodyless HEAD @dev-smoke"
 }) => {
 	const path = mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID);
 	const original = await readFile(getFixtureMediaPath(E2E_PRIMARY_FILE_NAME));
-	const head = await request.head(path, { headers: { Range: "bytes=0-7" } });
-	expect(head.status()).toBe(200);
-	expect(head.headers()).toMatchObject({
-		"accept-ranges": "bytes",
-		"content-length": String(original.length),
-		"content-type": "image/png",
-	});
-	expect(head.headers()).not.toHaveProperty("content-range");
-	expect(await head.body()).toHaveLength(0);
+	expect(original.length).toBeGreaterThan(8);
+	const heads = await Promise.all([
+		request.head(path),
+		request.head(path, { headers: { Range: "bytes=0-7" } }),
+	]);
+	for (const head of heads) {
+		expect(head.status()).toBe(200);
+		expect(head.headers()).toMatchObject({
+			"accept-ranges": "bytes",
+			"content-length": String(original.length),
+			"content-type": "image/png",
+		});
+		expect(head.headers()).not.toHaveProperty("content-range");
+		expect(await head.body()).toHaveLength(0);
+	}
 
 	const partial = await request.get(path, { headers: { Range: "bytes=0-7" } });
 	expect(partial.status()).toBe(206);

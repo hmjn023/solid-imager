@@ -51,7 +51,7 @@ vi.mock("node:fs/promises", () => ({
 
 vi.mock("~/infrastructure/db/repositories", () => ({
 	MediaRepository: {
-		findAllPathsBySourceId: vi.fn().mockResolvedValue([
+		findAllPathsBySourceId: vi.fn(async () => [
 			{ id: "id1", filePath: "file1.jpg" },
 			{ id: "id2", filePath: "sub/file2.png" },
 			{ id: "id3", filePath: "file_to_delete.mp4" },
@@ -59,13 +59,13 @@ vi.mock("~/infrastructure/db/repositories", () => ({
 		delete: vi.fn(),
 	},
 	DrizzleSourceRepository: {
-		findById: vi.fn().mockResolvedValue({
+		findById: vi.fn(async () => ({
 			id: "source-1",
 			type: "local",
 			connectionInfo: { path: "/fake/path" },
-		}),
-		findAll: vi.fn().mockResolvedValue([]),
-		update: vi.fn().mockResolvedValue(undefined),
+		})),
+		findAll: vi.fn(async () => []),
+		update: vi.fn(async () => undefined),
 	},
 }));
 
@@ -89,22 +89,21 @@ vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/service-registry", () => ({
-	services: {
-		getConfigService: vi.fn().mockReturnValue({
-			getConfig: vi.fn().mockReturnValue({
-				jobs: { concurrency: 5 },
-				media: {
-					supportedExtensions: {
-						image: [".jpg", ".png"],
-						video: [".mp4"],
-						audio: [".mp3"],
-					},
+vi.mock("~/infrastructure/service-registry", () => {
+	const configService = {
+		getConfig: vi.fn(() => ({
+			jobs: { concurrency: 5 },
+			media: {
+				supportedExtensions: {
+					image: [".jpg", ".png"],
+					video: [".mp4"],
+					audio: [".mp3"],
 				},
-			}),
-		}),
-	},
-}));
+			},
+		})),
+	};
+	return { services: { getConfigService: () => configService } };
+});
 
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import {
@@ -113,11 +112,11 @@ import {
 } from "~/infrastructure/db/repositories";
 import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
 
-describe("DirectorySyncService", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-	});
+beforeEach(() => {
+	vi.resetAllMocks();
+});
 
+describe("DirectorySyncService", () => {
 	describe("syncMediaSource", () => {
 		it("should process additions and deletions correctly", async () => {
 			const mediaSourceId = "source-1";
@@ -246,12 +245,6 @@ function mediaRecord(mediaSourceId: string, filePath: string) {
 }
 
 describe("large source sync and recovery", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		vi.mocked(MediaProcessingService.registerAndProcess).mockReset();
-		vi.mocked(MediaRepository.delete).mockReset();
-	});
-
 	it("reserves all files once before registering at most five at a time", async () => {
 		const count = 115_894;
 		let scanned = 0;
@@ -443,7 +436,6 @@ describe("large source sync and recovery", () => {
 
 describe("directory sync final outcomes", () => {
 	beforeEach(() => {
-		vi.clearAllMocks();
 		vi.mocked(DrizzleSourceRepository.findById).mockResolvedValue({
 			id: "outcome-source",
 			name: "source",

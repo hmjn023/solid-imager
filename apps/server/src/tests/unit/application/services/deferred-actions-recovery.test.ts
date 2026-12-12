@@ -27,7 +27,7 @@ vi.mock("~/infrastructure/jobs/thumbnails", () => ({
 vi.mock("~/infrastructure/service-registry", () => ({
 	services: {
 		getMediaStorage: () => ({ deleteFile: mocks.deleteFile }),
-		getJobRepository: () => ({ create: mocks.createJob }),
+		getJobRepository: () => ({ enqueueMany: mocks.createJob }),
 	},
 }));
 vi.mock("~/infrastructure/jobs/tagging-jobs", () => ({
@@ -121,11 +121,26 @@ describe("committed move cleanup", () => {
 	it("cleans up the original and notifies both sources when post-commit job enqueue fails", async () => {
 		const failure = new Error("queue unavailable");
 		mocks.createJob.mockRejectedValueOnce(failure);
-		actions.jobs.push({
-			mediaSourceId: targetId,
-			jobs: [{ type: "processMedia" }],
-		});
+		actions.jobs.push(
+			{ mediaSourceId: targetId, jobs: [{ type: "processMedia", mediaId }] },
+			{
+				mediaSourceId: sourceId,
+				jobs: [{ type: "processMedia", sourcePath: "/source" }],
+			},
+		);
 		await expect(executeDeferredActions(actions)).rejects.toBe(failure);
+		expect(mocks.createJob).toHaveBeenCalledExactlyOnceWith([
+			{
+				type: "processMedia",
+				mediaSourceId: targetId,
+				payload: expect.objectContaining({ mediaId }),
+			},
+			{
+				type: "processMedia",
+				mediaSourceId: sourceId,
+				payload: expect.objectContaining({ sourcePath: "/source" }),
+			},
+		]);
 		expect(mocks.deleteFile).toHaveBeenCalledOnce();
 		expect(mocks.deleteThumbnail).toHaveBeenCalledOnce();
 		expect(mocks.publish).toHaveBeenCalledTimes(2);

@@ -1,5 +1,11 @@
 import type { Page } from "@playwright/test";
 
+export function settingsSavedNotification(page: Page) {
+	return page
+		.getByRole("region", { name: "通知", exact: true })
+		.getByText("設定を保存しました", { exact: true });
+}
+
 export function settingsCategorySelect(page: Page) {
 	return page.getByRole("combobox", { name: /^設定カテゴリ(?: |$)/ });
 }

@@ -4,7 +4,7 @@ import path from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
+import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import {
 	CCIP_VECTOR_DIMENSIONS,
@@ -14,21 +14,9 @@ import {
 	medias,
 } from "~/infrastructure/db/schema";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
-import {
-	AuthorRepository,
-	DrizzleCharacterRepository,
-	IpRepository,
-	JobRepository,
-	MediaRepository,
-	ProjectRepository,
-	DrizzleSourceRepository,
-	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+import { MediaRepository } from "~/infrastructure/db/repositories";
 import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
 import { MediaService } from "~/infrastructure/services/media-service";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
 const MEDIA_NOT_FOUND_PATTERN = /Media.*not found/;
 
@@ -78,17 +66,7 @@ describe("deleteMedia Integration", () => {
 
 	beforeAll(async () => {
 		directory = await mkdtemp(path.join(tmpdir(), "si-media-delete-"));
-		services.registerMediaRepository(MediaRepository);
-		services.registerSourceRepository(DrizzleSourceRepository);
-		services.registerMediaStorage(ServerMediaStorage);
-		services.registerTagRepository(TagRepository);
-		services.registerImageProcessor(ImageProcessor);
-		services.registerAuthorRepository(AuthorRepository);
-		services.registerProjectRepository(ProjectRepository);
-		services.registerCharacterRepository(DrizzleCharacterRepository);
-		services.registerIpRepository(IpRepository);
-		services.registerJobRepository(JobRepository);
-		services.registerAiClient(new RustAiClient());
+		initServices();
 
 		await db.delete(medias);
 
