@@ -10,10 +10,8 @@ import {
 } from "@solid-imager/db";
 import { jobs, mediaSources } from "@solid-imager/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import {
 	afterAll,
 	beforeAll,
@@ -23,8 +21,7 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { MIGRATIONS_DIR } from "~/tests/paths";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { createTestDatabase } from "@solid-imager/db/testing";
 
 const state = vi.hoisted(() => ({
 	database: undefined as DrizzleExecutor | undefined,
@@ -100,13 +97,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				);
 			`);
 		} else {
-			const pglite = createPglite();
-			client = pglite;
-			const pgliteDatabase = drizzle({ client: pglite, relations });
-			database = pgliteDatabase;
-			await migrate(pgliteDatabase, {
-				migrationsFolder: MIGRATIONS_DIR,
-			});
+			({ client, database } = await createTestDatabase());
 		}
 		state.database = database;
 		repositories = createRepositories(() => database, {
@@ -126,6 +117,34 @@ describe("persisted import, attempt and batch transitions", () => {
 			type: "local",
 			connectionInfo: { path: "/tmp/855-state-test" },
 		});
+	});
+
+	it("keeps all jobs across insert batches and counts only non-conflicting rows on replay", async () => {
+		const items = Array.from({ length: 501 }, (_, index) => ({
+			id: randomUUID(),
+			mediaSourceId: SOURCE_ID,
+			type: "processMedia",
+			payload: { mediaId: String(index) },
+		}));
+		expect(await repositories.job.enqueueMany([])).toBe(0);
+		expect(await repositories.job.enqueueMany(items)).toBe(items.length);
+		const extra = {
+			...items[0],
+			id: randomUUID(),
+			payload: { mediaId: "extra" },
+		};
+		expect(
+			await repositories.job.enqueueMany([items[0], extra], {
+				ignoreConflicts: true,
+			}),
+		).toBe(1);
+		await expect(repositories.job.enqueueMany([items[0]])).rejects.toThrow();
+		const saved = await database
+			.select({ id: jobs.id, payload: jobs.payload })
+			.from(jobs);
+		expect(new Map(saved.map((row) => [row.id, row.payload]))).toEqual(
+			new Map([...items, extra].map((item) => [item.id, item.payload])),
+		);
 	});
 
 	it("filters statuses and types before pagination and uses the same visibility rules for totals", async () => {
@@ -706,6 +725,34 @@ describe("persisted import, attempt and batch transitions", () => {
 			status: "completed",
 			cancelRequestedAt: null,
 		});
+	});
+
+	it("only hints at pending worker jobs and never filters using a truncated queue", async () => {
+		await database
+			.insert(jobs)
+			.values([
+				{ type: "import_request" },
+				{ type: "import_batch_target" },
+				{ type: "import_upload" },
+				{ type: "bulk_tagging_parent" },
+				{ type: "processMedia", status: "completed" },
+			]);
+		expect(await repositories.job.peekPendingTypes()).toEqual([]);
+		await database
+			.insert(jobs)
+			.values([
+				{ type: "processMedia" },
+				{ type: "processMedia" },
+				{ type: "import_register", payload: { retrySubmission: true } },
+			]);
+		expect((await repositories.job.peekPendingTypes())?.sort()).toEqual([
+			"import_register",
+			"processMedia",
+		]);
+		await database
+			.insert(jobs)
+			.values(Array.from({ length: 100 }, () => ({ type: "processMedia" })));
+		expect(await repositories.job.peekPendingTypes()).toBeNull();
 	});
 
 	it("does not claim legacy pending parents even when explicitly included", async () => {

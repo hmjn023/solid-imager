@@ -13,34 +13,13 @@ import {
 } from "vitest";
 import { db } from "~/infrastructure/db/index";
 import { mediaSources } from "~/infrastructure/db/schema";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
-import {
-	AuthorRepository,
-	DrizzleCharacterRepository,
-	IpRepository,
-	MediaRepository,
-	ProjectRepository,
-	DrizzleSourceRepository,
-	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+import { initServices } from "~/infrastructure/bootstrap";
+import { MediaRepository } from "~/infrastructure/db/repositories";
 import { MediaService } from "~/infrastructure/services/media-service";
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
 describe("File System Access Denied Integration", () => {
-	beforeAll(() => {
-		services.registerMediaRepository(MediaRepository);
-		services.registerSourceRepository(DrizzleSourceRepository);
-		services.registerMediaStorage(ServerMediaStorage);
-		services.registerTagRepository(TagRepository);
-		services.registerImageProcessor(ImageProcessor);
-		services.registerAuthorRepository(AuthorRepository);
-		services.registerProjectRepository(ProjectRepository);
-		services.registerCharacterRepository(DrizzleCharacterRepository);
-		services.registerIpRepository(IpRepository);
-		services.registerAiClient(new RustAiClient());
-	});
+	beforeAll(initServices);
 	let directory: string;
 	let sourceId: string;
 	let mediaId: string;

@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import {
 	pixivDownloadItem,
 	type PixivArtwork,
@@ -66,10 +67,12 @@ test("import inbox previews the full image and details without changing the sele
 					),
 			)
 			.toBe(2);
-		await page.screenshot({
-			path: testInfo.outputPath("import-inbox.png"),
-			animations: "disabled",
-		});
+		if (E2E_RECORDING !== "off") {
+			await page.screenshot({
+				path: testInfo.outputPath("import-inbox.png"),
+				animations: "disabled",
+			});
+		}
 		const second = items[1];
 		await inbox.getByText(second.description, { exact: true }).click();
 		await expect(inbox.getByText("2件中1件 選択中")).toBeVisible();
@@ -97,10 +100,12 @@ test("import inbox previews the full image and details without changing the sele
 			)
 			.toBeGreaterThan(0);
 		await expect(image).toHaveCSS("object-fit", "contain");
-		await page.screenshot({
-			path: testInfo.outputPath("import-preview.png"),
-			animations: "disabled",
-		});
+		if (E2E_RECORDING !== "off") {
+			await page.screenshot({
+				path: testInfo.outputPath("import-preview.png"),
+				animations: "disabled",
+			});
+		}
 		await page.keyboard.press("Escape");
 		await expect(preview).toBeHidden();
 		await expect(openPreview).toBeFocused();

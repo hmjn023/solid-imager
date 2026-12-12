@@ -15,6 +15,11 @@ const sourceId = "11111111-1111-4111-8111-111111111111";
 const otherSourceId = "22222222-2222-4222-8222-222222222222";
 const mediaId = "33333333-3333-4333-8333-333333333333";
 const modifiedAt = new Date("2026-10-01T00:00:00Z");
+const allRelations = {
+	hasCharacters: true,
+	hasIps: true,
+	hasPositiveTags: true,
+};
 
 function media(id = mediaId, changes: Partial<Media> = {}): Media {
 	return {
@@ -37,7 +42,9 @@ function media(id = mediaId, changes: Partial<Media> = {}): Media {
 
 function setup() {
 	const repository = {
-		findById: vi.fn<() => Promise<Media | null>>().mockResolvedValue(media()),
+		findRelatedAnchor: vi
+			.fn<MediaRelatedReader["findRelatedAnchor"]>()
+			.mockResolvedValue({ ...media(), ...allRelations }),
 		findByIds: vi
 			.fn<(ids: string[]) => Promise<Media[]>>()
 			.mockResolvedValue([]),
@@ -209,7 +216,9 @@ describe("RelatedMediaService", () => {
 		"checks anchor existence, active status and source before any recommendations",
 		async (anchor) => {
 			const { repository, store, service } = setup();
-			repository.findById.mockResolvedValue(anchor);
+			repository.findRelatedAnchor.mockResolvedValue(
+				anchor && { ...anchor, ...allRelations },
+			);
 
 			await expect(
 				service.getRelated({ sourceId, mediaId }),
@@ -232,16 +241,45 @@ describe("RelatedMediaService", () => {
 
 	it("skips embedding reads for audio anchors and handles empty relations", async () => {
 		const { repository, store, service } = setup();
-		repository.findById.mockResolvedValue(
-			media(mediaId, { mediaType: "audio" }),
-		);
+		repository.findRelatedAnchor.mockResolvedValue({
+			...media(mediaId, { mediaType: "audio" }),
+			hasCharacters: false,
+			hasIps: false,
+			hasPositiveTags: false,
+		});
 		expect(await service.getRelated({ sourceId, mediaId })).toEqual({
 			items: [],
 			recommendations: [],
 			similarityStatus: "not_indexed",
 		});
 		expect(store.get).not.toHaveBeenCalled();
+		expect(repository.findRelatedByRelation).not.toHaveBeenCalled();
+		expect(repository.findRelatedByTags).not.toHaveBeenCalled();
+		expect(repository.getRelatedMediaSignals).not.toHaveBeenCalled();
 	});
+
+	it.each(["character", "ip"] as const)(
+		"loads only the available %s relation and still checks image similarity",
+		async (relation) => {
+			const { repository, store, service } = setup();
+			repository.findRelatedAnchor.mockResolvedValue({
+				...media(),
+				hasCharacters: relation === "character",
+				hasIps: relation === "ip",
+				hasPositiveTags: false,
+			});
+			await service.getRelated({ sourceId, mediaId });
+			expect(store.nearestRelated).toHaveBeenCalledOnce();
+			expect(repository.findRelatedByRelation).toHaveBeenCalledOnce();
+			expect(repository.findRelatedByRelation).toHaveBeenCalledWith(
+				mediaId,
+				relation,
+				96,
+				"default",
+			);
+			expect(repository.findRelatedByTags).not.toHaveBeenCalled();
+		},
+	);
 
 	it("returns 48 distinct recommendations when the detail grid has enough matches", async () => {
 		const { repository, service } = setup();
@@ -264,18 +302,25 @@ describe("RelatedMediaService", () => {
 			await expect(
 				service.getRelated({ sourceId, mediaId, limit }),
 			).rejects.toThrow();
-			expect(repository.findById).not.toHaveBeenCalled();
+			expect(repository.findRelatedAnchor).not.toHaveBeenCalled();
 		},
 	);
 
 	it("uses positive tag matches without an image index or character/IP links", async () => {
 		const { repository, store, service } = setup();
 		const candidate = media("44444444-4444-4444-8444-444444444444");
+		repository.findRelatedAnchor.mockResolvedValue({
+			...media(),
+			hasCharacters: false,
+			hasIps: false,
+			hasPositiveTags: true,
+		});
 		store.get.mockResolvedValue(null);
 		repository.findRelatedByTags.mockResolvedValue([
 			{ media: candidate, score: 0.75 },
 		]);
 		const result = await service.getRelated({ sourceId, mediaId });
+		expect(repository.findRelatedByRelation).not.toHaveBeenCalled();
 		expect(result.similarityStatus).toBe("not_indexed");
 		expect(result.recommendations.map((item) => item.media.id)).toEqual([
 			candidate.id,

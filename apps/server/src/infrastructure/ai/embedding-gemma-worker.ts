@@ -37,11 +37,22 @@ export class EmbeddingGemmaWorker {
 			this.generation = inferenceLifecycle.generation;
 			this.initializedRequests.clear();
 		}
-		const key = JSON.stringify({ kind, ...options });
+		// Synthetic E2E images and video thumbnails need only the smallest
+		// vision budget. Never persist these vectors in a regular library.
+		const vision =
+			kind === "image" &&
+			process.env.E2E === "1" &&
+			process.env.E2E_RUNTIME_DIR &&
+			process.env.DB_HOST === "pglite" &&
+			process.env.E2E_FRESH !== "1"
+				? { maxSoftTokens: 70 }
+				: {};
+		const key = JSON.stringify({ kind, ...options, ...vision });
 		const initializing = !this.initializedRequests.has(key);
 		const startedAt = performance.now();
 		const context = {
 			kind,
+			...vision,
 			model: EMBEDDING_GEMMA_MODEL,
 			provider: options.provider ?? options.backend ?? "auto",
 			device:
@@ -56,7 +67,7 @@ export class EmbeddingGemmaWorker {
 				"EmbeddingGemma 2 first inference started (including model initialization)",
 			);
 		try {
-			const model = { dtype: "q8", dimensions: 768 };
+			const model = { dtype: "q8", dimensions: 768, ...vision };
 			const vectors =
 				kind === "image"
 					? await nativeInferenceProcess.call(

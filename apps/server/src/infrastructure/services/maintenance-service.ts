@@ -11,6 +11,17 @@ type MaintenanceMediaIndex = Pick<
 	"findAllMediaIndices" | "findIdsWithMissingGenerationInfo"
 >;
 
+function isForeignKeyViolation(error: unknown): boolean {
+	// Drizzle wraps the driver error. Bun SQL exposes the SQLSTATE as errno.
+	const cause = error instanceof Error && error.cause ? error.cause : error;
+	return (
+		typeof cause === "object" &&
+		cause !== null &&
+		(("code" in cause && cause.code === "23503") ||
+			("errno" in cause && cause.errno === "23503"))
+	);
+}
+
 export class MaintenanceService {
 	constructor(
 		private readonly mediaRepo: MaintenanceMediaIndex,
@@ -203,40 +214,53 @@ export class MaintenanceService {
 		);
 
 		let queuedCount = 0;
-		const CHUNK_SIZE = 50;
-
-		for (let i = 0; i < items.length; i += CHUNK_SIZE) {
-			const chunk = items.slice(i, i + CHUNK_SIZE);
-			const results = await Promise.allSettled(
-				chunk.map(async (item) => {
-					const basePath = sources.get(item.mediaSourceId);
-					if (!basePath) {
-						return false; // Skip non-local or missing sources
-					}
-
-					try {
-						return await this.jobRepo.createIfUnique({
+		const batchSize = 500;
+		for (let offset = 0; offset < items.length; offset += batchSize) {
+			const pending = items
+				.slice(offset, offset + batchSize)
+				.flatMap((item) => {
+					const sourcePath = sources.get(item.mediaSourceId);
+					if (!sourcePath) return [];
+					return [
+						{
 							type: "processMedia",
 							mediaSourceId: item.mediaSourceId,
-							payload: {
-								mediaId: item.id,
-								sourcePath: basePath,
-								...options,
-							},
-						});
-					} catch (err) {
+							payload: { mediaId: item.id, sourcePath, ...options },
+						},
+					];
+				});
+			if (pending.length > 1) {
+				try {
+					queuedCount += await this.jobRepo.enqueueMany(pending, {
+						ignoreConflicts: true,
+					});
+					continue;
+				} catch (err) {
+					// Retry only a rejected statement. A dropped connection may have
+					// committed the entire batch, and standalone jobs need not be unique.
+					if (!isForeignKeyViolation(err)) {
 						logger.error(
-							{ err, mediaId: item.id },
-							"Failed to queue media process job",
+							{ err, count: pending.length },
+							"Unable to confirm recovery job batch",
 						);
-						return false;
+						continue;
 					}
-				}),
-			);
-
-			queuedCount += results.filter(
-				(r) => r.status === "fulfilled" && r.value,
-			).length;
+					logger.warn(
+						{ err },
+						"Batch enqueue failed, retrying individual media",
+					);
+				}
+			}
+			for (const job of pending) {
+				try {
+					if (await this.jobRepo.createIfUnique(job)) queuedCount++;
+				} catch (err) {
+					logger.error(
+						{ err, mediaId: job.payload.mediaId },
+						"Failed to queue media process job",
+					);
+				}
+			}
 		}
 
 		if (queuedCount > 0) {

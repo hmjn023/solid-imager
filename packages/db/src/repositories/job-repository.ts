@@ -21,7 +21,6 @@ import {
 	isNotNull,
 	isNull,
 	lt,
-	ne,
 	notInArray,
 	type SQL,
 	sql,
@@ -37,6 +36,18 @@ import {
 import { jobs } from "../schema";
 import { normalizedPayloadExpression } from "./job-payload";
 import type { DrizzleExecutor } from "../types";
+
+const PENDING_TYPE_SCAN_LIMIT = 64;
+
+// Only child jobs can carry an import context. Avoid transferring the input
+// and result of every standalone job back from the database on transitions.
+const PARENT_CONTEXT = {
+	parentId: jobs.parentId,
+	payload:
+		sql`CASE WHEN ${jobs.parentId} IS NOT NULL THEN ${jobs.payload} END`.mapWith(
+			jobs.payload,
+		),
+};
 
 type RawClaimedJob = {
 	id: unknown;
@@ -98,6 +109,25 @@ export function createJobRepository(
 			return mapJob(created);
 		},
 
+		async enqueueMany(items, options) {
+			const batchSize = 500;
+			let inserted = 0;
+			for (let offset = 0; offset < items.length; offset += batchSize) {
+				const batch = items.slice(offset, offset + batchSize);
+				const query = db().insert(jobs).values(batch);
+				if (options?.ignoreConflicts) {
+					const rows = await query
+						.onConflictDoNothing()
+						.returning({ id: jobs.id });
+					inserted += rows.length;
+				} else {
+					await query;
+					inserted += batch.length;
+				}
+			}
+			return inserted;
+		},
+
 		async createBatch(parent, dispatch) {
 			if (
 				!isBatchParentJobType(parent.type) ||
@@ -148,7 +178,11 @@ export function createJobRepository(
 							eq(jobs.attemptCount, attemptCount),
 						),
 					)
-					.returning();
+					.returning({
+						...PARENT_CONTEXT,
+						status: jobs.status,
+						type: jobs.type,
+					});
 				if (!finished) return null;
 				const importBatch = readImportBatch(finished);
 				if (importBatch) {
@@ -296,6 +330,19 @@ export function createJobRepository(
 			return job ? mapJob(job) : null;
 		},
 
+		async peekPendingTypes() {
+			// Avoid scanning an entire import on every poll. A partial list could
+			// starve a less common type, so never use it to exclude a pool.
+			const rows = await db()
+				.select({ type: jobs.type })
+				.from(jobs)
+				.where(pendingWorkerJobs())
+				.limit(PENDING_TYPE_SCAN_LIMIT);
+			return rows.length === PENDING_TYPE_SCAN_LIMIT
+				? null
+				: [...new Set(rows.map((row) => row.type))];
+		},
+
 		async findPending(
 			limit: number,
 			options?: {
@@ -309,12 +356,7 @@ export function createJobRepository(
 				);
 			}
 
-			const conditions = [
-				eq(jobs.status, "pending"),
-				ne(jobs.type, "import_request"),
-				notInArray(jobs.type, [...batchParentJobTypes, "import_batch_target"]),
-				workerOwnedSubmission(),
-			];
+			const conditions = [pendingWorkerJobs()];
 
 			if (options?.excludeTypes?.length) {
 				conditions.push(notInArray(jobs.type, options.excludeTypes));
@@ -371,7 +413,7 @@ export function createJobRepository(
 						isNull(jobs.cancelRequestedAt),
 					),
 				)
-				.returning();
+				.returning({ id: jobs.id });
 			return rows.length > 0;
 		},
 
@@ -397,7 +439,7 @@ export function createJobRepository(
 						isNull(jobs.cancelRequestedAt),
 					),
 				)
-				.returning();
+				.returning({ id: jobs.id });
 			return rows.length > 0;
 		},
 
@@ -514,7 +556,7 @@ export function createJobRepository(
 							inArray(jobs.status, ["pending", "in_progress"]),
 						),
 					)
-					.returning();
+					.returning({ ...PARENT_CONTEXT, status: jobs.status });
 				const importBatch = cancelled && readImportBatch(cancelled);
 				if (cancelled?.status === "cancelled" && importBatch) {
 					await settleImportTarget(tx, importBatch);
@@ -570,7 +612,7 @@ export function createJobRepository(
 						eq(jobs.attemptCount, attemptCount),
 					),
 				)
-				.returning();
+				.returning({ id: jobs.id });
 			return rows.length > 0;
 		},
 
@@ -660,7 +702,7 @@ export function createJobRepository(
 					updatedAt: new Date(),
 				})
 				.where(eq(jobs.id, parentId))
-				.returning();
+				.returning({ payload: jobs.payload });
 			return batchParentPayloadSchema.parse(parent?.payload);
 		},
 
@@ -747,13 +789,7 @@ export function createJobRepository(
 				);
 			}
 
-			const conditions = [
-				sql`status = 'pending'`,
-				sql`type NOT IN ('import_request','import_batch_target')`,
-				workerOwnedSubmission(),
-				importStageReady(),
-				sql`type NOT IN ${sqlTuple([...batchParentJobTypes])}`,
-			];
+			const conditions = [pendingWorkerJobs(), importStageReady()];
 
 			if (options?.excludeTypes?.length) {
 				conditions.push(sql`type NOT IN ${sqlTuple(options.excludeTypes)}`);
@@ -818,7 +854,7 @@ export function createJobRepository(
 						updatedAt: new Date(),
 					})
 					.where(and(staleBaseCondition, isNotNull(jobs.cancelRequestedAt)))
-					.returning();
+					.returning(PARENT_CONTEXT);
 				// A crashed worker will never call finishAttempt. Recovery owns both
 				// this terminal cancellation and the aggregate's early-failure policy.
 				for (const child of cancelledRows) {
@@ -847,7 +883,7 @@ export function createJobRepository(
 							))`,
 						),
 					)
-					.returning();
+					.returning(PARENT_CONTEXT);
 				for (const child of expired) {
 					const context = readImportBatch(child);
 					if (context) await settleImportTarget(tx, context);
@@ -885,7 +921,7 @@ export function createJobRepository(
 						updatedAt: new Date(),
 					})
 					.where(and(staleBaseCondition, isNull(jobs.cancelRequestedAt)))
-					.returning();
+					.returning({ id: jobs.id });
 
 				return rows.length + cancelledRows.length + expired.length;
 			});
@@ -893,6 +929,13 @@ export function createJobRepository(
 			return recovered;
 		},
 	};
+}
+
+function pendingWorkerJobs() {
+	// Match the partial pending-job indexes even with a generic query plan.
+	return sql`jobs.status = 'pending' AND jobs.type <> 'import_request'
+		AND jobs.type NOT IN ${sqlTuple([...batchParentJobTypes, "import_batch_target"])}
+		AND ${workerOwnedSubmission()}`;
 }
 
 /** External uploads and the initial scan own their reservations until a retry hands work to the worker. */
@@ -922,7 +965,7 @@ async function finishBatchWith(
 				sql`NOT EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('pending', 'in_progress'))`,
 			),
 		)
-		.returning();
+		.returning({ status: jobs.status });
 	return finished ? jobTerminalStatusSchema.parse(finished.status) : null;
 }
 

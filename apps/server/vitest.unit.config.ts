@@ -3,11 +3,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
 	test: {
+		pool: "threads",
 		name: "server-unit",
 		alias: {
 			"~": path.resolve(import.meta.dirname, "./src"),
-
-
 		},
 		environment: "node",
 		globals: true,

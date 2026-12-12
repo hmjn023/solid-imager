@@ -205,14 +205,20 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 | `aube start`                                        | Aube経由の本番サーバー起動 |
 | `bun run check`                                     | lint / format / typecheck |
 | `bun run test`                                      | 全workspaceの通常テスト   |
-| `bun run test:e2e`                                  | devの代表ケースと本番ビルドのアプリE2E全件 |
-| `bun run test:e2e --mode=smoke`                     | devの代表ケースだけを約30秒で検証 |
+| `bun run test:e2e`                                  | devの代表ケースと本番のアプリE2E（操作ごとに画面幅を選択） |
+| `bun run test:e2e --changed`                        | HEADとの差分に関係する本番・コンポーネントE2E |
+| `bun run test:e2e --changed=develop --list`         | developと比べて実行するテストを一覧表示 |
+| `bun run test:e2e --mode=smoke`                     | devの代表ケースだけを検証 |
 | `bun run test:e2e --mode=dev route-reload.spec.ts`  | 編集中のspecだけをdevで検証 |
+| `bun run test:e2e --mode=production`                | 本番ビルドのアプリE2Eを最大3並列で検証 |
+| `E2E_MATRIX=1 bun run test:e2e --mode=production`   | 本番のみで全対応幅とTauriの共有テストを実行 |
 | `bun run test:e2e --mode=components`                | DB不要のコンポーネントE2E |
-| `bun run test:e2e --mode=full`                      | dev・本番ともにアプリE2E全件 |
+| `bun run test:e2e --mode=full`                      | dev・本番で全対応幅のアプリE2E |
 | `bun run format`                                    | Oxfmtによるformat         |
 | `bun run lint`                                      | lint                      |
 | `bun --filter @solid-imager/server run db:generate` | マイグレーション生成      |
+
+ローカルでは入力が同じなら本番サーバーのビルドを再利用します。画像の推論は隔離テスト用の軽量設定を使います。全画面幅で通常の推論設定を使い、キャッシュを無効にして実行するには `E2E_MATRIX=1 E2E_FRESH=1 bun run test:e2e --mode=production` を使います。失敗時はスクリーンショットを保存します。動画とトレースも残す場合は `E2E_RECORD=1` を付けます。[差分実行・並列数・レポートの確認方法](docs/testing-audit.md#実行方法)
 
 ## 設定ファイル
 

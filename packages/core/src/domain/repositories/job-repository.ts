@@ -62,6 +62,11 @@ export type BatchProgress = {
 /** Port for job persistence, claiming, cancellation and batch progress updates. */
 export type IJobRepository = {
 	create(job: NewJob): Promise<Job>;
+	/** Queue standalone work and return the number inserted, without loading payloads back. */
+	enqueueMany(
+		jobs: NewJob[],
+		options?: { ignoreConflicts?: boolean },
+	): Promise<number>;
 	/** Creates the non-executable parent and its dispatch request in one transaction. */
 	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
 	/** Resolves cancellation and the proposed outcome in a single CAS; null means this attempt no longer owns the job. */
@@ -77,6 +82,8 @@ export type IJobRepository = {
 		owner?: import("../jobs/import-batch").ImportWorkOwner,
 	): Promise<Job | null>;
 	findById(id: string): Promise<Job | null>;
+	/** Candidate types before dependency checks. Null means the scan was capped, so try all pools. */
+	peekPendingTypes(): Promise<string[] | null>;
 	findPending(
 		limit: number,
 		options?: {

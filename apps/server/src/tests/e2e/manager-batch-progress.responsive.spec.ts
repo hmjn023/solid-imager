@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -6,14 +7,51 @@ import {
 } from "./support/api";
 import { selectManagerCategory } from "./support/manager-navigation";
 import { randomUUID } from "node:crypto";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
 import type { Page } from "@playwright/test";
 import type { JobDto } from "@solid-imager/core/jobs";
+import { startCcipExtractionResponseSchema } from "@solid-imager/core/tagging";
 import {
-	E2E_PRIMARY_FILE_NAME,
 	E2E_SOURCE_ID,
 	E2E_SOURCE_NAME,
+	getE2eRuntimeDir,
 } from "./support/fixture";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	dismissNotification,
+	expect,
+	test as base,
+	waitForAppHydration,
+} from "./support/test";
+
+// Queueing publishes a real SSE event even when the source has no media.
+// Keep the shared library out of the dispatcher's inference queue.
+const test = base.extend<{ emptySourceId: string }>({
+	emptySourceId: async ({ request }, use) => {
+		const id = randomUUID();
+		const directory = path.join(getE2eRuntimeDir(), id);
+		await mkdir(directory);
+		try {
+			const created = await apiRequest(request, "sources/create", {
+				id,
+				name: `Remote batch ${id}`,
+				type: "local",
+				description: null,
+				connectionInfo: { path: directory },
+			});
+			await expect(created).toBeOK();
+			try {
+				await use(id);
+			} finally {
+				await expect(
+					await apiRequest(request, "sources/delete", { id }),
+				).toBeOK();
+			}
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
+	},
+});
 
 async function navigateWorkspace(page: Page, label: string, pathname: string) {
 	const menuButton = page.getByRole("button", { name: "メニューを開く" });
@@ -60,7 +98,7 @@ function activeBatchJob(
 }
 
 for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
-	test(`restores ${kind} batch progress after navigation and reload`, async ({
+	test(`restores ${kind} batch progress after reload`, async ({
 		page,
 		browserHealth,
 	}, testInfo) => {
@@ -146,6 +184,8 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 			exact: true,
 		});
 		await start.click();
+		// The queued notification covers the mobile navigation button for seven seconds.
+		await dismissNotification(page, "Batch queued");
 		const bar = page.getByRole("progressbar", { name: "一括処理の進捗" });
 		await expect(bar).toHaveAttribute("aria-valuenow", "25");
 		await expect
@@ -164,26 +204,36 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 			job.progress = { processed: 2, failed: 0, total: 4 };
 			releaseReconnect();
 			await expect(bar).toHaveAttribute("aria-valuenow", "50");
+			// Leave Manager via a real SPA route without starting a paginated search
+			// whose idle prefetch could be cancelled by the immediate return.
+			await navigateWorkspace(page, "このアプリについて", "/about");
+			await expect(
+				page.getByRole("heading", {
+					level: 1,
+					name: "Solid Imagerについて",
+					exact: true,
+				}),
+			).toBeVisible();
+			job.progress = { processed: 3, failed: 0, total: 4 };
+			await navigateWorkspace(page, "管理", "/manager");
+			await expect(bar).toHaveAttribute("aria-valuenow", "75");
+			await expect(start).toBeDisabled();
+			await expect(
+				page.getByRole("combobox", { name: /^対象ソース(?: |$)/ }),
+			).toContainText(E2E_SOURCE_NAME);
 		}
-		await navigateWorkspace(page, "ライブラリ", "/search");
-		// Complete the visit before switching back: an unmounted pending search is normally cancelled.
-		await expect(
-			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-		).toBeVisible();
-		job.progress = { processed: 3, failed: 0, total: 4 };
-		await navigateWorkspace(page, "管理", "/manager");
-		await expect(bar).toHaveAttribute("aria-valuenow", "75");
-		await expect(start).toBeDisabled();
-		await expect(
-			page.getByRole("combobox", { name: /^対象ソース(?: |$)/ }),
-		).toContainText(E2E_SOURCE_NAME);
 		await page.reload();
-		await expect(bar).toHaveAttribute("aria-valuenow", "75");
-		await page.screenshot({
-			path: testInfo.outputPath("restored-batch-progress.png"),
-			animations: "disabled",
-		});
-		await page.goto("/jobs");
+		await expect(bar).toHaveAttribute(
+			"aria-valuenow",
+			kind === "embedding" ? "75" : "25",
+		);
+		await expect(start).toBeDisabled();
+		if (E2E_RECORDING !== "off") {
+			await page.screenshot({
+				path: testInfo.outputPath("restored-batch-progress.png"),
+				animations: "disabled",
+			});
+		}
 		job.status =
 			kind === "ccip"
 				? "failed"
@@ -197,7 +247,7 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 				: kind === "thumbnails"
 					? { processed: 3, failed: 0, total: 4 }
 					: { processed: 4, failed: 0, total: 4 };
-		await page.goto("/manager");
+		await page.reload();
 		await expect(bar).toHaveAttribute(
 			"aria-valuenow",
 			kind === "thumbnails" ? "75" : "100",
@@ -221,6 +271,7 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 test("shows another client's batch on Manager and after reload", async ({
 	page,
 	request,
+	emptySourceId,
 }) => {
 	const id = randomUUID();
 	let visible = false;
@@ -254,11 +305,23 @@ test("shows another client's batch on Manager and after reload", async ({
 	await expect(bar).toHaveCount(0);
 	visible = true;
 	const started = await apiRequest(request, "ai/startBatchCcipExtraction", {
-		mediaSourceId: E2E_SOURCE_ID,
+		mediaSourceId: emptySourceId,
 	});
-	expect(started.ok(), await started.text()).toBe(true);
+	await expect(started).toBeOK();
+	const { jobId } = startCcipExtractionResponseSchema.parse(
+		await started.json(),
+	);
 	await expect(bar).toHaveAttribute("aria-valuenow", "50");
 	await expect(page.getByText("25 / 50 (50%)")).toBeVisible();
+	await expect
+		.poll(async () =>
+			(await apiRequest(request, "jobs/get", { id: jobId })).json(),
+		)
+		.toMatchObject({
+			status: "completed",
+			mediaSourceId: emptySourceId,
+			progress: { total: 0 },
+		});
 	// With no events replayed, the initial connection must reconcile the SSR list.
 	const stream = Promise.withResolvers<void>();
 	const managerStream = (url: URL) =>

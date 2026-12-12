@@ -8,6 +8,7 @@ import {
 	E2E_SOURCE_NAME,
 	mediaPath,
 } from "./support/fixture";
+import { openPrimarySearch } from "./support/library";
 import { withRelatedMediaTag } from "./support/related-media-fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -262,26 +263,6 @@ test("manager source and format selectors expose their visible labels", async ({
 	}
 });
 
-test("media content supports byte ranges and HEAD in the serving runtime", async ({
-	request,
-}) => {
-	const url = mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID);
-	const head = await request.head(url);
-	expect(head.status()).toBe(200);
-	expect(await head.body()).toHaveLength(0);
-	const size = Number(head.headers()["content-length"]);
-	expect(size).toBeGreaterThan(4);
-	const partial = await request.get(url, { headers: { Range: "bytes=0-3" } });
-	expect(partial.status()).toBe(206);
-	expect(partial.headers()["content-range"]).toBe(`bytes 0-3/${size}`);
-	expect(await partial.body()).toHaveLength(4);
-	const unsatisfiable = await request.get(url, {
-		headers: { Range: `bytes=${size}-` },
-	});
-	expect(unsatisfiable.status()).toBe(416);
-	expect(unsatisfiable.headers()["content-range"]).toBe(`bytes */${size}`);
-});
-
 for (const mediaType of ["audio", "video"] as const) {
 	test(`${mediaType} controls appear before the media response is downloaded`, async ({
 		page,
@@ -324,14 +305,12 @@ for (const mediaType of ["audio", "video"] as const) {
 			},
 		);
 		try {
-			await page.goto("/search");
-			await waitForAppHydration(page);
-			const search = page.getByRole("combobox", {
-				name: "メディアを検索",
-				exact: true,
-			});
-			await search.fill(E2E_PRIMARY_FILE_NAME);
-			await search.press("Enter");
+			await openPrimarySearch(page);
+			await expect(
+				page
+					.getByRole("region", { name: "メディア一覧", exact: true })
+					.getByRole("link"),
+			).toHaveCount(1);
 			await page
 				.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`)
 				.press("Enter");

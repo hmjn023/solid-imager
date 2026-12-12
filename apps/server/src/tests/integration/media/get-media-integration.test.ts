@@ -1,22 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
+import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import type { NewMedia } from "~/infrastructure/db/schema";
 import { mediaSources, medias } from "~/infrastructure/db/schema";
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
-import {
-	AuthorRepository,
-	DrizzleCharacterRepository,
-	IpRepository,
-	MediaRepository,
-	ProjectRepository,
-	DrizzleSourceRepository,
-	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+import { MediaRepository } from "~/infrastructure/db/repositories";
 import { MediaService } from "~/infrastructure/services/media-service";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
 const MEDIA_NOT_FOUND_PATTERN = /Media.*not found/;
 
@@ -38,16 +27,7 @@ describe("getMedia Integration", () => {
 	};
 
 	beforeAll(async () => {
-		services.registerMediaRepository(MediaRepository);
-		services.registerSourceRepository(DrizzleSourceRepository);
-		services.registerMediaStorage(ServerMediaStorage);
-		services.registerTagRepository(TagRepository);
-		services.registerImageProcessor(ImageProcessor);
-		services.registerAuthorRepository(AuthorRepository);
-		services.registerProjectRepository(ProjectRepository);
-		services.registerCharacterRepository(DrizzleCharacterRepository);
-		services.registerIpRepository(IpRepository);
-		services.registerAiClient(new RustAiClient());
+		initServices();
 
 		await db.delete(medias);
 

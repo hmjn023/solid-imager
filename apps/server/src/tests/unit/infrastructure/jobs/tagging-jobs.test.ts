@@ -15,6 +15,7 @@ const getTagsForMedia = vi.fn();
 
 const jobRepository: IJobRepository = {
 	create: vi.fn(),
+	enqueueMany: vi.fn(),
 	createBatch: vi.fn(),
 	finishAttempt: vi.fn().mockResolvedValue("completed"),
 	finishBatch: vi.fn().mockResolvedValue("completed"),
@@ -22,6 +23,7 @@ const jobRepository: IJobRepository = {
 		createIfUnique(...args),
 	findById: (...args: Parameters<typeof findById>) => findById(...args),
 	findPending: vi.fn(),
+	peekPendingTypes: vi.fn(),
 	markAsInProgress: vi.fn(),
 	markAsCompleted: vi.fn(),
 	markAsFailed: vi.fn(),

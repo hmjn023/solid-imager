@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
 import { jobs } from "../schema";
-import { createMigratedOracleDatabase } from "../tests/migrated-oracle-database";
+import { createTestDatabase } from "../tests/test-database";
 import { createJobRepository } from "./job-repository";
 
 const expiredAt = new Date("2000-01-01T00:00:00.000Z");
@@ -198,10 +198,10 @@ function checkpoint(index: number, action: Action) {
 	return `step ${index + 1} ${action.kind}`;
 }
 
-let fixture: Awaited<ReturnType<typeof createMigratedOracleDatabase>>;
+let fixture: Awaited<ReturnType<typeof createTestDatabase>>;
 
 beforeAll(async () => {
-	fixture = await createMigratedOracleDatabase();
+	fixture = await createTestDatabase();
 }, 60_000);
 
 afterAll(async () => {

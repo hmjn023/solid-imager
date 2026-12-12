@@ -9,26 +9,21 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { FIXTURES_DIR, MIGRATIONS_DIR } from "~/tests/paths";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
+import { FIXTURES_DIR } from "~/tests/paths";
+import { initServices } from "~/infrastructure/bootstrap";
+import { db } from "~/infrastructure/db";
 import {
-	AuthorRepository,
-	DrizzleCharacterRepository,
-	IpRepository,
-	MediaRepository,
-	ProjectRepository,
-	DrizzleSourceRepository,
-	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+	medias,
+	mediaSources,
+	type MediaSource,
+} from "~/infrastructure/db/schema";
 import { MediaService } from "~/infrastructure/services/media-service";
 import { taggingService } from "~/infrastructure/services/tagging-service";
 // Mock ServerMediaStorage to avoid needing real media files (ffmpeg/sharp dependencies)
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
 vi.spyOn(ServerMediaStorage, "getFileMetadata").mockImplementation(
-	(filePath: string): Promise<any> => {
+	(filePath) => {
 		const ext = path.extname(filePath).toLowerCase();
 
 		if (
@@ -64,52 +59,12 @@ vi.spyOn(ServerMediaStorage, "getFileMetadata").mockImplementation(
 	},
 );
 
-let migrate: any;
-let schema: any;
-let db: any;
-
-import type { MediaSource } from "~/infrastructure/db/schema";
-
 describe("Media Type Handling Integration", () => {
 	let mediaSource: MediaSource;
 	let tempSourceDir: string;
 	const ExpectedMixedMediaCount = 3;
 
-	beforeAll(async () => {
-		services.registerMediaRepository(MediaRepository);
-		services.registerSourceRepository(DrizzleSourceRepository);
-		services.registerMediaStorage(ServerMediaStorage);
-		services.registerTagRepository(TagRepository);
-		services.registerImageProcessor(ImageProcessor);
-		services.registerAuthorRepository(AuthorRepository);
-		services.registerProjectRepository(ProjectRepository);
-		services.registerCharacterRepository(DrizzleCharacterRepository);
-		services.registerIpRepository(IpRepository);
-		services.registerAiClient(new RustAiClient());
-
-		try {
-			const migratorModule = await import("drizzle-orm/pglite/migrator");
-			migrate = migratorModule.migrate;
-			schema = await import("~/infrastructure/db/schema");
-			const dbModule = await import("~/infrastructure/db/index");
-			db = dbModule.db;
-
-			try {
-				await db.execute("DROP SCHEMA IF EXISTS drizzle CASCADE;");
-				await db.execute("DROP SCHEMA IF EXISTS public CASCADE;");
-				await db.execute("DROP TYPE IF EXISTS public.job_status CASCADE;");
-				await db.execute("CREATE SCHEMA public;");
-			} catch (_e) {
-				// Ignore
-			}
-
-			await migrate(db, {
-				migrationsFolder: MIGRATIONS_DIR,
-			});
-		} catch (e) {
-			console.error("Setup failed", e);
-		}
-	});
+	beforeAll(initServices);
 
 	beforeEach(async () => {
 		tempSourceDir = await fs.mkdtemp(
@@ -117,7 +72,7 @@ describe("Media Type Handling Integration", () => {
 		);
 
 		[mediaSource] = await db
-			.insert(schema.mediaSources)
+			.insert(mediaSources)
 			.values({
 				name: "Test Media Type Source",
 				type: "local",
@@ -127,8 +82,8 @@ describe("Media Type Handling Integration", () => {
 	});
 
 	afterEach(async () => {
-		await db.delete(schema.mediaSources);
-		await db.delete(schema.medias);
+		await db.delete(mediaSources);
+		await db.delete(medias);
 		if (tempSourceDir) {
 			await fs.rm(tempSourceDir, { recursive: true, force: true });
 		}
@@ -183,7 +138,7 @@ describe("Media Type Handling Integration", () => {
 
 	it("should return empty tags for audio media without error", async () => {
 		const [audioMedia] = await db
-			.insert(schema.medias)
+			.insert(medias)
 			.values({
 				mediaSourceId: mediaSource.id,
 				filePath: "dummy.mp3",
@@ -208,7 +163,7 @@ describe("Media Type Handling Integration", () => {
 
 	it("should throw error for audio media in CCIP feature extraction", async () => {
 		const [audioMedia] = await db
-			.insert(schema.medias)
+			.insert(medias)
 			.values({
 				mediaSourceId: mediaSource.id,
 				filePath: "dummy-ccip.mp3",

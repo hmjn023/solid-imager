@@ -1,23 +1,21 @@
-import { relations, createRepositories } from "@solid-imager/db";
+import { createRepositories } from "@solid-imager/db";
 import * as schema from "@solid-imager/db/schema";
 import {
 	TAG_DICTIONARY_JOB,
 	type TagDictionaryTagRow,
 } from "@solid-imager/core/tags";
-import { drizzle } from "drizzle-orm/pglite";
 import { eq, inArray, sql } from "drizzle-orm";
-import { migrate } from "drizzle-orm/pglite/migrator";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { call } from "@orpc/server";
 import { tagsRouter } from "~/infrastructure/api/routers/tags-router";
-import { db as workerDb } from "~/infrastructure/db";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { initServices } from "~/infrastructure/bootstrap";
+import { db } from "~/infrastructure/db";
+import { services } from "~/infrastructure/service-registry";
 import { startTagDictionarySchedule } from "~/infrastructure/services/tag-dictionary-service";
 import {
 	ATTRIBUTES_VERSION,
 	WIKI_VERSION,
 } from "~/infrastructure/services/tag-dictionary-sources";
-import { MIGRATIONS_DIR } from "../../paths";
 
 const tag: TagDictionaryTagRow = {
 	name: "wavy_hair",
@@ -32,11 +30,20 @@ async function* batch<T>(data: T[]) {
 	yield data;
 }
 
-it("matches exact dictionary spellings to a single canonical tag", async () => {
-	const client = createPglite();
-	try {
-		const db = drizzle({ client, relations });
-		await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+beforeAll(initServices);
+
+afterEach(async () => {
+	await db.delete(schema.jobs);
+	await db.delete(schema.mediaSources);
+	await db.delete(schema.tags);
+	await db.delete(schema.tagDictionaryTags);
+	await db.delete(schema.tagDictionaryWiki);
+	await db.delete(schema.tagDictionaryAttributes);
+	await db.delete(schema.tagDictionarySnapshots);
+});
+
+describe("tag dictionary repository", () => {
+	it("matches exact dictionary spellings to a single canonical tag", async () => {
 		const { tagDictionary } = createRepositories(() => db, {
 			info() {},
 			error() {},
@@ -84,16 +91,9 @@ it("matches exact dictionary spellings to a single canonical tag", async () => {
 				["波状の髪", tag.name],
 			]),
 		);
-	} finally {
-		await client.close();
-	}
-});
+	});
 
-it("serializes refresh jobs and preserves the searchable snapshot on failure or stale redelivery", async () => {
-	const client = createPglite();
-	try {
-		const db = drizzle({ client, relations });
-		await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+	it("serializes refresh jobs and preserves the searchable snapshot on failure or stale redelivery", async () => {
 		const { job, tagDictionary } = createRepositories(() => db, {
 			info() {},
 			error() {},
@@ -214,16 +214,9 @@ it("serializes refresh jobs and preserves the searchable snapshot on failure or 
 		});
 		expect((await tagDictionary.status()).job?.status).toBe("completed");
 		expect(await job.createIfUnique({ type, payload })).not.toBeNull();
-	} finally {
-		await client.close();
-	}
-});
+	});
 
-it("automatically merges exact aliases and preserves old assignments and searches after manual migration", async () => {
-	const client = createPglite();
-	try {
-		const db = drizzle({ client, relations });
-		await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+	it("automatically merges exact aliases and preserves old assignments and searches after manual migration", async () => {
 		const {
 			job,
 			tagDictionary,
@@ -407,16 +400,9 @@ it("automatically merges exact aliases and preserves old assignments and searche
 				.from(schema.relatedTagFrequencies)
 				.where(eq(schema.relatedTagFrequencies.tagId, target.id)),
 		).toEqual([{ tagId: target.id, imageCount: 1 }]);
-	} finally {
-		await client.close();
-	}
-});
+	});
 
-it("keeps positive tag edits atomic across migrations and preserves negative assignments", async () => {
-	const client = createPglite();
-	try {
-		const db = drizzle({ client, relations });
-		await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
+	it("keeps positive tag edits atomic across migrations and preserves negative assignments", async () => {
 		const {
 			tagDictionary,
 			tag: library,
@@ -569,13 +555,11 @@ it("keeps positive tag edits atomic across migrations and preserves negative ass
 				({ type }) => type === "positive",
 			),
 		).toEqual([expect.objectContaining({ id: old.id, name: "cyan_hair" })]);
-	} finally {
-		await client.close();
-	}
+	});
 });
 
 it("reports real update-job outcomes and retries an overdue failure with the worker", async () => {
-	await workerDb.insert(schema.tagDictionarySnapshots).values([
+	await db.insert(schema.tagDictionarySnapshots).values([
 		{ source: "wiki", version: WIKI_VERSION, count: 1 },
 		{ source: "attributes", version: ATTRIBUTES_VERSION, count: 1 },
 	]);
@@ -610,7 +594,9 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 	const status = () => call(tagsRouter.dictionaryStatus);
 	const refresh = () => call(tagsRouter.dictionaryRefresh);
 	let stopSchedule: (() => void) | undefined;
+	const worker = services.getJobWorker();
 	try {
+		worker.start();
 		const first = await refresh();
 		await vi.waitFor(
 			async () => {
@@ -628,7 +614,7 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 				count: 1,
 			}),
 		);
-		const [legacy] = await workerDb
+		const [legacy] = await db
 			.insert(schema.tags)
 			.values({ name: "old_worker_tag" })
 			.returning();
@@ -644,10 +630,7 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 		);
 		expect(
 			(
-				await workerDb
-					.select()
-					.from(schema.tags)
-					.where(eq(schema.tags.id, legacy.id))
+				await db.select().from(schema.tags).where(eq(schema.tags.id, legacy.id))
 			)[0]?.name,
 		).toBe("wavy_hair");
 
@@ -669,14 +652,14 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 				?.name,
 		).toBe("wavy_hair");
 
-		await workerDb
+		await db
 			.update(schema.jobs)
 			.set({
 				finishedAt: sql`now() - interval '2 days'`,
 				updatedAt: sql`now() - interval '2 days'`,
 			})
 			.where(eq(schema.jobs.id, failed.jobId ?? ""));
-		await workerDb
+		await db
 			.update(schema.jobs)
 			.set({
 				finishedAt: sql`now() - interval '3 days'`,
@@ -705,6 +688,7 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 		).toBe("braided_hair");
 	} finally {
 		stopSchedule?.();
+		worker.stop();
 		vi.unstubAllGlobals();
 	}
 }, 30_000);

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { E2E_RECORDING } from "./scripts/e2e-recording";
 
 const port = process.env.E2E_GALLERY_PORT;
 if (!port) {
@@ -26,9 +27,9 @@ export default defineConfig({
 	use: {
 		...devices["Desktop Chrome"],
 		viewport: { width: 1440, height: 900 },
-		trace: "retain-on-failure",
+		trace: E2E_RECORDING,
 		screenshot: "only-on-failure",
-		video: "retain-on-failure",
+		video: E2E_RECORDING,
 		actionTimeout: 10_000,
 		navigationTimeout: 30_000,
 	},

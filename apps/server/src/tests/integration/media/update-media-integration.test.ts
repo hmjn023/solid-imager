@@ -1,22 +1,11 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
+import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import { mediaSources, medias } from "~/infrastructure/db/schema";
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
-import {
-	AuthorRepository,
-	DrizzleCharacterRepository,
-	IpRepository,
-	MediaRepository,
-	ProjectRepository,
-	DrizzleSourceRepository,
-	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+import { MediaRepository } from "~/infrastructure/db/repositories";
 import { MediaService } from "~/infrastructure/services/media-service";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
 const TEST_FILE_SIZE = 1024 * 1024;
 const TEST_UPDATED_SIZE = 2048 * 1024;
@@ -26,19 +15,7 @@ const TEST_UPDATED_WIDTH = 1200;
 const MEDIA_NOT_FOUND_PATTERN = /Media.*not found/;
 
 describe("updateMedia Integration", () => {
-	beforeAll(() => {
-		// Register services
-		services.registerMediaRepository(MediaRepository);
-		services.registerSourceRepository(DrizzleSourceRepository);
-		services.registerMediaStorage(ServerMediaStorage);
-		services.registerTagRepository(TagRepository);
-		services.registerImageProcessor(ImageProcessor);
-		services.registerAuthorRepository(AuthorRepository);
-		services.registerProjectRepository(ProjectRepository);
-		services.registerCharacterRepository(DrizzleCharacterRepository);
-		services.registerIpRepository(IpRepository);
-		services.registerAiClient(new RustAiClient());
-	});
+	beforeAll(initServices);
 	let testMediaId: string;
 	const testSourceId = crypto.randomUUID();
 	const initialMediaData = {

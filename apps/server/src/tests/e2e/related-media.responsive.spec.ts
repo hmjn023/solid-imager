@@ -1,3 +1,5 @@
+import { seedPrimarySearch } from "./support/library";
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Page } from "@playwright/test";
 import { z } from "zod";
 import { apiPathPattern, apiRequestInput, apiRoute } from "./support/api";
@@ -160,10 +162,12 @@ test(
 		await expect(descriptionEdit).toBeInViewport();
 		await expect(page).toHaveURL(mediaPath());
 		await expectNoHorizontalOverflow(page);
-		await page.screenshot({
-			path: testInfo.outputPath("detail-metadata.png"),
-			animations: "disabled",
-		});
+		if (E2E_RECORDING !== "off") {
+			await page.screenshot({
+				path: testInfo.outputPath("detail-metadata.png"),
+				animations: "disabled",
+			});
+		}
 		await page.keyboard.press("Tab");
 		await expect(descriptionEdit).toBeFocused();
 	},
@@ -344,10 +348,12 @@ test(
 				)
 				.toBe(true);
 			await expectNoHorizontalOverflow(page);
-			await page.screenshot({
-				path: testInfo.outputPath("related-media.png"),
-				animations: "disabled",
-			});
+			if (E2E_RECORDING !== "off") {
+				await page.screenshot({
+					path: testInfo.outputPath("related-media.png"),
+					animations: "disabled",
+				});
+			}
 
 			await candidate.click();
 			await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
@@ -384,10 +390,13 @@ test(
 	{ tag: "@desktop-only" },
 	async ({ page }) => {
 		await withRelatedMedia(page.request, async () => {
+			await seedPrimarySearch(page);
 			await page.goto("/about");
 			await waitForAppHydration(page);
 			await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
-			await expect(page).toHaveURL("/search");
+			// Restoring the seeded search replaces the current history entry asynchronously.
+			await expect(page).toHaveURL(/\/search\?search=[0-9a-f-]{36}$/);
+			const collectionUrl = page.url();
 			const primary = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
 			await primary.focus();
 			await primary.press("Enter");
@@ -401,8 +410,7 @@ test(
 			await page
 				.getByRole("button", { name: "一覧に戻る", exact: true })
 				.click();
-			// Search adds its saved snapshot ID when leaving for a detail.
-			await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+			await expect(page).toHaveURL(collectionUrl);
 			await expect(primary).toBeVisible();
 			await page.goBack();
 			await expect(page).toHaveURL("/about");
@@ -427,6 +435,7 @@ test(
 			);
 		}
 		await withRelatedMedia(page.request, async () => {
+			await seedPrimarySearch(page);
 			await page.goto("/about");
 			await waitForAppHydration(page);
 			await page.getByRole("link", { name: "ライブラリ", exact: true }).click();

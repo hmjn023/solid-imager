@@ -102,21 +102,18 @@ export async function processJob(job: Job) {
 
 async function dispatchDeferredJobs(groups: DeferredActions["jobs"]) {
 	if (groups.length === 0) return;
-	const repo = services.getJobRepository();
-	for (const group of groups) {
-		for (const job of group.jobs) {
-			const jobPayload = {
+	const pending = groups.flatMap((group) =>
+		group.jobs.map((job) => ({
+			type: job.type,
+			mediaSourceId: group.mediaSourceId,
+			payload: {
 				...(job.payload && typeof job.payload === "object" ? job.payload : {}),
 				mediaId: job.mediaId,
 				sourcePath: job.sourcePath,
-			};
-			await repo.create({
-				type: job.type,
-				mediaSourceId: group.mediaSourceId,
-				payload: jobPayload,
-			});
-		}
-	}
+			},
+		})),
+	);
+	if (pending.length) await services.getJobRepository().enqueueMany(pending);
 }
 
 /** Runs post-commit work so job or cleanup errors cannot suppress notifications. */

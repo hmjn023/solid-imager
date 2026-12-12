@@ -48,12 +48,14 @@ describe("JobWorker", () => {
 		// Mock Repository
 		jobRepo = {
 			create: vi.fn(),
+			enqueueMany: vi.fn(),
 			createBatch: vi.fn(),
 			finishAttempt: vi.fn().mockResolvedValue("completed"),
 			finishBatch: vi.fn().mockResolvedValue("completed"),
 			createIfUnique: vi.fn(),
 			findById: vi.fn(),
 			findPending: vi.fn().mockResolvedValue([]),
+			peekPendingTypes: vi.fn().mockResolvedValue(null),
 			claimPending: vi.fn().mockResolvedValue([]),
 			requeueStaleInProgress: vi.fn().mockResolvedValue(0),
 			markAsInProgress: vi.fn().mockResolvedValue(undefined),
@@ -170,7 +172,91 @@ describe("JobWorker", () => {
 		publish.mockRestore();
 	});
 
+	it("skips empty pools and discovers new work on a later poll", async () => {
+		vi.mocked(jobRepo.peekPendingTypes)
+			.mockResolvedValueOnce([])
+			.mockResolvedValueOnce(["processMedia"]);
+		worker.start();
+		await vi.advanceTimersByTimeAsync(TimerDelay);
+		expect(jobRepo.peekPendingTypes).toHaveBeenCalledOnce();
+		expect(jobRepo.claimPending).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(jobRepo.claimPending).toHaveBeenCalledOnce();
+		expect(jobRepo.claimPending).toHaveBeenCalledWith(
+			3,
+			expect.objectContaining({ excludeTypes: expect.any(Array) }),
+		);
+	});
+
+	it("coalesces batch and retry notifications without polling on ordinary progress", async () => {
+		vi.mocked(jobRepo.peekPendingTypes).mockResolvedValue([]);
+		worker.start();
+		await vi.advanceTimersByTimeAsync(TimerDelay);
+		const progress = { jobId: "batch", processed: 0, total: 3 };
+		RealtimeEventBus.publishJob("job-progress", progress);
+		await vi.advanceTimersByTimeAsync(TimerDelay);
+		expect(jobRepo.peekPendingTypes).toHaveBeenCalledOnce();
+		RealtimeEventBus.publishJob("job-progress", { ...progress, created: true });
+		RealtimeEventBus.publishJob("job-retried", {
+			jobId: "retry",
+			message: "Queued",
+		});
+		await vi.advanceTimersByTimeAsync(TimerDelay);
+		expect(jobRepo.peekPendingTypes).toHaveBeenCalledTimes(2);
+		worker.stop();
+		RealtimeEventBus.publishJob("job-progress", { ...progress, created: true });
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(jobRepo.peekPendingTypes).toHaveBeenCalledTimes(2);
+	});
+
+	it("releases the last AI model even when the pending queue becomes empty", async () => {
+		vi.mocked(jobRepo.peekPendingTypes)
+			.mockResolvedValueOnce(["extract_ccip_vector"])
+			.mockResolvedValue([]);
+		vi.mocked(jobRepo.claimPending).mockResolvedValueOnce([
+			{ id: "ccip", type: "extract_ccip_vector" } as Job,
+		]);
+		const offload = vi.fn().mockResolvedValue(undefined);
+		worker = new JobWorker(jobRepo, processor, offload);
+		worker.start();
+		await vi.advanceTimersByTimeAsync(TimerDelay);
+		expect(jobRepo.claimPending).toHaveBeenCalledOnce();
+		expect(jobRepo.claimPending).toHaveBeenCalledWith(
+			1,
+			expect.objectContaining({ includeTypes: ["extract_ccip_vector"] }),
+		);
+		expect(offload).toHaveBeenCalledOnce();
+	});
+
+	it.each(["processMedia", "source_export"])(
+		"refills the %s pool as soon as a slot is free",
+		async (type) => {
+			const queue = ["first", "second"].map((id) => ({ id, type }) as Job);
+			vi.mocked(jobRepo.peekPendingTypes).mockImplementation(async () =>
+				queue.map((job) => job.type),
+			);
+			vi.mocked(jobRepo.claimPending).mockImplementation(async (limit) =>
+				queue.splice(0, limit),
+			);
+			worker.updateConfig({
+				jobs: { concurrency: 1, aiConcurrency: 1, pollIntervalMs: 1000 },
+			} as AppConfig);
+			worker.start();
+			await vi.advanceTimersByTimeAsync(TimerDelay);
+			expect(processor).toHaveBeenCalledTimes(2);
+			expect(jobRepo.claimPending).toHaveBeenCalledTimes(2);
+			expect(jobRepo.claimPending).toHaveBeenCalledWith(
+				1,
+				type === "source_export"
+					? { includeTypes: [type] }
+					: expect.objectContaining({ excludeTypes: expect.any(Array) }),
+			);
+		},
+	);
+
 	it("should respect global concurrency limit for normal jobs", async () => {
+		processor = vi.fn(() => new Promise<void>(() => {}));
+		worker = new JobWorker(jobRepo, processor);
 		// Setup config: concurrency 2, aiConcurrency 1
 		worker.updateConfig({
 			jobs: { concurrency: 2, aiConcurrency: 1, pollIntervalMs: 1000 },
@@ -436,6 +522,9 @@ describe("JobWorker", () => {
 			type: "custom",
 			status: "pending",
 		} as Job;
+		vi.mocked(jobRepo.peekPendingTypes)
+			.mockResolvedValueOnce([customJob.type])
+			.mockResolvedValue([]);
 
 		processor = vi
 			.fn()

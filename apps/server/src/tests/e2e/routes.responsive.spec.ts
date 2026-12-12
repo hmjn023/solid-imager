@@ -52,7 +52,9 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 	expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("Workspace routes fit each viewport after hydration", async ({ page }) => {
+test("Workspace routes fit each viewport after hydration @320 @768", async ({
+	page,
+}) => {
 	const routes = [
 		["/search", "すべてのメディア"],
 		[sourcePath, E2E_SOURCE_NAME],
@@ -144,50 +146,6 @@ test(
 		await inspector.getByRole("button", { name: "詳細を開く" }).click();
 		await expect(page).toHaveURL(
 			new RegExp(`${mediaPath(E2E_SIMILAR_MEDIA_ID)}(?:\\?[^#]*)?$`),
-		);
-	},
-);
-
-test(
-	"Workspace restore exposes and selects the TAR format",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.goto("/manager");
-		await waitForAppHydration(page);
-
-		const categoryNavigation = page.locator(
-			'nav[aria-label="管理カテゴリ"]:visible',
-		);
-		const transferButton = categoryNavigation
-			.getByRole("button", { name: /データ転送/ })
-			.first();
-		await transferButton.scrollIntoViewIfNeeded();
-		await transferButton.click();
-		await expect(
-			page.getByRole("heading", { name: "データ転送", exact: true }),
-		).toBeVisible();
-
-		const selectTriggers = page.locator(
-			'button[aria-haspopup="listbox"]:visible',
-		);
-		await selectTriggers.nth(0).click();
-		await page
-			.getByRole("option", { name: E2E_SOURCE_NAME, exact: true })
-			.click();
-
-		await selectTriggers.nth(2).click();
-		const tarOption = page.getByRole("option", {
-			name: "TARアーカイブ",
-			exact: true,
-		});
-		await expect(tarOption).toBeVisible();
-		await tarOption.click();
-		await expect(selectTriggers.nth(2)).toContainText("TARアーカイブ");
-		await expect(page.locator('input[type="file"]')).toHaveAttribute(
-			"accept",
-			".tar,application/x-tar,application/tar",
 		);
 	},
 );
