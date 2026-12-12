@@ -45,6 +45,7 @@ describe("MediaService Unit Tests", () => {
 		vi.resetAllMocks();
 		mockJobRepository = {
 			create: vi.fn(),
+			enqueueMany: vi.fn(),
 			createBatch: vi.fn(),
 			finishAttempt: vi.fn(),
 			retryFailedBatch: vi.fn(),

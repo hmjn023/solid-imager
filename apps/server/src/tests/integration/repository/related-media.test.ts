@@ -434,8 +434,14 @@ describe("Related media tag queries", () => {
 		);
 	});
 
-	it("keeps rare-tag matches ahead of generic matches when the shortlist limit is reached", async () => {
+	it("keeps rare-tag matches ahead of generic matches when the shortlist limit is reached", async ({
+		onTestFinished,
+	}) => {
 		const genericIds = Array.from({ length: 600 }, () => randomUUID());
+		// Other tests in this suite assert the exact frequency of the common tag.
+		onTestFinished(async () => {
+			await db.delete(medias).where(inArray(medias.id, genericIds));
+		});
 		await db.insert(medias).values(
 			genericIds.map((id) => ({
 				id,

@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import {
 	CCIP_EMBEDDING_VERSION,
 	CCIP_MODEL,
 } from "@solid-imager/application/ccip";
-import { relations, createRepositories } from "@solid-imager/db";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
+import { createRepositories } from "@solid-imager/db";
+import { createTestDatabase } from "@solid-imager/db/testing";
 import { eq, sql } from "drizzle-orm";
 import {
 	afterAll,
@@ -18,7 +16,6 @@ import {
 	vi,
 } from "vitest";
 import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
-import { createPglite } from "~/infrastructure/db/pglite";
 import * as schema from "~/infrastructure/db/schema";
 import {
 	countCcipTargets,
@@ -57,30 +54,25 @@ import { processBulkTaggingDispatchJob } from "~/infrastructure/jobs/tagging-job
 import { processBatchCcipDispatchJob } from "~/infrastructure/jobs/ccip-jobs";
 
 describe("AI batch target counts", () => {
-	const client = createPglite();
-	const database = drizzle({ client, relations });
+	type TestDatabase = Awaited<ReturnType<typeof createTestDatabase>>;
+	let client: TestDatabase["client"];
+	let database: TestDatabase["database"];
 	const repository = createRepositories(() => database, {
 		info: mocks.info,
 		error: mocks.error,
 	}).job;
-	mocks.database = database;
-	mocks.repository = repository;
 	const modifiedAt = new Date("2026-01-01T00:00:00.123Z");
 	beforeAll(async () => {
-		await migrate(database, {
-			migrationsFolder: path.resolve(
-				process.cwd().endsWith("apps/server")
-					? "drizzle"
-					: "apps/server/drizzle",
-			),
-		});
+		({ client, database } = await createTestDatabase());
+		mocks.database = database;
+		mocks.repository = repository;
 	});
 	afterEach(async () => {
 		await database.delete(schema.mediaSources);
 		await database.delete(schema.jobs);
 		vi.clearAllMocks();
 	});
-	afterAll(async () => client.close());
+	afterAll(async () => client?.close());
 
 	async function source(type: "local" | "s3" = "local") {
 		const id = randomUUID();

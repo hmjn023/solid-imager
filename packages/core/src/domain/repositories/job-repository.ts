@@ -62,6 +62,11 @@ export type BatchProgress = {
 /** Port for job persistence, claiming, cancellation and batch progress updates. */
 export type IJobRepository = {
 	create(job: NewJob): Promise<Job>;
+	/** Queue standalone work and return the number inserted, without loading payloads back. */
+	enqueueMany(
+		jobs: NewJob[],
+		options?: { ignoreConflicts?: boolean },
+	): Promise<number>;
 	/** Creates the non-executable parent and its dispatch request in one transaction. */
 	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
 	/** Resolves cancellation and the proposed outcome in a single CAS; null means this attempt no longer owns the job. */

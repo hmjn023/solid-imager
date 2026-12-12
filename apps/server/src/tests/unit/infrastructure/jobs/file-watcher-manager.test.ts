@@ -53,6 +53,12 @@ describe("watcher lifecycle ownership", () => {
 			finished = true;
 		});
 		await vi.waitFor(() => expect(handles).toHaveLength(1));
+		expect(chokidar.watch).toHaveBeenCalledWith(
+			"/source",
+			expect.objectContaining({
+				awaitWriteFinish: { stabilityThreshold: 2000, pollInterval: 100 },
+			}),
+		);
 		expect(finished).toBe(false);
 		handles[0].emit("ready");
 		expect(await starting).toBe(true);

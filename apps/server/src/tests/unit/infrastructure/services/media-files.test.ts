@@ -138,18 +138,22 @@ it("aborts a body when an external writer rewrites the open inode", async () => 
 	try {
 		const megabytes = 2 * 1024 * 1024;
 		await writeFile(file, Buffer.alloc(megabytes, "a"));
+		// Keep the stored and descriptor timestamps identical even on sub-ms filesystems.
+		const original = new Date("2026-01-01T00:00:01.000Z");
+		await utimes(file, original, original);
 		findMedia.mockResolvedValue([
 			{
 				filePath: fileName,
 				fileName,
 				sourceType: "local",
 				connectionInfo: { path: directory },
-				modifiedAt: (await stat(file)).mtime,
+				modifiedAt: original,
 			},
 		]);
 		const media = await readOriginalMediaFile(sourceId, mediaId);
 		if (media.error) throw new Error(media.message);
 		close = media.close;
+		expect(updateMedia).not.toHaveBeenCalled();
 
 		const response = createMediaFileResponse(
 			{

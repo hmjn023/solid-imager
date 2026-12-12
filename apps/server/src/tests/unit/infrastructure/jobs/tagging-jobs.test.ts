@@ -15,6 +15,7 @@ const getTagsForMedia = vi.fn();
 
 const jobRepository: IJobRepository = {
 	create: vi.fn(),
+	enqueueMany: vi.fn(),
 	createBatch: vi.fn(),
 	finishAttempt: vi.fn().mockResolvedValue("completed"),
 	finishBatch: vi.fn().mockResolvedValue("completed"),

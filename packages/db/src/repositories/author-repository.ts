@@ -11,7 +11,18 @@ import {
 	ResourceConflictError,
 	ResourceNotFoundError,
 } from "@solid-imager/core/errors";
-import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+	and,
+	asc,
+	count,
+	eq,
+	inArray,
+	isNull,
+	notExists,
+	or,
+	sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
 	authorAccounts,
 	authors,
@@ -105,26 +116,93 @@ function identityKey(input: NewAuthor): string {
 	return `name:${input.name}`;
 }
 
-function accountIdentity(input: NewAuthor) {
-	const platform = input.platform
-		? eq(authorAccounts.platform, input.platform)
-		: isNull(authorAccounts.platform);
-	return input.remoteId
-		? and(platform, eq(authorAccounts.remoteId, input.remoteId))
-		: and(
-				platform,
-				isNull(authorAccounts.remoteId),
-				input.platform === "twitter"
-					? sql`lower(regexp_replace(${authorAccounts.accountId}, '^@', '')) = ${input.accountId}`
-					: eq(authorAccounts.accountId, input.accountId ?? ""),
-			);
+// Imports and manual confirmations must take the same locks in the same order.
+// Preserve JS string ordering independently of the database collation.
+async function lockIdentities(client: DrizzleExecutor, keys: string[]) {
+	const ordered = [...new Set(keys)].sort();
+	if (ordered.length === 0) return;
+	if (ordered.length === 1) {
+		await client.execute(
+			sql`SELECT pg_advisory_xact_lock(hashtextextended(${ordered[0]}, 0))`,
+		);
+		return;
+	}
+	await client.execute(sql`
+		SELECT pg_advisory_xact_lock(hashtextextended(identity_key, 0))
+		FROM jsonb_array_elements_text(${JSON.stringify(ordered)}::jsonb)
+			WITH ORDINALITY AS identities(identity_key, position)
+		ORDER BY position
+	`);
+}
+
+const withoutAccounts = sql`NOT EXISTS (
+	SELECT 1 FROM ${authorAccounts} WHERE ${authorAccounts.authorId} = ${authors.id}
+)`;
+const AUTHOR_BATCH_SIZE = 1_000;
+
+// Name-only dumps have no profiles to reconcile. Load existing unlinked
+// authors together, then create each missing name once under the identity locks.
+async function resolveNames(client: DrizzleExecutor, inputs: NewAuthor[]) {
+	const names = [...new Set(inputs.map((input) => input.name))];
+	const byName = new Map<string, Author>();
+	// Bound query parameters even for restores that span many media batches.
+	for (let offset = 0; offset < names.length; offset += AUTHOR_BATCH_SIZE) {
+		const batch = names.slice(offset, offset + AUTHOR_BATCH_SIZE);
+		const rows = await client
+			.select()
+			.from(authors)
+			.where(and(inArray(authors.name, batch), withoutAccounts))
+			.orderBy(asc(authors.id));
+		for (const row of rows) {
+			if (!byName.has(row.name)) byName.set(row.name, mapAuthor(row, []));
+		}
+		const missing = batch.filter((name) => !byName.has(name));
+		if (!missing.length) continue;
+		const created = await client
+			.insert(authors)
+			.values(missing.map((name) => ({ name })))
+			.returning();
+		for (const row of created) byName.set(row.name, mapAuthor(row, []));
+	}
+	return inputs.map(({ name }) => {
+		const author = byName.get(name);
+		if (!author) throw new Error("Failed to create author");
+		return author;
+	});
+}
+
+function accountIdentity(
+	platform: NewAuthor["platform"],
+	remote: boolean,
+	ids: string[],
+) {
+	return and(
+		platform
+			? eq(authorAccounts.platform, platform)
+			: isNull(authorAccounts.platform),
+		remote
+			? inArray(authorAccounts.remoteId, ids)
+			: and(
+					isNull(authorAccounts.remoteId),
+					platform === "twitter"
+						? inArray(
+								sql<string>`lower(regexp_replace(${authorAccounts.accountId}, '^@', ''))`,
+								ids,
+							)
+						: inArray(authorAccounts.accountId, ids),
+				),
+	);
 }
 
 async function findAccount(client: DrizzleExecutor, input: NewAuthor) {
 	const matches = await client
 		.select()
 		.from(authorAccounts)
-		.where(accountIdentity(input))
+		.where(
+			accountIdentity(input.platform, Boolean(input.remoteId), [
+				input.remoteId || input.accountId || "",
+			]),
+		)
 		.limit(2);
 	if (matches.length > 1)
 		throw new ResourceConflictError(
@@ -143,23 +221,113 @@ function isFreshProfile(
 	);
 }
 
+function profileChanges(
+	account: typeof authorAccounts.$inferSelect,
+	input: NewAuthor,
+	displayName: string,
+) {
+	if (!isFreshProfile(account, input.observedAt)) return;
+	const accountId = input.accountId ?? account.accountId;
+	const profileUrl = input.profileUrl ?? account.profileUrl;
+	const observedAt = input.observedAt ?? account.observedAt;
+	if (
+		account.accountId === accountId &&
+		account.displayName === displayName &&
+		account.profileUrl === profileUrl &&
+		account.observedAt?.getTime() === observedAt?.getTime()
+	)
+		return;
+	return { accountId, displayName, profileUrl, observedAt };
+}
+
 async function refreshAccount(
 	client: DrizzleExecutor,
 	account: typeof authorAccounts.$inferSelect,
 	input: NewAuthor,
 	displayName: string,
-): Promise<void> {
-	if (!isFreshProfile(account, input.observedAt)) return;
-	await client
-		.update(authorAccounts)
-		.set({
-			accountId: input.accountId ?? account.accountId,
-			displayName,
-			profileUrl: input.profileUrl ?? account.profileUrl,
-			observedAt: input.observedAt ?? account.observedAt,
-			updatedAt: new Date(),
-		})
-		.where(eq(authorAccounts.id, account.id));
+) {
+	const changes = profileChanges(account, input, displayName);
+	if (changes)
+		await client
+			.update(authorAccounts)
+			.set({ ...changes, updatedAt: new Date() })
+			.where(eq(authorAccounts.id, account.id));
+}
+
+function newAccount(input: NewAuthor, authorId: string) {
+	if (!input.accountId) throw new Error("Missing author account");
+	return {
+		authorId,
+		platform: input.platform ?? null,
+		accountId: input.accountId,
+		remoteId: input.remoteId ?? null,
+		displayName: input.accounts?.[0]?.displayName ?? input.name,
+		profileUrl: input.profileUrl ?? null,
+		observedAt: input.observedAt ?? null,
+	};
+}
+
+// Distinct single-account inputs can be looked up together. Repeated identities
+// and multi-account restores require the ordered reconciliation below.
+async function preloadAccounts(client: DrizzleExecutor, inputs: NewAuthor[]) {
+	const groups = new Map<
+		string,
+		{ platform: NewAuthor["platform"]; remote: boolean; ids: string[] }
+	>();
+	for (const input of inputs) {
+		const remote = Boolean(input.remoteId);
+		const key = input.platform + ":" + remote;
+		const group = groups.get(key) ?? {
+			platform: input.platform,
+			remote,
+			ids: [],
+		};
+		group.ids.push(input.remoteId || input.accountId || "");
+		groups.set(key, group);
+	}
+	const predicates = [...groups.values()].map(({ platform, remote, ids }) =>
+		accountIdentity(platform, remote, ids),
+	);
+	const rows = await client
+		.select()
+		.from(authorAccounts)
+		.where(or(...predicates));
+	const byKey = new Map<string, typeof authorAccounts.$inferSelect>();
+	for (const row of rows) {
+		const key = identityKey(
+			normalize({
+				name: "",
+				platform: row.platform ?? undefined,
+				remoteId: row.remoteId,
+				accountId: row.accountId,
+			}),
+		);
+		if (byKey.has(key))
+			throw new ResourceConflictError(
+				"外部アカウントの候補が複数あります。作者管理で確認して統合してください。",
+			);
+		byKey.set(key, row);
+	}
+	const missing = inputs.filter((input) => !byKey.has(identityKey(input)));
+	const created = new Map<string, string>();
+	if (missing.length) {
+		// Allocate IDs before inserting so equal display names and RETURNING order
+		// cannot associate an account with the wrong author.
+		const ids = await client
+			.select({ id: sql<string>`uuidv7()` })
+			.from(sql`generate_series(1, ${missing.length}::int)`);
+		await client
+			.insert(authors)
+			.values(missing.map(({ name }, i) => ({ id: ids[i].id, name })));
+		await client.insert(authorAccounts).values(
+			missing.map((input, i) => {
+				const id = ids[i].id;
+				created.set(identityKey(input), id);
+				return newAccount(input, id);
+			}),
+		);
+	}
+	return { byKey, created };
 }
 
 async function resolveAuthors(
@@ -183,7 +351,7 @@ async function resolveAuthors(
 			);
 		})
 		.filter((input) => input.name.length > 0);
-	// Sorted transaction locks serialize find/create and avoid duplicate name-only authors.
+	if (!inputs.length) return [];
 	const identityKeys = inputs.flatMap((input) => [
 		identityKey(input),
 		...(input.accounts?.slice(1) ?? []).map((account) =>
@@ -197,140 +365,180 @@ async function resolveAuthors(
 			),
 		),
 	]);
-	for (const key of [...new Set(identityKeys)].sort()) {
-		await client.execute(
-			sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`,
-		);
-	}
-	const resolvedRows: (typeof authors.$inferSelect)[] = [];
-	for (const input of inputs) {
-		let account: typeof authorAccounts.$inferSelect | undefined;
-		if (input.accountId) {
-			// A mutable handle must never be used to merge into a verified identity.
-			account = await findAccount(client, input);
-		}
-		// Any account in a backup may be the existing anchor, regardless of array order.
-		const existingAuthorIds = new Set(account ? [account.authorId] : []);
-		for (const extra of input.accounts?.slice(1) ?? []) {
-			const existing = await findAccount(
-				client,
-				normalize({
-					...extra,
-					platform: extra.platform ?? undefined,
-					observedAt: extra.observedAt ?? undefined,
-					name: input.name,
-				}),
-			);
-			if (existing) existingAuthorIds.add(existing.authorId);
-		}
-		if (existingAuthorIds.size > 1)
-			throw new ResourceConflictError(
-				"外部アカウントが別の作者に紐づいています。作者管理で確認して統合してください。",
-			);
-		const existingAuthorId = existingAuthorIds.values().next().value;
-		let author: typeof authors.$inferSelect | undefined;
-		if (existingAuthorId) {
-			[author] = await client
-				.select()
-				.from(authors)
-				.where(eq(authors.id, existingAuthorId))
-				.limit(1);
-		} else if (!input.accountId) {
-			// Names only resolve unlinked, name-only authors; identical names are not identity evidence.
-			[author] = await client
-				.select()
-				.from(authors)
-				.where(
-					and(
-						eq(authors.name, input.name),
-						sql`NOT EXISTS (SELECT 1 FROM ${authorAccounts} WHERE ${authorAccounts.authorId} = ${authors.id})`,
-					),
-				)
-				.limit(1);
-		}
-		if (!author) {
-			[author] = await client
-				.insert(authors)
-				.values({ name: input.name })
-				.returning();
-		}
-		if (!author) throw new Error("Failed to create author");
-		const profileName = input.accounts?.[0]?.displayName ?? input.name;
-		if (account && isFreshProfile(account, input.observedAt)) {
-			// Keep a deliberately edited local author name; update platform profile independently.
-			if (
-				!input.accounts &&
-				author.name === (account.displayName ?? author.name) &&
-				input.name !== author.name
-			) {
-				const [updated] = await client
-					.update(authors)
-					.set({ name: input.name, updatedAt: new Date() })
-					.where(eq(authors.id, author.id))
-					.returning();
-				if (updated) author = updated;
+	await lockIdentities(client, identityKeys);
+	const hasProfile = (input: NewAuthor) =>
+		Boolean(input.accountId || input.accounts?.length);
+	const names = inputs.filter((input) => !hasProfile(input));
+	const profiles = inputs.filter(hasProfile);
+	if (!profiles.length) return resolveNames(client, names);
+	const plain = await resolveNames(client, names);
+	const linked = await resolveProfiles(client, profiles);
+	let nameIndex = 0;
+	let profileIndex = 0;
+	return inputs.map((input) =>
+		hasProfile(input) ? linked[profileIndex++] : plain[nameIndex++],
+	);
+}
+
+async function resolveProfiles(
+	client: DrizzleExecutor,
+	inputs: NewAuthor[],
+): Promise<Author[]> {
+	const independent =
+		inputs.length > 1 &&
+		inputs.every(
+			(input) => input.accountId && (input.accounts?.length ?? 0) <= 1,
+		) &&
+		new Set(inputs.map(identityKey)).size === inputs.length;
+	const ids: string[] = [];
+	for (let offset = 0; offset < inputs.length; offset += AUTHOR_BATCH_SIZE) {
+		const batch = inputs.slice(offset, offset + AUTHOR_BATCH_SIZE);
+		const cache = independent
+			? await preloadAccounts(client, batch)
+			: undefined;
+		for (const input of batch) {
+			const key = identityKey(input);
+			const created = cache?.created.get(key);
+			if (created) {
+				ids.push(created);
+				continue;
 			}
-			await refreshAccount(client, account, input, profileName);
-		} else if (!account && input.accountId) {
-			await client.insert(authorAccounts).values({
-				authorId: author.id,
-				platform: input.platform ?? null,
-				accountId: input.accountId,
-				remoteId: input.remoteId ?? null,
-				displayName: profileName,
-				profileUrl: input.profileUrl ?? null,
-				observedAt: input.observedAt ?? null,
-			});
+			const account = input.accountId
+				? (cache?.byKey.get(key) ?? (await findAccount(client, input)))
+				: undefined;
+			if (
+				account &&
+				cache &&
+				(input.accounts || input.name === account.displayName) &&
+				!profileChanges(
+					account,
+					input,
+					input.accounts?.[0]?.displayName ?? input.name,
+				)
+			) {
+				ids.push(account.authorId);
+				continue;
+			}
+			ids.push(await reconcileProfile(client, input, account));
 		}
-		// A restore can explicitly carry several accounts belonging to this author.
-		for (const extra of input.accounts?.slice(1) ?? []) {
-			const normalized = normalize({
+	}
+	// Repeated inputs must expose the final profile state.
+	const uniqueIds = [...new Set(ids)];
+	const byId = new Map<string, Author>();
+	for (let offset = 0; offset < uniqueIds.length; offset += AUTHOR_BATCH_SIZE) {
+		const rows = await client
+			.select()
+			.from(authors)
+			.where(
+				inArray(
+					authors.id,
+					uniqueIds.slice(offset, offset + AUTHOR_BATCH_SIZE),
+				),
+			);
+		for (const author of await mapAuthors(client, rows))
+			byId.set(author.id, author);
+	}
+	return ids.map((id) => {
+		const author = byId.get(id);
+		if (!author) throw new ResourceNotFoundError("Author", id);
+		return author;
+	});
+}
+
+async function reconcileProfile(
+	client: DrizzleExecutor,
+	input: NewAuthor,
+	account: typeof authorAccounts.$inferSelect | undefined,
+) {
+	// Any account in a backup may be the existing anchor, regardless of array order.
+	const existingAuthorIds = new Set(account ? [account.authorId] : []);
+	for (const extra of input.accounts?.slice(1) ?? []) {
+		const existing = await findAccount(
+			client,
+			normalize({
 				...extra,
 				platform: extra.platform ?? undefined,
 				observedAt: extra.observedAt ?? undefined,
 				name: input.name,
-			});
-			const existing = await findAccount(client, normalized);
-			if (existing && existing.authorId !== author.id)
-				throw new ResourceConflictError(
-					"外部アカウントが別の作者に紐づいています。作者管理で確認して統合してください。",
-				);
-			if (existing) {
-				await refreshAccount(
-					client,
-					existing,
-					normalized,
-					extra.displayName ?? input.name,
-				);
-			} else {
-				await client.insert(authorAccounts).values({
-					...extra,
-					accountId: normalized.accountId ?? extra.accountId,
-					authorId: author.id,
-				});
-			}
-		}
-		resolvedRows.push(author);
+			}),
+		);
+		if (existing) existingAuthorIds.add(existing.authorId);
 	}
-	// Reload once so repeated inputs in a bulk request expose the final profile state.
-	const rows = resolvedRows.length
-		? await client
-				.select()
-				.from(authors)
-				.where(
-					inArray(
-						authors.id,
-						resolvedRows.map((row) => row.id),
-					),
-				)
-		: [];
-	const byId = new Map(
-		(await mapAuthors(client, rows)).map((author) => [author.id, author]),
-	);
-	return resolvedRows.flatMap((row) => {
-		const author = byId.get(row.id);
-		return author ? [author] : [];
-	});
+	if (existingAuthorIds.size > 1)
+		throw new ResourceConflictError(
+			"外部アカウントが別の作者に紐づいています。作者管理で確認して統合してください。",
+		);
+	const existingAuthorId = existingAuthorIds.values().next().value;
+	let author: typeof authors.$inferSelect | undefined;
+	if (existingAuthorId) {
+		[author] = await client
+			.select()
+			.from(authors)
+			.where(eq(authors.id, existingAuthorId))
+			.limit(1);
+	} else if (!input.accountId) {
+		// Names only resolve unlinked, name-only authors; identical names are not identity evidence.
+		[author] = await client
+			.select()
+			.from(authors)
+			.where(and(eq(authors.name, input.name), withoutAccounts))
+			.limit(1);
+	}
+	if (!author) {
+		[author] = await client
+			.insert(authors)
+			.values({ name: input.name })
+			.returning();
+	}
+	if (!author) throw new Error("Failed to create author");
+	const profileName = input.accounts?.[0]?.displayName ?? input.name;
+	if (account && isFreshProfile(account, input.observedAt)) {
+		// Keep a deliberately edited local author name; update platform profile independently.
+		if (
+			!input.accounts &&
+			author.name === (account.displayName ?? author.name) &&
+			input.name !== author.name
+		) {
+			const [updated] = await client
+				.update(authors)
+				.set({ name: input.name, updatedAt: new Date() })
+				.where(eq(authors.id, author.id))
+				.returning();
+			if (updated) author = updated;
+		}
+		await refreshAccount(client, account, input, profileName);
+	} else if (!account && input.accountId) {
+		await client.insert(authorAccounts).values(newAccount(input, author.id));
+	}
+	// A restore can explicitly carry several accounts belonging to this author.
+	for (const extra of input.accounts?.slice(1) ?? []) {
+		const normalized = normalize({
+			...extra,
+			platform: extra.platform ?? undefined,
+			observedAt: extra.observedAt ?? undefined,
+			name: input.name,
+		});
+		const existing = await findAccount(client, normalized);
+		if (existing && existing.authorId !== author.id)
+			throw new ResourceConflictError(
+				"外部アカウントが別の作者に紐づいています。作者管理で確認して統合してください。",
+			);
+		if (existing) {
+			await refreshAccount(
+				client,
+				existing,
+				normalized,
+				extra.displayName ?? input.name,
+			);
+		} else {
+			await client.insert(authorAccounts).values({
+				...extra,
+				accountId: normalized.accountId ?? extra.accountId,
+				authorId: author.id,
+			});
+		}
+	}
+	return author.id;
 }
 
 export function createAuthorRepository(
@@ -389,10 +597,7 @@ export function createAuthorRepository(
 						}),
 					),
 				);
-			for (const key of [...new Set(keys)].sort())
-				await client.execute(
-					sql`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`,
-				);
+			await lockIdentities(client, keys);
 			const [author] = await client
 				.select()
 				.from(authors)
@@ -704,7 +909,7 @@ export function createAuthorRepository(
 		async merge(input: MergeAuthorsInput, tx) {
 			const client = getExecutor(tx);
 			const locked = await client
-				.select()
+				.select({ id: authors.id })
 				.from(authors)
 				.where(
 					inArray(authors.id, [input.sourceAuthorId, input.targetAuthorId]),
@@ -712,33 +917,53 @@ export function createAuthorRepository(
 				.orderBy(asc(authors.id))
 				.for("update");
 			if (locked.length !== 2) throw new ResourceNotFoundError("Author");
+			// Move links in place. Where both authors are credited, keep the
+			// target link and let deletion of the source cascade to its duplicate.
+			const target = alias(mediaAuthors, "target");
+			const moveMedia = client.$with("moveMedia").as(
+				client
+					.update(mediaAuthors)
+					.set({ authorId: input.targetAuthorId })
+					.where(
+						and(
+							eq(mediaAuthors.authorId, input.sourceAuthorId),
+							notExists(
+								client
+									.select({ id: target.mediaId })
+									.from(target)
+									.where(
+										and(
+											eq(target.mediaId, mediaAuthors.mediaId),
+											eq(target.authorId, input.targetAuthorId),
+										),
+									),
+							),
+						),
+					),
+			);
+			const moveAccounts = client
+				.$with("moveAccounts")
+				.as(
+					client
+						.update(authorAccounts)
+						.set({ authorId: input.targetAuthorId, updatedAt: new Date() })
+						.where(eq(authorAccounts.authorId, input.sourceAuthorId)),
+				);
+			const moveTags = client
+				.$with("moveTags")
+				.as(
+					client
+						.update(tags)
+						.set({ authorId: input.targetAuthorId })
+						.where(eq(tags.authorId, input.sourceAuthorId)),
+				);
+			// Data-modifying CTEs and the count see the same pre-move snapshot.
+			// Delete the source separately so cascades only remove leftover duplicates.
 			const [total] = await client
+				.with(moveMedia, moveAccounts, moveTags)
 				.select({ value: count() })
 				.from(mediaAuthors)
 				.where(eq(mediaAuthors.authorId, input.sourceAuthorId));
-			// Copy within the database so the parameter count is independent of library size.
-			await client
-				.insert(mediaAuthors)
-				.select(
-					client
-						.select({
-							mediaId: mediaAuthors.mediaId,
-							authorId: sql<string>`${input.targetAuthorId}::uuid`.as(
-								"author_id",
-							),
-						})
-						.from(mediaAuthors)
-						.where(eq(mediaAuthors.authorId, input.sourceAuthorId)),
-				)
-				.onConflictDoNothing();
-			await client
-				.update(authorAccounts)
-				.set({ authorId: input.targetAuthorId, updatedAt: new Date() })
-				.where(eq(authorAccounts.authorId, input.sourceAuthorId));
-			await client
-				.update(tags)
-				.set({ authorId: input.targetAuthorId })
-				.where(eq(tags.authorId, input.sourceAuthorId));
 			await client.delete(authors).where(eq(authors.id, input.sourceAuthorId));
 			return total?.value ?? 0;
 		},

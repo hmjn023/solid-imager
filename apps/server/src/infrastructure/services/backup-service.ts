@@ -587,16 +587,18 @@ export const BackupService = {
 		const validAuthorInputs = authorInputs.filter(
 			(input) => input.name.trim().length > 0,
 		);
-		const { services } = await import("~/infrastructure/service-registry");
-		const restoredAuthors = await services
-			.getAuthorRepository()
-			.findOrCreateBulk(validAuthorInputs, _tx);
-		for (const [index, input] of validAuthorInputs.entries()) {
-			const authorId = restoredAuthors[index]?.id;
-			if (!authorId) continue;
-			authorMap.set(authorRestoreKey(input), authorId);
-			if (!authorMap.has(`name:${input.name}`)) {
-				authorMap.set(`name:${input.name}`, authorId);
+		if (validAuthorInputs.length) {
+			const { services } = await import("~/infrastructure/service-registry");
+			const restoredAuthors = await services
+				.getAuthorRepository()
+				.findOrCreateBulk(validAuthorInputs, _tx);
+			for (const [index, input] of validAuthorInputs.entries()) {
+				const authorId = restoredAuthors[index]?.id;
+				if (!authorId) continue;
+				authorMap.set(authorRestoreKey(input), authorId);
+				if (!authorMap.has(`name:${input.name}`)) {
+					authorMap.set(`name:${input.name}`, authorId);
+				}
 			}
 		}
 		const projectMap = await this._ensureMasterData(
@@ -684,7 +686,7 @@ export const BackupService = {
 						}),
 					},
 				})
-				.returning();
+				.returning({ id: medias.id, filePath: medias.filePath });
 
 			for (const row of restoredRows) {
 				mediaPathToId.set(row.filePath, row.id);

@@ -1,51 +1,28 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { count, eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "~/infrastructure/db";
+import { AuthorRepository } from "~/infrastructure/db/repositories";
+import { services } from "~/infrastructure/service-registry";
 import {
 	authors,
-	characters,
-	ips,
 	mediaAuthors,
-	mediaCharacters,
-	mediaIps,
-	mediaProjects,
 	mediaSources,
 	medias,
-	projects,
-	tags,
 } from "~/infrastructure/db/schema";
 import { BackupService } from "~/infrastructure/services/backup-service";
+
+beforeAll(() => services.registerAuthorRepository(AuthorRepository));
 
 describe("BackupService Performance", () => {
 	const testSourceId = "dce7b2a1-93ba-4c49-b1eb-f25dafb12949";
 
-	beforeEach(async () => {
-		// Clean DB
-		await db.delete(mediaProjects);
-		await db.delete(mediaCharacters);
-		await db.delete(mediaIps);
-		await db.delete(mediaAuthors);
-		await db.delete(medias);
-		await db.delete(projects);
-		await db.delete(characters);
-		await db.delete(ips);
-		await db.delete(authors);
-		await db.delete(tags);
-		await db.delete(mediaSources);
-
-		// Create Source
+	it("should restore 1000 items efficiently", async () => {
 		await db.insert(mediaSources).values({
 			id: testSourceId,
 			name: "Perf Test Source",
 			type: "s3", // Bypass fs.access check
 			connectionInfo: { path: "/perf-test" },
 		});
-	});
-
-	afterEach(() => {
-		vi.clearAllMocks();
-	});
-
-	it("should restore 1000 items efficiently", async () => {
 		const itemCount = 1000;
 		const items = Array.from({ length: itemCount }, (_, i) => ({
 			filePath: `image-${i}.png`,
@@ -74,14 +51,15 @@ describe("BackupService Performance", () => {
 		expect(result.processed).toBe(itemCount);
 		expect(result.errors).toHaveLength(0);
 
-		// Verify DB count
-		const mediaCount = await db.query.medias.findMany({
-			where: { mediaSourceId: testSourceId },
-		});
-		expect(mediaCount).toHaveLength(itemCount);
-
-		// Performance assertion (Soft limit: 1000 items should take less than 5 seconds on average hardware with in-memory DB)
-		// Adjust based on environment
+		const [restored] = await db
+			.select({ total: count() })
+			.from(medias)
+			.where(eq(medias.mediaSourceId, testSourceId));
+		expect(restored.total).toBe(itemCount);
+		const [links] = await db.select({ total: count() }).from(mediaAuthors);
+		const [uniqueAuthors] = await db.select({ total: count() }).from(authors);
+		expect(links.total).toBe(itemCount);
+		expect(uniqueAuthors.total).toBe(5);
 		expect(duration).toBeLessThan(5000);
 	});
 });

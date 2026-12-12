@@ -10,6 +10,20 @@ vi.mock("@ext/api", async (importOriginal) => ({
 	getClient,
 }));
 
+type MessageListener = Parameters<
+	typeof chrome.runtime.onMessage.addListener
+>[0];
+
+function request(
+	listener: MessageListener,
+	message: unknown,
+	sender: chrome.runtime.MessageSender = {},
+) {
+	return new Promise<unknown>((resolve) => {
+		expect(listener(message, sender, resolve)).toBe(true);
+	});
+}
+
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.resetModules();
@@ -28,9 +42,6 @@ describe("account verification message handler", () => {
 	};
 
 	async function setup() {
-		type MessageListener = Parameters<
-			typeof chrome.runtime.onMessage.addListener
-		>[0];
 		const addListener = vi.fn<(listener: MessageListener) => void>();
 		vi.stubGlobal("chrome", {
 			runtime: { onMessage: { addListener } },
@@ -50,11 +61,9 @@ describe("account verification message handler", () => {
 		"https://twitter.com/current_name",
 	])("submits the captured token when the sender URL is %s", async (url) => {
 		const listener = await setup();
-		const sendResponse = vi.fn();
-		expect(listener(message, { url }, sendResponse)).toBe(true);
-		await vi.waitFor(() =>
-			expect(sendResponse).toHaveBeenCalledWith({ success: true }),
-		);
+		await expect(request(listener, message, { url })).resolves.toEqual({
+			success: true,
+		});
 		expect(submitAccountVerification).toHaveBeenCalledExactlyOnceWith({
 			verificationId: message.verificationId,
 			profile: message.profile,
@@ -99,9 +108,6 @@ describe("operation destination snapshot", () => {
 		data: [{ targetUrl: "https://images.example/image.png" }],
 	};
 	async function setup() {
-		type MessageListener = Parameters<
-			typeof chrome.runtime.onMessage.addListener
-		>[0];
 		const addListener = vi.fn<(listener: MessageListener) => void>();
 		const stored: Record<string, unknown> = {
 			connectionSettings: {
@@ -111,6 +117,10 @@ describe("operation destination snapshot", () => {
 			},
 		};
 		const notifications = vi.fn();
+		// POST_BULK is fire-and-forget. Its notification signals completion.
+		const notified = new Promise<void>((resolve) => {
+			notifications.mockImplementation(() => resolve());
+		});
 		vi.stubGlobal("chrome", {
 			runtime: { onMessage: { addListener } },
 			storage: {
@@ -144,30 +154,39 @@ describe("operation destination snapshot", () => {
 				selectedSourceIds: { [urlA]: a.id, [urlB]: b.id },
 			};
 		};
-		return { listener, stored, clientA, clientB, switchToB, notifications };
+		return {
+			listener,
+			stored,
+			clientA,
+			clientB,
+			switchToB,
+			notifications,
+			notified,
+		};
 	}
 
 	it("keeps source and client on A when settings change while the source list is pending", async () => {
-		const { listener, clientA, clientB, switchToB } = await setup();
+		const { listener, clientA, clientB, switchToB, notified } = await setup();
 		let finish!: (value: (typeof a)[]) => void;
-		clientA.sources.list.mockImplementation(
-			() =>
-				new Promise((resolve) => {
-					finish = resolve;
-				}),
-		);
+		const pending = new Promise<(typeof a)[]>((resolve) => {
+			finish = resolve;
+		});
+		const started = new Promise<void>((resolve) => {
+			clientA.sources.list.mockImplementation(() => {
+				resolve();
+				return pending;
+			});
+		});
 		listener(post, {}, vi.fn());
-		await vi.waitFor(() =>
-			expect(clientA.sources.list).toHaveBeenCalledTimes(1),
-		);
+		await started;
+		expect(clientA.sources.list).toHaveBeenCalledTimes(1);
 		switchToB();
 		finish([a]);
-		await vi.waitFor(() =>
-			expect(clientA.downloads.start).toHaveBeenCalledExactlyOnceWith({
-				mediaSourceId: a.id,
-				items: post.data,
-			}),
-		);
+		await notified;
+		expect(clientA.downloads.start).toHaveBeenCalledExactlyOnceWith({
+			mediaSourceId: a.id,
+			items: post.data,
+		});
 		expect(clientB.downloads.start).not.toHaveBeenCalled();
 		expect(getClient).toHaveBeenCalledExactlyOnceWith(urlA);
 	});
@@ -178,45 +197,42 @@ describe("operation destination snapshot", () => {
 		clientA.downloads.start.mockRejectedValueOnce(
 			new APIError("offline", "NETWORK_ERROR"),
 		);
-		listener(post, {}, vi.fn());
-		await vi.waitFor(() =>
-			expect(clientA.downloads.start).toHaveBeenCalledTimes(1),
-		);
-		switchToB();
-		await vi.waitFor(
-			() => expect(clientA.downloads.start).toHaveBeenCalledTimes(2),
-			{ timeout: 2000 },
-		);
-		expect(clientB.downloads.start).not.toHaveBeenCalled();
-		expect(getClient).toHaveBeenCalledExactlyOnceWith(urlA);
+		vi.useFakeTimers();
+		try {
+			listener(post, {}, vi.fn());
+			await vi.advanceTimersByTimeAsync(0);
+			expect(clientA.downloads.start).toHaveBeenCalledTimes(1);
+			switchToB();
+			await vi.advanceTimersByTimeAsync(999);
+			expect(clientA.downloads.start).toHaveBeenCalledTimes(1);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(clientA.downloads.start).toHaveBeenCalledTimes(2);
+			expect(clientB.downloads.start).not.toHaveBeenCalled();
+			expect(getClient).toHaveBeenCalledExactlyOnceWith(urlA);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("distinguishes source lookup failure from an empty list and never posts to a saved unchecked ID", async () => {
-		const { listener, clientA, notifications } = await setup();
+		const { listener, clientA, notified } = await setup();
 		clientA.sources.list.mockRejectedValue(new Error("server offline"));
-		const response = vi.fn();
-		listener({ type: "GET_SOURCES" }, {}, response);
+		const response = request(listener, { type: "GET_SOURCES" });
 		listener(post, {}, vi.fn());
-		await vi.waitFor(() =>
-			expect(response).toHaveBeenCalledWith({
-				success: false,
-				error: "server offline",
-			}),
-		);
-		await vi.waitFor(() => expect(notifications).toHaveBeenCalled());
+		await expect(response).resolves.toEqual({
+			success: false,
+			error: "server offline",
+		});
+		await notified;
 		expect(clientA.downloads.start).not.toHaveBeenCalled();
 		clientA.sources.list.mockResolvedValue([]);
-		response.mockClear();
-		listener({ type: "GET_SOURCES" }, {}, response);
-		await vi.waitFor(() =>
-			expect(response).toHaveBeenCalledWith(
-				expect.objectContaining({
-					success: true,
-					sources: [],
-					selectedSourceId: null,
-				}),
-			),
-		);
+		await expect(
+			request(listener, { type: "GET_SOURCES" }),
+		).resolves.toMatchObject({
+			success: true,
+			sources: [],
+			selectedSourceId: null,
+		});
 	});
 
 	it.each(["NETWORK_ERROR", "TIMEOUT"] as const)(
@@ -231,9 +247,8 @@ describe("operation destination snapshot", () => {
 					new APIError("temporary lookup failure", code),
 				);
 				listener(post, {}, vi.fn());
-				await vi.waitFor(() =>
-					expect(clientA.sources.list).toHaveBeenCalledTimes(1),
-				);
+				await vi.advanceTimersByTimeAsync(0);
+				expect(clientA.sources.list).toHaveBeenCalledTimes(1);
 				switchToB();
 				// Even editing A's saved selection must not redirect this operation.
 				const settings = stored.connectionSettings as {
@@ -269,9 +284,8 @@ describe("operation destination snapshot", () => {
 				new APIError("offline", "NETWORK_ERROR"),
 			);
 			listener(post, {}, vi.fn());
-			await vi.waitFor(() =>
-				expect(clientA.sources.list).toHaveBeenCalledTimes(1),
-			);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(clientA.sources.list).toHaveBeenCalledTimes(1);
 			await vi.advanceTimersByTimeAsync(3000);
 			expect(clientA.sources.list).toHaveBeenCalledTimes(3);
 			expect(clientA.downloads.start).not.toHaveBeenCalled();
@@ -284,57 +298,40 @@ describe("operation destination snapshot", () => {
 	});
 
 	it("uses the same fallback for the popup and POST, restores each server's selection, and rejects stale selection writes", async () => {
-		const { listener, clientA } = await setup();
+		const { listener, clientA, notified } = await setup();
 		clientA.sources.list.mockResolvedValue([
 			{ id: "first", name: "first", type: "local" },
 			a,
 		]);
-		const popup = vi.fn();
-		listener({ type: "GET_SOURCES" }, {}, popup);
+		const popup = request(listener, { type: "GET_SOURCES" });
 		listener(post, {}, vi.fn());
-		await vi.waitFor(() =>
-			expect(popup).toHaveBeenCalledWith(
-				expect.objectContaining({ selectedSourceId: a.id }),
-			),
-		);
-		await vi.waitFor(() =>
-			expect(clientA.downloads.start).toHaveBeenCalledWith({
-				mediaSourceId: a.id,
-				items: post.data,
+		await expect(popup).resolves.toMatchObject({ selectedSourceId: a.id });
+		await notified;
+		expect(clientA.downloads.start).toHaveBeenCalledWith({
+			mediaSourceId: a.id,
+			items: post.data,
+		});
+		await expect(
+			request(listener, { type: "SET_API_URL", apiUrl: urlB }),
+		).resolves.toMatchObject({
+			apiUrl: urlB,
+			generation: 1,
+			selectedSourceId: b.id,
+		});
+		await expect(
+			request(listener, {
+				type: "SET_SOURCE",
+				apiUrl: urlA,
+				generation: 0,
+				sourceId: "first",
 			}),
-		);
-		const changed = vi.fn();
-		listener({ type: "SET_API_URL", apiUrl: urlB }, {}, changed);
-		await vi.waitFor(() =>
-			expect(changed).toHaveBeenCalledWith(
-				expect.objectContaining({
-					apiUrl: urlB,
-					generation: 1,
-					selectedSourceId: b.id,
-				}),
-			),
-		);
-		const stale = vi.fn();
-		listener(
-			{ type: "SET_SOURCE", apiUrl: urlA, generation: 0, sourceId: "first" },
-			{},
-			stale,
-		);
-		await vi.waitFor(() =>
-			expect(stale).toHaveBeenCalledWith(
-				expect.objectContaining({ success: false }),
-			),
-		);
-		const restored = vi.fn();
-		listener({ type: "SET_API_URL", apiUrl: urlA }, {}, restored);
-		await vi.waitFor(() =>
-			expect(restored).toHaveBeenCalledWith(
-				expect.objectContaining({
-					apiUrl: urlA,
-					generation: 2,
-					selectedSourceId: a.id,
-				}),
-			),
-		);
+		).resolves.toMatchObject({ success: false });
+		await expect(
+			request(listener, { type: "SET_API_URL", apiUrl: urlA }),
+		).resolves.toMatchObject({
+			apiUrl: urlA,
+			generation: 2,
+			selectedSourceId: a.id,
+		});
 	});
 });

@@ -48,6 +48,7 @@ describe("JobWorker", () => {
 		// Mock Repository
 		jobRepo = {
 			create: vi.fn(),
+			enqueueMany: vi.fn(),
 			createBatch: vi.fn(),
 			finishAttempt: vi.fn().mockResolvedValue("completed"),
 			finishBatch: vi.fn().mockResolvedValue("completed"),

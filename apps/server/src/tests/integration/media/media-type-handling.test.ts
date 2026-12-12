@@ -1,7 +1,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { FIXTURES_DIR } from "~/tests/paths";
+import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db";
 import {
 	medias,
@@ -54,6 +63,8 @@ describe("Media Type Handling Integration", () => {
 	let mediaSource: MediaSource;
 	let tempSourceDir: string;
 	const ExpectedMixedMediaCount = 3;
+
+	beforeAll(initServices);
 
 	beforeEach(async () => {
 		tempSourceDir = await fs.mkdtemp(

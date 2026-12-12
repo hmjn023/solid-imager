@@ -1,4 +1,3 @@
-import { MIGRATIONS_DIR } from "~/tests/paths";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -8,12 +7,9 @@ import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
 import { runImportSubmission } from "~/infrastructure/services/import-submission";
 import {
 	type DrizzleExecutor,
-	relations,
 	createImportBatch,
 	createRepositories,
 } from "@solid-imager/db";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import { eq, sql } from "drizzle-orm";
 import {
 	assert,
@@ -27,7 +23,7 @@ import {
 	vi,
 } from "vitest";
 import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { createTestDatabase } from "@solid-imager/db/testing";
 import * as schema from "~/infrastructure/db/schema";
 
 const mocks = vi.hoisted(() => ({
@@ -81,7 +77,7 @@ const vector = (a: number, b = 0) =>
 	);
 
 describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
-	let client: ReturnType<typeof createPglite>;
+	let client: Awaited<ReturnType<typeof createTestDatabase>>["client"];
 	let database: DrizzleExecutor;
 	let store: PostgresEmbeddingStore;
 	const record = (id: string, feature: number[]) => ({
@@ -93,10 +89,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	});
 
 	beforeAll(async () => {
-		client = createPglite();
-		const instance = drizzle({ client, relations });
-		await migrate(instance, { migrationsFolder: MIGRATIONS_DIR });
-		database = instance;
+		({ client, database } = await createTestDatabase());
 		store = new PostgresEmbeddingStore(database);
 		mocks.database = database;
 		mocks.repository = createRepositories(() => database, {
