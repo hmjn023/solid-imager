@@ -282,3 +282,114 @@ describe("extractDataFromComments", () => {
 		]);
 	});
 });
+
+describe("ComfyUI metadata", () => {
+	const api = {
+		"7:2": {
+			class_type: "CLIPTextEncode",
+			inputs: { text: "bad anatomy", clip: ["1", 0] },
+			_meta: { title: "Negative", extension: true },
+		},
+	};
+	const ui = {
+		version: 0.4,
+		nodes: [
+			{ id: 1, type: "Loader", outputs: [{ type: "CLIP", links: [3] }] },
+			{
+				id: "2",
+				type: "CLIPTextEncode",
+				inputs: [{ name: "clip", type: "CLIP", link: 3 }],
+				widgets_values: ["blue sky", { extension: true }],
+				pos: [0, 10],
+			},
+		],
+		links: [[3, 1, 0, "2", 0, "CLIP"]],
+		extra: { extension: true },
+	};
+
+	it.each([true, false])(
+		"keeps the UI graph and raw prompt in either order (reverse=%s)",
+		(reverse) => {
+			const comments = [
+				{ keyword: "workflow", text: JSON.stringify(ui) },
+				{ keyword: "prompt", text: JSON.stringify(api) },
+			];
+			const result = extractDataFromComments(
+				reverse ? comments.reverse() : comments,
+			);
+			expect(result.workflow).toEqual(ui);
+			expect(result.prompt).toBe(JSON.stringify(api));
+			expect(result.tags).toHaveLength(2);
+			expect(result.tags).toContainEqual({
+				name: "blue_sky",
+				type: "positive",
+			});
+			expect(result.tags).toContainEqual({
+				name: "bad_anatomy",
+				type: "negative",
+			});
+		},
+	);
+
+	it("reads wrapped API prompts without copying request fields into the graph", () => {
+		const text = JSON.stringify({ prompt: api, client_id: "old" });
+		expect(extractDataFromComments([{ keyword: "prompt", text }])).toEqual({
+			prompt: text,
+			workflow: api,
+			tags: [{ name: "bad_anatomy", type: "negative" }],
+		});
+	});
+
+	it("preserves v1 state and object links and follows only referenced subgraphs", () => {
+		const graph = {
+			version: 1,
+			state: { lastNodeId: 2 },
+			nodes: [{ id: 2, type: "used" }],
+			definitions: {
+				subgraphs: [
+					{ id: "unused", nodes: ui.nodes },
+					{
+						id: "used",
+						nodes: [
+							{ id: 1, type: "used" },
+							{
+								id: 2,
+								type: "CLIPTextEncode",
+								widgets_values: { text: "forest" },
+							},
+						],
+						links: [
+							{
+								id: 3,
+								origin_id: 1,
+								origin_slot: 0,
+								target_id: 2,
+								target_slot: 0,
+								type: "CLIP",
+							},
+						],
+					},
+				],
+			},
+		};
+		const result = extractDataFromComments([
+			{ keyword: "workflow", text: JSON.stringify(graph) },
+		]);
+		expect(result.workflow).toEqual(graph);
+		expect(result.tags).toEqual([{ name: "forest", type: "positive" }]);
+	});
+
+	it.each([
+		{},
+		{ prompt: "plain" },
+		{ 1: { class_type: "CLIPTextEncode" } },
+		{ ...api, bad: 1 },
+	])("rejects non-graphs and malformed API nodes", (value) => {
+		const text = JSON.stringify(value);
+		expect(extractDataFromComments([{ keyword: "prompt", text }])).toEqual({
+			prompt: text,
+			workflow: null,
+			tags: [],
+		});
+	});
+});
