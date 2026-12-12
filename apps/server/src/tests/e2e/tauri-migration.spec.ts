@@ -1,3 +1,5 @@
+import { openLibraryWithPrefetch } from "./support/library";
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -313,6 +315,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 async function captureTauriScreenshot(page: Page, name: string): Promise<void> {
+	if (E2E_RECORDING === "off") return;
 	const screenshotDirectory = path.join(tmpdir(), "solid-imager-tauri-e2e");
 	await mkdir(screenshotDirectory, { recursive: true });
 	const mode = process.env.E2E_MODE ?? "unknown";
@@ -822,7 +825,6 @@ test("Tauri Manager, Settings, and Servers use current shared layouts", async ({
 			.first(),
 	).toBeVisible();
 
-	await openTauriRoute(page, "/search");
 	const serverLink = page.getByRole("link", {
 		name: "サーバー接続",
 		exact: true,
@@ -832,7 +834,6 @@ test("Tauri Manager, Settings, and Servers use current shared layouts", async ({
 	await waitForTauriWorkspace(page);
 	await expect(page).toHaveURL(/\/#\/servers$/);
 
-	await openTauriRoute(page, "/servers");
 	await expectWorkspaceShell(page);
 	await expect(
 		page.getByRole("heading", { name: /サーバー接続/i, exact: true }),
@@ -993,7 +994,7 @@ test(
 				browserHealth.apiRequestCountPathSince(checkpoint, "/api/sources"),
 			)
 			.toBeGreaterThan(0);
-		await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
+		await openLibraryWithPrefetch(page, fixtureOrigin);
 		await expect
 			.poll(() =>
 				browserHealth.apiRequestCountPathSince(checkpoint, "/api/tags"),

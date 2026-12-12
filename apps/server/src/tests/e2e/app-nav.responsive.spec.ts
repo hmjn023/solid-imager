@@ -65,7 +65,7 @@ async function expectTextContrast(
 	expect(contrast).toBeGreaterThanOrEqual(4.5);
 }
 
-test("app navigation is responsive and accessible", async ({
+test("app navigation is responsive and accessible @320", async ({
 	page,
 }, testInfo) => {
 	await page.goto("/about");

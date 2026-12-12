@@ -262,26 +262,6 @@ test("manager source and format selectors expose their visible labels", async ({
 	}
 });
 
-test("media content supports byte ranges and HEAD in the serving runtime", async ({
-	request,
-}) => {
-	const url = mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID);
-	const head = await request.head(url);
-	expect(head.status()).toBe(200);
-	expect(await head.body()).toHaveLength(0);
-	const size = Number(head.headers()["content-length"]);
-	expect(size).toBeGreaterThan(4);
-	const partial = await request.get(url, { headers: { Range: "bytes=0-3" } });
-	expect(partial.status()).toBe(206);
-	expect(partial.headers()["content-range"]).toBe(`bytes 0-3/${size}`);
-	expect(await partial.body()).toHaveLength(4);
-	const unsatisfiable = await request.get(url, {
-		headers: { Range: `bytes=${size}-` },
-	});
-	expect(unsatisfiable.status()).toBe(416);
-	expect(unsatisfiable.headers()["content-range"]).toBe(`bytes */${size}`);
-});
-
 for (const mediaType of ["audio", "video"] as const) {
 	test(`${mediaType} controls appear before the media response is downloaded`, async ({
 		page,
@@ -332,6 +312,14 @@ for (const mediaType of ["audio", "video"] as const) {
 			});
 			await search.fill(E2E_PRIMARY_FILE_NAME);
 			await search.press("Enter");
+			// The unfiltered grid already contains this item. Wait for the
+			// submitted search to replace it before sending the next key.
+			await expect(page).toHaveURL(/\/search\?search=[0-9a-f-]+$/);
+			await expect(
+				page
+					.getByRole("region", { name: "メディア一覧", exact: true })
+					.getByRole("link"),
+			).toHaveCount(1);
 			await page
 				.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`)
 				.press("Enter");

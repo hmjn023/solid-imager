@@ -78,12 +78,17 @@ test("restores an archive's original media and metadata into the selected source
 			.getByRole("button", { name: /データ転送/ })
 			.first()
 			.click();
+		await expect(
+			page.getByRole("heading", { name: "データ転送", exact: true }),
+		).toBeVisible();
 		await page.getByRole("combobox", { name: /^保存先ソース/ }).click();
 		await page.getByRole("option", { name: sourceName, exact: true }).click();
-		await page.getByRole("combobox", { name: /^復元形式/ }).click();
+		const format = page.getByRole("combobox", { name: /^復元形式/ });
+		await format.click();
 		await page
 			.getByRole("option", { name: "TARアーカイブ", exact: true })
 			.click();
+		await expect(format).toContainText("TARアーカイブ");
 
 		const readSourceCount = async () => {
 			const listed = await apiRequest(request, "sources/list");

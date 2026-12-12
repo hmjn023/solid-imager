@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Locator, Page, Route } from "@playwright/test";
 import {
 	danbooruPostSchema,
@@ -117,7 +118,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 		fileUrl: "https://cdn.donmai.us/original/101.webm",
 		sampleUrl: "https://cdn.donmai.us/sample/101.webm",
 	};
-	await mockDanbooru(page, [40], false, (id) =>
+	await mockDanbooru(page, [1], false, (id) =>
 		id === videoPost.id ? videoPost : post(id),
 	);
 	await page.route(videoPost.fileUrl, (route) =>
@@ -263,7 +264,7 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	await expect(add).toBeEnabled();
 });
 
-test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", async ({
+test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobile-only @tauri", async ({
 	page,
 	browserHealth,
 }, testInfo) => {
@@ -272,7 +273,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		apiPathPattern("sources/list"),
 		"net::ERR_ABORTED",
 	);
-	const searches = await mockDanbooru(page);
+	const searches = await mockDanbooru(page, [40, 2]);
 	const appPath = (path: string) =>
 		testInfo.project.name === "tauri" ? `/#${path}` : path;
 	const menu = page.getByRole("button", {
@@ -383,10 +384,12 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload", asyn
 		detail.getByRole("button", { name: "test_artist", exact: true }),
 	).toBeVisible();
 	await expectNoOverflow(page);
-	await page.screenshot({
-		path: testInfo.outputPath("danbooru-viewer.png"),
-		animations: "disabled",
-	});
+	if (E2E_RECORDING !== "off") {
+		await page.screenshot({
+			path: testInfo.outputPath("danbooru-viewer.png"),
+			animations: "disabled",
+		});
+	}
 	expect(originalRequests).toBe(0);
 	await detail
 		.getByRole("button", { name: "Danbooru #201の画像ビューアーを開く" })
@@ -508,7 +511,7 @@ async function expectAnchorRestored(
 	await expect.poll(offsetError).toBeLessThanOrEqual(2);
 }
 
-test("the collection restores the second-page tile on Back and reload and can scroll up to earlier results", async ({
+test("the collection restores the second-page tile on Back and reload and can scroll up to earlier results @320", async ({
 	page,
 }, info) => {
 	// Keep a full second page scrollable on wide displays with eight grid columns.
@@ -606,7 +609,7 @@ test("Danbooru recovers failed requests without losing search input", async ({
 	page,
 	browserHealth,
 }, testInfo) => {
-	await mockDanbooru(page);
+	await mockDanbooru(page, [1]);
 	browserHealth.allowResponseFailure(apiPathPattern("viewer/search"));
 	browserHealth.allowConsole(
 		"Failed to load resource: the server responded with a status of 503",
@@ -643,10 +646,10 @@ test("Danbooru recovers failed requests without losing search input", async ({
 	await expectNoOverflow(page);
 });
 
-test("the shared search field completes a tag at the caret and submits the full expression", async ({
+test("the shared search field completes a tag at the caret and submits the full expression @320", async ({
 	page,
 }, info) => {
-	const searches = await mockDanbooru(page);
+	const searches = await mockDanbooru(page, [1]);
 	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
 	await expect(
 		page.getByRole("link", { name: "Danbooru #101 を開く" }),

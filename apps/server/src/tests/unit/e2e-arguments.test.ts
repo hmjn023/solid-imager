@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	defaultAppWorkers,
 	readPlaywrightSelection,
+	tauriSelection,
 } from "../../../scripts/e2e-arguments";
 
 describe("E2E test selection", () => {
@@ -20,6 +21,17 @@ describe("E2E test selection", () => {
 		expect(selection).toEqual({
 			files: [],
 			projects: [],
+			withoutProjects: [
+				"--list",
+				"--headed",
+				"-x",
+				"--workers",
+				"2",
+				"--trace",
+				"on",
+				"--reporter",
+				"list",
+			],
 			listOnly: true,
 			hasSelection: false,
 		});
@@ -38,9 +50,29 @@ describe("E2E test selection", () => {
 		expect(selection).toEqual({
 			files: ["pixiv.responsive.spec.ts:51"],
 			projects: ["tauri", "responsive-*", "desktop"],
+			withoutProjects: ["pixiv.responsive.spec.ts:51", "-g", "viewer"],
 			listOnly: false,
 			hasSelection: true,
 		});
+	});
+
+	it("intersects Tauri-only changes with explicit projects without dropping other options", () => {
+		expect(
+			tauriSelection(readPlaywrightSelection(["--project=desktop"])),
+		).toBeUndefined();
+		expect(
+			tauriSelection(
+				readPlaywrightSelection([
+					"--project",
+					"desktop",
+					"tau*",
+					"--project=responsive-320",
+					"-g",
+					"reload",
+					"--list",
+				]),
+			),
+		).toEqual(["--project=tauri", "-g", "reload", "--list"]);
 	});
 
 	it("respects an explicit filter even when no file is provided", () => {
@@ -65,7 +97,8 @@ describe("E2E app workers", () => {
 	it("does not provision extra databases for serial projects or a single desktop spec", () => {
 		for (const args of [
 			["--project=tauri"],
-			["pixiv.responsive.spec.ts", "--project=responsive-390"],
+			["app-nav.responsive.spec.ts", "--project=responsive-390"],
+			["pixiv.responsive.spec.ts", "--project=tauri"],
 			["search-workspace.spec.ts", "--project=desktop"],
 			["tauri-migration.spec.ts"],
 			["src/tests/e2e/route-reload.spec.ts:28:1", "--reporter", "list"],
@@ -79,6 +112,7 @@ describe("E2E app workers", () => {
 		).toBe(2);
 		for (const args of [
 			["pixiv.responsive.spec.ts", "--project=responsive-*"],
+			["pixiv.responsive.spec.ts", "--project=responsive-390"],
 			["app-nav.responsive.spec.ts:42"],
 			["--project", "tauri", "desktop"],
 			["route-reload.spec.ts", "media-http.spec.ts"],

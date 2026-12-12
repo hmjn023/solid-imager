@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 import { apiPathPattern, apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -82,6 +82,41 @@ type RouteCase = {
 	directBudgetMs: number;
 	reloadBudgetMs: number;
 };
+
+async function expectRouteReady(
+	page: Page,
+	response: Response,
+	routeCase: RouteCase,
+) {
+	// Inspect the SSR response while Chromium finishes loading and hydrating.
+	// Keep all three checks and the visible content inside the navigation budget.
+	await Promise.all([
+		expectSsrHtmlHealthy(response),
+		page.waitForLoadState("load"),
+		waitForAppHydration(page),
+	]);
+	await expect(
+		page
+			.locator("#main-content")
+			.getByText(routeCase.heading, { exact: true })
+			.first(),
+	).toBeVisible();
+	if (routeCase.readyMediaLink) {
+		await expect(
+			page.getByRole("link", {
+				name: new RegExp(routeCase.readyMediaLink),
+			}),
+		).toBeVisible();
+	}
+	if (routeCase.readyButton) {
+		await expect(
+			page.getByRole("button", {
+				name: routeCase.readyButton,
+				exact: true,
+			}),
+		).toBeVisible();
+	}
+}
 
 const routeCases: readonly RouteCase[] = [
 	...[
@@ -251,36 +286,16 @@ test.describe("direct navigation and reload", () => {
 
 				const directRequestCheckpoint = browserHealth.requestCheckpoint();
 				const directNavigationStartedAt = Date.now();
-				const response = await page.goto(routeCase.path);
+				const response = await page.goto(routeCase.path, {
+					waitUntil: "domcontentloaded",
+				});
 				expect(response?.ok()).toBeTruthy();
 				if (!response) {
 					throw new Error(
 						`Direct navigation did not receive a response for ${routeCase.path}`,
 					);
 				}
-				await expectSsrHtmlHealthy(response);
-				await expect(
-					page
-						.locator("#main-content")
-						.getByText(routeCase.heading, { exact: true })
-						.first(),
-				).toBeVisible();
-				if (routeCase.readyMediaLink) {
-					await expect(
-						page.getByRole("link", {
-							name: new RegExp(routeCase.readyMediaLink),
-						}),
-					).toBeVisible();
-				}
-				if (routeCase.readyButton) {
-					await expect(
-						page.getByRole("button", {
-							name: routeCase.readyButton,
-							exact: true,
-						}),
-					).toBeVisible();
-				}
-				await waitForAppHydration(page);
+				await expectRouteReady(page, response, routeCase);
 				if (routeCase.seedSearchSession) {
 					await expect(page).toHaveURL(/\?search=[0-9a-f-]{36}$/);
 					await expect(
@@ -322,36 +337,16 @@ test.describe("direct navigation and reload", () => {
 
 				const reloadRequestCheckpoint = browserHealth.requestCheckpoint();
 				const reloadStartedAt = Date.now();
-				const reloadResponse = await page.reload();
+				const reloadResponse = await page.reload({
+					waitUntil: "domcontentloaded",
+				});
 				expect(reloadResponse?.ok()).toBeTruthy();
 				if (!reloadResponse) {
 					throw new Error(
 						`Reload did not receive a response for ${routeCase.path}`,
 					);
 				}
-				await expectSsrHtmlHealthy(reloadResponse);
-				await expect(
-					page
-						.locator("#main-content")
-						.getByText(routeCase.heading, { exact: true })
-						.first(),
-				).toBeVisible();
-				if (routeCase.readyMediaLink) {
-					await expect(
-						page.getByRole("link", {
-							name: new RegExp(routeCase.readyMediaLink),
-						}),
-					).toBeVisible();
-				}
-				if (routeCase.readyButton) {
-					await expect(
-						page.getByRole("button", {
-							name: routeCase.readyButton,
-							exact: true,
-						}),
-					).toBeVisible();
-				}
-				await waitForAppHydration(page);
+				await expectRouteReady(page, reloadResponse, routeCase);
 				const reloadElapsedMs = Date.now() - reloadStartedAt;
 				browserHealth.recordNavigation(
 					`${routeCase.name} reload`,

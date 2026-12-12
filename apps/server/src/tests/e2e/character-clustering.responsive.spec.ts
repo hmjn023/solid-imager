@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Locator, Page } from "@playwright/test";
 import { apiPathPattern } from "./support/api";
 import {
@@ -204,10 +205,12 @@ test("virtual groups and images load on scroll, stay bounded and survive compari
 		.click();
 	await expectMeasuredRows(members);
 	await expect(members.getByRole("listitem").first()).toBeVisible();
-	await testInfo.attach("clustering-group", {
-		body: await page.screenshot(),
-		contentType: "image/png",
-	});
+	if (E2E_RECORDING !== "off") {
+		await testInfo.attach("clustering-group", {
+			body: await page.screenshot(),
+			contentType: "image/png",
+		});
+	}
 	await dialog.getByLabel("閉じる", { exact: true }).click();
 	await page.getByRole("button", { name: "ノイズを見る", exact: true }).click();
 	const noise = page.getByRole("list", { name: "ノイズ画像", exact: true });
@@ -277,10 +280,12 @@ test("virtual groups and images load on scroll, stay bounded and survive compari
 			),
 		)
 		.toBe(true);
-	await testInfo.attach("clustering-overview", {
-		body: await page.screenshot(),
-		contentType: "image/png",
-	});
+	if (E2E_RECORDING !== "off") {
+		await testInfo.attach("clustering-overview", {
+			body: await page.screenshot(),
+			contentType: "image/png",
+		});
+	}
 });
 
 test("group cards open a virtual modal and thumbnails navigate to media details", async ({

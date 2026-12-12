@@ -5,24 +5,7 @@ const fixtureDirectory = path.dirname(fileURLToPath(import.meta.url));
 const serverRoot = path.resolve(fixtureDirectory, "../../../../");
 const configPath = path.join(fixtureDirectory, "vite.config.ts");
 
-async function run(command: string[]): Promise<void> {
-	const child = Bun.spawn(command, {
-		cwd: serverRoot,
-		env: process.env,
-		stderr: "inherit",
-		stdin: "inherit",
-		stdout: "inherit",
-	});
-	const exitCode = await child.exited;
-	if (exitCode !== 0) {
-		throw new Error(
-			`Command failed with exit code ${exitCode}: ${command.join(" ")}`,
-		);
-	}
-}
-
-await run([process.execPath, "x", "vite", "build", "--config", configPath]);
-
+// The primary E2E server builds this fixture in parallel with the Web app.
 const preview = Bun.spawn(
 	[process.execPath, "x", "vite", "preview", "--config", configPath],
 	{

@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -97,7 +98,7 @@ function activeBatchJob(
 }
 
 for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
-	test(`restores ${kind} batch progress after navigation and reload`, async ({
+	test(`restores ${kind} batch progress after reload`, async ({
 		page,
 		browserHealth,
 	}, testInfo) => {
@@ -203,31 +204,36 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 			job.progress = { processed: 2, failed: 0, total: 4 };
 			releaseReconnect();
 			await expect(bar).toHaveAttribute("aria-valuenow", "50");
+			// Leave Manager via a real SPA route without starting a paginated search
+			// whose idle prefetch could be cancelled by the immediate return.
+			await navigateWorkspace(page, "このアプリについて", "/about");
+			await expect(
+				page.getByRole("heading", {
+					level: 1,
+					name: "Solid Imagerについて",
+					exact: true,
+				}),
+			).toBeVisible();
+			job.progress = { processed: 3, failed: 0, total: 4 };
+			await navigateWorkspace(page, "管理", "/manager");
+			await expect(bar).toHaveAttribute("aria-valuenow", "75");
+			await expect(start).toBeDisabled();
+			await expect(
+				page.getByRole("combobox", { name: /^対象ソース(?: |$)/ }),
+			).toContainText(E2E_SOURCE_NAME);
 		}
-		// Leave Manager via a real SPA route without starting a paginated search
-		// whose idle prefetch could be cancelled by the immediate return.
-		await navigateWorkspace(page, "このアプリについて", "/about");
-		await expect(
-			page.getByRole("heading", {
-				level: 1,
-				name: "Solid Imagerについて",
-				exact: true,
-			}),
-		).toBeVisible();
-		job.progress = { processed: 3, failed: 0, total: 4 };
-		await navigateWorkspace(page, "管理", "/manager");
-		await expect(bar).toHaveAttribute("aria-valuenow", "75");
-		await expect(start).toBeDisabled();
-		await expect(
-			page.getByRole("combobox", { name: /^対象ソース(?: |$)/ }),
-		).toContainText(E2E_SOURCE_NAME);
 		await page.reload();
-		await expect(bar).toHaveAttribute("aria-valuenow", "75");
-		await page.screenshot({
-			path: testInfo.outputPath("restored-batch-progress.png"),
-			animations: "disabled",
-		});
-		await page.goto("/jobs");
+		await expect(bar).toHaveAttribute(
+			"aria-valuenow",
+			kind === "embedding" ? "75" : "25",
+		);
+		await expect(start).toBeDisabled();
+		if (E2E_RECORDING !== "off") {
+			await page.screenshot({
+				path: testInfo.outputPath("restored-batch-progress.png"),
+				animations: "disabled",
+			});
+		}
 		job.status =
 			kind === "ccip"
 				? "failed"
@@ -241,7 +247,7 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 				: kind === "thumbnails"
 					? { processed: 3, failed: 0, total: 4 }
 					: { processed: 4, failed: 0, total: 4 };
-		await page.goto("/manager");
+		await page.reload();
 		await expect(bar).toHaveAttribute(
 			"aria-valuenow",
 			kind === "thumbnails" ? "75" : "100",

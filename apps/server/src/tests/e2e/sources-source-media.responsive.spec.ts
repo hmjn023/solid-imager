@@ -66,7 +66,7 @@ test(
 	},
 );
 
-test("source media exposes mobile filters and touch selection", async ({
+test("source media exposes mobile filters and touch selection @320", async ({
 	page,
 }, testInfo) => {
 	await page.goto(sourcePath());
@@ -195,27 +195,6 @@ test("source media exposes mobile filters and touch selection", async ({
 	await expectNoHorizontalOverflow(page);
 });
 
-test(
-	"canonical media grid opens its context menu",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.goto(sourcePath());
-		await waitForAppHydration(page);
-
-		const firstMedia = page.locator("[data-media-id]").first();
-		await expect(firstMedia).toBeVisible();
-		await firstMedia.click({ button: "right" });
-
-		await expectRouteHealthy(page);
-		await expect(page.getByRole("menu")).toBeVisible();
-		await expect(
-			page.getByRole("menuitem", { name: "類似度検索", exact: true }),
-		).toBeVisible();
-	},
-);
-
 test("media keyboard shortcuts match context menu hints @desktop-only", async ({
 	page,
 }) => {
@@ -240,6 +219,9 @@ test("media keyboard shortcuts match context menu hints @desktop-only", async ({
 		.click();
 	await media.click({ button: "right" });
 	await expect(page.getByRole("menu")).toBeVisible();
+	await expect(
+		page.getByRole("menuitem", { name: "類似度検索", exact: true }),
+	).toBeVisible();
 	await page.keyboard.press("Delete");
 	await expect(deleteDialog).toBeVisible();
 	await expect(page.getByRole("menu")).toHaveCount(0);

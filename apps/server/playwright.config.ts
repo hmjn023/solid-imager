@@ -48,13 +48,15 @@ const tauriSpecs = [
 	"pixiv.responsive.spec.ts",
 ];
 
-function needsTauriFixture(args: string[]): boolean {
-	const { projects, files } = readPlaywrightSelection(args);
-	if (
-		projects.length &&
-		!projects.some((name) => matchesGlob("tauri", name.toLowerCase()))
-	)
-		return false;
+const { projects, files } = readPlaywrightSelection(process.argv.slice(3));
+// An explicit project is also a way to reproduce a case at any supported
+// width. In normal runs add only widths that exercise a different behavior.
+// A project grep replaces the global smoke filter, so never combine them.
+const devSmoke = process.env.E2E_DEV_SMOKE === "1";
+const fullMatrix =
+	devSmoke || process.env.E2E_MATRIX === "1" || projects.length > 0;
+
+function includesSpec(specs: string[]): boolean {
 	return (
 		!files.length ||
 		files.some((filter) => {
@@ -65,14 +67,23 @@ function needsTauriFixture(args: string[]): boolean {
 			)?.[1];
 			if (!file) return true;
 			const pattern = new RegExp(file, "i");
-			return tauriSpecs.some((spec) =>
+			return specs.some((spec) =>
 				pattern.test(join(import.meta.dirname, "src/tests/e2e", spec)),
 			);
 		})
 	);
 }
 
-const shouldStartTauriFixture = needsTauriFixture(process.argv.slice(3));
+const shouldStartTauriFixture =
+	(!projects.length ||
+		projects.some((name) => matchesGlob("tauri", name.toLowerCase()))) &&
+	includesSpec(tauriSpecs);
+const shareEmbeddings =
+	!devSmoke &&
+	process.env.E2E_FRESH !== "1" &&
+	!(projects.length === 1 && /^[\w-]+$/.test(projects[0])) &&
+	(fullMatrix || includesSpec(["video-ai.spec.ts"])) &&
+	includesSpec(["embedding-search.responsive.spec.ts"]);
 
 if (shouldStartTauriFixture && !tauriBaseURL) {
 	throw new Error(
@@ -81,8 +92,11 @@ if (shouldStartTauriFixture && !tauriBaseURL) {
 }
 
 export default defineConfig({
-	globalSetup: "./src/tests/e2e/support/worker-servers.ts",
-	grep: process.env.E2E_DEV_SMOKE === "1" ? /@dev-smoke/ : undefined,
+	globalSetup: [
+		"./src/tests/e2e/support/worker-servers.ts",
+		...(shareEmbeddings ? ["./src/tests/e2e/support/embedding-server.ts"] : []),
+	],
+	grep: devSmoke ? /@dev-smoke/ : undefined,
 	testDir: "./src/tests/e2e",
 	testIgnore: ["**/*.gallery.spec.ts"],
 	fullyParallel: false,
@@ -120,8 +134,12 @@ export default defineConfig({
 			// The SPA is built with a single API origin.
 			workers: 1,
 			testMatch: tauriSpecs.map((spec) => `**/${spec}`),
+			grep: fullMatrix
+				? undefined
+				: /tauri-migration\.spec\.ts|search-workspace\.spec\.ts|@tauri\b/,
 			use: {
 				...devices["Desktop Chrome"],
+				reducedMotion: "reduce",
 				baseURL: resolvedTauriBaseURL,
 				viewport: { width: 1600, height: 900 },
 			},
@@ -135,6 +153,7 @@ export default defineConfig({
 			],
 			use: {
 				...devices["Desktop Chrome"],
+				reducedMotion: "reduce",
 				viewport: { width: 1440, height: 900 },
 			},
 		},
@@ -144,11 +163,13 @@ export default defineConfig({
 			testMatch: "**/*.responsive.spec.ts",
 			use: {
 				...devices["Desktop Chrome"],
+				reducedMotion: "reduce",
 				viewport: { width: 1440, height: 900 },
 			},
 		},
 		{
 			name: "responsive-320",
+			grep: fullMatrix ? undefined : /@320\b/,
 			grepInvert: /@desktop-only/,
 			testMatch: "**/*.responsive.spec.ts",
 			use: {
@@ -160,6 +181,7 @@ export default defineConfig({
 		},
 		{
 			name: "responsive-390",
+			grep: fullMatrix ? undefined : /@(?:390|mobile-only)\b/,
 			grepInvert: /@desktop-only/,
 			testMatch: "**/*.responsive.spec.ts",
 			use: {
@@ -172,6 +194,7 @@ export default defineConfig({
 		},
 		{
 			name: "responsive-768",
+			grep: fullMatrix ? undefined : /@768\b/,
 			grepInvert: /@(?:desktop|mobile)-only/,
 			testMatch: "**/*.responsive.spec.ts",
 			use: {
@@ -190,6 +213,7 @@ export default defineConfig({
 				E2E: "1",
 				E2E_MODE: mode,
 				E2E_PORT: port,
+				E2E_BUILD_TAURI: shouldStartTauriFixture ? "1" : "0",
 				E2E_RUNTIME_DIR: runtimeDir,
 			},
 			url: mode === "dev" ? `${baseURL}/__e2e_ready` : baseURL,

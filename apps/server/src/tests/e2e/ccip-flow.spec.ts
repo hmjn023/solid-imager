@@ -154,8 +154,10 @@ test(
 		await page.goto(sourcePath());
 		await waitForAppHydration(page);
 		await expect(page.getByText(/^\d+件$/)).toBeVisible();
+		// The initial SSR tiles are replaced when the large grid is measured.
+		// Open the menu on the persistent row so that it stays mounted.
 		const primaryMedia = page.locator(
-			`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
+			`.virtualized-media-row [data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
 		);
 		await expect(primaryMedia).toBeVisible();
 		await primaryMedia.click({ button: "right" });

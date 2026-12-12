@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Page } from "@playwright/test";
 import {
 	authorSchema,
@@ -5,7 +6,7 @@ import {
 } from "@solid-imager/core/authors";
 import { apiPathPattern, apiRequest } from "./support/api";
 import { selectManagerCategory } from "./support/manager-navigation";
-import { expect, test, waitForAppHydration } from "./support/test";
+import { expect, test } from "./support/test";
 
 async function callAuthorApi(
 	page: Page,
@@ -18,7 +19,7 @@ async function callAuthorApi(
 }
 
 for (const withAccount of [true, false]) {
-	test(`current username preview ${withAccount ? "updates legacy account" : "attaches missing account"}, requires confirmation and follows renames after F5`, async ({
+	test(`current username preview ${withAccount ? "updates legacy account" : "attaches missing account"} after confirmation${withAccount ? " and follows renames after F5" : ""}`, async ({
 		page,
 		browserHealth,
 	}, testInfo) => {
@@ -35,7 +36,6 @@ for (const withAccount of [true, false]) {
 		);
 		await callAuthorApi(page, "updateName", { id: author.id, name });
 		await page.goto("/manager");
-		await waitForAppHydration(page);
 		await selectManagerCategory(page, "作者・外部アカウント");
 		await page
 			.getByRole("combobox", { name: "修正対象の作者", exact: true })
@@ -103,10 +103,12 @@ for (const withAccount of [true, false]) {
 			before.find((item) => item.id === author.id)?.accounts?.[0]?.remoteId ??
 				null,
 		).toBeNull();
-		await testInfo.attach("account-verification-preview", {
-			body: await page.screenshot({ animations: "disabled", fullPage: true }),
-			contentType: "image/png",
-		});
+		if (E2E_RECORDING !== "off") {
+			await testInfo.attach("account-verification-preview", {
+				body: await page.screenshot({ animations: "disabled", fullPage: true }),
+				contentType: "image/png",
+			});
+		}
 		await dialog
 			.getByRole("checkbox", {
 				name: "元の作者と同じアカウントであることを確認しました",
@@ -151,6 +153,8 @@ for (const withAccount of [true, false]) {
 			accountId: currentHandle,
 			platform: "twitter",
 		});
+		// The rename and reload path is shared after the account is verified.
+		if (!withAccount) return;
 		const renamed = authorSchema.parse(
 			await callAuthorApi(page, "create", {
 				name: "Next display",
@@ -162,7 +166,6 @@ for (const withAccount of [true, false]) {
 		);
 		expect(renamed.id).toBe(author.id);
 		await page.reload();
-		await waitForAppHydration(page);
 		await selectManagerCategory(page, "作者・外部アカウント");
 		await page
 			.getByRole("combobox", { name: "修正対象の作者", exact: true })

@@ -56,7 +56,7 @@ async function linkFixture(sourcePath: string, targetPath: string): Promise<void
   }
 }
 
-async function seedMediaFixtures(runtimeDir: string): Promise<void> {
+export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
   const mediaDir = path.join(runtimeDir, "media");
   const thumbnailDir = path.join(runtimeDir, "thumbnails", E2E_SOURCE_ID);
   const smallThumbnailDir = path.join(thumbnailDir, "256");
@@ -252,7 +252,7 @@ async function createRouteTreePlaceholder(runtimeDir: string): Promise<string> {
   return routeTreePath;
 }
 
-export async function prepareIsolatedRuntime(runtimeDir: string): Promise<IsolatedRuntime> {
+export async function prepareRuntimeDirectory(runtimeDir: string): Promise<IsolatedRuntime> {
   await rm(runtimeDir, { recursive: true, force: true });
   await mkdir(runtimeDir, { recursive: true });
 
@@ -272,7 +272,5 @@ export async function prepareIsolatedRuntime(runtimeDir: string): Promise<Isolat
     },
   };
   await writeFile(path.join(runtimeDir, "config.json"), JSON.stringify(config, null, 2));
-  await seedMediaFixtures(runtimeDir);
-
   return { routeTreePath: await createRouteTreePlaceholder(runtimeDir) };
 }

@@ -1,6 +1,11 @@
 import type { TagDictionaryStatus } from "@solid-imager/core/tags";
-import { apiPathPattern, apiRequestMatches } from "./support/api";
-import { E2E_SIMILAR_MEDIA_ID, mediaPath } from "./support/fixture";
+import { z } from "zod";
+import { apiPathPattern, apiRequest, apiRequestMatches } from "./support/api";
+import {
+	E2E_SIMILAR_MEDIA_ID,
+	E2E_SOURCE_ID,
+	mediaPath,
+} from "./support/fixture";
 import { selectManagerCategory } from "./support/manager-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -257,36 +262,54 @@ test("browses the imported dictionary after reload and assigns a tag from the me
 
 test("confirms manual migration and keeps the tag attached to the media after reload", async ({
 	page,
+	request,
 }) => {
-	const oldName = "e2e_old_hair_label";
+	const oldName = `e2e_old_hair_label_${crypto.randomUUID()}`;
 	const imagePath = mediaPath(E2E_SIMILAR_MEDIA_ID);
-	await page.goto(imagePath);
-	await waitForAppHydration(page);
 	const tags = page
 		.getByRole("heading", { name: "タグ", exact: true })
 		.locator("..")
 		.locator("..");
-	await tags.getByRole("button", { name: "編集", exact: true }).click();
-	const editor = page.getByRole("dialog", { name: "タグを割り当てる" });
-	const input = editor.getByRole("combobox", { name: "タグ名", exact: true });
-	await input.fill(oldName);
-	await editor.getByRole("button", { name: "保存", exact: true }).click();
+	const tagSchema = z.object({ id: z.uuid(), name: z.string() });
+	const assignedTags = async () => {
+		const response = await apiRequest(request, "media/getTags", {
+			sourceId: E2E_SOURCE_ID,
+			mediaId: E2E_SIMILAR_MEDIA_ID,
+		});
+		await expect(response).toBeOK();
+		return tagSchema.array().parse(await response.json());
+	};
+	const changeTags = async (tagsToAdd: string[], tagsToRemove: string[]) => {
+		const response = await apiRequest(request, "media/bulkTag", {
+			mediaSourceId: E2E_SOURCE_ID,
+			mediaIds: [E2E_SIMILAR_MEDIA_ID],
+			tagsToAdd,
+			tagsToRemove,
+		});
+		await expect(response).toBeOK();
+	};
+	expect(await assignedTags()).not.toContainEqual(
+		expect.objectContaining({ name: "wavy_hair" }),
+	);
+	const created = await apiRequest(request, "tags/create", { name: oldName });
+	await expect(created).toBeOK();
+	const legacyTag = tagSchema.parse(await created.json());
 	try {
-		await expect(
-			tags.getByRole("button", {
-				name: `タグ「${oldName}」で検索`,
-				exact: true,
-			}),
-		).toBeVisible();
+		await changeTags([legacyTag.id], []);
+		expect(await assignedTags()).toContainEqual(legacyTag);
 		await page.goto("/manager");
 		await waitForAppHydration(page);
 		await page
 			.getByRole("button", { name: /^タグ辞書/ })
 			.filter({ visible: true })
 			.click();
-		await page
-			.getByRole("button", { name: "旧タグの移行", exact: true })
-			.click();
+		await Promise.all([
+			page.waitForEvent(
+				"requestfinished",
+				apiRequestMatches("tags/dictionaryLegacy"),
+			),
+			page.getByRole("button", { name: "旧タグの移行", exact: true }).click(),
+		]);
 		const legacy = page.getByRole("searchbox", { name: "旧タグ名" });
 		await legacy.fill(oldName);
 		await legacy.press("Enter");
@@ -300,6 +323,9 @@ test("confirms manual migration and keeps the tag attached to the media after re
 			await search.fill("waved_hair");
 			await search.press("Enter");
 			await dialog.getByRole("button", { name: /^wavy_hair/ }).click();
+			await expect(
+				dialog.getByText("Hair that falls in waves.", { exact: true }),
+			).toBeVisible();
 			await dialog.getByRole("button", { name: "このタグを選ぶ" }).click();
 			await expect(
 				dialog.getByRole("heading", { name: "タグの移行を確認" }),
@@ -324,23 +350,17 @@ test("confirms manual migration and keeps the tag attached to the media after re
 		await expect(tags.getByText("wavy_hair", { exact: true })).toBeVisible();
 		await expect(tags.getByText(oldName, { exact: true })).toBeHidden();
 	} finally {
-		await page.goto(imagePath);
-		await waitForAppHydration(page);
-		await tags.getByRole("button", { name: "編集", exact: true }).click();
-		await expect(editor).toBeVisible();
-		let changed = false;
-		for (const name of [oldName, "wavy_hair"]) {
-			const remove = editor.getByRole("button", {
-				name: `「${name}」の割り当てを外す`,
+		// A merge keeps the existing destination ID. A rename keeps our temporary ID.
+		const migrated = (await assignedTags()).find(
+			({ name }) => name === "wavy_hair",
+		);
+		if (migrated && migrated.id !== legacyTag.id) {
+			await changeTags([], [migrated.id]);
+		} else {
+			const removed = await apiRequest(request, "tags/delete", {
+				id: legacyTag.id,
 			});
-			if (await remove.isVisible()) {
-				await remove.click();
-				changed = true;
-			}
-		}
-		if (changed) {
-			await editor.getByRole("button", { name: "保存", exact: true }).click();
-			await expect(editor).toBeHidden();
+			await expect(removed).toBeOK();
 		}
 	}
 });

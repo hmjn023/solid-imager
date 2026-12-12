@@ -90,12 +90,18 @@ export async function dismissNotification(page: Page, text: string) {
 }
 
 export async function waitForAppHydration(page: Page): Promise<void> {
-	await expect(page.locator("html")).toHaveAttribute("data-hydrated", "true");
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) => {
+	// Check on the browser's next frame instead of backing off between
+	// assertions. Allow the hydrated UI to paint before interacting with it.
+	await page.waitForFunction(
+		async () => {
+			if (document.documentElement.dataset.hydrated !== "true") return false;
+			await new Promise<void>((resolve) => {
 				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-			}),
+			});
+			return true;
+		},
+		undefined,
+		{ timeout: 15_000 },
 	);
 }
 

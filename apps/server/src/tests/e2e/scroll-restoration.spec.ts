@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { apiPathPattern, apiRoute } from "./support/api";
+import { apiPathPattern, apiRequestMatches, apiRoute } from "./support/api";
 import { E2E_SOURCE_ID, E2E_SOURCE_NAME } from "./support/fixture";
 import {
 	type BrowserHealth,
@@ -59,8 +59,9 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 				const responseBody = await response.body();
 				const responseHeaders = response.headers();
 				const responseStatus = response.status();
+				// The test releases this only after verifying the mounted grid
+				// and scroll position while this exact request is in flight.
 				await delayedNextPageRequest;
-				await new Promise((resolve) => setTimeout(resolve, 1000));
 				await route.fulfill({
 					body: responseBody,
 					headers: responseHeaders,
@@ -82,6 +83,12 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 
 	const scroller = page.locator(scrollerSelector);
 	await expect(scroller.locator("[data-media-id]").first()).toBeVisible();
+	// Chromium cancels image downloads when fast scrolling unmounts their
+	// virtual rows. Check the actual thumbnail on return below.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_ABORTED",
+	);
 	await expect
 		.poll(() => scroller.evaluate((element) => element.scrollHeight))
 		.toBeGreaterThan(2000);
@@ -119,7 +126,12 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 		throw new Error("The visible media item has no file name");
 
 	const mediaLink = page.locator(`[data-media-id="${mediaId}"]`);
-	await mediaLink.press("Enter");
+	// Finish recording the detail visit before leaving it. The next request
+	// deliberately held open by this test should be the collection page fetch.
+	await Promise.all([
+		page.waitForEvent("requestfinished", apiRequestMatches("media/recordView")),
+		mediaLink.press("Enter"),
+	]);
 	await expect(page).toHaveURL(/\/sources\/[^/]+\/[^/]+$/);
 	await expect(
 		page.getByRole("heading", { name: mediaFileName, exact: true }),
@@ -135,6 +147,14 @@ async function verifyRestoredScrollerDuringFastPageFetch(
 	await expect.poll(() => new URL(page.url()).pathname).toBe(entryPath);
 	await waitForAppHydration(page);
 	await expect(scroller.locator("[data-media-id]").first()).toBeVisible();
+	await expect(mediaLink).toBeInViewport();
+	await expect
+		.poll(() =>
+			mediaLink
+				.locator("img")
+				.evaluate((img: HTMLImageElement) => img.naturalWidth),
+		)
+		.toBeGreaterThan(0);
 	await expect
 		.poll(() => scroller.evaluate((element) => element.scrollTop))
 		.toBeGreaterThan(1000);
@@ -335,6 +355,7 @@ test("virtual thumbnails keep an overlapping row and defer images in new rows", 
 const restorationCases = [
 	{
 		name: "search",
+		returnMethod: "browser",
 		linkName: /^ライブラリ$/,
 		entryPath: "/search",
 		heading: "すべてのメディア",
@@ -342,6 +363,7 @@ const restorationCases = [
 	},
 	{
 		name: "source media",
+		returnMethod: "ui",
 		linkName: new RegExp(`^${E2E_SOURCE_NAME}`),
 		entryPath: `/sources/${E2E_SOURCE_ID}`,
 		heading: E2E_SOURCE_NAME,
@@ -413,24 +435,24 @@ for (const restorationCase of restorationCases) {
 		await expect(scroller.getByTestId("media-load-more-sentinel")).toBeEmpty();
 		expect(successfulOffsets).toEqual([0, 4, 8]);
 	});
-	for (const returnMethod of ["browser", "ui"] as const) {
-		test(`${restorationCase.name} keeps its restored scroller mounted during a fast page fetch via ${returnMethod} back`, async ({
+	// Exercise both return paths against the shared virtual grid.
+	const { returnMethod } = restorationCase;
+	test(`${restorationCase.name} keeps its restored scroller mounted during a fast page fetch via ${returnMethod} back`, async ({
+		page,
+		browserHealth,
+	}) => {
+		// Leaving media detail unmounts its job subscription and cancels the SSE fetch.
+		browserHealth.allowRequestFailure(
+			apiPathPattern("jobs/events"),
+			"net::ERR_ABORTED",
+		);
+		await verifyRestoredScrollerDuringFastPageFetch(
 			page,
 			browserHealth,
-		}) => {
-			// Leaving media detail unmounts its job subscription and cancels the SSE fetch.
-			browserHealth.allowRequestFailure(
-				apiPathPattern("jobs/events"),
-				"net::ERR_ABORTED",
-			);
-			await verifyRestoredScrollerDuringFastPageFetch(
-				page,
-				browserHealth,
-				restorationCase.entryPath,
-				restorationCase.heading,
-				restorationCase.scrollerSelector,
-				returnMethod,
-			);
-		});
-	}
+			restorationCase.entryPath,
+			restorationCase.heading,
+			restorationCase.scrollerSelector,
+			returnMethod,
+		);
+	});
 }

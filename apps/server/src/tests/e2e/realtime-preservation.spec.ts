@@ -12,6 +12,7 @@ import {
 	sourcePath,
 } from "./support/fixture";
 import { syncFixtureSource } from "./support/source-sync";
+import { waitForSourceSync } from "./support/wait-for-source-sync";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 const sourceEventsEndpoint = apiPathPattern("sources/events");
@@ -87,7 +88,8 @@ test(
 test(
 	"preserves the source row and action menu focus when a sync refreshes the list after SSE reconnect",
 	{ tag: "@dev-smoke" },
-	async ({ browserHealth, page, request }) => {
+	async ({ baseURL, browserHealth, page, request }) => {
+		if (!baseURL) throw new Error("Missing isolated server URL");
 		// Successive sync events can supersede an in-flight list refresh.
 		browserHealth.allowRequestFailure(
 			apiPathPattern("sources/list"),
@@ -109,6 +111,9 @@ test(
 			});
 			await expect(created).toBeOK();
 			sourceCreated = true;
+			// Don't drop the initial scan's completion event when we deliberately
+			// break the stream. The second sync exercises the reconnected client.
+			await waitForSourceSync(baseURL, sourceId);
 			await openWithSourceEventsReconnect(page, "/search");
 
 			const sourceLink = page.getByRole("link", {

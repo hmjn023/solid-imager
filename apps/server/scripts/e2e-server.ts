@@ -2,9 +2,11 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureProductionBuild } from "./e2e-build-cache";
 import {
 	assertSafeRuntimeDir,
-	prepareIsolatedRuntime,
+	prepareRuntimeDirectory,
+	seedMediaFixtures,
 } from "./isolated-runtime";
 import { getE2eRuntimeDir } from "../src/tests/e2e/support/fixture";
 
@@ -138,8 +140,39 @@ async function startServer(
 	if (!outputDir) {
 		throw new Error("E2E_OUTPUT_DIR must be set by the E2E runner");
 	}
+	// Only start concurrent writes after the isolated directory has been
+	// created. The database, Tauri and Nitro each have separate output paths.
+	const preparation = [seedMediaFixtures(environment.E2E_RUNTIME_DIR)];
 	if (mode === "production" && !replica) {
-		await runCommand([process.execPath, "run", "build"], environment);
+		if (environment.E2E_BUILD_TAURI === "1") {
+			preparation.push(
+				runCommand(
+					[
+						process.execPath,
+						"x",
+						"vite",
+						"build",
+						"--config",
+						"src/tests/e2e/tauri-app/vite.config.ts",
+					],
+					environment,
+				),
+			);
+		}
+		preparation.push(
+			ensureProductionBuild({
+				appRoot,
+				outputDir,
+				environment,
+				build: () =>
+					runCommand([process.execPath, "run", "build"], environment),
+			}),
+		);
+	}
+	// Reap both build processes even if one fails.
+	const results = await Promise.allSettled(preparation);
+	for (const result of results) {
+		if (result.status === "rejected") throw result.reason;
 	}
 
 	await runCommand(
@@ -172,10 +205,10 @@ assertSafeRuntimeDir(runtimeDir, allowedRuntimeRoot);
 const serverLogPath = path.join(runtimeDir, "server.log");
 try {
 	const preparationStartedAt = new Date().toISOString();
-	const { routeTreePath } = await prepareIsolatedRuntime(runtimeDir);
+	const { routeTreePath } = await prepareRuntimeDirectory(runtimeDir);
 	appendFileSync(
 		serverLogPath,
-		`Prepared isolated ${mode} runtime (started ${preparationStartedAt})\n`,
+		`Preparing isolated ${mode} runtime (started ${preparationStartedAt})\n`,
 	);
 	await startServer(mode, serverEnvironment(runtimeDir, routeTreePath));
 } catch (error) {

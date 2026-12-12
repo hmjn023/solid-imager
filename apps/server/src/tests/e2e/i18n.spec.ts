@@ -1,3 +1,4 @@
+import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import { expect, test, waitForAppHydration } from "./support/test";
 import { mediaPath } from "./support/fixture";
 
@@ -93,9 +94,11 @@ test("display language changes the whole workspace and survives direct navigatio
 			),
 		)
 		.toBeLessThanOrEqual(1);
-	await page.screenshot({
-		path: testInfo.outputPath("english-language-settings.png"),
-	});
+	if (E2E_RECORDING !== "off") {
+		await page.screenshot({
+			path: testInfo.outputPath("english-language-settings.png"),
+		});
+	}
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
 	await expect(
