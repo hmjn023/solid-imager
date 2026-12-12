@@ -85,6 +85,26 @@ describe("changed E2E tests", () => {
 		expect(new Set(plan.app).size).toBe(plan.app.length);
 	});
 
+	it("keeps every Tauri case when Web changes are added in either order", () => {
+		const tauri = "apps/tauri/src/routes/danbooru/$postId.tsx";
+		const only = selectChangedTargets([tauri]);
+		expect(only.app).toBe("tauri");
+		for (const web of [
+			"apps/server/src/routes/statistics.tsx",
+			"apps/server/src/infrastructure/api/app-router.ts",
+			"bun.lock",
+		]) {
+			for (const files of [
+				[tauri, web],
+				[web, tauri],
+			]) {
+				const mixed = selectChangedTargets(files);
+				expect(mixed.app).toBe("all");
+				expect(mixed.fullTauri).toBe(true);
+			}
+		}
+	});
+
 	it("widens the selection for shared changes, removed specs and mixed projects", () => {
 		for (const file of [
 			"packages/ui/src/styles/theme.css",
@@ -103,7 +123,7 @@ describe("changed E2E tests", () => {
 				"apps/tauri/src/router.tsx",
 				"apps/server/src/routes/statistics.tsx",
 			]),
-		).toEqual({ app: "all", components: [] });
+		).toEqual({ app: "all", components: [], fullTauri: true });
 		expect(
 			selectChangedTargets([
 				"apps/server/src/infrastructure/api/app-router.ts",

@@ -134,9 +134,10 @@ export default defineConfig({
 			// The SPA is built with a single API origin.
 			workers: 1,
 			testMatch: tauriSpecs.map((spec) => `**/${spec}`),
-			grep: fullMatrix
-				? undefined
-				: /tauri-migration\.spec\.ts|search-workspace\.spec\.ts|@tauri\b/,
+			grep:
+				fullMatrix || process.env.E2E_FULL_TAURI === "1"
+					? undefined
+					: /tauri-migration\.spec\.ts|search-workspace\.spec\.ts|@tauri\b/,
 			use: {
 				...devices["Desktop Chrome"],
 				reducedMotion: "reduce",

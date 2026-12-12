@@ -67,6 +67,7 @@ const SCREENS = [
 
 export type ChangedTargets = {
 	app: "all" | "tauri" | string[];
+	fullTauri?: true;
 	components: "all" | string[];
 };
 
@@ -133,6 +134,9 @@ export function selectChangedTargets(
 		[...app].some((spec) => !existsSync(resolve(root, "apps/server", spec)));
 	return {
 		app: broad ? "all" : tauri ? "tauri" : [...app],
+		// Mixed changes lose --project=tauri. Keep its coverage independently
+		// without enabling the full Web viewport matrix.
+		...(broad && tauri ? { fullTauri: true } : {}),
 		components: allComponents ? "all" : [...components],
 	};
 }

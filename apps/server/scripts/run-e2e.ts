@@ -98,6 +98,7 @@ async function createEnvironment(
 	return {
 		...inherited,
 		E2E_MODE: mode,
+		E2E_FULL_TAURI: targets?.fullTauri ? "1" : "0",
 		E2E_MATRIX:
 			requestedMode === "full" || inherited.E2E_MATRIX === "1" ? "1" : "0",
 		// Only the current Playwright setup may assign replicas to workers.

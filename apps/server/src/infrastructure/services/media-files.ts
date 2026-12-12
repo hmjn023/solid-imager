@@ -228,6 +228,25 @@ export async function mediaAccelerationPath(
 	);
 }
 
+// Clustering snapshots store either ISO instants or PostgreSQL modified_at::text.
+// The latter is a UTC timestamp without a zone, regardless of the server's TZ.
+const SNAPSHOT_TIMESTAMP =
+	/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)(Z|[+-]\d{2}:\d{2})?$/;
+
+function thumbnailGeneration(key: string | undefined) {
+	if (!key) return;
+	if (/^-?\d+$/.test(key)) {
+		const value = Number(key);
+		if (Number.isSafeInteger(value)) return { time: value, immutable: true };
+		return;
+	}
+	const match = SNAPSHOT_TIMESTAMP.exec(key);
+	if (!match) return;
+	const [, date, time, zone] = match;
+	const value = Date.parse(`${date}T${time}${zone ?? "Z"}`);
+	if (Number.isFinite(value)) return { time: value, immutable: false };
+}
+
 export async function readMediaThumbnail(
 	sourceId: string,
 	mediaId: string,
@@ -244,18 +263,11 @@ export async function readMediaThumbnail(
 	});
 	if (stats) {
 		const accelerationPath = await mediaAccelerationPath(filePath, accelerate);
-		const requestedGeneration =
-			cacheKey === undefined ? undefined : Number(cacheKey);
-		// The generator stamps each thumbnail with the source mtime it read. A
-		// thumbnail older than the requested generation is stale; imports and
-		// copies can keep an older DB modifiedAt, so only "provably older" counts.
-		// Saved clustering results can supply an opaque timestamp as a cache
-		// key. Revalidate it, but only regenerate for a demonstrably newer mtime.
-		const hasGeneration =
-			requestedGeneration !== undefined && Number.isFinite(requestedGeneration);
-		const servesRequestedGeneration =
-			hasGeneration && stats.mtime.getTime() >= requestedGeneration - 1;
-		if (hasGeneration && !servesRequestedGeneration) {
+		const generation = thumbnailGeneration(cacheKey);
+		// Imported files can be newer than their DB timestamp. Allow 1 ms
+		// for filesystem rounding and revalidate opaque keys without queueing.
+		const stale = generation && stats.mtime.getTime() < generation.time - 1;
+		if (stale) {
 			// Heal the cache instead of freezing an older generation under the new URL.
 			void queueThumbnailGeneration(sourceId, mediaId, size).catch((error) =>
 				logger.warn(
@@ -268,7 +280,7 @@ export async function readMediaThumbnail(
 			"cache-control":
 				cacheKey === undefined
 					? "private, max-age=300"
-					: servesRequestedGeneration
+					: generation?.immutable && !stale
 						? "private, max-age=31536000, immutable"
 						: "private, no-cache",
 			"content-type": "image/webp",

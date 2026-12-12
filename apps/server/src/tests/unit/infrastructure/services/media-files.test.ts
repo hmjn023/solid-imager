@@ -222,6 +222,40 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		expect(snapshot.headers["cache-control"]).toBe("private, no-cache");
 		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
 
+		for (const key of [
+			"snapshot-v2",
+			"2026-02-04",
+			"2026-02-03T04:05:08Z-extra",
+		]) {
+			const opaque = await readMediaThumbnail(sourceId, mediaId, 512, key);
+			expect(opaque.headers["cache-control"]).toBe("private, no-cache");
+		}
+		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
+
+		for (const key of [
+			"2026-02-03T04:05:07.007Z",
+			"2026-02-03 04:05:07",
+			"2026-02-03 04:05:06.009123",
+			"2026-02-03T13:05:07+09:00",
+		]) {
+			const old = await readMediaThumbnail(
+				sourceId,
+				mediaId,
+				512,
+				key,
+				false,
+				current.headers.etag,
+			);
+			expect(old.status).toBe(304);
+			expect(old.headers["cache-control"]).toBe("private, no-cache");
+			expect(queueThumbnailGeneration).toHaveBeenCalledExactlyOnceWith(
+				sourceId,
+				mediaId,
+				512,
+			);
+			vi.mocked(queueThumbnailGeneration).mockClear();
+		}
+
 		const stale = await readMediaThumbnail(
 			sourceId,
 			mediaId,
