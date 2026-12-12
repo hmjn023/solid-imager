@@ -1,10 +1,3 @@
-/**
- * Tags Domain Validation Schemas
- * Extracted from src/lib/schemas.ts during architecture reorganization
- * Note: No tag-specific schemas found in original schemas.ts
- * This file serves as a placeholder for future tag domain schemas
- */
-
 import { z } from "zod";
 
 export const tagDataSchema = z.object({
@@ -23,25 +16,93 @@ export const TagsSchema = z.object({
 
 export type Tags = z.infer<typeof TagsSchema>;
 
-/** ComfyUI node fields used for tag extraction; additional node fields are retained. */
-export const workflowNodeSchema = z
-	.object({
-		type: z.string().optional(),
-		class_type: z.string().optional(),
-		widgets_values: z.array(z.any()).optional(),
-		inputs: z.record(z.string(), z.any()).optional(),
-		title: z.string().optional(),
-	})
-	.loose();
+const nodeId = z.union([z.string(), z.number()]);
+// Match ComfyUI's parseInt-based slot check without rewriting saved strings.
+const slotIndex = z.union([
+	z.number().int(),
+	z.string().refine((value) => !Number.isNaN(Number.parseInt(value))),
+]);
+const linkSchema = z.union([
+	z.tuple([nodeId, nodeId, slotIndex, nodeId, slotIndex, z.unknown()]),
+	z.looseObject({
+		id: nodeId,
+		origin_id: nodeId,
+		origin_slot: slotIndex,
+		target_id: nodeId,
+		target_slot: slotIndex,
+		type: z.unknown(),
+	}),
+]);
+
+const inputValues = z.record(z.string(), z.unknown());
+const inputSlot = z.looseObject({
+	name: z.string(),
+	link: nodeId.nullish(),
+	type: z.unknown().optional(),
+	widget: z.unknown().optional(),
+});
+const outputSlot = z.looseObject({
+	type: z.unknown().optional(),
+	links: z.array(nodeId).nullish(),
+});
+
+// Older embedded graphs can omit IDs and version or store inputs by name.
+const uiNodeSchema = z.looseObject({
+	id: nodeId.optional(),
+	type: z.string(),
+	title: z.string().optional(),
+	_meta: z.looseObject({ title: z.string().optional() }).optional(),
+	mode: z.number().optional(),
+	properties: inputValues.optional(),
+	widgets_values: z.union([z.array(z.unknown()), inputValues]).optional(),
+	inputs: z.union([z.array(inputSlot), inputValues]).optional(),
+	outputs: z.array(outputSlot).optional(),
+});
+
+const apiNodeSchema = z.looseObject({
+	class_type: z.string(),
+	inputs: inputValues,
+	_meta: z.looseObject({ title: z.string().optional() }).optional(),
+});
+
+export const workflowNodeSchema = z.union([uiNodeSchema, apiNodeSchema]);
 export type WorkflowNode = z.infer<typeof workflowNodeSchema>;
 
-/** ComfyUI workflow container; additional workflow fields are retained. */
-export const workflowSchema = z
-	.object({
-		nodes: z.array(workflowNodeSchema).optional(),
-	})
-	.loose();
+const counters = {
+	last_node_id: nodeId.optional(),
+	last_link_id: nodeId.optional(),
+	lastNodeId: nodeId.optional(),
+	lastLinkId: nodeId.optional(),
+};
+
+// Subgraphs can use a different link representation from the parent graph.
+const definitionsSchema = z.looseObject({
+	get subgraphs(): z.ZodOptional<z.ZodArray<typeof uiGraphSchema>> {
+		return z.array(uiGraphSchema).optional();
+	},
+});
+
+const uiGraphSchema = z.looseObject({
+	...counters,
+	id: z.string().optional(),
+	version: z.number().optional(),
+	state: z.looseObject(counters).optional(),
+	nodes: z.array(uiNodeSchema),
+	links: z.array(linkSchema).optional(),
+	definitions: definitionsSchema.optional(),
+});
+
+export type UiGraph = z.infer<typeof uiGraphSchema>;
+
+export const apiPromptSchema = z
+	.record(z.string(), apiNodeSchema)
+	.refine((nodes) => Object.keys(nodes).length > 0);
+export const workflowSchema = z.union([uiGraphSchema, apiPromptSchema]);
 export type Workflow = z.infer<typeof workflowSchema>;
+
+export function isUiGraph(workflow: Workflow): workflow is UiGraph {
+	return Array.isArray(workflow.nodes);
+}
 
 export const newTagSchema = tagDataSchema.extend({
 	name: z.string().min(1, "Tag name cannot be empty"),
