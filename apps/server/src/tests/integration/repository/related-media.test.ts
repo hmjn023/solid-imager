@@ -160,6 +160,21 @@ describe("Related media relation queries", () => {
 
 	it("uses direct IP associations rather than inferring IPs from characters", async () => {
 		await expect(
+			MediaRepository.findRelatedAnchor(characterOnlyId),
+		).resolves.toMatchObject({
+			id: characterOnlyId,
+			mediaSourceId: sourceIds[0],
+			status: "active",
+			mediaType: "image",
+			modifiedAt: expect.any(Date),
+			hasCharacters: true,
+			hasIps: false,
+			hasPositiveTags: false,
+		});
+		await expect(
+			MediaRepository.findRelatedAnchor(anchorId),
+		).resolves.toMatchObject({ hasCharacters: true, hasIps: true });
+		await expect(
 			MediaRepository.findRelatedByRelation(characterOnlyId, "ip", 12),
 		).resolves.toEqual([]);
 	});
@@ -366,13 +381,18 @@ describe("Related media tag queries", () => {
 		);
 	});
 
-	it("returns no tag candidates without positive anchor tags", async () => {
+	it("detects only positive tags with non-zero weight on the anchor", async () => {
 		await expect(
-			MediaRepository.findRelatedByTags(ids.empty, 12, "empty"),
-		).resolves.toEqual([]);
-		await expect(
-			MediaRepository.findRelatedByTags(ids.negative, 12, "negative"),
-		).resolves.toEqual([]);
+			MediaRepository.findRelatedAnchor(ids.anchor),
+		).resolves.toMatchObject({ hasPositiveTags: true });
+		for (const id of [ids.empty, ids.negative, ids.zeroConfidence]) {
+			await expect(
+				MediaRepository.findRelatedAnchor(id),
+			).resolves.toMatchObject({ hasPositiveTags: false });
+			await expect(
+				MediaRepository.findRelatedByTags(id, 12, "empty"),
+			).resolves.toEqual([]);
+		}
 	});
 
 	it("includes anchor-only tags in the union even when the anchor is not an image", async () => {

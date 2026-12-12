@@ -1,4 +1,4 @@
-import path from "node:path";
+import { MIGRATIONS_DIR } from "~/tests/paths";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -7,6 +7,7 @@ import { importWorkOwner, type IJobRepository } from "@solid-imager/core/jobs";
 import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
 import { runImportSubmission } from "~/infrastructure/services/import-submission";
 import {
+	type DrizzleExecutor,
 	relations,
 	createImportBatch,
 	createRepositories,
@@ -14,7 +15,17 @@ import {
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { eq, sql } from "drizzle-orm";
-import { assert, afterEach, describe, expect, it, vi } from "vitest";
+import {
+	assert,
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
 import { createPglite } from "~/infrastructure/db/pglite";
 import * as schema from "~/infrastructure/db/schema";
@@ -71,25 +82,44 @@ const vector = (a: number, b = 0) =>
 
 describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	let client: ReturnType<typeof createPglite>;
-	afterEach(async () => {
-		await client?.close();
-		vi.clearAllMocks();
+	let database: DrizzleExecutor;
+	let store: PostgresEmbeddingStore;
+	const record = (id: string, feature: number[]) => ({
+		mediaId: id,
+		vector: feature,
+		model: EMBEDDING_GEMMA_MODEL,
+		version: EMBEDDING_GEMMA_VERSION,
+		mediaModifiedAt: modifiedAt,
 	});
-	async function setup() {
+
+	beforeAll(async () => {
 		client = createPglite();
-		const database = drizzle({ client, relations });
+		const instance = drizzle({ client, relations });
+		await migrate(instance, { migrationsFolder: MIGRATIONS_DIR });
+		database = instance;
+		store = new PostgresEmbeddingStore(database);
 		mocks.database = database;
 		mocks.repository = createRepositories(() => database, {
 			info: mocks.info,
 			error: mocks.error,
 		}).job;
-		await migrate(database, {
-			migrationsFolder: path.resolve(
-				process.cwd().endsWith("apps/server")
-					? "drizzle"
-					: "apps/server/drizzle",
-			),
-		});
+	});
+
+	afterAll(async () => {
+		await client?.close();
+	});
+
+	afterEach(async () => {
+		// Claims change session settings in two tests. Sources own the media
+		// and embedding rows, but standalone jobs can have no source.
+		await client.exec("RESET ALL");
+		await database.delete(schema.jobs);
+		await database.delete(schema.mediaSources);
+		mocks.extract.mockReset();
+		vi.clearAllMocks();
+	});
+
+	beforeEach(async () => {
 		await database.insert(schema.mediaSources).values(
 			[sourceId, otherSourceId].map((id) => ({
 				id,
@@ -110,19 +140,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				modifiedAt,
 			})),
 		);
-		const store = new PostgresEmbeddingStore(database);
-		const record = (id: string, feature: number[]) => ({
-			mediaId: id,
-			vector: feature,
-			model: EMBEDDING_GEMMA_MODEL,
-			version: EMBEDDING_GEMMA_VERSION,
-			mediaModifiedAt: modifiedAt,
-		});
-		return { database, store, record };
-	}
+	});
 
 	it("snapshots new embedding batches and lists individual targets", async () => {
-		await setup();
 		const batch = await queueEmbeddingBatch({
 			mediaSourceId: sourceId,
 			force: false,
@@ -141,7 +161,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	});
 
 	it("restores connection JIT settings after empty and successful claims", async () => {
-		const { database } = await setup();
 		await database.execute(sql`SET jit = on`);
 		const repo: IJobRepository = mocks.repository;
 		const options = { includeTypes: ["auto_tagging"] };
@@ -155,7 +174,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	});
 
 	it("claims DB-created jobs at an absolute stage cutoff in a non-UTC timezone", async () => {
-		const { database } = await setup();
 		await database.execute(sql`SET TIME ZONE 'Asia/Tokyo'`);
 		await mocks.repository.create({ type: "auto_tagging", payload: {} });
 		const opts = { includeTypes: ["auto_tagging"] };
@@ -173,7 +191,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		).toHaveLength(1);
 	});
 	it("cancels the pending embedding targets and waits for an already-running attempt", async () => {
-		await setup();
 		const repo: IJobRepository = mocks.repository;
 		const batch = await queueEmbeddingBatch({
 			mediaSourceId: sourceId,
@@ -198,7 +215,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("publishes the parent's cancellation when the final upload finishes after cancel", async () => {
-		const { database } = await setup();
 		const repo: IJobRepository = mocks.repository;
 		const id = crypto.randomUUID();
 		const batch = await database.transaction((tx) =>
@@ -219,7 +235,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		);
 	});
 	it("binds multiple download outputs once even when registration is replayed", async () => {
-		const { database } = await setup();
 		const repo: IJobRepository = mocks.repository;
 		const group = await database.transaction((tx) =>
 			createImportBatch(tx, sourceId, [
@@ -252,7 +267,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("fails an interrupted scan and settles abandoned reservations without double counting", async () => {
-		const { database } = await setup();
 		const repo: IJobRepository = mocks.repository;
 		const scanId = crypto.randomUUID();
 		await database.transaction((tx) =>
@@ -272,7 +286,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("drains every preceding stage, accounts for failed targets once, and pages beyond 25", async () => {
-		const { database } = await setup();
 		const repo: IJobRepository = mocks.repository;
 		const items = Array.from({ length: 27 }, (_, i) => ({
 			label: String(i),
@@ -394,7 +407,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("cancels only the selected import, fences late work and leaves a concurrent single import runnable", async () => {
-		const { database } = await setup();
 		const repo: IJobRepository = mocks.repository;
 		const id = crypto.randomUUID();
 		const batch = await database.transaction((tx) =>
@@ -488,7 +500,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		expect(await repo.retryFailedBatch(id)).toBeNull();
 	});
 	it("does not run cancelled or replaced job attempts, and validates extraction payloads", async () => {
-		await setup();
 		const job = await mocks.repository.create({
 			type: "extract_embedding_batch",
 			status: "in_progress",
@@ -508,7 +519,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		).rejects.toThrow();
 	});
 	it("retrieves active, current visual neighbors across sources without the anchor", async () => {
-		const { database, store, record } = await setup();
 		await store.upsert(record(ids[0], vector(1)));
 		await store.upsert(record(ids[1], vector(0, 1)));
 		await store.upsert(record(ids[2], vector(0.9, 0.1)));
@@ -529,7 +539,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	});
 
 	it("orders image and video vectors, pages, filters source and stale vectors, and cascades deletion", async () => {
-		const { database, store, record } = await setup();
 		await store.upsert(record(ids[0], vector(1)));
 		await store.upsert(record(ids[1], vector(0, 1)));
 		await store.upsert(record(ids[2], vector(0.9, 0.1)));
@@ -574,7 +583,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	});
 
 	it("runs a scoped batch and retries failed videos without losing its AI job payload", async () => {
-		const { store, record } = await setup();
 		mocks.extract.mockImplementation(async (_source: string, id: string) => {
 			if (id === ids[1]) throw new Error("Inference unavailable");
 			await store.upsert(record(id, vector(1)));
@@ -655,7 +663,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		);
 	});
 	it("includes active videos and filters archived media before applying the recommendation limit", async () => {
-		const { database, store, record } = await setup();
 		await store.upsert(record(ids[0], vector(1)));
 		await store.upsert(record(ids[1], vector(0.99, 0.01)));
 		await store.upsert(record(ids[2], vector(0.9, 0.1)));
@@ -673,7 +680,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 	});
 
 	it("indexes local images and videos while excluding audio and remote sources", async () => {
-		const { database, store, record } = await setup();
 		const audioId = "66666666-6666-4666-8666-666666666666";
 		await database.insert(schema.medias).values({
 			id: audioId,
@@ -705,7 +711,6 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		expect(await countEmbeddingTargets({ force: true })).toBe(2);
 	});
 	it("logs single-image start, completion and failures with job and media context", async () => {
-		await setup();
 		mocks.extract.mockResolvedValue(undefined);
 		const job = await mocks.repository.create({
 			type: "extract_embedding_vector",

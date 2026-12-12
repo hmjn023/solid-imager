@@ -53,11 +53,33 @@ const SingleAdmissionInterval = 16;
 const JobHeartbeatMs = 5 * 60 * 1000;
 const PublicJobFailureMessage = "Job failed";
 
+// A poll only needs one cheap read to rule out empty pools. Keep all actual
+// claims in the repository so locking, import dependencies and cutoffs apply.
+async function prepareClaims(
+	repo: IJobRepository,
+): Promise<IJobRepository["claimPending"]> {
+	const types = await repo.peekPendingTypes();
+	return async (limit, options) => {
+		if (
+			types &&
+			!types.some(
+				(type) =>
+					(!options?.includeTypes?.length ||
+						options.includeTypes.includes(type)) &&
+					!options?.excludeTypes?.includes(type),
+			)
+		)
+			return [];
+		return repo.claimPending(limit, options);
+	};
+}
+
 export class JobWorker {
 	private isRunning = false;
 	private timeoutId: NodeJS.Timeout | null = null;
 	private isPolling = false;
 	private pollRequested = false;
+	private unsubscribeJobs?: () => void;
 	private recoverStaleJobsIntervalId: NodeJS.Timeout | null = null;
 	private pollIntervalMs = 1000;
 	private concurrency = 3;
@@ -107,10 +129,21 @@ export class JobWorker {
 			5 * 60 * 1000,
 		);
 		void this.poll();
+		// Retry and batch creation events are emitted after commit. Periodic
+		// polling still picks up silent inserts and work from other processes.
+		this.unsubscribeJobs = RealtimeEventBus.subscribeToJobs((event) => {
+			if (
+				event.event === "job-retried" ||
+				(event.event === "job-progress" && event.data.created)
+			)
+				this.requestPoll();
+		}, Date.now());
 	}
 
 	stop() {
 		this.isRunning = false;
+		this.unsubscribeJobs?.();
+		this.unsubscribeJobs = undefined;
 		if (this.timeoutId) {
 			clearTimeout(this.timeoutId);
 			this.timeoutId = null;
@@ -158,8 +191,10 @@ export class JobWorker {
 		this.pollRequested = false;
 
 		try {
+			const claim = await prepareClaims(this.jobRepo);
+			if (!this.isRunning) return;
 			try {
-				if (!this.offloading) await this.pollAiStage();
+				if (!this.offloading) await this.pollAiStage(claim);
 			} catch (error) {
 				logger.error({ err: error }, "Failed to advance AI job stage");
 			}
@@ -167,11 +202,11 @@ export class JobWorker {
 			// 2. Keep thumbnail warming in its own single-worker pool. A burst of
 			// cache misses must not consume the general job concurrency.
 			if (this.activeThumbnailJobs < 1) {
-				const jobs = await this.jobRepo.claimPending(1, {
+				const jobs = await claim(1, {
 					includeTypes: Array.from(this.thumbnailJobTypes),
 				});
 				for (const job of jobs) {
-					void this.tryProcessJob(job);
+					void this.processJob(job);
 				}
 			}
 
@@ -179,11 +214,11 @@ export class JobWorker {
 			// disk-backed, but concurrent archives still multiply stream buffers and
 			// database page memory.
 			if (this.activeExportJobs < 1) {
-				const jobs = await this.jobRepo.claimPending(1, {
+				const jobs = await claim(1, {
 					includeTypes: Array.from(this.exportJobTypes),
 				});
 				for (const job of jobs) {
-					void this.tryProcessJob(job);
+					void this.processJob(job);
 				}
 			}
 
@@ -198,7 +233,7 @@ export class JobWorker {
 				const slots = this.concurrency - activeOtherJobs;
 				if (slots > 0) {
 					const preferSingle = this.generalClaims >= SingleAdmissionInterval;
-					const jobs = await this.jobRepo.claimPending(slots, {
+					const jobs = await claim(slots, {
 						...(preferSingle ? { preferStandalone: true } : {}),
 						excludeTypes: [
 							...this.aiJobTypes,
@@ -209,7 +244,7 @@ export class JobWorker {
 					this.generalClaims =
 						(preferSingle ? 0 : this.generalClaims) + jobs.length;
 					for (const job of jobs) {
-						void this.tryProcessJob(job);
+						void this.processJob(job);
 					}
 				}
 			}
@@ -226,7 +261,7 @@ export class JobWorker {
 		}
 	}
 
-	private async pollAiStage() {
+	private async pollAiStage(claim: IJobRepository["claimPending"]) {
 		const slots = this.aiConcurrency - this.activeAiJobs;
 		if (slots <= 0) return;
 		for (let checked = 0; checked < importAiStages.length; checked++) {
@@ -234,7 +269,7 @@ export class JobWorker {
 			const cutoff = this.stageStartedAt ?? new Date();
 			if (this.stageStartedAt && this.stageClaims >= SingleAdmissionInterval) {
 				this.stageClaims = 0;
-				const [single] = await this.jobRepo.claimPending(1, {
+				const [single] = await claim(1, {
 					includeTypes,
 					standaloneOnly: true,
 				});
@@ -243,7 +278,7 @@ export class JobWorker {
 					return;
 				}
 			}
-			const work = await this.jobRepo.claimPending(slots, {
+			const work = await claim(slots, {
 				includeTypes,
 				createdBefore: cutoff,
 				preferStandalone: true,
@@ -260,7 +295,7 @@ export class JobWorker {
 			// must not extend the current model's turn indefinitely.
 			if (this.stageStartedAt && !this.admittedLateSingle) {
 				this.admittedLateSingle = true;
-				const extra = await this.jobRepo.claimPending(1, {
+				const extra = await claim(1, {
 					includeTypes,
 					standaloneOnly: true,
 				});
@@ -330,17 +365,13 @@ export class JobWorker {
 	}
 
 	private requestPoll(): void {
-		if (!this.isRunning) {
+		if (!this.isRunning || this.pollRequested) {
 			return;
 		}
 		this.pollRequested = true;
 		if (!this.isPolling) {
 			this.schedulePoll(0);
 		}
-	}
-
-	private async tryProcessJob(job: Job) {
-		void this.processJob(job);
 	}
 
 	private async processJob(job: Job) {
@@ -414,9 +445,7 @@ export class JobWorker {
 			if (isExportJob) {
 				this.activeExportJobs--;
 			}
-			if (isThumbnailJob || isAiJob) {
-				this.requestPoll();
-			}
+			this.requestPoll();
 		}
 	}
 
@@ -496,6 +525,7 @@ export class JobWorker {
 			const count = await this.jobRepo.requeueStaleInProgress(olderThan);
 			if (count > 0) {
 				logger.warn({ count, olderThan }, "Requeued stale in-progress jobs");
+				this.requestPoll();
 			}
 			try {
 				const orphaned = await cleanupOrphanedJobTransferFiles(

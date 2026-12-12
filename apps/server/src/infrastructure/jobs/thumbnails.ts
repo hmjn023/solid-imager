@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -27,6 +28,7 @@ const DEFAULT_THUMBNAIL_SIZE = THUMBNAIL_SIZE_LARGE;
 const DEFAULT_THUMBNAIL_QUALITY = 80;
 const ENQUEUE_CONCURRENCY = 25;
 const FILE_CHECK_CONCURRENCY = 50;
+const thumbnailRenders = new Map<string, Promise<void>>();
 
 type ThumbnailQueueGlobal = typeof globalThis & {
 	__THUMBNAIL_QUEUE_IN_FLIGHT__?: Map<string, Promise<void>>;
@@ -56,18 +58,6 @@ function getStorageConfig() {
 export function getSourceCacheDir(mediaSourceId: string): string {
 	const storageConfig = getStorageConfig();
 	return path.join(storageConfig.thumbnailDir, mediaSourceId);
-}
-
-/**
- * Ensures that the thumbnail cache directory for a specific source exists.
- * If the directory does not exist, it will be created recursively.
- * @param {string} mediaSourceId - The ID of the media source.
- * @returns {Promise<void>} A promise that resolves when the directory is ensured.
- */
-async function ensureCacheDir(mediaSourceId: string, size: ThumbnailSize) {
-	await fs.mkdir(getThumbnailCacheDir(mediaSourceId, size), {
-		recursive: true,
-	});
 }
 
 export function getThumbnailCacheDir(
@@ -141,18 +131,54 @@ export async function generateThumbnail(
 	);
 }
 
+function inputRevision(stats: Stats): string {
+	return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(
+		":",
+	);
+}
+
 async function generateThumbnailAtSize(
 	inputPath: string,
 	mediaSourceId: string,
 	mediaId: string,
 	size: ThumbnailSize,
 ): Promise<void> {
-	await ensureCacheDir(mediaSourceId, size);
+	const inputBefore = await fs.stat(inputPath);
 	const storageConfig = getStorageConfig();
 	const outputPath = getThumbnailPath(mediaSourceId, mediaId, size);
+	// Import and AI can request the same video frame before either has published it.
+	const key = JSON.stringify([
+		inputPath,
+		inputRevision(inputBefore),
+		outputPath,
+		size,
+		storageConfig.thumbnailSize,
+		storageConfig.thumbnailQuality,
+	]);
+	const existing = thumbnailRenders.get(key);
+	if (existing) return existing;
+
+	const rendering = publishThumbnail(
+		inputPath,
+		inputBefore,
+		outputPath,
+		size,
+		storageConfig,
+	).finally(() => thumbnailRenders.delete(key));
+	thumbnailRenders.set(key, rendering);
+	return rendering;
+}
+
+async function publishThumbnail(
+	inputPath: string,
+	inputBefore: Stats,
+	outputPath: string,
+	size: ThumbnailSize,
+	storageConfig: ReturnType<typeof getStorageConfig>,
+): Promise<void> {
+	await fs.mkdir(path.dirname(outputPath), { recursive: true });
 	const temporaryPath = `${outputPath}.${randomUUID()}.webp`;
 	try {
-		const inputBefore = await fs.stat(inputPath);
 		if (
 			size === THUMBNAIL_SIZE_SMALL &&
 			storageConfig.thumbnailSize <= THUMBNAIL_SIZE_SMALL
@@ -169,12 +195,7 @@ async function generateThumbnailAtSize(
 			);
 		}
 		const inputAfter = await fs.stat(inputPath);
-		if (
-			inputBefore.mtimeMs !== inputAfter.mtimeMs ||
-			inputBefore.ctimeMs !== inputAfter.ctimeMs ||
-			inputBefore.size !== inputAfter.size ||
-			inputBefore.ino !== inputAfter.ino
-		) {
+		if (inputRevision(inputBefore) !== inputRevision(inputAfter)) {
 			throw new Error(
 				"Media changed during thumbnail generation; retry the operation",
 			);

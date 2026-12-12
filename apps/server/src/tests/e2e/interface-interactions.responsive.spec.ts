@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { apiPathPattern } from "./support/api";
+import { apiPathPattern, apiRequestMatches } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -8,6 +8,7 @@ import {
 	E2E_SIMILAR_MEDIA_ID,
 	E2E_SOURCE_ID,
 } from "./support/fixture";
+import { openPrimarySearch } from "./support/library";
 import { selectSettingsCategory } from "./support/settings-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -203,13 +204,23 @@ for (const collection of [
 		await expect(tiles.locator("img")).toHaveCount(0);
 		const geometry = () =>
 			tiles.evaluateAll((items) => {
+				if (items.length < 4) return [];
 				const firstTop = items[0].getBoundingClientRect().top;
 				return items.slice(0, 4).map((item) => {
 					const { x, y, width, height } = item.getBoundingClientRect();
 					return { x, rowOffset: y - firstTop, width, height };
 				});
 			});
-		const original = await geometry();
+		// Hydration can replace the grid between the visibility check and the
+		// measurement. Only compare against a fully laid-out first row.
+		let original: Awaited<ReturnType<typeof geometry>> = [];
+		await expect
+			.poll(async () => {
+				original = await geometry();
+				return original.filter(({ width, height }) => width > 0 && height > 0)
+					.length;
+			})
+			.toBe(4);
 		await selectMode.click();
 		await expect(tiles.first()).toHaveRole("button");
 		await expect(bulkBar).toBeVisible();
@@ -251,10 +262,22 @@ for (const collection of [
 		const list = page.getByRole("button", { name: "リスト表示", exact: true });
 		const bulkBar = page.getByTestId(collection.bulkBar);
 
-		await page.goto(collection.path);
-		await waitForAppHydration(page);
+		if (collection.path === searchPath) {
+			await openPrimarySearch(page);
+		} else {
+			await page.goto(collection.path);
+			await waitForAppHydration(page);
+		}
 		await expect(item).toBeVisible();
-		await item.click();
+		// Let the initial sidebar query finish before going Back. Reopening
+		// the same item in list mode can reuse the cached projects.
+		await Promise.all([
+			page.waitForEvent(
+				"requestfinished",
+				apiRequestMatches("projects/listForMedia"),
+			),
+			item.click(),
+		]);
 		await expect(page).toHaveURL(mediaPath(E2E_PRIMARY_MEDIA_ID));
 		await expect(
 			page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),

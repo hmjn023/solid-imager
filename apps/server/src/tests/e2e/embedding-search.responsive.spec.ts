@@ -167,13 +167,16 @@ test("indexes real EmbeddingGemma 2 images and restores natural language and ima
 	const sourceSearch = page.locator("#search-composer");
 	await expect(sourceSearch).toBeVisible();
 	await sourceSearch.fill("text:アニメの キャラクター");
-	const sourceSearchResponse = page.waitForResponse(
-		(response) =>
-			apiRoute("media/searchSemantic")(new URL(response.url())) &&
-			response.status() === 200,
-	);
-	await sourceSearch.press("Enter");
-	await sourceSearchResponse;
+	// The first text inference can load the model after the image stage
+	// offloads it. Use the result's existing budget and fail on HTTP errors.
+	const [sourceSearchResponse] = await Promise.all([
+		page.waitForResponse(
+			(response) => apiRoute("media/searchSemantic")(new URL(response.url())),
+			{ timeout: 60_000 },
+		),
+		sourceSearch.press("Enter"),
+	]);
+	expect(sourceSearchResponse.status()).toBe(200);
 	await expect(
 		page.getByRole("button", { name: "文章:アニメの キャラクターを解除" }),
 	).toBeVisible();

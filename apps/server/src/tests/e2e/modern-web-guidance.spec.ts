@@ -8,6 +8,7 @@ import {
 	E2E_SOURCE_NAME,
 	mediaPath,
 } from "./support/fixture";
+import { openPrimarySearch } from "./support/library";
 import { withRelatedMediaTag } from "./support/related-media-fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -304,17 +305,7 @@ for (const mediaType of ["audio", "video"] as const) {
 			},
 		);
 		try {
-			await page.goto("/search");
-			await waitForAppHydration(page);
-			const search = page.getByRole("combobox", {
-				name: "メディアを検索",
-				exact: true,
-			});
-			await search.fill(E2E_PRIMARY_FILE_NAME);
-			await search.press("Enter");
-			// The unfiltered grid already contains this item. Wait for the
-			// submitted search to replace it before sending the next key.
-			await expect(page).toHaveURL(/\/search\?search=[0-9a-f-]+$/);
+			await openPrimarySearch(page);
 			await expect(
 				page
 					.getByRole("region", { name: "メディア一覧", exact: true })

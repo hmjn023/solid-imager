@@ -35,6 +35,7 @@ vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
 }));
 
 import {
+	generateThumbnail,
 	generateThumbnailForMedia,
 	getThumbnailPath,
 } from "~/infrastructure/jobs/thumbnails";
@@ -123,7 +124,35 @@ describe("thumbnail generation publication", () => {
 		]);
 	});
 
-	it("preserves the cached thumbnail and removes partial output when generation fails", async () => {
+	it("shares the video render between import and AI, then allows explicit regeneration", async () => {
+		mocks.generateThumbnail.mockImplementation(
+			async (input: string, temporaryPath: string) => {
+				await fs.writeFile(
+					temporaryPath,
+					input === inputPath ? "large" : "small",
+				);
+			},
+		);
+		await Promise.all([
+			generateThumbnail(
+				{ id: mediaId, filePath: path.basename(inputPath) },
+				path.dirname(inputPath),
+				mediaSourceId,
+			),
+			generateThumbnailForMedia(mediaSourceId, mediaId, 512),
+		]);
+
+		expect(mocks.generateThumbnail).toHaveBeenCalledTimes(2);
+		expect(await fs.readFile(outputPath, "utf8")).toBe("large");
+		expect(
+			await fs.readFile(getThumbnailPath(mediaSourceId, mediaId, 256), "utf8"),
+		).toBe("small");
+
+		await generateThumbnailForMedia(mediaSourceId, mediaId, 512);
+		expect(mocks.generateThumbnail).toHaveBeenCalledTimes(3);
+	});
+
+	it("shares errors, preserves the cached thumbnail and allows a retry", async () => {
 		mocks.generateThumbnail.mockImplementation(
 			async (_input: string, temporaryPath: string) => {
 				await fs.writeFile(temporaryPath, "partial thumbnail");
@@ -131,11 +160,20 @@ describe("thumbnail generation publication", () => {
 			},
 		);
 
-		await expect(
-			generateThumbnailForMedia(mediaSourceId, mediaId, 512),
-		).rejects.toThrow("FFmpeg failed");
+		const expectFailure = () =>
+			expect(
+				generateThumbnailForMedia(mediaSourceId, mediaId, 512),
+			).rejects.toThrow("FFmpeg failed");
+		await Promise.all([expectFailure(), expectFailure()]);
 
+		expect(mocks.generateThumbnail).toHaveBeenCalledOnce();
 		await expectOriginalPreserved();
+		mocks.generateThumbnail.mockImplementationOnce(
+			(_input: string, temporaryPath: string) =>
+				fs.writeFile(temporaryPath, "retried"),
+		);
+		await generateThumbnailForMedia(mediaSourceId, mediaId, 512);
+		expect(await fs.readFile(outputPath, "utf8")).toBe("retried");
 	});
 
 	it("preserves the cached thumbnail if the video changes during generation", async () => {
@@ -174,5 +212,35 @@ describe("thumbnail generation publication", () => {
 		).rejects.toThrow("Media changed during thumbnail generation");
 
 		await expectOriginalPreserved();
+	});
+
+	it("starts a new render if the input is replaced while the previous render is running", async () => {
+		const started = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		mocks.generateThumbnail
+			.mockImplementationOnce(async (_input: string, temporaryPath: string) => {
+				started.resolve();
+				await release.promise;
+				await fs.writeFile(temporaryPath, "old");
+			})
+			.mockImplementationOnce((_input: string, temporaryPath: string) =>
+				fs.writeFile(temporaryPath, "new"),
+			);
+
+		const original = generateThumbnailForMedia(mediaSourceId, mediaId, 512);
+		await started.promise;
+		const replacement = path.join(directory, "replacement.mp4");
+		await fs.writeFile(replacement, "replaced video");
+		await fs.utimes(replacement, sourceTimestamp, sourceTimestamp);
+		await fs.rename(replacement, inputPath);
+		try {
+			await generateThumbnailForMedia(mediaSourceId, mediaId, 512);
+		} finally {
+			release.resolve();
+		}
+		await expect(original).rejects.toThrow(
+			"Media changed during thumbnail generation",
+		);
+		expect(await fs.readFile(outputPath, "utf8")).toBe("new");
 	});
 });

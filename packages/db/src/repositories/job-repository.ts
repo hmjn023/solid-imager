@@ -21,7 +21,6 @@ import {
 	isNotNull,
 	isNull,
 	lt,
-	ne,
 	notInArray,
 	type SQL,
 	sql,
@@ -37,6 +36,8 @@ import {
 import { jobs } from "../schema";
 import { normalizedPayloadExpression } from "./job-payload";
 import type { DrizzleExecutor } from "../types";
+
+const PENDING_TYPE_SCAN_LIMIT = 64;
 
 type RawClaimedJob = {
 	id: unknown;
@@ -296,6 +297,19 @@ export function createJobRepository(
 			return job ? mapJob(job) : null;
 		},
 
+		async peekPendingTypes() {
+			// Avoid scanning an entire import on every poll. A partial list could
+			// starve a less common type, so never use it to exclude a pool.
+			const rows = await db()
+				.select({ type: jobs.type })
+				.from(jobs)
+				.where(pendingWorkerJobs())
+				.limit(PENDING_TYPE_SCAN_LIMIT);
+			return rows.length === PENDING_TYPE_SCAN_LIMIT
+				? null
+				: [...new Set(rows.map((row) => row.type))];
+		},
+
 		async findPending(
 			limit: number,
 			options?: {
@@ -309,12 +323,7 @@ export function createJobRepository(
 				);
 			}
 
-			const conditions = [
-				eq(jobs.status, "pending"),
-				ne(jobs.type, "import_request"),
-				notInArray(jobs.type, [...batchParentJobTypes, "import_batch_target"]),
-				workerOwnedSubmission(),
-			];
+			const conditions = [pendingWorkerJobs()];
 
 			if (options?.excludeTypes?.length) {
 				conditions.push(notInArray(jobs.type, options.excludeTypes));
@@ -747,13 +756,7 @@ export function createJobRepository(
 				);
 			}
 
-			const conditions = [
-				sql`status = 'pending'`,
-				sql`type NOT IN ('import_request','import_batch_target')`,
-				workerOwnedSubmission(),
-				importStageReady(),
-				sql`type NOT IN ${sqlTuple([...batchParentJobTypes])}`,
-			];
+			const conditions = [pendingWorkerJobs(), importStageReady()];
 
 			if (options?.excludeTypes?.length) {
 				conditions.push(sql`type NOT IN ${sqlTuple(options.excludeTypes)}`);
@@ -893,6 +896,13 @@ export function createJobRepository(
 			return recovered;
 		},
 	};
+}
+
+function pendingWorkerJobs() {
+	// Match the partial pending-job indexes even with a generic query plan.
+	return sql`jobs.status = 'pending' AND jobs.type <> 'import_request'
+		AND jobs.type NOT IN ${sqlTuple([...batchParentJobTypes, "import_batch_target"])}
+		AND ${workerOwnedSubmission()}`;
 }
 
 /** External uploads and the initial scan own their reservations until a retry hands work to the worker. */

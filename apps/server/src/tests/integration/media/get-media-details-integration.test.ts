@@ -1,90 +1,30 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { DrizzleExecutor } from "@solid-imager/db";
-// This import is hoisted, so we need to be careful
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FIXTURES_DIR } from "~/tests/paths";
+import { db } from "~/infrastructure/db";
+import { MediaRepository } from "~/infrastructure/db/repositories";
 import {
-	afterEach,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
-import { FIXTURES_DIR, MIGRATIONS_DIR } from "~/tests/paths";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
-import {
-	AuthorRepository,
-	DrizzleCharacterRepository,
-	IpRepository,
-	MediaRepository,
-	ProjectRepository,
-	DrizzleSourceRepository,
-	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+	type Media,
+	type MediaSource,
+	mediaGenerationInfo,
+	medias,
+	mediaSources,
+	mediaTags,
+	tags,
+	viewHistory,
+} from "~/infrastructure/db/schema";
 import { MediaService } from "~/infrastructure/services/media-service";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
-
-// We need to dynamically import these to work around Vitest's hoisting
-let drizzle: any, migrate: any, schema: any, _eq: any;
-let testDb: any, db: any;
-
-vi.mock("~/infrastructure/db/index", async () => {
-	const { createPglite } = await import("~/infrastructure/db/pglite");
-	const { drizzle: drizzleFunc } = await import("drizzle-orm/pglite");
-	const { relations } = await import("@solid-imager/db");
-
-	const pg = createPglite();
-	const dbInstance = drizzleFunc({ client: pg, relations });
-
-	// Expose the testDb instance to the global scope for the test file
-	(global as any).vitestTestDb = pg;
-
-	return { db: dbInstance };
-});
 
 describe("getMediaDetails", () => {
-	let mediaSource: any;
-	let media: any;
+	let mediaSource: MediaSource;
+	let media: Media;
+	let tempSourceDir: string;
 	const testImageName = "test-image-with-metadata.png";
-
-	beforeAll(async () => {
-		services.registerMediaRepository(MediaRepository);
-		services.registerSourceRepository(DrizzleSourceRepository);
-		services.registerMediaStorage(ServerMediaStorage);
-		services.registerTagRepository(TagRepository);
-		services.registerImageProcessor(ImageProcessor);
-		services.registerAuthorRepository(AuthorRepository);
-		services.registerProjectRepository(ProjectRepository);
-		services.registerCharacterRepository(DrizzleCharacterRepository);
-		services.registerIpRepository(IpRepository);
-		services.registerAiClient(new RustAiClient());
-
-		// Dynamically import dependencies
-		const drizzleOrmModule = await import("drizzle-orm/pglite");
-		drizzle = drizzleOrmModule.drizzle;
-		const drizzleOrm = await import("drizzle-orm");
-		_eq = drizzleOrm.eq;
-		const migratorModule = await import("drizzle-orm/pglite/migrator");
-		migrate = migratorModule.migrate;
-		schema = await import("~/infrastructure/db/schema");
-
-		testDb = (global as any).vitestTestDb;
-		const { relations } = await import("@solid-imager/db");
-		db = drizzle({ client: testDb, relations });
-
-		await migrate(db, {
-			migrationsFolder: MIGRATIONS_DIR,
-		});
-	});
 
 	beforeEach(async () => {
 		// Create a temporary directory for the media source
-		const tempSourceDir = await fs.mkdtemp(
-			path.join(FIXTURES_DIR, "test-source-"),
-		);
+		tempSourceDir = await fs.mkdtemp(path.join(FIXTURES_DIR, "test-source-"));
 		await fs.copyFile(
 			path.join(FIXTURES_DIR, testImageName),
 			path.join(tempSourceDir, testImageName),
@@ -92,7 +32,7 @@ describe("getMediaDetails", () => {
 
 		// Insert a media source
 		[mediaSource] = await db
-			.insert(schema.mediaSources)
+			.insert(mediaSources)
 			.values({
 				name: "Test Source",
 				type: "local",
@@ -102,7 +42,7 @@ describe("getMediaDetails", () => {
 
 		// Insert a media record
 		[media] = await db
-			.insert(schema.medias)
+			.insert(medias)
 			.values({
 				mediaSourceId: mediaSource.id,
 				filePath: testImageName,
@@ -115,15 +55,15 @@ describe("getMediaDetails", () => {
 			.returning();
 
 		// Pre-insert generation info to avoid testing the extraction logic here
-		await db.insert(schema.mediaGenerationInfo).values({
+		await db.insert(mediaGenerationInfo).values({
 			mediaId: media.id,
 			prompt: JSON.stringify({ prompt: "test prompt" }),
 		});
 		const [tag] = await db
-			.insert(schema.tags)
+			.insert(tags)
 			.values({ name: "positive prompt" })
 			.returning();
-		await db.insert(schema.mediaTags).values({
+		await db.insert(mediaTags).values({
 			mediaId: media.id,
 			tagId: tag.id,
 			tagType: "positive",
@@ -131,19 +71,13 @@ describe("getMediaDetails", () => {
 	});
 
 	afterEach(async () => {
-		await db.delete(schema.mediaSources);
-		await db.delete(schema.medias);
-		await db.delete(schema.mediaGenerationInfo);
-		await db.delete(schema.tags);
-		await db.delete(schema.mediaTags);
+		await db.delete(mediaSources);
+		await db.delete(medias);
+		await db.delete(mediaGenerationInfo);
+		await db.delete(tags);
+		await db.delete(mediaTags);
 
-		// Clean up temp directory
-		if (mediaSource.connectionInfo && "path" in mediaSource.connectionInfo) {
-			await fs.rm(mediaSource.connectionInfo.path, {
-				recursive: true,
-				force: true,
-			});
-		}
+		await fs.rm(tempSourceDir, { recursive: true, force: true });
 	});
 
 	it("should return full media details including tags and generation info", async () => {
@@ -177,8 +111,8 @@ describe("getMediaDetails", () => {
 		const rollback = new Error("Roll back the new media");
 		const newMediaId = crypto.randomUUID();
 		await expect(
-			db.transaction(async (tx: DrizzleExecutor) => {
-				await tx.insert(schema.medias).values({
+			db.transaction(async (tx) => {
+				await tx.insert(medias).values({
 					id: newMediaId,
 					mediaSourceId: mediaSource.id,
 					filePath: "inside-transaction.png",
@@ -238,7 +172,7 @@ describe("getMediaDetails", () => {
 		await expect(
 			MediaRepository.updateActivity(crypto.randomUUID(), media.id, visit),
 		).rejects.toThrow("not found");
-		expect(await db.select().from(schema.viewHistory)).toHaveLength(0);
+		expect(await db.select().from(viewHistory)).toHaveLength(0);
 		await Promise.all([
 			update(visit),
 			update(visit),
@@ -246,17 +180,17 @@ describe("getMediaDetails", () => {
 			update({ rating: 5 }),
 			update({ favorite: true }),
 		]);
-		const history = await db.select().from(schema.viewHistory);
+		const history = await db.select().from(viewHistory);
 		expect(history).toHaveLength(2);
+		const visitTimes = history.map(({ viewedAt }) => {
+			if (!viewedAt) throw new Error("Expected a timestamp for every visit");
+			return viewedAt.getTime();
+		});
 		expect((await MediaRepository.getDetails(media.id))?.activity).toEqual({
 			rating: 5,
 			favorite: true,
 			viewCount: 2,
-			lastViewedAt: new Date(
-				Math.max(
-					...history.map((v: { viewedAt: Date }) => v.viewedAt.getTime()),
-				),
-			),
+			lastViewedAt: new Date(Math.max(...visitTimes)),
 		});
 		expect(await update({ rating: 0, favorite: false })).toMatchObject({
 			rating: 0,

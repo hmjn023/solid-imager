@@ -77,6 +77,8 @@ export type IJobRepository = {
 		owner?: import("../jobs/import-batch").ImportWorkOwner,
 	): Promise<Job | null>;
 	findById(id: string): Promise<Job | null>;
+	/** Candidate types before dependency checks. Null means the scan was capped, so try all pools. */
+	peekPendingTypes(): Promise<string[] | null>;
 	findPending(
 		limit: number,
 		options?: {

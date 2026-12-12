@@ -342,6 +342,20 @@ test("image navigation keeps the viewer and source event stream across records",
 	);
 	let sourceStreams = 0;
 	const visits: string[] = [];
+	const loadedProjects = new Set<string>();
+	const projectsPath = apiPathPattern("projects/listForMedia");
+	page.on("requestfinished", (request) => {
+		const match = projectsPath.exec(new URL(request.url()).pathname);
+		if (match?.groups?.mediaId) loadedProjects.add(match.groups.mediaId);
+	});
+	// Wait for the sidebar before leaving each record so its request isn't
+	// cancelled by navigation. The blocked detail still tests rapid key input.
+	const expectVisit = async (mediaId: string) => {
+		await expect
+			.poll(() => visits.filter((path) => path.includes(mediaId)))
+			.toHaveLength(1);
+		await expect.poll(() => loadedProjects.has(mediaId)).toBe(true);
+	};
 	page.on("request", (request) => {
 		const pathname = new URL(request.url()).pathname;
 		if (apiPathPattern("media/recordView").test(pathname))
@@ -358,9 +372,7 @@ test("image navigation keeps the viewer and source event stream across records",
 	const initialView = await viewer.elementHandle();
 	expect(initialView).not.toBeNull();
 	await expect.poll(() => sourceStreams).toBe(1);
-	await expect
-		.poll(() => visits.filter((path) => path.includes(first.id)))
-		.toHaveLength(1);
+	await expectVisit(first.id);
 	const description = page
 		.getByRole("heading", { name: "説明", exact: true })
 		.locator("..");
@@ -398,9 +410,7 @@ test("image navigation keeps the viewer and source event stream across records",
 			initialView,
 		),
 	).toBe(true);
-	await expect
-		.poll(() => visits.filter((path) => path.includes(second.id)))
-		.toHaveLength(1);
+	await expectVisit(second.id);
 	await expect(
 		page.getByRole("textbox", { name: "説明", exact: true }),
 	).toHaveCount(0);

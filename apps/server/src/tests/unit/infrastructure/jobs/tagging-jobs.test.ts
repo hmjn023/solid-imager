@@ -22,6 +22,7 @@ const jobRepository: IJobRepository = {
 		createIfUnique(...args),
 	findById: (...args: Parameters<typeof findById>) => findById(...args),
 	findPending: vi.fn(),
+	peekPendingTypes: vi.fn(),
 	markAsInProgress: vi.fn(),
 	markAsCompleted: vi.fn(),
 	markAsFailed: vi.fn(),

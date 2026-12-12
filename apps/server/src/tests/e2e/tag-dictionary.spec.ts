@@ -7,11 +7,20 @@ import {
 	mediaPath,
 } from "./support/fixture";
 import { selectManagerCategory } from "./support/manager-navigation";
+import { settingsSavedNotification } from "./support/settings-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
+
+// Connecting to job events can invalidate the initial empty search several
+// times. Require the actual first row after reload, and keep typed searches strict.
+const firstDictionaryPage = new RegExp(
+	`${apiPathPattern("tags/dictionarySearch").source}\\?query=&offset=0$`,
+);
 
 test("shows the import job and individual dictionary sources on a narrow screen", async ({
 	page,
+	browserHealth,
 }) => {
+	browserHealth.allowRequestFailure(firstDictionaryPage, "net::ERR_ABORTED");
 	await page.setViewportSize({ width: 375, height: 812 });
 	const jobId = crypto.randomUUID();
 	const updatedAt = new Date().toISOString();
@@ -70,6 +79,7 @@ test("shows the import job and individual dictionary sources on a narrow screen"
 	await expect(
 		panel.getByRole("searchbox", { name: "タグ名・別名" }),
 	).toBeVisible();
+	await expect(panel.getByRole("button", { name: /^wavy_hair/ })).toBeVisible();
 	expect(
 		await panel.evaluate((element) => element.scrollWidth),
 	).toBeLessThanOrEqual(await panel.evaluate((element) => element.clientWidth));
@@ -77,7 +87,9 @@ test("shows the import job and individual dictionary sources on a narrow screen"
 
 test("browses the imported dictionary after reload and assigns a tag from the media editor", async ({
 	page,
+	browserHealth,
 }) => {
+	browserHealth.allowRequestFailure(firstDictionaryPage, "net::ERR_ABORTED");
 	await page.goto("/manager");
 	await waitForAppHydration(page);
 	await page
@@ -89,9 +101,12 @@ test("browses the imported dictionary after reload and assigns a tag from the me
 	).toBeVisible();
 	await expect(page.getByRole("button", { name: "更新を確認" })).toBeEnabled();
 	await expect(page.getByText(/1件 · 2026-06-01版/)).toBeVisible();
+	const result = page.getByRole("button", { name: /^wavy_hair/ });
+	await expect(result).toBeVisible();
 
 	await page.reload();
 	await waitForAppHydration(page);
+	await expect(result).toBeVisible();
 	const search = page.getByRole("searchbox", {
 		name: "タグ名・別名",
 	});
@@ -100,7 +115,7 @@ test("browses the imported dictionary after reload and assigns a tag from the me
 	await expect(page.getByText("一致するタグがありません")).toBeVisible();
 	await search.fill("waved_hair");
 	await search.press("Enter");
-	const result = page.getByRole("button", { name: /^wavy_hair/ });
+	await expect(result).toBeVisible();
 	const category = page.getByRole("combobox", { name: "分類", exact: true });
 	await category.click();
 	await page.getByRole("option", { name: "作者", exact: true }).click();
@@ -381,9 +396,7 @@ test("saves the optional Wiki lookup setting and starts with it off", async ({
 	await setting.press("Space");
 	await expect(setting).toBeChecked();
 	await save.click();
-	await expect(
-		page.getByText("設定を保存しました", { exact: true }),
-	).toBeVisible();
+	await expect(settingsSavedNotification(page)).toBeVisible();
 
 	await page.reload();
 	await waitForAppHydration(page);
@@ -391,8 +404,6 @@ test("saves the optional Wiki lookup setting and starts with it off", async ({
 	await expect(setting).toBeChecked();
 	await setting.press("Space");
 	await save.click();
-	await expect(
-		page.getByText("設定を保存しました", { exact: true }),
-	).toBeVisible();
+	await expect(settingsSavedNotification(page)).toBeVisible();
 	await expect(setting).not.toBeChecked();
 });

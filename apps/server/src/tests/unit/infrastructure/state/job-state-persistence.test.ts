@@ -708,6 +708,34 @@ describe("persisted import, attempt and batch transitions", () => {
 		});
 	});
 
+	it("only hints at pending worker jobs and never filters using a truncated queue", async () => {
+		await database
+			.insert(jobs)
+			.values([
+				{ type: "import_request" },
+				{ type: "import_batch_target" },
+				{ type: "import_upload" },
+				{ type: "bulk_tagging_parent" },
+				{ type: "processMedia", status: "completed" },
+			]);
+		expect(await repositories.job.peekPendingTypes()).toEqual([]);
+		await database
+			.insert(jobs)
+			.values([
+				{ type: "processMedia" },
+				{ type: "processMedia" },
+				{ type: "import_register", payload: { retrySubmission: true } },
+			]);
+		expect((await repositories.job.peekPendingTypes())?.sort()).toEqual([
+			"import_register",
+			"processMedia",
+		]);
+		await database
+			.insert(jobs)
+			.values(Array.from({ length: 100 }, () => ({ type: "processMedia" })));
+		expect(await repositories.job.peekPendingTypes()).toBeNull();
+	});
+
 	it("does not claim legacy pending parents even when explicitly included", async () => {
 		const parent = await repositories.job.create({
 			type: "bulk_tagging_parent",
