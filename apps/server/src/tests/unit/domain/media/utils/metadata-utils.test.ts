@@ -319,17 +319,97 @@ describe("ComfyUI metadata", () => {
 			);
 			expect(result.workflow).toEqual(ui);
 			expect(result.prompt).toBe(JSON.stringify(api));
-			expect(result.tags).toHaveLength(2);
-			expect(result.tags).toContainEqual({
-				name: "blue_sky",
-				type: "positive",
-			});
-			expect(result.tags).toContainEqual({
-				name: "bad_anatomy",
-				type: "negative",
-			});
+			expect(result.tags).toEqual([{ name: "bad_anatomy", type: "negative" }]);
 		},
 	);
+
+	function readUi(graph: object) {
+		return extractDataFromComments([
+			{ keyword: "workflow", text: JSON.stringify(graph) },
+		]);
+	}
+
+	it.each([
+		{ version: 0.4, links: [[3, 1, "0", "2", "0", "CLIP"]] },
+		{
+			version: 1,
+			links: [
+				{
+					id: 3,
+					origin_id: 1,
+					origin_slot: "0",
+					target_id: "2",
+					target_slot: "0",
+					type: "CLIP",
+				},
+			],
+		},
+	])("preserves string slot indices for UI $version", (links) => {
+		const graph = { ...ui, ...links };
+		const result = readUi(graph);
+		expect(result.workflow).toEqual(graph);
+		expect(result.tags).toEqual([{ name: "blue_sky", type: "positive" }]);
+	});
+
+	it.each([2, 4])(
+		"excludes mode %i nodes and subgraphs from tags only",
+		(mode) => {
+			const graph = {
+				nodes: [
+					{ type: "CLIPTextEncode", mode, widgets_values: ["old draft"] },
+					{ type: "disabled", mode },
+					{ type: "CLIPTextEncode", mode: 0, widgets_values: ["active"] },
+				],
+				definitions: { subgraphs: [{ ...ui, id: "disabled" }] },
+			};
+			const result = readUi(graph);
+			expect(result.workflow).toEqual(graph);
+			expect(result.tags).toEqual([{ name: "active", type: "positive" }]);
+		},
+	);
+
+	it("ignores linked text drafts and retains unconnected named widgets", () => {
+		const inputs = [
+			{ name: "text", type: "STRING", link: 0, widget: { name: "text" } },
+		];
+		const graph = {
+			nodes: [
+				{ type: "CLIPTextEncode", inputs, widgets_values: ["old draft"] },
+				{
+					type: "CR Combine Prompt",
+					inputs,
+					widgets_values: { text: "old", other: "active" },
+				},
+			],
+		};
+		expect(readUi(graph).tags).toEqual([{ name: "active", type: "positive" }]);
+	});
+
+	it("does not fall back to UI drafts for unresolved API links", () => {
+		const prompt = {
+			2: { class_type: "CLIPTextEncode", inputs: { text: ["1", 0] } },
+		};
+		const result = extractDataFromComments([
+			{ keyword: "prompt", text: JSON.stringify(prompt) },
+			{ keyword: "workflow", text: JSON.stringify(ui) },
+		]);
+		expect(result.tags).toEqual([]);
+		expect(result.workflow).toEqual(ui);
+	});
+
+	it("uses UI metadata titles unless the node has its own title", () => {
+		const node = {
+			type: "CLIPTextEncode",
+			_meta: { title: "Negative" },
+			widgets_values: ["bad anatomy"],
+		};
+		expect(readUi({ nodes: [node] }).tags).toEqual([
+			{ name: "bad_anatomy", type: "negative" },
+		]);
+		expect(readUi({ nodes: [{ ...node, title: "Positive" }] }).tags).toEqual([
+			{ name: "bad_anatomy", type: "positive" },
+		]);
+	});
 
 	it("reads wrapped API prompts without copying request fields into the graph", () => {
 		const text = JSON.stringify({ prompt: api, client_id: "old" });

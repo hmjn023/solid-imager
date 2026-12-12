@@ -68,6 +68,33 @@ export function processWidgetValueTags(
 	return { positiveTags: newPositiveTags, negativeTags: newNegativeTags };
 }
 
+function* uiWidgetValues(node: UiGraph["nodes"][number]) {
+	const values = node.widgets_values;
+	if (!values) return;
+	const connected = new Set<string>();
+	if (Array.isArray(node.inputs)) {
+		for (const input of node.inputs) {
+			if (input.link == null) continue;
+			const widget = input.widget;
+			if (
+				widget &&
+				typeof widget === "object" &&
+				"name" in widget &&
+				typeof widget.name === "string"
+			) {
+				connected.add(widget.name);
+			}
+			if (widget || input.type === "STRING" || input.name === "text")
+				connected.add(input.name);
+		}
+	}
+	// Positional values have no reliable name mapping for custom nodes.
+	if (Array.isArray(values) && connected.size > 0) return;
+	for (const [name, value] of Object.entries(values)) {
+		if (!connected.has(name)) yield value;
+	}
+}
+
 function* promptValues(workflow: Workflow, nodeTypes: string[]) {
 	if (!isUiGraph(workflow)) {
 		for (const node of Object.values(workflow)) {
@@ -91,15 +118,17 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
 			if (subgraph.id) definitions.set(subgraph.id, subgraph);
 		}
 		for (const node of graph.nodes) {
+			// NEVER and BYPASS also disable traversal into a subgraph.
+			if (node.mode === 2 || node.mode === 4) continue;
 			const child = definitions.get(node.type);
 			if (child) pending.push(child);
 			if (!nodeTypes.includes(node.type)) continue;
-			for (const value of Object.values(node.widgets_values ?? {})) {
-				yield { value, title: node.title };
+			const title = node.title ?? node._meta?.title;
+			for (const value of uiWidgetValues(node)) {
+				yield { value, title };
 			}
 			if (node.inputs && !Array.isArray(node.inputs)) {
-				for (const value of Object.values(node.inputs))
-					yield { value, title: node.title };
+				for (const value of Object.values(node.inputs)) yield { value, title };
 			}
 		}
 	}

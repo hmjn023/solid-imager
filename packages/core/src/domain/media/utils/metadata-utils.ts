@@ -29,6 +29,8 @@ export function extractDataFromComments(
 	options?: TagExtractionOptions,
 ): ExtractedData {
 	const data: ExtractedData = { tags: [], prompt: null, workflow: null };
+	const uiGraphs: Workflow[] = [];
+	const apiGraphs: Workflow[] = [];
 	const seenTags = new Set<string>();
 	for (const { keyword, text } of comments) {
 		if (keyword !== "prompt" && keyword !== "workflow") continue;
@@ -45,6 +47,12 @@ export function extractDataFromComments(
 			data.workflow = graph;
 		}
 
+		if (isUiGraph(graph)) uiGraphs.push(graph);
+		else apiGraphs.push(graph);
+	}
+
+	// UI widgets may retain drafts overwritten by links at execution time.
+	for (const graph of apiGraphs.length ? apiGraphs : uiGraphs) {
 		const tags = extractTagsFromWorkflow(graph, options);
 		if (!tags) continue;
 		for (const type of ["positive", "negative"] as const) {

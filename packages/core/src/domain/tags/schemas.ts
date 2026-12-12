@@ -17,14 +17,19 @@ export const TagsSchema = z.object({
 export type Tags = z.infer<typeof TagsSchema>;
 
 const nodeId = z.union([z.string(), z.number()]);
+// Match ComfyUI's parseInt-based slot check without rewriting saved strings.
+const slotIndex = z.union([
+	z.number().int(),
+	z.string().refine((value) => !Number.isNaN(Number.parseInt(value))),
+]);
 const linkSchema = z.union([
-	z.tuple([nodeId, nodeId, z.number(), nodeId, z.number(), z.unknown()]),
+	z.tuple([nodeId, nodeId, slotIndex, nodeId, slotIndex, z.unknown()]),
 	z.looseObject({
 		id: nodeId,
 		origin_id: nodeId,
-		origin_slot: z.number(),
+		origin_slot: slotIndex,
 		target_id: nodeId,
-		target_slot: z.number(),
+		target_slot: slotIndex,
 		type: z.unknown(),
 	}),
 ]);
@@ -46,6 +51,7 @@ const uiNodeSchema = z.looseObject({
 	id: nodeId.optional(),
 	type: z.string(),
 	title: z.string().optional(),
+	_meta: z.looseObject({ title: z.string().optional() }).optional(),
 	mode: z.number().optional(),
 	properties: inputValues.optional(),
 	widgets_values: z.union([z.array(z.unknown()), inputValues]).optional(),
