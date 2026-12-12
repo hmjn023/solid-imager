@@ -131,18 +131,20 @@ async function expectMeasuredRows(list: Locator) {
 }
 
 async function loadThroughScroll(list: Locator, count: number) {
+	// Each poll drives the next page, so avoid backing off to a second per page.
+	const options = { intervals: [50, 100] };
 	await expect
 		.poll(async () => {
 			await scrollList(list, true);
 			return Number(await list.getAttribute("data-loaded"));
-		})
+		}, options)
 		.toBe(count);
 	// Appending a page grows the virtual spacer after the request completes.
 	await expect
 		.poll(async () => {
 			await scrollList(list, true);
 			return list.locator(`[aria-posinset="${count}"]`).count();
-		})
+		}, options)
 		.toBe(1);
 }
 

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { rm } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { findAvailablePort } from "./e2e-port";
 import { readPlaywrightSelection } from "./e2e-arguments";
 
 type E2eMode = "dev" | "production" | "components";
@@ -24,6 +24,8 @@ Default: dev smoke tests, then the full production suite. Explicit filters run i
   --mode=components   Component gallery only (no app server or DB)
   --mode=full         All matching app tests in both dev and production
   --list              List the selected tests without starting servers
+  --workers=1         Run production on a single server
+  E2E_RECORD=1        Keep traces and videos on failure (default in CI)
 
 Example: bun run test:e2e --mode=dev route-reload.spec.ts`);
 	process.exit(0);
@@ -56,28 +58,6 @@ for (let index = 0; index < args.length; index++) {
 if (playwrightArguments[0] === "--") playwrightArguments.shift();
 const { hasSelection, listOnly } = readPlaywrightSelection(playwrightArguments);
 
-async function findAvailablePort(): Promise<string> {
-	return await new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen({ host: "127.0.0.1", port: 0 }, () => {
-			const address = server.address();
-			if (!address || typeof address === "string") {
-				server.close();
-				reject(new Error("Failed to allocate an E2E port"));
-				return;
-			}
-			server.close((error) => {
-				if (error) {
-					reject(error);
-					return;
-				}
-				resolve(String(address.port));
-			});
-		});
-	});
-}
-
 async function createEnvironment(
 	mode: E2eMode,
 	runtimeDir: string,
@@ -101,6 +81,8 @@ async function createEnvironment(
 	return {
 		...inherited,
 		E2E_MODE: mode,
+		// Only the current Playwright setup may assign replicas to workers.
+		E2E_WORKER_PORTS: "",
 		...Object.fromEntries(ports),
 		E2E_RUNTIME_DIR: runtimeDir,
 	};
@@ -131,11 +113,19 @@ async function runMode(mode: E2eMode, devSmoke: boolean): Promise<void> {
 	);
 	const exitCode = await childProcess.exited;
 	if (exitCode !== 0) {
-		console.error(
-			mode === "components"
-				? "Component tests failed. See test-results/components and playwright-report/components."
-				: `E2E ${mode} failed. Runtime data kept at ${runtimeDir}\nServer/build log: ${path.join(runtimeDir, "server.log")}`,
-		);
+		if (mode === "components") {
+			console.error(
+				"Component tests failed. See test-results/components and playwright-report/components.",
+			);
+		} else {
+			console.error(`E2E ${mode} failed. Runtime data kept at ${runtimeDir}`);
+			console.error(`Server/build log: ${path.join(runtimeDir, "server.log")}`);
+			if (mode === "production") {
+				console.error(
+					`Replica logs: ${path.join(runtimeDir, "worker-*", "server.log")}`,
+				);
+			}
+		}
 		process.exitCode = exitCode;
 		return;
 	}

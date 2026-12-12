@@ -209,6 +209,15 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		);
 		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
 
+		const snapshot = await readMediaThumbnail(
+			sourceId,
+			mediaId,
+			512,
+			generation.toISOString(),
+		);
+		expect(snapshot.headers["cache-control"]).toBe("private, no-cache");
+		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
+
 		const stale = await readMediaThumbnail(
 			sourceId,
 			mediaId,

@@ -9,7 +9,12 @@ import {
 	sourcePath,
 } from "./support/fixture";
 import { readClipboardImage } from "./support/image-clipboard";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	dismissNotification,
+	expect,
+	test,
+	waitForAppHydration,
+} from "./support/test";
 
 test("copies the original image from grid, list, and detail menus", async ({
 	page,
@@ -35,6 +40,7 @@ test("copies the original image from grid, list, and detail menus", async ({
 		.click({ button: "right" });
 	await copyItem.click();
 	await expect.poll(() => readClipboardImage(page)).toEqual(primaryImage);
+	await dismissNotification(page, "クリップボードにコピーしました");
 
 	await page.getByRole("button", { name: "リスト表示", exact: true }).click();
 	const rowActions = page.getByRole("button", {
@@ -46,6 +52,7 @@ test("copies the original image from grid, list, and detail menus", async ({
 	await expect.poll(() => readClipboardImage(page)).toEqual(similarImage);
 	await expect(page).toHaveURL((url) => url.pathname === sourcePath());
 	await expect(copyItem).toHaveCount(0);
+	await dismissNotification(page, "クリップボードにコピーしました");
 
 	await rowActions.click();
 	await page

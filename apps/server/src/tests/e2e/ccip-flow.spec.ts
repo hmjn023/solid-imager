@@ -7,7 +7,12 @@ import {
 	mediaPath,
 	sourcePath,
 } from "./support/fixture";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	dismissNotification,
+	expect,
+	test,
+	waitForAppHydration,
+} from "./support/test";
 
 const startCcipExtractionEndpoint = apiPathPattern("ai/startCcipExtraction");
 const ccipVectorStatusEndpoint = apiPathPattern("ai/ccipVectorStatus");
@@ -70,6 +75,7 @@ test(
 			.click();
 		releaseStartRequest();
 		await postSubmitStatusRequest;
+		await dismissNotification(page, "CCIPのベクトル抽出を登録しました");
 		await moreActions.click();
 		await expect(
 			page.getByRole("menuitem", {

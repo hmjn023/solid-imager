@@ -23,6 +23,7 @@ import {
 	withRelatedMediaTag,
 } from "./support/related-media-fixture";
 import {
+	dismissNotification,
 	expect,
 	expectRouteHealthy,
 	nativeMediaSandboxMessage,
@@ -53,6 +54,7 @@ test("Tauri copies the original image and opens the original file in a new tab",
 			height: 256,
 			pixel: [224, 231, 255, 255],
 		});
+	await dismissNotification(page, "クリップボードにコピーしました");
 	await page.getByRole("button", { name: "その他の操作", exact: true }).click();
 	const [tab] = await Promise.all([
 		page.context().waitForEvent("page", { timeout: 15_000 }),

@@ -62,7 +62,8 @@ function serverEnvironment(
 		E2E_PORT: port,
 		E2E_RUNTIME_DIR: runtimeDir,
 		E2E_ROUTE_TREE_PATH: routeTreePath,
-		E2E_OUTPUT_DIR: path.join(runtimeDir, "output"),
+		E2E_OUTPUT_DIR: path.join(buildRoot, "output"),
+		API_PUBLIC_ORIGIN: "https://imager.example.test",
 		DB_HOST: "pglite",
 		PGLITE_DATA_DIR: path.join(runtimeDir, "pglite"),
 		CONFIG_PATH: path.join(runtimeDir, "config.json"),
@@ -91,13 +92,19 @@ async function runCommand(
 		forwardOutput(childProcess.stderr, process.stderr),
 	]);
 	let shutdownRequested = false;
+	let shutdownDeadline: ReturnType<typeof setTimeout> | undefined;
 	const stop = () => {
+		if (shutdownRequested) return;
 		shutdownRequested = true;
 		childProcess.kill();
+		// Replica teardown also waits for this wrapper to exit. Bound the wait
+		// if the runtime is stuck in native inference during shutdown.
+		shutdownDeadline = setTimeout(() => childProcess.kill("SIGKILL"), 8_000);
 	};
 	process.once("SIGINT", stop);
 	process.once("SIGTERM", stop);
 	const exitCode = await childProcess.exited;
+	clearTimeout(shutdownDeadline);
 	await output;
 	process.off("SIGINT", stop);
 	process.off("SIGTERM", stop);
@@ -131,7 +138,7 @@ async function startServer(
 	if (!outputDir) {
 		throw new Error("E2E_OUTPUT_DIR must be set by the E2E runner");
 	}
-	if (mode === "production") {
+	if (mode === "production" && !replica) {
 		await runCommand([process.execPath, "run", "build"], environment);
 	}
 
@@ -155,7 +162,12 @@ async function startServer(
 }
 
 const mode = getMode();
-const runtimeDir = getE2eRuntimeDir();
+const buildRoot = getE2eRuntimeDir();
+const replica = process.argv[2];
+if (replica && (mode !== "production" || !/^worker-\d+$/.test(replica))) {
+	throw new Error("Expected a production worker directory");
+}
+const runtimeDir = replica ? path.join(buildRoot, replica) : buildRoot;
 assertSafeRuntimeDir(runtimeDir, allowedRuntimeRoot);
 const serverLogPath = path.join(runtimeDir, "server.log");
 try {

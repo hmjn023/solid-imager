@@ -227,7 +227,7 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	await page.goto(
 		info.project.name === "tauri" ? "/#/danbooru/1420" : "/danbooru/1420",
 	);
-	await expect.poll(() => attempts).toBe(2);
+	await expect.poll(() => attempts, { intervals: [100] }).toBe(2);
 	const detail = page.getByRole("region", {
 		name: "Danbooru #1420",
 		exact: true,

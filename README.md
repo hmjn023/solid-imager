@@ -206,13 +206,16 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 | `bun run check`                                     | lint / format / typecheck |
 | `bun run test`                                      | 全workspaceの通常テスト   |
 | `bun run test:e2e`                                  | devの代表ケースと本番ビルドのアプリE2E全件 |
-| `bun run test:e2e --mode=smoke`                     | devの代表ケースだけを約30秒で検証 |
+| `bun run test:e2e --mode=smoke`                     | devの代表ケースだけを検証 |
 | `bun run test:e2e --mode=dev route-reload.spec.ts`  | 編集中のspecだけをdevで検証 |
+| `bun run test:e2e --mode=production`                | 本番ビルドのアプリE2Eを最大3並列で検証 |
 | `bun run test:e2e --mode=components`                | DB不要のコンポーネントE2E |
 | `bun run test:e2e --mode=full`                      | dev・本番ともにアプリE2E全件 |
 | `bun run format`                                    | Oxfmtによるformat         |
 | `bun run lint`                                      | lint                      |
 | `bun --filter @solid-imager/server run db:generate` | マイグレーション生成      |
+
+ローカルのE2Eは失敗時にスクリーンショットを保存します。動画とトレースも残す場合は `E2E_RECORD=1 bun run test:e2e` を使います。[並列数とレポートの確認方法](docs/testing-audit.md#実行方法)
 
 ## 設定ファイル
 

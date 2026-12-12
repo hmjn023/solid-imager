@@ -249,11 +249,13 @@ export async function readMediaThumbnail(
 		// The generator stamps each thumbnail with the source mtime it read. A
 		// thumbnail older than the requested generation is stale; imports and
 		// copies can keep an older DB modifiedAt, so only "provably older" counts.
+		// Saved clustering results can supply an opaque timestamp as a cache
+		// key. Revalidate it, but only regenerate for a demonstrably newer mtime.
+		const hasGeneration =
+			requestedGeneration !== undefined && Number.isFinite(requestedGeneration);
 		const servesRequestedGeneration =
-			requestedGeneration !== undefined &&
-			Number.isFinite(requestedGeneration) &&
-			stats.mtime.getTime() >= requestedGeneration - 1;
-		if (requestedGeneration !== undefined && !servesRequestedGeneration) {
+			hasGeneration && stats.mtime.getTime() >= requestedGeneration - 1;
+		if (hasGeneration && !servesRequestedGeneration) {
 			// Heal the cache instead of freezing an older generation under the new URL.
 			void queueThumbnailGeneration(sourceId, mediaId, size).catch((error) =>
 				logger.warn(

@@ -1,6 +1,11 @@
+import { availableParallelism } from "node:os";
 import { join, matchesGlob } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { readPlaywrightSelection } from "./scripts/e2e-arguments";
+import { E2E_RECORDING } from "./scripts/e2e-recording";
+import {
+	defaultAppWorkers,
+	readPlaywrightSelection,
+} from "./scripts/e2e-arguments";
 
 type E2eMode = "dev" | "production";
 
@@ -76,14 +81,20 @@ if (shouldStartTauriFixture && !tauriBaseURL) {
 }
 
 export default defineConfig({
-	globalSetup: "./src/tests/e2e/support/wait-for-source-sync.ts",
+	globalSetup: "./src/tests/e2e/support/worker-servers.ts",
 	grep: process.env.E2E_DEV_SMOKE === "1" ? /@dev-smoke/ : undefined,
 	testDir: "./src/tests/e2e",
 	testIgnore: ["**/*.gallery.spec.ts"],
 	fullyParallel: false,
 	forbidOnly: true,
 	retries: 0,
-	workers: 1,
+	// Web workers serve the same build with independent databases and media.
+	workers: defaultAppWorkers(
+		mode,
+		process.argv.slice(3),
+		availableParallelism(),
+	),
+	metadata: { hasTauriServer: shouldStartTauriFixture },
 	timeout: 120_000,
 	expect: {
 		timeout: 15_000,
@@ -96,9 +107,9 @@ export default defineConfig({
 	],
 	use: {
 		baseURL,
-		trace: "retain-on-failure",
+		trace: E2E_RECORDING,
 		screenshot: "only-on-failure",
-		video: "retain-on-failure",
+		video: E2E_RECORDING,
 		actionTimeout: 10_000,
 		// The first dev navigation also compiles Vite's isolated SSR and client graph.
 		navigationTimeout: mode === "dev" ? 90_000 : 30_000,
@@ -106,6 +117,8 @@ export default defineConfig({
 	projects: [
 		{
 			name: "tauri",
+			// The SPA is built with a single API origin.
+			workers: 1,
 			testMatch: tauriSpecs.map((spec) => `**/${spec}`),
 			use: {
 				...devices["Desktop Chrome"],
@@ -174,7 +187,6 @@ export default defineConfig({
 			cwd: process.cwd(),
 			env: {
 				...getEnvironment(),
-				API_PUBLIC_ORIGIN: "https://imager.example.test",
 				E2E: "1",
 				E2E_MODE: mode,
 				E2E_PORT: port,

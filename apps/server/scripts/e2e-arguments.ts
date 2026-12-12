@@ -96,3 +96,30 @@ export function readPlaywrightSelection(args: string[]) {
 		hasSelection: hasSelectionOption || files.length > 0,
 	};
 }
+
+// Provision servers only when the selected tests can use parallel workers.
+// Playwright applies an explicit --workers/-j after these config defaults.
+export function defaultAppWorkers(
+	mode: "dev" | "production",
+	args: string[],
+	cpus: number,
+): number {
+	if (mode === "dev") return 1;
+	const { files, projects } = readPlaywrightSelection(args);
+	const limit = Math.max(1, Math.min(3, Math.floor(cpus / 2)));
+	if (
+		projects.length &&
+		projects.every((name) => name.toLowerCase() === "tauri")
+	)
+		return 1;
+	if (
+		files.length === 1 &&
+		/^[\w./-]+\.spec\.ts(?::\d+(?::\d+)?)?$/i.test(files[0])
+	) {
+		if (projects.length === 1 && /^[\w-]+$/.test(projects[0])) return 1;
+		// search-workspace is shared by desktop and Tauri.
+		if (/search-workspace\.spec\.ts/i.test(files[0])) return Math.min(limit, 2);
+		if (!/\.responsive\.spec\.ts/i.test(files[0])) return 1;
+	}
+	return limit;
+}

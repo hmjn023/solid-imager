@@ -194,7 +194,15 @@ spec・行番号・`--grep`・`--project` で絞り込める。モードを省�
 
 結果は `apps/server/test-results/{dev,production,components}/results.json`、HTMLは `apps/server/playwright-report/{dev,production,components}/`。モード間で上書きしない。JSONの `stats.duration` と各test resultの `duration`、project名、statusで遅いケースを追える。各モードはそのモードの次回実行で上書きされるため、比較用レポートは実行前に別の場所へ保存する。
 
-アプリE2E失敗時は `/tmp/solid-imager-e2e/<mode>-<uuid>/server.log` も残る。成功した隔離runtimeは自動削除する。
+### 並列実行と失敗時の調査
+
+production は利用可能な CPU 数の半分（切り捨て、最小1・最大3）を既定のワーカー数とする。ビルドは1回だけ行い、同時に動く Web ワーカーごとにサーバー、PGlite、設定、メディア、SSE の同期対象を分ける。各サーバーの初回同期が終わってからテストを始める。Tauri は接続先をビルド時に固定するため専用のサーバーで直列実行する。
+
+dev、Tauri 単独、単一のデスクトップ用 spec は既定で1ワーカー。メモリが少ない環境や並列時の挙動を比較したい場合は `bun run test:e2e --mode=production --workers=1` を使う。複数画面幅で走る spec はファイルを1つ指定しても並列実行できる。
+
+ローカルは失敗時のスクリーンショット、ブラウザーの診断情報、HTML・JSON レポートを保存する。動画とトレースは成功時にも収録の負荷がかかるため、CI と `E2E_RECORD=1` を付けた実行で失敗時に保存する。トレースだけなら `bun run test:e2e --mode=production --trace=retain-on-failure` で有効にできる。
+
+アプリE2E失敗時は `/tmp/solid-imager-e2e/<mode>-<uuid>/server.log` にビルドとメインサーバーのログが残る。追加サーバーのログは同じディレクトリの `worker-<parallelIndex>/server.log` にある。`parallelIndex` は JSON のテスト結果で確認できる。Tauri を起動しない場合、Web のワーカー0はメインサーバーを使う。成功した隔離環境は自動削除する。
 
 ## TanStack Oracles
 
@@ -229,6 +237,23 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+## 2026-12-12 の計測
+
+管理画面で4種類の一括処理の進捗を復元する16件を、同じマシンで変更前後に各1回ずつ実行した。各回とも本番ビルドと隔離環境の起動を含む。計測には次のコマンドと Playwright の JSON レポートを使った。
+
+```sh
+bun run test:e2e --mode=production manager-batch-progress.responsive.spec.ts -g 'restores .* batch progress'
+```
+
+| ローカルの既定設定 | 経過時間 | 320px・390px の8件の中央値 | 成功 |
+| --- | ---: | ---: | ---: |
+| 変更前（1ワーカー、動画・トレースあり） | 169.3秒 | 13.9秒 | 15/16 |
+| 変更後（3ワーカー、動画・トレースなし） | 53.2秒 | 6.7秒 | 16/16 |
+
+通知を閉じてモバイルメニューをすぐに操作できるようにした。変更前はデスクトップの1件で、管理画面に戻るときにライブラリの先読みが中断された。変更後は「このアプリについて」の見出しを確認してから管理画面に戻る。どちらもスキップ・再試行は0件。
+
+別の端末からの一括処理を検出するテストでは、空の専用ソースで実際にジョブを開始し、SSE 通知と再読み込み後の復元を確認する。共有ソースの602枚を画面幅ごとに推論する負荷をなくした。実画像からのベクトル抽出と検索は `ccip-flow.spec.ts` と `embedding-search.responsive.spec.ts` で検証する。
+
 ## 2026-11-13 の計測
 
 同じマシンで変更前後を各1回実行した。通常テストはコマンド全体の経過時間、ブラウザーテストは隔離環境の起動を含むPlaywrightの所要時間。
@@ -241,7 +266,7 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 
 修正後の通常のアプリE2Eは14分03秒で完走した。うちfresh productionは274件すべて成功し、スキップ・再試行は0件。812.5秒のうち最初のテスト開始までが9.7秒、各テストの所要時間の合計が798.1秒だった。spec別の合計ではManagerのバッチ進捗（20件・117.5秒）、EmbeddingGemmaの実推論を含む検索（4件・73.2秒）、pixiv（25件・72.9秒）の順に長い。productionの一部はほかの検証と並行しており、全件の変更前後の短縮率は計測していない。
 
-アプリE2Eは同一モード内でメディア、AI設定、SSEの同期対象を共有するため1ワーカーで実行する。実行開始時には隔離ソースの初回同期完了を待つ。EmbeddingGemmaのシナリオはテスト単位のfixtureでソースと画像を片付け、失敗時にも次の画面幅の検索結果に同名の画像が残るのを防ぐ。
+この計測時のアプリE2Eは同一モード内でメディア、AI設定、SSEの同期対象を共有するため1ワーカーで実行した。実行開始時には隔離ソースの初回同期完了を待つ。EmbeddingGemmaのシナリオはテスト単位のfixtureでソースと画像を片付け、失敗時にも次の画面幅の検索結果に同名の画像が残るのを防ぐ。
 
 Managerではラベル追加前のボタン名を探して1ケースにつき10秒待ち切るテストがあり、画面幅とジョブの種類ごとに繰り返していた。対象ソースの選択欄を現在のラベルで取得し、復元後の選択値も照合するようにした。
 

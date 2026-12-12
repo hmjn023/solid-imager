@@ -162,7 +162,9 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 			page.getByText(tagName, { exact: true }).first(),
 		).toBeVisible();
 		await expect(
-			page.getByText("AI: 画像のタグを編集しました", { exact: true }),
+			page
+				.getByRole("region", { name: "通知", exact: true })
+				.getByText("AI: 画像のタグを編集しました", { exact: true }),
 		).toBeVisible();
 		const details = await call("get_media_details", location);
 		expect(details.structuredContent).toMatchObject({
@@ -457,7 +459,9 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 		}),
 	).toMatchObject({ code: "INVALID_INPUT", retryable: false });
 	await expect(
-		page.getByText("AI: 画像の詳細を表示できませんでした", { exact: true }),
+		page
+			.getByRole("region", { name: "通知", exact: true })
+			.getByText("AI: 画像の詳細を表示できませんでした", { exact: true }),
 	).toBeVisible();
 });
 
@@ -498,7 +502,9 @@ test("WebMCP waits for visible results and protects an open filter dialog", asyn
 	try {
 		await requested;
 		await expect(
-			page.getByText("AI: メディアを検索中…", { exact: true }),
+			page
+				.getByRole("region", { name: "通知", exact: true })
+				.getByText("AI: メディアを検索中…", { exact: true }),
 		).toBeVisible();
 		expect(settled).toBe(false);
 		expect(
@@ -559,7 +565,9 @@ test("WebMCP reports a failed visible search and can recover", async ({
 		}),
 	).toMatchObject({ code: "SEARCH_FAILED" });
 	await expect(
-		page.getByText("AI: メディアを検索できませんでした", { exact: true }),
+		page
+			.getByRole("region", { name: "通知", exact: true })
+			.getByText("AI: メディアを検索できませんでした", { exact: true }),
 	).toBeVisible();
 	await expect(
 		page.getByText("検索結果を取得できませんでした", { exact: true }),

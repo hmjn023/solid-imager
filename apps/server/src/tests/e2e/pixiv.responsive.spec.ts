@@ -1,5 +1,10 @@
 import { selectRelatedMediaTab } from "./support/related-media-fixture";
-import { expect, test, waitForAppHydration } from "./support/test";
+import {
+	dismissNotification,
+	expect,
+	test,
+	waitForAppHydration,
+} from "./support/test";
 import type { Locator, Page, Route } from "@playwright/test";
 import {
 	viewerRequestSchema,
@@ -203,6 +208,7 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 	await expect(
 		detail.getByRole("button", { name: "取り込み待ちに追加済み" }),
 	).toBeDisabled();
+	await dismissNotification(page, "取り込み待ちに追加しました");
 	const jobs = await pendingImports(page);
 	const job = jobs.find((x) => x.item.targetUrl === base + "1.png");
 	expect(job?.item.sourceUrls?.at(-1)).toBe(

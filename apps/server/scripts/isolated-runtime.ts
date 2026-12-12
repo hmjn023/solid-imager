@@ -187,7 +187,8 @@ async function seedMediaFixtures(runtimeDir: string): Promise<void> {
         status: "active",
       },
       ...paginatedMedia.map(({ id, fileName }, index) => {
-        const createdAt = new Date(seededAt.getTime() - (index + 2) * 1000);
+        // Keep the synthetic sort order independent of the migration duration.
+        const createdAt = new Date(primaryStats.birthtime.getTime() - (index + 2) * 1000);
         return {
           id,
           mediaSourceId: E2E_SOURCE_ID,
@@ -199,7 +200,9 @@ async function seedMediaFixtures(runtimeDir: string): Promise<void> {
           fileSize: primaryStats.size,
           description: "Paginated browser scroll fixture media",
           createdAt,
-          modifiedAt: createdAt,
+          // The linked images share the original mtime. A newer DB generation
+          // would enqueue thumbnail regeneration on every grid visit.
+          modifiedAt: primaryStats.mtime,
           indexedAt: seededAt,
           status: "active" as const,
         };
