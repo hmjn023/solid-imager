@@ -50,10 +50,10 @@ beforeAll(async () => {
 		})),
 	);
 });
-const law = "batch-vectors-reject-submillisecond-edits";
-const kinds = ["chunk", "ccip", "embedding", "legacy"] as const;
+const LAW = "batch-vectors-reject-submillisecond-edits";
+const KINDS = ["chunk", "ccip", "embedding", "legacy"] as const;
 oracleProperty({
-	id: law,
+	id: LAW,
 	law: {
 		statement:
 			"Only records with the same exact source timestamp before and after inference may be written.",
@@ -67,14 +67,14 @@ oracleProperty({
 	],
 	histories: {
 		arbitrary: fc.record({
-			kind: fc.constantFrom(...kinds),
+			kind: fc.constantFrom(...KINDS),
 			delta: fc.integer({ min: 0, max: 999 }),
 		}),
 		fixedSeeds: [619],
 		runs: 8,
 		fixed: [
-			...kinds.map((kind) => ({ name: kind, history: { kind, delta: 1 } })),
-			...kinds.map((kind) => ({
+			...KINDS.map((kind) => ({ name: kind, history: { kind, delta: 1 } })),
+			...KINDS.map((kind) => ({
 				name: kind + " unchanged",
 				history: { kind, delta: 0 },
 			})),
@@ -138,12 +138,18 @@ oracleProperty({
 				accepted = false;
 			}
 		};
-		extract.mockImplementation(async (_source, id, _force, owner) => {
-			if (id === ids[1]) await probe(owner);
-			return { skipped: false };
-		});
+		extract.mockImplementation(
+			async (...args: [string, string, boolean, VectorJobAttempt]) => {
+				const [, id, , owner] = args;
+				if (id === ids[1]) await probe(owner);
+				return { skipped: false };
+			},
+		);
 		extractBatch.mockImplementation(
-			async (_source, _ids, _force, _parallel, owner) => {
+			async (
+				...args: [string, string[], boolean, number, VectorJobAttempt]
+			) => {
+				const owner = args[4];
 				await probe(owner);
 				return ids.map(() => ({ status: "fulfilled" }));
 			},
@@ -153,12 +159,12 @@ oracleProperty({
 		else await processCcipExtractionJob(job, {});
 		observe("accepted", accepted);
 	},
-	check: (_history, trace, expected) =>
-		differs("accepted", law, trace[0]?.value, expected) ?? pass,
+	check: (history, trace, expected) =>
+		differs("accepted " + history.kind, LAW, trace[0]?.value, expected) ?? pass,
 	calibrations: [
 		{
 			name: "rounded timestamp",
-			law,
+			law: LAW,
 			history: { fixed: "chunk" },
 			corrupt: (trace) => trace.map((entry) => ({ ...entry, value: true })),
 		},

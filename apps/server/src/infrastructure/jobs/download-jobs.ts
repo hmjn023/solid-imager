@@ -1,3 +1,5 @@
+import { trackPublishedLink } from "../storage/publication";
+import type { MediaStorageResult } from "@solid-imager/core/ports";
 import { withClaimWrite } from "./claim-guard";
 /**
  * Download Jobs - Handles downloading media from URLs
@@ -215,7 +217,29 @@ async function handleTwitterDownload(
 				owner.claimToken,
 			);
 	};
-	if (!checkpoint.downloadOutputs) await checkpointOutputs(0);
+	if (!checkpoint.downloadOutputs) {
+		try {
+			await checkpointOutputs(0);
+		} catch (error) {
+			// A lost commit response may still have persisted the checkpoint. Never remove
+			// referenced staging paths or clean anything when the read itself fails.
+			const current = await JobRepository.findById(job.id);
+			const retained = isRecord(current?.payload)
+				? downloadOutputsSchema.safeParse(current.payload.downloadOutputs)
+				: undefined;
+			if (
+				!retained ||
+				retained.success ||
+				!isRecord(current?.payload) ||
+				current.payload.downloadOutputs === undefined
+			) {
+				const paths = new Set(retained?.data?.map((output) => output.filePath));
+				for (const { filePath } of outputs)
+					if (!paths.has(filePath)) await fs.rm(filePath, { force: true });
+			}
+			throw error;
+		}
+	}
 	for (let i = checkpoint.nextOutput; i < outputs.length; i++) {
 		if (owner && (await JobRepository.isCancellationRequested(job.id))) {
 			for (const { filePath } of outputs.slice(i)) {
@@ -461,24 +485,6 @@ async function handleDirectMediaDownload(
 
 		const arrayBuffer = await body.arrayBuffer();
 
-		// Use ServerMediaStorage to save with autoIncrement
-		const fileInfo = await downloadWrite(job, () =>
-			ServerMediaStorage.saveFile(
-				basePath,
-				{
-					name: filename,
-					arrayBuffer: async () => arrayBuffer,
-				},
-				{
-					filename,
-					overwrite: false,
-					autoIncrement: true,
-				},
-			),
-		);
-
-		const fullPath = path.join(basePath, fileInfo.filePath);
-
 		let createdAt = item.createdAt ? new Date(item.createdAt) : undefined;
 
 		if (!createdAt) {
@@ -498,39 +504,46 @@ async function handleDirectMediaDownload(
 			}
 		}
 
-		// Fallback to file creation time
-		if (!createdAt) {
-			createdAt = fileInfo.createdAt;
-		}
-
-		// Determine media type using getMediaType
-		const mediaType = getMediaTypeFromExtension(fullPath);
-
-		// Create media entry
-		const newMedia: AddMediaRequest = {
+		const registration = (fileInfo: MediaStorageResult): AddMediaRequest => ({
 			mediaSourceId,
 			filePath: fileInfo.filePath,
 			fileName: fileInfo.fileName,
-			mediaType,
+			mediaType: getMediaTypeFromExtension(fileInfo.filePath),
 			description: formatMetadataAsMarkdown(item),
 			width: fileInfo.width,
 			height: fileInfo.height,
 			fileSize: fileInfo.size,
-			createdAt,
+			createdAt: createdAt ?? fileInfo.createdAt,
 			modifiedAt: fileInfo.modifiedAt,
 			sourceUrls: Array.from(
-				new Set([item.targetUrl, ...(item.sourceUrls ?? [])]),
+				new Set([item.targetUrl ?? "", ...(item.sourceUrls ?? [])]),
 			),
-		};
-
-		await registerPublishedDownload(
-			newMedia,
-			mediaSourceId,
-			item,
+		});
+		let checkpointed = false;
+		const fileInfo = await ServerMediaStorage.saveFile(
 			basePath,
-			job,
+			{ name: filename, arrayBuffer: async () => arrayBuffer },
+			{
+				filename,
+				overwrite: false,
+				autoIncrement: true,
+				...(job.claimToken && {
+					publish: async (
+						info: MediaStorageResult,
+						commit: () => Promise<void>,
+					) => {
+						await downloadWrite(job, async () => {
+							await checkpointDownload(registration(info), job);
+							await commit();
+						});
+						checkpointed = true;
+					},
+				}),
+			},
 		);
-
+		const newMedia = registration(fileInfo);
+		if (!checkpointed) await checkpointDownload(newMedia, job);
+		await registerMedia(newMedia, mediaSourceId, item, basePath, job);
 		logger.info(
 			{ url: item.targetUrl },
 			"[DownloadJob] Download completed successfully",
@@ -562,6 +575,7 @@ async function publishUgoira(
 		const name = index === 0 ? filename : `${stem}_(${index}).mp4`;
 		try {
 			await fs.link(outputPath, path.join(basePath, name));
+			trackPublishedLink(outputPath, path.join(basePath, name));
 			return name;
 		} catch (error) {
 			if (
@@ -602,31 +616,32 @@ async function handleUgoiraDownload(
 			item.ugoira.frames,
 		);
 		const stats = await fs.stat(videoPath);
-		const fileName = await downloadWrite(job, () =>
-			publishUgoira(videoPath, basePath, generateMediaFilename(item, ".mp4")),
-		);
-		try {
-			await registerPublishedDownload(
-				{
-					mediaSourceId,
-					filePath: fileName,
-					fileName,
-					mediaType: "video",
-					description: formatMetadataAsMarkdown(item),
-					width,
-					height,
-					fileSize: stats.size,
-					createdAt: item.createdAt ?? stats.birthtime,
-					modifiedAt: stats.mtime,
-					sourceUrls: [
-						...new Set([item.targetUrl, ...(item.sourceUrls ?? [])]),
-					],
-				},
-				mediaSourceId,
-				item,
+		const targetUrl = item.targetUrl;
+		const newMedia = await downloadWrite(job, async () => {
+			const fileName = await publishUgoira(
+				videoPath,
 				basePath,
-				job,
+				generateMediaFilename(item, ".mp4"),
 			);
+			const media: AddMediaRequest = {
+				mediaSourceId,
+				filePath: fileName,
+				fileName,
+				mediaType: "video",
+				description: formatMetadataAsMarkdown(item),
+				width,
+				height,
+				fileSize: stats.size,
+				createdAt: item.createdAt ?? stats.birthtime,
+				modifiedAt: stats.mtime,
+				sourceUrls: [...new Set([targetUrl, ...(item.sourceUrls ?? [])])],
+			};
+			await checkpointDownload(media, job);
+			return media;
+		});
+		const fileName = newMedia.filePath;
+		try {
+			await registerMedia(newMedia, mediaSourceId, item, basePath, job);
 		} catch (error) {
 			const owner = importWorkOwner(job);
 			// A watcher may already own the file. Remove only an unregistered result.
@@ -775,13 +790,7 @@ async function updateExistingMediaWithMetadata(
 	);
 }
 
-async function registerPublishedDownload(
-	newMedia: AddMediaRequest,
-	mediaSourceId: string,
-	item: DownloadItem,
-	basePath: string,
-	job: Job,
-) {
+async function checkpointDownload(newMedia: AddMediaRequest, job: Job) {
 	const owner = importWorkOwner(job);
 	if (owner) {
 		const producer = await JobRepository.findById(owner.workId);
@@ -799,7 +808,6 @@ async function registerPublishedDownload(
 			owner.claimToken,
 		);
 	}
-	await registerMedia(newMedia, mediaSourceId, item, basePath, job);
 }
 
 async function registerMedia(

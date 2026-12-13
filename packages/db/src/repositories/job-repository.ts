@@ -64,6 +64,7 @@ export async function findLatestCcipJob(
 	sourceId: string,
 	mediaId: string,
 ) {
+	mediaId = mediaId.toLowerCase();
 	const payload = normalizedPayloadExpression();
 	const [latest] = await database
 		.select({ id: jobs.id, status: jobs.status, error: jobs.error })
@@ -250,33 +251,52 @@ function standaloneVector(job: NewJob) {
 	};
 }
 
+function vectorRevisionSql(
+	request: NonNullable<ReturnType<typeof standaloneVector>>,
+) {
+	const { sourceId, mediaId, model, version } = request;
+	return sql`${vectorRevision(model, version, "")}::text || coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}),'missing')`;
+}
+
+function stampedVector(
+	job: NewJob,
+	request: NonNullable<ReturnType<typeof standaloneVector>>,
+) {
+	const { mediaId, force, payload } = request;
+	return {
+		...job,
+		payload: sql`${JSON.stringify({ ...payload, mediaId, force })}::text::jsonb || jsonb_build_object('vectorRevision',${vectorRevisionSql(request)})`,
+	};
+}
+
+/** Include in the failed → pending UPDATE, so an obsolete job keeps its failure history. */
+export function currentJobRevision(job: Job) {
+	if (!isRecord(job.payload)) return;
+	const pending = { ...job, status: "pending" as const };
+	const vector =
+		typeof job.payload.vectorRevision === "string"
+			? standaloneVector(pending)
+			: undefined;
+	if (vector)
+		return sql`${jobs.payload}->>'vectorRevision'=(${vectorRevisionSql(vector)})`;
+	const media = mediaWork(pending);
+	if (media && job.payload.workRevision !== undefined)
+		return sql`${jobs.payload}->>'workRevision' = coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${media.mediaId} and ${medias.mediaSourceId}=${media.sourceId}),'missing')`;
+}
+
 async function admitVector(
 	database: DrizzleExecutor,
 	job: NewJob,
 	request: NonNullable<ReturnType<typeof standaloneVector>>,
 ) {
-	const { sourceId, mediaId, force, model, version } = request;
+	const { sourceId, mediaId, force } = request;
 	return database.transaction(async (tx) => {
-		// Keep database precision, including changes within a single millisecond.
-		const [media] = await tx
-			.select({
-				stamp: vectorStamp,
-			})
-			.from(medias)
-			.where(and(eq(medias.id, mediaId), eq(medias.mediaSourceId, sourceId)));
-		const revision = vectorRevision(model, version, media?.stamp);
-		const payload = {
-			...request.payload,
-			mediaId,
-			force,
-			vectorRevision: revision,
-		};
 		// The partial index arbitrates admission. A conflicting insert may be invisible
 		// to that statement's snapshot, so read the winner in a fresh statement.
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const [created] = await tx
 				.insert(jobs)
-				.values({ ...job, payload })
+				.values(stampedVector(job, request))
 				.onConflictDoNothing()
 				.returning();
 			if (created) return { job: mapJob(created), inserted: true };
@@ -291,7 +311,7 @@ async function admitVector(
 						inArray(jobs.status, ["pending", "in_progress"]),
 						sql`${jobs.payload}->>'mediaId' = ${mediaId}`,
 						sql`COALESCE(${jobs.payload}->>'force','false') = ${String(force)}`,
-						sql`${jobs.payload}->>'vectorRevision' = ${revision}`,
+						sql`${jobs.payload}->>'vectorRevision' = (${vectorRevisionSql(request)})`,
 					),
 				)
 				.for("update");
@@ -342,27 +362,44 @@ export function createJobRepository(
 					const work = mediaWork(item);
 					if (work) return [stampedWork(item, work)];
 					const vector = standaloneVector(item);
-					if (vector) {
-						const { sourceId, mediaId, force, model, version, payload } =
-							vector;
-						const prefix = vectorRevision(model, version, "");
-						return [
-							{
-								...item,
-								payload: sql`${JSON.stringify({ ...payload, mediaId, force })}::text::jsonb || jsonb_build_object('vectorRevision',${prefix}::text ||
- coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}),'missing'))`,
-							},
-						];
-					}
+					if (vector) return [stampedVector(item, vector)];
 					rest.push(item);
 					return [];
 				});
 				if (unique.length) {
-					const rows = await db()
-						.insert(jobs)
-						.values(unique)
-						.onConflictDoNothing()
-						.returning({ id: jobs.id });
+					const rows = await db().transaction(async (tx) => {
+						const added = await tx
+							.insert(jobs)
+							.values(unique)
+							.onConflictDoNothing()
+							.returning({ id: jobs.id });
+						if (added.length === unique.length) return added;
+						// ON CONFLICT can skip a concurrent winner invisible to the INSERT.
+						// In a fresh snapshot every shared request must still have a live,
+						// non-cancelling match. Roll back the page so callers can retry individually.
+						const inputs = sql.join(
+							unique.map(
+								(item) =>
+									sql`(${item.type}::text,${item.mediaSourceId}::uuid,${item.payload})`,
+							),
+							sql`,`,
+						);
+						const missing =
+							await tx.execute(sql`select 1 from (values ${inputs}) as input(kind,source_id,p)
+ where not exists(select 1 from jobs j where j.type=input.kind and j.source_id=input.source_id and j.parent_id is null
+ and j.status in ('pending','in_progress') and j.cancel_requested_at is null
+ and j.payload->>'mediaId'=input.p->>'mediaId'
+ and coalesce(j.payload->>'force','false')=coalesce(input.p->>'force','false')
+ and (case when input.kind in ('processMedia','auto_tagging') then
+ j.payload->>'workRevision'=input.p->>'workRevision' and coalesce(j.payload->>'sourcePath','')=coalesce(input.p->>'sourcePath','')
+ and coalesce(j.payload->>'skipMetadataExtraction','false')=coalesce(input.p->>'skipMetadataExtraction','false')
+ else j.payload->>'vectorRevision'=input.p->>'vectorRevision' end)) limit 1`);
+						if (extractRows(missing).length)
+							throw new ResourceConflictError(
+								"Media work cancelled or changed during admission",
+							);
+						return added;
+					});
 					inserted += rows.length;
 				}
 
@@ -463,7 +500,9 @@ export function createJobRepository(
 									eq(jobs.attemptCount, attemptCount),
 									activeClaim(claimToken),
 									isNull(jobs.cancelRequestedAt),
-									inArray(jobs.type, [...AUTO_RETRY_TYPES]),
+									outcome.beforeStart
+										? undefined
+										: inArray(jobs.type, [...AUTO_RETRY_TYPES]),
 									lt(jobs.retryCount, MAX_JOB_RETRIES),
 								),
 							)
@@ -504,6 +543,12 @@ export function createJobRepository(
 									throw new JobOutputError(error);
 								}
 							}
+							// A CCIP member can become stale between inference and commit.
+							if (outcome.status === "completed" && output.progress?.failed)
+								outcome = {
+									status: "failed",
+									error: "Media changed during vector extraction",
+								};
 							if (owner.parentId && output.progress) {
 								const { processed, failed } = output.progress;
 								await createJobRepository(() => tx).recordBatchChildOutcome(
@@ -1340,7 +1385,10 @@ function failedItemProgress(
 		Math.max(0, progress.data.failed - oldCount(previous.failed)) + count;
 	return {
 		processed,
-		failed: Math.min(Math.max(0, progress.data.total - processed), failed),
+		failed:
+			progress.data.total === 0
+				? failed
+				: Math.min(Math.max(0, progress.data.total - processed), failed),
 	};
 }
 

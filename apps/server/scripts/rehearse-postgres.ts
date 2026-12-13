@@ -254,7 +254,7 @@ async function leases() {
 		>`select lease_expires_at between clock_timestamp()+interval '59 minutes' and clock_timestamp()+interval '61 minutes' as valid from jobs where id=${id}`;
 		assert.equal(row.valid, true);
 		// Hold a pure row lock until the waiting heartbeat has passed its deadline.
-		await a.client`update jobs set lease_expires_at=clock_timestamp()+interval '1 second' where id=${id}`;
+		await a.client`update jobs set lease_expires_at=clock_timestamp()+interval '4 seconds' where id=${id}`;
 		const [connection] = await b.client<
 			{ pid: number }[]
 		>`SELECT pg_backend_pid() AS pid`;
@@ -262,11 +262,23 @@ async function leases() {
 		await a.client.begin(async (tx) => {
 			await tx`SELECT id FROM jobs WHERE id=${id} FOR UPDATE`;
 			heartbeat = b.job.renewLease(id, 1, first.claimToken);
-			const [blocked] = await tx<
-				{ blocked: boolean }[]
-			>`SELECT pg_backend_pid()=ANY(pg_blocking_pids(${connection.pid}::int)) AS blocked FROM pg_sleep(0.25)`;
-			assert.equal(blocked.blocked, true);
-			await tx`SELECT pg_sleep(1)`;
+			for (;;) {
+				const [blocked] = await tx<
+					{ blocked: boolean }[]
+				>`SELECT pg_backend_pid()=ANY(pg_blocking_pids(${connection.pid}::int)) AS blocked`;
+				const [state] = await tx<
+					{ remaining: number }[]
+				>`select extract(epoch from lease_expires_at-clock_timestamp())::float8 as remaining from jobs where id=${id}`;
+				assert.ok(
+					state.remaining > 0,
+					"heartbeat did not block before lease deadline",
+				);
+				if (blocked.blocked) {
+					await tx`SELECT pg_sleep(${state.remaining}::float8)`;
+					break;
+				}
+				await Bun.sleep(10);
+			}
 		});
 		assert.equal(await heartbeat, false);
 		await a.client`update jobs set lease_expires_at=clock_timestamp(), updated_at=timestamp '2099-01-01' where id=${id}`;

@@ -169,4 +169,24 @@ describe("job transfer storage cleanup", () => {
 			(await fs.stat(path.join(stagingDirectory, "dump.ndjson"))).isFile(),
 		).toBe(true);
 	});
+
+	it("retains failed restore input until its retry window expires", async () => {
+		const id = randomUUID();
+		const input = storage.getInputPath(id, "ndjson");
+		const job = createJob({
+			id,
+			type: "source_restore",
+			status: "failed",
+			payload: { mode: "ndjson", inputPath: input },
+		});
+		await writeOldFile(input);
+		const findJob = async () => job;
+		await storage.cleanupOrphanedJobTransferFiles(findJob);
+		await expect(fs.readFile(input, "utf8")).resolves.toBe("stale transfer");
+		await storage.cleanupExpiredJobTransferFiles(
+			Date.now() + storage.JobArtifactTtlMs,
+			findJob,
+		);
+		await expect(fs.stat(input)).rejects.toMatchObject({ code: "ENOENT" });
+	});
 });

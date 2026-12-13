@@ -1,3 +1,6 @@
+import type { IMediaStorage } from "@solid-imager/core/ports";
+import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { trackPublishedLink } from "~/infrastructure/storage/publication";
 import { sql, eq } from "drizzle-orm";
 import { readImportBatch } from "@solid-imager/core/jobs";
 import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
@@ -130,7 +133,16 @@ async function replay(autoIncrement: boolean, failQueue: boolean) {
 		width: 1,
 		height: 1,
 	};
-	const saveFile = vi.fn(async () => info);
+	const saveFile = vi.fn<IMediaStorage["saveFile"]>(async (...args) => {
+		expect(getExecutor()).toBe(db);
+		expect(await repos.job.renewLease(job.id, 1, job.claimToken)).toBe(true);
+		const publish = args[2].publish;
+		if (!publish) throw new Error("missing publication guard");
+		await publish(info, async () => {
+			expect(getExecutor()).not.toBe(db);
+		});
+		return info;
+	});
 	const upsert = vi.fn().mockResolvedValue({ id: crypto.randomUUID() });
 	const createIfUnique = vi.fn().mockResolvedValue(null);
 	(failQueue ? createIfUnique : upsert).mockRejectedValueOnce(
@@ -288,6 +300,104 @@ oracleProperty({
 			history: { fixed: "finisher" },
 			corrupt: (trace) =>
 				trace.map((entry) => ({ ...entry, value: [false, false] })),
+		},
+	],
+});
+
+const PUBLICATION = "claim-publication-and-notification";
+oracleProperty({
+	id: PUBLICATION,
+	law: {
+		statement:
+			"Notify only after commit and remove only the rejected owner's link.",
+		authority: "#956",
+		limits:
+			"PGlite and local hard links, with lease expiry injected at the final claim check.",
+	},
+	owns: [
+		"src/infrastructure/jobs/claim-guard.ts#withClaimWrite",
+		"src/infrastructure/storage/publication.ts#trackPublishedLink",
+	],
+	histories: {
+		arbitrary: fc.record({ reject: fc.boolean(), replace: fc.boolean() }),
+		runs: 4,
+		fixedSeeds: [619],
+		fixed: [
+			{ name: "lost", history: { reject: true, replace: false } },
+			{ name: "replaced", history: { reject: true, replace: true } },
+			{ name: "success", history: { reject: false, replace: false } },
+		],
+	},
+	model: ({ reject, replace }) => [
+		0,
+		reject ? 0 : 1,
+		replace ? "other" : reject ? null : "own",
+	],
+	driver: async ({ reject, replace }, observe) => {
+		const job = await work("downloadImage", {});
+		let calls = 0;
+		let before = -1;
+		const src = path.join(dir, crypto.randomUUID());
+		const dst = src + ".link";
+		await fs.writeFile(src, "own");
+		const unsubscribe = RealtimeEventBus.subscribeToSource(
+			mediaSourceId,
+			() => {
+				calls++;
+			},
+		);
+		try {
+			await withClaimWrite(job, async () => {
+				await fs.link(src, dst);
+				trackPublishedLink(src, dst);
+				RealtimeEventBus.publishSource(mediaSourceId, "media-added", {
+					mediaId: crypto.randomUUID(),
+					filePath: "test",
+				});
+				before = calls;
+				if (replace) {
+					await fs.unlink(dst);
+					await fs.writeFile(dst, "other");
+				}
+				if (reject)
+					await getExecutor()
+						.update(jobs)
+						.set({ leaseExpiresAt: new Date(0) })
+						.where(eq(jobs.id, job.id));
+			});
+		} catch (error) {
+			if (
+				!reject ||
+				!(error instanceof Error) ||
+				error.message !== "Job claim lost"
+			)
+				throw error;
+		} finally {
+			unsubscribe();
+		}
+		observe("result", [
+			before,
+			calls,
+			await fs.readFile(dst, "utf8").catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== "ENOENT") throw error;
+				return null;
+			}),
+		]);
+	},
+	check: (history, trace, expected) =>
+		differs(
+			history.reject ? "rollback" : "commit",
+			PUBLICATION,
+			trace[0]?.value,
+			expected,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "premature notification",
+			law: PUBLICATION,
+			history: { fixed: "lost" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: [1, 1, null] })),
 		},
 	],
 });

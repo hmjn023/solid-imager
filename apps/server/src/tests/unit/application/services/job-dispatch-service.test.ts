@@ -122,17 +122,17 @@ describe("processJob", () => {
 	});
 });
 
-const mediaId = "11111111-1111-4111-8111-111111111111";
-const context = {
-	importBatchId: mediaId,
+const MEDIA_ID = "11111111-1111-4111-8111-111111111111";
+const CONTEXT = {
+	importBatchId: MEDIA_ID,
 	importTargetId: "22222222-2222-4222-8222-222222222222",
 };
-const examples = {
+const EXAMPLES = {
 	tag_dictionary_refresh: { trigger: "manual" },
 	character_clustering: {},
-	processMedia: { mediaId, sourcePath: "/fixture" },
+	processMedia: { mediaId: MEDIA_ID, sourcePath: "/fixture" },
 	import_upload: {
-		...context,
+		...CONTEXT,
 		uploadInput: {
 			attempt: 1,
 			expiresAt: 1,
@@ -141,23 +141,23 @@ const examples = {
 			options: {},
 		},
 	},
-	import_register: context,
+	import_register: CONTEXT,
 	downloadImage: { targetUrl: "https://example.com/image.png" },
-	auto_tagging: { mediaId },
-	extract_embedding_vector: { mediaId },
+	auto_tagging: { mediaId: MEDIA_ID },
+	extract_embedding_vector: { mediaId: MEDIA_ID },
 	extract_embedding_batch: {},
-	extract_ccip_vector: { mediaIds: [mediaId] },
+	extract_ccip_vector: { mediaIds: [MEDIA_ID] },
 	bulk_tagging_dispatch: {},
 	batch_ccip_dispatch: {},
-	generate_thumbnail: { mediaId, size: 512 },
+	generate_thumbnail: { mediaId: MEDIA_ID, size: 512 },
 	source_export: { mode: "tar", includeImages: true },
 	source_restore: { mode: "tar", inputPath: "/fixture/test.tar" },
 } satisfies Record<z.infer<typeof workerJobSchema>["type"], unknown>;
 
-it.each(Object.entries(examples))(
+it.each(Object.entries(EXAMPLES))(
 	"accepts a valid %s payload and rejects a non-object before dispatch",
 	async (type, payload) => {
-		const job = createJob(type, mediaId);
+		const job = createJob(type, MEDIA_ID);
 		expect(workerJobSchema.parse({ ...job, payload }).type).toBe(type);
 		await expect(processJob({ ...job, payload: null })).rejects.toMatchObject({
 			name: "ZodError",

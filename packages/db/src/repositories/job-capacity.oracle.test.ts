@@ -175,3 +175,22 @@ it.each([
 		).not.toBeNull();
 	},
 );
+it.each([
+	"processMedia",
+	"auto_tagging",
+	"extract_ccip_vector",
+	"extract_embedding_vector",
+])("surfaces cancelling %s in bulk admission", async (type) => {
+	await fixture.database.delete(jobs);
+	const request = {
+		type,
+		mediaSourceId: sources[0],
+		payload: { mediaId, sourcePath: "/unused" },
+	};
+	const work = await repo.create(request);
+	await repo.claimPending(1);
+	await repo.requestCancellation(work.id);
+	await expect(
+		repo.enqueueMany([request], { ignoreConflicts: true }),
+	).rejects.toThrow(/cancel/i);
+});

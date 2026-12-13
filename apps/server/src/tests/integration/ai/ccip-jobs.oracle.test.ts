@@ -399,6 +399,7 @@ oracleProperty({
 			const processed = done.filter(Boolean).length;
 			const failed = done.length - processed;
 			return {
+				childStatus: chunks[index].every(Boolean) ? "completed" : "failed",
 				status:
 					done.length < total ? "in_progress" : failed ? "failed" : "completed",
 				payload: { total, processed, failed },
@@ -441,17 +442,13 @@ oracleProperty({
 				);
 			}
 			await worker["processJob"](child);
-			await repo.finishAttempt(
-				child.id,
-				1,
-				{
-					status: "completed",
-					result: null,
-				},
-				child.claimToken,
-			);
+			const childStatus = (await repo.findById(child.id))?.status;
 			const row = await repo.findById(parent.id);
-			observe("chunk " + index, { status: row?.status, payload: row?.payload });
+			observe("chunk " + index, {
+				childStatus,
+				status: row?.status,
+				payload: row?.payload,
+			});
 		}
 	},
 	check: (_history, trace, expected) => {

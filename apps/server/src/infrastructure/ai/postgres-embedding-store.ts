@@ -83,6 +83,10 @@ export class PostgresEmbeddingStore
 			const persist = async (tx: DrizzleExecutor) => {
 				await lockVectorWrite(tx, owner, "extract_embedding_vector", [record]);
 				await save(tx);
+				if (!owner.output)
+					await lockVectorWrite(tx, owner, "extract_embedding_vector", [
+						record,
+					]);
 			};
 			if (owner.output)
 				owner.output.write = (tx) => persist(requireJobTransaction(tx));

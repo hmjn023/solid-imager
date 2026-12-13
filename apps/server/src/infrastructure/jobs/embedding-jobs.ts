@@ -1,6 +1,7 @@
 import { prepareVectorAttempt } from "./vector-attempt";
 import { batchPayloadSchema } from "~/infrastructure/jobs/job-payloads";
 import {
+	JobOutputError,
 	activeClaim,
 	createJobRepository,
 	vectorStamp,
@@ -137,10 +138,14 @@ export async function processEmbeddingBatchJob(
 		try {
 			await db.transaction(async (tx) => {
 				if (output?.write)
-					await output.write(
-						tx,
-						createJobRepository(() => tx),
-					);
+					try {
+						await output.write(
+							tx,
+							createJobRepository(() => tx),
+						);
+					} catch (error) {
+						throw new JobOutputError(error);
+					}
 				const updated = await tx
 					.update(jobs)
 					.set({
@@ -222,7 +227,20 @@ export async function processEmbeddingBatchJob(
 				);
 			}
 			cursor = row.id;
-			if (!(await persist(output))) return;
+			try {
+				if (!(await persist(output))) return;
+			} catch (error) {
+				// Only a rejected vector write is known to have rolled back. Never
+				// advance the cursor after an ambiguous transaction/commit failure.
+				if (!(error instanceof JobOutputError)) throw error;
+				processed--;
+				failed++;
+				logger.error(
+					{ err: error.cause, jobId: job.id, mediaId: row.id },
+					"Embedding vector write failed",
+				);
+				if (!(await persist())) return;
+			}
 			logger.info(
 				{
 					jobId: job.id,

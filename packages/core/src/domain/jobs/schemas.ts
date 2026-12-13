@@ -26,6 +26,8 @@ export const jobAttemptOutcomeSchema = z.discriminatedUnion("status", [
 		status: z.literal("failed"),
 		error: z.string(),
 		retryable: z.boolean().optional(),
+		// Only the worker preflight may retry a non-idempotent handler that never ran.
+		beforeStart: z.literal(true).optional(),
 	}),
 	z.object({ status: z.literal("cancelled") }),
 ]);

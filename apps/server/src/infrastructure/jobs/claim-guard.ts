@@ -1,3 +1,5 @@
+import { jobEffects } from "../db/job-effects";
+import { logger } from "~/infrastructure/logger";
 import { withJobExecutor } from "~/infrastructure/db/executor";
 import {
 	lockBatchAdmissions,
@@ -41,12 +43,36 @@ export async function insertDispatchPage(job: Job, children: NewJob[]) {
 
 /** Keep remote fetches and conversion outside this short publication section. */
 export async function withClaimWrite<T>(job: Job, work: () => Promise<T>) {
-	return db.transaction(async (tx) => {
+	const committed: Array<() => void> = [];
+	const rejected: Array<() => Promise<void>> = [];
+	const value = await db.transaction(async (tx) => {
 		const batch = readImportBatch(job);
 		if (batch) await lockBatchAdmissions(tx, batch.importBatchId);
 		await lockCurrentJob(tx, job);
-		const result = await withJobExecutor(tx, work);
-		await lockCurrentJob(tx, job);
-		return result;
+		try {
+			const result = await jobEffects.run({ committed, rejected }, () =>
+				withJobExecutor(tx, work),
+			);
+			await lockCurrentJob(tx, job);
+			return result;
+		} catch (error) {
+			for (const undo of rejected.reverse())
+				try {
+					await undo();
+				} catch (err) {
+					logger.warn(
+						{ err, jobId: job.id },
+						"Could not undo rejected publication",
+					);
+				}
+			throw error;
+		}
 	});
+	for (const notify of committed)
+		try {
+			notify();
+		} catch (err) {
+			logger.warn({ err, jobId: job.id }, "Post-commit notification failed");
+		}
+	return value;
 }

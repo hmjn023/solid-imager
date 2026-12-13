@@ -475,11 +475,10 @@ export async function processThumbnailGenerationJob(
 				size: payload.size,
 				timestamp: new Date().toISOString(),
 			});
+		notify();
 		if (output) {
-			output.afterCommit = notify;
 			if (job.parentId) output.progress = { processed: 1, failed: 0 };
 		} else {
-			notify();
 			await updateThumbnailParentProgress(job, true);
 		}
 	} catch (error) {

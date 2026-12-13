@@ -632,9 +632,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 		mocks.extract.mockImplementation(
 			async (
-				_source: string,
+				source: string,
 				id: string,
-				_force: boolean,
+				force: boolean,
 				owner: VectorJobAttempt,
 			) => {
 				await store.upsert(record(id, vector(1)), owner);
@@ -657,8 +657,38 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 
+	it("rolls back a failed vector and continues to the next item", async () => {
+		mocks.extract.mockImplementation(
+			async (
+				source: string,
+				id: string,
+				force: boolean,
+				owner: VectorJobAttempt,
+			) => {
+				await store.upsert(record(id, vector(1)), owner);
+				if (id === ids[0] && owner.output) {
+					const write = owner.output.write;
+					owner.output.write = async (tx, queue) => {
+						await write?.(tx, queue);
+						throw new Error("rejected vector");
+					};
+				}
+			},
+		);
+		const job = await mocks.repository.create({
+			type: "extract_embedding_batch",
+			mediaSourceId: sourceId,
+			status: "in_progress",
+			payload: { mediaSourceId: sourceId, force: true },
+		});
+		await expect(processEmbeddingBatchJob(job)).rejects.toThrow(
+			"1 EmbeddingGemma",
+		);
+		expect(await store.get(ids[0])).toBeNull();
+		expect(await store.get(ids[1])).not.toBeNull();
+	});
 	it("runs a scoped batch and retries failed videos without losing its AI job payload", async () => {
-		mocks.extract.mockImplementation(async (_source: string, id: string) => {
+		mocks.extract.mockImplementation(async (source: string, id: string) => {
 			if (id === ids[1]) throw new Error("Inference unavailable");
 			await store.upsert(record(id, vector(1)));
 		});
@@ -713,7 +743,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		expect(
 			await countEmbeddingTargets({ mediaSourceId: sourceId, force: false }),
 		).toBe(1);
-		mocks.extract.mockImplementation(async (_source: string, id: string) =>
+		mocks.extract.mockImplementation(async (source: string, id: string) =>
 			store.upsert(record(id, vector(1))),
 		);
 		const retry = await mocks.repository.findById(job.id);

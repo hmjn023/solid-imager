@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import {
 	mkdir,
+	stat,
 	mkdtemp,
 	readFile,
 	readdir,
@@ -621,3 +622,18 @@ it("refuses stale TAR publication and stale metadata after the restore is reclai
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it.skipIf(process.platform === "win32")(
+	"preserves private permissions across restore",
+	async () => {
+		const dir = await mkdtemp(path.join(tmpdir(), "restore-mode-"));
+		try {
+			const dest = path.join(dir, "private");
+			await writeFile(dest, "old", { mode: 0o600 });
+			await new LocalDriver({ path: dir }).put("private", Buffer.from("new"));
+			expect((await stat(dest)).mode & 0o777).toBe(0o600);
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
+	},
+);

@@ -89,6 +89,7 @@ export async function processSourceRestoreJob(job: Job): Promise<unknown> {
 
 	// The input remains available across crash recovery. Only the worker that
 	// commits the completed outcome may remove it.
+	await fs.access(payload.inputPath);
 	return payload.mode === "ndjson"
 		? BackupService.importSourceNdjson(
 				job.mediaSourceId,

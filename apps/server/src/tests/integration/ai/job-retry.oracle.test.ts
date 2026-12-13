@@ -1,3 +1,6 @@
+import { mkdir, writeFile, utimes, rm } from "node:fs/promises";
+import path from "node:path";
+import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
 import { call } from "@orpc/server";
 import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
 import { createRepositories } from "@solid-imager/db";
@@ -16,8 +19,8 @@ const extractBatch = vi.hoisted(() => vi.fn());
 vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
 	ccipVectorService: { extractBatch },
 }));
-const source = "11111111-1111-4111-8111-111111111111";
-const mediaIds = [
+const SOURCE = "11111111-1111-4111-8111-111111111111";
+const MEDIA_IDS = [
 	"21111111-1111-4111-8111-111111111111",
 	"31111111-1111-4111-8111-111111111111",
 ];
@@ -26,16 +29,16 @@ const worker = new JobWorker(repo, processJob);
 beforeAll(async () => {
 	services.registerJobRepository(repo);
 	await db.insert(mediaSources).values({
-		id: source,
+		id: SOURCE,
 		name: "local",
 		type: "local",
 		connectionInfo: { path: "/unused" },
 	});
 });
 const timeout = () =>
-	Object.assign(new Error("fixture timeout"), { code: "ETIMEDOUT" });
-const law = "automatic-retry-eligibility-and-accounting";
-const actions = fc.constantFrom(
+	Object.assign(new Error("fixture timeout"), { code: "TIMEOUT" });
+const LAW = "automatic-retry-eligibility-and-accounting";
+const ACTIONS = fc.constantFrom(
 	"timeout",
 	"partial",
 	"missing",
@@ -46,7 +49,7 @@ const actions = fc.constantFrom(
 	"replay",
 );
 oracleProperty({
-	id: law,
+	id: LAW,
 	law: {
 		statement:
 			"Delay transient failures up to three times. Only due jobs are visible to polling. Settle an item once, on success, cancellation or terminal failure.",
@@ -59,7 +62,7 @@ oracleProperty({
 		"src/infrastructure/jobs/ccip-jobs.ts#processCcipExtractionJob",
 	],
 	histories: {
-		arbitrary: fc.array(actions, { minLength: 1, maxLength: 14 }),
+		arbitrary: fc.array(ACTIONS, { minLength: 1, maxLength: 14 }),
 		runs: 20,
 		fixedSeeds: [619],
 		fixed: [
@@ -140,9 +143,9 @@ oracleProperty({
 		});
 		const child = await repo.create({
 			parentId: parent.id,
-			mediaSourceId: source,
+			mediaSourceId: SOURCE,
 			type: "extract_ccip_vector",
-			payload: { mediaIds },
+			payload: { mediaIds: MEDIA_IDS },
 		});
 		let [current] = await repo.claimPending(1);
 		let previous = current;
@@ -226,7 +229,7 @@ oracleProperty({
 	},
 	check: (_history, trace, expected) => {
 		for (const [i, value] of expected.entries()) {
-			const violation = differs("retry " + i, law, trace[i]?.value, value);
+			const violation = differs("retry " + i, LAW, trace[i]?.value, value);
 			if (violation) return violation;
 		}
 		return pass;
@@ -234,7 +237,7 @@ oracleProperty({
 	calibrations: [
 		{
 			name: "premature failure",
-			law,
+			law: LAW,
 			history: { fixed: "recover" },
 			corrupt: (trace) =>
 				trace.map((entry, i) =>
@@ -270,8 +273,8 @@ it("starts a new budget on manual retry without reusing the attempt number", asy
 	await db.delete(jobs);
 	const { id } = await repo.create({
 		type: "extract_embedding_vector",
-		mediaSourceId: source,
-		payload: { mediaId: mediaIds[0] },
+		mediaSourceId: SOURCE,
+		payload: { mediaId: MEDIA_IDS[0] },
 	});
 	const outcome = {
 		status: "failed",
@@ -329,3 +332,73 @@ it("rejects scheduling with an expired token or an unsafe job type in storage", 
 		availableAt: null,
 	});
 });
+
+it.each([1, 3])(
+	"retries %i failed preflight reads without replaying an unsafe processor",
+	async (failures) => {
+		await db.delete(jobs);
+		await repo.create({ type: "downloadImage", mediaSourceId: SOURCE });
+		const [job] = await repo.claimPending(1);
+		const check = vi.spyOn(repo, "isCancellationRequested");
+		for (let n = 0; n < failures; n++)
+			check.mockRejectedValueOnce(new Error("database unavailable"));
+		const run = vi.fn(async () => {});
+		try {
+			await new JobWorker(repo, run)["processJob"](job);
+			expect(run).toHaveBeenCalledTimes(failures === 1 ? 1 : 0);
+			expect(await repo.findById(job.id)).toMatchObject(
+				failures === 1
+					? { status: "completed" }
+					: { status: "pending", retryCount: 1 },
+			);
+		} finally {
+			check.mockRestore();
+		}
+	},
+);
+it("reports an active thumbnail conflict on manual retry", async () => {
+	await db.delete(jobs);
+	const item = {
+		type: "generate_thumbnail",
+		mediaSourceId: SOURCE,
+		payload: { mediaId: MEDIA_IDS[0], size: 512 },
+	};
+	const failed = await repo.create({ ...item, status: "failed" });
+	await repo.create(item);
+	await expect(call(jobsRouter.retry, { id: failed.id })).rejects.toMatchObject(
+		{ code: "CONFLICT" },
+	);
+});
+
+it.each(["expired", "missing", "available"])(
+	"checks %s restore input before requeue",
+	async (state) => {
+		await db.delete(jobs);
+		const id = crypto.randomUUID();
+		const inputPath = getInputPath(id, "ndjson");
+		await repo.create({
+			id,
+			type: "source_restore",
+			mediaSourceId: SOURCE,
+			status: "failed",
+			payload: { inputPath, mode: "ndjson" },
+		});
+		try {
+			if (state !== "missing") {
+				await mkdir(path.dirname(inputPath), { recursive: true });
+				await writeFile(inputPath, "fixture");
+				if (state === "expired") await utimes(inputPath, 1, 1);
+			}
+			if (state === "available") await call(jobsRouter.retry, { id });
+			else
+				await expect(call(jobsRouter.retry, { id })).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+				});
+			expect((await repo.findById(id))?.status).toBe(
+				state === "available" ? "pending" : "failed",
+			);
+		} finally {
+			await rm(inputPath, { force: true });
+		}
+	},
+);

@@ -88,8 +88,9 @@ export class MediaUploadService {
 		file: File,
 		options: UploadMediaRequest,
 		owner?: ImportWorkOwner,
-		phase: UploadPhase = (work) => work(),
+		guard?: UploadPhase,
 	): Promise<UploadResponse> {
+		const phase: UploadPhase = guard ?? ((work) => work());
 		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
 		const mediaSource = await this.sourceRepository.findById(validatedSourceId);
 
@@ -115,7 +116,7 @@ export class MediaUploadService {
 		// Commit savedUploadPath independently of registration and downstream admission.
 		let fileInfo: MediaStorageResult;
 		try {
-			fileInfo = await phase(async () => {
+			fileInfo = await (async () => {
 				const work = owner ? await this.jobRepo.findById(owner.workId) : null;
 				if (
 					owner &&
@@ -144,26 +145,44 @@ export class MediaUploadService {
 						};
 					} catch (error) {
 						if (!isRecord(error) || error.code !== "ENOENT") throw error;
-						return this.storageService.saveFile(basePath, file, {
-							filename: savedPath,
-						});
 					}
-				} else {
-					const stored = await this.storageService.saveFile(basePath, file, {
-						filename: uploadRequest.filename,
-						overwrite: uploadRequest.overwrite,
-						autoIncrement: uploadRequest.autoIncrement,
-					});
-					if (owner)
+				}
+				// Slow writes and metadata extraction run without the row lock, so heartbeats can renew it.
+				const checkpoint = async (stored: MediaStorageResult) => {
+					if (owner && !savedPath)
 						await this.jobRepo.update(
 							owner.workId,
 							{ payload: { ...payload, savedUploadPath: stored.filePath } },
 							owner.attempt,
 							owner.claimToken,
 						);
-					return stored;
-				}
-			});
+				};
+				let published = false;
+				const stored = await this.storageService.saveFile(basePath, file, {
+					...(savedPath
+						? { filename: savedPath }
+						: {
+								filename: uploadRequest.filename,
+								overwrite: uploadRequest.overwrite,
+								autoIncrement: uploadRequest.autoIncrement,
+							}),
+					...(owner &&
+						guard && {
+							publish: async (
+								info: MediaStorageResult,
+								commit: () => Promise<void>,
+							) => {
+								await phase(async () => {
+									await checkpoint(info);
+									await commit();
+								});
+								published = true;
+							},
+						}),
+				});
+				if (owner && !published) await phase(() => checkpoint(stored));
+				return stored;
+			})();
 		} catch (error) {
 			if (error instanceof MediaFileConflictError) {
 				return {

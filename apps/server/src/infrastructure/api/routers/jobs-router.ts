@@ -1,3 +1,9 @@
+import { currentJobRevision } from "@solid-imager/db";
+import { stat } from "node:fs/promises";
+import {
+	isJobTransferPath,
+	JobArtifactTtlMs,
+} from "~/infrastructure/services/job-transfer-storage";
 import { jobListOrder } from "./job-list-order";
 import {
 	listBatchTargets,
@@ -8,6 +14,7 @@ import type { ResponseHeadersHandlerPluginContext } from "@orpc/server/plugins";
 import { jobsContract } from "@solid-imager/core/contract";
 import {
 	canCancelJobType,
+	sourceRestoreJobPayloadSchema,
 	hasBatchTargetHistory,
 	canRetryJob,
 	batchParentJobTypes,
@@ -309,6 +316,18 @@ export const jobsRouter = os.router({
 				message: "No independently retryable work for this job",
 			});
 		}
+		if (current?.type === "source_restore") {
+			const data = sourceRestoreJobPayloadSchema.safeParse(current.payload);
+			const file =
+				data.success && isJobTransferPath(current.id, data.data.inputPath)
+					? await stat(data.data.inputPath).catch(() => null)
+					: null;
+			if (!file?.isFile() || file.mtimeMs + JobArtifactTtlMs <= Date.now())
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Restore input expired or missing. Submit a new restore.",
+				});
+		}
+		const revision = current ? currentJobRevision(current) : undefined;
 		const [requeued] = await db
 			.update(jobs)
 			.set({
@@ -330,14 +349,16 @@ export const jobsRouter = os.router({
 				artifactExpiresAt: null,
 				updatedAt: new Date(),
 			})
-			.where(and(eq(jobs.id, input.id), eq(jobs.status, "failed")))
+			.where(and(eq(jobs.id, input.id), eq(jobs.status, "failed"), revision))
 			.returning()
 			.catch((error: unknown) => {
 				const cause = error instanceof Error ? error.cause : undefined;
 				if (
 					isRecord(cause) &&
 					(cause.code === "23505" || cause.errno === "23505") &&
-					(cause.constraint === "uq_jobs_active_media_work" ||
+					(cause.constraint === "uq_jobs_active_thumbnail" ||
+						cause.constraint_name === "uq_jobs_active_thumbnail" ||
+						cause.constraint === "uq_jobs_active_media_work" ||
 						cause.constraint_name === "uq_jobs_active_media_work" ||
 						cause.constraint === "uq_jobs_active_vector" ||
 						cause.constraint_name === "uq_jobs_active_vector")
@@ -349,6 +370,10 @@ export const jobsRouter = os.router({
 				throw error;
 			});
 		if (!requeued) {
+			if (revision)
+				throw new ORPCError("CONFLICT", {
+					message: "Job or media changed. Start a new request.",
+				});
 			const [current] = await db
 				.select({ id: jobs.id })
 				.from(jobs)

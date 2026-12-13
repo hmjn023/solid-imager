@@ -1030,17 +1030,22 @@ export const BackupService = {
 			batch = [];
 		};
 
-		for await (const line of rl) {
-			if (!line.trim()) continue;
-			try {
-				const item: unknown = JSON.parse(line);
-				batch.push(item);
-			} catch (e) {
-				allErrors.push(`Failed to parse line: ${getErrorMessage(e)}`);
+		try {
+			for await (const line of rl) {
+				if (!line.trim()) continue;
+				try {
+					const item: unknown = JSON.parse(line);
+					batch.push(item);
+				} catch (e) {
+					allErrors.push(`Failed to parse line: ${getErrorMessage(e)}`);
+				}
+				if (batch.length >= 2000) await flushBatch();
 			}
-			if (batch.length >= 2000) await flushBatch();
+			await flushBatch();
+		} finally {
+			rl.close();
+			fileStream.destroy();
 		}
-		await flushBatch();
 
 		return {
 			importedCount: totalProcessed,

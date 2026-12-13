@@ -125,7 +125,17 @@ export class LocalDriver implements MediaSourceDriver {
 			`.restore-${randomUUID()}.partial`,
 		);
 		try {
-			await fs.writeFile(staged, content, { flag: "wx" });
+			const previous = await fs
+				.stat(absolutePath)
+				.catch((error: NodeJS.ErrnoException) => {
+					if (error.code !== "ENOENT") throw error;
+					return null;
+				});
+			await fs.writeFile(staged, content, {
+				flag: "wx",
+				mode: previous ? previous.mode & 0o777 : 0o666,
+			});
+			if (previous) await fs.chmod(staged, previous.mode & 0o777);
 			const rename = () => fs.rename(staged, absolutePath);
 			if (publish) await publish(rename);
 			else await rename();

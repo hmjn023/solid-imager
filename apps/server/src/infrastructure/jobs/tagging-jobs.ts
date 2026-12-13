@@ -125,7 +125,10 @@ export async function processAutoTaggingJob(
 		}
 	} catch (error) {
 		logger.error({ err: error, mediaId }, "Auto tagging failed");
-		if (output) throw error;
+		if (output) {
+			if (parentId) output.progress = { processed: 0, failed: 1 };
+			throw error;
+		}
 		if (parentId) {
 			const jobRepo = services.getJobRepository();
 			const progress = await jobRepo.recordBatchChildOutcome(

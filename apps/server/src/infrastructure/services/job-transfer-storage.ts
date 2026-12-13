@@ -172,6 +172,7 @@ export async function cleanupExpiredJobTransferFiles(
 					const job = await findJob(id);
 					if (
 						job &&
+						job.status !== "failed" &&
 						isExpectedTransferFile(directoryName, targetPath, job) &&
 						(job.status !== "completed" ||
 							(job.artifactExpiresAt?.getTime() ?? 0) > now)
@@ -237,7 +238,9 @@ function isExpectedTransferFile(
 	}
 
 	return (
-		(job.status === "pending" || job.status === "in_progress") &&
+		(job.status === "pending" ||
+			job.status === "in_progress" ||
+			(job.type === "source_restore" && job.status === "failed")) &&
 		readRestoreInputPath(job.payload) === targetPath
 	);
 }

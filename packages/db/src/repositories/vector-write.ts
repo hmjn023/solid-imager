@@ -41,6 +41,7 @@ export async function lockVectorWrite(
 		model: string;
 		version: number;
 	}[],
+	allowPartial = false,
 ) {
 	const [job] = await tx
 		.select({
@@ -89,23 +90,34 @@ export async function lockVectorWrite(
 		.orderBy(medias.id)
 		.for("share");
 	const byId = new Map(rows.map((row) => [row.id, row]));
+	const stale = new Set<string>();
 	for (const record of records) {
+		if (
+			!batch &&
+			payload.mediaId !== record.mediaId &&
+			!(
+				Array.isArray(payload.mediaIds) &&
+				payload.mediaIds.includes(record.mediaId)
+			)
+		)
+			throw new Error("Vector job no longer current");
 		const media = byId.get(record.mediaId);
 		if (
 			!media ||
 			media.modifiedAt.getTime() !== record.mediaModifiedAt.getTime() ||
-			(!batch &&
-				payload.mediaId !== record.mediaId &&
-				!(
-					Array.isArray(payload.mediaIds) &&
-					payload.mediaIds.includes(record.mediaId)
-				)) ||
 			(payload.vectorRevision === undefined
 				? owner.mediaStamps?.get(record.mediaId) !== media.stamp
 				: payload.vectorRevision !==
 					vectorRevision(record.model, record.version, media.stamp))
 		) {
-			throw new Error("Vector job no longer current");
+			if (
+				!allowPartial ||
+				type !== "extract_ccip_vector" ||
+				!Array.isArray(payload.mediaIds)
+			)
+				throw new Error("Vector job no longer current");
+			stale.add(record.mediaId);
 		}
 	}
+	return stale;
 }

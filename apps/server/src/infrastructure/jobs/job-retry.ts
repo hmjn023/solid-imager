@@ -7,7 +7,8 @@ import { isRecord } from "@solid-imager/core/utils";
 
 // Only retry classified transport errors and rolled-back transactions.
 // Do not infer retryability from user-controlled exception text.
-const transientCodes = new Set([
+export class DictionarySnapshotChangedError extends Error {}
+const TRANSIENT_CODES = new Set([
 	"ECONNRESET",
 	"ECONNREFUSED",
 	"EPIPE",
@@ -22,7 +23,7 @@ const transientCodes = new Set([
 	"40P01",
 	"55P03",
 ]);
-const transientStatuses = new Set([408, 429, 500, 502, 503, 504]);
+const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 function transient(error: unknown, depth = 0): boolean {
 	if (depth >= 6 || !isRecord(error)) return false;
@@ -32,12 +33,17 @@ function transient(error: unknown, depth = 0): boolean {
 			error.errors.every((item: unknown) => transient(item, depth + 1))
 		);
 	if (error.name === "AbortError" || error.name === "ZodError") return false;
-	const status = error.status ?? error.statusCode;
-	if (typeof status === "number") return transientStatuses.has(status);
-	if (error.name === "TimeoutError") return true;
-	if (typeof error.code === "string" && transientCodes.has(error.code))
+	if (
+		error instanceof DictionarySnapshotChangedError ||
+		error.code === "TIMEOUT"
+	)
 		return true;
-	if (typeof error.errno === "string" && transientCodes.has(error.errno))
+	const status = error.status ?? error.statusCode;
+	if (typeof status === "number") return TRANSIENT_STATUSES.has(status);
+	if (error.name === "TimeoutError") return true;
+	if (typeof error.code === "string" && TRANSIENT_CODES.has(error.code))
+		return true;
+	if (typeof error.errno === "string" && TRANSIENT_CODES.has(error.errno))
 		return true;
 	return transient(error.cause, depth + 1);
 }

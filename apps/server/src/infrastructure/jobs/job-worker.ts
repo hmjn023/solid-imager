@@ -398,6 +398,16 @@ export class JobWorker {
 		}
 	}
 
+	private async cancellationBeforeStart(id: string) {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await this.jobRepo.isCancellationRequested(id);
+			} catch (error) {
+				if (attempt >= 2) throw error;
+				await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+			}
+		}
+	}
 	private async processJob(job: Job) {
 		const attemptCount = job.attemptCount ?? 0;
 		this.activeJobs++;
@@ -452,21 +462,25 @@ export class JobWorker {
 			"Job started",
 		);
 		try {
-			if (await this.jobRepo.isCancellationRequested(job.id)) {
-				await this.finishAttempt(job, { status: "cancelled" });
-				return;
-			}
 			const output: JobOutput = {};
 			let outcome: JobAttemptOutcome;
+			let started = false;
 			try {
-				const result = await this.processor(job, controller.signal, output);
-				outcome = {
-					status: "completed",
-					result:
-						result !== undefined ? toJsonSafeValue(result) : { success: true },
-				};
+				if (await this.cancellationBeforeStart(job.id))
+					outcome = { status: "cancelled" };
+				else {
+					started = true;
+					const result = await this.processor(job, controller.signal, output);
+					outcome = {
+						status: "completed",
+						result:
+							result !== undefined
+								? toJsonSafeValue(result)
+								: { success: true },
+					};
+				}
 			} catch (error) {
-				const retryable = shouldRetryJob(job, error);
+				const retryable = !started || shouldRetryJob(job, error);
 				logger.warn(
 					{ err: error, jobId: job.id, attemptCount, retryable },
 					"Job processor failed",
@@ -475,6 +489,7 @@ export class JobWorker {
 					status: "failed",
 					error: error instanceof Error ? error.message : String(error),
 					...(retryable && { retryable: true }),
+					...(!started && { beforeStart: true }),
 				};
 			}
 			try {

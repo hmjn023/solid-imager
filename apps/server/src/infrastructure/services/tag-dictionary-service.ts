@@ -1,3 +1,4 @@
+import { DictionarySnapshotChangedError } from "../jobs/job-retry";
 import type { Job } from "@solid-imager/core/jobs";
 import {
 	canonicalTagName,
@@ -120,7 +121,9 @@ export async function processTagDictionaryRefresh(job: Job) {
 				if (!(await isCurrentAttempt())) return;
 				const verified = await fetchTagDictionaryVersion();
 				if (verified.version !== version || verified.count !== count) {
-					throw new Error("Tag snapshot changed during download");
+					throw new DictionarySnapshotChangedError(
+						"Tag snapshot changed during download",
+					);
 				}
 				await TagDictionaryRepository.replace(
 					{ source: "tags", rows },

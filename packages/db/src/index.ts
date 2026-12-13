@@ -33,6 +33,7 @@ export {
 export {
 	createJobRepository,
 	findLatestCcipJob,
+	currentJobRevision,
 } from "./repositories/job-repository";
 export { relations } from "./relations";
 export {

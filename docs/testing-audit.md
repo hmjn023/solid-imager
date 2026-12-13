@@ -340,8 +340,16 @@ FROM jobs
 WHERE type IN ('extract_ccip_vector','extract_embedding_vector')
   AND parent_id IS NULL AND source_id IS NOT NULL
   AND status IN ('pending','in_progress')
+  AND payload->>'mediaId' IS NOT NULL
 GROUP BY 1,2,3,4,5
-HAVING count(*) > 1 OR payload->>'mediaId' IS NULL;
+HAVING count(*) > 1;
+
+-- 単体索引の対象外。配列は正常なチャンクになり得る。旧形式の文字列と区別する。
+SELECT id, type, jsonb_typeof(payload) AS payload_type,
+       jsonb_typeof(payload->'mediaIds') AS members_type
+FROM jobs WHERE type IN ('extract_ccip_vector','extract_embedding_vector')
+  AND parent_id IS NULL AND source_id IS NOT NULL
+  AND status IN ('pending','in_progress') AND payload->>'mediaId' IS NULL;
 ```
 
 移行セッションで `lock_timeout` を設定し、ロックを取得できなければ中断する。隔離 PostgreSQL 試験では別接続で jobs の読み取りロックを保持し、250 ms で SET LOGGED が失敗した後に行と永続性が元の状態であることを確認する。重複時のロールバック後は試験用の重複だけを除去して移行を再実行する。2 接続の同時投入、再取得後の新旧の出力競合、1 マイクロ秒の更新も検証する。

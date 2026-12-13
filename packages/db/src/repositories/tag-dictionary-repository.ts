@@ -138,9 +138,9 @@ async function readDictionaryJob(db: DrizzleExecutor) {
 			status: jobs.status,
 			error: jobs.error,
 			updatedAt: jobs.updatedAt,
-			// Job completion uses database-local NOW() on a timestamp without a time zone.
+			// jobClock already stores UTC in this timestamp without a time zone.
 			finishedAtUtc: sql<string | null>`to_char(
-	${jobs.finishedAt} AT TIME ZONE current_setting('TimeZone') AT TIME ZONE 'UTC',
+	${jobs.finishedAt},
 	'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
 )`,
 		})
@@ -389,6 +389,7 @@ export function createTagDictionaryRepository(
 					)) {
 						await mergeTag(tx, candidate, candidate.target);
 					}
+					await assertRefreshAttempt(tx, attempt);
 				});
 			}
 		},

@@ -93,7 +93,7 @@ describe("JobWorker", () => {
 		const abort = vi.fn();
 		worker = new JobWorker(
 			jobRepo,
-			async (_job, signal) =>
+			async (attempt, signal) =>
 				new Promise<void>((resolve) => {
 					signal?.addEventListener(
 						"abort",
