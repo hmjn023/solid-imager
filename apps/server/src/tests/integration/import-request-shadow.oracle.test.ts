@@ -145,3 +145,62 @@ it("counts missing, extra and changed receipts without returning inputs", async 
 	});
 	await db.delete(importRequests);
 });
+
+it("cuts over without duplicate approvals, fences legacy writes and rolls back with original IDs", async () => {
+	const { switchImports } = await import("@solid-imager/db");
+	await db.delete(jobs);
+	const original = { targetUrl, cookies: [{ name: "secret" }] };
+	const [first, second, invalid] = await db
+		.insert(jobs)
+		.values(
+			[original, JSON.stringify(original), null].map((payload) => ({
+				type: "import_request",
+				payload,
+			})),
+		)
+		.returning();
+	const before = await db.select().from(importRequests);
+	await expect(
+		db.transaction(async (tx) => {
+			await switchImports(tx, "dedicated", 0);
+			throw new Error("interrupted");
+		}),
+	).rejects.toThrow("interrupted");
+	expect(await auditImportRequests(db)).toEqual(clean);
+	expect(await switchImports(db, "dedicated", 0)).toMatchObject({ epoch: 1 });
+	expect(await db.select().from(jobs)).toHaveLength(0);
+	await expect(
+		db.insert(jobs).values({ type: "import_request", payload: original }),
+	).rejects.toThrow();
+	expect(
+		(await db.select().from(importRequests)).find((r) => r.id === invalid.id)
+			?.status,
+	).toBe("blocked");
+	const pending = await call(importsRouter.listPending, undefined);
+	expect(pending).toHaveLength(1);
+	expect(pending[0].item).toEqual({ targetUrl });
+	const alias = pending[0].id === first.id ? second : first;
+	const accepted = await processImportRequests([alias.id], source);
+	expect(accepted.processedCount).toBe(1);
+	expect(
+		(await processImportRequests([first.id, second.id], source)).processedCount,
+	).toBe(0);
+	const item = { targetUrl: "https://example.org/other.png" };
+	const result = await call(importsRouter.bulkAdd, { items: [item, item] });
+	expect(result.addedCount).toBe(1);
+	expect((await call(importsRouter.countPending, undefined)).count).toBe(1);
+	expect(await db.select().from(jobs)).toMatchObject([
+		{ type: "downloadImage" },
+	]);
+	await expect(switchImports(db, "legacy", 0)).rejects.toThrow("Stale");
+	expect(await switchImports(db, "legacy", 1)).toMatchObject({ epoch: 2 });
+	expect(await auditImportRequests(db)).toEqual(clean);
+	const restored = await db
+		.select()
+		.from(jobs)
+		.where(eq(jobs.type, "import_request"));
+	for (const old of before)
+		expect(restored.find((r) => r.id === old.id)?.payload).toEqual(old.input);
+	expect(restored.filter((row) => row.status === "completed")).toHaveLength(2);
+	expect(restored.filter((row) => row.status === "pending")).toHaveLength(1);
+});

@@ -1140,7 +1140,37 @@ export const mediaCollections = pgTable(
 	],
 );
 
-// #621 phase 1: a private, non-executable mirror of legacy import receipts.
+export const runAuthorities = pgTable(
+	"run_authorities",
+	{
+		family: text("family").primaryKey(),
+		epoch: integer("epoch").notNull().default(0),
+		authority: text("authority").notNull().default("legacy"),
+		changedAt: timestamp("changed_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		check(
+			"valid_run_authority",
+			sql`${t.authority} in ('legacy','moving','dedicated') and ${t.epoch}>=0`,
+		),
+	],
+);
+
+// Private snapshots are kept across rollback cycles. Never use them for UI responses.
+export const runArchive = pgTable(
+	"legacy_run_archive",
+	{
+		family: text("family").notNull(),
+		epoch: integer("epoch").notNull(),
+		id: uuid("id").notNull(),
+		original: jsonb("original").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.family, t.epoch, t.id] })],
+);
+
+// Mirrors receipts before cutover, then owns approval independently of the worker queue.
 // Keep the original ID and JSON values, including malformed or duplicate requests.
 export const importRequests = pgTable(
 	"import_requests",
@@ -1149,6 +1179,9 @@ export const importRequests = pgTable(
 			.primaryKey()
 			.default(sql`uuidv7()`),
 		targetSourceId: uuid("target_source_id"),
+		requestKey: text("request_key"),
+		canonicalId: uuid("canonical_id"),
+		blockedReason: text("blocked_reason"),
 		status: text("status").notNull(),
 		input: jsonb("input"),
 		result: jsonb("result"),
@@ -1156,6 +1189,13 @@ export const importRequests = pgTable(
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 	},
 	(table) => [
+		uniqueIndex("uq_pending_import_key")
+			.on(table.requestKey)
+			.where(sql`${table.status}='pending'`),
+		check(
+			"valid_import_state",
+			sql`${table.status} in ('pending','in_progress','completed','failed','cancelled','blocked','alias') and (${table.status}='alias')=(${table.canonicalId} is not null) and (${table.status}='blocked')=(${table.blockedReason} is not null)`,
+		),
 		index("idx_import_requests_pending")
 			.on(table.createdAt, table.id)
 			.where(sql`${table.status}='pending'`),
