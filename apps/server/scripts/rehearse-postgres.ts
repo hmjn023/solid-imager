@@ -5,8 +5,12 @@ import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
-import { createRepositories, relations } from "@solid-imager/db";
-import { jobs, mediaTags } from "@solid-imager/db/schema";
+import {
+	createRepositories,
+	findLatestCcipJob,
+	relations,
+} from "@solid-imager/db";
+import { jobs, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
@@ -187,6 +191,62 @@ async function compete() {
 	}
 }
 
+async function ccipBatch() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [source] = await a.db
+			.select({ id: mediaSources.id })
+			.from(mediaSources)
+			.limit(1);
+		const parent = await a.job.create({
+			type: "batch_ccip_parent",
+			status: "in_progress",
+			payload: { total: 3, processed: 0, failed: 0 },
+		});
+		const request = {
+			type: "extract_ccip_vector",
+			parentId: parent.id,
+			mediaSourceId: source.id,
+		};
+		const target = randomUUID();
+		const mixed = await a.job.create({
+			...request,
+			payload: { mediaIds: [randomUUID(), target] },
+		});
+		const success = await b.job.create({
+			...request,
+			payload: { mediaIds: [randomUUID()] },
+		});
+		assert.equal(
+			(await findLatestCcipJob(b.db, source.id, target))?.id,
+			mixed.id,
+		);
+		assert.equal((await a.job.claimPending(2)).length, 2);
+		await Promise.all([
+			a.job.recordBatchChildOutcome(parent.id, mixed.id, 1, 1, 1),
+			b.job.recordBatchChildOutcome(parent.id, success.id, 1, 1, 0),
+		]);
+		await a.job.recordBatchChildOutcome(parent.id, mixed.id, 1, 1, 1);
+		await Promise.all([
+			a.job.finishAttempt(mixed.id, 1, {
+				status: "failed",
+				error: "partial failure",
+			}),
+			b.job.finishAttempt(success.id, 1, { status: "completed", result: null }),
+		]);
+		const final = await b.job.findById(parent.id);
+		assert.equal(final?.status, "failed");
+		assert.deepEqual(final.payload, { total: 3, processed: 2, failed: 1 });
+		console.log(
+			"CCIP member lookup, parallel outcomes and aggregate completion passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
 async function interruptWorker(phase: "before" | "after") {
 	const { client, db, job } = connect();
 	try {
@@ -328,6 +388,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	start();
 	await migration();
 	await compete();
+	await ccipBatch();
 	await resultTypes();
 	await interruptWorker("before");
 	await interruptWorker("after");

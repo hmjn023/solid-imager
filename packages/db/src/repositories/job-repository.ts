@@ -12,10 +12,11 @@ import {
 import { batchParentPayloadSchema } from "@solid-imager/core/tagging";
 import { TAG_DICTIONARY_JOB } from "@solid-imager/core/tags";
 import { generateThumbnailJobPayloadSchema } from "@solid-imager/core/thumbnails";
-import { isJobStatus } from "@solid-imager/core/utils";
+import { isJobStatus, isRecord } from "@solid-imager/core/utils";
 import {
 	and,
 	asc,
+	desc,
 	eq,
 	inArray,
 	isNotNull,
@@ -36,6 +37,28 @@ import {
 import { jobs } from "../schema";
 import { normalizedPayloadExpression } from "./job-payload";
 import type { DrizzleExecutor } from "../types";
+
+/** A CCIP chunk is one queue row but may contain up to 25 independently queried media. */
+export async function findLatestCcipJob(
+	database: DrizzleExecutor,
+	sourceId: string,
+	mediaId: string,
+) {
+	const payload = normalizedPayloadExpression();
+	const [latest] = await database
+		.select({ id: jobs.id, status: jobs.status, error: jobs.error })
+		.from(jobs)
+		.where(
+			and(
+				eq(jobs.type, "extract_ccip_vector"),
+				eq(jobs.mediaSourceId, sourceId),
+				sql`(${payload}->>'mediaId' = ${mediaId} OR ${payload}->'mediaIds' @> jsonb_build_array(${mediaId}::text))`,
+			),
+		)
+		.orderBy(desc(jobs.createdAt), desc(jobs.id))
+		.limit(1);
+	return latest;
+}
 
 const PENDING_TYPE_SCAN_LIMIT = 64;
 
@@ -216,7 +239,23 @@ export function createJobRepository(
 						.where(eq(jobs.id, finished.parentId))
 						.for("update");
 				}
-				if (finished.parentId && finished.status !== "completed") {
+				// A failed CCIP chunk can contain successful items. Once this attempt
+				// reported its counts, let the last sibling close the aggregate.
+				const progress = isRecord(finished.payload)
+					? finished.payload.batchOutcome
+					: null;
+				const countedFailure =
+					finished.type === "extract_ccip_vector" &&
+					finished.status === "failed" &&
+					isRecord(progress) &&
+					progress.attempt === attemptCount &&
+					typeof progress.failed === "number" &&
+					progress.failed > 0;
+				if (
+					finished.parentId &&
+					finished.status !== "completed" &&
+					!countedFailure
+				) {
 					// Malformed payloads and failed dispatches can fail before a handler
 					// records item progress. They must not strand an open aggregate.
 					await tx
@@ -735,7 +774,7 @@ export function createJobRepository(
 				), recorded AS (
 					UPDATE ${jobs} AS child SET payload = previous.data ||
 						jsonb_build_object('batchOutcome', jsonb_build_object(
-							'processed', ${processed}::int, 'failed', ${failed}::int))
+							'attempt', ${attempt}::int, 'processed', ${processed}::int, 'failed', ${failed}::int))
 					FROM previous WHERE child.id = previous.id AND NOT EXISTS (SELECT 1 FROM ambiguous_legacy)
 					RETURNING COALESCE((previous.data#>>'{batchOutcome,processed}')::int, CASE WHEN previous.legacy_result ? 'parentProcessed' THEN 1 ELSE 0 END) AS old_processed,
 						COALESCE((previous.data#>>'{batchOutcome,failed}')::int, CASE WHEN previous.legacy_result ? 'parentFailed' THEN 1 ELSE 0 END) AS old_failed

@@ -234,6 +234,7 @@ dev、Tauri 単独、単一のデスクトップ用 spec は既定で1ワーカ�
 | --- | --- | --- |
 | [検索条件の正規化](../packages/core/src/domain/search/logic.oracle.test.ts) | 入れ子から未入力の数値条件を除き、`0` と明示的な空判定を保持する | SQL 実行での検索結果 |
 | [検索モード変換とプリセットの復元](../packages/core/src/domain/search/conversion.oracle.test.ts) | 変換後の簡易検索を再構築して条件の意味を照合する。否定付きグループと複数キーワードの AND は既定のフォールバックで処理し、[旧形式セッションの回帰テスト](../packages/core/src/domain/search/session.test.ts)でも保持を確認する | 画面操作と DB 上の全文検索 |
+| [CCIP の状態照会と親バッチ](../apps/server/src/tests/integration/ai/ccip-jobs.oracle.test.ts) | 同一ソースの単体・配列・旧形式のジョブ履歴を生成し、各投入後の API 応答を照合する。固定ケースで対象ゼロ、複数ソースの部分失敗、途中再開、未知の種別と不正入力も検証する | ベクトル取得と推論は模擬。2 接続での集計と確定は専用 PostgreSQL 試験で検証する |
 | [ジョブの状態遷移](../packages/db/src/repositories/job-lifecycle.oracle.test.ts) | マイグレーションを適用した PGlite で、取得順、キャンセル、期限切れ、再取得、古い試行からの完了を照合する | 複数接続のロック競合は下記の専用試験で扱う |
 | [ローカルメディア移動の障害復旧](../packages/application/src/tests/media-transfer-recovery.oracle.test.ts) | 一時ディレクトリの内容とリポジトリ境界の確定済みデータを照合する。ロールバック後の再試行、同名ファイル、コミット結果が不明な場合を含む | 一括・同時移動、リモートストレージ、HTTP エラーの表現 |
 | [DB 検索とページング](../packages/db/src/repositories/media-search.oracle.test.ts) | 入れ子の条件、タグ、欠損値、ソース指定、同値を ID で並べたページと総件数を PGlite と参照モデルで照合する | ページ取得の間のデータ更新、タグ名のリダイレクト、照合順序 |

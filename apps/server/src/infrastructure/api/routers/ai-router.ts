@@ -12,7 +12,7 @@ import {
 } from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import type { NapiInferenceOptions } from "dghs-imgutils-rs";
-import { sql } from "drizzle-orm";
+import { findLatestCcipJob } from "@solid-imager/db";
 import sharp from "sharp";
 import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
 import { nativeInferenceProcess } from "~/infrastructure/ai/native-inference-process";
@@ -468,17 +468,14 @@ export const aiRouter = os.router({
 				input.mediaSourceId,
 				input.mediaId,
 			);
-			const latestJob = await db.query.jobs.findFirst({
-				where: {
-					type: "extract_ccip_vector",
-					mediaSourceId: input.mediaSourceId,
-					RAW: (job) => sql`${job.payload}->>'mediaId' = ${input.mediaId}`,
-				},
-				orderBy: { createdAt: "desc" },
-			});
 			if (status.status === "ready" || status.status === "stale") {
 				return status;
 			}
+			const latestJob = await findLatestCcipJob(
+				db,
+				input.mediaSourceId,
+				input.mediaId,
+			);
 			if (
 				latestJob?.status === "pending" ||
 				latestJob?.status === "in_progress"
