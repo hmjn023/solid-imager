@@ -7,7 +7,11 @@ import {
 	generateThumbnailJobPayloadSchema,
 	type ThumbnailSize,
 } from "@solid-imager/core/thumbnails";
-import type { Job, JobOutput } from "@solid-imager/core/jobs";
+import {
+	readImportBatch,
+	type Job,
+	type JobOutput,
+} from "@solid-imager/core/jobs";
 import type { Media } from "~/infrastructure/db/schema";
 import {
 	notifyJob,
@@ -506,7 +510,8 @@ export async function processThumbnailGenerationJob(
 			});
 		notify();
 		if (output) {
-			if (job.parentId) output.progress = { processed: 1, failed: 0 };
+			if (job.parentId && !readImportBatch(job))
+				output.progress = { processed: 1, failed: 0 };
 		} else {
 			await updateThumbnailParentProgress(job, true);
 		}

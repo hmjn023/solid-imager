@@ -132,3 +132,23 @@ it("rejects completion by an expired source owner", async () => {
 	await expect(finishSourceSync(db, first, true)).rejects.toThrow("lease lost");
 	await db.delete(mediaSources).where(eq(mediaSources.id, id));
 });
+it("serializes a directory scan against export and restore", async () => {
+	const { JobRepository } = await import("~/infrastructure/db/repositories");
+	const id = await source();
+	const claim = await claimSourceSync(db, id);
+	if (!claim) throw new Error("claim");
+	await JobRepository.create({
+		type: "source_export",
+		mediaSourceId: id,
+		payload: {},
+	});
+	expect(
+		await JobRepository.claimPending(1, { includeTypes: ["source_export"] }),
+	).toHaveLength(0);
+	await finishSourceSync(db, claim, true);
+	expect(
+		await JobRepository.claimPending(1, { includeTypes: ["source_export"] }),
+	).toHaveLength(1);
+	expect(await claimSourceSync(db, id)).toBeNull();
+	await db.delete(mediaSources).where(eq(mediaSources.id, id));
+});

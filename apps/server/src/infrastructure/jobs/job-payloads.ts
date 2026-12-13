@@ -66,54 +66,123 @@ export const retryPayload = z.object({
 	uploadInput: uploadInputSchema.optional(),
 });
 
+// Transport strings stop at the decoder. Each schema must bind a typed
+// operation, and the worker must implement every operation.
+type Operations = {
+	refreshDictionary(): Promise<unknown>;
+	clusterCharacters(): Promise<unknown>;
+	prepareMedia(mediaId: string): Promise<unknown>;
+	submitImport(): Promise<unknown>;
+	download(): Promise<unknown>;
+	tag(): Promise<unknown>;
+	embed(): Promise<unknown>;
+	embedBatch(): Promise<unknown>;
+	extractCcip(): Promise<unknown>;
+	dispatchTags(): Promise<unknown>;
+	dispatchCcip(): Promise<unknown>;
+	thumbnail(): Promise<unknown>;
+	exportSource(): Promise<unknown>;
+	restoreSource(): Promise<unknown>;
+};
 function workerJob<T extends string, P extends z.ZodType>(
 	type: T,
 	payload: P,
+	execute: (operations: Operations) => Promise<unknown>,
 	scope: "global" | "source" = "source",
 ) {
-	return z.object({
-		type: z.literal(type),
-		payload,
-		mediaSourceId: scope === "source" ? z.uuid() : z.uuid().nullable(),
-	});
+	return z
+		.object({
+			type: z.literal(type),
+			payload,
+			mediaSourceId: scope === "source" ? z.uuid() : z.uuid().nullable(),
+		})
+		.transform((data) => ({
+			...data,
+			execute,
+		}));
 }
 
 // Keep the raw payload for durable metadata (import ownership, saved downloads,
 // vector revisions). Zod's parsed objects strip fields outside each handler's input.
 export const workerJobSchema = z.discriminatedUnion("type", [
-	workerJob("tag_dictionary_refresh", tagDictionaryJobPayloadSchema, "global"),
-	workerJob("character_clustering", startCharacterClusteringSchema, "global"),
 	workerJob(
-		"processMedia",
-		z.object({
-			mediaId: z.uuid(),
-			sourcePath: z.string().min(1),
-			skipMetadataExtraction: z.boolean().optional(),
-		}),
+		"tag_dictionary_refresh",
+		tagDictionaryJobPayloadSchema,
+		(ops) => ops.refreshDictionary(),
+		"global",
 	),
+	workerJob(
+		"character_clustering",
+		startCharacterClusteringSchema,
+		(ops) => ops.clusterCharacters(),
+		"global",
+	),
+	z
+		.object({
+			type: z.literal("processMedia"),
+			mediaSourceId: z.uuid(),
+			payload: z.object({
+				mediaId: z.uuid(),
+				sourcePath: z.string().min(1),
+				skipMetadataExtraction: z.boolean().optional(),
+			}),
+		})
+		.transform((data) => ({
+			...data,
+			execute: (ops: Operations) => ops.prepareMedia(data.payload.mediaId),
+		})),
 	workerJob(
 		"import_upload",
 		retryPayload.extend({
 			...importBatchContextSchema.shape,
 			uploadInput: uploadInputSchema,
 		}),
+		(ops) => ops.submitImport(),
 	),
 	workerJob(
 		"import_register",
 		retryPayload.extend(importBatchContextSchema.shape),
+		(ops) => ops.submitImport(),
 	),
-	workerJob("downloadImage", downloadItemSchema.required({ targetUrl: true })),
-	workerJob("auto_tagging", autoTaggingPayloadSchema),
-	workerJob("extract_embedding_vector", embeddingExtractionPayloadSchema),
-	workerJob("extract_embedding_batch", batchPayloadSchema, "global"),
-	workerJob("extract_ccip_vector", extractionPayloadSchema),
+	workerJob(
+		"downloadImage",
+		downloadItemSchema.required({ targetUrl: true }),
+		(ops) => ops.download(),
+	),
+	workerJob("auto_tagging", autoTaggingPayloadSchema, (ops) => ops.tag()),
+	workerJob(
+		"extract_embedding_vector",
+		embeddingExtractionPayloadSchema,
+		(ops) => ops.embed(),
+	),
+	workerJob(
+		"extract_embedding_batch",
+		batchPayloadSchema,
+		(ops) => ops.embedBatch(),
+		"global",
+	),
+	workerJob("extract_ccip_vector", extractionPayloadSchema, (ops) =>
+		ops.extractCcip(),
+	),
 	workerJob(
 		"bulk_tagging_dispatch",
 		bulkTaggingDispatchPayloadSchema,
+		(ops) => ops.dispatchTags(),
 		"global",
 	),
-	workerJob("batch_ccip_dispatch", batchCcipDispatchPayloadSchema, "global"),
-	workerJob("generate_thumbnail", generateThumbnailJobPayloadSchema),
-	workerJob("source_export", sourceExportJobPayloadSchema),
-	workerJob("source_restore", sourceRestoreJobPayloadSchema),
+	workerJob(
+		"batch_ccip_dispatch",
+		batchCcipDispatchPayloadSchema,
+		(ops) => ops.dispatchCcip(),
+		"global",
+	),
+	workerJob("generate_thumbnail", generateThumbnailJobPayloadSchema, (ops) =>
+		ops.thumbnail(),
+	),
+	workerJob("source_export", sourceExportJobPayloadSchema, (ops) =>
+		ops.exportSource(),
+	),
+	workerJob("source_restore", sourceRestoreJobPayloadSchema, (ops) =>
+		ops.restoreSource(),
+	),
 ]);

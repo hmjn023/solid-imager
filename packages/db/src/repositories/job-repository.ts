@@ -1208,10 +1208,13 @@ export function createJobRepository(
 			}
 			// A transfer owns its source until it finishes. Only the oldest ready
 			// transfer for each source may enter a multi-row claim.
-			conditions.push(sql`(active_runs.type NOT IN ('source_export','source_restore') OR active_runs.source_id IS NULL OR NOT EXISTS (
+			conditions.push(sql`(active_runs.type NOT IN ('source_export','source_restore') OR active_runs.source_id IS NULL OR (EXISTS (
+ SELECT 1 FROM source_sync_runs gate WHERE gate.source_id=active_runs.source_id
+ AND (gate.claim_token IS NULL OR gate.lease_expires_at<=clock_timestamp()) FOR UPDATE SKIP LOCKED
+ ) AND NOT EXISTS (
  SELECT 1 FROM active_runs other WHERE other.source_id=active_runs.source_id AND other.type IN ('source_restore','source_export')
  AND (other.status='in_progress' OR (other.status='pending' AND (other.available_at IS NULL OR other.available_at<=statement_timestamp())
- AND (other.created_at,other.id)<(active_runs.created_at,active_runs.id)))))`);
+ AND (other.created_at,other.id)<(active_runs.created_at,active_runs.id))))))`);
 			// Batch dependency subqueries can trigger expensive JIT compilation even
 			// when the pending queue is empty. Scope this setting to the claim's
 			// transaction so pooled connections retain their normal JIT behavior.

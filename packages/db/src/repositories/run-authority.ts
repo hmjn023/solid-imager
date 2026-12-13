@@ -14,6 +14,21 @@ export async function inspectRuntime(tx: DrizzleExecutor) {
 		.from(sql`active_runs`)
 		.groupBy(sql`type`)
 		.orderBy(sql`type`);
+	const [health] = await tx.select({
+		broken: sql<number>`count(*)::int`,
+	}).from(sql`active_runs p left join lateral (
+ select count(*) as total,count(*) filter(where status='completed') as processed,
+ count(*) filter(where status='failed') as failed,count(*) filter(where status='cancelled') as cancelled
+ from active_runs i where i.parent_id=p.id and i.type='import_batch_target'
+ ) actual on true`).where(sql`p.status='in_progress'
+ and (p.type in ('import_batch_parent','batch_embedding_parent') or p.payload->>'itemized'='true')
+ and (p.payload->>'collecting'='true' or (p.payload->>'total') is distinct from actual.total::text
+ or coalesce(p.payload->>'processed','0')<>actual.processed::text
+ or coalesce(p.payload->>'failed','0')<>actual.failed::text
+ or coalesce(p.payload->>'cancelled','0')<>actual.cancelled::text)`);
+	const inconsistentBatches = health.broken;
+	if (state.authority === "dedicated")
+		return { state, inventory, diff: null, inconsistentBatches };
 	const [audit] = await tx
 		.select({
 			missing: sql<number>`count(*) filter(where f.id is null)::int`,
@@ -26,7 +41,8 @@ export async function inspectRuntime(tx: DrizzleExecutor) {
 	return {
 		state,
 		inventory,
-		diff: state.authority === "legacy" ? audit : null,
+		diff: audit,
+		inconsistentBatches,
 	};
 }
 
@@ -38,7 +54,7 @@ export async function switchRuntime(
 	return db.transaction(async (tx) => {
 		// Lock the projection first, so no statement may retain the previous rewrite plan.
 		await tx.execute(
-			sql`lock table active_runs,jobs,flow_runs in access exclusive mode nowait`,
+			sql`lock table active_runs,jobs,flow_runs,source_sync_runs in access exclusive mode nowait`,
 		);
 		const state = await authority(tx, "runtime", true);
 		if (state.epoch !== expectedEpoch) throw new Error("Stale runtime epoch");
@@ -50,6 +66,12 @@ export async function switchRuntime(
 				(await authority(tx, "imports")).authority !== "dedicated")
 		)
 			throw new Error("Prepare runtime and activate imports first");
+		const [scan] = await tx
+			.select({ source: sql<string>`source_id` })
+			.from(sql`source_sync_runs`)
+			.where(sql`lease_expires_at>clock_timestamp()`)
+			.limit(1);
+		if (scan) throw new Error("Drain directory scans first");
 		const [busy] = await tx
 			.select({ id: sql<string>`id` })
 			.from(sql`active_runs`)
@@ -58,12 +80,15 @@ export async function switchRuntime(
 			)
 			.limit(1);
 		if (busy) throw new Error("Drain running work before changing authority");
+		const report = action === "prepare" ? null : await inspectRuntime(tx);
+		if (report?.inconsistentBatches)
+			throw new Error("Reconcile batch counts before switching");
 		const filter = eq(runAuthorities.family, "runtime");
 		const epoch = state.epoch + 1;
 		const moving = () =>
 			tx.update(runAuthorities).set({ authority: "moving" }).where(filter);
 		if (action === "activate") {
-			const { diff } = await inspectRuntime(tx);
+			const diff = report?.diff;
 			if (!diff || diff.changed || diff.missing || diff.extra)
 				throw new Error("Run shadow mismatch");
 			await moving();

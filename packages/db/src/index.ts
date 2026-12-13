@@ -80,7 +80,6 @@ export function createRepositories(
 export {
 	ClosedImportScanError,
 	createImportBatch,
-	lockActiveDownloadUrls,
 	lockBatchAdmissions,
 	sealImportScan,
 } from "./repositories/import-batch";
@@ -100,3 +99,7 @@ export {
 	renewSourceSync,
 	finishSourceSync,
 } from "./repositories/source-sync";
+export {
+	lockActiveDownloadUrls,
+	reserveDownload,
+} from "./repositories/download-runs";

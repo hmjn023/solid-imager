@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { beginScan, type Scan } from "./source-sync-lease";
 import { reserveImportFiles, runImportSubmission } from "./import-submission";
 import fs from "node:fs/promises";
@@ -323,6 +324,14 @@ export const DirectorySyncService = {
 				)
 					return superseded();
 				scan = await beginScan(mediaSourceId);
+				// A crash can leave the previous lease alive. Keep the new watcher
+				// buffering until it can scan, or until its start generation is superseded.
+				while (!scan && monitoringScope?.isCurrent()) {
+					await delay(1000);
+					if (!monitoringScope.isCurrent()) return superseded();
+					if (!(await sourceRepo.findById(mediaSourceId))) return superseded();
+					scan = await beginScan(mediaSourceId);
+				}
 				if (!scan)
 					return {
 						...result,

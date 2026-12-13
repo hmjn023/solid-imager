@@ -30,18 +30,36 @@ export async function recordSourceChange(
 		return change;
 	});
 }
-export async function claimSourceSync(tx: DrizzleExecutor, sourceId: string) {
-	const claimToken = crypto.randomUUID();
-	const [row] = await tx
-		.insert(runs)
-		.values({ sourceId, claimToken, leaseExpiresAt: deadline })
-		.onConflictDoUpdate({
-			target: runs.sourceId,
-			set: { claimToken, target: runs.generation, leaseExpiresAt: deadline },
-			setWhere: sql`${runs.claimToken} is null or ${runs.leaseExpiresAt}<=clock_timestamp()`,
-		})
-		.returning({ target: runs.target });
-	return row ? { sourceId, claimToken, target: row.target } : null;
+export async function claimSourceSync(db: DrizzleExecutor, sourceId: string) {
+	return db.transaction(async (tx) => {
+		const [gate] = await tx
+			.select({ sourceId: runs.sourceId })
+			.from(runs)
+			.where(
+				and(
+					eq(runs.sourceId, sourceId),
+					sql`(${runs.claimToken} is null or ${runs.leaseExpiresAt}<=clock_timestamp())`,
+				),
+			)
+			.for("update");
+		if (!gate) return null;
+		// A transfer may have committed while we were waiting. Take a fresh snapshot.
+		const [transfer] = await tx
+			.select({ id: sql<string>`id` })
+			.from(sql`active_runs`)
+			.where(
+				sql`source_id=${sourceId} and type in ('source_export','source_restore') and status='in_progress'`,
+			)
+			.limit(1);
+		if (transfer) return null;
+		const claimToken = crypto.randomUUID();
+		const [row] = await tx
+			.update(runs)
+			.set({ claimToken, target: runs.generation, leaseExpiresAt: deadline })
+			.where(eq(runs.sourceId, sourceId))
+			.returning({ target: runs.target });
+		return { sourceId, claimToken, target: row.target };
+	});
 }
 type Claim = NonNullable<Awaited<ReturnType<typeof claimSourceSync>>>;
 function owner(c: Claim) {

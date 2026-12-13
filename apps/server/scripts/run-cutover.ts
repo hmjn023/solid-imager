@@ -1,3 +1,4 @@
+import { destinationFor } from "../src/infrastructure/jobs/run-inventory";
 import {
 	auditImportRequests,
 	inspectRuntime,
@@ -25,7 +26,16 @@ try {
 	if (action === "inspect") {
 		console.log(
 			await db.transaction(async (tx) => {
-				if (family === "runtime") return inspectRuntime(tx);
+				if (family === "runtime") {
+					const report = await inspectRuntime(tx);
+					return {
+						...report,
+						inventory: report.inventory.map((row) => ({
+							...row,
+							destination: destinationFor(row.type),
+						})),
+					};
+				}
 				const state = await authority(tx, "imports");
 				return {
 					state,

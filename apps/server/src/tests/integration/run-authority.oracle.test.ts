@@ -72,7 +72,12 @@ oracleProperty({
 			target = crypto.randomUUID(),
 			id = crypto.randomUUID();
 		await db.insert(activeRuns).values([
-			{ id: root, type: "import_batch_parent", status: "in_progress" },
+			{
+				id: root,
+				type: "import_batch_parent",
+				payload: { total: 1 },
+				status: "in_progress",
+			},
 			{
 				id: target,
 				type: "import_batch_target",
@@ -230,3 +235,51 @@ it.each(["tagging", "ccip", "thumbnail"] as const)(
 		await db.delete(mediaSources).where(eq(mediaSources.id, mediaSourceId));
 	},
 );
+
+it("routes every decoded type and parent to its declared partition", async () => {
+	const { runDestinations, destinationFor } =
+		await import("~/infrastructure/jobs/run-inventory");
+	await db.delete(activeRuns);
+	await prepareImports();
+	let { state } = await db.transaction(inspectRuntime);
+	if (!state.epoch) state = await switchRuntime(db, "prepare", 0);
+	if (state.authority === "legacy")
+		state = await switchRuntime(db, "activate", state.epoch);
+	const types = Object.keys(runDestinations);
+	await db
+		.insert(activeRuns)
+		.values(types.map((type) => ({ type, status: "completed" as const })));
+	const rows = await db
+		.select({
+			type: sql<string>`type`,
+			storage: sql<string>`tableoid::regclass::text`,
+		})
+		.from(sql`flow_runs`);
+	expect(rows).toHaveLength(types.length);
+	for (const row of rows) expect(row.storage).toBe(destinationFor(row.type));
+	expect(destinationFor("sync_lancedb_delta")).toBe("unclassified");
+	await expect(
+		db.insert(activeRuns).values({ type: "sync_lancedb_delta" }),
+	).rejects.toThrow();
+	await db.delete(activeRuns);
+	await switchRuntime(db, "rollback", state.epoch);
+});
+
+it("refuses promotion with incorrect parent counts without advancing the epoch", async () => {
+	await db.delete(activeRuns);
+	await prepareImports();
+	let { state } = await db.transaction(inspectRuntime);
+	if (state.authority === "dedicated")
+		state = await switchRuntime(db, "rollback", state.epoch);
+	if (!state.epoch) state = await switchRuntime(db, "prepare", 0);
+	await db.insert(activeRuns).values({
+		type: "import_batch_parent",
+		status: "in_progress",
+		payload: { total: 1 },
+	});
+	await expect(switchRuntime(db, "activate", state.epoch)).rejects.toThrow(
+		"Reconcile batch",
+	);
+	expect((await db.transaction(inspectRuntime)).state).toEqual(state);
+	await db.delete(activeRuns);
+});

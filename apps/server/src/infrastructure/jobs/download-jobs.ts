@@ -27,8 +27,8 @@ import { z } from "zod";
 import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
-import { activeRuns as jobs } from "@solid-imager/db";
-import { type NewJob } from "~/infrastructure/db/schema";
+import { reserveDownload } from "@solid-imager/db";
+
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { waitForDownloadRateLimit } from "~/infrastructure/jobs/download-rate-limiter";
 import { logger } from "~/infrastructure/logger";
@@ -986,44 +986,21 @@ export async function queueDownloadJobs(
 			batchId: batch.id,
 		};
 	}
-	const newItems: DownloadItem[] = [];
-	let skippedCount = 0;
-	for (const [index, result] of poolResults.entries()) {
-		if (result.status === "rejected") {
-			logger.warn(
-				{ err: result.reason, item: items[index] },
-				"Failed to check duplicate download item; keeping it in the batch",
-			);
-			newItems.push(items[index]);
-		} else if (result.value.skip) {
-			skippedCount++;
-		} else {
-			newItems.push(result.value.item);
-		}
-	}
-
-	const jobRows: NewJob[] = newItems.map((item) => ({
-		...(options.requestIds
-			? { id: importDownloadJobId(options.requestIds[items.indexOf(item)]) }
-			: {}),
-		type: "downloadImage",
+	const [entry] = entries;
+	if (!entry) return { jobCount: 0, skippedCount: 0 };
+	const [result] = poolResults;
+	if (result.status === "fulfilled" && result.value.skip)
+		return { jobCount: 0, skippedCount: 1 };
+	const { item, requestId } = entry;
+	const jobCount = await reserveDownload(
+		getExecutor(options.transaction),
 		mediaSourceId,
-		payload: {
+		{
 			...item,
 			description: item.description ?? formatMetadataAsMarkdown(item),
 			createdAt: item.createdAt ? new Date(item.createdAt) : undefined,
 		},
-	}));
-	if (jobRows.length === 0) return { jobCount: 0, skippedCount };
-	const BATCH_SIZE = 500;
-	for (let i = 0; i < jobRows.length; i += BATCH_SIZE) {
-		const chunk = jobRows.slice(i, i + BATCH_SIZE);
-		const insert = getExecutor(options.transaction).insert(jobs).values(chunk);
-		if (options.requestIds) await insert.onConflictDoNothing();
-		else await insert;
-	}
-
-	// Jobs are picked up by the worker automatically.
-
-	return { jobCount: newItems.length, skippedCount };
+		requestId ? importDownloadJobId(requestId) : undefined,
+	);
+	return { jobCount, skippedCount: 0 };
 }
