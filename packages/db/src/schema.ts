@@ -1140,6 +1140,28 @@ export const mediaCollections = pgTable(
 	],
 );
 
+// #621 phase 1: a private, non-executable mirror of legacy import receipts.
+// Keep the original ID and JSON values, including malformed or duplicate requests.
+export const importRequests = pgTable(
+	"import_requests",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		targetSourceId: uuid("target_source_id"),
+		status: text("status").notNull(),
+		input: jsonb("input"),
+		result: jsonb("result"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	},
+	(table) => [
+		index("idx_import_requests_pending")
+			.on(table.createdAt, table.id)
+			.where(sql`${table.status}='pending'`),
+	],
+);
+
 /**
  * Schema for the jobs table.
  * Manages background jobs such as thumbnail generation, metadata extraction, and bulk tagging.

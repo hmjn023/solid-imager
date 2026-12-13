@@ -1,5 +1,5 @@
 import { importWorkOwner } from "@solid-imager/core/jobs";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
 import {
+	auditImportRequests,
 	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
@@ -383,6 +384,46 @@ async function retrySchedule() {
 		assert.equal((await b.job.findById(id))?.retryCount, 1);
 		console.log(
 			"concurrent retry scheduling, deadline, claim and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function importReceiptMirror() {
+	const a = connect(),
+		b = connect();
+	try {
+		const [receipt] = await a.db
+			.insert(jobs)
+			.values({
+				type: "import_request",
+				payload: { targetUrl: "https://example.org/image.png" },
+			})
+			.returning();
+		const pending = and(eq(jobs.id, receipt.id), eq(jobs.status, "pending"));
+		const [approved, cancelled] = await Promise.all([
+			a.db
+				.update(jobs)
+				.set({ status: "completed", result: { status: "submitted" } })
+				.where(pending)
+				.returning({ id: jobs.id }),
+			b.db.delete(jobs).where(pending).returning({ id: jobs.id }),
+		]);
+		assert.equal(approved.length + cancelled.length, 1);
+		assert.deepEqual(await auditImportRequests(a.db), {
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		await a.db.delete(jobs).where(eq(jobs.id, receipt.id));
+		assert.deepEqual(await auditImportRequests(b.db), {
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		console.log(
+			"concurrent import approval/cancellation and shadow reconciliation passed",
 		);
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
@@ -1244,6 +1285,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await retrySchedule();
 	await mediaProcessingRace();
 	await vectorAdmission();
+	await importReceiptMirror();
 	await importCancellationOrder();
 	await sharedWorkers();
 	await scaleMigration();

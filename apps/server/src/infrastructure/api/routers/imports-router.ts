@@ -4,7 +4,10 @@ import {
 	importsContract,
 	type AppContractClient,
 } from "@solid-imager/core/contract";
-import type { downloadItemSchema } from "@solid-imager/core/media";
+import {
+	pendingImportJobSchema,
+	type downloadItemSchema,
+} from "@solid-imager/core/media";
 import type { ImportEvent } from "@solid-imager/core/events";
 import { and, count, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -163,11 +166,13 @@ export const importsRouter = os.router({
 			orderBy: { createdAt: "desc" },
 		});
 
-		return pendingJobs.map((job) => ({
-			id: job.id,
-			item: job.payload as z.infer<typeof downloadItemSchema>,
-			createdAt: job.createdAt,
-		}));
+		return pendingJobs.map((job) =>
+			pendingImportJobSchema.parse({
+				id: job.id,
+				item: job.payload,
+				createdAt: job.createdAt,
+			}),
+		);
 	}),
 
 	/**

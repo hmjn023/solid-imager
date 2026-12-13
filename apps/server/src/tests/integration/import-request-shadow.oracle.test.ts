@@ -1,0 +1,147 @@
+import { call } from "@orpc/server";
+import { auditImportRequests } from "@solid-imager/db";
+import { jobs, importRequests, mediaSources } from "@solid-imager/db/schema";
+import { oracleProperty, differs, pass } from "@tanstack/oracles";
+import { eq } from "drizzle-orm";
+import fc from "fast-check";
+import { beforeAll, afterAll, expect, it } from "vitest";
+import { importsRouter } from "~/infrastructure/api/routers/imports-router";
+import { db } from "~/infrastructure/db";
+import {
+	processImportRequests,
+	cancelImportRequests,
+} from "~/infrastructure/services/import-queue-service";
+
+const source = crypto.randomUUID();
+const law = "import-receipt-shadow";
+const targetUrl = "https://example.org/a.png";
+const clean = { missing: 0, extra: 0, changed: 0 };
+beforeAll(async () => {
+	await db.insert(mediaSources).values({
+		id: source,
+		name: "import",
+		type: "local",
+		connectionInfo: { path: "/unused" },
+	});
+});
+afterAll(async () => {
+	await db.delete(jobs);
+	await db.delete(mediaSources).where(eq(mediaSources.id, source));
+});
+oracleProperty({
+	id: law,
+	law: {
+		statement:
+			"Only jobs authorizes approval. Every committed receipt is mirrored by ID, including its private input, without exposing credentials to review clients.",
+		authority: "#621",
+		limits: "Isolated PGlite, without starting the download worker.",
+	},
+	owns: [
+		"src/infrastructure/api/routers/imports-router.ts",
+		"src/infrastructure/services/import-queue-service.ts",
+	],
+	histories: {
+		arbitrary: fc.array(fc.constantFrom("approve", "cancel", "rollback"), {
+			minLength: 1,
+			maxLength: 6,
+		}),
+		runs: 6,
+		fixedSeeds: [621],
+		fixed: [
+			{ name: "approve once", history: ["approve", "approve", "cancel"] },
+			{ name: "cancel first", history: ["cancel", "approve"] },
+			{ name: "rollback", history: ["rollback", "approve"] },
+		],
+	},
+	model: (actions) => {
+		let status = "pending";
+		return actions.map((action) => {
+			if (status === "pending" && action !== "rollback")
+				status = action === "approve" ? "completed" : "removed";
+			return { status, downloads: status === "completed" ? 1 : 0, diff: clean };
+		});
+	},
+	driver: async (actions, observe) => {
+		await db.delete(jobs);
+		const payload = {
+			targetUrl,
+			cookies: [{ name: "session", value: "private" }],
+			userAgent: "internal",
+			filePath: "/private/file",
+		};
+		const [request] = await db
+			.insert(jobs)
+			.values({ type: "import_request", payload })
+			.returning();
+		const [listed] = await call(importsRouter.listPending, undefined);
+		expect(listed.item).toEqual({ targetUrl });
+		const [shadow] = await db.select().from(importRequests);
+		expect(shadow).toMatchObject({
+			id: request.id,
+			input: payload,
+			status: "pending",
+		});
+		for (const action of actions) {
+			if (action === "approve")
+				await processImportRequests([request.id], source);
+			else if (action === "cancel") await cancelImportRequests([request.id]);
+			else
+				await expect(
+					db.transaction(async (tx) => {
+						await tx.delete(jobs).where(eq(jobs.id, request.id));
+						expect(await tx.select().from(importRequests)).toEqual([]);
+						throw new Error("rollback");
+					}),
+				).rejects.toThrow("rollback");
+			const [row] = await db
+				.select()
+				.from(importRequests)
+				.where(eq(importRequests.id, request.id));
+			const downloads = await db
+				.select({ id: jobs.id })
+				.from(jobs)
+				.where(eq(jobs.type, "downloadImage"));
+			observe(action, {
+				status: row?.status ?? "removed",
+				downloads: downloads.length,
+				diff: await auditImportRequests(db),
+			});
+		}
+	},
+	check: (actions, trace, expected) =>
+		differs(
+			actions.join(","),
+			law,
+			trace.map((item) => item.value),
+			expected,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "missing shadow",
+			law,
+			history: { fixed: "approve once" },
+			corrupt: (trace) =>
+				trace.map((item) => ({ ...item, value: { status: "removed" } })),
+		},
+	],
+});
+
+it("counts missing, extra and changed receipts without returning inputs", async () => {
+	await db.delete(jobs);
+	const [first, second] = await db
+		.insert(jobs)
+		.values([{ type: "import_request" }, { type: "import_request" }])
+		.returning();
+	await db
+		.update(importRequests)
+		.set({ input: { cookies: ["secret"] } })
+		.where(eq(importRequests.id, first.id));
+	await db.delete(importRequests).where(eq(importRequests.id, second.id));
+	await db.insert(importRequests).values({ status: "pending" });
+	expect(await auditImportRequests(db)).toEqual({
+		missing: 1,
+		extra: 1,
+		changed: 1,
+	});
+	await db.delete(importRequests);
+});

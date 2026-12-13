@@ -449,3 +449,33 @@ it("restores completed and delayed media tasks after upgrading and reopening PGl
 	);
 	expect(await readStates(false)).toEqual(before);
 }, 30000);
+
+it("backfills duplicate and malformed private import inputs once across upgrades", async () => {
+	const { dir } = await fixture();
+	const owner = createPglite(dir);
+	try {
+		await owner.exec(`insert into jobs(type,payload) values
+ ('import_request','{"targetUrl":"https://example.org/a","cookies":["private"]}'),
+ ('import_request','{"targetUrl":"https://example.org/a","cookies":["private"]}'),
+ ('import_request','"legacy"'), ('import_request',null)`);
+	} finally {
+		await owner.close();
+	}
+	await cli(dir);
+	await cli(dir);
+	const reopened = createPglite(dir);
+	try {
+		const db = drizzle({ client: reopened, relations });
+		const { auditImportRequests } = await import("@solid-imager/db");
+		expect(await auditImportRequests(db)).toEqual({
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		expect(
+			(await reopened.query("select id from import_requests")).rows,
+		).toHaveLength(4);
+	} finally {
+		await reopened.close();
+	}
+}, 30000);
