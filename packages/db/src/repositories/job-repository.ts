@@ -423,6 +423,23 @@ export function createJobRepository(
 				// The row lock taken by this UPDATE orders a concurrent cancellation
 				// against completion. A cancelled current attempt always becomes terminal.
 				return await db().transaction(async (tx) => {
+					// Cancellation locks the batch before touching work rows. A finisher
+					// that admits children must take the shared lock in the same order,
+					// before activeClaim can acquire a row lock (including retry checks).
+					if (output?.write) {
+						const [work] = await tx
+							.select({ parentId: jobs.parentId, payload: jobs.payload })
+							.from(jobs)
+							.where(
+								and(
+									eq(jobs.id, id),
+									isNotNull(jobs.parentId),
+									eq(jobs.type, "processMedia"),
+								),
+							);
+						const batch = work && readImportBatch(work);
+						if (batch) await lockBatchAdmissions(tx, batch.importBatchId);
+					}
 					// Equal jitter: half the exponential window is guaranteed, the rest is
 					// randomized in PostgreSQL. Neither the deadline nor the budget trusts a worker clock.
 					if (outcome.status === "failed" && outcome.retryable) {

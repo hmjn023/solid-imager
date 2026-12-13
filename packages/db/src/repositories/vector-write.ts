@@ -8,6 +8,20 @@ import { normalizedPayloadExpression } from "./job-payload";
 
 export const vectorStamp = sql<string>`extract(epoch from ${medias.modifiedAt})::text`;
 
+export async function captureVectorStamps(
+	db: DrizzleExecutor,
+	sourceId: string,
+	mediaIds: string[],
+) {
+	const rows = await db
+		.select({ id: medias.id, stamp: vectorStamp })
+		.from(medias)
+		.where(
+			and(eq(medias.mediaSourceId, sourceId), inArray(medias.id, mediaIds)),
+		);
+	return new Map(rows.map((row) => [row.id, row.stamp]));
+}
+
 export function vectorRevision(
 	model: string,
 	version: number,
@@ -86,8 +100,9 @@ export async function lockVectorWrite(
 					Array.isArray(payload.mediaIds) &&
 					payload.mediaIds.includes(record.mediaId)
 				)) ||
-			(payload.vectorRevision !== undefined &&
-				payload.vectorRevision !==
+			(payload.vectorRevision === undefined
+				? owner.mediaStamps?.get(record.mediaId) !== media.stamp
+				: payload.vectorRevision !==
 					vectorRevision(record.model, record.version, media.stamp))
 		) {
 			throw new Error("Vector job no longer current");

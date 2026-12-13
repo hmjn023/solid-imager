@@ -179,13 +179,12 @@ export async function replayImportSubmission(job: Job) {
 		await notifyBatchState(JobRepository, owner.importBatchId);
 		return;
 	}
-	const result = await withClaimWrite(job, () =>
-		MediaService.uploadMedia(
-			sourceId,
-			new File([blob], input.name, { type: input.mime }),
-			input.options,
-			owner,
-		),
+	const result = await MediaService.uploadMedia(
+		sourceId,
+		new File([blob], input.name, { type: input.mime }),
+		input.options,
+		owner,
+		(work) => withClaimWrite(job, work),
 	);
 	return { skipped: !result.success };
 }

@@ -25,7 +25,11 @@ export {
 	jobClock,
 	newLease,
 } from "./repositories/job-lease";
-export { lockVectorWrite } from "./repositories/vector-write";
+export {
+	captureVectorStamps,
+	lockVectorWrite,
+	vectorStamp,
+} from "./repositories/vector-write";
 export {
 	createJobRepository,
 	findLatestCcipJob,
@@ -73,5 +77,6 @@ export {
 	ClosedImportScanError,
 	createImportBatch,
 	lockActiveDownloadUrls,
+	lockBatchAdmissions,
 	sealImportScan,
 } from "./repositories/import-batch";

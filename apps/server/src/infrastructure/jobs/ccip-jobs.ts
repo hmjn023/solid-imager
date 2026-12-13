@@ -1,3 +1,4 @@
+import { prepareVectorAttempt } from "./vector-attempt";
 import { insertDispatchPage } from "./claim-guard";
 import {
 	extractionPayloadSchema,
@@ -270,13 +271,7 @@ export async function processCcipExtractionJob(
 			job.mediaSourceId,
 			mediaId,
 			payload.force,
-			{
-				id: job.id,
-				attemptCount: job.attemptCount ?? 0,
-				claimToken: job.claimToken,
-				...(output && { output }),
-				mediaSourceId: job.mediaSourceId,
-			},
+			await prepareVectorAttempt(job, job.mediaSourceId, [mediaId], output),
 		);
 		logger.info(
 			{
@@ -315,13 +310,7 @@ async function processCcipExtractionBatch(
 			mediaIds,
 			force,
 			1,
-			{
-				id: job.id,
-				attemptCount: job.attemptCount ?? 0,
-				claimToken: job.claimToken,
-				...(output && { output }),
-				mediaSourceId: job.mediaSourceId,
-			},
+			await prepareVectorAttempt(job, job.mediaSourceId, mediaIds, output),
 		);
 	} catch (error) {
 		logger.error(

@@ -48,6 +48,8 @@ export type JobOutput = {
 
 /** Identity of a claimed vector job at its storage boundary. */
 export type VectorJobAttempt = {
+	/** Exact modified_at values captured before inference for work without a single admission revision. */
+	mediaStamps?: ReadonlyMap<string, string>;
 	output?: JobOutput;
 	id: string;
 	attemptCount: number;

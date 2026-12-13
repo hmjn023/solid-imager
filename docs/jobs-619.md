@@ -63,14 +63,20 @@ PostgreSQL 18 の専用クラスタで旧スキーマに合成した processMedi
 
 空き 16,229,281,792 bytes。ダンプ63 ms、移行83 ms、別DBへの復元149 ms。AccessExclusiveLock の最初と最後の観測間隔は72 ms。約1 msごとの標本なので正確な最大保持時間は不明で、移行全体の83 msが上限。停止時間の目安はこの環境でダンプと移行の合計146 msに停止・確認・再起動と復元確認の時間を加えたもの。別試験で250 msのロック待ち中止とロールバック、強制停止後の再取得を確認した。
 
+## PR #956 の追加回帰試験
+
+- [取込の再開とロック](../apps/server/src/tests/integration/import-checkpoints.oracle.test.ts)では、動画の保存先が衝突し、一時ファイル削除直後に停止しても別の動画を登録しないことを検証する。アップロードでは保存先を先に確定し、メディア登録または次工程の投入が失敗した場合も再保存しない。動画には実ファイル、アップロードにはストレージのモックを使う。
+- 取込から子を作る場合は、作業行より先にバッチの共有ロックを取得する。PGlite で書き込み時の保持とコミット後の解放を確認し、PostgreSQL では別接続の排他ロック取得が拒否されることと、並行キャンセルが新しい子にも反映されることを確認する。
+- [ベクトル確定時の更新判定](../apps/server/src/tests/integration/ai/vector-stamp.oracle.test.ts)では、CCIP 配列、取込配下の単体処理、旧形式の埋め込みバッチで推論前の各対象の modified_at をDB精度で記録する。1マイクロ秒の変更でも古い出力を拒否し、変更がなければ書き込みを許可する。
+
 ## 再実行
 
 ```sh
 bun run check
 bun run test
-ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-output.oracle media-processing-service tagging-service job-dispatch job-retry.oracle tagging-jobs thumbnail-generation download-jobs job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery job-capacity.oracle transfer-output.oracle ai-batch-targets job-transfer-storage backup-tar-replay.oracle character-clustering --testTimeout=60000
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run import-checkpoints.oracle vector-stamp.oracle job-output.oracle media-processing-service tagging-service job-dispatch job-retry.oracle tagging-jobs thumbnail-generation download-jobs job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery job-capacity.oracle transfer-output.oracle ai-batch-targets job-transfer-storage backup-tar-replay.oracle character-clustering --testTimeout=60000
 DB_HOST=pglite bun run --cwd apps/server db:check
 bun run --cwd apps/server test:postgres-recovery
 ```
 
-同日の実行結果は check、db:check、test:postgres-recovery が成功。全体テストは192ファイル1,542件、seed 619 と試行倍率4を指定した関連テストは31ファイル431件が成功した。後者には固定ケースと通常のテストも含む。PostgreSQL の試験では TEST_PGVECTOR_PREFIX に一時配置した pgvector のインストール先を指定した。
+同日の実行結果は check、db:check、test:postgres-recovery が成功。全体テストは194ファイル1,584件、seed 619 と試行倍率4を指定した関連テストは33ファイル473件が成功した。後者には固定ケースと通常のテストも含む。PostgreSQL の試験では TEST_PGVECTOR_PREFIX に一時配置した pgvector のインストール先を指定した。

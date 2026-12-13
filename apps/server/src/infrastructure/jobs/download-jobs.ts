@@ -228,10 +228,11 @@ async function handleTwitterDownload(
 			}
 			return;
 		}
-		await downloadWrite(job, () =>
-			publishDownloadOutput(outputs[i], !!checkpoint.downloadOutputs, () =>
-				checkpointOutputs(i),
-			),
+		await publishDownloadOutput(
+			job,
+			outputs[i],
+			!!checkpoint.downloadOutputs,
+			() => checkpointOutputs(i),
 		);
 		await registerDownloadOutput(
 			outputs[i],
@@ -246,6 +247,7 @@ async function handleTwitterDownload(
 
 /** Publish without replacing another import between choosing a name and registering it. */
 async function publishDownloadOutput(
+	job: Job,
 	output: DownloadOutput,
 	resuming: boolean,
 	checkpoint: () => Promise<void>,
@@ -254,42 +256,50 @@ async function publishDownloadOutput(
 	const dir = path.dirname(output.targetPath);
 	const name = path.basename(output.targetPath);
 	while (filePath !== output.targetPath) {
-		try {
+		const published = await downloadWrite(job, async () => {
 			try {
-				await fs.link(filePath, output.targetPath);
-			} catch (err) {
-				if (
-					!isRecord(err) ||
-					!["ENOTSUP", "EPERM", "EXDEV", "EOPNOTSUPP"].includes(
-						String(err.code),
+				try {
+					await fs.link(filePath, output.targetPath);
+				} catch (err) {
+					if (
+						!isRecord(err) ||
+						!["ENOTSUP", "EPERM", "EXDEV", "EOPNOTSUPP"].includes(
+							String(err.code),
+						)
 					)
-				)
-					throw err;
-				await fs.copyFile(filePath, output.targetPath, constants.COPYFILE_EXCL);
+						throw err;
+					await fs.copyFile(
+						filePath,
+						output.targetPath,
+						constants.COPYFILE_EXCL,
+					);
+				}
+			} catch (err) {
+				if (resuming && isRecord(err) && err.code === "ENOENT") {
+					await fs.access(output.targetPath);
+					return true;
+				}
+				if (!isRecord(err) || err.code !== "EEXIST") throw err;
+				const [from, to] = await Promise.all([
+					fs.stat(filePath),
+					fs.stat(output.targetPath),
+				]);
+				// A worker can exit after linking and before removing its temporary name.
+				if (!from.ino || from.dev !== to.dev || from.ino !== to.ino) {
+					return false;
+				}
 			}
-		} catch (err) {
-			if (resuming && isRecord(err) && err.code === "ENOENT") {
-				await fs.access(output.targetPath);
-				return;
-			}
-			if (!isRecord(err) || err.code !== "EEXIST") throw err;
-			const [from, to] = await Promise.all([
-				fs.stat(filePath),
-				fs.stat(output.targetPath),
-			]);
-			// A worker can exit after linking and before removing its temporary name.
-			if (!from.ino || from.dev !== to.dev || from.ino !== to.ino) {
-				output.targetPath = await resolveFinalPathWithAvoidance(
-					dir,
-					name,
-					filePath,
-				);
-				await checkpoint();
-				continue;
-			}
-		}
-		await fs.unlink(filePath);
-		return;
+			await fs.unlink(filePath);
+			return true;
+		});
+		if (published) return;
+		// Commit the new name before the next attempt can consume the staging file.
+		output.targetPath = await resolveFinalPathWithAvoidance(
+			dir,
+			name,
+			filePath,
+		);
+		await checkpoint();
 	}
 }
 

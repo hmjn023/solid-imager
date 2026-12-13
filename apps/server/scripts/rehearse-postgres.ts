@@ -1,3 +1,4 @@
+import { importWorkOwner } from "@solid-imager/core/jobs";
 import { sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -8,6 +9,7 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import {
 	requireJobTransaction,
+	createImportBatch,
 	createRepositories,
 	findLatestCcipJob,
 	relations,
@@ -372,6 +374,78 @@ async function retrySchedule() {
 		);
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function importCancellationOrder() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [media] = await a.db
+			.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+			.from(medias)
+			.limit(1);
+		const parent = await a.db.transaction((tx) =>
+			createImportBatch(tx, media.mediaSourceId, [
+				{
+					label: "fixture",
+					mediaId: media.mediaId,
+					work: {
+						type: "processMedia",
+						payload: { mediaId: media.mediaId, sourcePath: "/fixture" },
+					},
+				},
+			]),
+		);
+		const [work] = await a.job.claimPending(1, {
+			includeTypes: ["processMedia"],
+		});
+		const owner = importWorkOwner(work);
+		assert.ok(owner);
+		let cancellation: Promise<void> | undefined;
+		const result = await a.job.finishAttempt(
+			work.id,
+			1,
+			{ status: "completed", result: null },
+			work.claimToken,
+			{
+				write: async (_tx, queue) => {
+					// A cancelling session must already be excluded before this callback holds the work row.
+					const [probe] = await b.client<
+						{ acquired: boolean }[]
+					>`SELECT pg_try_advisory_xact_lock(hashtextextended(${parent.id}::text,0)) AS acquired`;
+					assert.equal(
+						probe.acquired,
+						false,
+						"cancellation can acquire the admission lock while the finisher owns the work row",
+					);
+					cancellation = b.job.requestCancellation(parent.id);
+					await queue.createIfUnique(
+						{
+							type: "auto_tagging",
+							mediaSourceId: media.mediaSourceId,
+							payload: { mediaId: media.mediaId },
+						},
+						owner,
+					);
+				},
+			},
+		);
+		assert.equal(result, "completed");
+		assert.ok(cancellation);
+		await cancellation;
+		const [child] = await a.client<
+			{ status: string }[]
+		>`SELECT status FROM jobs WHERE type='auto_tagging'`;
+		assert.equal(child.status, "cancelled");
+		assert.equal((await a.job.findById(parent.id))?.status, "cancelled");
+		console.log(
+			"import completion and cancellation share admission-first lock ordering",
+		);
+	} finally {
+		await a.client.close();
+		await b.client.close();
 	}
 }
 
@@ -1028,6 +1102,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await leases();
 	await retrySchedule();
 	await vectorAdmission();
+	await importCancellationOrder();
 	await sharedWorkers();
 	await scaleMigration();
 	await ccipBatch();

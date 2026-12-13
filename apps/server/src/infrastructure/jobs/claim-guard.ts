@@ -1,7 +1,11 @@
 import { withJobExecutor } from "~/infrastructure/db/executor";
-import { activeClaim, type DrizzleExecutor } from "@solid-imager/db";
+import {
+	lockBatchAdmissions,
+	activeClaim,
+	type DrizzleExecutor,
+} from "@solid-imager/db";
 import { jobs, type NewJob } from "@solid-imager/db/schema";
-import type { Job } from "@solid-imager/core/jobs";
+import { readImportBatch, type Job } from "@solid-imager/core/jobs";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "~/infrastructure/db";
 
@@ -38,6 +42,8 @@ export async function insertDispatchPage(job: Job, children: NewJob[]) {
 /** Keep remote fetches and conversion outside this short publication section. */
 export async function withClaimWrite<T>(job: Job, work: () => Promise<T>) {
 	return db.transaction(async (tx) => {
+		const batch = readImportBatch(job);
+		if (batch) await lockBatchAdmissions(tx, batch.importBatchId);
 		await lockCurrentJob(tx, job);
 		const result = await withJobExecutor(tx, work);
 		await lockCurrentJob(tx, job);

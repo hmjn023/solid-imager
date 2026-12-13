@@ -1,5 +1,10 @@
+import { prepareVectorAttempt } from "./vector-attempt";
 import { batchPayloadSchema } from "~/infrastructure/jobs/job-payloads";
-import { activeClaim, createJobRepository } from "@solid-imager/db";
+import {
+	activeClaim,
+	createJobRepository,
+	vectorStamp,
+} from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -28,6 +33,7 @@ function targetQuery(
 	return db
 		.select({
 			id: medias.id,
+			stamp: vectorStamp.as("vector_stamp"),
 			mediaSourceId: medias.mediaSourceId,
 			fileName: medias.fileName,
 		})
@@ -202,6 +208,7 @@ export async function processEmbeddingBatchJob(
 					id: job.id,
 					attemptCount: job.attemptCount ?? 0,
 					claimToken: job.claimToken,
+					mediaStamps: new Map([[row.id, row.stamp]]),
 					mediaSourceId: row.mediaSourceId,
 					output,
 				});
@@ -286,13 +293,12 @@ export async function processEmbeddingExtractionJob(
 			job.mediaSourceId,
 			input.mediaId,
 			input.force,
-			{
-				id: job.id,
-				attemptCount: job.attemptCount ?? 0,
-				claimToken: job.claimToken,
-				...(output && { output }),
-				mediaSourceId: job.mediaSourceId,
-			},
+			await prepareVectorAttempt(
+				job,
+				job.mediaSourceId,
+				[input.mediaId],
+				output,
+			),
 		);
 		logger.info(
 			{ ...context, durationMs: Math.round(performance.now() - startedAt) },
