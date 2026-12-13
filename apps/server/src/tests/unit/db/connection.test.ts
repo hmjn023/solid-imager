@@ -6,21 +6,22 @@ import {
 } from "~/infrastructure/db/connection";
 import { resolvePostgresDriver } from "~/infrastructure/db/postgres-driver";
 
-// Mock PGlite and postgres
+// File locking uses real processes in pglite-migration-recovery.oracle.test.ts.
+vi.mock("~/infrastructure/db/pglite-lock", () => ({
+	lockPgliteDirectory: () => vi.fn(),
+}));
 
 vi.mock("@electric-sql/pglite", () => {
-	const mockPgliteInstance = {
-		waitReady: Promise.resolve(),
-		close: vi.fn(() => Promise.resolve()),
-		query: vi.fn(() => Promise.resolve()),
-		constructor: { name: "PgLite" },
-	};
-	// Constructor mock: vi.fn must be callable with `new`.
 	const PgLiteMock = vi.fn(function () {
+		const mockPgliteInstance = {
+			waitReady: Promise.resolve(),
+			close: vi.fn(() => Promise.resolve()),
+			query: vi.fn(() => Promise.resolve()),
+			constructor: { name: "PgLite" },
+		};
+		Object.setPrototypeOf(mockPgliteInstance, PgLiteMock.prototype);
 		return mockPgliteInstance;
 	});
-	// Make the mock instance appear as an instance of PgLiteMock
-	Object.setPrototypeOf(mockPgliteInstance, PgLiteMock.prototype);
 
 	return { PGlite: PgLiteMock };
 });

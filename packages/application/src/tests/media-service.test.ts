@@ -286,6 +286,23 @@ describe("MediaService Unit Tests", () => {
 			expect(mockMediaRepository.upsert).toHaveBeenCalled();
 			expect(mockJobRepository.createIfUnique).not.toHaveBeenCalled();
 		});
+		it("rejects a batch upload before saving when the claim guard is missing", async () => {
+			const owner = {
+				workId: crypto.randomUUID(),
+				importBatchId: crypto.randomUUID(),
+				importTargetId: crypto.randomUUID(),
+				attempt: 1,
+			};
+			await expect(
+				mediaService.uploadMedia(
+					crypto.randomUUID(),
+					new File(["content"], "input.txt"),
+					{ overwrite: true },
+					owner,
+				),
+			).rejects.toThrow("claim guard");
+			expect(mockStorageService.saveFile).not.toHaveBeenCalled();
+		});
 		it("resumes a saved batch upload after a database failure without another numbered file", async () => {
 			const sourceId = crypto.randomUUID();
 			const owner = {
@@ -327,14 +344,22 @@ describe("MediaService Unit Tests", () => {
 				},
 			);
 			await expect(
-				mediaService.uploadMedia(sourceId, file, options, owner),
+				mediaService.uploadMedia(sourceId, file, options, owner, (work) =>
+					work(),
+				),
 			).rejects.toThrow("DB unavailable");
 			work.attemptCount = 2;
 			await expect(
-				mediaService.uploadMedia(sourceId, file, options, {
-					...owner,
-					attempt: 2,
-				}),
+				mediaService.uploadMedia(
+					sourceId,
+					file,
+					options,
+					{
+						...owner,
+						attempt: 2,
+					},
+					(work) => work(),
+				),
 			).resolves.toMatchObject({ success: true, filePath: info.filePath });
 			expect(mockStorageService.saveFile).toHaveBeenCalledTimes(1);
 			expect(mockStorageService.deleteFile).not.toHaveBeenCalled();

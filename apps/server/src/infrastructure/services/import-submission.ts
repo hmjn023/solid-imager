@@ -8,7 +8,11 @@ import {
 	createImportBatch,
 	sealImportScan,
 } from "@solid-imager/db";
-import { readImportBatch, type ImportWorkOwner } from "@solid-imager/core/jobs";
+import {
+	readImportBatch,
+	type ImportWorkOwner,
+	type Job,
+} from "@solid-imager/core/jobs";
 import { db } from "~/infrastructure/db";
 import { jobs } from "~/infrastructure/db/schema";
 import { getExecutor } from "~/infrastructure/db/executor";
@@ -54,7 +58,7 @@ export async function runImportSubmission<T>(
 	sourceId: string,
 	id: string,
 	type: SubmissionType,
-	submit: (owner: ImportWorkOwner, payload: unknown) => Promise<T>,
+	submit: (owner: ImportWorkOwner, reservation: Job) => Promise<T>,
 ) {
 	const [reservation] = await db
 		.update(jobs)
@@ -110,7 +114,7 @@ export async function runImportSubmission<T>(
 	let result: T;
 	try {
 		await renew();
-		result = await submit(owner, reservation.payload);
+		result = await submit(owner, reservation);
 	} catch (error) {
 		const status = await JobRepository.finishAttempt(
 			id,

@@ -1,3 +1,5 @@
+import { reserveImportFiles } from "~/infrastructure/services/import-submission";
+import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
 import type { IMediaStorage } from "@solid-imager/core/ports";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { trackPublishedLink } from "~/infrastructure/storage/publication";
@@ -16,7 +18,10 @@ import { beforeAll, afterAll, expect, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { getExecutor } from "~/infrastructure/db/executor";
 import { processDownloadJob } from "~/infrastructure/jobs/download-jobs";
-import { replayImportSubmission } from "~/infrastructure/services/import-submission-retry";
+import {
+	replayImportSubmission,
+	submitBatchUpload,
+} from "~/infrastructure/services/import-submission-retry";
 
 vi.mock("~/infrastructure/storage/server-media-storage", () => ({
 	ServerMediaStorage: {
@@ -398,6 +403,113 @@ oracleProperty({
 			history: { fixed: "lost" },
 			corrupt: (trace) =>
 				trace.map((entry) => ({ ...entry, value: [1, 1, null] })),
+		},
+	],
+});
+
+const FIRST_UPLOAD = "initial-upload-claim-before-overwrite";
+oracleProperty({
+	id: FIRST_UPLOAD,
+	law: {
+		statement:
+			"Initial upload may replace the original and register only while the reservation is live.",
+		authority: "#957",
+		limits:
+			"Real local rename and PGlite reservation, metadata extraction and registration are simulated.",
+	},
+	owns: [
+		"src/infrastructure/services/import-submission-retry.ts#submitBatchUpload",
+	],
+	histories: {
+		arbitrary: fc.constantFrom("cancel", "expire", "valid"),
+		runs: 3,
+		fixedSeeds: [619],
+		fixed: [
+			{ name: "cancelled", history: "cancel" },
+			{ name: "expired", history: "expire" },
+			{ name: "valid", history: "valid" },
+		],
+	},
+	model: (state) => (state === "valid" ? ["new", 1, true] : ["old", 0, false]),
+	driver: async (state, observe) => {
+		const { ServerMediaStorage: storage } = await vi.importActual<
+			typeof import("~/infrastructure/storage/server-media-storage")
+		>("~/infrastructure/storage/server-media-storage");
+		const name = crypto.randomUUID() + ".txt";
+		const target = path.join(dir, name);
+		await fs.writeFile(target, "old");
+		const {
+			reservations: [id],
+		} = await reserveImportFiles(mediaSourceId, [name], "import_upload");
+		const upsert = vi.fn(async () => {
+			expect(getExecutor()).not.toBe(db);
+			return { id: crypto.randomUUID() };
+		});
+		const service = createMediaService({
+			sourceRepository: repos.source,
+			mediaRepository: { upsert },
+			jobRepository: { ...repos.job, createIfUnique: async () => null },
+			storage,
+		} as any);
+		upload.mockImplementation(service.uploadMedia.bind(service));
+		vi.stubGlobal("Bun", {
+			write: (file: string, bytes: ArrayBuffer) =>
+				fs.writeFile(file, new Uint8Array(bytes)),
+		});
+		const metadata = vi
+			.spyOn(storage, "getFileMetadata")
+			.mockImplementation(async () => {
+				expect(getExecutor()).toBe(db);
+				if (state !== "valid")
+					await db
+						.update(jobs)
+						.set(
+							state === "cancel"
+								? { cancelRequestedAt: new Date() }
+								: { leaseExpiresAt: new Date(0) },
+						)
+						.where(eq(jobs.id, id));
+				return {
+					width: 1,
+					height: 1,
+					size: 3,
+					createdAt: new Date(),
+					modifiedAt: new Date(),
+				};
+			});
+		try {
+			const attempt = submitBatchUpload(
+				mediaSourceId,
+				id,
+				new File(["new"], name),
+				{ overwrite: true },
+			);
+			if (state === "valid") await attempt;
+			else await expect(attempt).rejects.toThrow("Job claim lost");
+			expect(metadata).toHaveBeenCalledOnce();
+			const row = await repos.job.findById(id);
+			observe("published", [
+				await fs.readFile(target, "utf8"),
+				upsert.mock.calls.length,
+				!!row?.payload &&
+					typeof row.payload === "object" &&
+					"savedUploadPath" in row.payload,
+			]);
+		} finally {
+			metadata.mockRestore();
+			vi.unstubAllGlobals();
+			await fs.rm(getInputPath(id + "-1", "upload"), { force: true });
+		}
+	},
+	check: (state, trace, model) =>
+		differs(state, FIRST_UPLOAD, trace[0]?.value, model) ?? pass,
+	calibrations: [
+		{
+			name: "stale overwrite",
+			law: FIRST_UPLOAD,
+			history: { fixed: "expired" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: ["new", 0, false] })),
 		},
 	],
 });

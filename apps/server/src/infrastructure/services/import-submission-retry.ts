@@ -58,8 +58,8 @@ export async function submitBatchUpload(
 		sourceId,
 		id,
 		"import_upload",
-		async (owner, payload) => {
-			const previous = retryPayload.parse(payload).uploadInput;
+		async (owner, reservation) => {
+			const previous = retryPayload.parse(reservation.payload).uploadInput;
 			const originalOptions = previous?.options ?? {
 				...options,
 				filename: options.filename ?? file.name,
@@ -94,7 +94,13 @@ export async function submitBatchUpload(
 			if (!saved) throw new Error("Upload lease lost or cancelled");
 			if (await JobRepository.isCancellationRequested(id))
 				throw new Error("Upload cancelled");
-			return MediaService.uploadMedia(sourceId, file, originalOptions, owner);
+			return MediaService.uploadMedia(
+				sourceId,
+				file,
+				originalOptions,
+				owner,
+				(work) => withClaimWrite(reservation, work),
+			);
 		},
 	);
 	if (storedPath) await removeJobTransferFile(storedPath);

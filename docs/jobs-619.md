@@ -86,3 +86,15 @@ bun run --cwd apps/server test:postgres-recovery
 ```
 
 同日の実行結果は check、db:check、test:postgres-recovery が成功。全体テストは194ファイル1,626件、seed 619 と試行倍率4を指定した関連テストは33ファイル515件が成功した。後者には固定ケースと通常のテストも含む。PostgreSQL の試験では TEST_PGVECTOR_PREFIX に一時配置した pgvector のインストール先を指定した。
+
+## 既存 PGlite の移行
+
+旧スキーマ（移行履歴40件）に親・完了済み・未完了の計3件と関連メディアを保存して検証した。修正前の単独移行では再接続後も3件が残った。同じディレクトリを別プロセスが開いたまま移行すると、移行コマンドが成功しても、先に開いていた接続の終了後に旧履歴、列不足（42703）、索引の読み取りエラー（XX001）が再現した。再現試験では jobs 本体が 8,192 bytes から 0 bytes、jobs_pkey と idx_media_created_at がそれぞれ 16,384 bytes から 0 bytes になった。対象の移行には旧メディア索引の削除と jobs の SET LOGGED による書き換えが含まれる。実際の障害発生時にどのプロセスが同時接続したかは未確定。
+
+[既存ディレクトリの Oracles 試験](../apps/server/src/tests/integration/pglite-migration-recovery.oracle.test.ts)はディスク上の DB と別プロセスの `db:migrate` を使用する。別名パスでの同時接続の拒否、解放後の移行と再適用、11テーブルの全行の比較、再起動後の未完了ジョブ取得を確認する。重複による移行失敗時のロールバック、ゼロバイトの索引での中止、強制終了後のロック回収も試験する。
+
+```bash
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run migration-recovery --testTimeout=60000
+```
+
+排他対象はこのアプリの共通接続処理を使うローカルプロセス。旧版や独自に PGlite を直接開く外部ツールは停止してから移行する。ロックは DB ディレクトリ内に置き、親ディレクトリが異なるパスからも同じロックを参照する。起動前には jobs と media の索引サイズ、ジョブ用スキーマ、重複を防ぐ6本の索引が jobs に属する有効な一意索引かを検査する。ディスク全体の整合性や過去の消失行は別途、バックアップと照合する。
