@@ -1181,6 +1181,8 @@ export const jobs = pgTable(
 		attemptCount: integer("attempt_count").notNull().default(0),
 		claimToken: uuid("claim_token"),
 		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		availableAt: timestamp("available_at", { withTimezone: true }),
+		retryCount: integer("retry_count").notNull().default(0),
 		/** 最後にworkerが実行を開始した日時 */
 		startedAt: timestamp("started_at"),
 		/** 最後の実行が終了した日時 */
@@ -1201,6 +1203,11 @@ export const jobs = pgTable(
 			.on(table.id)
 			.where(
 				sql`${table.status} = 'pending' AND ${table.type} = 'import_request'`,
+			),
+		index("idx_jobs_delayed")
+			.on(table.availableAt)
+			.where(
+				sql`${table.status} = 'pending' AND ${table.availableAt} IS NOT NULL`,
 			),
 		index("idx_jobs_pending_created")
 			.on(table.createdAt, table.id)

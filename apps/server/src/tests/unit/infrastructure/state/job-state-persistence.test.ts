@@ -91,7 +91,7 @@ describe("persisted import, attempt and batch transitions", () => {
 					status job_status NOT NULL DEFAULT 'pending', payload jsonb, result jsonb, error text,
 					created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(),
 					parent_id uuid REFERENCES jobs(id) ON DELETE CASCADE, cancel_requested_at timestamp,
-					cancelled_at timestamp, attempt_count integer NOT NULL DEFAULT 0,claim_token uuid,lease_expires_at timestamptz,
+					cancelled_at timestamp, attempt_count integer NOT NULL DEFAULT 0,claim_token uuid,lease_expires_at timestamptz,available_at timestamptz,retry_count integer NOT NULL DEFAULT 0,
 					started_at timestamp, finished_at timestamp, artifact_path text, artifact_file_name text,
 					artifact_content_type text, artifact_size bigint, artifact_expires_at timestamp
 				);

@@ -81,6 +81,7 @@ export async function processTagDictionaryRefresh(job: Job) {
 		);
 	};
 	const failures: TagDictionarySource[] = [];
+	const causes: unknown[] = [];
 	const installed = new Map(
 		snapshots.map(({ source, version }) => [source, version]),
 	);
@@ -99,6 +100,7 @@ export async function processTagDictionaryRefresh(job: Job) {
 				"Tag dictionary source refresh failed",
 			);
 			failures.push(source);
+			causes.push(err);
 		}
 		processed++;
 		notifyJob("job-progress", {
@@ -162,7 +164,10 @@ export async function processTagDictionaryRefresh(job: Job) {
 	)
 		return;
 	if (failures.length)
-		throw new Error(`Tag dictionary refresh failed: ${failures.join(", ")}`);
+		throw new AggregateError(
+			causes,
+			`Tag dictionary refresh failed: ${failures.join(", ")}`,
+		);
 }
 
 export async function getTagDictionaryDetail(input: string) {

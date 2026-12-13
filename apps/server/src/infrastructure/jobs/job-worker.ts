@@ -1,3 +1,4 @@
+import { shouldRetryJob } from "./job-retry";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { importAiStages, readImportBatch } from "@solid-imager/core/jobs";
 import type { AppConfig } from "@solid-imager/core/config";
@@ -434,22 +435,38 @@ export class JobWorker {
 				await this.finishAttempt(job, { status: "cancelled" });
 				return;
 			}
-			const result = await this.processor(job, controller.signal);
-			await this.finishAttempt(job, {
-				status: "completed",
-				result:
-					result !== undefined ? toJsonSafeValue(result) : { success: true },
-			});
+			let outcome: JobAttemptOutcome;
+			try {
+				const result = await this.processor(job, controller.signal);
+				outcome = {
+					status: "completed",
+					result:
+						result !== undefined ? toJsonSafeValue(result) : { success: true },
+				};
+			} catch (error) {
+				const retryable = shouldRetryJob(job, error);
+				logger.warn(
+					{ err: error, jobId: job.id, attemptCount, retryable },
+					"Job processor failed",
+				);
+				outcome = {
+					status: "failed",
+					error: error instanceof Error ? error.message : String(error),
+					...(retryable && { retryable: true }),
+				};
+			}
+			await this.finishAttempt(job, outcome);
 			logger.info(
 				{ jobId: job.id, attemptCount, durationMs: Date.now() - startedAt },
 				"Job attempt finished",
 			);
 		} catch (error) {
-			logger.error({ err: error, jobId: job.id, attemptCount }, "Job failed");
-			await this.finishAttempt(job, {
-				status: "failed",
-				error: error instanceof Error ? error.message : String(error),
-			});
+			// A storage failure can mean the commit succeeded. Let the lease settle
+			// instead of converting an uncertain commit into a second outcome.
+			logger.error(
+				{ err: error, jobId: job.id, attemptCount },
+				"Unable to confirm job attempt",
+			);
 		} finally {
 			clearInterval(heartbeatId);
 			this.activeJobs--;
@@ -486,6 +503,13 @@ export class JobWorker {
 		}
 		// Notification failures cannot undo a committed outcome or turn success into failure.
 		try {
+			if (status === "pending") {
+				RealtimeEventBus.publishJob("job-retried", {
+					jobId: job.id,
+					message: "Automatic retry scheduled",
+				});
+				return;
+			}
 			if (job.type === "import_upload" && status !== "failed") {
 				const { cleanupReplayedUpload } =
 					await import("~/infrastructure/services/import-submission-retry");

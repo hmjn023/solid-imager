@@ -21,6 +21,8 @@ export type Job = {
 	attemptCount?: number;
 	claimToken?: string | null;
 	leaseExpiresAt?: Date | null;
+	availableAt?: Date | null;
+	retryCount?: number;
 	startedAt?: Date | null;
 	finishedAt?: Date | null;
 	artifactPath?: string | null;
@@ -79,13 +81,13 @@ export type IJobRepository = {
 	): Promise<number>;
 	/** Creates the non-executable parent and its dispatch request in one transaction. */
 	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
-	/** Resolves cancellation and the proposed outcome in a single CAS; null means this attempt no longer owns the job. */
+	/** Resolves cancellation and the outcome atomically. Pending means a scheduled retry, null means lost ownership. */
 	finishAttempt(
 		id: string,
 		attemptCount: number,
 		outcome: JobAttemptOutcome,
 		claimToken: Job["claimToken"],
-	): Promise<JobTerminalStatus | null>;
+	): Promise<JobTerminalStatus | "pending" | null>;
 	/** Finalizes an open aggregate only after its known item count is accounted for. */
 	finishBatch(id: string): Promise<JobTerminalStatus | null>;
 	createIfUnique(

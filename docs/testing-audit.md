@@ -260,6 +260,19 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+### ジョブの自動再試行（#619）
+
+[再試行のオラクル](../apps/server/src/tests/integration/ai/job-retry.oracle.test.ts)は CCIP の一部失敗、再取得、旧試行の再報告、取消、上限到達を組み合わせ、子の状態・取得可否・親の件数を操作ごとに照合する。推論だけを模擬し、待機は試験 DB 内の期限を変更して再現する。
+
+- CCIP と EmbeddingGemma のベクトル抽出、タグ辞書更新が対象。通信の一時障害、一部の HTTP ステータス、DB の直列化失敗・デッドロック・ロック取得失敗を[分類する](../apps/server/src/infrastructure/jobs/job-retry.ts)。複数の失敗は全件が一時障害のときだけ再試行する。対象消失、入力不正、未分類の例外、ファイル操作など対象外のジョブは自動再試行しない。
+- 初回に加えて最大 3 回。DB 時刻から 5〜10 秒、10〜20 秒、20〜40 秒の範囲でランダムに待つ。予約と同時に実行権を解放し、`pending` のまま `available_at` まで取得対象から外す。この間も重複投入を防ぎ、親の失敗数には加算しない。手動再試行では `retry_count` をリセットし、累積の `attempt_count` は維持する。
+- [移行](../apps/server/drizzle/20261213102101_job_retry_schedule/migration.sql)では既存行の期限は NULL、再試行回数は 0 になる。旧 Worker は期限を無視するため移行前に停止し、新版のみ再開する。[PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)では乱数のシードを固定し、待ち時間、二重予約、同時取得、取消を検証する。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-retry.oracle job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
 ### ジョブの実行権と期限（#619）
 
 [実行権のオラクル](../packages/db/src/repositories/job-lease.oracle.test.ts)は、取得、延長、期限切れ、取消、回収、再取得、成功・失敗の確定を生成する。別のジョブの token や古い token を現在の試行番号と組み合わせた場合も拒否し、各操作の戻り値と永続化された状態を照合する。期限切れは試験用 DB の期限を変更して再現する。

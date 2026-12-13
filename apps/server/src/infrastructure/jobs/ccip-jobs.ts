@@ -1,3 +1,4 @@
+import { shouldRetryJob } from "./job-retry";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import {
 	type CcipVectorMetadata,
@@ -287,7 +288,8 @@ export async function processCcipExtractionJob(job: Job): Promise<void> {
 		await updateParentProgress(job, 1, 0);
 	} catch (error) {
 		logger.error({ err: error, mediaIds }, "CCIP vector extraction failed");
-		await updateParentProgress(job, 0, mediaIds.length);
+		if (!shouldRetryJob(job, error))
+			await updateParentProgress(job, 0, mediaIds.length);
 		throw error;
 	}
 }
@@ -319,7 +321,8 @@ async function processCcipExtractionBatch(
 			{ err: error, mediaIds },
 			"CCIP vector extraction batch failed",
 		);
-		await updateParentProgress(job, 0, mediaIds.length);
+		if (!shouldRetryJob(job, error))
+			await updateParentProgress(job, 0, mediaIds.length);
 		throw error;
 	}
 	const processed = results.filter(
@@ -328,12 +331,14 @@ async function processCcipExtractionBatch(
 	const failures = results.filter(
 		(result): result is PromiseRejectedResult => result.status === "rejected",
 	);
-	await updateParentProgress(job, processed, failures.length);
 
 	if (failures.length > 0) {
-		const error = new Error(
+		const error = new AggregateError(
+			failures.map((failure): unknown => failure.reason),
 			`${failures.length} of ${mediaIds.length} CCIP extraction(s) failed: ${getErrorMessage(failures[0].reason)}`,
 		);
+		if (!shouldRetryJob(job, error))
+			await updateParentProgress(job, processed, failures.length);
 		logger.error(
 			{ err: error, mediaIds },
 			"CCIP vector extraction batch failed",
@@ -341,6 +346,7 @@ async function processCcipExtractionBatch(
 		throw error;
 	}
 
+	await updateParentProgress(job, processed, 0);
 	logger.info(
 		{
 			jobId: job.id,

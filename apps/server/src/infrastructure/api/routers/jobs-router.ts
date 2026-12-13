@@ -315,6 +315,8 @@ export const jobsRouter = os.router({
 				status: "pending",
 				claimToken: null,
 				leaseExpiresAt: null,
+				availableAt: null,
+				retryCount: 0,
 				error: null,
 				result: null,
 				cancelRequestedAt: null,

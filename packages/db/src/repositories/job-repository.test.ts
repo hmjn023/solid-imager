@@ -26,6 +26,8 @@ describe("JobRepository", () => {
 						attemptCount: 1,
 						claimToken: "11111111-1111-4111-8111-111111111111",
 						leaseExpiresAt: "2026-06-23T01:00:01.000Z",
+						retryCount: 0,
+						availableAt: null,
 						startedAt: "2026-06-23T00:00:01.000Z",
 						finishedAt: null,
 						artifactPath: null,

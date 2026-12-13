@@ -310,6 +310,69 @@ async function leases() {
 	}
 }
 
+async function retrySchedule() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		await b.client`SET TIME ZONE 'America/Los_Angeles'`;
+		const request = {
+			type: "tag_dictionary_refresh",
+			payload: { trigger: "manual" },
+		};
+		const { id } = await a.job.create(request);
+		const [first] = await a.job.claimPending(1);
+		const outcome = {
+			status: "failed",
+			error: "temporary",
+			retryable: true,
+		} as const;
+		// Both potential winners start from the same deterministic random stream.
+		await a.client`select setseed(0.619)`;
+		const [sample] = await a.client<
+			{ delay: number }[]
+		>`select 5*(1+random()) as delay`;
+		await a.client`select setseed(0.619)`;
+		await b.client`select setseed(0.619)`;
+		const results = await Promise.all(
+			[a, b].map(({ job }) =>
+				job.finishAttempt(id, 1, outcome, first.claimToken),
+			),
+		);
+		assert.ok(results.includes(null) && results.includes("pending"));
+		const [row] = await a.client<
+			{ valid: boolean }[]
+		>`select (abs(extract(epoch from (available_at - (updated_at at time zone 'UTC')))::float8 - ${sample.delay}::float8) < 0.01 and retry_count=1 and claim_token is null and lease_expires_at is null) as valid from jobs where id=${id}`;
+		assert.equal(row.valid, true);
+		assert.equal(await b.job.renewLease(id, 1, first.claimToken), false);
+		assert.equal(await b.job.createIfUnique(request), null);
+		assert.deepEqual(await b.job.claimPending(1), []);
+		await b.client`update jobs set available_at=clock_timestamp()-interval '1 second' where id=${id}`;
+		const claimed = (
+			await Promise.all([a.job.claimPending(1), b.job.claimPending(1)])
+		).flat();
+		assert.equal(claimed.length, 1);
+		const [next] = claimed;
+		assert.equal(next.attemptCount, 2);
+		assert.equal(next.availableAt, null);
+		assert.equal(
+			await a.job.finishAttempt(id, 2, outcome, first.claimToken),
+			null,
+		);
+		await b.job.requestCancellation(id);
+		assert.equal(
+			await a.job.finishAttempt(id, 2, outcome, next.claimToken),
+			"cancelled",
+		);
+		assert.equal((await b.job.findById(id))?.retryCount, 1);
+		console.log(
+			"concurrent retry scheduling, deadline, claim and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
 async function vectorAdmission() {
 	const a = connect(),
 		b = connect();
@@ -664,6 +727,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await migration();
 	await compete();
 	await leases();
+	await retrySchedule();
 	await vectorAdmission();
 	await ccipBatch();
 	await resultTypes();

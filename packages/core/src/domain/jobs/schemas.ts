@@ -11,10 +11,22 @@ export const jobStatusSchema = z.enum([
 ]);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 
+/** Retry only work with repeatable, claim-guarded writes. */
+export const AUTO_RETRY_TYPES = [
+	"extract_ccip_vector",
+	"extract_embedding_vector",
+	TAG_DICTIONARY_JOB,
+] as const;
+export const MAX_JOB_RETRIES = 3;
+
 /** A processor's proposed outcome; cancellation is resolved atomically in storage. */
 export const jobAttemptOutcomeSchema = z.discriminatedUnion("status", [
 	z.object({ status: z.literal("completed"), result: z.unknown() }),
-	z.object({ status: z.literal("failed"), error: z.string() }),
+	z.object({
+		status: z.literal("failed"),
+		error: z.string(),
+		retryable: z.boolean().optional(),
+	}),
 	z.object({ status: z.literal("cancelled") }),
 ]);
 export type JobAttemptOutcome = z.infer<typeof jobAttemptOutcomeSchema>;

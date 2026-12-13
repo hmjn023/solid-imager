@@ -7,6 +7,8 @@ import {
 } from "./job-lease";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
+	AUTO_RETRY_TYPES,
+	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	readImportBatch,
 	hasBatchTargetHistory,
@@ -104,6 +106,8 @@ type RawClaimedJob = {
 	attemptCount: unknown;
 	claimToken: unknown;
 	leaseExpiresAt: unknown;
+	availableAt: unknown;
+	retryCount: unknown;
 	startedAt: unknown;
 	finishedAt: unknown;
 	artifactPath: unknown;
@@ -130,6 +134,8 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
 		attemptCount: row.attemptCount,
 		claimToken: row.claimToken,
 		leaseExpiresAt: row.leaseExpiresAt,
+		availableAt: row.availableAt,
+		retryCount: row.retryCount,
 		startedAt: row.startedAt,
 		finishedAt: row.finishedAt,
 		artifactPath: row.artifactPath,
@@ -310,6 +316,37 @@ export function createJobRepository(
 			// The row lock taken by this UPDATE orders a concurrent cancellation
 			// against completion. A cancelled current attempt always becomes terminal.
 			return db().transaction(async (tx) => {
+				// Equal jitter: half the exponential window is guaranteed, the rest is
+				// randomized in PostgreSQL. Neither the deadline nor the budget trusts a worker clock.
+				if (outcome.status === "failed" && outcome.retryable) {
+					const [scheduled] = await tx
+						.update(jobs)
+						.set({
+							...releaseLease,
+							status: "pending",
+							startedAt: null,
+							finishedAt: null,
+							result: null,
+							error: null,
+							retryCount: sql`${jobs.retryCount} + 1`,
+							availableAt: sql`clock_timestamp() + interval '5 seconds' * power(2::float8, ${jobs.retryCount}) * (1 + random())`,
+							updatedAt: jobClock,
+						})
+						.where(
+							and(
+								eq(jobs.id, id),
+								eq(jobs.status, "in_progress"),
+								eq(jobs.attemptCount, attemptCount),
+								activeClaim(claimToken),
+								isNull(jobs.cancelRequestedAt),
+								inArray(jobs.type, [...AUTO_RETRY_TYPES]),
+								lt(jobs.retryCount, MAX_JOB_RETRIES),
+							),
+						)
+						.returning({ id: jobs.id });
+					if (scheduled) return "pending";
+					// A racing cancellation or exhausted budget still needs a terminal CAS.
+				}
 				const cancel = sql`${jobs.cancelRequestedAt} IS NOT NULL OR ${outcome.status === "cancelled"}`;
 				const [finished] = await tx
 					.update(jobs)
@@ -596,7 +633,7 @@ export function createJobRepository(
 				const workPayload = normalizedPayloadExpression(sql`w.payload`);
 				await tx.execute(sql`
 					WITH reopened_work AS (
-						UPDATE jobs w SET status='pending',claim_token=NULL,lease_expires_at=NULL,error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
+						UPDATE jobs w SET status='pending',available_at=NULL,retry_count=0,claim_token=NULL,lease_expires_at=NULL,error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
 							cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
 							payload=CASE WHEN w.type IN ('import_upload','import_register')
 								THEN ${workPayload} || jsonb_build_object('retrySubmission',true,'awaitingFile',
@@ -631,7 +668,7 @@ export function createJobRepository(
 					// Admissions are fenced. A concurrently finishing attempt can still commit
 					// until its work row is locked by this update.
 					await tx.execute(sql`
-						UPDATE jobs w SET cancel_requested_at = coalesce(w.cancel_requested_at,now()),
+						UPDATE jobs w SET available_at=NULL,cancel_requested_at = coalesce(w.cancel_requested_at,now()),
 							status = (CASE WHEN w.status='pending' THEN 'cancelled' ELSE 'in_progress' END)::job_status,
 							cancelled_at = CASE WHEN w.status='pending' THEN now() END,
 							finished_at = CASE WHEN w.status='pending' THEN now() END, updated_at = now()
@@ -658,6 +695,7 @@ export function createJobRepository(
 				const [cancelled] = await tx
 					.update(jobs)
 					.set({
+						availableAt: null,
 						status: sql`(CASE WHEN ${jobs.status} = 'pending' THEN 'cancelled' ELSE 'in_progress' END)::job_status`,
 						cancelRequestedAt: sql`COALESCE(${jobs.cancelRequestedAt}, NOW())`,
 						cancelledAt: sql`CASE WHEN ${jobs.status} = 'pending' THEN NOW() ELSE NULL END`,
@@ -1045,6 +1083,7 @@ export function createJobRepository(
 function pendingWorkerJobs() {
 	// Match the partial pending-job indexes even with a generic query plan.
 	return sql`jobs.status = 'pending' AND jobs.type <> 'import_request'
+ AND (jobs.available_at IS NULL OR jobs.available_at <= statement_timestamp())
 		AND jobs.type NOT IN ${sqlTuple([...batchParentJobTypes, "import_batch_target"])}
 		AND ${workerOwnedSubmission()}`;
 }
@@ -1125,7 +1164,7 @@ function buildClaimUpdate() {
 	const claimedAt = jobClock;
 	return sql`
 		UPDATE jobs
-		SET status = 'in_progress',
+		SET status = 'in_progress',available_at=NULL,
 			attempt_count = attempt_count + 1,
 			claim_token = gen_random_uuid(),
 			lease_expires_at = ${leaseDeadline},
@@ -1151,6 +1190,7 @@ function buildClaimUpdate() {
 			attempt_count AS "attemptCount",
 			claim_token AS "claimToken",
 			lease_expires_at AS "leaseExpiresAt",
+			available_at AS "availableAt",retry_count AS "retryCount",
 			started_at AT TIME ZONE 'UTC' AS "startedAt",
 			finished_at AT TIME ZONE 'UTC' AS "finishedAt",
 			artifact_path AS "artifactPath",
@@ -1202,6 +1242,8 @@ function mapClaimedJob(row: unknown): Job {
 		cancelledAt: nullableDate(raw.cancelledAt, "cancelledAt"),
 		claimToken: requireString(raw.claimToken, "claimToken"),
 		leaseExpiresAt: requireDate(raw.leaseExpiresAt, "leaseExpiresAt"),
+		availableAt: nullableDate(raw.availableAt, "availableAt"),
+		retryCount: requireNumber(raw.retryCount, "retryCount"),
 		attemptCount: nullableNumber(raw.attemptCount, "attemptCount") ?? 0,
 		startedAt: nullableDate(raw.startedAt, "startedAt"),
 		finishedAt: nullableDate(raw.finishedAt, "finishedAt"),

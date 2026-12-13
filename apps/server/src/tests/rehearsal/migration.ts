@@ -118,7 +118,7 @@ export async function snapshot(db: DrizzleExecutor) {
 			.select({
 				row:
 					table === jobs
-						? sql<string>`CASE WHEN to_jsonb(t)->>'claim_token' IS NULL AND to_jsonb(t)->>'lease_expires_at' IS NULL THEN (to_jsonb(t) - 'claim_token' - 'lease_expires_at')::text ELSE to_jsonb(t)::text END`
+						? sql<string>`CASE WHEN to_jsonb(t)->>'claim_token' IS NULL AND to_jsonb(t)->>'lease_expires_at' IS NULL AND to_jsonb(t)->>'available_at' IS NULL AND coalesce(to_jsonb(t)->>'retry_count','0')='0' THEN (to_jsonb(t) - 'claim_token' - 'lease_expires_at' - 'available_at' - 'retry_count')::text ELSE to_jsonb(t)::text END`
 						: sql<string>`to_jsonb(t)::text`,
 			})
 			.from(sql`${table} as t`);
