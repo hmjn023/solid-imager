@@ -57,13 +57,10 @@ describe("JobWorker", () => {
 			findPending: vi.fn().mockResolvedValue([]),
 			peekPendingTypes: vi.fn().mockResolvedValue(null),
 			claimPending: vi.fn().mockResolvedValue([]),
+			renewLease: vi.fn().mockResolvedValue(true),
 			requeueStaleInProgress: vi.fn().mockResolvedValue(0),
-			markAsInProgress: vi.fn().mockResolvedValue(undefined),
-			markAsCompleted: vi.fn().mockResolvedValue(true),
-			markAsFailed: vi.fn().mockResolvedValue(true),
 			retryFailedBatch: vi.fn(),
 			requestCancellation: vi.fn().mockResolvedValue(undefined),
-			markAsCancelled: vi.fn().mockResolvedValue(true),
 			isCancellationRequested: vi.fn().mockResolvedValue(false),
 			setArtifact: vi.fn().mockResolvedValue(undefined),
 			update: vi.fn(),
@@ -83,6 +80,47 @@ describe("JobWorker", () => {
 		vi.useRealTimers();
 	});
 
+	it("aborts cooperative work on a rejected heartbeat and never publishes a stale finish", async () => {
+		const publish = vi.spyOn(RealtimeEventBus, "publishJob");
+		vi.mocked(jobRepo.renewLease).mockResolvedValue(false);
+		vi.mocked(jobRepo.finishAttempt).mockResolvedValue(null);
+		const job = {
+			id: "lost",
+			type: "processMedia",
+			attemptCount: 1,
+			claimToken: "11111111-1111-4111-8111-111111111111",
+		} as Job;
+		const abort = vi.fn();
+		worker = new JobWorker(
+			jobRepo,
+			async (attempt, signal) =>
+				new Promise<void>((resolve) => {
+					signal?.addEventListener(
+						"abort",
+						() => {
+							abort();
+							resolve();
+						},
+						{ once: true },
+					);
+				}),
+		);
+		try {
+			const running = worker["processJob"](job);
+			await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+			expect(jobRepo.renewLease).toHaveBeenCalledExactlyOnceWith(
+				job.id,
+				1,
+				job.claimToken,
+			);
+			expect(abort).toHaveBeenCalledOnce();
+			await running;
+			expect(publish).not.toHaveBeenCalled();
+		} finally {
+			publish.mockRestore();
+		}
+	});
+
 	it.each(["completed", "failed"] as const)(
 		"publishes cancelled when storage resolves a %s attempt to cancellation",
 		async (proposed) => {
@@ -99,6 +137,8 @@ describe("JobWorker", () => {
 				"race",
 				3,
 				expect.objectContaining({ status: proposed }),
+				undefined,
+				undefined,
 			);
 			expect(publish).toHaveBeenCalledWith(
 				"job-cancelled",
@@ -168,6 +208,8 @@ describe("JobWorker", () => {
 			"notification",
 			1,
 			expect.objectContaining({ status: "completed" }),
+			undefined,
+			undefined,
 		);
 		publish.mockRestore();
 	});
@@ -248,7 +290,7 @@ describe("JobWorker", () => {
 			expect(jobRepo.claimPending).toHaveBeenCalledWith(
 				1,
 				type === "source_export"
-					? { includeTypes: [type] }
+					? { includeTypes: [type], poolLimit: 1 }
 					: expect.objectContaining({ excludeTypes: expect.any(Array) }),
 			);
 		},
@@ -296,9 +338,9 @@ describe("JobWorker", () => {
 			expect.objectContaining({
 				excludeTypes: [
 					"auto_tagging",
-					"extract_ccip_vector",
-					"extract_embedding_batch",
 					"extract_embedding_vector",
+					"extract_embedding_batch",
+					"extract_ccip_vector",
 					"generate_thumbnail",
 					"source_export",
 				],
@@ -355,6 +397,8 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledTimes(1);
 		expect(processor).toHaveBeenCalledWith(
 			expect.objectContaining({ id: "ai-job-0" }),
+			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 	});
 
@@ -435,6 +479,8 @@ describe("JobWorker", () => {
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(processor).toHaveBeenCalledWith(
 			expect.objectContaining({ id: "single" }),
+			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 		expect(embeddings).toHaveLength(1);
 		barrier.resolve();
@@ -500,9 +546,9 @@ describe("JobWorker", () => {
 			expect.objectContaining({
 				excludeTypes: [
 					"auto_tagging",
-					"extract_ccip_vector",
-					"extract_embedding_batch",
 					"extract_embedding_vector",
+					"extract_embedding_batch",
+					"extract_ccip_vector",
 					"generate_thumbnail",
 					"source_export",
 				],
@@ -549,11 +595,21 @@ describe("JobWorker", () => {
 		worker.start();
 		await vi.advanceTimersByTimeAsync(TimerDelay);
 
-		expect(processor).toHaveBeenCalledWith(customJob);
-		expect(jobRepo.finishAttempt).toHaveBeenCalledWith("custom-1", 0, {
-			status: "completed",
-			result: { success: true, parentProcessed: true },
-		});
+		expect(processor).toHaveBeenCalledWith(
+			customJob,
+			expect.any(AbortSignal),
+			expect.any(Object),
+		);
+		expect(jobRepo.finishAttempt).toHaveBeenCalledWith(
+			"custom-1",
+			0,
+			{
+				status: "completed",
+				result: { success: true, parentProcessed: true },
+			},
+			undefined,
+			undefined,
+		);
 	});
 
 	it("processes at most one thumbnail generation job at a time", async () => {
@@ -591,6 +647,7 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledTimes(1);
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(1, {
 			includeTypes: ["generate_thumbnail"],
+			poolLimit: 1,
 		});
 		resolveThumbnail();
 		await vi.runOnlyPendingTimersAsync();
@@ -628,10 +685,14 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenNthCalledWith(
 			1,
 			expect.objectContaining({ id: "thumbnail-1" }),
+			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 		expect(processor).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ id: "thumbnail-2" }),
+			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 	});
 
@@ -665,6 +726,7 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledTimes(1);
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(1, {
 			includeTypes: ["source_export"],
+			poolLimit: 1,
 		});
 
 		resolveExport();

@@ -1,6 +1,6 @@
 import type { Transaction } from "@solid-imager/core/ports";
 import type { Media, MediaMetadataContext } from "@solid-imager/core/media";
-import type { ImportWorkOwner, Job } from "@solid-imager/core/jobs";
+import type { ImportWorkOwner, Job, JobOutput } from "@solid-imager/core/jobs";
 
 /** Registers media, executes processing jobs and controls automatic processing options. */
 export interface IMediaProcessingService {
@@ -11,7 +11,7 @@ export interface IMediaProcessingService {
 		owner?: ImportWorkOwner,
 	): Promise<Media>;
 
-	executeProcessMediaJob(job: Job): Promise<void>;
+	executeProcessMediaJob(job: Job, output?: JobOutput): Promise<void>;
 
 	addContextMetadataToExistingMedia(
 		mediaId: string,

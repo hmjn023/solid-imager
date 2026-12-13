@@ -1,0 +1,403 @@
+import type { IMediaStorage } from "@solid-imager/core/ports";
+import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { trackPublishedLink } from "~/infrastructure/storage/publication";
+import { sql, eq } from "drizzle-orm";
+import { readImportBatch } from "@solid-imager/core/jobs";
+import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
+import fs from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createMediaService } from "@solid-imager/application/media";
+import { requireJobTransaction, createRepositories } from "@solid-imager/db";
+import { jobs, mediaSources } from "@solid-imager/db/schema";
+import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import fc from "fast-check";
+import { beforeAll, afterAll, expect, vi } from "vitest";
+import { db } from "~/infrastructure/db";
+import { getExecutor } from "~/infrastructure/db/executor";
+import { processDownloadJob } from "~/infrastructure/jobs/download-jobs";
+import { replayImportSubmission } from "~/infrastructure/services/import-submission-retry";
+
+vi.mock("~/infrastructure/storage/server-media-storage", () => ({
+	ServerMediaStorage: {
+		getFileMetadata: async () => ({
+			width: 1,
+			height: 1,
+			size: 4,
+			createdAt: new Date(),
+			modifiedAt: new Date(),
+		}),
+	},
+}));
+const { upload, register } = vi.hoisted(() => ({
+	upload: vi.fn(),
+	register: vi.fn(),
+}));
+vi.mock("~/infrastructure/services/media-service", () => ({
+	MediaService: { uploadMedia: upload },
+}));
+vi.mock("~/infrastructure/services/media-processing-service", () => ({
+	MediaProcessingService: { registerAndProcess: register },
+}));
+const repos = createRepositories(getExecutor, console);
+const mediaSourceId = crypto.randomUUID();
+let dir: string;
+beforeAll(async () => {
+	dir = await fs.mkdtemp(path.join(tmpdir(), "si-checkpoint-"));
+	await db.insert(mediaSources).values({
+		id: mediaSourceId,
+		name: "test",
+		type: "local",
+		connectionInfo: { path: dir },
+	});
+});
+afterAll(async () => {
+	await fs.rm(dir, { recursive: true, force: true });
+});
+async function work(type: string, payload: object) {
+	const root = await repos.job.create({
+		type: "import_batch_parent",
+		mediaSourceId,
+		status: "in_progress",
+		payload: { total: 1, processed: 0, failed: 0 },
+	});
+	const target = await repos.job.create({
+		type: "import_batch_target",
+		parentId: root.id,
+		mediaSourceId,
+		status: "in_progress",
+		payload: { label: "test" },
+	});
+	return repos.job.create({
+		type,
+		mediaSourceId,
+		parentId: target.id,
+		status: "in_progress",
+		attemptCount: 1,
+		payload: { ...payload, importBatchId: root.id, importTargetId: target.id },
+	});
+}
+async function collision(count: number) {
+	const base = crypto.randomUUID();
+	const staged = path.join(dir, "." + base);
+	const target = path.join(dir, base + ".mp4");
+	await fs.writeFile(staged, "mine");
+	for (let i = 0; i < count; i++)
+		await fs.writeFile(
+			path.join(dir, base + (i ? "_(" + i + ")" : "") + ".mp4"),
+			"other",
+		);
+	const job = await work("downloadImage", {
+		targetUrl: "https://x.com/user/status/123",
+		downloadOutputs: [
+			{ filePath: staged, targetPath: target, metadata: { title: "clip" } },
+		],
+	});
+	const unlink = fs.unlink.bind(fs);
+	const interrupt = vi
+		.spyOn(fs, "unlink")
+		.mockImplementationOnce(async (file) => {
+			await unlink(file);
+			throw new Error("exit after unlink");
+		});
+	try {
+		await expect(processDownloadJob(job)).rejects.toThrow("exit after unlink");
+	} finally {
+		interrupt.mockRestore();
+	}
+	register.mockReset().mockResolvedValue({ id: crypto.randomUUID() });
+	const current = await repos.job.findById(job.id);
+	if (!current) throw new Error("lost job");
+	await processDownloadJob(current);
+	return [
+		await fs.readFile(path.join(dir, register.mock.calls[0][1]), "utf8"),
+		await fs.readFile(target, "utf8"),
+	];
+}
+async function replay(autoIncrement: boolean, failQueue: boolean) {
+	const job = await work("import_upload", {
+		uploadInput: {
+			name: "clip.txt",
+			mime: "text/plain",
+			attempt: 1,
+			expiresAt: Date.now() + 60000,
+			options: { autoIncrement, overwrite: false },
+		},
+	});
+	const info = {
+		filePath: "clip_(1).txt",
+		fileName: "clip_(1).txt",
+		size: 2,
+		createdAt: new Date(),
+		modifiedAt: new Date(),
+		width: 1,
+		height: 1,
+	};
+	const saveFile = vi.fn<IMediaStorage["saveFile"]>(async (...args) => {
+		expect(getExecutor()).toBe(db);
+		expect(await repos.job.renewLease(job.id, 1, job.claimToken)).toBe(true);
+		const publish = args[2].publish;
+		if (!publish) throw new Error("missing publication guard");
+		await publish(info, async () => {
+			expect(getExecutor()).not.toBe(db);
+		});
+		return info;
+	});
+	const upsert = vi.fn().mockResolvedValue({ id: crypto.randomUUID() });
+	const createIfUnique = vi.fn().mockResolvedValue(null);
+	(failQueue ? createIfUnique : upsert).mockRejectedValueOnce(
+		new Error("registration interrupted"),
+	);
+	const service = createMediaService({
+		sourceRepository: repos.source,
+		mediaRepository: { upsert },
+		jobRepository: { ...repos.job, createIfUnique },
+		storage: { saveFile, getFileMetadata: async () => info },
+	} as any);
+	upload.mockImplementation(service.uploadMedia.bind(service));
+	vi.stubGlobal("Bun", {
+		file: () => Object.assign(new Blob(["ok"]), { exists: async () => true }),
+	});
+	try {
+		await expect(replayImportSubmission(job)).rejects.toThrow(
+			"registration interrupted",
+		);
+		const current = await repos.job.findById(job.id);
+		if (!current) throw new Error("lost job");
+		await replayImportSubmission(current);
+		return [saveFile.mock.calls.length, upsert.mock.calls.length];
+	} finally {
+		vi.unstubAllGlobals();
+	}
+}
+const law = "publication-checkpoint-survives-rollback";
+oracleProperty({
+	id: law,
+	law: {
+		statement:
+			"Retries register the selected file without replacing a collision or saving a second upload.",
+		authority: "#956",
+		limits:
+			"Real PGlite transactions and download files; simulated upload storage and interrupted registration.",
+	},
+	owns: [
+		"src/infrastructure/jobs/download-jobs.ts#processDownloadJob",
+		"src/infrastructure/services/import-submission-retry.ts#replayImportSubmission",
+	],
+	histories: {
+		arbitrary: fc.record({
+			count: fc.integer({ min: 1, max: 4 }),
+			increment: fc.boolean(),
+			queue: fc.boolean(),
+		}),
+		runs: 5,
+		fixedSeeds: [619],
+		fixed: [
+			{
+				name: "collision and failed registration",
+				history: { count: 1, increment: true, queue: false },
+			},
+			{
+				name: "failed enqueue",
+				history: { count: 2, increment: false, queue: true },
+			},
+		],
+	},
+	model: () => [
+		["mine", "other"],
+		[1, 2],
+	],
+	driver: async (h, observe) => {
+		await db.delete(jobs);
+		observe("resume", [
+			await collision(h.count),
+			await replay(h.increment, h.queue),
+		]);
+	},
+	check: (_history, trace, expected) =>
+		differs("resume", law, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "lost checkpoint",
+			law,
+			history: { fixed: "failed enqueue" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({
+					...entry,
+					value: [
+						["other", "other"],
+						[2, 2],
+					],
+				})),
+		},
+	],
+});
+
+const lockLaw = "batch-admission-lock-before-child-publication";
+oracleProperty({
+	id: lockLaw,
+	law: {
+		statement:
+			"Each import producer holds its batch shared lock when entering the write callback and releases it on commit.",
+		authority: "#956",
+		limits:
+			"pg_locks on one PGlite connection. The PostgreSQL rehearsal races a separate cancelling session.",
+	},
+	owns: ["src/infrastructure/jobs/claim-guard.ts#withClaimWrite"],
+	histories: {
+		arbitrary: fc.constantFrom(
+			"processMedia",
+			"downloadImage",
+			"import_register",
+			"import_upload",
+		),
+		runs: 4,
+		fixedSeeds: [619],
+		fixed: [
+			{ name: "finisher", history: "processMedia" },
+			{ name: "upload", history: "import_upload" },
+		],
+	},
+	model: () => [true, false],
+	driver: async (type, observe) => {
+		await db.delete(jobs);
+		const job = await work(type, {});
+		const batch = readImportBatch(job);
+		if (!batch) throw new Error("missing batch");
+		const inspect = async (tx: ReturnType<typeof getExecutor>) => {
+			const [row] = await tx
+				.select({
+					held: sql<boolean>`exists(select 1 from pg_locks
+ where locktype='advisory' and mode='ShareLock' and granted and pid=pg_backend_pid()
+ and (classid::bigint << 32 | objid::bigint)=hashtextextended(${batch.importBatchId}::text,0))`,
+				})
+				.from(jobs)
+				.where(eq(jobs.id, job.id));
+			return row.held;
+		};
+		let held = false;
+		if (type === "processMedia")
+			await repos.job.finishAttempt(
+				job.id,
+				1,
+				{ status: "completed", result: null },
+				job.claimToken,
+				{
+					write: async (tx) => {
+						held = await inspect(requireJobTransaction(tx));
+					},
+				},
+			);
+		else held = await withClaimWrite(job, () => inspect(getExecutor()));
+		observe("lock", [held, await inspect(getExecutor())]);
+	},
+	check: (_history, trace, expected) =>
+		differs("lock", lockLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "missing shared lock",
+			law: lockLaw,
+			history: { fixed: "finisher" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: [false, false] })),
+		},
+	],
+});
+
+const PUBLICATION = "claim-publication-and-notification";
+oracleProperty({
+	id: PUBLICATION,
+	law: {
+		statement:
+			"Notify only after commit and remove only the rejected owner's link.",
+		authority: "#956",
+		limits:
+			"PGlite and local hard links, with lease expiry injected at the final claim check.",
+	},
+	owns: [
+		"src/infrastructure/jobs/claim-guard.ts#withClaimWrite",
+		"src/infrastructure/storage/publication.ts#trackPublishedLink",
+	],
+	histories: {
+		arbitrary: fc.record({ reject: fc.boolean(), replace: fc.boolean() }),
+		runs: 4,
+		fixedSeeds: [619],
+		fixed: [
+			{ name: "lost", history: { reject: true, replace: false } },
+			{ name: "replaced", history: { reject: true, replace: true } },
+			{ name: "success", history: { reject: false, replace: false } },
+		],
+	},
+	model: ({ reject, replace }) => [
+		0,
+		reject ? 0 : 1,
+		replace ? "other" : reject ? null : "own",
+	],
+	driver: async ({ reject, replace }, observe) => {
+		const job = await work("downloadImage", {});
+		let calls = 0;
+		let before = -1;
+		const src = path.join(dir, crypto.randomUUID());
+		const dst = src + ".link";
+		await fs.writeFile(src, "own");
+		const unsubscribe = RealtimeEventBus.subscribeToSource(
+			mediaSourceId,
+			() => {
+				calls++;
+			},
+		);
+		try {
+			await withClaimWrite(job, async () => {
+				await fs.link(src, dst);
+				trackPublishedLink(src, dst);
+				RealtimeEventBus.publishSource(mediaSourceId, "media-added", {
+					mediaId: crypto.randomUUID(),
+					filePath: "test",
+				});
+				before = calls;
+				if (replace) {
+					await fs.unlink(dst);
+					await fs.writeFile(dst, "other");
+				}
+				if (reject)
+					await getExecutor()
+						.update(jobs)
+						.set({ leaseExpiresAt: new Date(0) })
+						.where(eq(jobs.id, job.id));
+			});
+		} catch (error) {
+			if (
+				!reject ||
+				!(error instanceof Error) ||
+				error.message !== "Job claim lost"
+			)
+				throw error;
+		} finally {
+			unsubscribe();
+		}
+		observe("result", [
+			before,
+			calls,
+			await fs.readFile(dst, "utf8").catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== "ENOENT") throw error;
+				return null;
+			}),
+		]);
+	},
+	check: (history, trace, expected) =>
+		differs(
+			history.reject ? "rollback" : "commit",
+			PUBLICATION,
+			trace[0]?.value,
+			expected,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "premature notification",
+			law: PUBLICATION,
+			history: { fixed: "lost" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: [1, 1, null] })),
+		},
+	],
+});

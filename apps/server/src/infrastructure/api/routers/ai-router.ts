@@ -1,3 +1,4 @@
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ import {
 } from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import type { NapiInferenceOptions } from "dghs-imgutils-rs";
-import { sql } from "drizzle-orm";
+import { findLatestCcipJob } from "@solid-imager/db";
 import sharp from "sharp";
 import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
 import { nativeInferenceProcess } from "~/infrastructure/ai/native-inference-process";
@@ -155,6 +156,23 @@ function notifyBatchQueued(jobId: string): void {
 	}
 }
 
+async function queueVector(
+	type: "extract_ccip_vector" | "extract_embedding_vector",
+	input: { mediaSourceId: string; mediaId: string; force?: boolean },
+) {
+	try {
+		return await services.getJobRepository().create({
+			type,
+			mediaSourceId: input.mediaSourceId,
+			payload: { mediaId: input.mediaId, force: input.force },
+		});
+	} catch (error) {
+		if (error instanceof ResourceConflictError)
+			throw new ORPCError("CONFLICT", { message: error.message });
+		throw error;
+	}
+}
+
 export const aiRouter = os.router({
 	offload: os.offload.handler(async () => {
 		await inferenceLifecycle.offload();
@@ -162,11 +180,7 @@ export const aiRouter = os.router({
 	}),
 	startEmbeddingExtraction: os.startEmbeddingExtraction.handler(
 		async ({ input }) => {
-			const job = await services.getJobRepository().create({
-				type: "extract_embedding_vector",
-				mediaSourceId: input.mediaSourceId,
-				payload: { mediaId: input.mediaId, force: input.force },
-			});
+			const job = await queueVector("extract_embedding_vector", input);
 			return {
 				success: true,
 				message: "EmbeddingGemma 2 extraction queued",
@@ -468,17 +482,14 @@ export const aiRouter = os.router({
 				input.mediaSourceId,
 				input.mediaId,
 			);
-			const latestJob = await db.query.jobs.findFirst({
-				where: {
-					type: "extract_ccip_vector",
-					mediaSourceId: input.mediaSourceId,
-					RAW: (job) => sql`${job.payload}->>'mediaId' = ${input.mediaId}`,
-				},
-				orderBy: { createdAt: "desc" },
-			});
 			if (status.status === "ready" || status.status === "stale") {
 				return status;
 			}
+			const latestJob = await findLatestCcipJob(
+				db,
+				input.mediaSourceId,
+				input.mediaId,
+			);
 			if (
 				latestJob?.status === "pending" ||
 				latestJob?.status === "in_progress"
@@ -510,11 +521,7 @@ export const aiRouter = os.router({
 	}),
 
 	startCcipExtraction: os.startCcipExtraction.handler(async ({ input }) => {
-		const job = await services.getJobRepository().create({
-			type: "extract_ccip_vector",
-			mediaSourceId: input.mediaSourceId,
-			payload: { mediaId: input.mediaId, force: input.force },
-		});
+		const job = await queueVector("extract_ccip_vector", input);
 		logger.info(
 			{
 				jobId: job.id,

@@ -1,3 +1,4 @@
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { MediaMaintenanceRepository } from "@solid-imager/core/media";
@@ -238,7 +239,10 @@ export class MaintenanceService {
 				} catch (err) {
 					// Retry only a rejected statement. A dropped connection may have
 					// committed the entire batch, and standalone jobs need not be unique.
-					if (!isForeignKeyViolation(err)) {
+					if (
+						!(err instanceof ResourceConflictError) &&
+						!isForeignKeyViolation(err)
+					) {
 						logger.error(
 							{ err, count: pending.length },
 							"Unable to confirm recovery job batch",

@@ -6,6 +6,7 @@ import {
 	sourceExportJobPayloadSchema,
 	sourceRestoreJobPayloadSchema,
 	type Job,
+	type JobOutput,
 } from "@solid-imager/core/jobs";
 import { services } from "~/infrastructure/service-registry";
 import { BackupService } from "~/infrastructure/services/backup-service";
@@ -20,7 +21,10 @@ import {
 	webReadableToNodeStream,
 } from "~/infrastructure/utils/stream-utils";
 
-export async function processSourceExportJob(job: Job): Promise<void> {
+export async function processSourceExportJob(
+	job: Job,
+	output?: JobOutput,
+): Promise<void> {
 	if (!job.mediaSourceId) {
 		throw new Error(`Job ${job.id} missing mediaSourceId`);
 	}
@@ -30,26 +34,39 @@ export async function processSourceExportJob(job: Job): Promise<void> {
 		includeImages: payload.includeImages,
 		jobId: job.id,
 	});
-	const artifact = getArtifactMetadata(job.id, job.mediaSourceId, payload.mode);
-	const partialPath = getArtifactPartialPath(job.id, payload.mode);
+	// A late attempt can clean up only its own staging file and artifact.
+	const key = job.claimToken ? `${job.id}.${job.claimToken}` : job.id;
+	const artifact = getArtifactMetadata(key, job.mediaSourceId, payload.mode);
+	const partialPath = getArtifactPartialPath(key, payload.mode);
 	let artifactCommitted = false;
 
 	await fs.mkdir(path.dirname(artifact.path), { recursive: true });
-	await removeJobTransferFile(artifact.path);
-	await removeJobTransferFile(partialPath);
+
 	try {
 		await pipeline(
 			webReadableToNodeStream(asDumpStream(dump)),
-			createWriteStream(partialPath),
+			createWriteStream(partialPath, { flags: "wx" }),
 		);
 		await fs.rename(partialPath, artifact.path);
 		artifactCommitted = true;
 
 		const stat = await fs.stat(artifact.path);
-		await services.getJobRepository().setArtifact(job.id, {
-			...artifact,
-			size: stat.size,
-		});
+		if (output)
+			output.write = async (_tx, queue) =>
+				queue.setArtifact(
+					job.id,
+					{ ...artifact, size: stat.size },
+					job.claimToken,
+				);
+		else
+			await services.getJobRepository().setArtifact(
+				job.id,
+				{
+					...artifact,
+					size: stat.size,
+				},
+				job.claimToken,
+			);
 	} catch (error) {
 		if (artifactCommitted) {
 			await removeJobTransferFile(artifact.path);
@@ -70,25 +87,14 @@ export async function processSourceRestoreJob(job: Job): Promise<unknown> {
 		throw new Error("Invalid source restore input path");
 	}
 
-	let completed = false;
-	try {
-		if (payload.mode === "ndjson") {
-			const result = await BackupService.importSourceNdjson(
+	// The input remains available across crash recovery. Only the worker that
+	// commits the completed outcome may remove it.
+	await fs.access(payload.inputPath);
+	return payload.mode === "ndjson"
+		? BackupService.importSourceNdjson(
 				job.mediaSourceId,
 				payload.inputPath,
-			);
-			completed = true;
-			return result;
-		}
-		const result = await BackupService.importSourceTar(
-			job.mediaSourceId,
-			payload.inputPath,
-		);
-		completed = true;
-		return result;
-	} finally {
-		if (completed) {
-			await removeJobTransferFile(payload.inputPath);
-		}
-	}
+				job,
+			)
+		: BackupService.importSourceTar(job.mediaSourceId, payload.inputPath, job);
 }

@@ -24,6 +24,10 @@ describe("JobRepository", () => {
 						cancelRequestedAt: null,
 						cancelledAt: null,
 						attemptCount: 1,
+						claimToken: "11111111-1111-4111-8111-111111111111",
+						leaseExpiresAt: "2026-06-23T01:00:01.000Z",
+						retryCount: 0,
+						availableAt: null,
 						startedAt: "2026-06-23T00:00:01.000Z",
 						finishedAt: null,
 						artifactPath: null,
@@ -117,18 +121,14 @@ describe("JobRepository", () => {
 
 	it("returns the number of stale jobs requeued", async () => {
 		mockExecutor.returning.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-		const count = await repository.requeueStaleInProgress(
-			new Date("2026-06-23T00:00:00.000Z"),
-		);
+		const count = await repository.requeueStaleInProgress();
 
 		expect(count).toBe(1);
 		expect(mockExecutor.update).toHaveBeenCalledTimes(4);
 	});
 
 	it("does not requeue thumbnail batch parent progress records", async () => {
-		await repository.requeueStaleInProgress(
-			new Date("2026-06-23T00:00:00.000Z"),
-		);
+		await repository.requeueStaleInProgress();
 
 		const where = extractSqlText(mockExecutor.where.mock.calls[0]?.[0]);
 		expect(where).toContain("thumbnail_generation_parent");
@@ -153,9 +153,7 @@ describe("JobRepository", () => {
 
 	it("clears stale result and error markers when requeueing", async () => {
 		mockExecutor.returning.mockResolvedValueOnce([]);
-		await repository.requeueStaleInProgress(
-			new Date("2026-06-23T00:00:00.000Z"),
-		);
+		await repository.requeueStaleInProgress();
 
 		expect(mockExecutor.set).toHaveBeenCalledTimes(4);
 		expect(mockExecutor.set).toHaveBeenCalledWith({
@@ -163,7 +161,9 @@ describe("JobRepository", () => {
 			result: null,
 			error: null,
 			startedAt: null,
-			updatedAt: expect.any(Date),
+			updatedAt: expect.anything(),
+			claimToken: null,
+			leaseExpiresAt: null,
 		});
 	});
 

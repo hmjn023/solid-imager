@@ -6,7 +6,7 @@ import {
 	generateThumbnailJobPayloadSchema,
 	type ThumbnailSize,
 } from "@solid-imager/core/thumbnails";
-import type { Job } from "@solid-imager/core/jobs";
+import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import type { Media } from "~/infrastructure/db/schema";
 import {
 	notifyJob,
@@ -18,6 +18,18 @@ import {
 	DrizzleSourceRepository,
 } from "~/infrastructure/db/repositories";
 import { services } from "~/infrastructure/service-registry";
+
+type Publication = Awaited<
+	ReturnType<typeof import("./media-guard").preparePublication>
+>;
+async function publicationFor(
+	job: Job | undefined,
+	media: Pick<Media, "id" | "filePath">,
+) {
+	if (!job) return;
+	const { preparePublication } = await import("./media-guard");
+	return preparePublication(job, media.id, media.filePath);
+}
 
 const sourceRepo = DrizzleSourceRepository;
 
@@ -115,19 +127,23 @@ export async function generateThumbnail(
 	media: Pick<Media, "id" | "filePath">,
 	sourcePath: string,
 	mediaSourceId: string,
+	job?: Job,
 ): Promise<void> {
+	const publication = await publicationFor(job, media);
 	const inputPath = path.join(sourcePath, media.filePath);
 	await generateThumbnailAtSize(
 		inputPath,
 		mediaSourceId,
 		media.id,
 		THUMBNAIL_SIZE_LARGE,
+		publication,
 	);
 	await generateThumbnailAtSize(
 		getThumbnailPath(mediaSourceId, media.id, THUMBNAIL_SIZE_LARGE),
 		mediaSourceId,
 		media.id,
 		THUMBNAIL_SIZE_SMALL,
+		publication,
 	);
 }
 
@@ -142,12 +158,14 @@ async function generateThumbnailAtSize(
 	mediaSourceId: string,
 	mediaId: string,
 	size: ThumbnailSize,
+	publication?: Publication,
 ): Promise<void> {
 	const inputBefore = await fs.stat(inputPath);
 	const storageConfig = getStorageConfig();
 	const outputPath = getThumbnailPath(mediaSourceId, mediaId, size);
 	// Import and AI can request the same video frame before either has published it.
 	const key = JSON.stringify([
+		publication?.token,
 		inputPath,
 		inputRevision(inputBefore),
 		outputPath,
@@ -164,6 +182,7 @@ async function generateThumbnailAtSize(
 		outputPath,
 		size,
 		storageConfig,
+		publication,
 	).finally(() => thumbnailRenders.delete(key));
 	thumbnailRenders.set(key, rendering);
 	return rendering;
@@ -175,6 +194,7 @@ async function publishThumbnail(
 	outputPath: string,
 	size: ThumbnailSize,
 	storageConfig: ReturnType<typeof getStorageConfig>,
+	publication?: Publication,
 ): Promise<void> {
 	await fs.mkdir(path.dirname(outputPath), { recursive: true });
 	const temporaryPath = `${outputPath}.${randomUUID()}.webp`;
@@ -203,7 +223,15 @@ async function publishThumbnail(
 		// Preserve the input generation even if it changes between this check and rename.
 		await fs.utimes(temporaryPath, inputBefore.atime, inputBefore.mtime);
 		// Readers, including AI inference, must never see a partly written thumbnail.
-		await fs.rename(temporaryPath, outputPath);
+		const rename = async () => {
+			if (
+				inputRevision(inputBefore) !== inputRevision(await fs.stat(inputPath))
+			)
+				throw new Error("Media changed before thumbnail publication");
+			await fs.rename(temporaryPath, outputPath);
+		};
+		if (publication) await publication.publish(rename);
+		else await rename();
 	} finally {
 		await fs.rm(temporaryPath, { force: true });
 	}
@@ -213,6 +241,7 @@ export async function generateThumbnailForMedia(
 	mediaSourceId: string,
 	mediaId: string,
 	size: ThumbnailSize,
+	job?: Job,
 ): Promise<void> {
 	const [source, media] = await Promise.all([
 		sourceRepo.findById(mediaSourceId),
@@ -230,6 +259,7 @@ export async function generateThumbnailForMedia(
 		throw new Error("Local source path is missing");
 	}
 
+	const publication = await publicationFor(job, media);
 	const originalPath = path.join(sourcePath, media.filePath);
 	if (size === THUMBNAIL_SIZE_SMALL) {
 		const largePath = getThumbnailPath(
@@ -245,6 +275,7 @@ export async function generateThumbnailForMedia(
 				mediaSourceId,
 				mediaId,
 				THUMBNAIL_SIZE_LARGE,
+				publication,
 			);
 		}
 		await generateThumbnailAtSize(
@@ -252,6 +283,7 @@ export async function generateThumbnailForMedia(
 			mediaSourceId,
 			mediaId,
 			THUMBNAIL_SIZE_SMALL,
+			publication,
 		);
 		return;
 	}
@@ -261,6 +293,7 @@ export async function generateThumbnailForMedia(
 		mediaSourceId,
 		mediaId,
 		THUMBNAIL_SIZE_LARGE,
+		publication,
 	);
 }
 
@@ -419,7 +452,10 @@ export async function queueThumbnailGeneration(
 	await queued;
 }
 
-export async function processThumbnailGenerationJob(job: Job): Promise<void> {
+export async function processThumbnailGenerationJob(
+	job: Job,
+	output?: JobOutput,
+): Promise<void> {
 	const payload = generateThumbnailJobPayloadSchema.parse(job.payload);
 	if (!job.mediaSourceId) {
 		throw new Error("Thumbnail generation job is missing mediaSourceId");
@@ -430,15 +466,23 @@ export async function processThumbnailGenerationJob(job: Job): Promise<void> {
 			job.mediaSourceId,
 			payload.mediaId,
 			payload.size,
+			output ? job : undefined,
 		);
-		notifySource(job.mediaSourceId, "thumbnail-generated", {
-			mediaId: payload.mediaId,
-			size: payload.size,
-			timestamp: new Date().toISOString(),
-		});
-		await updateThumbnailParentProgress(job, true);
+		const source = job.mediaSourceId;
+		const notify = () =>
+			notifySource(source, "thumbnail-generated", {
+				mediaId: payload.mediaId,
+				size: payload.size,
+				timestamp: new Date().toISOString(),
+			});
+		notify();
+		if (output) {
+			if (job.parentId) output.progress = { processed: 1, failed: 0 };
+		} else {
+			await updateThumbnailParentProgress(job, true);
+		}
 	} catch (error) {
-		await updateThumbnailParentProgress(job, false);
+		if (!output) await updateThumbnailParentProgress(job, false);
 		throw error;
 	}
 }
@@ -457,6 +501,7 @@ async function updateThumbnailParentProgress(
 		job.attemptCount ?? 0,
 		succeeded ? 1 : 0,
 		succeeded ? 0 : 1,
+		job.claimToken,
 	);
 	if (!progress) {
 		return;

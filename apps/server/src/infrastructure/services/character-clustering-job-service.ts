@@ -1,3 +1,4 @@
+import { onJobRejection } from "../db/job-effects";
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
@@ -52,7 +53,15 @@ export async function processCharacterClusteringJob(
 			options,
 		);
 		if (await repo.isCancellationRequested(job.id)) return;
-		await rename(staging, path.join(root, name));
+		const publish = async () => {
+			const destination = path.join(root, name);
+			await rename(staging, destination);
+			onJobRejection(() => rename(destination, staging));
+		};
+		if (job.claimToken) {
+			const { withClaimWrite } = await import("../jobs/claim-guard");
+			await withClaimWrite(job, publish);
+		} else await publish();
 		return { success: true };
 	} finally {
 		await rm(staging, { recursive: true, force: true });

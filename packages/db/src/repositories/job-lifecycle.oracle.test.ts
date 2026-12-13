@@ -9,7 +9,7 @@ import { createTestDatabase } from "../tests/test-database";
 import { createJobRepository } from "./job-repository";
 
 const expiredAt = new Date("2000-01-01T00:00:00.000Z");
-const recoveryCutoff = new Date("2001-01-01T00:00:00.000Z");
+
 const lawId = "standalone-job-lifecycle";
 
 type Action =
@@ -163,7 +163,6 @@ function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 			if (job?.status === "pending") cancel(job);
 			if (job?.status === "in_progress") {
 				job.cancelRequested = true;
-				job.expired = false;
 			}
 			return null;
 		}
@@ -192,6 +191,7 @@ function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 			const job = queue.get(jobId(action.index));
 			if (
 				job?.status !== "in_progress" ||
+				job.expired ||
 				finishAttemptNumber(action, job.attempt) !== job.attempt
 			)
 				return null;
@@ -444,11 +444,11 @@ oracleProperty({
 						// Set the timestamp directly so a history can age one job without waiting.
 						await database
 							.update(jobs)
-							.set({ updatedAt: expiredAt })
+							.set({ leaseExpiresAt: expiredAt })
 							.where(eq(jobs.id, jobId(action.index)));
 						break;
 					case "requeue":
-						outcome = await repository.requeueStaleInProgress(recoveryCutoff);
+						outcome = await repository.requeueStaleInProgress();
 						break;
 					case "finish": {
 						const id = jobId(action.index);
@@ -463,6 +463,7 @@ oracleProperty({
 							id,
 							finishAttemptNumber(action, job?.attemptCount),
 							action.outcome,
+							job?.claimToken,
 						);
 						break;
 					}

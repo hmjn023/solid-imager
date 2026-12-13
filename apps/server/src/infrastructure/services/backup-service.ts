@@ -1,3 +1,5 @@
+import type { Job } from "@solid-imager/core/jobs";
+import { lockCurrentJob } from "../jobs/claim-guard";
 import {
 	libraryStatisticsCache,
 	sourceMediaCountsCache,
@@ -429,7 +431,7 @@ export const BackupService = {
 	 * Restores media metadata from a JSON dump.
 	 * Optimized with Bulk Operations.
 	 */
-	async restoreSource(mediaSourceId: string, items: unknown[]) {
+	async restoreSource(mediaSourceId: string, items: unknown[], job?: Job) {
 		const mediaSource = await db.query.mediaSources.findFirst({
 			where: { id: mediaSourceId },
 		});
@@ -451,6 +453,7 @@ export const BackupService = {
 		}
 
 		const restore = async (tx: BackupDbClient, nativeTx?: TransactionSQL) => {
+			if (job) await lockCurrentJob(tx, job);
 			const { tagMap, authorMap, projectMap, ipMap, charMap } =
 				await this._restoreMasterData(validItems, tx);
 
@@ -473,6 +476,7 @@ export const BackupService = {
 				tx,
 				nativeTx,
 			);
+			if (job) await lockCurrentJob(tx, job);
 		};
 
 		const client = db.$client;
@@ -991,7 +995,11 @@ export const BackupService = {
 	/**
 	 * Imports media data from an NDJSON file.
 	 */
-	async importSourceNdjson(mediaSourceId: string, ndjsonFilePath: string) {
+	async importSourceNdjson(
+		mediaSourceId: string,
+		ndjsonFilePath: string,
+		job?: Job,
+	) {
 		const fsSync = await import("node:fs");
 
 		if (!fsSync.existsSync(ndjsonFilePath)) {
@@ -1015,26 +1023,29 @@ export const BackupService = {
 
 		const flushBatch = async () => {
 			if (batch.length === 0) return;
-			const result = await this.restoreSource(mediaSourceId, batch);
+			const result = await this.restoreSource(mediaSourceId, batch, job);
 			totalProcessed += result.processed;
 			totalSkipped += result.skipped;
 			allErrors.push(...result.errors);
 			batch = [];
 		};
 
-		for await (const line of rl) {
-			if (!line.trim()) continue;
-			try {
-				const item: unknown = JSON.parse(line);
-				batch.push(item);
-				if (batch.length >= 2000) {
-					await flushBatch();
+		try {
+			for await (const line of rl) {
+				if (!line.trim()) continue;
+				try {
+					const item: unknown = JSON.parse(line);
+					batch.push(item);
+				} catch (e) {
+					allErrors.push(`Failed to parse line: ${getErrorMessage(e)}`);
 				}
-			} catch (e) {
-				allErrors.push(`Failed to parse line: ${getErrorMessage(e)}`);
+				if (batch.length >= 2000) await flushBatch();
 			}
+			await flushBatch();
+		} finally {
+			rl.close();
+			fileStream.destroy();
 		}
-		await flushBatch();
 
 		return {
 			importedCount: totalProcessed,
@@ -1043,7 +1054,7 @@ export const BackupService = {
 		};
 	},
 
-	async importSourceTar(mediaSourceId: string, tarFilePath: string) {
+	async importSourceTar(mediaSourceId: string, tarFilePath: string, job?: Job) {
 		const mediaSource = await db.query.mediaSources.findFirst({
 			where: { id: mediaSourceId },
 		});
@@ -1086,7 +1097,15 @@ export const BackupService = {
 					if (entry.isDirectory()) {
 						await restoreImagesRecursive(fullPath, relPath);
 					} else {
-						await driver.put(relPath, await fs.readFile(fullPath));
+						const bytes = await fs.readFile(fullPath);
+						if (job)
+							await driver.put(relPath, bytes, (rename) =>
+								db.transaction(async (tx) => {
+									await lockCurrentJob(tx, job);
+									await rename();
+								}),
+							);
+						else await driver.put(relPath, bytes);
 					}
 				}
 			};
@@ -1096,6 +1115,7 @@ export const BackupService = {
 			const restoreResult = await this.importSourceNdjson(
 				mediaSourceId,
 				ndjsonPath,
+				job,
 			);
 
 			if (restoreResult.skippedCount || restoreResult.errors.length)

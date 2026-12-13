@@ -1,3 +1,4 @@
+import type { Transaction } from "../interfaces/transaction-manager";
 import type {
 	JobStatus,
 	JobAttemptOutcome,
@@ -19,6 +20,10 @@ export type Job = {
 	cancelRequestedAt?: Date | null;
 	cancelledAt?: Date | null;
 	attemptCount?: number;
+	claimToken?: string | null;
+	leaseExpiresAt?: Date | null;
+	availableAt?: Date | null;
+	retryCount?: number;
 	startedAt?: Date | null;
 	finishedAt?: Date | null;
 	artifactPath?: string | null;
@@ -26,6 +31,30 @@ export type Job = {
 	artifactContentType?: string | null;
 	artifactSize?: number | null;
 	artifactExpiresAt?: Date | null;
+};
+
+/** In-memory work prepared by a processor, never serialized into a job. */
+export type JobOutput = {
+	write?: (
+		tx: Transaction,
+		queue: Pick<
+			IJobRepository,
+			"createIfUnique" | "create" | "setBatchTotal" | "setArtifact"
+		>,
+	) => Promise<void>;
+	progress?: { processed: number; failed: number };
+	afterCommit?: () => void;
+};
+
+/** Identity of a claimed vector job at its storage boundary. */
+export type VectorJobAttempt = {
+	/** Exact modified_at values captured before inference for work without a single admission revision. */
+	mediaStamps?: ReadonlyMap<string, string>;
+	output?: JobOutput;
+	id: string;
+	attemptCount: number;
+	claimToken?: string | null;
+	mediaSourceId: string;
 };
 
 /** Job creation fields; the repository supplies omitted defaults. */
@@ -69,12 +98,14 @@ export type IJobRepository = {
 	): Promise<number>;
 	/** Creates the non-executable parent and its dispatch request in one transaction. */
 	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
-	/** Resolves cancellation and the proposed outcome in a single CAS; null means this attempt no longer owns the job. */
+	/** Resolves cancellation and the outcome atomically. Pending means a scheduled retry, null means lost ownership. */
 	finishAttempt(
 		id: string,
 		attemptCount: number,
 		outcome: JobAttemptOutcome,
-	): Promise<JobTerminalStatus | null>;
+		claimToken: Job["claimToken"],
+		output?: JobOutput,
+	): Promise<JobTerminalStatus | "pending" | null>;
 	/** Finalizes an open aggregate only after its known item count is accounted for. */
 	finishBatch(id: string): Promise<JobTerminalStatus | null>;
 	createIfUnique(
@@ -91,28 +122,12 @@ export type IJobRepository = {
 			includeTypes?: string[];
 		},
 	): Promise<Job[]>;
-	markAsInProgress(id: string): Promise<void>;
-	markAsCompleted(
-		id: string,
-		result: unknown,
-		attemptCount: number,
-	): Promise<boolean>;
-	markAsFailed(
-		id: string,
-		error: string,
-		attemptCount: number,
-	): Promise<boolean>;
 	/** Reopens failed work and its existing targets in one transaction. */
 	retryFailedBatch(
 		id: string,
 		replacementUploadId?: string,
 	): Promise<Job | null>;
 	requestCancellation(id: string): Promise<void>;
-	markAsCancelled(
-		id: string,
-		reason: string | undefined,
-		attemptCount: number,
-	): Promise<boolean>;
 	isCancellationRequested(id: string): Promise<boolean>;
 	setArtifact(
 		id: string,
@@ -123,8 +138,14 @@ export type IJobRepository = {
 			size: number;
 			expiresAt: Date;
 		},
+		claimToken: Job["claimToken"],
 	): Promise<void>;
-	update(id: string, data: Partial<Job>, attempt?: number): Promise<void>;
+	update(
+		id: string,
+		data: Partial<Job>,
+		attempt?: number,
+		claimToken?: string | null,
+	): Promise<void>;
 	setBatchTotal(parentId: string, total: number): Promise<BatchProgress>;
 	recordBatchChildOutcome(
 		parentId: string,
@@ -132,6 +153,7 @@ export type IJobRepository = {
 		attempt: number,
 		processed: number,
 		failed: number,
+		claimToken: Job["claimToken"],
 	): Promise<BatchProgress | null>;
 	incrementProgress(
 		id: string,
@@ -148,10 +170,16 @@ export type IJobRepository = {
 		options?: {
 			excludeTypes?: string[];
 			includeTypes?: string[];
+			poolLimit?: number;
 			createdBefore?: Date;
 			preferStandalone?: boolean;
 			standaloneOnly?: boolean;
 		},
 	): Promise<Job[]>;
-	requeueStaleInProgress(olderThan: Date): Promise<number>;
+	renewLease(
+		id: string,
+		attempt: number,
+		claimToken: Job["claimToken"],
+	): Promise<boolean>;
+	requeueStaleInProgress(): Promise<number>;
 };

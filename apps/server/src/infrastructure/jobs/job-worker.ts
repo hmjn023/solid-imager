@@ -1,14 +1,23 @@
+import { batchParentPayloadSchema } from "@solid-imager/core/tagging";
+import { JobOutputError } from "@solid-imager/db";
+import { shouldRetryJob } from "./job-retry";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
-import { importAiStages, readImportBatch } from "@solid-imager/core/jobs";
+import {
+	sourceRestoreJobPayloadSchema,
+	importAiStages,
+	readImportBatch,
+} from "@solid-imager/core/jobs";
 import type { AppConfig } from "@solid-imager/core/config";
 import type {
 	IJobRepository,
 	Job,
 	JobAttemptOutcome,
+	JobOutput,
 } from "@solid-imager/core/jobs";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { logger } from "~/infrastructure/logger";
 import {
+	isJobTransferPath,
 	cleanupExpiredJobTransferFiles,
 	cleanupOrphanedJobTransferFiles,
 	removeJobTransferFile,
@@ -48,7 +57,6 @@ function toJsonSafeValue(value: unknown): JsonSafeValue {
 	return null;
 }
 
-const StaleInProgressJobMs = 60 * 60 * 1000;
 const SingleAdmissionInterval = 16;
 const JobHeartbeatMs = 5 * 60 * 1000;
 const PublicJobFailureMessage = "Job failed";
@@ -57,6 +65,8 @@ const PublicJobFailureMessage = "Job failed";
 // claims in the repository so locking, import dependencies and cutoffs apply.
 async function prepareClaims(
 	repo: IJobRepository,
+	general: number,
+	ai: number,
 ): Promise<IJobRepository["claimPending"]> {
 	const types = await repo.peekPendingTypes();
 	return async (limit, options) => {
@@ -70,7 +80,14 @@ async function prepareClaims(
 			)
 		)
 			return [];
-		return repo.claimPending(limit, options);
+		const type = options?.includeTypes?.[0];
+		const poolLimit =
+			type === "source_export" || type === "generate_thumbnail"
+				? 1
+				: type
+					? ai
+					: general;
+		return repo.claimPending(limit, { ...options, poolLimit });
 	};
 }
 
@@ -97,20 +114,23 @@ export class JobWorker {
 	private activeExportJobs = 0;
 
 	private readonly jobRepo: IJobRepository;
-	private readonly processor: (job: Job) => Promise<unknown>;
+	private readonly processor: (
+		job: Job,
+		signal?: AbortSignal,
+		output?: JobOutput,
+	) => Promise<unknown>;
 
-	private readonly aiJobTypes = new Set([
-		"auto_tagging",
-		"extract_ccip_vector",
-		"extract_embedding_batch",
-		"extract_embedding_vector",
-	]);
+	private readonly aiJobTypes = new Set<string>(importAiStages.flat());
 	private readonly thumbnailJobTypes = new Set(["generate_thumbnail"]);
 	private readonly exportJobTypes = new Set(["source_export"]);
 
 	constructor(
 		jobRepo: IJobRepository,
-		processor: (job: Job) => Promise<unknown>,
+		processor: (
+			job: Job,
+			signal?: AbortSignal,
+			output?: JobOutput,
+		) => Promise<unknown>,
 		private readonly offload: () => Promise<void> = async () => {},
 	) {
 		this.jobRepo = jobRepo;
@@ -191,7 +211,11 @@ export class JobWorker {
 		this.pollRequested = false;
 
 		try {
-			const claim = await prepareClaims(this.jobRepo);
+			const claim = await prepareClaims(
+				this.jobRepo,
+				this.concurrency,
+				this.aiConcurrency,
+			);
 			if (!this.isRunning) return;
 			try {
 				if (!this.offloading) await this.pollAiStage(claim);
@@ -374,6 +398,16 @@ export class JobWorker {
 		}
 	}
 
+	private async cancellationBeforeStart(id: string) {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await this.jobRepo.isCancellationRequested(id);
+			} catch (error) {
+				if (attempt >= 2) throw error;
+				await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+			}
+		}
+	}
 	private async processJob(job: Job) {
 		const attemptCount = job.attemptCount ?? 0;
 		this.activeJobs++;
@@ -390,17 +424,33 @@ export class JobWorker {
 		if (isExportJob) {
 			this.activeExportJobs++;
 		}
+		const controller = new AbortController();
+		let renewing = false;
 		const heartbeatId = setInterval(() => {
-			void Promise.resolve(
-				this.jobRepo.update(job.id, { updatedAt: new Date() }, attemptCount),
-			).catch((error) => {
-				logger.error(
-					{ err: error, jobId: job.id },
-					"Failed to update job heartbeat",
-				);
-			});
+			if (renewing) return;
+			renewing = true;
+			void this.jobRepo
+				.renewLease(job.id, attemptCount, job.claimToken)
+				.then((renewed) => {
+					if (!renewed) {
+						clearInterval(heartbeatId);
+						controller.abort(new Error("Job lease lost or cancelled"));
+						logger.warn(
+							{ jobId: job.id, attemptCount },
+							"Job heartbeat rejected",
+						);
+					}
+				})
+				.catch((error) =>
+					logger.error(
+						{ err: error, jobId: job.id },
+						"Failed to update job heartbeat",
+					),
+				)
+				.finally(() => {
+					renewing = false;
+				});
 		}, JobHeartbeatMs);
-
 		logger.info(
 			{
 				jobId: job.id,
@@ -412,26 +462,66 @@ export class JobWorker {
 			"Job started",
 		);
 		try {
-			if (await this.jobRepo.isCancellationRequested(job.id)) {
-				await this.finishAttempt(job, { status: "cancelled" });
-				return;
+			const output: JobOutput = {};
+			let outcome: JobAttemptOutcome;
+			let started = false;
+			try {
+				if (await this.cancellationBeforeStart(job.id))
+					outcome = { status: "cancelled" };
+				else {
+					started = true;
+					const result = await this.processor(job, controller.signal, output);
+					outcome = {
+						status: "completed",
+						result:
+							result !== undefined
+								? toJsonSafeValue(result)
+								: { success: true },
+					};
+				}
+			} catch (error) {
+				const retryable = !started || shouldRetryJob(job, error);
+				logger.warn(
+					{ err: error, jobId: job.id, attemptCount, retryable },
+					"Job processor failed",
+				);
+				outcome = {
+					status: "failed",
+					error: error instanceof Error ? error.message : String(error),
+					...(retryable && { retryable: true }),
+					...(!started && { beforeStart: true }),
+				};
 			}
-			const result = await this.processor(job);
-			await this.finishAttempt(job, {
-				status: "completed",
-				result:
-					result !== undefined ? toJsonSafeValue(result) : { success: true },
-			});
+			try {
+				await this.finishAttempt(
+					job,
+					outcome,
+					output.write || output.progress || output.afterCommit
+						? output
+						: undefined,
+				);
+			} catch (error) {
+				// Only a known rolled-back output error may be submitted as a failure.
+				if (!(error instanceof JobOutputError)) throw error;
+				const cause = error.cause;
+				logger.warn({ err: cause, jobId: job.id }, "Job output rolled back");
+				await this.finishAttempt(job, {
+					status: "failed",
+					error: cause instanceof Error ? cause.message : String(cause),
+					retryable: shouldRetryJob(job, cause),
+				});
+			}
 			logger.info(
 				{ jobId: job.id, attemptCount, durationMs: Date.now() - startedAt },
 				"Job attempt finished",
 			);
 		} catch (error) {
-			logger.error({ err: error, jobId: job.id, attemptCount }, "Job failed");
-			await this.finishAttempt(job, {
-				status: "failed",
-				error: error instanceof Error ? error.message : String(error),
-			});
+			// A storage failure can mean the commit succeeded. Let the lease settle
+			// instead of converting an uncertain commit into a second outcome.
+			logger.error(
+				{ err: error, jobId: job.id, attemptCount },
+				"Unable to confirm job attempt",
+			);
 		} finally {
 			clearInterval(heartbeatId);
 			this.activeJobs--;
@@ -452,11 +542,14 @@ export class JobWorker {
 	private async finishAttempt(
 		job: Job,
 		outcome: JobAttemptOutcome,
+		output?: JobOutput,
 	): Promise<void> {
 		const status = await this.jobRepo.finishAttempt(
 			job.id,
 			job.attemptCount ?? 0,
 			outcome,
+			job.claimToken,
+			output,
 		);
 		if (!status) {
 			logger.warn(
@@ -467,6 +560,13 @@ export class JobWorker {
 		}
 		// Notification failures cannot undo a committed outcome or turn success into failure.
 		try {
+			if (status === "pending") {
+				RealtimeEventBus.publishJob("job-retried", {
+					jobId: job.id,
+					message: "Automatic retry scheduled",
+				});
+				return;
+			}
 			if (job.type === "import_upload" && status !== "failed") {
 				const { cleanupReplayedUpload } =
 					await import("~/infrastructure/services/import-submission-retry");
@@ -474,6 +574,15 @@ export class JobWorker {
 			}
 			const batch = readImportBatch(job);
 			if (status === "completed") {
+				if (job.type === "source_restore") {
+					const payload = sourceRestoreJobPayloadSchema.safeParse(job.payload);
+					if (
+						payload.success &&
+						isJobTransferPath(job.id, payload.data.inputPath)
+					)
+						await removeJobTransferFile(payload.data.inputPath);
+				}
+				output?.afterCommit?.();
 				RealtimeEventBus.publishJob("job-completed", {
 					jobId: job.id,
 					...(batch && { importBatchId: batch.importBatchId }),
@@ -499,7 +608,17 @@ export class JobWorker {
 			}
 			const parentId = job.parentId;
 			if (parentId) {
-				const parentStatus = (await this.jobRepo.findById(parentId))?.status;
+				const parent = await this.jobRepo.findById(parentId);
+				const parentStatus = parent?.status;
+				if (output?.progress && parentStatus === "in_progress") {
+					const progress = batchParentPayloadSchema.safeParse(parent?.payload);
+					if (progress.success)
+						RealtimeEventBus.publishJob("job-progress", {
+							jobId: parentId,
+							processed: progress.data.processed,
+							total: progress.data.total,
+						});
+				}
 				if (parentStatus === "failed")
 					RealtimeEventBus.publishJob("job-failed", {
 						jobId: parentId,
@@ -520,11 +639,10 @@ export class JobWorker {
 	}
 
 	private async recoverStaleJobs() {
-		const olderThan = new Date(Date.now() - StaleInProgressJobMs);
 		try {
-			const count = await this.jobRepo.requeueStaleInProgress(olderThan);
+			const count = await this.jobRepo.requeueStaleInProgress();
 			if (count > 0) {
-				logger.warn({ count, olderThan }, "Requeued stale in-progress jobs");
+				logger.warn({ count }, "Requeued stale in-progress jobs");
 				this.requestPoll();
 			}
 			try {
@@ -546,7 +664,10 @@ export class JobWorker {
 					"Failed to clean up orphaned transfer files",
 				);
 			}
-			await cleanupExpiredJobTransferFiles();
+			await cleanupExpiredJobTransferFiles(
+				Date.now(),
+				this.jobRepo.findById.bind(this.jobRepo),
+			);
 		} catch (error) {
 			logger.error(
 				{ err: error },

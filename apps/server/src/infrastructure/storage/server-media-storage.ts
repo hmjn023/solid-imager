@@ -1,3 +1,4 @@
+import { trackPublishedLink } from "./publication";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -33,6 +34,10 @@ async function publishMediaFile(
 	targetPath: string,
 	contents: Blob | ArrayBuffer | Uint8Array,
 	overwrite: boolean | undefined,
+	publish: (
+		metadata: MediaMetadata,
+		commit: () => Promise<void>,
+	) => Promise<void>,
 ): Promise<MediaMetadata> {
 	const parent = path.dirname(targetPath);
 	const staging = await fs.mkdtemp(path.join(parent, ".solid-imager-"));
@@ -42,11 +47,14 @@ async function publishMediaFile(
 		await Bun.write(stagedPath, contents);
 		const metadata = await ServerMediaStorage.getFileMetadata(stagedPath);
 		// Existing readers keep the previous inode while new readers get the entire replacement.
-		if (overwrite) {
-			await fs.rename(stagedPath, targetPath);
-		} else {
-			await fs.link(stagedPath, targetPath);
-		}
+		await publish(metadata, async () => {
+			if (overwrite) {
+				await fs.rename(stagedPath, targetPath);
+			} else {
+				await fs.link(stagedPath, targetPath);
+				trackPublishedLink(stagedPath, targetPath);
+			}
+		});
 		return metadata;
 	} finally {
 		await fs.rm(staging, { force: true, recursive: true }).catch((err) => {
@@ -59,11 +67,7 @@ export const ServerMediaStorage: IMediaStorage = {
 	async saveFile(
 		basePath: string,
 		file: { name: string; arrayBuffer(): Promise<ArrayBuffer | Uint8Array> },
-		options: {
-			filename?: string;
-			overwrite?: boolean;
-			autoIncrement?: boolean;
-		},
+		options: Parameters<IMediaStorage["saveFile"]>[2],
 	): Promise<MediaStorageResult> {
 		const uploadRequest = options;
 		let targetFileName = uploadRequest.filename || file.name;
@@ -107,6 +111,18 @@ export const ServerMediaStorage: IMediaStorage = {
 			targetFilePath,
 			await file.arrayBuffer(),
 			uploadRequest.overwrite,
+			(metadata, commit) =>
+				options.publish
+					? options.publish(
+							{
+								...metadata,
+								filePath: relativeFilePath,
+								fileName: targetFileName,
+								conflict,
+							},
+							commit,
+						)
+					: commit(),
 		).catch((error: NodeJS.ErrnoException) => {
 			if (error.code === "EEXIST")
 				throw new MediaFileConflictError(relativeFilePath);
@@ -308,11 +324,7 @@ export const ServerMediaStorage: IMediaStorage = {
 	async copyFile(
 		sourcePath: string,
 		targetBasePath: string,
-		options: {
-			filename?: string;
-			overwrite?: boolean;
-			autoIncrement?: boolean;
-		},
+		options: Parameters<IMediaStorage["copyFile"]>[2],
 	): Promise<MediaStorageResult> {
 		const uploadRequest = options;
 		const sourceFileName = path.basename(sourcePath);
@@ -364,6 +376,7 @@ export const ServerMediaStorage: IMediaStorage = {
 			targetFilePath,
 			Bun.file(sourcePath),
 			uploadRequest.overwrite,
+			(metadata, commit) => commit(),
 		).catch((error: NodeJS.ErrnoException) => {
 			if (error.code === "EEXIST")
 				throw new MediaFileConflictError(relativeFilePath);

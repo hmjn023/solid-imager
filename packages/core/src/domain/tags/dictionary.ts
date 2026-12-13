@@ -85,7 +85,11 @@ export type TagDictionaryLegacyResult = z.infer<
 export type TagDictionaryMigration = z.infer<
 	typeof tagDictionaryMigrationSchema
 >;
-type TagDictionaryAttempt = { id: string; number: number };
+type TagDictionaryAttempt = {
+	id: string;
+	number: number;
+	claimToken?: string | null;
+};
 
 /** Danbooru uses underscores while some datasets export spaces. */
 export function canonicalTagName(name: string): string {

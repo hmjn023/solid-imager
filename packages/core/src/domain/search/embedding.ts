@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+/** Model identifier used to partition current CCIP vectors. */
+export const CCIP_MODEL = "ccip-caformer-24-randaug-pruned";
+/** Version of the current CCIP embedding space. */
+export const CCIP_EMBEDDING_VERSION = 1;
+
 /** Dimensions, model identifier and format version used for stored embeddings. */
 export const EMBEDDING_GEMMA_DIMENSIONS = 768;
 export const EMBEDDING_GEMMA_MODEL = "embeddinggemma-2-q8-768";

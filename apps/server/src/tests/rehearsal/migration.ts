@@ -15,7 +15,7 @@ import {
 	jobs,
 	ccipEmbeddings,
 } from "@solid-imager/db/schema";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { MIGRATIONS_DIR } from "../paths";
 
 export async function oldSchema(root: string) {
@@ -87,24 +87,13 @@ export async function seed(db: DrizzleExecutor, root: string) {
 		mediaModifiedAt: media.modifiedAt,
 		extractedAt: media.modifiedAt,
 	});
-	const [parent] = await db
-		.insert(jobs)
-		.values({
-			type: "bulk_tagging_parent",
-			status: "in_progress",
-			payload: { processed: 1, total: 2, failed: 0 },
-		})
-		.returning();
-	await db.insert(jobs).values([
-		{
-			parentId: parent.id,
-			type: "auto_tagging",
-			status: "completed",
-			attemptCount: 1,
-			result: { mediaId },
-		},
-		{ parentId: parent.id, type: "auto_tagging", payload: { mediaId } },
-	]);
+	// Seed by explicit legacy columns so a new job field cannot leak into the old schema.
+	const parentId = crypto.randomUUID();
+	await db.execute(sql`INSERT INTO jobs(id,type,status,payload) VALUES
+ (${parentId},'bulk_tagging_parent','in_progress','{"processed":1,"total":2,"failed":0}')`);
+	await db.execute(sql`INSERT INTO jobs(parent_id,type,status,attempt_count,result,payload) VALUES
+ (${parentId},'auto_tagging','completed',1,jsonb_build_object('mediaId',${mediaId}::text),null),
+ (${parentId},'auto_tagging','pending',0,null,jsonb_build_object('mediaId',${mediaId}::text))`);
 	return link;
 }
 
@@ -126,7 +115,12 @@ export async function snapshot(db: DrizzleExecutor) {
 	const result: Record<string, string[]> = {};
 	for (const [name, table] of Object.entries(tables)) {
 		const rows = await db
-			.select({ row: sql<string>`to_jsonb(t)::text` })
+			.select({
+				row:
+					table === jobs
+						? sql<string>`CASE WHEN to_jsonb(t)->>'claim_token' IS NULL AND to_jsonb(t)->>'lease_expires_at' IS NULL AND to_jsonb(t)->>'available_at' IS NULL AND coalesce(to_jsonb(t)->>'retry_count','0')='0' THEN (to_jsonb(t) - 'claim_token' - 'lease_expires_at' - 'available_at' - 'retry_count')::text ELSE to_jsonb(t)::text END`
+						: sql<string>`to_jsonb(t)::text`,
+			})
 			.from(sql`${table} as t`);
 		result[name] = rows.map(({ row }) => row).sort();
 	}
@@ -143,6 +137,25 @@ export async function rehearse(
 	await assert.rejects(migrate, /idx_media_created_at_id/);
 	await db.execute(sql`drop index idx_media_created_at_id`);
 	assert.deepEqual(await snapshot(db), before);
+	// Existing duplicate work must stop the migration, without silently dropping either request.
+	const [media] = await db
+		.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+		.from(medias)
+		.limit(1);
+	const duplicates = [crypto.randomUUID(), crypto.randomUUID()];
+	await db.execute(sql`INSERT INTO jobs(id,type,source_id,status,payload) VALUES
+ (${duplicates[0]},'extract_ccip_vector',${media.mediaSourceId},'pending',jsonb_build_object('mediaId',${media.mediaId}::text)),
+ (${duplicates[1]},'extract_ccip_vector',${media.mediaSourceId},'in_progress',jsonb_build_object('mediaId',${media.mediaId}::text,'force',false))`);
+	const withDuplicates = await snapshot(db);
+	await assert.rejects(migrate, /uq_jobs_active_vector/);
+	assert.deepEqual(await snapshot(db), withDuplicates);
+	await db.execute(
+		sql`UPDATE jobs SET type='processMedia' WHERE id IN (${duplicates[0]},${duplicates[1]})`,
+	);
+	const duplicateMedia = await snapshot(db);
+	await assert.rejects(migrate, /uq_jobs_active_media_work/);
+	assert.deepEqual(await snapshot(db), duplicateMedia);
+	await db.delete(jobs).where(inArray(jobs.id, duplicates));
 	await migrate();
 	await migrate();
 	const [index] = await db

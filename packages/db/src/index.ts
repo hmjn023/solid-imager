@@ -18,6 +18,23 @@ import { createUserRepository } from "./repositories/user-repository";
 import type { DrizzleExecutor } from "./types";
 
 export type { DrizzleExecutor } from "./types";
+export {
+	JobOutputError,
+	requireJobTransaction,
+	activeClaim,
+	jobClock,
+	newLease,
+} from "./repositories/job-lease";
+export {
+	captureVectorStamps,
+	lockVectorWrite,
+	vectorStamp,
+} from "./repositories/vector-write";
+export {
+	createJobRepository,
+	findLatestCcipJob,
+	currentJobRevision,
+} from "./repositories/job-repository";
 export { relations } from "./relations";
 export {
 	lockTagNames,
@@ -61,5 +78,6 @@ export {
 	ClosedImportScanError,
 	createImportBatch,
 	lockActiveDownloadUrls,
+	lockBatchAdmissions,
 	sealImportScan,
 } from "./repositories/import-batch";

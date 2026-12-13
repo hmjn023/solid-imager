@@ -1,3 +1,4 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import path from "node:path";
 import type {
 	SimilarMediaSearchResponse,
@@ -37,6 +38,7 @@ export class EmbeddingSearchService {
 		mediaSourceId: string,
 		mediaId: string,
 		force = false,
+		owner?: VectorJobAttempt,
 	): Promise<ImageEmbedding> {
 		const media = await this.deps.mediaRepository.findById(mediaId);
 		if (!media || media.mediaSourceId !== mediaSourceId)
@@ -69,7 +71,8 @@ export class EmbeddingSearchService {
 			version: EMBEDDING_GEMMA_VERSION,
 			mediaModifiedAt: media.modifiedAt,
 		};
-		await this.deps.store.upsert(record);
+		if (owner) await this.deps.store.upsert(record, owner);
+		else await this.deps.store.upsert(record);
 		return record;
 	}
 

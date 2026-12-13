@@ -1,12 +1,26 @@
+import { importWorkOwner } from "@solid-imager/core/jobs";
+import { sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, statfs, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
-import { createRepositories, relations } from "@solid-imager/db";
-import { jobs, mediaTags } from "@solid-imager/db/schema";
+import {
+	requireJobTransaction,
+	createImportBatch,
+	createRepositories,
+	findLatestCcipJob,
+	relations,
+} from "@solid-imager/db";
+import {
+	EMBEDDING_GEMMA_MODEL,
+	EMBEDDING_GEMMA_VERSION,
+	EMBEDDING_GEMMA_DIMENSIONS,
+} from "@solid-imager/core/search";
+import { PostgresEmbeddingStore } from "../src/infrastructure/ai/postgres-embedding-store";
+import { jobs, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
@@ -75,7 +89,12 @@ async function resultTypes() {
 			const [claimed] = await job.claimPending(1);
 			assert.equal(claimed.id, id);
 			assert.equal(
-				await job.finishAttempt(id, 1, { status: "completed", result }),
+				await job.finishAttempt(
+					id,
+					1,
+					{ status: "completed", result },
+					claimed.claimToken,
+				),
 				"completed",
 			);
 			assert.deepEqual((await job.findById(id))?.result, result);
@@ -94,6 +113,30 @@ async function migration() {
 		const before = await snapshot(db);
 		const dump = join(root, "before.dump");
 		run("pg_dump", "-Fc", "-f", dump, "postgres");
+		const blocker = connect();
+		try {
+			await client`SET lock_timeout = '250ms'`;
+			await blocker.client.begin(async (tx) => {
+				await tx`LOCK TABLE jobs IN ACCESS SHARE MODE`;
+				await assert.rejects(
+					migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
+					(error: Error) =>
+						error.message.includes("SET LOGGED") &&
+						error.cause instanceof Error &&
+						"errno" in error.cause &&
+						error.cause.errno === "55P03",
+				);
+			});
+			assert.deepEqual(await snapshot(db), before);
+			const [state] = await client<
+				{ relpersistence: string }[]
+			>`SELECT relpersistence FROM pg_class WHERE oid='jobs'::regclass`;
+			assert.equal(state.relpersistence, "u");
+			console.log("SET LOGGED lock timeout rolled back without losing jobs");
+		} finally {
+			await blocker.client.close();
+			await client`SET lock_timeout = '5s'`;
+		}
 		await rehearse(
 			db,
 			() => migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
@@ -166,10 +209,15 @@ async function compete() {
 		assert.equal(await b.job.findById(parentId), null);
 		await Promise.all([
 			a.job.requestCancellation(id),
-			b.job.finishAttempt(id, 1, {
-				status: "completed",
-				result: { saved: true },
-			}),
+			b.job.finishAttempt(
+				id,
+				1,
+				{
+					status: "completed",
+					result: { saved: true },
+				},
+				claims[0].claimToken,
+			),
 		]);
 		const [row] = await a.db.select().from(jobs);
 		assert.ok(row.status === "cancelled" || row.status === "completed");
@@ -187,7 +235,706 @@ async function compete() {
 	}
 }
 
-async function interruptWorker(phase: "before" | "after") {
+async function leases() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		await a.client`SET TIME ZONE 'Asia/Tokyo'`;
+		await b.client`SET TIME ZONE 'America/Los_Angeles'`;
+		const { id } = await a.job.create({ type: "processMedia" });
+		const [first] = await a.job.claimPending(1);
+		assert.ok(first.claimToken);
+		assert.ok(first.leaseExpiresAt);
+		await b.client`update jobs set updated_at=timestamp '1970-01-01' where id=${id}`;
+		assert.equal(await b.job.requeueStaleInProgress(), 0);
+		assert.equal(await b.job.renewLease(id, 1, first.claimToken), true);
+		const [row] = await a.client<
+			{ valid: boolean }[]
+		>`select lease_expires_at between clock_timestamp()+interval '59 minutes' and clock_timestamp()+interval '61 minutes' as valid from jobs where id=${id}`;
+		assert.equal(row.valid, true);
+		// Hold a pure row lock until the waiting heartbeat has passed its deadline.
+		await a.client`update jobs set lease_expires_at=clock_timestamp()+interval '4 seconds' where id=${id}`;
+		const [connection] = await b.client<
+			{ pid: number }[]
+		>`SELECT pg_backend_pid() AS pid`;
+		let heartbeat: Promise<boolean> | undefined;
+		await a.client.begin(async (tx) => {
+			await tx`SELECT id FROM jobs WHERE id=${id} FOR UPDATE`;
+			heartbeat = b.job.renewLease(id, 1, first.claimToken);
+			for (;;) {
+				const [blocked] = await tx<
+					{ blocked: boolean }[]
+				>`SELECT pg_backend_pid()=ANY(pg_blocking_pids(${connection.pid}::int)) AS blocked`;
+				const [state] = await tx<
+					{ remaining: number }[]
+				>`select extract(epoch from lease_expires_at-clock_timestamp())::float8 as remaining from jobs where id=${id}`;
+				assert.ok(
+					state.remaining > 0,
+					"heartbeat did not block before lease deadline",
+				);
+				if (blocked.blocked) {
+					await tx`SELECT pg_sleep(${state.remaining}::float8)`;
+					break;
+				}
+				await Bun.sleep(10);
+			}
+		});
+		assert.equal(await heartbeat, false);
+		await a.client`update jobs set lease_expires_at=clock_timestamp(), updated_at=timestamp '2099-01-01' where id=${id}`;
+		assert.equal(await a.job.renewLease(id, 1, first.claimToken), false);
+		assert.equal(
+			await b.job.finishAttempt(
+				id,
+				1,
+				{ status: "failed", error: "expired" },
+				first.claimToken,
+			),
+			null,
+		);
+		const counts = await Promise.all([
+			a.job.requeueStaleInProgress(),
+			b.job.requeueStaleInProgress(),
+		]);
+		assert.equal(counts[0] + counts[1], 1);
+		const [next] = await b.job.claimPending(1);
+		assert.notEqual(next.claimToken, first.claimToken);
+		assert.equal(await a.job.renewLease(id, 2, first.claimToken), false);
+		assert.equal(
+			await a.job.finishAttempt(
+				id,
+				2,
+				{ status: "completed", result: null },
+				first.claimToken,
+			),
+			null,
+		);
+		assert.equal(
+			await b.job.finishAttempt(
+				id,
+				2,
+				{ status: "completed", result: null },
+				next.claimToken,
+			),
+			"completed",
+		);
+		console.log(
+			"database clock, concurrent lease recovery and stale token rejection passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function retrySchedule() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		await b.client`SET TIME ZONE 'America/Los_Angeles'`;
+		const request = {
+			type: "tag_dictionary_refresh",
+			payload: { trigger: "manual" },
+		};
+		const { id } = await a.job.create(request);
+		const [first] = await a.job.claimPending(1);
+		const outcome = {
+			status: "failed",
+			error: "temporary",
+			retryable: true,
+		} as const;
+		// Both potential winners start from the same deterministic random stream.
+		await a.client`select setseed(0.619)`;
+		const [sample] = await a.client<
+			{ delay: number }[]
+		>`select 5*(1+random()) as delay`;
+		await a.client`select setseed(0.619)`;
+		await b.client`select setseed(0.619)`;
+		const results = await Promise.all(
+			[a, b].map(({ job }) =>
+				job.finishAttempt(id, 1, outcome, first.claimToken),
+			),
+		);
+		assert.ok(results.includes(null) && results.includes("pending"));
+		const [row] = await a.client<
+			{ valid: boolean }[]
+		>`select (abs(extract(epoch from (available_at - (updated_at at time zone 'UTC')))::float8 - ${sample.delay}::float8) < 0.01 and retry_count=1 and claim_token is null and lease_expires_at is null) as valid from jobs where id=${id}`;
+		assert.equal(row.valid, true);
+		assert.equal(await b.job.renewLease(id, 1, first.claimToken), false);
+		assert.equal(await b.job.createIfUnique(request), null);
+		assert.deepEqual(await b.job.claimPending(1), []);
+		await b.client`update jobs set available_at=clock_timestamp()-interval '1 second' where id=${id}`;
+		const claimed = (
+			await Promise.all([a.job.claimPending(1), b.job.claimPending(1)])
+		).flat();
+		assert.equal(claimed.length, 1);
+		const [next] = claimed;
+		assert.equal(next.attemptCount, 2);
+		assert.equal(next.availableAt, null);
+		assert.equal(
+			await a.job.finishAttempt(id, 2, outcome, first.claimToken),
+			null,
+		);
+		await b.job.requestCancellation(id);
+		assert.equal(
+			await a.job.finishAttempt(id, 2, outcome, next.claimToken),
+			"cancelled",
+		);
+		assert.equal((await b.job.findById(id))?.retryCount, 1);
+		console.log(
+			"concurrent retry scheduling, deadline, claim and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function importCancellationOrder() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [media] = await a.db
+			.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+			.from(medias)
+			.limit(1);
+		const parent = await a.db.transaction((tx) =>
+			createImportBatch(tx, media.mediaSourceId, [
+				{
+					label: "fixture",
+					mediaId: media.mediaId,
+					work: {
+						type: "processMedia",
+						payload: { mediaId: media.mediaId, sourcePath: "/fixture" },
+					},
+				},
+			]),
+		);
+		const [work] = await a.job.claimPending(1, {
+			includeTypes: ["processMedia"],
+		});
+		const owner = importWorkOwner(work);
+		assert.ok(owner);
+		let cancellation: Promise<void> | undefined;
+		const result = await a.job.finishAttempt(
+			work.id,
+			1,
+			{ status: "completed", result: null },
+			work.claimToken,
+			{
+				write: async (_tx, queue) => {
+					// A cancelling session must already be excluded before this callback holds the work row.
+					const [probe] = await b.client<
+						{ acquired: boolean }[]
+					>`SELECT pg_try_advisory_xact_lock(hashtextextended(${parent.id}::text,0)) AS acquired`;
+					assert.equal(
+						probe.acquired,
+						false,
+						"cancellation can acquire the admission lock while the finisher owns the work row",
+					);
+					cancellation = b.job.requestCancellation(parent.id);
+					await queue.createIfUnique(
+						{
+							type: "auto_tagging",
+							mediaSourceId: media.mediaSourceId,
+							payload: { mediaId: media.mediaId },
+						},
+						owner,
+					);
+				},
+			},
+		);
+		assert.equal(result, "completed");
+		assert.ok(cancellation);
+		await cancellation;
+		const [child] = await a.client<
+			{ status: string }[]
+		>`SELECT status FROM jobs WHERE type='auto_tagging'`;
+		assert.equal(child.status, "cancelled");
+		assert.equal((await a.job.findById(parent.id))?.status, "cancelled");
+		console.log(
+			"import completion and cancellation share admission-first lock ordering",
+		);
+	} finally {
+		await a.client.close();
+		await b.client.close();
+	}
+}
+
+async function sharedWorkers() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [media] = await a.db
+			.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+			.from(medias)
+			.limit(1);
+		for (const type of [
+			"processMedia",
+			"auto_tagging",
+			"extract_ccip_vector",
+			"extract_embedding_vector",
+		]) {
+			const request = {
+				type,
+				mediaSourceId: media.mediaSourceId,
+				payload: { mediaId: media.mediaId },
+			};
+			const [first, second] = await Promise.all([
+				a.job.create(request),
+				b.job.create(request),
+			]);
+			assert.equal(first.id, second.id);
+			const flags =
+				type !== "processMedia"
+					? { force: true }
+					: { skipMetadataExtraction: true };
+			const variant = { ...request, payload: { ...request.payload, ...flags } };
+			const counts = await Promise.all(
+				[a, b].map(({ job }) => job.enqueueMany([request, variant, variant])),
+			);
+			assert.equal(counts[0] + counts[1], 1);
+			assert.equal((await a.db.select().from(jobs)).length, 2);
+			await a.db.delete(jobs);
+		}
+		for (const [type, poolLimit] of [
+			["auto_tagging", 2],
+			["processMedia", 3],
+			["generate_thumbnail", 1],
+			["source_export", 1],
+		] as const) {
+			await a.job.enqueueMany(Array.from({ length: 6 }, () => ({ type })));
+			const race = async () =>
+				(
+					await Promise.all(
+						[a, b].map(({ job }) =>
+							job.claimPending(5, { includeTypes: [type], poolLimit }),
+						),
+					)
+				).flat();
+			const held = await race();
+			assert.equal(held.length, poolLimit, type);
+			const [first] = held;
+			await a.job.finishAttempt(
+				first.id,
+				1,
+				{ status: "completed", result: null },
+				first.claimToken,
+			);
+			assert.equal((await race()).length, 1);
+			await a.db.delete(jobs);
+		}
+		const other = randomUUID();
+		await a.db.insert(mediaSources).values({
+			id: other,
+			name: other,
+			type: "local",
+			connectionInfo: { path: "/unused" },
+		});
+		const restore = await a.job.create({
+			type: "source_restore",
+			mediaSourceId: media.mediaSourceId,
+		});
+		const next = await a.job.create({
+			type: "source_export",
+			mediaSourceId: media.mediaSourceId,
+		});
+		await a.job.create({ type: "source_restore", mediaSourceId: other });
+		const claims = (
+			await Promise.all([
+				a.job.claimPending(3, {
+					includeTypes: ["source_restore"],
+					poolLimit: 3,
+				}),
+				b.job.claimPending(1, {
+					includeTypes: ["source_export"],
+					poolLimit: 1,
+				}),
+			])
+		).flat();
+		assert.equal(claims.length, 2);
+		assert.deepEqual(
+			new Set(claims.map((row) => row.mediaSourceId)),
+			new Set([other, media.mediaSourceId]),
+		);
+		const first = claims.find((row) => row.id === restore.id);
+		assert.ok(first);
+		await a.job.finishAttempt(
+			first.id,
+			1,
+			{ status: "completed", result: null },
+			first.claimToken,
+		);
+		assert.equal(
+			(
+				await b.job.claimPending(1, {
+					includeTypes: ["source_export"],
+					poolLimit: 1,
+				})
+			)[0]?.id,
+			next.id,
+		);
+		await a.db.delete(jobs);
+		await a.client`delete from media_sources where id=${other}`;
+		console.log(
+			"two workers: media admission, shared limits and source serialization passed",
+		);
+	} finally {
+		await a.client.close();
+		await b.client.close();
+	}
+}
+
+async function scaleMigration() {
+	run("createdb", "scale");
+	const { client, db } = connect("scale");
+	const watcher = connect("scale");
+	const inspect = async (connection: SQL) => {
+		const [row] = await connection<
+			{
+				rows: number;
+				bytes: number;
+				indexes: number;
+				index_count: number;
+				persistence: string;
+			}[]
+		>`SELECT count(*)::int AS rows,pg_table_size('jobs')::float8 AS bytes,pg_indexes_size('jobs')::float8 AS indexes,(select count(*)::int from pg_indexes where tablename='jobs') as index_count,(select relpersistence from pg_class where oid='jobs'::regclass) as persistence FROM jobs`;
+		return row;
+	};
+	try {
+		await migrate(db, { migrationsFolder: join(root, "before") });
+		await client`INSERT INTO media_sources(name,type,connection_info) VALUES ('test','local','{}')`;
+		await client`INSERT INTO jobs(type,source_id,payload) SELECT 'processMedia',id,jsonb_build_object('mediaId',gen_random_uuid(),'sourcePath','/fixture') FROM media_sources CROSS JOIN generate_series(1,20774)`;
+		const preflight = await Bun.file(
+			join(import.meta.dir, "jobs-preflight.sql"),
+		).text();
+		const duplicates = () => client.unsafe<{ type: string }[]>(preflight);
+		assert.equal((await duplicates()).length, 0);
+		await client.begin(async (tx) => {
+			await tx`SAVEPOINT duplicate_fixture`;
+			await tx`INSERT INTO jobs(type,source_id,payload) SELECT 'processMedia',id,jsonb_build_object('mediaId',id) FROM media_sources CROSS JOIN generate_series(1,2)`;
+			const conflicts = await tx.unsafe<{ type: string }[]>(preflight);
+			assert.ok(
+				conflicts.length > 0 &&
+					conflicts.every((row) => row.type === "processMedia"),
+			);
+			await tx`ROLLBACK TO SAVEPOINT duplicate_fixture`;
+		});
+		const before = await inspect(client);
+		assert.equal(before.rows, 20774);
+		const disk = await statfs(data);
+		const dump = join(root, "scale.dump");
+		const startTime = performance.now();
+		run("pg_dump", "-Fc", "-f", dump, "scale");
+		const backupMs = Math.ceil(performance.now() - startTime);
+		await client`SET lock_timeout='5s'`;
+		const locked = async () =>
+			(
+				await watcher.client<
+					{ held: boolean }[]
+				>`select exists(select from pg_locks where database=(select oid from pg_database where datname=current_database()) and relation='jobs'::regclass and mode='AccessExclusiveLock' and granted) as held`
+			)[0].held;
+		await locked();
+		const begin = performance.now();
+		let done = false,
+			first = 0,
+			last = 0;
+		const migration = migrate(db, { migrationsFolder: MIGRATIONS_DIR }).finally(
+			() => {
+				done = true;
+			},
+		);
+		await Promise.all([
+			migration,
+			(async () => {
+				while (!done) {
+					if (await locked()) {
+						last = performance.now();
+						first ||= last;
+					}
+					await Bun.sleep(1);
+				}
+			})(),
+		]);
+		const elapsedMs = Math.ceil(performance.now() - begin);
+		const after = await inspect(client);
+		assert.equal(after.rows, before.rows);
+		assert.equal(after.persistence, "p");
+		assert.ok(after.index_count > before.index_count);
+		const rollbackStart = performance.now();
+		run("createdb", "scale_rollback");
+		run("pg_restore", "-e", "-d", "scale_rollback", dump);
+		const rollback = connect("scale_rollback");
+		try {
+			assert.equal((await inspect(rollback.client)).rows, before.rows);
+		} finally {
+			await rollback.client.close();
+		}
+		console.log(
+			"scale migration",
+			JSON.stringify({
+				before,
+				after,
+				freeBytes: disk.bavail * disk.bsize,
+				backupMs,
+				elapsedMs,
+				observedLockMs: Math.floor(last - first),
+				rollbackMs: Math.ceil(performance.now() - rollbackStart),
+			}),
+		);
+	} finally {
+		await watcher.client.close();
+		await client.close();
+	}
+	control("stop", "-m", "fast");
+	start();
+	const restarted = connect("scale");
+	try {
+		assert.equal((await inspect(restarted.client)).rows, 20774);
+		const [first] = await restarted.job.claimPending(1, {
+			includeTypes: ["processMedia"],
+			poolLimit: 1,
+		});
+		assert.ok(first.claimToken);
+		assert.ok(
+			await restarted.job.finishAttempt(
+				first.id,
+				1,
+				{ status: "completed", result: null },
+				first.claimToken,
+			),
+		);
+	} finally {
+		await restarted.client.close();
+	}
+}
+
+async function vectorAdmission() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [media] = await a.db
+			.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+			.from(medias)
+			.limit(1);
+		for (const type of ["extract_ccip_vector", "extract_embedding_vector"]) {
+			const request = {
+				type,
+				mediaSourceId: media.mediaSourceId,
+				payload: { mediaId: media.mediaId },
+			};
+			const [first, second] = await Promise.all([
+				a.job.create(request),
+				b.job.create({
+					...request,
+					payload: { ...request.payload, force: false },
+				}),
+			]);
+			assert.equal(first.id, second.id);
+			const [initial] = await a.job.claimPending(1);
+			assert.equal(initial.id, first.id);
+			assert.equal(await b.job.createIfUnique(request), null);
+			const [before] = await a.client<
+				{ stamp: string }[]
+			>`SELECT updated_at::text AS stamp FROM jobs WHERE id=${first.id}`;
+			assert.equal((await b.job.create(request)).id, first.id);
+			const [after] = await a.client<
+				{ stamp: string }[]
+			>`SELECT updated_at::text AS stamp FROM jobs WHERE id=${first.id}`;
+			assert.equal(before.stamp, after.stamp);
+			if (type === "extract_embedding_vector") {
+				const oldStore = new PostgresEmbeddingStore(a.db);
+				const newStore = new PostgresEmbeddingStore(b.db);
+				const old = {
+					id: first.id,
+					claimToken: initial.claimToken,
+					attemptCount: 1,
+					mediaSourceId: media.mediaSourceId,
+				};
+				const [row] = await a.db
+					.select({ modifiedAt: medias.modifiedAt })
+					.from(medias)
+					.limit(1);
+				const vector = Array.from(
+					{ length: EMBEDDING_GEMMA_DIMENSIONS },
+					(_, i) => (i === 0 ? 1 : 0),
+				);
+				const record = {
+					mediaId: media.mediaId,
+					mediaModifiedAt: row.modifiedAt,
+					model: EMBEDDING_GEMMA_MODEL,
+					version: EMBEDDING_GEMMA_VERSION,
+					vector,
+				};
+				await b.client`UPDATE jobs SET lease_expires_at=clock_timestamp() WHERE id=${first.id}`;
+				await b.job.requeueStaleInProgress();
+				const [next] = await b.job.claimPending(1);
+				assert.equal(next.attemptCount, 2);
+				await Promise.all([
+					newStore.upsert(record, {
+						...old,
+						attemptCount: 2,
+						claimToken: next.claimToken,
+					}),
+					assert.rejects(
+						oldStore.upsert({ ...record, vector: vector.map((v) => -v) }, old),
+						/Vector job no longer current/,
+					),
+				]);
+				assert.equal((await oldStore.get(media.mediaId))?.vector[0], 1);
+				await a.client`UPDATE media SET modified_at=modified_at+interval '1 microsecond' WHERE id=${media.mediaId}`;
+				await assert.rejects(
+					newStore.upsert(record, {
+						...old,
+						attemptCount: 2,
+						claimToken: next.claimToken,
+					}),
+					/Vector job no longer current/,
+				);
+				console.log(
+					"reclaimed vector output and sub-millisecond stale write rejection passed",
+				);
+			}
+			await a.client`UPDATE media SET modified_at=modified_at+interval '1 microsecond' WHERE id=${media.mediaId}`;
+			const concurrent = await Promise.all([
+				a.job.createIfUnique(request),
+				b.job.createIfUnique(request),
+			]);
+			assert.equal(concurrent.filter(Boolean).length, 1);
+			assert.equal((await a.db.select().from(jobs)).length, 2);
+			await a.db.delete(jobs);
+		}
+		console.log(
+			"concurrent vector admission, unchanged heartbeat and microsecond revisions passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function ccipBatch() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [source] = await a.db
+			.select({ id: mediaSources.id })
+			.from(mediaSources)
+			.limit(1);
+		const parent = await a.job.create({
+			type: "batch_ccip_parent",
+			status: "in_progress",
+			payload: { total: 3, processed: 0, failed: 0 },
+		});
+		const request = {
+			type: "extract_ccip_vector",
+			parentId: parent.id,
+			mediaSourceId: source.id,
+		};
+		const target = randomUUID();
+		const mixed = await a.job.create({
+			...request,
+			payload: { mediaIds: [randomUUID(), target] },
+		});
+		const success = await b.job.create({
+			...request,
+			payload: { mediaIds: [randomUUID()] },
+		});
+		assert.equal(
+			(await findLatestCcipJob(b.db, source.id, target))?.id,
+			mixed.id,
+		);
+		const children = await a.job.claimPending(2);
+		assert.equal(children.length, 2);
+		const token = (id: string) =>
+			children.find((child) => child.id === id)?.claimToken;
+		await Promise.all([
+			a.job.recordBatchChildOutcome(
+				parent.id,
+				mixed.id,
+				1,
+				1,
+				1,
+				token(mixed.id),
+			),
+			b.job.recordBatchChildOutcome(
+				parent.id,
+				success.id,
+				1,
+				1,
+				0,
+				token(success.id),
+			),
+		]);
+		await a.job.recordBatchChildOutcome(
+			parent.id,
+			mixed.id,
+			1,
+			1,
+			1,
+			token(mixed.id),
+		);
+		await Promise.all([
+			a.job.finishAttempt(
+				mixed.id,
+				1,
+				{
+					status: "failed",
+					error: "partial failure",
+				},
+				token(mixed.id),
+			),
+			b.job.finishAttempt(
+				success.id,
+				1,
+				{ status: "completed", result: null },
+				token(success.id),
+			),
+		]);
+		const final = await b.job.findById(parent.id);
+		assert.equal(final?.status, "failed");
+		assert.deepEqual(final.payload, { total: 3, processed: 2, failed: 1 });
+		const broken = await a.job.create({
+			type: "batch_ccip_parent",
+			status: "in_progress",
+			payload: { total: 3, processed: 0, failed: 0 },
+		});
+		await a.job.create({
+			...request,
+			parentId: broken.id,
+			payload: { mediaIds: [target, "invalid"] },
+		});
+		await a.job.create({
+			type: "unknown_job",
+			parentId: broken.id,
+			payload: "{broken",
+		});
+		const peers = await b.job.claimPending(2);
+		assert.equal(peers.length, 2);
+		await Promise.all(
+			[a, b].map(({ job }, index) =>
+				job.finishAttempt(
+					peers[index].id,
+					1,
+					{ status: "failed", error: "Rejected before dispatch" },
+					peers[index].claimToken,
+				),
+			),
+		);
+		const rejected = await a.job.findById(broken.id);
+		assert.equal(rejected?.status, "failed");
+		assert.deepEqual(rejected.payload, { total: 3, processed: 0, failed: 3 });
+		console.log(
+			"CCIP member lookup, parallel outcomes and aggregate completion passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function interruptWorker(phase: "before" | "during" | "after") {
 	const { client, db, job } = connect();
 	try {
 		await db.delete(jobs);
@@ -222,21 +969,51 @@ async function interruptWorker(phase: "before" | "after") {
 			).length,
 			phase === "after" ? 1 : 0,
 		);
-		await job.requeueStaleInProgress(new Date(Date.now() + 60000));
+		const previous = await job.findById(id);
+		await client`UPDATE jobs SET lease_expires_at=clock_timestamp() WHERE id=${id}`;
+		await job.requeueStaleInProgress();
 		const [next] = await job.claimPending(1);
 		assert.equal(next.id, id);
 		assert.equal(next.attemptCount, 2);
 		assert.equal(
-			await job.finishAttempt(id, 1, { status: "completed", result: "old" }),
+			await job.finishAttempt(
+				id,
+				1,
+				{ status: "completed", result: "old" },
+				previous?.claimToken,
+			),
 			null,
 		);
 		assert.equal(
-			await job.finishAttempt(id, 2, {
-				status: "completed",
-				result: { attempt: 2 },
-			}),
+			await job.finishAttempt(
+				id,
+				2,
+				{
+					status: "completed",
+					result: { attempt: 2 },
+				},
+				next.claimToken,
+				phase === "during"
+					? {
+							write: async (tx) => {
+								await requireJobTransaction(tx).execute(
+									sql`insert into committed_output values (${id})`,
+								);
+							},
+						}
+					: undefined,
+			),
 			"completed",
 		);
+		if (phase === "during")
+			assert.equal(
+				(
+					await client<
+						{ id: string }[]
+					>`select id from committed_output where id=${id}`
+				).length,
+				1,
+			);
 		await verifyResult(client, id, (await job.findById(id))?.result, {
 			attempt: 2,
 		});
@@ -279,15 +1056,21 @@ async function crash() {
 		const row = await fresh.job.findById(id);
 		assert.ok(row, "committed job disappeared after immediate shutdown");
 		assert.equal(row.status, "in_progress");
-		await fresh.job.requeueStaleInProgress(new Date(Date.now() + 60000));
+		await fresh.client`UPDATE jobs SET lease_expires_at=clock_timestamp() WHERE id=${id}`;
+		await fresh.job.requeueStaleInProgress();
 		const [claimed] = await fresh.job.claimPending(1);
 		assert.equal(claimed.id, id);
 		assert.equal(claimed.attemptCount, 2);
 		assert.equal(
-			await fresh.job.finishAttempt(id, 1, {
-				status: "failed",
-				error: "stale",
-			}),
+			await fresh.job.finishAttempt(
+				id,
+				1,
+				{
+					status: "failed",
+					error: "stale",
+				},
+				row.claimToken,
+			),
 			null,
 		);
 	} finally {
@@ -328,8 +1111,16 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	start();
 	await migration();
 	await compete();
+	await leases();
+	await retrySchedule();
+	await vectorAdmission();
+	await importCancellationOrder();
+	await sharedWorkers();
+	await scaleMigration();
+	await ccipBatch();
 	await resultTypes();
 	await interruptWorker("before");
+	await interruptWorker("during");
 	await interruptWorker("after");
 	await crash();
 	console.log("durable recovery and stale attempt rejection passed");

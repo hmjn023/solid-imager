@@ -1,3 +1,4 @@
+import type { UploadPhase } from "../ports/media-service";
 import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 import path from "node:path";
 import type {
@@ -87,7 +88,9 @@ export class MediaUploadService {
 		file: File,
 		options: UploadMediaRequest,
 		owner?: ImportWorkOwner,
+		guard?: UploadPhase,
 	): Promise<UploadResponse> {
+		const phase: UploadPhase = guard ?? ((work) => work());
 		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
 		const mediaSource = await this.sourceRepository.findById(validatedSourceId);
 
@@ -110,52 +113,76 @@ export class MediaUploadService {
 
 		await validateFileSignature(file, uploadRequest.filename ?? file.name);
 
-		const work = owner ? await this.jobRepo.findById(owner.workId) : null;
-		if (
-			owner &&
-			(!work ||
-				work.status !== "in_progress" ||
-				work.attemptCount !== owner.attempt ||
-				work.cancelRequestedAt)
-		)
-			throw new Error("Upload no longer active");
-		const payload = isRecord(work?.payload) ? work.payload : {};
-		// Once a batch publishes a file, resume registration at that path. Saving
-		// again could silently skip the item or create another numbered copy.
-		const savedPath =
-			typeof payload.savedUploadPath === "string"
-				? payload.savedUploadPath
-				: undefined;
+		// Commit savedUploadPath independently of registration and downstream admission.
 		let fileInfo: MediaStorageResult;
 		try {
-			if (savedPath) {
-				try {
-					fileInfo = {
-						...(await this.storageService.getFileMetadata(
-							path.join(basePath, savedPath),
-						)),
-						filePath: savedPath,
-						fileName: path.basename(savedPath),
-					};
-				} catch (error) {
-					if (!isRecord(error) || error.code !== "ENOENT") throw error;
-					fileInfo = await this.storageService.saveFile(basePath, file, {
-						filename: savedPath,
-					});
+			fileInfo = await (async () => {
+				const work = owner ? await this.jobRepo.findById(owner.workId) : null;
+				if (
+					owner &&
+					(!work ||
+						work.status !== "in_progress" ||
+						work.attemptCount !== owner.attempt ||
+						work.claimToken !== owner.claimToken ||
+						work.cancelRequestedAt)
+				)
+					throw new Error("Upload no longer active");
+				const payload = isRecord(work?.payload) ? work.payload : {};
+				// Once a batch publishes a file, resume registration at that path. Saving
+				// again could silently skip the item or create another numbered copy.
+				const savedPath =
+					typeof payload.savedUploadPath === "string"
+						? payload.savedUploadPath
+						: undefined;
+				if (savedPath) {
+					try {
+						return {
+							...(await this.storageService.getFileMetadata(
+								path.join(basePath, savedPath),
+							)),
+							filePath: savedPath,
+							fileName: path.basename(savedPath),
+						};
+					} catch (error) {
+						if (!isRecord(error) || error.code !== "ENOENT") throw error;
+					}
 				}
-			} else {
-				fileInfo = await this.storageService.saveFile(basePath, file, {
-					filename: uploadRequest.filename,
-					overwrite: uploadRequest.overwrite,
-					autoIncrement: uploadRequest.autoIncrement,
+				// Slow writes and metadata extraction run without the row lock, so heartbeats can renew it.
+				const checkpoint = async (stored: MediaStorageResult) => {
+					if (owner && !savedPath)
+						await this.jobRepo.update(
+							owner.workId,
+							{ payload: { ...payload, savedUploadPath: stored.filePath } },
+							owner.attempt,
+							owner.claimToken,
+						);
+				};
+				let published = false;
+				const stored = await this.storageService.saveFile(basePath, file, {
+					...(savedPath
+						? { filename: savedPath }
+						: {
+								filename: uploadRequest.filename,
+								overwrite: uploadRequest.overwrite,
+								autoIncrement: uploadRequest.autoIncrement,
+							}),
+					...(owner &&
+						guard && {
+							publish: async (
+								info: MediaStorageResult,
+								commit: () => Promise<void>,
+							) => {
+								await phase(async () => {
+									await checkpoint(info);
+									await commit();
+								});
+								published = true;
+							},
+						}),
 				});
-				if (owner)
-					await this.jobRepo.update(
-						owner.workId,
-						{ payload: { ...payload, savedUploadPath: fileInfo.filePath } },
-						owner.attempt,
-					);
-			}
+				if (owner && !published) await phase(() => checkpoint(stored));
+				return stored;
+			})();
 		} catch (error) {
 			if (error instanceof MediaFileConflictError) {
 				return {
@@ -185,44 +212,46 @@ export class MediaUploadService {
 			modifiedAt: fileInfo.modifiedAt,
 		};
 
-		let insertedMedia: Media;
-		try {
-			insertedMedia = await this.mediaRepository.upsert(newMedia);
-		} catch (error) {
-			if (owner) throw error;
+		return phase(async () => {
+			let insertedMedia: Media;
 			try {
-				await this.storageService.deleteFile(basePath, fileInfo.filePath);
-			} catch (_deleteError) {
-				// Ignore rollback error
+				insertedMedia = await this.mediaRepository.upsert(newMedia);
+			} catch (error) {
+				if (owner) throw error;
+				try {
+					await this.storageService.deleteFile(basePath, fileInfo.filePath);
+				} catch (_deleteError) {
+					// Ignore rollback error
+				}
+				throw error;
 			}
-			throw error;
-		}
 
-		if (uploadRequest.sourceUrl) {
-			await this.mediaRepository.addUrls(insertedMedia.id, [
-				uploadRequest.sourceUrl,
-			]);
-		}
+			if (uploadRequest.sourceUrl) {
+				await this.mediaRepository.addUrls(insertedMedia.id, [
+					uploadRequest.sourceUrl,
+				]);
+			}
 
-		const prepareJob = {
-			type: "processMedia",
-			mediaSourceId: validatedSourceId,
-			payload: {
-				mediaId: insertedMedia.id,
-				sourcePath: basePath,
+			const prepareJob = {
 				type: "processMedia",
-			},
-		};
-		if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
-		else await this.jobRepo.create(prepareJob);
+				mediaSourceId: validatedSourceId,
+				payload: {
+					mediaId: insertedMedia.id,
+					sourcePath: basePath,
+					type: "processMedia",
+				},
+			};
+			if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
+			else await this.jobRepo.create(prepareJob);
 
-		return {
-			success: true,
-			filePath: fileInfo.filePath,
-			conflict: fileInfo.conflict as
-				| { existingFile: string; suggestedName: string }
-				| undefined,
-		};
+			return {
+				success: true,
+				filePath: fileInfo.filePath,
+				conflict: fileInfo.conflict as
+					| { existingFile: string; suggestedName: string }
+					| undefined,
+			};
+		});
 	}
 
 	async registerExistingMedia(mediaSourceId: string, directoryPath: string) {

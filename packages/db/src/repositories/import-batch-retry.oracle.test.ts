@@ -558,6 +558,7 @@ oracleProperty({
 							action.status === "completed"
 								? { status: "completed", result: finishResult(action) }
 								: { status: "failed", error: jobError },
+							running?.claimToken,
 						);
 						break;
 					}
@@ -633,22 +634,32 @@ it("settles the parent once when dispatch fails before item progress", async () 
 	const [dispatch] = await repo.claimPending(1);
 	expect(dispatch.parentId).toBe(parent.id);
 	expect(
-		await repo.finishAttempt(dispatch.id, 1, {
-			status: "failed",
-			error: "invalid payload",
-		}),
+		await repo.finishAttempt(
+			dispatch.id,
+			1,
+			{
+				status: "failed",
+				error: "invalid payload",
+			},
+			dispatch.claimToken,
+		),
 	).toBe("failed");
 	const failedParent = await repo.findById(parent.id);
 	expect(failedParent).toMatchObject({
 		status: "failed",
 		finishedAt: expect.any(Date),
-		payload: { total: 5, processed: 0, failed: 0 },
+		payload: { total: 5, processed: 0, failed: 5 },
 	});
 	expect(
-		await repo.finishAttempt(dispatch.id, 1, {
-			status: "completed",
-			result: null,
-		}),
+		await repo.finishAttempt(
+			dispatch.id,
+			1,
+			{
+				status: "completed",
+				result: null,
+			},
+			dispatch.claimToken,
+		),
 	).toBeNull();
 	expect(await repo.findById(parent.id)).toEqual(failedParent);
 });

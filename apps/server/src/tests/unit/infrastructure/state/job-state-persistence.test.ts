@@ -91,7 +91,7 @@ describe("persisted import, attempt and batch transitions", () => {
 					status job_status NOT NULL DEFAULT 'pending', payload jsonb, result jsonb, error text,
 					created_at timestamp NOT NULL DEFAULT now(), updated_at timestamp NOT NULL DEFAULT now(),
 					parent_id uuid REFERENCES jobs(id) ON DELETE CASCADE, cancel_requested_at timestamp,
-					cancelled_at timestamp, attempt_count integer NOT NULL DEFAULT 0,
+					cancelled_at timestamp, attempt_count integer NOT NULL DEFAULT 0,claim_token uuid,lease_expires_at timestamptz,available_at timestamptz,retry_count integer NOT NULL DEFAULT 0,
 					started_at timestamp, finished_at timestamp, artifact_path text, artifact_file_name text,
 					artifact_content_type text, artifact_size bigint, artifact_expires_at timestamp
 				);
@@ -525,6 +525,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				status: "failed",
 				error: "Upstream returned 503",
 			},
+			download.claimToken,
 		);
 		expect(await repositories.job.findById(batchId ?? "")).toMatchObject({
 			payload: { processed: 0, failed: 1, total: 2 },
@@ -567,6 +568,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				status: "failed",
 				error: "Upstream returned 503",
 			},
+			download.claimToken,
 		);
 		expect(await processImportRequests([retryId], SOURCE_ID)).toMatchObject({
 			processedCount: 1,
@@ -686,9 +688,14 @@ describe("persisted import, attempt and batch transitions", () => {
 				status === "completed"
 					? { status, result: { ok: true } }
 					: { status, error: "processor failed" };
-			expect(await repositories.job.finishAttempt(job.id, 2, outcome)).toBe(
-				"cancelled",
-			);
+			expect(
+				await repositories.job.finishAttempt(
+					job.id,
+					2,
+					outcome,
+					job.claimToken,
+				),
+			).toBe("cancelled");
 			expect(await repositories.job.findById(job.id)).toMatchObject({
 				status: "cancelled",
 				finishedAt: expect.any(Date),
@@ -704,10 +711,15 @@ describe("persisted import, attempt and batch transitions", () => {
 			attemptCount: 2,
 		});
 		expect(
-			await repositories.job.finishAttempt(job.id, 1, {
-				status: "failed",
-				error: "old",
-			}),
+			await repositories.job.finishAttempt(
+				job.id,
+				1,
+				{
+					status: "failed",
+					error: "old",
+				},
+				job.claimToken,
+			),
 		).toBeNull();
 		expect(await repositories.job.findById(job.id)).toMatchObject({
 			status: "in_progress",
@@ -715,10 +727,15 @@ describe("persisted import, attempt and batch transitions", () => {
 			error: null,
 		});
 		expect(
-			await repositories.job.finishAttempt(job.id, 2, {
-				status: "completed",
-				result: {},
-			}),
+			await repositories.job.finishAttempt(
+				job.id,
+				2,
+				{
+					status: "completed",
+					result: {},
+				},
+				job.claimToken,
+			),
 		).toBe("completed");
 		await repositories.job.requestCancellation(job.id);
 		expect(await repositories.job.findById(job.id)).toMatchObject({
@@ -816,6 +833,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				1,
 				0,
 				1,
+				child.claimToken,
 			),
 		).toMatchObject({ processed: 0, failed: 1 });
 		expect(
@@ -825,9 +843,13 @@ describe("persisted import, attempt and batch transitions", () => {
 				1,
 				0,
 				1,
+				child.claimToken,
 			),
 		).toMatchObject({ processed: 0, failed: 1 });
-		await repositories.job.update(child.id, { attemptCount: 2 });
+		await database
+			.update(jobs)
+			.set({ attemptCount: 2 })
+			.where(eq(jobs.id, child.id));
 		expect(
 			await repositories.job.recordBatchChildOutcome(
 				parent.id,
@@ -835,6 +857,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				1,
 				1,
 				0,
+				child.claimToken,
 			),
 		).toBeNull();
 		expect(
@@ -844,25 +867,29 @@ describe("persisted import, attempt and batch transitions", () => {
 				2,
 				1,
 				0,
+				child.claimToken,
 			),
 		).toMatchObject({ processed: 1, failed: 0 });
 		expect(await repositories.job.finishBatch(parent.id)).toBeNull();
-		await repositories.job.finishAttempt(child.id, 2, {
-			status: "completed",
-			result: {},
-		});
-		const dispatch = (
-			await database.select().from(jobs).where(eq(jobs.parentId, parent.id))
-		).find((job) => job.type === "bulk_tagging_dispatch");
-		if (!dispatch) throw new Error("Expected batch dispatch");
-		await repositories.job.update(dispatch.id, {
-			status: "in_progress",
-			attemptCount: 1,
-		});
-		await repositories.job.finishAttempt(dispatch.id, 1, {
-			status: "completed",
-			result: {},
-		});
+		await repositories.job.finishAttempt(
+			child.id,
+			2,
+			{
+				status: "completed",
+				result: {},
+			},
+			child.claimToken,
+		);
+		const [dispatch] = await repositories.job.claimPending(1);
+		await repositories.job.finishAttempt(
+			dispatch.id,
+			1,
+			{
+				status: "completed",
+				result: {},
+			},
+			dispatch.claimToken,
+		);
 		expect(await repositories.job.findById(parent.id)).toMatchObject({
 			status: "completed",
 		});
@@ -874,6 +901,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				2,
 				0,
 				1,
+				child.claimToken,
 			),
 		).toBeNull();
 		expect(await repositories.job.finishBatch(parent.id)).toBeNull();
@@ -903,6 +931,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				2,
 				1,
 				0,
+				child.claimToken,
 			),
 		).toMatchObject({ processed: 1, failed: 0 });
 		expect(
@@ -912,6 +941,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				2,
 				0,
 				1,
+				child.claimToken,
 			),
 		).toMatchObject({ processed: 0, failed: 1 });
 	});
@@ -954,14 +984,14 @@ describe("persisted import, attempt and batch transitions", () => {
 			await repositories.job.requestCancellation(child.id);
 			await database
 				.update(jobs)
-				.set({ updatedAt: new Date(0) })
+				.set({ leaseExpiresAt: new Date(0) })
 				.where(eq(jobs.id, child.id));
 			// No finishAttempt runs: a new repository represents the restarted worker.
 			const recovered = createRepositories(() => database, {
 				info: vi.fn(),
 				error: vi.fn(),
 			});
-			expect(await recovered.job.requeueStaleInProgress(new Date())).toBe(1);
+			expect(await recovered.job.requeueStaleInProgress()).toBe(1);
 			expect(await recovered.job.findById(child.id)).toMatchObject({
 				status: "cancelled",
 				finishedAt: expect.any(Date),
@@ -973,12 +1003,17 @@ describe("persisted import, attempt and batch transitions", () => {
 				status: "failed",
 				finishedAt: expect.any(Date),
 			});
-			expect(await recovered.job.requeueStaleInProgress(new Date())).toBe(0);
+			expect(await recovered.job.requeueStaleInProgress()).toBe(0);
 			expect(
-				await repositories.job.finishAttempt(child.id, 1, {
-					status: "completed",
-					result: {},
-				}),
+				await repositories.job.finishAttempt(
+					child.id,
+					1,
+					{
+						status: "completed",
+						result: {},
+					},
+					child.claimToken,
+				),
 			).toBeNull();
 			expect(await recovered.job.findById(parent.id)).toEqual(finishedParent);
 		},
@@ -1006,6 +1041,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				outcome === "failed"
 					? { status: outcome, error: "Download failed" }
 					: { status: outcome, result: null },
+				work.claimToken,
 			);
 			const original = {
 				total: 2,
@@ -1025,8 +1061,8 @@ describe("persisted import, attempt and batch transitions", () => {
 					cancelledAt: null,
 				})
 				.where(eq(jobs.id, parent.id));
-			const cutoff = new Date();
-			await repositories.job.requeueStaleInProgress(cutoff);
+
+			await repositories.job.requeueStaleInProgress();
 			const repaired = await repositories.job.findById(parent.id);
 			expect(repaired).toMatchObject({
 				status,
@@ -1043,7 +1079,7 @@ describe("persisted import, attempt and batch transitions", () => {
 			expect(
 				await call(jobsRouter.list, { status: "active", offset: 0, limit: 10 }),
 			).toMatchObject({ total: 0, items: [] });
-			expect(await repositories.job.requeueStaleInProgress(cutoff)).toBe(0);
+			expect(await repositories.job.requeueStaleInProgress()).toBe(0);
 			expect(await repositories.job.findById(parent.id)).toEqual(repaired);
 			expect(await repositories.job.claimPending(1)).toEqual([]);
 		},
@@ -1068,9 +1104,7 @@ describe("persisted import, attempt and batch transitions", () => {
 			})
 			.where(eq(jobs.id, parent.id));
 		const before = await repositories.job.findById(parent.id);
-		await repositories.job.requeueStaleInProgress(
-			new Date(Date.now() - 60_000),
-		);
+		await repositories.job.requeueStaleInProgress();
 		expect(await repositories.job.findById(parent.id)).toEqual(before);
 		expect(await repositories.job.findById(work.id)).toMatchObject({
 			status: "in_progress",
@@ -1086,13 +1120,13 @@ describe("persisted import, attempt and batch transitions", () => {
 			]),
 		);
 		const [work] = await repositories.job.claimPending(1);
-		const cutoff = new Date(Date.now() - 60_000);
+
 		await database
 			.update(jobs)
 			.set({ updatedAt: new Date(0) })
 			.where(eq(jobs.id, parent.id));
 		const activeParent = await repositories.job.findById(parent.id);
-		await repositories.job.requeueStaleInProgress(cutoff);
+		await repositories.job.requeueStaleInProgress();
 		expect(await repositories.job.findById(parent.id)).toEqual(activeParent);
 		await database
 			.update(jobs)
@@ -1107,10 +1141,15 @@ describe("persisted import, attempt and batch transitions", () => {
 			stages: [{ type: "downloadImage", running: 1, total: 1 }],
 		});
 		expect(
-			await repositories.job.finishAttempt(work.id, 1, {
-				status: "completed",
-				result: null,
-			}),
+			await repositories.job.finishAttempt(
+				work.id,
+				1,
+				{
+					status: "completed",
+					result: null,
+				},
+				work.claimToken,
+			),
 		).toBe("completed");
 		expect(await repositories.job.findById(parent.id)).toMatchObject({
 			status: "completed",
@@ -1138,6 +1177,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				status: "completed",
 				result: null,
 			},
+			preparation.claimToken,
 		);
 
 		const progress = {
@@ -1179,6 +1219,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				status: "completed",
 				result: null,
 			},
+			download.claimToken,
 		);
 		const before = await call(jobsRouter.get, { id: parent.id });
 		expect(before.progress?.importWork).toEqual({
@@ -1213,6 +1254,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				status: "completed",
 				result: null,
 			},
+			processing.claimToken,
 		);
 		const afterCompletion = await call(jobsRouter.get, { id: parent.id });
 		const completion = { settled: 2, total: 5, completionRatio: 50 / 54 };
@@ -1246,13 +1288,15 @@ describe("persisted import, attempt and batch transitions", () => {
 			cancelRequestedAt: new Date(0),
 			updatedAt: new Date(0),
 		});
+		await database
+			.update(jobs)
+			.set({ leaseExpiresAt: new Date(0) })
+			.where(eq(jobs.id, child.id));
 		await client.exec(
 			`CREATE FUNCTION reject_recovered_parent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type = 'bulk_tagging_parent' AND NEW.status = 'failed' THEN RAISE EXCEPTION 'injected parent failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_recovered_parent BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION reject_recovered_parent();`,
 		);
 		try {
-			await expect(
-				repositories.job.requeueStaleInProgress(new Date()),
-			).rejects.toThrow();
+			await expect(repositories.job.requeueStaleInProgress()).rejects.toThrow();
 			expect(await repositories.job.findById(child.id)).toMatchObject({
 				status: "in_progress",
 				finishedAt: null,
@@ -1312,10 +1356,15 @@ describe("persisted import, attempt and batch transitions", () => {
 		);
 		await Promise.all(
 			children.map((child) =>
-				repositories.job.finishAttempt(child.id, 1, {
-					status: "completed",
-					result: {},
-				}),
+				repositories.job.finishAttempt(
+					child.id,
+					1,
+					{
+						status: "completed",
+						result: {},
+					},
+					child.claimToken,
+				),
 			),
 		);
 		expect(await repositories.job.findById(parent.id)).toMatchObject({
@@ -1341,10 +1390,15 @@ describe("persisted import, attempt and batch transitions", () => {
 		);
 		try {
 			await expect(
-				repositories.job.finishAttempt(dispatch.id, 1, {
-					status: "completed",
-					result: {},
-				}),
+				repositories.job.finishAttempt(
+					dispatch.id,
+					1,
+					{
+						status: "completed",
+						result: {},
+					},
+					dispatch.claimToken,
+				),
 			).rejects.toThrow();
 			expect(await repositories.job.findById(dispatch.id)).toMatchObject({
 				status: "in_progress",
@@ -1380,6 +1434,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				2,
 				25,
 				0,
+				child.claimToken,
 			),
 		).toBeNull();
 		expect(await repositories.job.findById(parent.id)).toMatchObject({
@@ -1463,10 +1518,15 @@ describe("persisted import, attempt and batch transitions", () => {
 		).find((job) => job.type === "bulk_tagging_dispatch");
 		if (!dispatch) throw new Error("Expected batch dispatch");
 		expect(
-			await repositories.job.finishAttempt(dispatch.id, 1, {
-				status: "failed",
-				error: "bad payload",
-			}),
+			await repositories.job.finishAttempt(
+				dispatch.id,
+				1,
+				{
+					status: "failed",
+					error: "bad payload",
+				},
+				dispatch.claimToken,
+			),
 		).toBe("failed");
 		expect(await repositories.job.findById(parent.id)).toMatchObject({
 			status: "failed",

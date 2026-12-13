@@ -7,6 +7,8 @@ export type {
 	JobTerminalStatus,
 } from "../domain/jobs/schemas";
 export {
+	AUTO_RETRY_TYPES,
+	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	canRetryJob,
 	canCancelJobType,
@@ -21,7 +23,9 @@ export {
 } from "../domain/jobs/schemas";
 export type {
 	BatchProgress,
+	JobOutput,
 	IJobRepository,
+	VectorJobAttempt,
 	Job,
 	NewJob,
 } from "../domain/repositories/job-repository";

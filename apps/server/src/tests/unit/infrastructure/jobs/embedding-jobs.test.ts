@@ -2,11 +2,16 @@ import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
 } from "@solid-imager/core/search";
-import { importWorkOwner, type IJobRepository } from "@solid-imager/core/jobs";
+import {
+	type VectorJobAttempt,
+	importWorkOwner,
+	type IJobRepository,
+} from "@solid-imager/core/jobs";
 import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
 import { runImportSubmission } from "~/infrastructure/services/import-submission";
 import {
 	type DrizzleExecutor,
+	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
 } from "@solid-imager/db";
@@ -198,10 +203,15 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 			status: "in_progress",
 			payload: { failed: 0, cancelled: 1, total: 2 },
 		});
-		await repo.finishAttempt(running.id, 1, {
-			status: "completed",
-			result: null,
-		});
+		await repo.finishAttempt(
+			running.id,
+			1,
+			{
+				status: "completed",
+				result: null,
+			},
+			running.claimToken,
+		);
 		expect(await repo.findById(batch.id)).toMatchObject({
 			status: "cancelled",
 			payload: { failed: 0, cancelled: 2, total: 2 },
@@ -244,16 +254,26 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				{ type: "processMedia", mediaSourceId: sourceId, payload: { mediaId } },
 				owner,
 			);
-		await repo.finishAttempt(work.id, 1, { status: "completed", result: null });
+		await repo.finishAttempt(
+			work.id,
+			1,
+			{ status: "completed", result: null },
+			work.claimToken,
+		);
 		const prepare = await repo.claimPending(10, {
 			includeTypes: ["processMedia"],
 		});
 		expect(prepare).toHaveLength(2);
 		for (const job of prepare)
-			await repo.finishAttempt(job.id, 1, {
-				status: "completed",
-				result: null,
-			});
+			await repo.finishAttempt(
+				job.id,
+				1,
+				{
+					status: "completed",
+					result: null,
+				},
+				job.claimToken,
+			);
 		expect(await repo.findById(group.id)).toMatchObject({
 			status: "completed",
 			payload: { processed: 2, total: 2 },
@@ -270,9 +290,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				scanId,
 			),
 		);
-		const cutoff = new Date(Date.now() + 24 * 60 * 60 * 1000);
-		expect(await repo.requeueStaleInProgress(cutoff)).toBe(1);
-		expect(await repo.requeueStaleInProgress(cutoff)).toBe(0);
+		await database.update(schema.jobs).set({ updatedAt: new Date(0) });
+		expect(await repo.requeueStaleInProgress()).toBe(1);
+		expect(await repo.requeueStaleInProgress()).toBe(0);
 		expect(await repo.findById(scanId)).toMatchObject({
 			status: "failed",
 			payload: { total: 1, processed: 0, failed: 1, scanFailed: true },
@@ -329,20 +349,25 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 			.set({ createdAt: sql`now() + interval '1 hour'` })
 			.where(eq(schema.jobs.type, "auto_tagging"));
 		const done = { status: "completed" as const, result: null };
-		await repo.finishAttempt(a.id, 1, done);
+		await repo.finishAttempt(a.id, 1, done, a.claimToken);
 		expect(
 			await repo.claimPending(3, { includeTypes: ["auto_tagging"] }),
 		).toEqual([]);
-		await repo.finishAttempt(b.id, 1, done);
+		await repo.finishAttempt(b.id, 1, done, b.claimToken);
 		const tags = await repo.claimPending(3, {
 			includeTypes: ["auto_tagging"],
 			createdBefore: new Date(Date.now() + 1000),
 		});
 		expect(tags).toHaveLength(2);
-		await repo.finishAttempt(tags[0].id, 1, {
-			status: "failed",
-			error: "tagger",
-		});
+		await repo.finishAttempt(
+			tags[0].id,
+			1,
+			{
+				status: "failed",
+				error: "tagger",
+			},
+			tags[0].claimToken,
+		);
 		expect(
 			(await listBatchTargets({ id: parent.id, offset: 0, limit: 1 })).stages,
 		).toMatchObject([
@@ -356,11 +381,12 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				includeTypes: ["extract_embedding_vector"],
 			}),
 		).toEqual([]);
-		await repo.finishAttempt(tags[1].id, 1, done);
+		await repo.finishAttempt(tags[1].id, 1, done, tags[1].claimToken);
 		for (const type of ["extract_embedding_vector", "extract_ccip_vector"]) {
 			const stage = await repo.claimPending(3, { includeTypes: [type] });
 			expect(stage).toHaveLength(2);
-			for (const job of stage) await repo.finishAttempt(job.id, 1, done);
+			for (const job of stage)
+				await repo.finishAttempt(job.id, 1, done, job.claimToken);
 		}
 		expect(await repo.findById(parent.id)).toMatchObject({
 			status: "failed",
@@ -386,8 +412,10 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		expect(
 			retried.map(({ id, attemptCount }) => ({ id, attemptCount })),
 		).toEqual([{ id: tags[0].id, attemptCount: 2 }]);
-		expect(await repo.finishAttempt(tags[0].id, 1, done)).toBeNull();
-		await repo.finishAttempt(tags[0].id, 2, done);
+		expect(
+			await repo.finishAttempt(tags[0].id, 1, done, tags[0].claimToken),
+		).toBeNull();
+		await repo.finishAttempt(tags[0].id, 2, done, retried[0].claimToken);
 		expect(await repo.findById(parent.id)).toMatchObject({
 			status: "completed",
 			payload: { total: 27, processed: 27, failed: 0 },
@@ -421,10 +449,15 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		const [failed] = await repo.claimPending(1, {
 			includeTypes: ["processMedia"],
 		});
-		await repo.finishAttempt(failed.id, 1, {
-			status: "failed",
-			error: "metadata unavailable",
-		});
+		await repo.finishAttempt(
+			failed.id,
+			1,
+			{
+				status: "failed",
+				error: "metadata unavailable",
+			},
+			failed.claimToken,
+		);
 		const single = await repo.create({
 			type: "downloadImage",
 			mediaSourceId: sourceId,
@@ -462,19 +495,29 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 			cancelRequestedAt: null,
 			parentId: null,
 		});
-		await repo.finishAttempt(running.id, 1, {
-			status: "completed",
-			result: null,
-		});
+		await repo.finishAttempt(
+			running.id,
+			1,
+			{
+				status: "completed",
+				result: null,
+			},
+			running.claimToken,
+		);
 		expect(await repo.findById(id)).toMatchObject({
 			status: "cancelled",
 			payload: { processed: 1, failed: 1, cancelled: 2, total: 4 },
 		});
 		expect(
-			await repo.finishAttempt(single.id, 1, {
-				status: "completed",
-				result: null,
-			}),
+			await repo.finishAttempt(
+				single.id,
+				1,
+				{
+					status: "completed",
+					result: null,
+				},
+				independent.claimToken,
+			),
 		).toBe("completed");
 		expect(await repo.retryFailedBatch(id)).toMatchObject({
 			status: "in_progress",
@@ -482,10 +525,15 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 		const retries = await repo.claimPending(10);
 		expect(retries.map((job) => job.id)).toEqual([failed.id]);
-		await repo.finishAttempt(failed.id, 2, {
-			status: "completed",
-			result: null,
-		});
+		await repo.finishAttempt(
+			failed.id,
+			2,
+			{
+				status: "completed",
+				result: null,
+			},
+			retries[0].claimToken,
+		);
 		expect(await repo.findById(id)).toMatchObject({
 			status: "cancelled",
 			payload: { processed: 2, failed: 0, cancelled: 2, total: 4 },
@@ -501,10 +549,10 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		await mocks.repository.requestCancellation(job.id);
 		await processEmbeddingBatchJob(job);
 		expect(mocks.extract).not.toHaveBeenCalled();
-		await mocks.repository.update(job.id, {
-			attemptCount: 1,
-			cancelRequestedAt: null,
-		});
+		await database
+			.update(schema.jobs)
+			.set({ attemptCount: 1, cancelRequestedAt: null })
+			.where(eq(schema.jobs.id, job.id));
 		await processEmbeddingBatchJob(job);
 		expect(mocks.extract).not.toHaveBeenCalled();
 		await expect(
@@ -575,8 +623,72 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		await expect(store.upsert(record(ids[1], vector(0)))).rejects.toThrow();
 	});
 
+	it("rolls back a legacy vector and cursor if the checkpoint expires after writing", async () => {
+		const job = await mocks.repository.create({
+			type: "extract_embedding_batch",
+			mediaSourceId: sourceId,
+			status: "in_progress",
+			payload: { mediaSourceId: sourceId },
+		});
+		mocks.extract.mockImplementation(
+			async (
+				source: string,
+				id: string,
+				force: boolean,
+				owner: VectorJobAttempt,
+			) => {
+				await store.upsert(record(id, vector(1)), owner);
+				const output = owner.output;
+				if (!output?.write) throw new Error("Expected a staged vector");
+				const write = output.write;
+				output.write = async (tx, queue) => {
+					await write(tx, queue);
+					await requireJobTransaction(tx)
+						.update(schema.jobs)
+						.set({ leaseExpiresAt: new Date(0) });
+				};
+			},
+		);
+		await processEmbeddingBatchJob(job);
+		expect(mocks.extract).toHaveBeenCalledOnce();
+		expect(await store.get(ids[0])).toBeNull();
+		expect(await mocks.repository.findById(job.id)).toMatchObject({
+			payload: { processed: 0, failed: 0 },
+		});
+	});
+
+	it("rolls back a failed vector and continues to the next item", async () => {
+		mocks.extract.mockImplementation(
+			async (
+				source: string,
+				id: string,
+				force: boolean,
+				owner: VectorJobAttempt,
+			) => {
+				await store.upsert(record(id, vector(1)), owner);
+				if (id === ids[0] && owner.output) {
+					const write = owner.output.write;
+					owner.output.write = async (tx, queue) => {
+						await write?.(tx, queue);
+						throw new Error("rejected vector");
+					};
+				}
+			},
+		);
+		const job = await mocks.repository.create({
+			type: "extract_embedding_batch",
+			mediaSourceId: sourceId,
+			status: "in_progress",
+			payload: { mediaSourceId: sourceId, force: true },
+		});
+		await expect(processEmbeddingBatchJob(job)).rejects.toThrow(
+			"1 EmbeddingGemma",
+		);
+		expect(await store.get(ids[0])).toBeNull();
+		expect(await store.get(ids[1])).not.toBeNull();
+	});
 	it("runs a scoped batch and retries failed videos without losing its AI job payload", async () => {
-		mocks.extract.mockImplementation(async (_source: string, id: string) => {
+		mocks.extract.mockImplementation(async (source: string, id: string) => {
 			if (id === ids[1]) throw new Error("Inference unavailable");
 			await store.upsert(record(id, vector(1)));
 		});
@@ -631,7 +743,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		expect(
 			await countEmbeddingTargets({ mediaSourceId: sourceId, force: false }),
 		).toBe(1);
-		mocks.extract.mockImplementation(async (_source: string, id: string) =>
+		mocks.extract.mockImplementation(async (source: string, id: string) =>
 			store.upsert(record(id, vector(1))),
 		);
 		const retry = await mocks.repository.findById(job.id);
@@ -711,6 +823,12 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 			payload: { mediaId: ids[0] },
 		});
 		await processEmbeddingExtractionJob(job);
+		expect(mocks.extract).toHaveBeenCalledWith(sourceId, ids[0], false, {
+			id: job.id,
+			attemptCount: 0,
+			claimToken: null,
+			mediaSourceId: sourceId,
+		});
 		expect(mocks.info).toHaveBeenCalledWith(
 			expect.objectContaining({
 				jobId: job.id,

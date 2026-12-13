@@ -48,7 +48,10 @@ const wikiSchema = z.object({
 async function download(url: string, timeout = 30_000) {
 	const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
 	if (!response.ok || !response.body) {
-		throw new Error(`Download returned HTTP ${response.status}`);
+		throw Object.assign(
+			new Error(`Download returned HTTP ${response.status}`),
+			{ status: response.status },
+		);
 	}
 	return response;
 }
