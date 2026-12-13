@@ -3,115 +3,66 @@ import {
 	extractTagsFromWorkflow,
 	type TagExtractionOptions,
 } from "../../tags/extractor";
-import { type Workflow, workflowSchema } from "../../tags/schemas";
+import {
+	apiPromptSchema,
+	isUiGraph,
+	type Workflow,
+	workflowSchema,
+} from "../../tags/schemas";
 import { isRecord } from "../../../utils/type-guards";
 
-function parseWorkflowAndExtractTags(
-	text: string,
-	options?: TagExtractionOptions,
-): {
-	parsed: Workflow | null;
-	tags: ExtractedData["tags"];
-} {
-	const tags: ExtractedData["tags"] = [];
+function parseWorkflow(text: string): Workflow | null {
 	try {
-		const parsed = workflowSchema.parse(JSON.parse(text));
-		const extracted = extractTagsFromWorkflow(parsed, options);
-		if (extracted) {
-			for (const t of extracted.positiveTags) {
-				tags.push({ name: t.name, type: "positive" as const });
-			}
-			for (const t of extracted.negativeTags) {
-				tags.push({ name: t.name, type: "negative" as const });
-			}
-		}
-		return { parsed, tags };
-	} catch (_error) {
-		return { parsed: null, tags: [] };
+		const value: unknown = JSON.parse(text);
+		if (!isRecord(value)) return null;
+		const parsed = workflowSchema.safeParse(value);
+		if (parsed.success) return parsed.data;
+		// Only the execution graph belongs in workflow, not the submission options.
+		return apiPromptSchema.safeParse(value.prompt).data ?? null;
+	} catch {
+		return null;
 	}
-}
-
-function processCommentChunk(
-	chunk: {
-		keyword: string;
-		text: string;
-	},
-	options?: TagExtractionOptions,
-): Partial<ExtractedData> {
-	// InvokeAI prompt format is a JSON object containing the prompt itself.
-	if (chunk.keyword === "prompt") {
-		try {
-			// It might be a simple string or a JSON object string.
-			const parsedJson: unknown = JSON.parse(chunk.text);
-			if (typeof parsedJson === "object" && parsedJson !== null) {
-				const hasNodes = "nodes" in parsedJson;
-				// Check if it's an API format workflow (dictionary of nodes with class_type)
-				// We only check the first few values to avoid iterating over a massive JSON object
-				const MAX_NODES_TO_CHECK = 5;
-				const valuesToCheck = Object.values(parsedJson).slice(
-					0,
-					MAX_NODES_TO_CHECK,
-				);
-				const isApiFormat = valuesToCheck.some(
-					(v) => isRecord(v) && "class_type" in v,
-				);
-
-				if (hasNodes || isApiFormat) {
-					// This looks like a ComfyUI workflow embedded in a prompt
-					const { parsed: workflow, tags } = parseWorkflowAndExtractTags(
-						chunk.text,
-						options,
-					);
-
-					return { prompt: chunk.text, workflow, tags };
-				}
-			}
-			return { prompt: chunk.text, tags: [] };
-		} catch {
-			// Not a JSON, treat as a simple prompt string
-			return { prompt: chunk.text, tags: [] };
-		}
-	}
-
-	if (chunk.keyword === "workflow") {
-		const { parsed, tags } = parseWorkflowAndExtractTags(chunk.text, options);
-		return { workflow: parsed, tags };
-	}
-
-	return {};
 }
 
 export function extractDataFromComments(
 	comments: { keyword: string; text: string }[],
 	options?: TagExtractionOptions,
 ): ExtractedData {
-	const finalData: ExtractedData = {
-		tags: [],
-		prompt: null,
-		workflow: null,
-	};
-
-	// Deduplicate during iteration instead of a separate pass
+	const data: ExtractedData = { tags: [], prompt: null, workflow: null };
+	const uiGraphs: Workflow[] = [];
+	const apiGraphs: Workflow[] = [];
 	const seenTags = new Set<string>();
+	for (const { keyword, text } of comments) {
+		if (keyword !== "prompt" && keyword !== "workflow") continue;
+		if (keyword === "prompt" && text) data.prompt = text;
 
-	for (const chunk of comments) {
-		const processedChunk = processCommentChunk(chunk, options);
-		if (processedChunk.tags) {
-			for (const tag of processedChunk.tags) {
-				const tagIdentifier = `${tag.name}:${tag.type}`;
-				if (!seenTags.has(tagIdentifier)) {
-					seenTags.add(tagIdentifier);
-					finalData.tags.push(tag);
-				}
-			}
+		const graph = parseWorkflow(text);
+		if (!graph) continue;
+		// Prefer the editable graph regardless of PNG chunk order.
+		if (
+			!data.workflow ||
+			!isUiGraph(data.workflow) ||
+			(keyword === "workflow" && isUiGraph(graph))
+		) {
+			data.workflow = graph;
 		}
-		if (processedChunk.prompt) {
-			finalData.prompt = processedChunk.prompt;
-		}
-		if (processedChunk.workflow) {
-			finalData.workflow = processedChunk.workflow;
-		}
+
+		if (isUiGraph(graph)) uiGraphs.push(graph);
+		else apiGraphs.push(graph);
 	}
 
-	return finalData;
+	// UI widgets may retain drafts overwritten by links at execution time.
+	for (const graph of apiGraphs.length ? apiGraphs : uiGraphs) {
+		const tags = extractTagsFromWorkflow(graph, options);
+		if (!tags) continue;
+		for (const type of ["positive", "negative"] as const) {
+			for (const { name } of tags[`${type}Tags`]) {
+				const key = `${type}:${name}`;
+				if (seenTags.has(key)) continue;
+				seenTags.add(key);
+				data.tags.push({ name, type });
+			}
+		}
+	}
+	return data;
 }
