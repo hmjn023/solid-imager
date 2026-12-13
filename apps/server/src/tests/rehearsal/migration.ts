@@ -15,7 +15,7 @@ import {
 	jobs,
 	ccipEmbeddings,
 } from "@solid-imager/db/schema";
-import { sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { MIGRATIONS_DIR } from "../paths";
 
 export async function oldSchema(root: string) {
@@ -143,6 +143,36 @@ export async function rehearse(
 	await assert.rejects(migrate, /idx_media_created_at_id/);
 	await db.execute(sql`drop index idx_media_created_at_id`);
 	assert.deepEqual(await snapshot(db), before);
+	// Existing duplicate work must stop the migration, without silently dropping either request.
+	const [media] = await db
+		.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+		.from(medias)
+		.limit(1);
+	const request = {
+		type: "extract_ccip_vector",
+		mediaSourceId: media.mediaSourceId,
+		payload: { mediaId: media.mediaId },
+	};
+	const duplicates = await db
+		.insert(jobs)
+		.values([
+			request,
+			{
+				...request,
+				status: "in_progress",
+				payload: { ...request.payload, force: false },
+			},
+		])
+		.returning({ id: jobs.id });
+	const withDuplicates = await snapshot(db);
+	await assert.rejects(migrate, /uq_jobs_active_vector/);
+	assert.deepEqual(await snapshot(db), withDuplicates);
+	await db.delete(jobs).where(
+		inArray(
+			jobs.id,
+			duplicates.map((row) => row.id),
+		),
+	);
 	await migrate();
 	await migrate();
 	const [index] = await db

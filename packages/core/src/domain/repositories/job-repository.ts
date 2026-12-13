@@ -28,6 +28,13 @@ export type Job = {
 	artifactExpiresAt?: Date | null;
 };
 
+/** Identity of a claimed vector job at its storage boundary. */
+export type VectorJobAttempt = {
+	id: string;
+	attemptCount: number;
+	mediaSourceId: string;
+};
+
 /** Job creation fields; the repository supplies omitted defaults. */
 export type NewJob = {
 	id?: string;

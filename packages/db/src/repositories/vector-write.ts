@@ -1,0 +1,94 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
+import { isRecord } from "@solid-imager/core/utils";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { jobs, medias } from "../schema";
+import type { DrizzleExecutor } from "../types";
+import { normalizedPayloadExpression } from "./job-payload";
+
+export const vectorStamp = sql<string>`extract(epoch from ${medias.modifiedAt})::text`;
+
+export function vectorRevision(
+	model: string,
+	version: number,
+	stamp: string | undefined,
+) {
+	return [model, version, stamp ?? "missing"].join("/");
+}
+
+/** Hold both ownership and media rows until the caller's vector write commits. */
+export async function lockVectorWrite(
+	tx: DrizzleExecutor,
+	owner: VectorJobAttempt,
+	type: "extract_ccip_vector" | "extract_embedding_vector",
+	records: readonly {
+		mediaId: string;
+		mediaModifiedAt: Date;
+		model: string;
+		version: number;
+	}[],
+) {
+	const [job] = await tx
+		.select({
+			type: jobs.type,
+			source: jobs.mediaSourceId,
+			payload: normalizedPayloadExpression().mapWith(jobs.payload),
+		})
+		.from(jobs)
+		.where(
+			and(
+				eq(jobs.id, owner.id),
+				eq(jobs.attemptCount, owner.attemptCount),
+				eq(jobs.status, "in_progress"),
+				isNull(jobs.cancelRequestedAt),
+			),
+		)
+		.for("update");
+	const batch =
+		type === "extract_embedding_vector" &&
+		job?.type === "extract_embedding_batch";
+	if (
+		!job ||
+		(!batch && job.type !== type) ||
+		(job.source !== owner.mediaSourceId && !(batch && !job.source)) ||
+		!isRecord(job.payload)
+	)
+		throw new Error("Vector job no longer current");
+	const payload = job.payload;
+	const rows = await tx
+		.select({
+			id: medias.id,
+			modifiedAt: medias.modifiedAt,
+			stamp: vectorStamp,
+		})
+		.from(medias)
+		.where(
+			and(
+				eq(medias.mediaSourceId, owner.mediaSourceId),
+				inArray(
+					medias.id,
+					records.map((r) => r.mediaId),
+				),
+			),
+		)
+		.orderBy(medias.id)
+		.for("share");
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	for (const record of records) {
+		const media = byId.get(record.mediaId);
+		if (
+			!media ||
+			media.modifiedAt.getTime() !== record.mediaModifiedAt.getTime() ||
+			(!batch &&
+				payload.mediaId !== record.mediaId &&
+				!(
+					Array.isArray(payload.mediaIds) &&
+					payload.mediaIds.includes(record.mediaId)
+				)) ||
+			(payload.vectorRevision !== undefined &&
+				payload.vectorRevision !==
+					vectorRevision(record.model, record.version, media.stamp))
+		) {
+			throw new Error("Vector job no longer current");
+		}
+	}
+}

@@ -1,3 +1,4 @@
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
 	batchParentJobTypes,
 	readImportBatch,
@@ -34,7 +35,15 @@ import {
 	lockBatchAdmissions,
 	settleImportTarget,
 } from "./import-batch";
-import { jobs } from "../schema";
+import { vectorStamp, vectorRevision } from "./vector-write";
+import { jobs, medias } from "../schema";
+import {
+	CCIP_MODEL,
+	CCIP_EMBEDDING_VERSION,
+	EMBEDDING_GEMMA_MODEL,
+	EMBEDDING_GEMMA_VERSION,
+	embeddingExtractionPayloadSchema,
+} from "@solid-imager/core/search";
 import { normalizedPayloadExpression } from "./job-payload";
 import type { DrizzleExecutor } from "../types";
 
@@ -120,6 +129,95 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
 	};
 }
 
+/** Only standalone single-media requests share work. A child owes progress to its own parent. */
+function standaloneVector(job: NewJob) {
+	if (
+		job.parentId ||
+		!job.mediaSourceId ||
+		(job.status && job.status !== "pending") ||
+		(job.type !== "extract_ccip_vector" &&
+			job.type !== "extract_embedding_vector") ||
+		!isRecord(job.payload) ||
+		typeof job.payload.mediaId !== "string"
+	)
+		return null;
+	const { mediaId, force } = embeddingExtractionPayloadSchema.parse(
+		job.payload,
+	);
+	const model =
+		job.type === "extract_ccip_vector" ? CCIP_MODEL : EMBEDDING_GEMMA_MODEL;
+	const version =
+		job.type === "extract_ccip_vector"
+			? CCIP_EMBEDDING_VERSION
+			: EMBEDDING_GEMMA_VERSION;
+	return {
+		sourceId: job.mediaSourceId,
+		mediaId: mediaId.toLowerCase(),
+		force,
+		model,
+		version,
+		payload: job.payload,
+	};
+}
+
+async function admitVector(
+	database: DrizzleExecutor,
+	job: NewJob,
+	request: NonNullable<ReturnType<typeof standaloneVector>>,
+) {
+	const { sourceId, mediaId, force, model, version } = request;
+	return database.transaction(async (tx) => {
+		// Keep database precision, including changes within a single millisecond.
+		const [media] = await tx
+			.select({
+				stamp: vectorStamp,
+			})
+			.from(medias)
+			.where(and(eq(medias.id, mediaId), eq(medias.mediaSourceId, sourceId)));
+		const revision = vectorRevision(model, version, media?.stamp);
+		const payload = {
+			...request.payload,
+			mediaId,
+			force,
+			vectorRevision: revision,
+		};
+		// The partial index arbitrates admission. A conflicting insert may be invisible
+		// to that statement's snapshot, so read the winner in a fresh statement.
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const [created] = await tx
+				.insert(jobs)
+				.values({ ...job, payload })
+				.onConflictDoNothing()
+				.returning();
+			if (created) return { job: mapJob(created), inserted: true };
+			const [active] = await tx
+				.select()
+				.from(jobs)
+				.where(
+					and(
+						eq(jobs.type, job.type),
+						eq(jobs.mediaSourceId, sourceId),
+						isNull(jobs.parentId),
+						inArray(jobs.status, ["pending", "in_progress"]),
+						sql`${jobs.payload}->>'mediaId' = ${mediaId}`,
+						sql`COALESCE(${jobs.payload}->>'force','false') = ${String(force)}`,
+						sql`${jobs.payload}->>'vectorRevision' = ${revision}`,
+					),
+				)
+				.for("update");
+			if (!active) continue; // The winner finished between INSERT and SELECT.
+			if (active.cancelRequestedAt)
+				throw new ResourceConflictError(
+					"Vector extraction cancellation is pending",
+				);
+			return { job: mapJob(active), inserted: false };
+		}
+		throw new ResourceConflictError(
+			"Unable to resolve vector extraction conflict",
+		);
+	});
+}
+
 /** Creates the database repository that claims jobs and persists their execution state and batch progress. */
 export function createJobRepository(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
@@ -128,6 +226,8 @@ export function createJobRepository(
 
 	return {
 		async create(job: NewJob): Promise<Job> {
+			const request = standaloneVector(job);
+			if (request) return (await admitVector(db(), job, request)).job;
 			const [created] = await db().insert(jobs).values(job).returning();
 			return mapJob(created);
 		},
@@ -325,6 +425,11 @@ export function createJobRepository(
 						.returning();
 					return created ? mapJob(created) : null;
 				});
+			}
+			const request = standaloneVector(job);
+			if (request) {
+				const admission = await admitVector(db(), job, request);
+				return admission.inserted ? admission.job : null;
 			}
 			if (
 				(job.type === "generate_thumbnail" && job.mediaSourceId) ||

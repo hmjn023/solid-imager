@@ -180,7 +180,11 @@ export async function processEmbeddingBatchJob(job: Job): Promise<void> {
 			}
 			const extractionStartedAt = performance.now();
 			try {
-				await service.extract(row.mediaSourceId, row.id, payload.force);
+				await service.extract(row.mediaSourceId, row.id, payload.force, {
+					id: job.id,
+					attemptCount: job.attemptCount ?? 0,
+					mediaSourceId: row.mediaSourceId,
+				});
 				processed += 1;
 			} catch (error) {
 				failed += 1;
@@ -253,6 +257,11 @@ export async function processEmbeddingExtractionJob(job: Job): Promise<void> {
 			job.mediaSourceId,
 			input.mediaId,
 			input.force,
+			{
+				id: job.id,
+				attemptCount: job.attemptCount ?? 0,
+				mediaSourceId: job.mediaSourceId,
+			},
 		);
 		logger.info(
 			{ ...context, durationMs: Math.round(performance.now() - startedAt) },

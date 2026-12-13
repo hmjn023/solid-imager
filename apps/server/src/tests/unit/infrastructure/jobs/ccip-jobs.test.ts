@@ -239,6 +239,11 @@ describe("processCcipExtractionJob", () => {
 			mediaIds,
 			false,
 			1,
+			{
+				id: "00000000-0000-4000-8000-000000000022",
+				attemptCount: 0,
+				mediaSourceId: "00000000-0000-4000-8000-000000000001",
+			},
 		);
 		expect(recordOutcome).toHaveBeenCalledWith(
 			"00000000-0000-4000-8000-000000000012",

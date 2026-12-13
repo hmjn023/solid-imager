@@ -1,3 +1,4 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import type {
 	CcipVectorCandidate,
 	CcipVectorMetadata,
@@ -13,7 +14,7 @@ import {
 	mediaRegions,
 	medias,
 } from "@solid-imager/db/schema";
-import type { DrizzleExecutor } from "@solid-imager/db";
+import { lockVectorWrite, type DrizzleExecutor } from "@solid-imager/db";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -160,11 +161,17 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		);
 	}
 
-	async upsert(record: CcipVectorRecord): Promise<void> {
-		await this.upsertMany([record]);
+	async upsert(
+		record: CcipVectorRecord,
+		owner?: VectorJobAttempt,
+	): Promise<void> {
+		await this.upsertMany([record], owner);
 	}
 
-	async upsertMany(records: CcipVectorRecord[]): Promise<void> {
+	async upsertMany(
+		records: CcipVectorRecord[],
+		owner?: VectorJobAttempt,
+	): Promise<void> {
 		if (records.length === 0) {
 			return;
 		}
@@ -191,6 +198,18 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		}
 		const now = new Date();
 		await this.database.transaction(async (transaction) => {
+			if (owner)
+				await lockVectorWrite(
+					transaction,
+					owner,
+					"extract_ccip_vector",
+					records.map((record) => ({
+						mediaId: record.mediaId,
+						mediaModifiedAt: record.mediaModifiedAt,
+						model: record.model,
+						version: record.embeddingVersion,
+					})),
+				);
 			const regions = await transaction
 				.insert(mediaRegions)
 				.values(

@@ -1,0 +1,414 @@
+import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
+import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
+import {
+	CCIP_MODEL,
+	CCIP_EMBEDDING_VERSION,
+	EMBEDDING_GEMMA_MODEL,
+	EMBEDDING_GEMMA_VERSION,
+	EMBEDDING_GEMMA_DIMENSIONS,
+} from "@solid-imager/core/search";
+import {
+	CCIP_VECTOR_DIMENSIONS,
+	ccipEmbeddings,
+	imageEmbeddings,
+} from "@solid-imager/db/schema";
+import { call } from "@orpc/server";
+import { createRepositories } from "@solid-imager/db";
+import { jobs, medias, mediaSources } from "@solid-imager/db/schema";
+import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import fc from "fast-check";
+import { beforeAll, expect, it } from "vitest";
+import { aiRouter } from "~/infrastructure/api/routers/ai-router";
+import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
+import { db } from "~/infrastructure/db";
+import { services } from "~/infrastructure/service-registry";
+
+const repo = createRepositories(() => db, console).job;
+const mediaSourceId = "10000000-0000-4000-8000-000000000001";
+const mediaId = "20000000-0000-4000-8000-000000000001";
+const ccip = "extract_ccip_vector";
+const embedding = "extract_embedding_vector";
+const date = (revision: number) => new Date(1700000000000 + revision);
+beforeAll(async () => {
+	services.registerJobRepository(repo);
+	await db.insert(mediaSources).values({
+		id: mediaSourceId,
+		name: "local",
+		type: "local",
+		connectionInfo: { path: "/unused" },
+	});
+	await db.insert(medias).values({
+		id: mediaId,
+		mediaSourceId,
+		fileName: "a",
+		filePath: "a",
+		mediaType: "image",
+		width: 1,
+		height: 1,
+	});
+});
+const law = "one-active-standalone-vector-per-revision";
+const action = fc.constantFrom(
+	"ccip",
+	"embedding",
+	"force",
+	"auto",
+	"modify",
+	"finish",
+	"cancel",
+	"claim",
+);
+oracleProperty({
+	id: law,
+	law: {
+		statement:
+			"Equivalent manual and automatic requests share one active ID until terminal. Forced work, different models and newer media are independent.",
+		authority: "Standalone vector queue admission (#619)",
+		limits:
+			"One media, sequential requests. Concurrent admission is tested on PostgreSQL.",
+	},
+	owns: [
+		"src/infrastructure/api/routers/ai-router.ts#startCcipExtraction",
+		"src/infrastructure/api/routers/ai-router.ts#startEmbeddingExtraction",
+	],
+	histories: {
+		arbitrary: fc.array(action, { minLength: 2, maxLength: 12 }),
+		runs: 25,
+		fixedSeeds: [619],
+		fixed: [
+			{
+				name: "repeat",
+				history: [
+					"ccip",
+					"ccip",
+					"auto",
+					"claim",
+					"ccip",
+					"force",
+					"modify",
+					"ccip",
+					"finish",
+					"ccip",
+				],
+			},
+			{
+				name: "release",
+				history: [
+					"auto",
+					"ccip",
+					"cancel",
+					"ccip",
+					"embedding",
+					"embedding",
+					"claim",
+					"finish",
+					"embedding",
+				],
+			},
+		],
+	},
+	model: (actions) => {
+		let revision = 0;
+		const active = new Map<string, number>();
+		let next = 0;
+		return actions.map((a) => {
+			let id: number | null = null;
+			if (a === "modify") revision++;
+			else if (a === "cancel" || a === "finish") active.clear();
+			else if (a !== "claim") {
+				const key = [a === "auto" ? "ccip" : a, revision].join("/");
+				const existing = active.get(key);
+				if (existing === undefined) {
+					id = next++;
+					active.set(key, id);
+				} else if (a !== "auto") id = existing;
+			}
+			return { id, count: active.size };
+		});
+	},
+	driver: async (actions, observe) => {
+		await db.delete(jobs);
+		let revision = 0;
+		await db.update(medias).set({ modifiedAt: date(0) });
+		const ids = new Map<string, number>();
+		for (const [index, a] of actions.entries()) {
+			let jobId: string | undefined;
+			if (a === "modify")
+				await db.update(medias).set({ modifiedAt: date(++revision) });
+			else if (a === "claim") await repo.claimPending(100);
+			else if (a === "finish" || a === "cancel") {
+				await repo.claimPending(100);
+				for (const row of await db.select().from(jobs)) {
+					if (row.status !== "in_progress") continue;
+					if (a === "cancel") await repo.requestCancellation(row.id);
+					await repo.finishAttempt(row.id, row.attemptCount, {
+						status: "completed",
+						result: null,
+					});
+				}
+			} else if (a === "auto")
+				jobId = (
+					await repo.createIfUnique({
+						type: ccip,
+						mediaSourceId,
+						payload: { mediaId },
+					})
+				)?.id;
+			else
+				jobId = (
+					await call(
+						a === "embedding"
+							? aiRouter.startEmbeddingExtraction
+							: aiRouter.startCcipExtraction,
+						{ mediaSourceId, mediaId, force: a === "force" },
+					)
+				).jobId;
+			if (jobId && !ids.has(jobId)) ids.set(jobId, ids.size);
+			const count = (await db.select().from(jobs)).filter(
+				(j) => j.status === "pending" || j.status === "in_progress",
+			).length;
+			observe("admit " + index, { id: jobId ? ids.get(jobId) : null, count });
+		}
+	},
+	check: (_history, trace, expected) => {
+		for (const [index, value] of expected.entries()) {
+			const violation = differs(
+				"admit " + index,
+				law,
+				trace[index]?.value,
+				value,
+			);
+			if (violation) return violation;
+		}
+		return pass;
+	},
+	calibrations: [
+		{
+			name: "duplicate active request",
+			law,
+			history: { fixed: "repeat" },
+			corrupt: (trace) =>
+				trace.map((entry, i) =>
+					i === 1 ? { ...entry, value: { id: 1, count: 2 } } : entry,
+				),
+		},
+	],
+});
+
+it.each([ccip, embedding])(
+	"keeps separate source and parent identities for %s",
+	async (type) => {
+		await db.delete(jobs);
+		const other = crypto.randomUUID();
+		await db.insert(mediaSources).values({
+			id: other,
+			name: other,
+			type: "local",
+			connectionInfo: { path: "/unused" },
+		});
+		const request = { type, mediaSourceId, payload: { mediaId } };
+		const first = await repo.create(request);
+		expect(await repo.createIfUnique(request)).toBeNull();
+		expect(
+			(await repo.create({ ...request, mediaSourceId: other })).id,
+		).not.toBe(first.id);
+		const parent = await repo.create({
+			type: "batch_ccip_parent",
+			status: "in_progress",
+		});
+		expect(
+			(await repo.create({ ...request, parentId: parent.id })).id,
+		).not.toBe(first.id);
+	},
+);
+
+it("rejects conflicting retries and does not accept a cancelling attempt as new work", async () => {
+	await db.delete(jobs);
+	const input = { mediaId, mediaSourceId, force: false };
+	const first = await call(aiRouter.startCcipExtraction, input);
+	await repo.claimPending(1);
+	await repo.finishAttempt(first.jobId, 1, {
+		status: "failed",
+		error: "fixture",
+	});
+	const second = await call(aiRouter.startCcipExtraction, input);
+	await expect(
+		call(jobsRouter.retry, { id: first.jobId }),
+	).rejects.toMatchObject({ code: "CONFLICT" });
+	expect((await repo.findById(first.jobId))?.status).toBe("failed");
+	await repo.claimPending(1);
+	await repo.requestCancellation(second.jobId);
+	await expect(call(aiRouter.startCcipExtraction, input)).rejects.toMatchObject(
+		{ code: "CONFLICT" },
+	);
+	await repo.finishAttempt(second.jobId, 1, { status: "cancelled" });
+	expect((await call(aiRouter.startCcipExtraction, input)).jobId).not.toBe(
+		second.jobId,
+	);
+});
+
+const writeLaw = "only-current-vector-worker-can-write";
+oracleProperty({
+	id: writeLaw,
+	law: {
+		statement:
+			"A recovered, cancelled, finished or outdated worker cannot replace a committed vector, even with a later extraction time.",
+		authority: "Vector write ownership (#619)",
+		limits: "PGlite with synthetic vectors, no inference or filesystem writes.",
+	},
+	owns: [
+		"src/infrastructure/ai/postgres-ccip-vector-store.ts#upsertMany",
+		"src/infrastructure/ai/postgres-embedding-store.ts#upsert",
+	],
+	histories: {
+		arbitrary: fc.record({
+			type: fc.constantFrom(ccip, embedding),
+			steps: fc.array(
+				fc.constantFrom(
+					"write",
+					"reclaim",
+					"old",
+					"change",
+					"cancel",
+					"finish",
+				),
+				{ minLength: 1, maxLength: 8 },
+			),
+		}),
+		runs: 15,
+		fixedSeeds: [619],
+		fixed: [
+			{
+				name: "late",
+				history: {
+					type: ccip,
+					steps: ["reclaim", "write", "old", "cancel", "write"],
+				},
+			},
+			{
+				name: "changed",
+				history: { type: embedding, steps: ["write", "change", "write"] },
+			},
+			{
+				name: "terminal",
+				history: {
+					type: embedding,
+					steps: ["reclaim", "write", "old", "finish", "write"],
+				},
+			},
+		],
+	},
+	model: ({ steps }) => {
+		let active = true,
+			first = true,
+			value = 0;
+		return steps.map((step, i) => {
+			if (step === "cancel" || step === "finish" || step === "change")
+				active = false;
+			if (step === "reclaim") first = false;
+			const accepted =
+				active && (step === "write" || (step === "old" && first));
+			if (accepted) value = i + 1;
+			return { accepted, value };
+		});
+	},
+	driver: async ({ type, steps }, observe) => {
+		await db.delete(jobs);
+		await db.delete(ccipEmbeddings);
+		await db.delete(imageEmbeddings);
+		await db.update(medias).set({ modifiedAt: date(0) });
+		const cs = new PostgresCcipVectorStore(db),
+			es = new PostgresEmbeddingStore(db);
+		const query = {
+			model: CCIP_MODEL,
+			embeddingVersion: CCIP_EMBEDDING_VERSION,
+		};
+		await repo.create({ type, mediaSourceId, payload: { mediaId } });
+		const [first] = await repo.claimPending(1);
+		let current = first;
+		let terminal = false;
+		for (const [i, step] of steps.entries()) {
+			let accepted = false;
+			if (step === "reclaim" && !terminal) {
+				await repo.requeueStaleInProgress(new Date(Date.now() + 60000));
+				[current] = await repo.claimPending(1);
+			} else if (step === "change")
+				await db.update(medias).set({ modifiedAt: date(i + 1) });
+			else if (step === "cancel" || step === "finish") {
+				if (step === "cancel") await repo.requestCancellation(first.id);
+				else
+					await repo.finishAttempt(first.id, current.attemptCount ?? 0, {
+						status: "completed",
+						result: null,
+					});
+				terminal = true;
+			} else if (step === "write" || step === "old") {
+				const job = step === "old" ? first : current;
+				const owner = {
+					id: job.id,
+					attemptCount: job.attemptCount ?? 0,
+					mediaSourceId,
+				};
+				const vector = Array.from(
+					{
+						length:
+							type === ccip
+								? CCIP_VECTOR_DIMENSIONS
+								: EMBEDDING_GEMMA_DIMENSIONS,
+					},
+					(_, j) => (j === 0 ? i + 1 : 0),
+				);
+				const record = { mediaId, mediaModifiedAt: date(0), vector };
+				try {
+					if (type === ccip)
+						await cs.upsert(
+							{
+								...record,
+								...query,
+								mediaSourceId,
+								extractedAt: date(100 + i),
+							},
+							owner,
+						);
+					else
+						await es.upsert(
+							{
+								...record,
+								version: EMBEDDING_GEMMA_VERSION,
+								model: EMBEDDING_GEMMA_MODEL,
+							},
+							owner,
+						);
+					accepted = true;
+				} catch (error) {
+					if (!(
+						error instanceof Error &&
+						error.message === "Vector job no longer current"
+					))
+						throw error;
+				}
+			}
+			const stored =
+				type === ccip ? await cs.get(mediaId, query) : await es.get(mediaId);
+			observe("write " + i, { accepted, value: stored?.vector[0] ?? 0 });
+		}
+	},
+	check: (_history, trace, expected) => {
+		for (const [i, value] of expected.entries()) {
+			const violation = differs("write " + i, writeLaw, trace[i]?.value, value);
+			if (violation) return violation;
+		}
+		return pass;
+	},
+	calibrations: [
+		{
+			name: "late owner overwrites",
+			law: writeLaw,
+			history: { fixed: "late" },
+			corrupt: (trace) =>
+				trace.map((entry, i) =>
+					i === 2 ? { ...entry, value: { accepted: true, value: 3 } } : entry,
+				),
+		},
+	],
+});

@@ -10,7 +10,13 @@ import {
 	findLatestCcipJob,
 	relations,
 } from "@solid-imager/db";
-import { jobs, mediaSources, mediaTags } from "@solid-imager/db/schema";
+import {
+	EMBEDDING_GEMMA_MODEL,
+	EMBEDDING_GEMMA_VERSION,
+	EMBEDDING_GEMMA_DIMENSIONS,
+} from "@solid-imager/core/search";
+import { PostgresEmbeddingStore } from "../src/infrastructure/ai/postgres-embedding-store";
+import { jobs, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
@@ -98,6 +104,30 @@ async function migration() {
 		const before = await snapshot(db);
 		const dump = join(root, "before.dump");
 		run("pg_dump", "-Fc", "-f", dump, "postgres");
+		const blocker = connect();
+		try {
+			await client`SET lock_timeout = '250ms'`;
+			await blocker.client.begin(async (tx) => {
+				await tx`LOCK TABLE jobs IN ACCESS SHARE MODE`;
+				await assert.rejects(
+					migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
+					(error: Error) =>
+						error.message.includes("SET LOGGED") &&
+						error.cause instanceof Error &&
+						"errno" in error.cause &&
+						error.cause.errno === "55P03",
+				);
+			});
+			assert.deepEqual(await snapshot(db), before);
+			const [state] = await client<
+				{ relpersistence: string }[]
+			>`SELECT relpersistence FROM pg_class WHERE oid='jobs'::regclass`;
+			assert.equal(state.relpersistence, "u");
+			console.log("SET LOGGED lock timeout rolled back without losing jobs");
+		} finally {
+			await blocker.client.close();
+			await client`SET lock_timeout = '5s'`;
+		}
 		await rehearse(
 			db,
 			() => migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
@@ -185,6 +215,99 @@ async function compete() {
 		);
 		console.log(
 			"parallel admission, claim, batch rollback and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function vectorAdmission() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [media] = await a.db
+			.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+			.from(medias)
+			.limit(1);
+		for (const type of ["extract_ccip_vector", "extract_embedding_vector"]) {
+			const request = {
+				type,
+				mediaSourceId: media.mediaSourceId,
+				payload: { mediaId: media.mediaId },
+			};
+			const [first, second] = await Promise.all([
+				a.job.create(request),
+				b.job.create({
+					...request,
+					payload: { ...request.payload, force: false },
+				}),
+			]);
+			assert.equal(first.id, second.id);
+			assert.equal((await a.job.claimPending(1))[0].id, first.id);
+			assert.equal(await b.job.createIfUnique(request), null);
+			const [before] = await a.client<
+				{ stamp: string }[]
+			>`SELECT updated_at::text AS stamp FROM jobs WHERE id=${first.id}`;
+			assert.equal((await b.job.create(request)).id, first.id);
+			const [after] = await a.client<
+				{ stamp: string }[]
+			>`SELECT updated_at::text AS stamp FROM jobs WHERE id=${first.id}`;
+			assert.equal(before.stamp, after.stamp);
+			if (type === "extract_embedding_vector") {
+				const oldStore = new PostgresEmbeddingStore(a.db);
+				const newStore = new PostgresEmbeddingStore(b.db);
+				const old = {
+					id: first.id,
+					attemptCount: 1,
+					mediaSourceId: media.mediaSourceId,
+				};
+				const [row] = await a.db
+					.select({ modifiedAt: medias.modifiedAt })
+					.from(medias)
+					.limit(1);
+				const vector = Array.from(
+					{ length: EMBEDDING_GEMMA_DIMENSIONS },
+					(_, i) => (i === 0 ? 1 : 0),
+				);
+				const record = {
+					mediaId: media.mediaId,
+					mediaModifiedAt: row.modifiedAt,
+					model: EMBEDDING_GEMMA_MODEL,
+					version: EMBEDDING_GEMMA_VERSION,
+					vector,
+				};
+				await b.job.requeueStaleInProgress(new Date(Date.now() + 60000));
+				const [next] = await b.job.claimPending(1);
+				assert.equal(next.attemptCount, 2);
+				await Promise.all([
+					newStore.upsert(record, { ...old, attemptCount: 2 }),
+					assert.rejects(
+						oldStore.upsert({ ...record, vector: vector.map((v) => -v) }, old),
+						/Vector job no longer current/,
+					),
+				]);
+				assert.equal((await oldStore.get(media.mediaId))?.vector[0], 1);
+				await a.client`UPDATE media SET modified_at=modified_at+interval '1 microsecond' WHERE id=${media.mediaId}`;
+				await assert.rejects(
+					newStore.upsert(record, { ...old, attemptCount: 2 }),
+					/Vector job no longer current/,
+				);
+				console.log(
+					"reclaimed vector output and sub-millisecond stale write rejection passed",
+				);
+			}
+			await a.client`UPDATE media SET modified_at=modified_at+interval '1 microsecond' WHERE id=${media.mediaId}`;
+			const concurrent = await Promise.all([
+				a.job.createIfUnique(request),
+				b.job.createIfUnique(request),
+			]);
+			assert.equal(concurrent.filter(Boolean).length, 1);
+			assert.equal((await a.db.select().from(jobs)).length, 2);
+			await a.db.delete(jobs);
+		}
+		console.log(
+			"concurrent vector admission, unchanged heartbeat and microsecond revisions passed",
 		);
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
@@ -388,6 +511,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	start();
 	await migration();
 	await compete();
+	await vectorAdmission();
 	await ccipBatch();
 	await resultTypes();
 	await interruptWorker("before");

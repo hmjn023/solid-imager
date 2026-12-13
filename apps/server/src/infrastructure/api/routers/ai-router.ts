@@ -1,3 +1,4 @@
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { tmpdir } from "node:os";
@@ -155,6 +156,23 @@ function notifyBatchQueued(jobId: string): void {
 	}
 }
 
+async function queueVector(
+	type: "extract_ccip_vector" | "extract_embedding_vector",
+	input: { mediaSourceId: string; mediaId: string; force?: boolean },
+) {
+	try {
+		return await services.getJobRepository().create({
+			type,
+			mediaSourceId: input.mediaSourceId,
+			payload: { mediaId: input.mediaId, force: input.force },
+		});
+	} catch (error) {
+		if (error instanceof ResourceConflictError)
+			throw new ORPCError("CONFLICT", { message: error.message });
+		throw error;
+	}
+}
+
 export const aiRouter = os.router({
 	offload: os.offload.handler(async () => {
 		await inferenceLifecycle.offload();
@@ -162,11 +180,7 @@ export const aiRouter = os.router({
 	}),
 	startEmbeddingExtraction: os.startEmbeddingExtraction.handler(
 		async ({ input }) => {
-			const job = await services.getJobRepository().create({
-				type: "extract_embedding_vector",
-				mediaSourceId: input.mediaSourceId,
-				payload: { mediaId: input.mediaId, force: input.force },
-			});
+			const job = await queueVector("extract_embedding_vector", input);
 			return {
 				success: true,
 				message: "EmbeddingGemma 2 extraction queued",
@@ -507,11 +521,7 @@ export const aiRouter = os.router({
 	}),
 
 	startCcipExtraction: os.startCcipExtraction.handler(async ({ input }) => {
-		const job = await services.getJobRepository().create({
-			type: "extract_ccip_vector",
-			mediaSourceId: input.mediaSourceId,
-			payload: { mediaId: input.mediaId, force: input.force },
-		});
+		const job = await queueVector("extract_ccip_vector", input);
 		logger.info(
 			{
 				jobId: job.id,

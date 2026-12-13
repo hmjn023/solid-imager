@@ -139,7 +139,7 @@ oracleProperty({
 					shape === "legacy"
 						? JSON.stringify(batch)
 						: shape === "single"
-							? { mediaId }
+							? { mediaId, vectorRevision: String(index) }
 							: shape === "unrelated"
 								? { mediaIds: [neighbor] }
 								: batch,
@@ -327,10 +327,10 @@ it("resumes after a dispatch interruption between pages and processes each membe
 	expect(children).toHaveLength(2);
 	vectors.extract.mockClear().mockResolvedValue({ skipped: false });
 	for (const child of children) await worker["processJob"](child);
-	expect(vectors.extract.mock.calls.map((args) => args[1]).sort()).toEqual([
-		mediaId,
-		neighbor,
-	]);
+	expect(vectors.extract).toHaveBeenCalledTimes(2);
+	expect(vectors.extract.mock.calls.map((args) => args[1])).toEqual(
+		expect.arrayContaining([mediaId, neighbor]),
+	);
 	expect(await repo.findById(parent.id)).toMatchObject({
 		status: "completed",
 		payload: { total: 2, processed: 2, failed: 0 },

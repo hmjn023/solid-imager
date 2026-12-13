@@ -711,6 +711,11 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 			payload: { mediaId: ids[0] },
 		});
 		await processEmbeddingExtractionJob(job);
+		expect(mocks.extract).toHaveBeenCalledWith(sourceId, ids[0], false, {
+			id: job.id,
+			attemptCount: 0,
+			mediaSourceId: sourceId,
+		});
 		expect(mocks.info).toHaveBeenCalledWith(
 			expect.objectContaining({
 				jobId: job.id,

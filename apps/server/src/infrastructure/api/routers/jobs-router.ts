@@ -327,7 +327,21 @@ export const jobsRouter = os.router({
 				updatedAt: new Date(),
 			})
 			.where(and(eq(jobs.id, input.id), eq(jobs.status, "failed")))
-			.returning();
+			.returning()
+			.catch((error: unknown) => {
+				const cause = error instanceof Error ? error.cause : undefined;
+				if (
+					isRecord(cause) &&
+					(cause.code === "23505" || cause.errno === "23505") &&
+					(cause.constraint === "uq_jobs_active_vector" ||
+						cause.constraint_name === "uq_jobs_active_vector")
+				) {
+					throw new ORPCError("CONFLICT", {
+						message: "Equivalent vector extraction is already active",
+					});
+				}
+				throw error;
+			});
 		if (!requeued) {
 			const [current] = await db
 				.select({ id: jobs.id })

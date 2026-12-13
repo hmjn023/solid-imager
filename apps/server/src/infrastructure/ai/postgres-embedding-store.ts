@@ -1,3 +1,4 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import type {
 	IEmbeddingStore,
 	RelatedEmbeddingReader,
@@ -9,7 +10,7 @@ import {
 	embeddingVectorSchema,
 } from "@solid-imager/core/search";
 import { imageEmbeddings, medias } from "@solid-imager/db/schema";
-import type { DrizzleExecutor } from "@solid-imager/db";
+import { lockVectorWrite, type DrizzleExecutor } from "@solid-imager/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -41,35 +42,45 @@ export class PostgresEmbeddingStore
 			: null;
 	}
 
-	async upsert(record: ImageEmbedding): Promise<void> {
+	async upsert(
+		record: ImageEmbedding,
+		owner?: VectorJobAttempt,
+	): Promise<void> {
 		const embedding = embeddingVectorSchema.parse(record.vector);
 		if (
 			record.model !== EMBEDDING_GEMMA_MODEL ||
 			record.version !== EMBEDDING_GEMMA_VERSION
 		)
 			throw new Error("Incompatible embedding space");
-		await this.database
-			.insert(imageEmbeddings)
-			.values({
-				mediaId: record.mediaId,
-				embedding,
-				model: record.model,
-				version: record.version,
-				mediaModifiedAt: record.mediaModifiedAt,
-			})
-			.onConflictDoUpdate({
-				target: [
-					imageEmbeddings.mediaId,
-					imageEmbeddings.model,
-					imageEmbeddings.version,
-				],
-				set: {
+		const save = (database: DrizzleExecutor) =>
+			database
+				.insert(imageEmbeddings)
+				.values({
+					mediaId: record.mediaId,
 					embedding,
+					model: record.model,
+					version: record.version,
 					mediaModifiedAt: record.mediaModifiedAt,
-					updatedAt: new Date(),
-				},
-				setWhere: sql`${imageEmbeddings.mediaModifiedAt} <= ${record.mediaModifiedAt}`,
+				})
+				.onConflictDoUpdate({
+					target: [
+						imageEmbeddings.mediaId,
+						imageEmbeddings.model,
+						imageEmbeddings.version,
+					],
+					set: {
+						embedding,
+						mediaModifiedAt: record.mediaModifiedAt,
+						updatedAt: new Date(),
+					},
+					setWhere: sql`${imageEmbeddings.mediaModifiedAt} <= ${record.mediaModifiedAt}`,
+				});
+		if (owner)
+			await this.database.transaction(async (tx) => {
+				await lockVectorWrite(tx, owner, "extract_embedding_vector", [record]);
+				await save(tx);
 			});
+		else await save(this.database);
 	}
 
 	/** A raw distance ORDER BY lets pgvector stop its HNSW scan at the requested limit. */

@@ -260,6 +260,38 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+### 単体ベクトル抽出の投入と書き込み（#619）
+
+[Oracles の回帰試験](../apps/server/src/tests/integration/ai/vector-admission.oracle.test.ts)は、同一 CCIP 要求の連続投入と、メディア変更後の旧結果の書き込みを修正前に検出した。手動・自動の投入、取得、取消、完了、回収、メディア更新の履歴を生成する。推論は実行せず、保存されたベクトルの値まで照合する。
+
+- CCIP と EmbeddingGemma の単体要求では、種別、ソース、メディア、強制実行の有無、モデル名・バージョン・DB のメディア更新日時をキーにする。強制実行の省略は false と同じ。自動投入は重複時に追加件数を増やさず、API は既存 ID を返す。取消処理中の同一要求と実行中の同一要求にぶつかる手動再試行は競合を返す。
+- 子ジョブは親ごとに集計する。別バッチの要求や異なる revision は統合しない。旧形式の revision 不明な行は legacy として分離する。旧 JSON 文字列形式は索引の対象外なので、移行前に処理を終える。複数メディアの配列、ソース単位のジョブ、任意の payload の統合はこの制約の対象外。
+- ジョブからのベクトル保存は、同じトランザクションでジョブとメディアをロックし、試行番号、実行状態、取消、ソース、対象と更新時点を確認する。新規の単体要求はマイクロ秒単位の revision も照合する。子ジョブでは推論前の日時をミリ秒単位で照合する。ジョブの終了確定は別トランザクション。claim token、期限切れ前の停止、タグやファイルの保護は未検証。
+
+#### 移行前の確認
+
+新規投入を止めて既存の処理を終え、worker 停止後に件数・容量・空きディスク・復元可能なバックアップを確認する。次の照会で旧形式と重複を確認する。重複時は要求元と処理結果を照合し、旧環境で処理を完了するか、不要と確認した要求を取消して履歴を残す。解消前に移行すると一意索引の作成で停止する。自動削除は行わない。
+
+```sql
+SELECT type, source_id, payload->>'mediaId' AS media_id,
+       coalesce(payload->>'force','false') AS force,
+       coalesce(payload->>'vectorRevision','legacy') AS revision,
+       array_agg(id ORDER BY created_at, id) AS job_ids
+FROM jobs
+WHERE type IN ('extract_ccip_vector','extract_embedding_vector')
+  AND parent_id IS NULL AND source_id IS NOT NULL
+  AND status IN ('pending','in_progress')
+GROUP BY 1,2,3,4,5
+HAVING count(*) > 1 OR payload->>'mediaId' IS NULL;
+```
+
+移行セッションで `lock_timeout` を設定し、ロックを取得できなければ中断する。隔離 PostgreSQL 試験では別接続で jobs の読み取りロックを保持し、250 ms で SET LOGGED が失敗した後に行と永続性が元の状態であることを確認する。重複時のロールバック後は試験用の重複だけを除去して移行を再実行する。2 接続の同時投入、再取得後の新旧の出力競合、1 マイクロ秒の更新も検証する。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run vector-admission.oracle ccip-jobs.oracle job-lifecycle.oracle import-batch-retry.oracle migration-recovery job-state-persistence ccip-jobs.test embedding-jobs.test --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
 ### DB・ジョブ刷新の移行前検証（#949、2026-12-13）
 
 Bun 1.4.5、TanStack Oracles 0.0.1、PostgreSQL 18.7、pgvector 0.8.6 で実施した。修正前のコミット `68495d3a` で検出した4件は、修正後の同じ試験で解消を確認した。専用テーブルへの切替は別途検証する。

@@ -260,6 +260,11 @@ export async function processCcipExtractionJob(job: Job): Promise<void> {
 			job.mediaSourceId,
 			mediaId,
 			payload.force,
+			{
+				id: job.id,
+				attemptCount: job.attemptCount ?? 0,
+				mediaSourceId: job.mediaSourceId,
+			},
 		);
 		logger.info(
 			{
@@ -296,6 +301,11 @@ async function processCcipExtractionBatch(
 			mediaIds,
 			force,
 			1,
+			{
+				id: job.id,
+				attemptCount: job.attemptCount ?? 0,
+				mediaSourceId: job.mediaSourceId,
+			},
 		);
 	} catch (error) {
 		logger.error(

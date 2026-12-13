@@ -1210,6 +1210,17 @@ export const jobs = pgTable(
 			.where(
 				sql`${table.status} = 'pending' AND ${table.type} <> 'import_request'`,
 			),
+		uniqueIndex("uq_jobs_active_vector").on(
+			table.type,
+			table.mediaSourceId,
+			sql`(${table.payload}->>'mediaId')`,
+			sql`(COALESCE(${table.payload}->>'force','false'))`,
+			sql`(COALESCE(${table.payload}->>'vectorRevision','legacy'))`,
+		)
+			.where(sql`${table.type} IN ('extract_ccip_vector','extract_embedding_vector')
+				AND ${table.parentId} IS NULL AND ${table.mediaSourceId} IS NOT NULL
+				AND ${table.status} IN ('pending','in_progress')
+				AND ${table.payload}->>'mediaId' IS NOT NULL`),
 		uniqueIndex("uq_jobs_active_thumbnail")
 			.on(
 				table.mediaSourceId,

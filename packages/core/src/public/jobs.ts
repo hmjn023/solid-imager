@@ -22,6 +22,7 @@ export {
 export type {
 	BatchProgress,
 	IJobRepository,
+	VectorJobAttempt,
 	Job,
 	NewJob,
 } from "../domain/repositories/job-repository";
