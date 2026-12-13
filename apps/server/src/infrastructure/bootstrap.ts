@@ -34,6 +34,8 @@ import { ServerConfigService } from "~/infrastructure/services/server-config-ser
 import { startTagDictionarySchedule } from "~/infrastructure/services/tag-dictionary-service";
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
+export { ensurePgliteReady } from "~/infrastructure/db";
+
 export let isBootstrapped = false;
 export let isWorkerStarted = false;
 
@@ -189,14 +191,10 @@ export function startBackgroundWorker() {
 			stopping = true;
 			globalAny.__STOP_TAG_DICTIONARY_SCHEDULE__?.();
 			globalAny.__JOB_WORKER__?.stop();
-			if (process.env.NODE_ENV !== "development") process.exit(0);
 			void closePgliteDatabase().then(
 				() => process.exit(0),
 				(err: unknown) => {
-					logger.error(
-						{ err },
-						"Failed to close the development PGlite database",
-					);
+					logger.error({ err }, "Failed to close the PGlite database");
 					process.exit(1);
 				},
 			);

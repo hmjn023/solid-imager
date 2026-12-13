@@ -7,6 +7,7 @@ import { drizzle as drizzleNodePg } from "drizzle-orm/node-postgres";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { Pool } from "pg";
 import { logger } from "~/infrastructure/logger";
+import { checkPgliteRuntime } from "./pglite-check";
 import { createPglite } from "./pglite";
 import { readPostgresConfig } from "./postgres-config";
 import { resolvePostgresDriver } from "./postgres-driver";
@@ -38,6 +39,19 @@ function getSharedDbState(): SharedDbState | undefined {
 function setSharedDbState(state: SharedDbState): void {
 	sharedDbGlobal.__SOLID_IMAGER_DB__ = state;
 	sharedDbProcess.__SOLID_IMAGER_DB__ = state;
+}
+
+/** Refuse to serve or start background writes against an incomplete local migration. */
+export async function ensurePgliteReady() {
+	if (readPostgresConfig().host !== "pglite") return;
+	const client = initializeDb().$client;
+	if (!(client instanceof PGlite)) throw new Error("Expected a PGlite client");
+	try {
+		await checkPgliteRuntime(client);
+	} catch (error) {
+		await client.close();
+		throw error;
+	}
 }
 
 export async function closePgliteDatabase(): Promise<void> {
