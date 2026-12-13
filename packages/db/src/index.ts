@@ -94,3 +94,9 @@ export {
 } from "./repositories/import-authority";
 export { activeRuns } from "./run-storage";
 export { inspectRuntime, switchRuntime } from "./repositories/run-authority";
+export {
+	recordSourceChange,
+	claimSourceSync,
+	renewSourceSync,
+	finishSourceSync,
+} from "./repositories/source-sync";

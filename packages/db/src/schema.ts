@@ -1490,3 +1490,43 @@ export const mediaProcessingStates = pgTable(
 			.where(sql`${t.status}='in_progress'`),
 	],
 );
+
+// A full directory scan owns one source until its database-clock lease expires.
+export const sourceSyncRuns = pgTable(
+	"source_sync_runs",
+	{
+		sourceId: uuid("source_id")
+			.primaryKey()
+			.references(() => mediaSources.id, { onDelete: "cascade" }),
+		generation: bigint("generation", { mode: "bigint" }).notNull().default(0n),
+		target: bigint("target", { mode: "bigint" }).notNull().default(0n),
+		completed: bigint("completed", { mode: "bigint" }).notNull().default(0n),
+		claimToken: uuid("claim_token"),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+	},
+	(t) => [
+		check(
+			"sync_watermarks",
+			sql`${t.completed}<=${t.target} and ${t.target}<=${t.generation} and (${t.claimToken} is null)=(${t.leaseExpiresAt} is null)`,
+		),
+	],
+);
+
+export const sourceChanges = pgTable(
+	"source_sync_changes",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		sourceId: uuid("source_id")
+			.notNull()
+			.references(() => sourceSyncRuns.sourceId, { onDelete: "cascade" }),
+		filePath: text("file_path").notNull(),
+		revision: bigint("revision", { mode: "bigint" }).notNull(),
+		operation: text("operation", { enum: ["upsert", "delete"] }).notNull(),
+	},
+	(t) => [
+		uniqueIndex("source_dirty_path").on(t.sourceId, t.filePath),
+		check("source_operation", sql`${t.operation} in ('upsert','delete')`),
+	],
+);

@@ -1,3 +1,4 @@
+import { beginScan, type Scan } from "./source-sync-lease";
 import { reserveImportFiles, runImportSubmission } from "./import-submission";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -78,11 +79,14 @@ async function persistSyncStatus(
 }
 
 async function setSyncStatus(
+	scan: Scan,
 	mediaSourceId: string,
 	status: MediaSourceSyncState,
 	message?: string,
 ): Promise<void> {
-	await persistSyncStatus(mediaSourceId, status, message);
+	await scan.persist(status, () =>
+		persistSyncStatus(mediaSourceId, status, message),
+	);
 	try {
 		publishSyncStatus(mediaSourceId, status, message);
 	} catch (error) {
@@ -95,6 +99,7 @@ async function setSyncStatus(
 }
 
 async function finishSync(
+	scan: Scan,
 	result: SyncCounts,
 	failure?: Pick<
 		Extract<DirectorySyncResult, { success: false }>,
@@ -111,6 +116,7 @@ async function finishSync(
 		: { ...result, success: true };
 	try {
 		await setSyncStatus(
+			scan,
 			result.sourceId,
 			outcome.success ? "idle" : "error",
 			failure?.error,
@@ -211,6 +217,7 @@ async function processAdditions(
 }
 
 async function processDeletions(
+	scan: Scan,
 	mediaSourceId: string,
 	filesToDelete: { id: string; relativePath: string }[],
 	result: SyncCounts,
@@ -219,7 +226,7 @@ async function processDeletions(
 	await Promise.all(
 		filesToDelete.map(async (fileToDelete) => {
 			try {
-				await MediaRepository.delete(fileToDelete.id);
+				await scan.guarded(() => MediaRepository.delete(fileToDelete.id));
 				result.deleted++;
 				try {
 					await ccipVectorService.delete(fileToDelete.id);
@@ -286,6 +293,7 @@ export const DirectorySyncService = {
 		}
 
 		const syncPromise = (async (): Promise<DirectorySyncResult> => {
+			let scan: Scan | null = null;
 			const result: SyncCounts = {
 				sourceId: mediaSourceId,
 				added: 0,
@@ -314,7 +322,16 @@ export const DirectorySyncService = {
 						basePath !== monitoringScope.basePath)
 				)
 					return superseded();
-				await setSyncStatus(mediaSourceId, "syncing");
+				scan = await beginScan(mediaSourceId);
+				if (!scan)
+					return {
+						...result,
+						failed: 1,
+						success: false,
+						failureKind: "fatal",
+						error: "Directory sync is already running",
+					};
+				await setSyncStatus(scan, mediaSourceId, "syncing");
 
 				try {
 					await fs.access(basePath);
@@ -323,7 +340,7 @@ export const DirectorySyncService = {
 						{ mediaSourceId, basePath },
 						"Base path does not exist or is not accessible during sync",
 					);
-					return finishSync(result, {
+					return await finishSync(scan, result, {
 						failureKind: "fatal",
 						error: "Source path is not accessible",
 					});
@@ -366,6 +383,7 @@ export const DirectorySyncService = {
 						continue;
 					additions.push(relativePath.split("/").join(path.sep));
 				}
+				await scan.renew();
 				const reservations =
 					additions.length > 1
 						? (
@@ -378,6 +396,7 @@ export const DirectorySyncService = {
 						: undefined;
 				let failures = 0;
 				for (let offset = 0; offset < additions.length; offset += concurrency) {
+					await scan.renew();
 					failures += await processAdditions(
 						mediaSourceId,
 						additions.slice(offset, offset + concurrency),
@@ -396,6 +415,7 @@ export const DirectorySyncService = {
 					});
 					if (deletions.length >= concurrency) {
 						failures += await processDeletions(
+							scan,
 							mediaSourceId,
 							deletions,
 							result,
@@ -403,14 +423,19 @@ export const DirectorySyncService = {
 						deletions = [];
 					}
 				}
-				failures += await processDeletions(mediaSourceId, deletions, result);
+				failures += await processDeletions(
+					scan,
+					mediaSourceId,
+					deletions,
+					result,
+				);
 
 				if (failures > 0) {
 					logger.warn(
 						{ mediaSourceId, failures, syncResult: result },
 						"Directory sync partially failed",
 					);
-					return finishSync(result, {
+					return await finishSync(scan, result, {
 						failureKind: "partial",
 						error: PublicDirectorySyncFailureMessage,
 					});
@@ -419,16 +444,26 @@ export const DirectorySyncService = {
 					{ mediaSourceId, syncResult: result },
 					"Directory sync completed successfully",
 				);
-				return finishSync(result);
+				return await finishSync(scan, result);
 			} catch (error) {
 				logger.error(
 					{ err: error, mediaSourceId },
 					"Error during directory sync",
 				);
-				return finishSync(result, {
+				if (!scan)
+					return {
+						...result,
+						failed: 1,
+						success: false,
+						failureKind: "fatal",
+						error: PublicDirectorySyncFailureMessage,
+					};
+				return await finishSync(scan, result, {
 					failureKind: "fatal",
 					error: PublicDirectorySyncFailureMessage,
 				});
+			} finally {
+				scan?.stop();
 			}
 		})();
 

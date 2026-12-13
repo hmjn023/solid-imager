@@ -9,6 +9,9 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import {
 	auditImportRequests,
+	claimSourceSync,
+	finishSourceSync,
+	recordSourceChange,
 	switchRuntime,
 	switchImports,
 	inspectRuntime,
@@ -1257,6 +1260,27 @@ async function runCutover() {
 		b = connect();
 	try {
 		await a.db.delete(jobs);
+		const [source] = await a.db
+			.insert(mediaSources)
+			.values({
+				name: randomUUID(),
+				type: "local",
+				connectionInfo: { path: "/unused" },
+			})
+			.returning();
+		await recordSourceChange(a.db, source.id, "test.png", "upsert");
+		const scans = await Promise.all([
+			claimSourceSync(a.db, source.id),
+			claimSourceSync(b.db, source.id),
+		]);
+		const [owner] = scans.filter((c) => c !== null);
+		assert.equal(scans.filter(Boolean).length, 1);
+		await recordSourceChange(b.db, source.id, "test.png", "delete");
+		await finishSourceSync(a.db, owner, true);
+		const [marker] =
+			await b.client`select operation from source_sync_changes where source_id=${source.id}`;
+		assert.equal(marker.operation, "delete");
+		await a.db.delete(mediaSources).where(eq(mediaSources.id, source.id));
 		await switchImports(a.db, "dedicated", 0);
 		const [row] = await a.db
 			.insert(jobs)
