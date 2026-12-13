@@ -53,7 +53,6 @@ function connect(name = "postgres") {
 	return { client, db, job };
 }
 
-const findings = new Set<string>();
 async function verifyResult(
 	client: SQL,
 	id: string,
@@ -63,16 +62,28 @@ async function verifyResult(
 	const [row] = await client<
 		{ kind: string | null }[]
 	>`select jsonb_typeof(result) as kind from jobs where id=${id}`;
-	if (
-		row.kind === "string" &&
-		typeof actual === "string" &&
-		expected !== null
-	) {
-		assert.deepEqual(JSON.parse(actual), expected);
-		findings.add(
-			"#619: finishAttempt stored a JSON string instead of an object",
-		);
-	} else assert.deepEqual(actual, expected);
+	assert.equal(row.kind, expected === null ? null : "object");
+	assert.deepEqual(actual, expected);
+}
+
+async function resultTypes() {
+	const { client, db, job } = connect();
+	try {
+		await db.delete(jobs);
+		for (const result of [false, 0, "literal", null, { saved: true }, [1, 2]]) {
+			const { id } = await job.create({ type: "processMedia" });
+			const [claimed] = await job.claimPending(1);
+			assert.equal(claimed.id, id);
+			assert.equal(
+				await job.finishAttempt(id, 1, { status: "completed", result }),
+				"completed",
+			);
+			assert.deepEqual((await job.findById(id))?.result, result);
+		}
+		console.log("JSON scalar, object and array round trips passed");
+	} finally {
+		await client.close();
+	}
 }
 
 async function migration() {
@@ -235,19 +246,17 @@ async function interruptWorker(phase: "before" | "after") {
 	}
 }
 
-async function crash(logged: boolean) {
+async function crash() {
 	const { client, db, job } = connect();
 	let id: string;
 	try {
 		await db.delete(jobs);
-		if (logged) await client`ALTER TABLE jobs SET LOGGED`;
+
 		const [table] = await client<
 			{ relpersistence: string }[]
 		>`select relpersistence from pg_class where oid='jobs'::regclass`;
 		console.log("jobs persistence", table.relpersistence);
-		if (logged) assert.equal(table.relpersistence, "p");
-		else if (table.relpersistence !== "p")
-			findings.add("#619: jobs is not a permanent table");
+		assert.equal(table.relpersistence, "p");
 		id = (await job.create({ type: "processMedia" })).id;
 		await job.claimPending(1);
 		await client`create table if not exists committed_output(id uuid primary key)`;
@@ -268,7 +277,7 @@ async function crash(logged: boolean) {
 			1,
 		);
 		const row = await fresh.job.findById(id);
-		if (!row) return false;
+		assert.ok(row, "committed job disappeared after immediate shutdown");
 		assert.equal(row.status, "in_progress");
 		await fresh.job.requeueStaleInProgress(new Date(Date.now() + 60000));
 		const [claimed] = await fresh.job.claimPending(1);
@@ -281,7 +290,6 @@ async function crash(logged: boolean) {
 			}),
 			null,
 		);
-		return true;
 	} finally {
 		await fresh.client.close();
 	}
@@ -320,14 +328,11 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	start();
 	await migration();
 	await compete();
+	await resultTypes();
 	await interruptWorker("before");
 	await interruptWorker("after");
-	const durable = await crash(false);
-	assert.ok(await crash(true), "LOGGED control lost a job");
-	console.log("LOGGED recovery and stale attempt rejection passed");
-	if (!durable)
-		findings.add("#619: committed job disappeared after immediate shutdown");
-	if (findings.size) throw new Error([...findings].join("\n"));
+	await crash();
+	console.log("durable recovery and stale attempt rejection passed");
 } finally {
 	if (await Bun.file(join(data, "postmaster.pid")).exists())
 		control("stop", "-m", "fast");

@@ -153,9 +153,10 @@ export function createJobRepository(
 					.update(jobs)
 					.set({
 						status: sql`(CASE WHEN ${cancel} THEN 'cancelled' ELSE ${outcome.status} END)::job_status`,
+						// Bind text first so Bun.SQL does not encode serialized JSON again.
 						result:
 							outcome.status === "completed"
-								? sql`CASE WHEN ${cancel} THEN NULL ELSE ${JSON.stringify(outcome.result ?? null)}::jsonb END`
+								? sql`CASE WHEN ${cancel} THEN NULL ELSE ${JSON.stringify(outcome.result ?? null)}::text::jsonb END`
 								: null,
 						error:
 							outcome.status === "failed"

@@ -150,6 +150,7 @@ export async function rehearse(
 		.from(medias);
 	assert.equal(index.exists, true);
 	assert.deepEqual(await snapshot(db), before);
-	await db.delete(mediaAuthors);
+	const removed = await db.delete(mediaAuthors).returning();
 	assert.notDeepEqual((await snapshot(db)).mediaAuthors, before.mediaAuthors);
+	await db.insert(mediaAuthors).values(removed);
 }

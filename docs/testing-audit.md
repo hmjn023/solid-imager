@@ -261,14 +261,14 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 
 ### DB・ジョブ刷新の移行前検証（#949、2026-12-13）
 
-Bun 1.4.5、TanStack Oracles 0.0.1、PostgreSQL 18.7、pgvector 0.8.6 で実施した。**現行 jobs の切替判定は不合格**。以下の結果はテスト基盤の動作と、現行実装が満たさない条件を区別している。
+Bun 1.4.5、TanStack Oracles 0.0.1、PostgreSQL 18.7、pgvector 0.8.6 で実施した。修正前のコミット `68495d3a` で検出した4件は、修正後の同じ試験で解消を確認した。専用テーブルへの切替は別途検証する。
 
 | Issue | 実行した操作と判定 |
 | --- | --- |
 | [#952](https://github.com/hmjn023/solid-imager/issues/952) | 辞書更新を pending・実行中・再取得後に再送し、終端後だけ次を受け付けた。重なる ID 群の一括登録で入力集合と追加件数が一致した。旧試行の失敗・完了、取消後の期限切れを照合した。可変 payload の統合、外部ファイルや推論出力の書き込み防止は別途検証が必要。 |
 | [#951](https://github.com/hmjn023/solid-imager/issues/951) | 順不同の完了、取消、重複通知、失敗工程の再実行とリポジトリ再生成後の集計が一致した。進捗記録前の dispatch 失敗でも親が終端になった。不正要求はリポジトリへ失敗を渡す地点からの検証。 |
-| [#950](https://github.com/hmjn023/solid-imager/issues/950) | [専用試験](../apps/server/scripts/rehearse-postgres.ts)で、並行登録・排他取得、行ロック中の取得除外、子の作成失敗時の親のロールバック、取消と完了の競合を確認した。worker停止後の再取得は成功。DB異常終了と結果の型に関する違反は下記。 |
-| [#953](https://github.com/hmjn023/solid-imager/issues/953) | [移行前後の比較](../apps/server/src/tests/rehearsal/migration.ts)で11テーブルの全行と重複数を照合した。PostgreSQLの別DBへの復元、COPY中断後の再実行、PGliteのLOGGED対照試験は成功。TARでは2件目の原本書き込みを失敗させ、再実行後に全バイト・タグ・無関係な既存行とIDを照合した。破損TARを拒否し、原本欠落も検出した。 |
+| [#950](https://github.com/hmjn023/solid-imager/issues/950) | [専用試験](../apps/server/scripts/rehearse-postgres.ts)で、並行登録・排他取得、行ロック中の取得除外、子の作成失敗時の親のロールバック、取消と完了の競合を確認した。worker停止後の再取得は成功。DB異常終了と結果の型も修正後に再検証した。 |
+| [#953](https://github.com/hmjn023/solid-imager/issues/953) | [移行前後の比較](../apps/server/src/tests/rehearsal/migration.ts)で11テーブルの全行と重複数を照合した。PostgreSQLの別DBへの復元、COPY中断後の再実行、移行後のPGliteバックアップ復元は成功。TARでは2件目の原本書き込みを失敗させ、再実行後に全バイト・タグ・無関係な既存行とIDを照合した。破損TARを拒否し、原本欠落も検出した。 |
 | [#954](https://github.com/hmjn023/solid-imager/issues/954) | [共通driver](../packages/db/src/tests/job-drivers.ts)で参照モデルと現行実装を比較した。[誤りを含む比較対象](../packages/db/src/tests/job-drivers.test.ts)では重複・消失・旧結果を最初の不一致で検出した。#620・#621 の実装との比較は未実施。 |
 
 #### 再実行
@@ -280,7 +280,7 @@ ORACLE_SEED=949 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lifecycle.oracle i
 bun run --cwd apps/server test:postgres-recovery
 ```
 
-全体は182ファイルで1,351件成功、旧スキーマの既知の失敗1件。上記の拡張試験は72件成功、同じ既知の失敗1件。固定seedは14113、952、17103、27279。生成ケースの失敗時はOraclesが出力するseed、path、property、unitと縮小後の操作列を保存し、表示された再実行コマンドで確認する。
+修正後の全体は183ファイルで1,368件成功。上記の拡張試験は73件成功し、専用PostgreSQL試験も終了コード0。固定seedは14113、952、17103、27279。生成ケースの失敗時はOraclesが出力するseed、path、property、unitと縮小後の操作列を保存し、表示された再実行コマンドで確認する。
 
 専用試験は通常のVitestから独立している。非rootユーザーでPostgreSQL 18のサーバー・クライアントツール、pg_trgm、pgvectorとループバックの待受が必要。pgvectorを別prefixに配置した場合は `TEST_PGVECTOR_PREFIX` で指定する。配下の `share/postgresql/extension/vector.control` の module_pathname は `vector` とし、`lib/postgresql/vector.so` を検索可能にする。試験環境がなければコマンドは失敗する。通常の接続URLは使わない。毎回新しい一時クラスタをSCRAM認証で起動し、data_directoryを照合する。終了時にそのクラスタを停止し、作成した一時領域を片付ける。
 
@@ -288,11 +288,14 @@ bun run --cwd apps/server test:postgres-recovery
 - 別のBunプロセスでclaimした直後、または試験用の出力行のcommit直後に親へIDを通知して強制停止する。期限切れを模擬し、試行2が取得でき、試行1の遅延確定が拒否されることを確認する。実GPU処理や実ストレージへの副作用は含まない。
 - 20261122085957までのスキーマにデータを投入し、次の移行の途中でインデックス名を衝突させ、再実行と切り戻しを確認する。物理IDを含むDB比較と、復元先で新しいIDを採番するソースTARの比較は分ける。TARの検証範囲にjobs・CCIP・作者・キャラクターの完全復元は含めない。
 
-#### 切替前に解消する違反
+#### 修正前の再現手順と修正後の確認
 
-1. [#619](https://github.com/hmjn023/solid-imager/issues/619) で、現行の `jobs` が UNLOGGED（relpersistence=u）であることを確認した。1件を登録・取得し、出力行のcommit後に専用DBを immediate 停止して再起動すると、出力は残りジョブが消える。同じ試験を一時DBで SET LOGGED 後に行うと試行2で取得できる。[旧PGliteのデータディレクトリ復元](../apps/server/src/tests/integration/migration-recovery.test.ts)でも親・完了済み・未完了の3行が0行になる。この旧版の比較だけを expected failure とし、PostgreSQLの現行版は違反がある限り終了コード1を返す。
-2. #619 のBun.SQL経路で `finishAttempt` に `{attempt: 2}` を渡すと、保存値の `jsonb_typeof(result)` が object でなく string になる。再取得後の確定で毎回検査する。PG試験では他の障害も最後まで調べてから、検出した違反をまとめて報告する。
-3. [#775](https://github.com/hmjn023/solid-imager/issues/775) で扱う原本不足。2件のうち1件を削除してから画像付きTARを作ると、復元処理が成功を返しても原本が欠ける。成功フラグだけでは完全復元と判定できない。
+1. [#619](https://github.com/hmjn023/solid-imager/issues/619) のPostgreSQL異常終了。1件を登録・取得し、出力行のcommit後に専用DBを immediate 停止して再起動すると、旧UNLOGGEDテーブルではジョブだけが消えた。[永続化の移行](../apps/server/drizzle/20261213085729_durable_jobs/migration.sql)後は `relpersistence=p` を確認し、試行2で取得して旧試行の更新を拒否できた。
+2. [PGliteのデータディレクトリ復元](../apps/server/src/tests/integration/migration-recovery.test.ts)では、旧版で親・完了済み・未完了の3行が0行になった。旧スキーマに投入後に実際の移行を適用してから取得したバックアップでは、別インスタンスに3行とも復元できた。
+3. Bun.SQLで `finishAttempt` にオブジェクトを渡すとJSON文字列が保存されていた。シリアライズした値をtextとして渡し、DB側でjsonbに変換する。オブジェクトの型と配列・数値・真偽値・文字列・nullの往復を確認した。
+4. [#775](https://github.com/hmjn023/solid-imager/issues/775) のTARでは、2件中1件を削除した状態で画像付きエクスポートが失敗することを確認した。不完全な旧TARは書き込み前に拒否する。`images/` がないTARはメタデータのみとして扱い、復元先に全原本がある場合だけ受け付ける。内容のチェックサム照合や、書き込み途中でのファイルシステム全体のロールバックは含まない。
+
+運用時はジョブの受付・処理を止め、既存行を論理バックアップしてから移行する。`SET LOGGED` はテーブルの書き換えを伴うため、メンテナンス時間と空き容量を確保する。移行前に失われた行や旧バックアップに含まれない原本は復元できない。既存の文字列型の結果には正当な文字列も含まれるため、一律の変換は行わない。
 
 移行PRでは各 `jobDrivers` の `jobs` と並べて移行先のdriverを登録し、別DBで同じ履歴を実行する。物理IDは論理入力に、時刻は開始・終了の有無に変換し、試行番号・結果・集計を維持する。仕様差は根拠となるIssue、変更前後の期待値、固定回帰ケースを記録する。上記の再現ケースが解消し、未説明の差分がゼロになり、移行先の復元・切り戻しが通るまで該当範囲の切替を保留する。
 

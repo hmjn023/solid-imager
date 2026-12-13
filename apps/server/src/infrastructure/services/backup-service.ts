@@ -6,6 +6,7 @@ import type { NewAuthor, AuthorPlatform } from "@solid-imager/core/authors";
 import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
 import {
@@ -347,6 +348,35 @@ async function extractBackupTar(tarFilePath: string, directory: string) {
 	} finally {
 		// Let an active filesystem operation settle before the caller removes staging.
 		await pendingEntry?.catch(() => {});
+	}
+}
+
+// Validate the whole manifest before replacing even one destination file.
+// A metadata-only archive needs its originals to exist at the destination.
+async function verifyTarOriginals(manifest: string, directory: string) {
+	const input = createReadStream(manifest);
+	const lines = createInterface({ input, crlfDelay: Infinity });
+	try {
+		for await (const line of lines) {
+			if (!line.trim()) continue;
+			const { filePath, fileName } = mediaDumpItemSchema.parse(
+				JSON.parse(line),
+			);
+			if (!filePath || !fileName)
+				throw new Error("Missing media path or filename in TAR manifest");
+			const relative = normalizeArchiveEntryName(filePath);
+			validateRelativePath(relative);
+			if (path.win32.parse(relative).root || relative.split("/").includes(".."))
+				throw new Error("Invalid TAR media path");
+			const file = await fs.stat(path.join(directory, relative), {
+				throwIfNoEntry: false,
+			});
+			if (!file?.isFile())
+				throw new Error(`Missing original in TAR restore: ${relative}`);
+		}
+	} finally {
+		lines.close();
+		input.destroy();
 	}
 }
 
@@ -953,10 +983,9 @@ export const BackupService = {
 	},
 
 	/**
-	 * Imports media data from a ZIP file path.
+	 * Imports media data from an NDJSON file.
 	 */
 	async importSourceNdjson(mediaSourceId: string, ndjsonFilePath: string) {
-		const readline = await import("node:readline");
 		const fsSync = await import("node:fs");
 
 		if (!fsSync.existsSync(ndjsonFilePath)) {
@@ -968,7 +997,7 @@ export const BackupService = {
 		}
 
 		const fileStream = fsSync.createReadStream(ndjsonFilePath);
-		const rl = readline.createInterface({
+		const rl = createInterface({
 			input: fileStream,
 			crlfDelay: Infinity,
 		});
@@ -1023,7 +1052,6 @@ export const BackupService = {
 
 		try {
 			const imagesDir = path.join(extractDir, "images");
-			await fs.mkdir(imagesDir);
 			await extractBackupTar(tarFilePath, extractDir);
 			const ndjsonPath = path.join(extractDir, "dump.ndjson");
 			if (!(await fs.stat(ndjsonPath)).isFile()) {
@@ -1031,6 +1059,15 @@ export const BackupService = {
 			}
 
 			const driver = getDriver(mediaSource);
+			const includesOriginals =
+				(await fs.stat(imagesDir, { throwIfNoEntry: false }))?.isDirectory() ??
+				false;
+			await verifyTarOriginals(
+				ndjsonPath,
+				includesOriginals
+					? imagesDir
+					: localConnectionSchema.parse(mediaSource.connectionInfo).path,
+			);
 
 			const restoreImagesRecursive = async (
 				dir: string,
@@ -1047,15 +1084,20 @@ export const BackupService = {
 				}
 			};
 
-			await restoreImagesRecursive(imagesDir);
+			if (includesOriginals) await restoreImagesRecursive(imagesDir);
 
 			const restoreResult = await this.importSourceNdjson(
 				mediaSourceId,
 				ndjsonPath,
 			);
 
+			if (restoreResult.skippedCount || restoreResult.errors.length)
+				throw new Error(
+					`Incomplete TAR restore: ${restoreResult.skippedCount} skipped, ${restoreResult.errors.length} errors`,
+				);
 			return {
 				success: true,
+				includesOriginals,
 				importedCount: restoreResult.importedCount,
 				skippedCount: restoreResult.skippedCount,
 				errors: restoreResult.errors,
@@ -1148,15 +1190,10 @@ export const BackupService = {
 
 					const includeImages = options?.includeImages ?? true;
 					if (includeImages) {
+						// Keep the mode explicit even for an empty source.
+						archive.entry({ name: "images/", type: "directory" });
 						for await (const filePath of iterateImagePaths(imagePathsPath)) {
-							let file: Awaited<ReturnType<typeof driver.getStream>>;
-							try {
-								file = await driver.getStream(filePath);
-							} catch {
-								// Ignore missing files, matching the previous export behavior.
-								continue;
-							}
-
+							const file = await driver.getStream(filePath);
 							await appendTarEntry(
 								archive,
 								`images/${filePath}`,

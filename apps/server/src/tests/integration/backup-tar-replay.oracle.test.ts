@@ -15,6 +15,7 @@ import type { MediaType } from "@solid-imager/core/media";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { inArray } from "drizzle-orm";
 import fc from "fast-check";
+import { pack } from "tar-stream";
 import { vi, expect, it } from "vitest";
 import { LocalDriver } from "~/infrastructure/storage/local";
 import { db } from "~/infrastructure/db";
@@ -459,43 +460,91 @@ oracleProperty({
 	],
 });
 
-it("detects an incomplete restore even when the import reports success", async () => {
+it("rejects missing originals at export and before writing a partial legacy archive", async () => {
 	const root = await mkdtemp(path.join(tmpdir(), "si-incomplete-"));
 	const history: History = {
 		fileName: "shared.bin",
-		overlap: false,
+		overlap: true,
 		media: [exampleImage, exampleAudio],
 	};
 	const fixture = archiveFixture(history, root);
 	try {
 		await fixture.seed();
-		const [missing] = paths(history.fileName);
+		const [present, missing] = paths(history.fileName);
+		const initial = await fixture.read();
+		const originalFiles = await allFileBytes(fixture.target.directory);
 		await rm(path.join(fixture.origin.directory, missing));
 		const archive = await BackupService.createDump(fixture.origin.id, "tar");
-		await pipeline(archive, createWriteStream(fixture.path));
+		await expect(
+			pipeline(archive, createWriteStream(fixture.path)),
+		).rejects.toThrow();
+
+		const partial = pack();
+		const output = pipeline(partial, createWriteStream(fixture.path));
+		partial.entry(
+			{ name: "dump.ndjson" },
+			[present, missing]
+				.map((filePath) =>
+					JSON.stringify({ filePath, fileName: history.fileName }),
+				)
+				.join("\n"),
+		);
+		partial.entry(
+			{ name: "images/" + present },
+			Buffer.from(exampleImage.bytes),
+		);
+		partial.finalize();
+		await output;
 		const broken = path.join(root, "truncated.tar");
 		await writeFile(broken, (await readFile(fixture.path)).subarray(0, 256));
-		const initial = await fixture.read();
 		await expect(
 			BackupService.importSourceTar(fixture.target.id, broken),
 		).rejects.toThrow();
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, fixture.path),
+		).rejects.toThrow("Missing original");
 		expect(await fixture.read()).toEqual(initial);
-		const result = await BackupService.importSourceTar(
-			fixture.target.id,
-			fixture.path,
+		expect(await allFileBytes(fixture.target.directory)).toEqual(originalFiles);
+	} finally {
+		try {
+			await fixture.cleanup();
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	}
+});
+
+it("restores metadata only when the destination has all originals", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "si-metadata-"));
+	const history: History = {
+		fileName: "shared.bin",
+		overlap: true,
+		media: [exampleImage, exampleAudio],
+	};
+	const fixture = archiveFixture(history, root);
+	try {
+		await fixture.seed();
+		const archive = await BackupService.createDump(fixture.origin.id, "tar", {
+			includeImages: false,
+		});
+		await pipeline(archive, createWriteStream(fixture.path));
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, fixture.path),
+		).rejects.toThrow("Missing original");
+		await writeEntryFile(
+			fixture.target.directory,
+			paths(history.fileName)[1],
+			exampleAudio.bytes,
 		);
 		const files = await allFileBytes(fixture.target.directory);
-		const absent = Object.keys(expectedRestore(history).bytes).filter(
-			(name) => !(name in files),
-		);
-		expect(absent).toEqual([missing]);
-		const mismatch = differs(
-			"restored originals",
-			lawId,
-			{ success: result.success, files },
-			{ success: true, files: expectedRestore(history).bytes },
-		);
-		expect(mismatch?.kind).toBe("violation");
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, fixture.path),
+		).resolves.toMatchObject({
+			success: true,
+			includesOriginals: false,
+			importedCount: 2,
+		});
+		expect(await allFileBytes(fixture.target.directory)).toEqual(files);
 	} finally {
 		try {
 			await fixture.cleanup();
