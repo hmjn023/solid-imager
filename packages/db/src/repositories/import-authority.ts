@@ -118,7 +118,7 @@ async function rollback(tx: DrizzleExecutor, epoch: number) {
  select (jsonb_populate_record(null::jobs,
  coalesce(a.original,'{"type":"import_request","attempt_count":0,"retry_count":0}'::jsonb)
  || jsonb_build_object('id',r.id,'payload',r.input,'created_at',r.created_at,'updated_at',r.updated_at,
- 'status',case when r.status='blocked' then 'failed' else coalesce(c.status,r.status) end,
+ 'status',case when r.status='blocked' or (r.status='alias' and c.status='pending') then 'failed' else coalesce(c.status,r.status) end,
  'source_id',coalesce(c.target_source_id,r.target_source_id),'result',coalesce(c.result,r.result),
  'finished_at',case when coalesce(c.status,r.status)='completed' then coalesce(c.updated_at,r.updated_at) end))).*
  from import_requests r left join import_requests c on c.id=r.canonical_id
@@ -140,6 +140,11 @@ export async function switchImports(
 		if (state.epoch !== expectedEpoch)
 			throw new ResourceConflictError("Stale import epoch");
 		if (state.authority === target) return state;
+		if (
+			target === "legacy" &&
+			(await authority(tx, "runtime")).authority !== "legacy"
+		)
+			throw new Error("Roll back runtime first");
 		await tx.execute(
 			sql`lock table import_requests in share row exclusive mode nowait`,
 		);

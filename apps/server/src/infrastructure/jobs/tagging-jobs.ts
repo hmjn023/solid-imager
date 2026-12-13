@@ -13,8 +13,8 @@ import {
 	type JobOutput,
 	type Job,
 } from "@solid-imager/core/jobs";
+import { activeRuns as jobs } from "@solid-imager/db";
 import {
-	jobs,
 	mediaCharacters,
 	mediaIps,
 	medias,

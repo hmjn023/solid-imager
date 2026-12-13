@@ -1,5 +1,7 @@
 import {
 	auditImportRequests,
+	inspectRuntime,
+	switchRuntime,
 	authority,
 	switchImports,
 } from "@solid-imager/db";
@@ -11,15 +13,19 @@ import {
 
 const [family, action, flag, rawEpoch] = process.argv.slice(2);
 if (
-	family !== "imports" ||
-	!["inspect", "activate", "rollback"].includes(action)
+	!(family === "runtime" && action === "prepare") &&
+	(!["imports", "runtime"].includes(family) ||
+		!["inspect", "activate", "rollback"].includes(action))
 )
-	throw new Error("Specify imports inspect|activate|rollback");
+	throw new Error(
+		"Specify imports|runtime inspect|prepare(runtime only)|activate|rollback",
+	);
 try {
 	await ensurePgliteReady();
 	if (action === "inspect") {
 		console.log(
 			await db.transaction(async (tx) => {
+				if (family === "runtime") return inspectRuntime(tx);
 				const state = await authority(tx, "imports");
 				return {
 					state,
@@ -34,11 +40,21 @@ try {
 				"Stop and drain writers. Pass --writers-stopped <expected epoch>",
 			);
 		console.log(
-			await switchImports(
-				db,
-				action === "activate" ? "dedicated" : "legacy",
-				Number(rawEpoch),
-			),
+			family === "runtime"
+				? await switchRuntime(
+						db,
+						action === "prepare"
+							? "prepare"
+							: action === "activate"
+								? "activate"
+								: "rollback",
+						Number(rawEpoch),
+					)
+				: await switchImports(
+						db,
+						action === "activate" ? "dedicated" : "legacy",
+						Number(rawEpoch),
+					),
 		);
 	}
 } finally {

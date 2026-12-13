@@ -14,7 +14,8 @@ import {
 	type Job,
 } from "@solid-imager/core/jobs";
 import { db } from "~/infrastructure/db";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import { getExecutor } from "~/infrastructure/db/executor";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { JobRepository } from "~/infrastructure/db/repositories";

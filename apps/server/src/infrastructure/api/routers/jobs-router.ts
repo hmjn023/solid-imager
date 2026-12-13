@@ -33,7 +33,8 @@ import {
 } from "~/infrastructure/api/job-artifact";
 import { db } from "~/infrastructure/db";
 import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";

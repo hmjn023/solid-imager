@@ -9,6 +9,10 @@ import { join } from "node:path";
 import { SQL } from "bun";
 import {
 	auditImportRequests,
+	switchRuntime,
+	switchImports,
+	inspectRuntime,
+	activeRuns,
 	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
@@ -1248,6 +1252,62 @@ async function crash() {
 	}
 }
 
+async function runCutover() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		await switchImports(a.db, "dedicated", 0);
+		const [row] = await a.db
+			.insert(jobs)
+			.values({
+				type: "downloadImage",
+				payload: { targetUrl: "https://example.org" },
+			})
+			.returning();
+		await switchRuntime(a.db, "prepare", 0);
+		await a.db.update(jobs).set({ retryCount: 1 }).where(eq(jobs.id, row.id));
+		assert.deepEqual((await a.db.transaction(inspectRuntime)).diff, {
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		await assert.rejects(
+			a.db.transaction(async (tx) => {
+				await switchRuntime(tx, "activate", 1);
+				throw new Error("interrupt");
+			}),
+			/interrupt/,
+		);
+		assert.equal((await b.db.select().from(jobs)).length, 1);
+		await switchRuntime(a.db, "activate", 1);
+		const [legacy, ...claims] = await Promise.all([
+			b.client`update jobs set status='in_progress' where id=${row.id} returning id`,
+			a.job.claimPending(1),
+			b.job.claimPending(1),
+		]);
+		assert.equal(legacy.length, 0);
+		assert.equal(claims.flat().length, 1);
+		await assert.rejects(
+			b.db.insert(jobs).values({ type: "downloadImage" }).execute(),
+		);
+		await a.db
+			.update(activeRuns)
+			.set({ status: "completed", claimToken: null, leaseExpiresAt: null })
+			.where(eq(activeRuns.id, row.id));
+		await switchRuntime(a.db, "rollback", 2);
+		assert.equal((await b.db.select().from(jobs))[0].status, "completed");
+		await switchImports(a.db, "legacy", 1);
+		await a.db.delete(jobs);
+		console.log(
+			"run authority, interrupted switch, concurrent claims and rollback passed",
+		);
+	} finally {
+		await a.client.close();
+		await b.client.close();
+	}
+}
+
 try {
 	assert.match(run("postgres", "--version"), /PostgreSQL\) 18\./);
 	await writeFile(join(root, "password"), password + "\n", { mode: 0o600 });
@@ -1295,6 +1355,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await interruptWorker("during");
 	await interruptWorker("after");
 	await crash();
+	await runCutover();
 	console.log("durable recovery and stale attempt rejection passed");
 } finally {
 	if (await Bun.file(join(data, "postmaster.pid")).exists())

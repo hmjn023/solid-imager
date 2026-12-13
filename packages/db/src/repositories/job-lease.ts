@@ -1,6 +1,6 @@
 import type { DrizzleExecutor } from "../types";
 import { sql } from "drizzle-orm";
-import { jobs } from "../schema";
+import { activeRuns as jobs } from "../run-storage";
 
 // Historical jobs timestamps are UTC without a zone. Lease deadlines are timestamptz.
 export const jobClock = sql`clock_timestamp() AT TIME ZONE 'UTC'`;
@@ -17,7 +17,7 @@ export function activeClaim(token: string | null | undefined) {
 	if (!token) return sql`false`;
 	return sql`EXISTS (
 		WITH locked AS MATERIALIZED (
-			SELECT lease_expires_at FROM jobs AS owner
+			SELECT lease_expires_at FROM active_runs AS owner
 			WHERE owner.id = ${jobs.id} AND owner.status = 'in_progress'
 			  AND owner.claim_token::text = ${token} FOR UPDATE
 		)

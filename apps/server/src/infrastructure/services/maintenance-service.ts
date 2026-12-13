@@ -1,4 +1,5 @@
-import { jobs } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import { and, inArray, sql } from "drizzle-orm";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import fs from "node:fs/promises";

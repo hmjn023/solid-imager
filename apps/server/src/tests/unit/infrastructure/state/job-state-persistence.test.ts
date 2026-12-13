@@ -95,6 +95,9 @@ describe("persisted import, attempt and batch transitions", () => {
 					started_at timestamp, finished_at timestamp, artifact_path text, artifact_file_name text,
 					artifact_content_type text, artifact_size bigint, artifact_expires_at timestamp
 				);
+				CREATE VIEW active_runs AS SELECT * FROM jobs;
+				CREATE TABLE IF NOT EXISTS run_authorities(family text PRIMARY KEY, authority text, epoch integer, changed_at timestamptz);
+				INSERT INTO run_authorities VALUES ('imports','legacy',0,now()) ON CONFLICT DO NOTHING;
 			`);
 		} else {
 			({ client, database } = await createTestDatabase());

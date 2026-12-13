@@ -9,7 +9,8 @@ import {
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "~/infrastructure/db";
-import { jobs, medias } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { medias } from "~/infrastructure/db/schema";
 
 const IMPORT_WORK_STAGES = [
 	["downloadImage", "import_upload", "import_register"],
@@ -168,7 +169,7 @@ export async function listBatchTargets(input: {
 				skipped: page.skipped,
 				uploadReservationId: sql<
 					string | null
-				>`CASE WHEN step.type='import_upload' AND ((step.status='failed' AND EXISTS (SELECT 1 FROM jobs root WHERE root.id=${input.id}::uuid AND root.status IN ('failed','cancelled'))) OR (step.status='pending' AND step.payload->>'awaitingFile'='true')) THEN step.id END`,
+				>`CASE WHEN step.type='import_upload' AND ((step.status='failed' AND EXISTS (SELECT 1 FROM active_runs root WHERE root.id=${input.id}::uuid AND root.status IN ('failed','cancelled'))) OR (step.status='pending' AND step.payload->>'awaitingFile'='true')) THEN step.id END`,
 				stage: sql<
 					string | null
 				>`CASE WHEN ${page.type}='import_batch_target' THEN step.type ELSE ${page.type} END`,
@@ -177,7 +178,7 @@ export async function listBatchTargets(input: {
 			.leftJoin(medias, sql`${medias.id}=${page.mediaId}`)
 			.leftJoin(
 				sql`LATERAL (
-			SELECT w.id,w.type,w.status,w.payload FROM jobs w WHERE w.parent_id=${page.childId}
+			SELECT w.id,w.type,w.status,w.payload FROM active_runs w WHERE w.parent_id=${page.childId}
 			AND ${page.type}='import_batch_target' AND (w.status IN ('pending','in_progress') OR (w.status='failed' AND ${page.status}='failed'))
 			ORDER BY (w.status='in_progress') DESC, CASE w.type ${sql.join(ranks, sql` `)} ELSE 0 END,w.created_at,w.id LIMIT 1
 		) step`,

@@ -48,7 +48,8 @@ import {
 	settleImportTarget,
 } from "./import-batch";
 import { vectorStamp, vectorRevision } from "./vector-write";
-import { jobs, medias } from "../schema";
+import { activeRuns as jobs } from "../run-storage";
+import { medias } from "../schema";
 import {
 	CCIP_MODEL,
 	CCIP_EMBEDDING_VERSION,
@@ -393,7 +394,7 @@ export function createJobRepository(
 						);
 						const missing =
 							await tx.execute(sql`select 1 from (values ${inputs}) as input(kind,source_id,p)
- where not exists(select 1 from jobs j where j.type=input.kind and j.source_id=input.source_id and j.parent_id is null
+ where not exists(select 1 from active_runs j where j.type=input.kind and j.source_id=input.source_id and j.parent_id is null
  and j.status in ('pending','in_progress') and j.cancel_requested_at is null
  and j.payload->>'mediaId'=input.p->>'mediaId'
  and coalesce(j.payload->>'force','false')=coalesce(input.p->>'force','false')
@@ -858,7 +859,7 @@ export function createJobRepository(
 								eq(jobs.id, replacementUploadId),
 								eq(jobs.type, "import_upload"),
 								eq(jobs.status, "failed"),
-								sql`EXISTS (SELECT 1 FROM jobs target WHERE target.id=jobs.parent_id AND target.type='import_batch_target' AND target.parent_id=${id} AND target.status='failed')`,
+								sql`EXISTS (SELECT 1 FROM active_runs target WHERE target.id=active_runs.parent_id AND target.type='import_batch_target' AND target.parent_id=${id} AND target.status='failed')`,
 							),
 						);
 					if (!failedUpload) return null;
@@ -869,20 +870,20 @@ export function createJobRepository(
 				const workPayload = normalizedPayloadExpression(sql`w.payload`);
 				await tx.execute(sql`
 					WITH reopened_work AS (
-						UPDATE jobs w SET status='pending',available_at=NULL,retry_count=0,claim_token=NULL,lease_expires_at=NULL,error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
+						UPDATE active_runs w SET status='pending',available_at=NULL,retry_count=0,claim_token=NULL,lease_expires_at=NULL,error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
 							cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
 							payload=CASE WHEN w.type IN ('import_upload','import_register')
 								THEN ${workPayload} || jsonb_build_object('retrySubmission',true,'awaitingFile',
 									w.type='import_upload' AND (w.id IS NOT DISTINCT FROM ${replacementUploadId ?? null}::uuid OR coalesce((${workPayload}#>>'{uploadInput,expiresAt}')::bigint,0) <= extract(epoch from now())*1000))
 								ELSE w.payload END
-						FROM jobs target WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
+						FROM active_runs target WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
 						  AND target.status='failed' AND w.parent_id=target.id AND w.status='failed'
 						RETURNING w.parent_id
 					), reopened_targets AS (
-						UPDATE jobs SET status='in_progress',finished_at=NULL,cancelled_at=NULL,updated_at=now(),error=NULL
+						UPDATE active_runs SET status='in_progress',finished_at=NULL,cancelled_at=NULL,updated_at=now(),error=NULL
 						WHERE id IN (SELECT parent_id FROM reopened_work) RETURNING 1
 					), delta AS (SELECT count(*)::int n FROM reopened_targets)
-					UPDATE jobs SET status='in_progress', error=NULL,finished_at=NULL,cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
+					UPDATE active_runs SET status='in_progress', error=NULL,finished_at=NULL,cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
 						payload=${payload} || jsonb_build_object('failed',(${payload}->>'failed')::int - delta.n)
 					FROM delta WHERE id=${id}::uuid AND delta.n>0`);
 				const [reopened] = await tx
@@ -912,7 +913,7 @@ export function createJobRepository(
 							and(
 								eq(states.status, "pending"),
 								batch
-									? sql`${states.ticketId} in (select w.id from jobs w join jobs target on w.parent_id=target.id where target.parent_id=${id} and w.status='cancelled')`
+									? sql`${states.ticketId} in (select w.id from active_runs w join active_runs target on w.parent_id=target.id where target.parent_id=${id} and w.status='cancelled')`
 									: eq(states.ticketId, id),
 							),
 						);
@@ -922,11 +923,11 @@ export function createJobRepository(
 					// Admissions are fenced. A concurrently finishing attempt can still commit
 					// until its work row is locked by this update.
 					await tx.execute(sql`
-						UPDATE jobs w SET available_at=NULL,cancel_requested_at = coalesce(w.cancel_requested_at,now()),
+						UPDATE active_runs w SET available_at=NULL,cancel_requested_at = coalesce(w.cancel_requested_at,now()),
 							status = (CASE WHEN w.status='pending' THEN 'cancelled' ELSE 'in_progress' END)::job_status,
 							cancelled_at = CASE WHEN w.status='pending' THEN now() END,
 							finished_at = CASE WHEN w.status='pending' THEN now() END, updated_at = now()
-						FROM jobs target
+						FROM active_runs target
 						WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
 						  AND w.parent_id=target.id AND w.status IN ('pending','in_progress')`);
 					await cancelPending(true);
@@ -934,12 +935,12 @@ export function createJobRepository(
 					const done = sql`(${payload}->>'processed')::int + (${payload}->>'failed')::int + coalesce((${payload}->>'cancelled')::int,0) + delta.n >= (${payload}->>'total')::int`;
 					await tx.execute(sql`
 						WITH cancelled_targets AS (
-							UPDATE jobs target SET status=CASE WHEN EXISTS (SELECT 1 FROM jobs w WHERE w.parent_id=target.id AND w.status='failed') THEN 'failed'::job_status ELSE 'cancelled'::job_status END,finished_at=now(),updated_at=now(),cancelled_at=now()
+							UPDATE active_runs target SET status=CASE WHEN EXISTS (SELECT 1 FROM active_runs w WHERE w.parent_id=target.id AND w.status='failed') THEN 'failed'::job_status ELSE 'cancelled'::job_status END,finished_at=now(),updated_at=now(),cancelled_at=now()
 							WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target' AND target.status='in_progress'
-							  AND NOT EXISTS (SELECT 1 FROM jobs w WHERE w.parent_id=target.id AND w.status IN ('pending','in_progress'))
+							  AND NOT EXISTS (SELECT 1 FROM active_runs w WHERE w.parent_id=target.id AND w.status IN ('pending','in_progress'))
 							RETURNING target.status
 						), delta AS (SELECT count(*)::int n, count(*) FILTER (WHERE status='failed')::int failed FROM cancelled_targets)
-						UPDATE jobs SET cancel_requested_at=coalesce(cancel_requested_at,now()),updated_at=now(),
+						UPDATE active_runs SET cancel_requested_at=coalesce(cancel_requested_at,now()),updated_at=now(),
 							payload=(${payload} - 'collecting') || jsonb_build_object('failed',(${payload}->>'failed')::int + delta.failed, 'cancelled',coalesce((${payload}->>'cancelled')::int,0) + delta.n - delta.failed),
 							status=CASE WHEN ${done} THEN 'cancelled'::job_status ELSE status END,
 							cancelled_at=CASE WHEN ${done} THEN now() END,
@@ -1191,24 +1192,25 @@ export function createJobRepository(
 				conditions.push(sql`type IN ${sqlTuple(options.includeTypes)}`);
 			}
 
-			if (options?.standaloneOnly) conditions.push(sql`jobs.parent_id IS NULL`);
+			if (options?.standaloneOnly)
+				conditions.push(sql`active_runs.parent_id IS NULL`);
 			if (options?.createdBefore) {
 				// Keep whole import batches in the same model turn, even when a single
 				// started that turn while a batch was still preparing its last media.
 				// Database-generated created_at uses the session's local timezone.
 				const cutoff = sql`${options.createdBefore.toISOString()}::timestamptz::timestamp`;
-				conditions.push(sql`(jobs.created_at <= ${cutoff} OR EXISTS (
-					SELECT 1 FROM jobs target JOIN jobs root ON root.id = target.parent_id
-					WHERE target.id=jobs.parent_id AND root.created_at <= ${cutoff}
-					AND root.id::text=jobs.payload->>'importBatchId'
+				conditions.push(sql`(active_runs.created_at <= ${cutoff} OR EXISTS (
+					SELECT 1 FROM active_runs target JOIN active_runs root ON root.id = target.parent_id
+					WHERE target.id=active_runs.parent_id AND root.created_at <= ${cutoff}
+					AND root.id::text=active_runs.payload->>'importBatchId'
 				))`);
 			}
 			// A transfer owns its source until it finishes. Only the oldest ready
 			// transfer for each source may enter a multi-row claim.
-			conditions.push(sql`(jobs.type NOT IN ('source_export','source_restore') OR jobs.source_id IS NULL OR NOT EXISTS (
- SELECT 1 FROM jobs other WHERE other.source_id=jobs.source_id AND other.type IN ('source_restore','source_export')
+			conditions.push(sql`(active_runs.type NOT IN ('source_export','source_restore') OR active_runs.source_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM active_runs other WHERE other.source_id=active_runs.source_id AND other.type IN ('source_restore','source_export')
  AND (other.status='in_progress' OR (other.status='pending' AND (other.available_at IS NULL OR other.available_at<=statement_timestamp())
- AND (other.created_at,other.id)<(jobs.created_at,jobs.id)))))`);
+ AND (other.created_at,other.id)<(active_runs.created_at,active_runs.id)))))`);
 			// Batch dependency subqueries can trigger expensive JIT compilation even
 			// when the pending queue is empty. Scope this setting to the claim's
 			// transaction so pooled connections retain their normal JIT behavior.
@@ -1236,14 +1238,14 @@ export function createJobRepository(
 			const olderThan = sql`(statement_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'`;
 			// A tokenless pre-migration job is recovered only after its old heartbeat goes stale.
 			const expiredLease = sql`(
-				(jobs.lease_expires_at <= statement_timestamp() AND jobs.claim_token = (
-					SELECT candidate.claim_token FROM jobs AS candidate
-					WHERE candidate.id=jobs.id AND candidate.status='in_progress'
+				(active_runs.lease_expires_at <= statement_timestamp() AND active_runs.claim_token = (
+					SELECT candidate.claim_token FROM active_runs AS candidate
+					WHERE candidate.id=active_runs.id AND candidate.status='in_progress'
 					  AND candidate.lease_expires_at <= statement_timestamp()
 					FOR UPDATE SKIP LOCKED
 				)) OR (
-					jobs.lease_expires_at IS NULL AND jobs.claim_token IS NULL
-					AND jobs.updated_at < ${olderThan}
+					active_runs.lease_expires_at IS NULL AND active_runs.claim_token IS NULL
+					AND active_runs.updated_at < ${olderThan}
 				)
 			)`;
 			const recovered = await db().transaction(async (tx) => {
@@ -1295,9 +1297,9 @@ export function createJobRepository(
 							inArray(jobs.type, ["import_upload", "import_register"]),
 							sql`NOT ${workerOwnedSubmission()}`,
 							inArray(jobs.status, ["pending", "in_progress"]),
-							sql`(CASE WHEN jobs.status='pending' THEN jobs.updated_at < ${olderThan} ELSE ${expiredLease} END)`,
-							sql`(jobs.status = 'in_progress' OR NOT EXISTS (
-								SELECT 1 FROM jobs target JOIN jobs root ON root.id = target.parent_id WHERE target.id = jobs.parent_id AND root.updated_at >= ${olderThan} AND root.payload->>'scanFailed' IS DISTINCT FROM 'true'
+							sql`(CASE WHEN active_runs.status='pending' THEN active_runs.updated_at < ${olderThan} ELSE ${expiredLease} END)`,
+							sql`(active_runs.status = 'in_progress' OR NOT EXISTS (
+								SELECT 1 FROM active_runs target JOIN active_runs root ON root.id = target.parent_id WHERE target.id = active_runs.parent_id AND root.updated_at >= ${olderThan} AND root.payload->>'scanFailed' IS DISTINCT FROM 'true'
 							))`,
 						),
 					)
@@ -1352,15 +1354,15 @@ export function createJobRepository(
 
 function pendingWorkerJobs() {
 	// Match the partial pending-job indexes even with a generic query plan.
-	return sql`jobs.status = 'pending' AND jobs.type <> 'import_request'
- AND (jobs.available_at IS NULL OR jobs.available_at <= statement_timestamp())
-		AND jobs.type NOT IN ${sqlTuple([...batchParentJobTypes, "import_batch_target"])}
+	return sql`active_runs.status = 'pending' AND active_runs.type <> 'import_request'
+ AND (active_runs.available_at IS NULL OR active_runs.available_at <= statement_timestamp())
+		AND active_runs.type NOT IN ${sqlTuple([...batchParentJobTypes, "import_batch_target"])}
 		AND ${workerOwnedSubmission()}`;
 }
 
 /** External uploads and the initial scan own their reservations until a retry hands work to the worker. */
 function workerOwnedSubmission() {
-	return sql`(jobs.type NOT IN ('import_register','import_upload') OR (jobs.payload->>'retrySubmission' IS NOT DISTINCT FROM 'true' AND jobs.payload->>'awaitingFile' IS DISTINCT FROM 'true'))`;
+	return sql`(active_runs.type NOT IN ('import_register','import_upload') OR (active_runs.payload->>'retrySubmission' IS NOT DISTINCT FROM 'true' AND active_runs.payload->>'awaitingFile' IS DISTINCT FROM 'true'))`;
 }
 
 /** Failures before a handler reports progress still consume their batch items.
@@ -1416,8 +1418,8 @@ async function finishBatchWith(
 	const payload = normalizedPayloadExpression();
 	// A failed dispatcher can leave undispatched items. Only fill that
 	// remainder after all children have settled.
-	const failedChild = sql`EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('failed','cancelled'))`;
-	const failedDispatch = sql`EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status='failed' AND child.type IN ('bulk_tagging_dispatch','batch_ccip_dispatch'))`;
+	const failedChild = sql`EXISTS (SELECT 1 FROM active_runs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('failed','cancelled'))`;
+	const failedDispatch = sql`EXISTS (SELECT 1 FROM active_runs child WHERE child.parent_id = ${jobs.id} AND child.status='failed' AND child.type IN ('bulk_tagging_dispatch','batch_ccip_dispatch'))`;
 	const [finished] = await executor
 		.update(jobs)
 		.set({
@@ -1432,7 +1434,7 @@ async function finishBatchWith(
 				eq(jobs.status, "in_progress"),
 				inArray(jobs.type, [...batchParentJobTypes]),
 				sql`(${failedChild} OR COALESCE((${payload}->>'processed')::int,0) + COALESCE((${payload}->>'failed')::int,0) >= COALESCE((${payload}->>'total')::int,0))`,
-				sql`NOT EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('pending', 'in_progress'))`,
+				sql`NOT EXISTS (SELECT 1 FROM active_runs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('pending', 'in_progress'))`,
 			),
 		)
 		.returning({ status: jobs.status });
@@ -1469,7 +1471,7 @@ function buildSimpleClaimQuery(
 	return sql`
 		WITH next_jobs AS (
 			SELECT id
-			FROM jobs
+			FROM active_runs
 			WHERE ${sql.join(conditions, sql` AND `)}
 			ORDER BY ${preferStandalone ? sql`(parent_id IS NULL) DESC,` : sql.empty()} created_at ASC, id ASC
 			LIMIT ${limit}
@@ -1483,7 +1485,7 @@ function buildClaimUpdate() {
 	// Match the UTC timestamps used by the typed job queries across driver parsers.
 	const claimedAt = jobClock;
 	return sql`
-		UPDATE jobs
+		UPDATE active_runs
 		SET status = 'in_progress',available_at=NULL,
 			attempt_count = attempt_count + 1,
 			claim_token = gen_random_uuid(),

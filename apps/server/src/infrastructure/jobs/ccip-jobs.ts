@@ -19,12 +19,8 @@ import {
 	type JobOutput,
 	type Job,
 } from "@solid-imager/core/jobs";
-import {
-	jobs,
-	mediaSources,
-	medias,
-	type NewJob,
-} from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources, medias, type NewJob } from "~/infrastructure/db/schema";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";

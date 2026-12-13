@@ -16,9 +16,9 @@ import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "~/infrastructure/db";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";
+import { activeRuns as jobs } from "@solid-imager/db";
 import {
 	imageEmbeddings,
-	jobs,
 	medias,
 	mediaSources,
 } from "~/infrastructure/db/schema";
@@ -93,12 +93,12 @@ export async function queueEmbeddingBatch(
 		const matches = targetQuery(input);
 		await tx.execute(sql`
 			WITH target_rows AS (
-				INSERT INTO jobs (type, parent_id, source_id, status, payload)
+				INSERT INTO active_runs (type, parent_id, source_id, status, payload)
 				SELECT 'import_batch_target', ${parent.id}::uuid, m.source_id, 'in_progress',
 					jsonb_build_object('mediaId', m.id, 'label', m.file_name)
 				FROM (${matches}) m RETURNING id, source_id, payload
 			)
-			INSERT INTO jobs (type, parent_id, source_id, payload)
+			INSERT INTO active_runs (type, parent_id, source_id, payload)
 			SELECT 'extract_embedding_vector', id, source_id, jsonb_build_object(
 				'mediaId',payload->>'mediaId','force',${input.force}::boolean,
 				'importTargetId',id,'importBatchId',${parent.id}::uuid

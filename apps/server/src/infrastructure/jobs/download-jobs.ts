@@ -27,7 +27,8 @@ import { z } from "zod";
 import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
-import { jobs, type NewJob } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { type NewJob } from "~/infrastructure/db/schema";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { waitForDownloadRateLimit } from "~/infrastructure/jobs/download-rate-limiter";
 import { logger } from "~/infrastructure/logger";
@@ -1018,8 +1019,7 @@ export async function queueDownloadJobs(
 	for (let i = 0; i < jobRows.length; i += BATCH_SIZE) {
 		const chunk = jobRows.slice(i, i + BATCH_SIZE);
 		const insert = getExecutor(options.transaction).insert(jobs).values(chunk);
-		if (options.requestIds)
-			await insert.onConflictDoNothing({ target: jobs.id });
+		if (options.requestIds) await insert.onConflictDoNothing();
 		else await insert;
 	}
 

@@ -1,6 +1,6 @@
 import { importAiStages } from "@solid-imager/core/jobs";
 import { asc, inArray, sql } from "drizzle-orm";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
 
 // Parent/dispatch records should appear beside the inference work they represent.
 const INFERENCE_DISPLAY_ALIASES: Readonly<Record<string, readonly string[]>> = {

@@ -9,7 +9,8 @@ import {
 	updateMediaRequestSchema,
 } from "@solid-imager/core/media";
 import { db } from "~/infrastructure/db";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { mediaDeletionEffects } from "./media-deletion-effects";
 import { logger } from "~/infrastructure/logger";

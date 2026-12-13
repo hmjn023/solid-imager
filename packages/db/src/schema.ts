@@ -1207,9 +1207,8 @@ export const importRequests = pgTable(
  * Manages background jobs such as thumbnail generation, metadata extraction, and bulk tagging.
  * It tracks their progress and results.
  */
-export const jobs = pgTable(
-	"jobs",
-	{
+export function runColumns() {
+	return {
 		id: uuid("id")
 			.primaryKey()
 			.default(sql`uuidv7()`),
@@ -1232,9 +1231,7 @@ export const jobs = pgTable(
 		/** 最終更新日時 */
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 		/** 親ジョブID (バッチ処理用) */
-		parentId: uuid("parent_id").references((): AnyPgColumn => jobs.id, {
-			onDelete: "cascade",
-		}),
+		parentId: uuid("parent_id"),
 		/** キャンセル要求日時。実行中ジョブは協調的に停止する。 */
 		cancelRequestedAt: timestamp("cancel_requested_at"),
 		/** キャンセル確定日時 */
@@ -1259,6 +1256,15 @@ export const jobs = pgTable(
 		artifactSize: bigint("artifact_size", { mode: "number" }),
 		/** 成果物の有効期限 */
 		artifactExpiresAt: timestamp("artifact_expires_at"),
+	};
+}
+export const jobs = pgTable(
+	"jobs",
+	{
+		...runColumns(),
+		parentId: uuid("parent_id").references((): AnyPgColumn => jobs.id, {
+			onDelete: "cascade",
+		}),
 	},
 	(table) => [
 		index("idx_jobs_pending_import_request")

@@ -16,8 +16,8 @@ import {
 	notExists,
 	sql,
 } from "drizzle-orm";
+import { activeRuns as jobs } from "../run-storage";
 import {
-	jobs,
 	tagDictionaryAttributes as attributes,
 	tagDictionarySnapshots as snapshots,
 	tagDictionaryTags as tags,

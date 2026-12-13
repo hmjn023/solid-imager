@@ -92,3 +92,5 @@ export {
 	addImportReceipts,
 	decodeImport,
 } from "./repositories/import-authority";
+export { activeRuns } from "./run-storage";
+export { inspectRuntime, switchRuntime } from "./repositories/run-authority";

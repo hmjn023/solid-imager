@@ -2,7 +2,8 @@ import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import { isRecord } from "@solid-imager/core/utils";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { activeClaim } from "./job-lease";
-import { jobs, medias } from "../schema";
+import { activeRuns as jobs } from "../run-storage";
+import { medias } from "../schema";
 import type { DrizzleExecutor } from "../types";
 import { normalizedPayloadExpression } from "./job-payload";
 
