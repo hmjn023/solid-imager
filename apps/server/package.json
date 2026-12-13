@@ -18,6 +18,7 @@
     "validate:native": "bun scripts/validate-native-runtime.ts",
     "validate:bun-image": "bun scripts/validate-bun-image.ts",
     "validate:bun-sql": "bun scripts/validate-bun-sql.ts",
+    "test:postgres-recovery": "bun scripts/rehearse-postgres.ts",
     "openapi:generate": "bun scripts/generate-openapi.ts",
     "lint": "oxlint ./src",
     "format": "oxfmt --write ./src",

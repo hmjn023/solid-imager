@@ -15,6 +15,9 @@ import type { MediaType } from "@solid-imager/core/media";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { inArray } from "drizzle-orm";
 import fc from "fast-check";
+import { pack } from "tar-stream";
+import { vi, expect, it } from "vitest";
+import { LocalDriver } from "~/infrastructure/storage/local";
 import { db } from "~/infrastructure/db";
 import {
 	mediaSources,
@@ -328,7 +331,7 @@ oracleProperty({
 		authority:
 			"The media dump schema, source-and-path upsert and relation replacement in BackupService, and the existing TAR round-trip integration test.",
 		limits:
-			"Local sources, two distinct paths in a small valid archive, and tag relationships. Uses PGlite and real temporary files. Failure recovery, other associations, and remote storage are outside this law.",
+			"Local sources, two distinct paths in a small valid archive, and tag relationships. Uses PGlite and real temporary files. Other associations, and remote storage are outside this law.",
 	},
 	owns: ["src/infrastructure/services/backup-service.ts#_restoreMediaRecords"],
 	histories: {
@@ -376,6 +379,28 @@ oracleProperty({
 			const { originIds, initialTargetIds } = await fixture.seed();
 			const archive = await BackupService.createDump(fixture.origin.id, "tar");
 			await pipeline(archive, createWriteStream(fixture.path));
+			// Interrupt after one real write, before the database import. File iteration order is immaterial.
+			const initial = await fixture.read();
+			const put = LocalDriver.prototype.put;
+			let writes = 0;
+			const failure = vi
+				.spyOn(LocalDriver.prototype, "put")
+				.mockImplementation(async function (
+					this: LocalDriver,
+					relative,
+					content,
+				) {
+					if (++writes === 2) throw new Error("interrupted original restore");
+					return put.call(this, relative, content);
+				});
+			try {
+				await expect(
+					BackupService.importSourceTar(fixture.target.id, fixture.path),
+				).rejects.toThrow("interrupted original restore");
+				expect(await fixture.read()).toEqual(initial);
+			} finally {
+				failure.mockRestore();
+			}
 			let previousIds = initialTargetIds;
 			for (const attempt of [1, 2]) {
 				try {
@@ -434,3 +459,101 @@ oracleProperty({
 		},
 	],
 });
+
+it("rejects missing originals at export and before writing a partial legacy archive", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "si-incomplete-"));
+	const history: History = {
+		fileName: "shared.bin",
+		overlap: true,
+		media: [exampleImage, exampleAudio],
+	};
+	const fixture = archiveFixture(history, root);
+	try {
+		await fixture.seed();
+		const [present, missing] = paths(history.fileName);
+		const initial = await fixture.read();
+		const originalFiles = await allFileBytes(fixture.target.directory);
+		await rm(path.join(fixture.origin.directory, missing));
+		const archive = await BackupService.createDump(fixture.origin.id, "tar");
+		await expect(
+			pipeline(archive, createWriteStream(fixture.path)),
+		).rejects.toThrow();
+
+		const partial = pack();
+		const output = pipeline(partial, createWriteStream(fixture.path));
+		partial.entry(
+			{ name: "dump.ndjson" },
+			[present, missing]
+				.map((filePath) =>
+					JSON.stringify({ filePath, fileName: history.fileName }),
+				)
+				.join("\n"),
+		);
+		partial.entry(
+			{ name: "images/" + present },
+			Buffer.from(exampleImage.bytes),
+		);
+		partial.finalize();
+		await output;
+		const broken = path.join(root, "truncated.tar");
+		await writeFile(broken, (await readFile(fixture.path)).subarray(0, 256));
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, broken),
+		).rejects.toThrow();
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, fixture.path),
+		).rejects.toThrow("Missing original");
+		expect(await fixture.read()).toEqual(initial);
+		expect(await allFileBytes(fixture.target.directory)).toEqual(originalFiles);
+	} finally {
+		try {
+			await fixture.cleanup();
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	}
+});
+
+// On POSIX a literal backslash is part of the local filename.
+it.each(path.sep === "/" ? ["shared.bin", "a\\b.jpg"] : ["shared.bin"])(
+	"restores metadata only when the destination has all originals (%s)",
+	async (fileName) => {
+		const root = await mkdtemp(path.join(tmpdir(), "si-metadata-"));
+		const history: History = {
+			fileName,
+			overlap: true,
+			media: [exampleImage, exampleAudio],
+		};
+		const fixture = archiveFixture(history, root);
+		try {
+			await fixture.seed();
+			const archive = await BackupService.createDump(fixture.origin.id, "tar", {
+				includeImages: false,
+			});
+			await pipeline(archive, createWriteStream(fixture.path));
+			await expect(
+				BackupService.importSourceTar(fixture.target.id, fixture.path),
+			).rejects.toThrow("Missing original");
+			await writeEntryFile(
+				fixture.target.directory,
+				paths(history.fileName)[1],
+				exampleAudio.bytes,
+			);
+			const files = await allFileBytes(fixture.target.directory);
+			await expect(
+				BackupService.importSourceTar(fixture.target.id, fixture.path),
+			).resolves.toMatchObject({
+				success: true,
+				includesOriginals: false,
+				importedCount: 2,
+			});
+			expect(await allFileBytes(fixture.target.directory)).toEqual(files);
+		} finally {
+			try {
+				await fixture.cleanup();
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		}
+	},
+);

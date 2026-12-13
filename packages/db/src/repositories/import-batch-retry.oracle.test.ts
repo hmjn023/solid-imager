@@ -1,9 +1,10 @@
 import type { JobStatus } from "@solid-imager/core/jobs";
 import { isRecord } from "@solid-imager/core/utils";
-import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { oracleProperty } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import fc from "fast-check";
-import { afterAll, beforeAll } from "vitest";
+import { afterAll, beforeAll, it, expect } from "vitest";
+import { jobDrivers } from "../tests/job-drivers";
 import { jobs, mediaSources } from "../schema";
 import { createTestDatabase } from "../tests/test-database";
 import { createImportBatch } from "./import-batch";
@@ -26,7 +27,9 @@ type Action =
 			attempt: number;
 			status: "completed" | "failed";
 	  }
-	| { kind: "retry" };
+	| { kind: "retry" }
+	| { kind: "reload" }
+	| { kind: "cancel" };
 
 type History = { targets: TargetKind[]; actions: Action[] };
 
@@ -66,6 +69,7 @@ function blankStage(id: string, attempt = 0): StageState {
 }
 
 type Target = {
+	cancelRequested?: boolean;
 	label: string;
 	stages: Map<(typeof stageTypes)[number], StageState>;
 };
@@ -106,7 +110,9 @@ function modelSnapshot(targets: Target[]) {
 				? "in_progress"
 				: entries.some((stage) => stage.status === "failed")
 					? "failed"
-					: "completed",
+					: entries.some((stage) => stage.status === "cancelled")
+						? "cancelled"
+						: "completed",
 			finished: !open,
 		};
 	});
@@ -116,15 +122,26 @@ function modelSnapshot(targets: Target[]) {
 	const failed = summaries.filter(
 		(target) => target.status === "failed",
 	).length;
-	const finished = processed + failed === targets.length;
+	const cancelled = summaries.filter(
+		(target) => target.status === "cancelled",
+	).length;
+	const finished = processed + failed + cancelled === targets.length;
 	return {
 		parent: {
-			status: finished ? (failed > 0 ? "failed" : "completed") : "in_progress",
+			status: finished
+				? targets.some((t) => t.cancelRequested)
+					? "cancelled"
+					: failed > 0
+						? "failed"
+						: cancelled
+							? "cancelled"
+							: "completed"
+				: "in_progress",
 			finished,
 			total: targets.length,
 			processed,
 			failed,
-			cancelled: 0,
+			cancelled,
 		},
 		targets: summaries,
 		stages: sortedStages(
@@ -137,6 +154,18 @@ function modelSnapshot(targets: Target[]) {
 
 function stepModel(targets: Target[], action: Action) {
 	switch (action.kind) {
+		case "reload":
+			return null;
+		case "cancel":
+			for (const target of targets)
+				for (const stage of target.stages.values()) {
+					if (isOpen(stage)) target.cancelRequested = true;
+					if (stage.status === "pending") {
+						stage.status = "cancelled";
+						stage.finished = true;
+					}
+				}
+			return null;
 		case "claim": {
 			if (
 				action.stage === ccip &&
@@ -161,6 +190,11 @@ function stepModel(targets: Target[], action: Action) {
 			if (stage?.status !== "in_progress" || stage.attempt !== action.attempt) {
 				return null;
 			}
+			if (targets[action.target].cancelRequested) {
+				stage.status = "cancelled";
+				stage.finished = true;
+				return stage.status;
+			}
 			stage.status = action.status;
 			stage.finished = true;
 			if (action.status === "completed") stage.result = finishResult(action);
@@ -168,7 +202,9 @@ function stepModel(targets: Target[], action: Action) {
 			return action.status;
 		}
 		case "retry": {
-			if (modelSnapshot(targets).parent.status !== "failed") return null;
+			const { parent } = modelSnapshot(targets);
+			if (!parent.finished || !parent.failed) return null;
+			for (const target of targets) target.cancelRequested = false;
 			for (const { stages } of targets) {
 				for (const [type, stage] of stages) {
 					if (stage.status === "failed") {
@@ -184,7 +220,6 @@ function stepModel(targets: Target[], action: Action) {
 type Fixture = Awaited<ReturnType<typeof createTestDatabase>>;
 type StoredJob = typeof jobs.$inferSelect;
 let fixture: Fixture;
-const repository = createJobRepository(() => fixture.database);
 
 beforeAll(async () => {
 	fixture = await createTestDatabase();
@@ -293,6 +328,8 @@ const actions: fc.Arbitrary<Action> = fc.oneof(
 		status: fc.constantFrom("completed", "failed"),
 	}),
 	fc.record({ kind: fc.constant("retry") }),
+	fc.record({ kind: fc.constant("reload") }),
+	fc.record({ kind: fc.constant("cancel") }),
 );
 
 const mixedRetry = "two failed stages reopen one target";
@@ -346,7 +383,7 @@ oracleProperty({
 		authority:
 			"The retryFailedBatch and finishAttempt job repository contracts, and the failed upload retry and settled import work tests.",
 		limits:
-			"Sealed imports with prepared targets and generated tagging and CCIP outcomes. Upload replacement, scanning, cancellation, and concurrent PostgreSQL transactions are outside this law.",
+			"Sealed imports with prepared targets and generated tagging and CCIP outcomes. Upload replacement, scanning, and concurrent PostgreSQL transactions are outside this law.",
 	},
 	owns: [
 		"src/repositories/import-batch.ts#settleImportTarget",
@@ -388,6 +425,53 @@ oracleProperty({
 			},
 		],
 		fixed: [
+			{
+				name: "cancel in-flight work before a late failure",
+				history: {
+					targets: ["active", "skipped"],
+					actions: [
+						claimTagging,
+						{ kind: "cancel" },
+						finish(tagging, 0, "failed"),
+						{ kind: "reload" },
+						retry,
+					],
+				},
+			},
+			{
+				name: "cancel pending followups and reload the settled batch",
+				history: {
+					targets: ["active", "skipped"],
+					actions: [
+						claimTagging,
+						finish(tagging, 0, "completed"),
+						{ kind: "cancel" },
+						{ kind: "reload" },
+						claimCcip,
+						retry,
+					],
+				},
+			},
+			{
+				name: "duplicate completion after reload cannot double count",
+				history: {
+					targets: ["active", "active"],
+					actions: [
+						claimTagging,
+						finish(tagging, 1, "completed"),
+						finish(tagging, 0, "completed"),
+						claimCcip,
+						finish(ccip, 1, "completed"),
+						{ kind: "reload" },
+						finish(ccip, 1, "failed"),
+						finish(ccip, 0, "failed"),
+						retry,
+						{ kind: "reload" },
+						claimCcip,
+						finish(ccip, 0, "completed", 2),
+					],
+				},
+			},
 			{ name: mixedRetry, history: fixedHistory },
 			{
 				name: "keep a successful stage on the target being retried",
@@ -423,114 +507,148 @@ oracleProperty({
 			}),
 		];
 	},
-	driver: async (history, observe) => {
-		const batchId = await startBatch(history.targets);
-		const readJobs = () =>
-			fixture.database.select().from(jobs).orderBy(jobs.id);
-		let rows = await readJobs();
-		observe("created", { outcome: null, ...observeBatch(rows, batchId) });
-		for (const [index, action] of history.actions.entries()) {
-			let outcome: unknown;
-			switch (action.kind) {
-				case "claim": {
-					const claimed = await repository.claimPending(
-						history.targets.length,
-						{
-							includeTypes: [action.stage],
-						},
-					);
-					outcome = Array.isArray(claimed)
-						? sortedStages(
-								claimed.map(({ id, status, attemptCount: attempt }) => ({
-									id,
-									status,
-									attempt,
-								})),
-							)
-						: claimed;
-					break;
-				}
-				case "finish": {
-					const id = stageId(action.target, action.stage);
-					const running = rows.find(
-						(row) => row.id === id && row.status === "in_progress",
-					);
-					if (running && running.attemptCount > action.attempt) {
-						observe("reach", obsoleteFinish);
+	...jobDrivers<History>(lawId, {
+		jobs: async (history, observe) => {
+			let repository = createJobRepository(() => fixture.database);
+			const batchId = await startBatch(history.targets);
+			const readJobs = () =>
+				fixture.database.select().from(jobs).orderBy(jobs.id);
+			let rows = await readJobs();
+			observe("created", { outcome: null, ...observeBatch(rows, batchId) });
+			for (const [index, action] of history.actions.entries()) {
+				let outcome: unknown;
+				switch (action.kind) {
+					case "reload":
+						repository = createJobRepository(() => fixture.database);
+						outcome = null;
+						break;
+					case "cancel":
+						await repository.requestCancellation(batchId);
+						outcome = null;
+						break;
+					case "claim": {
+						const claimed = await repository.claimPending(
+							history.targets.length,
+							{
+								includeTypes: [action.stage],
+							},
+						);
+						outcome = Array.isArray(claimed)
+							? sortedStages(
+									claimed.map(({ id, status, attemptCount: attempt }) => ({
+										id,
+										status,
+										attempt,
+									})),
+								)
+							: claimed;
+						break;
 					}
-					outcome = await repository.finishAttempt(
-						id,
-						action.attempt,
-						action.status === "completed"
-							? { status: "completed", result: finishResult(action) }
-							: { status: "failed", error: jobError },
-					);
-					break;
-				}
-				case "retry": {
-					const failedTargets = rows.filter(
-						(row) => row.parentId === batchId && row.status === "failed",
-					);
-					if (
-						rows.some((row) => row.id === batchId && row.status === "failed") &&
-						failedTargets.some(
-							(target) =>
-								rows.filter(
-									(row) =>
-										row.parentId === target.id && row.status === "failed",
-								).length > 1,
+					case "finish": {
+						const id = stageId(action.target, action.stage);
+						const running = rows.find(
+							(row) => row.id === id && row.status === "in_progress",
+						);
+						if (running && running.attemptCount > action.attempt) {
+							observe("reach", obsoleteFinish);
+						}
+						outcome = await repository.finishAttempt(
+							id,
+							action.attempt,
+							action.status === "completed"
+								? { status: "completed", result: finishResult(action) }
+								: { status: "failed", error: jobError },
+						);
+						break;
+					}
+					case "retry": {
+						const failedTargets = rows.filter(
+							(row) => row.parentId === batchId && row.status === "failed",
+						);
+						if (
+							rows.some(
+								(row) => row.id === batchId && row.status === "failed",
+							) &&
+							failedTargets.some(
+								(target) =>
+									rows.filter(
+										(row) =>
+											row.parentId === target.id && row.status === "failed",
+									).length > 1,
+							)
 						)
-					)
-						observe("reach", severalFailedStages);
-					const reopened = await repository.retryFailedBatch(batchId);
-					outcome = reopened === null ? null : reopened?.status;
-					break;
+							observe("reach", severalFailedStages);
+						const reopened = await repository.retryFailedBatch(batchId);
+						outcome = reopened === null ? null : reopened?.status;
+						break;
+					}
 				}
+				rows = await readJobs();
+				observe(checkpoint(index, action), {
+					outcome,
+					...observeBatch(rows, batchId),
+				});
 			}
-			rows = await readJobs();
-			observe(checkpoint(index, action), {
-				outcome,
-				...observeBatch(rows, batchId),
-			});
-		}
-	},
-	check: (_history, trace, expected) => {
-		const steps = trace.filter(({ checkpoint }) => checkpoint !== "reach");
-		for (const [index, observation] of expected.entries()) {
-			const violation = differs(
-				observation.checkpoint,
-				lawId,
-				steps[index],
-				observation,
-			);
-			if (violation) return violation;
-		}
-		return pass;
-	},
-	calibrations: [
-		{
-			name: "reject decrementing once per failed stage instead of per target",
-			law: lawId,
-			history: { fixed: mixedRetry },
-			corrupt: (trace) =>
-				trace.map((entry) => {
-					if (
-						entry.checkpoint !== "step 7 retry" ||
-						!entry.value ||
-						typeof entry.value !== "object" ||
-						!("parent" in entry.value) ||
-						!entry.value.parent ||
-						typeof entry.value.parent !== "object"
-					)
-						return entry;
-					return {
-						...entry,
-						value: {
-							...entry.value,
-							parent: { ...entry.value.parent, failed: -1 },
-						},
-					};
-				}),
 		},
-	],
+	}),
+	calibrations: (["double-count", "restart-success"] as const).map((fault) => ({
+		name: "reject " + fault,
+		law: lawId,
+		history: { fixed: mixedRetry },
+		corrupt: (trace: readonly import("@tanstack/oracles").Observation[]) =>
+			trace.map((entry) => {
+				if (entry.checkpoint !== "step 7 retry") return entry;
+				const sample = entry.value as {
+					name: string;
+					value: ReturnType<typeof modelSnapshot>;
+				};
+				const { parent, stages } = sample.value;
+				const changed =
+					fault === "double-count"
+						? { parent: { ...parent, failed: -1 } }
+						: {
+								stages: stages.map((stage) =>
+									stage.status === "completed" ? blankStage(stage.id) : stage,
+								),
+							};
+				return {
+					...entry,
+					value: { ...sample, value: { ...sample.value, ...changed } },
+				};
+			}),
+	})),
+});
+
+it("settles the parent once when dispatch fails before item progress", async () => {
+	const repo = createJobRepository(() => fixture.database);
+	await fixture.database.delete(jobs);
+	const parent = await repo.createBatch(
+		{
+			type: "bulk_tagging_parent",
+			status: "in_progress",
+			payload: { total: 5, processed: 0, failed: 0 },
+		},
+		{ type: "bulk_tagging_dispatch", payload: {} },
+	);
+	const [dispatch] = await repo.claimPending(1);
+	expect(dispatch.parentId).toBe(parent.id);
+	expect(
+		await repo.finishAttempt(dispatch.id, 1, {
+			status: "failed",
+			error: "invalid payload",
+		}),
+	).toBe("failed");
+	const failedParent = await repo.findById(parent.id);
+	expect(failedParent).toMatchObject({
+		status: "failed",
+		finishedAt: expect.any(Date),
+		payload: { total: 5, processed: 0, failed: 0 },
+	});
+	expect(
+		await repo.finishAttempt(dispatch.id, 1, {
+			status: "completed",
+			result: null,
+		}),
+	).toBeNull();
+	expect(await repo.findById(parent.id)).toEqual(failedParent);
 });
