@@ -21,7 +21,7 @@ export function jobDrivers<H>(
 			}
 		},
 		check(
-			_history: H,
+			history: H,
 			trace: readonly Observation[],
 			expected: readonly Observation[],
 		) {

@@ -514,42 +514,46 @@ it("rejects missing originals at export and before writing a partial legacy arch
 	}
 });
 
-it("restores metadata only when the destination has all originals", async () => {
-	const root = await mkdtemp(path.join(tmpdir(), "si-metadata-"));
-	const history: History = {
-		fileName: "shared.bin",
-		overlap: true,
-		media: [exampleImage, exampleAudio],
-	};
-	const fixture = archiveFixture(history, root);
-	try {
-		await fixture.seed();
-		const archive = await BackupService.createDump(fixture.origin.id, "tar", {
-			includeImages: false,
-		});
-		await pipeline(archive, createWriteStream(fixture.path));
-		await expect(
-			BackupService.importSourceTar(fixture.target.id, fixture.path),
-		).rejects.toThrow("Missing original");
-		await writeEntryFile(
-			fixture.target.directory,
-			paths(history.fileName)[1],
-			exampleAudio.bytes,
-		);
-		const files = await allFileBytes(fixture.target.directory);
-		await expect(
-			BackupService.importSourceTar(fixture.target.id, fixture.path),
-		).resolves.toMatchObject({
-			success: true,
-			includesOriginals: false,
-			importedCount: 2,
-		});
-		expect(await allFileBytes(fixture.target.directory)).toEqual(files);
-	} finally {
+// On POSIX a literal backslash is part of the local filename.
+it.each(path.sep === "/" ? ["shared.bin", "a\\b.jpg"] : ["shared.bin"])(
+	"restores metadata only when the destination has all originals (%s)",
+	async (fileName) => {
+		const root = await mkdtemp(path.join(tmpdir(), "si-metadata-"));
+		const history: History = {
+			fileName,
+			overlap: true,
+			media: [exampleImage, exampleAudio],
+		};
+		const fixture = archiveFixture(history, root);
 		try {
-			await fixture.cleanup();
+			await fixture.seed();
+			const archive = await BackupService.createDump(fixture.origin.id, "tar", {
+				includeImages: false,
+			});
+			await pipeline(archive, createWriteStream(fixture.path));
+			await expect(
+				BackupService.importSourceTar(fixture.target.id, fixture.path),
+			).rejects.toThrow("Missing original");
+			await writeEntryFile(
+				fixture.target.directory,
+				paths(history.fileName)[1],
+				exampleAudio.bytes,
+			);
+			const files = await allFileBytes(fixture.target.directory);
+			await expect(
+				BackupService.importSourceTar(fixture.target.id, fixture.path),
+			).resolves.toMatchObject({
+				success: true,
+				includesOriginals: false,
+				importedCount: 2,
+			});
+			expect(await allFileBytes(fixture.target.directory)).toEqual(files);
 		} finally {
-			await rm(root, { recursive: true, force: true });
+			try {
+				await fixture.cleanup();
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
 		}
-	}
-});
+	},
+);

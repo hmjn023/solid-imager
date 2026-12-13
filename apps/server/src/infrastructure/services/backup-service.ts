@@ -353,7 +353,11 @@ async function extractBackupTar(tarFilePath: string, directory: string) {
 
 // Validate the whole manifest before replacing even one destination file.
 // A metadata-only archive needs its originals to exist at the destination.
-async function verifyTarOriginals(manifest: string, directory: string) {
+async function verifyTarOriginals(
+	manifest: string,
+	directory: string,
+	includesOriginals: boolean,
+) {
 	const input = createReadStream(manifest);
 	const lines = createInterface({ input, crlfDelay: Infinity });
 	try {
@@ -364,7 +368,9 @@ async function verifyTarOriginals(manifest: string, directory: string) {
 			);
 			if (!filePath || !fileName)
 				throw new Error("Missing media path or filename in TAR manifest");
-			const relative = normalizeArchiveEntryName(filePath);
+			const relative = includesOriginals
+				? normalizeArchiveEntryName(filePath)
+				: filePath;
 			validateRelativePath(relative);
 			if (path.win32.parse(relative).root || relative.split("/").includes(".."))
 				throw new Error("Invalid TAR media path");
@@ -1067,6 +1073,7 @@ export const BackupService = {
 				includesOriginals
 					? imagesDir
 					: localConnectionSchema.parse(mediaSource.connectionInfo).path,
+				includesOriginals,
 			);
 
 			const restoreImagesRecursive = async (

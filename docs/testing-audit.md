@@ -280,7 +280,7 @@ ORACLE_SEED=949 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lifecycle.oracle i
 bun run --cwd apps/server test:postgres-recovery
 ```
 
-修正後の全体は183ファイルで1,368件成功。上記の拡張試験は73件成功し、専用PostgreSQL試験も終了コード0。固定seedは14113、952、17103、27279。生成ケースの失敗時はOraclesが出力するseed、path、property、unitと縮小後の操作列を保存し、表示された再実行コマンドで確認する。
+修正後の全体は183ファイルで1,369件成功。上記の拡張試験は74件成功し、専用PostgreSQL試験も終了コード0。固定seedは14113、952、17103、27279。生成ケースの失敗時はOraclesが出力するseed、path、property、unitと縮小後の操作列を保存し、表示された再実行コマンドで確認する。
 
 専用試験は通常のVitestから独立している。非rootユーザーでPostgreSQL 18のサーバー・クライアントツール、pg_trgm、pgvectorとループバックの待受が必要。pgvectorを別prefixに配置した場合は `TEST_PGVECTOR_PREFIX` で指定する。配下の `share/postgresql/extension/vector.control` の module_pathname は `vector` とし、`lib/postgresql/vector.so` を検索可能にする。試験環境がなければコマンドは失敗する。通常の接続URLは使わない。毎回新しい一時クラスタをSCRAM認証で起動し、data_directoryを照合する。終了時にそのクラスタを停止し、作成した一時領域を片付ける。
 

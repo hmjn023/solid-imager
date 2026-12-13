@@ -638,14 +638,17 @@ it("settles the parent once when dispatch fails before item progress", async () 
 			error: "invalid payload",
 		}),
 	).toBe("failed");
+	const failedParent = await repo.findById(parent.id);
+	expect(failedParent).toMatchObject({
+		status: "failed",
+		finishedAt: expect.any(Date),
+		payload: { total: 5, processed: 0, failed: 0 },
+	});
 	expect(
 		await repo.finishAttempt(dispatch.id, 1, {
 			status: "completed",
 			result: null,
 		}),
 	).toBeNull();
-	expect(await repo.findById(parent.id)).toMatchObject({
-		status: "failed",
-		finishedAt: expect.any(Date),
-	});
+	expect(await repo.findById(parent.id)).toEqual(failedParent);
 });

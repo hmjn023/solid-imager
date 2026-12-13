@@ -542,7 +542,9 @@ oracleProperty({
 				checkpoint: "admit " + index,
 				value: {
 					inserted: seen.size - previous,
-					inputs: [...seen].sort((a, b) => a - b),
+					inputs: sortById(
+						[...seen].map((input) => ({ id: jobId(input), input })),
+					),
 				},
 			};
 		});
@@ -560,16 +562,15 @@ oracleProperty({
 					{ ignoreConflicts: true },
 				);
 				const rows = await fixture.database.select().from(jobs);
-				const inputs = rows
-					.map(({ payload }) =>
-						payload &&
-						typeof payload === "object" &&
-						"input" in payload &&
-						typeof payload.input === "number"
-							? payload.input
-							: -1,
-					)
-					.sort((a, b) => a - b);
+				const inputs = sortById(
+					rows.map(({ id, payload }) => ({
+						id,
+						input:
+							payload && typeof payload === "object" && "input" in payload
+								? payload.input
+								: null,
+					})),
+				);
 				observe("admit " + index, { inserted, inputs });
 			}
 		},
@@ -579,7 +580,22 @@ oracleProperty({
 			name: "detect missing input",
 			law: "overlapping-admissions",
 			history: { fixed: "repeat old work with a fresh tail" },
-			corrupt: (trace) => trace.slice(0, -1),
+			corrupt: (trace) =>
+				trace.map((entry, index) => {
+					if (index !== trace.length - 1) return entry;
+					const sample = entry.value as {
+						name: string;
+						value: {
+							inserted: number;
+							inputs: { id: string; input: number }[];
+						};
+					};
+					const inputs = sample.value.inputs.filter(({ input }) => input !== 3);
+					return {
+						...entry,
+						value: { ...sample, value: { ...sample.value, inputs } },
+					};
+				}),
 		},
 	],
 });

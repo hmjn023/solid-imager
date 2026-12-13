@@ -79,7 +79,9 @@ export async function seed(db: DrizzleExecutor, root: string) {
 		.returning();
 	await db.insert(ccipEmbeddings).values({
 		regionId: region.id,
-		embedding: Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0)),
+		embedding: Array.from({ length: 768 }, (value, index) =>
+			index === 0 ? 1 : 0,
+		),
 		model: "test",
 		embeddingVersion: 1,
 		mediaModifiedAt: media.modifiedAt,
