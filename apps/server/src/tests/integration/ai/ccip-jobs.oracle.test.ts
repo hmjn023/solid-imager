@@ -483,3 +483,38 @@ oracleProperty({
 		},
 	],
 });
+
+it("reports standalone CCIP work without exposing local inputs or inventing a job ID", async () => {
+	await db.insert(medias).values({
+		id: mediaId,
+		mediaSourceId: source,
+		fileName: "x",
+		filePath: "x",
+		mediaType: "image",
+		width: 1,
+		height: 1,
+	});
+	const states = createRepositories(() => db, console).mediaProcessing;
+	await states.request(mediaId, {
+		kind: "ccip",
+		schemaVersion: 1,
+		embeddingVersion: 1,
+		dimensions: 768,
+		model: "test",
+		modelRevision: "1",
+		provider: "cpu",
+		device: null,
+	});
+	const input = { mediaId, mediaSourceId: source };
+	vectors.getStatus.mockResolvedValue({ status: "missing" });
+	expect(await call(aiRouter.ccipVectorStatus, input)).toEqual({
+		status: "processing",
+	});
+	const claim = await states.claim(["ccip"]);
+	if (!claim) throw new Error("Missing CCIP claim");
+	await states.fail(claim, "private/path", false);
+	expect(await call(aiRouter.ccipVectorStatus, input)).toEqual({
+		status: "failed",
+		error: "CCIP vector extraction failed",
+	});
+});

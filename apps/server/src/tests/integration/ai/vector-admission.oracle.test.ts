@@ -166,15 +166,17 @@ oracleProperty({
 						payload: { mediaId },
 					})
 				)?.id;
-			else
+			else {
+				const input = { mediaSourceId, mediaId, force: a === "force" };
 				jobId = (
-					await call(
-						a === "embedding"
-							? aiRouter.startEmbeddingExtraction
-							: aiRouter.startCcipExtraction,
-						{ mediaSourceId, mediaId, force: a === "force" },
-					)
+					a === "embedding"
+						? await call(aiRouter.startEmbeddingExtraction, input)
+						: await call(aiRouter.startCcipExtraction, {
+								...input,
+								trackJob: true,
+							})
 				).jobId;
+			}
 			if (jobId && !ids.has(jobId)) ids.set(jobId, ids.size);
 			const count = (await db.select().from(jobs)).filter(
 				(j) => j.status === "pending" || j.status === "in_progress",
@@ -236,8 +238,9 @@ it.each([ccip, embedding])(
 
 it("rejects conflicting retries and does not accept a cancelling attempt as new work", async () => {
 	await db.delete(jobs);
-	const input = { mediaId, mediaSourceId, force: false };
+	const input = { mediaId, mediaSourceId, force: false, trackJob: true };
 	const first = await call(aiRouter.startCcipExtraction, input);
+	if (!first.jobId) throw new Error("Legacy adapter requires job ID");
 	const [firstClaim] = await repo.claimPending(1);
 	await repo.finishAttempt(
 		first.jobId,
@@ -249,6 +252,7 @@ it("rejects conflicting retries and does not accept a cancelling attempt as new 
 		firstClaim.claimToken,
 	);
 	const second = await call(aiRouter.startCcipExtraction, input);
+	if (!second.jobId) throw new Error("Legacy adapter requires job ID");
 	await expect(
 		call(jobsRouter.retry, { id: first.jobId }),
 	).rejects.toMatchObject({ code: "CONFLICT" });
@@ -764,6 +768,7 @@ it("looks up canonical CCIP jobs using uppercase input", async () => {
 	const input = { mediaId: id.toUpperCase(), mediaSourceId };
 	const job = await call(aiRouter.startCcipExtraction, {
 		...input,
+		trackJob: true,
 		force: false,
 	});
 	expect(await call(aiRouter.ccipVectorStatus, input)).toMatchObject({

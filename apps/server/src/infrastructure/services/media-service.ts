@@ -22,6 +22,12 @@ function getMediaService(): IMediaService {
 		sourceRepository: services.getSourceRepository(),
 		tagRepository: services.getTagRepository(),
 		jobRepository: services.getJobRepository(),
+		ensureMetadata: services.getJobRepository().requestMediaProcessing
+			? async (sourceId, mediaId) => {
+					const { ensureMediaOutput } = await import("../jobs/media-tasks");
+					await ensureMediaOutput(sourceId, mediaId, "metadata");
+				}
+			: undefined,
 		authorRepository: services.getAuthorRepository(),
 		projectRepository: services.getProjectRepository(),
 		characterRepository: services.getCharacterRepository(),

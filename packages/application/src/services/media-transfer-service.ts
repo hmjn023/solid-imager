@@ -235,15 +235,21 @@ export class MediaTransferService {
 			};
 		}
 
-		await this.jobRepo.create({
-			type: "processMedia",
-			mediaSourceId: validatedTargetSourceId,
-			payload: {
-				mediaId: newMediaEntry.id,
-				sourcePath,
+		if (this.jobRepo.requestMediaProcessing)
+			await this.jobRepo.requestMediaProcessing(
+				validatedTargetSourceId,
+				newMediaEntry.id,
+			);
+		else
+			await this.jobRepo.create({
 				type: "processMedia",
-			},
-		});
+				mediaSourceId: validatedTargetSourceId,
+				payload: {
+					mediaId: newMediaEntry.id,
+					sourcePath,
+					type: "processMedia",
+				},
+			});
 
 		this.eventPublisher.notifyMediaCopied(
 			sourceMediaId,

@@ -35,6 +35,15 @@ export type Job = {
 
 /** In-memory work prepared by a processor, never serialized into a job. */
 export type JobOutput = {
+	media?: {
+		cleanup: () => Promise<void>;
+		heartbeat: () => Promise<void>;
+		settle: (
+			tx: Transaction,
+			status: JobStatus,
+			error?: string,
+		) => Promise<void>;
+	};
 	write?: (
 		tx: Transaction,
 		queue: Pick<
@@ -90,6 +99,18 @@ export type BatchProgress = {
 
 /** Port for job persistence, claiming, cancellation and batch progress updates. */
 export type IJobRepository = {
+	/** Server admission for standalone media. Parent-owned work retains its cancellation and progress contract. */
+	requestMediaProcessing?: (
+		sourceId: string,
+		mediaId: string,
+		options?: {
+			skipMetadataExtraction?: boolean;
+			skipThumbnailGeneration?: boolean;
+			thumbnailOnly?: boolean;
+			refresh?: boolean;
+		},
+		tx?: Transaction,
+	) => Promise<void>;
 	create(job: NewJob): Promise<Job>;
 	/** Queue standalone work and return the number inserted, without loading payloads back. */
 	enqueueMany(

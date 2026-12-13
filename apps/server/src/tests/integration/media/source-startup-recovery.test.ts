@@ -1,3 +1,4 @@
+import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -65,7 +66,7 @@ describe("interrupted source startup recovery", () => {
 			.getSourceRepository()
 			.update(sourceId, { syncStatus: "syncing" });
 		// Simulate a process that stopped after committing just the first media row,
-		// before even issuing its processMedia job.
+		// before even scheduling its processing stages.
 		await services.getMediaRepository().create({
 			mediaSourceId: sourceId,
 			filePath: "registered.png",
@@ -89,7 +90,7 @@ describe("interrupted source startup recovery", () => {
 		if (directory) await fs.rm(directory, { recursive: true, force: true });
 	});
 
-	it("restores missing media and jobs from disk during startup without duplicate registration", async () => {
+	it("restores missing media and processing stages from disk during startup without duplicate registration", async () => {
 		const maintenance = new MaintenanceService(
 			services.getMediaRepository(),
 			services.getJobRepository(),
@@ -116,27 +117,33 @@ describe("interrupted source startup recovery", () => {
 			.select()
 			.from(jobs)
 			.where(eq(jobs.mediaSourceId, sourceId));
-		for (const record of records) {
-			const mediaJobs = queued.filter(
-				(job) =>
-					job.type === "processMedia" &&
-					job.payload &&
-					typeof job.payload === "object" &&
-					"mediaId" in job.payload &&
-					job.payload.mediaId === record.id,
-			);
-			expect(mediaJobs.length).toBeGreaterThanOrEqual(1);
-			if (record.filePath !== "registered.png")
-				expect(mediaJobs).toHaveLength(1);
+		const imports = queued.filter((job) => job.type === "processMedia");
+		expect(imports).toHaveLength(2);
+		const snapshot = () =>
+			Promise.all(records.map((record) => states.list(record.id)));
+		const initial = await snapshot();
+		for (const [index, record] of records.entries()) {
+			const rows = initial[index];
+			if (record.filePath !== "registered.png") {
+				expect(rows).toEqual([]);
+				expect(
+					imports.filter(
+						(job) =>
+							job.status === "pending" &&
+							job.parentId &&
+							typeof job.payload === "object" &&
+							job.payload &&
+							"mediaId" in job.payload &&
+							job.payload.mediaId === record.id,
+					),
+				).toHaveLength(1);
+				continue;
+			}
+			expect(rows.map((row) => [row.input.task.kind, row.status])).toEqual([
+				["metadata", "pending"],
+				["thumbnail", "pending"],
+			]);
 		}
-		expect(
-			queued
-				.filter((job) => job.type === "processMedia")
-				.every(
-					(job) => job.type === "processMedia" && job.status === "pending",
-				),
-		).toBe(true);
-
 		expect(
 			(await services.getSourceRepository().findById(sourceId))?.syncStatus,
 		).toBe("idle");
@@ -147,7 +154,11 @@ describe("interrupted source startup recovery", () => {
 			expect.any(Number),
 		);
 
-		await FileWatcherService.startMonitoring(sourceId);
+		vi.spyOn(FileWatcherService, "startMonitoringAll").mockImplementationOnce(
+			resume,
+		);
+		await maintenance.performStartupChecks();
+		expect(await snapshot()).toEqual(initial);
 		expect(
 			await db.select().from(medias).where(eq(medias.mediaSourceId, sourceId)),
 		).toHaveLength(3);

@@ -1,0 +1,206 @@
+import type { AppContractClient } from "@solid-imager/core/contract";
+import type {
+	ProcessingList,
+	ProcessingTarget,
+} from "@solid-imager/core/processing";
+import { t } from "@solid-imager/i18n";
+import { useQuery } from "@tanstack/solid-query";
+import { createSignal, For, Show, createUniqueId } from "solid-js";
+import { Button } from "../../primitives/button";
+import { readQueryData } from "../../shared/query-state";
+
+const statusLabel = (status: NonNullable<ProcessingList["status"]>) =>
+	status === "failed" ? t("status.failed") : t(`processing.${status}`);
+const taskLabel = (kind: ProcessingTarget["kind"]) =>
+	kind === "tagging"
+		? t("jobTypes.auto_tagging")
+		: kind === "thumbnail"
+			? t("types.thumbnails")
+			: t(`processing.${kind}`);
+export type ProcessingClient = Pick<
+	AppContractClient["jobs"],
+	"processing" | "retryProcessing"
+>;
+export function MediaProcessingPanel(props: { client: ProcessingClient }) {
+	const [open, setOpen] = createSignal(false);
+	const id = createUniqueId();
+	return (
+		<section class="mb-4 min-w-0 rounded-md border border-border bg-card p-3">
+			<Button
+				variant="outline"
+				size="sm"
+				aria-expanded={open()}
+				aria-controls={id}
+				onClick={() => setOpen(!open())}
+			>
+				{t("processing.title")}
+			</Button>
+			<div id={id}>
+				<Show when={open()}>
+					<ProcessingRows client={props.client} />
+				</Show>
+			</div>
+		</section>
+	);
+}
+
+function ProcessingRows(props: { client: ProcessingClient }) {
+	const [status, setStatus] = createSignal<ProcessingList["status"]>();
+	const [offset, setOffset] = createSignal(0);
+	const [busy, setBusy] = createSignal(false);
+	const [failed, setFailed] = createSignal(false);
+	const query = useQuery(() => {
+		const client = props.client;
+		const input = { status: status(), offset: offset() };
+		return {
+			queryKey: ["jobs", "processing", input],
+			queryFn: ({ signal }) => client.processing(input, { signal }),
+			refetchInterval: 5000,
+			refetchIntervalInBackground: false,
+		};
+	});
+	const page = () => readQueryData(query);
+	async function retry(target: ProcessingTarget) {
+		setBusy(true);
+		setFailed(false);
+		try {
+			const { mediaId, kind, revision } = target;
+			setFailed(
+				!(await props.client.retryProcessing({ mediaId, kind, revision })),
+			);
+			await query.refetch();
+		} catch {
+			setFailed(true);
+		} finally {
+			setBusy(false);
+		}
+	}
+	const filters = [
+		undefined,
+		"pending",
+		"in_progress",
+		"failed",
+		"unverified",
+		"ready",
+	] as const;
+	return (
+		<div class="mt-3 space-y-2 text-sm">
+			<div class="flex flex-wrap gap-1">
+				<For each={filters}>
+					{(filter) => (
+						<Button
+							size="sm"
+							variant={filter === status() ? "secondary" : "ghost"}
+							aria-pressed={filter === status()}
+							onClick={() => {
+								setOffset(0);
+								setStatus(filter);
+							}}
+						>
+							{filter ? statusLabel(filter) : t("jobsScreen.all")}
+						</Button>
+					)}
+				</For>
+				<Button
+					size="sm"
+					variant="outline"
+					onClick={() => void query.refetch()}
+				>
+					{t("actions.refresh")}
+				</Button>
+			</div>
+			<Show when={failed() || query.isError}>
+				<p role="alert" class="text-destructive">
+					{t("processing.error")}
+				</p>
+			</Show>
+			<Show when={query.isPending}>{t("status.loading")}</Show>
+			<Show when={page()}>
+				{(data) => (
+					<>
+						<ul class="divide-y divide-border">
+							<For
+								each={data().items}
+								fallback={<li>{t("processing.empty")}</li>}
+							>
+								{(item) => (
+									<li class="flex min-w-0 flex-wrap items-center gap-2 py-2">
+										<div class="min-w-0 flex-1 basis-48">
+											<p class="truncate font-medium" title={item.fileName}>
+												{item.fileName}
+											</p>
+											<p class="break-all text-xs text-muted-foreground">
+												{item.mediaId}
+											</p>
+										</div>
+										<div class="min-w-0 flex-1 basis-48">
+											<p>
+												{taskLabel(item.kind)} · {statusLabel(item.status)}
+											</p>
+											<p class="text-xs text-muted-foreground">
+												{t("processing.attempts", { count: item.attemptCount })}
+												<Show when={item.availableAt}>
+													{(date) =>
+														t("processing.due", {
+															date: new Date(date()).toLocaleString(),
+														})
+													}
+												</Show>
+											</p>
+											<Show when={item.failure}>
+												{(reason) => (
+													<p class="text-xs text-destructive">
+														{t(`processing.reason.${reason()}`)}
+													</p>
+												)}
+											</Show>
+										</div>
+										<Show
+											when={
+												!item.ticketId &&
+												(item.status === "failed" ||
+													item.status === "unverified")
+											}
+										>
+											<Button
+												size="sm"
+												disabled={busy()}
+												variant="outline"
+												onClick={() => void retry(item)}
+											>
+												{item.status === "failed"
+													? t("actions.retry")
+													: t("processing.run")}
+											</Button>
+										</Show>
+										<Show when={item.ticketId && item.status === "failed"}>
+											<span class="text-xs">{t("processing.parent")}</span>
+										</Show>
+									</li>
+								)}
+							</For>
+						</ul>
+						<div class="flex items-center justify-end gap-2">
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={!offset()}
+								onClick={() => setOffset(Math.max(0, offset() - 25))}
+							>
+								{t("actions.previous")}
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={!data().hasMore}
+								onClick={() => setOffset(offset() + 25)}
+							>
+								{t("actions.next")}
+							</Button>
+						</div>
+					</>
+				)}
+			</Show>
+		</div>
+	);
+}

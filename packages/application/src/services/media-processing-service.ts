@@ -183,6 +183,8 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 			},
 		};
 		if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
+		else if (this.jobRepo.requestMediaProcessing)
+			await this.jobRepo.requestMediaProcessing(mediaSourceId, media.id);
 		else await this.jobRepo.create(prepareJob);
 
 		// Notify clients

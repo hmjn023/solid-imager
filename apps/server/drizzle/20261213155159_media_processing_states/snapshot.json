@@ -1,0 +1,454 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "549cc39a-d8bb-4a99-b3af-b3186e00cffc",
+  "prevIds": [
+    "0bac66a1-f1f2-401a-92d2-7e66b956c2ff"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_processing_states"
+      ],
+      "writes": [
+        "s|tbl|public.media_processing_states",
+        "n|tbl|public.media_processing_states",
+        "e|tbl|public.media_processing_states",
+        "n|rel|public.media_processing_states",
+        "n|type|public.media_processing_states",
+        "n|rel|public.media_processing_states_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media_processing_states",
+        "idx_media_processing_due"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_processing_due",
+        "n|idx|public.idx_media_processing_due",
+        "e|idx|public.idx_media_processing_due",
+        "n|rel|public.idx_media_processing_due"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public",
+        "n|col|public.media_processing_states.available_at",
+        "n|col|public.media_processing_states.media_id",
+        "n|col|public.media_processing_states.task_kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media_processing_states",
+        "idx_media_processing_stale"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_processing_stale",
+        "n|idx|public.idx_media_processing_stale",
+        "e|idx|public.idx_media_processing_stale",
+        "n|rel|public.idx_media_processing_stale"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public",
+        "n|col|public.media_processing_states.lease_expires_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_processing_states"
+      ],
+      "writes": [
+        "s|fk|public.media_processing_states.media_processing_states_media_id_media_id_fkey",
+        "n|fk|public.media_processing_states.media_processing_states_media_id_media_id_fkey",
+        "e|fk|public.media_processing_states.media_processing_states_media_id_media_id_fkey",
+        "n|con|public.media_processing_states.media_processing_states_media_id_media_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public",
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media_processing_states.media_id",
+        "n|col|public.media.id",
+        "e|uniqueness|public.media.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "media_processing_states",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "media_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "task_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "input",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'pending'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "requested_revision",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "completed_revision",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "claim_token",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "claimed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "heartbeat_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "lease_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "attempt_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "available_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "last_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "idx_media_processing_due",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "available_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "media_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "task_kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\"='pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "idx_media_processing_stale",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "lease_expires_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\"='in_progress'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "media_processing_states_media_id_media_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "media_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "media_processing_states_pkey",
+        "columns": [
+          "media_id",
+          "task_kind"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "media_processing_task",
+        "value": "\"task_kind\" in ('metadata','thumbnail','tagging','ccip') AND (\"input\"->'task'->>'kind') IS NOT DISTINCT FROM \"task_kind\" AND (\"input\"->>'mediaId') IS NOT DISTINCT FROM \"media_id\"::text",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "media_processing_status",
+        "value": "\"status\" in ('pending','in_progress','ready','failed') AND \"attempt_count\">=0 AND length(\"requested_revision\")>0 AND ((\"status\"='pending')=(\"available_at\" IS NOT NULL)) AND (\"status\"<>'ready' OR \"completed_revision\" IS NOT DISTINCT FROM \"requested_revision\") AND (\"status\"<>'failed' OR \"last_error\" IS NOT NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "media_processing_claim",
+        "value": "CASE WHEN \"status\"='in_progress' THEN \"attempt_count\">0 AND \"claim_token\" IS NOT NULL AND \"claimed_at\" IS NOT NULL AND \"heartbeat_at\" IS NOT NULL AND \"lease_expires_at\" IS NOT NULL ELSE \"claim_token\" IS NULL AND \"claimed_at\" IS NULL AND \"heartbeat_at\" IS NULL AND \"lease_expires_at\" IS NULL END",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

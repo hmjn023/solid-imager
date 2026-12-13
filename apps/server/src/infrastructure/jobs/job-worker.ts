@@ -108,6 +108,9 @@ export class JobWorker {
 	private admittedLateSingle = false;
 	private needsOffload = false;
 	private stageClaims = 0;
+	private mediaStageClaims = 0;
+	private preferThumbnailState = false;
+	private hasMedia = false;
 	private generalClaims = 0;
 	private offloading?: Promise<void>;
 	private activeThumbnailJobs = 0;
@@ -132,6 +135,7 @@ export class JobWorker {
 			output?: JobOutput,
 		) => Promise<unknown>,
 		private readonly offload: () => Promise<void> = async () => {},
+		private readonly media?: typeof import("./media-tasks").mediaTasks,
 	) {
 		this.jobRepo = jobRepo;
 		this.processor = processor;
@@ -203,6 +207,34 @@ export class JobWorker {
 		}
 	}
 
+	private async startMedia(
+		kind: import("@solid-imager/core/processing").MediaTaskKind,
+	) {
+		if (!this.media || !this.hasMedia || !this.isRunning) return false;
+		const ai = kind === "tagging" || kind === "ccip";
+		const claim = await this.media.claim(
+			[kind],
+			ai ? this.aiConcurrency : kind === "thumbnail" ? 1 : this.concurrency,
+		);
+		if (!claim) return false;
+		if (ai) this.activeAiJobs++;
+		if (kind === "thumbnail") this.activeThumbnailJobs++;
+		this.activeJobs++;
+		void this.media
+			.run(claim)
+			.catch((err) => logger.error({ err, kind }, "Media task failed"))
+			.finally(() => {
+				this.activeJobs--;
+				if (ai) {
+					this.activeAiJobs--;
+					this.releaseIfStopped();
+				}
+				if (kind === "thumbnail") this.activeThumbnailJobs--;
+				this.requestPoll();
+			});
+		return true;
+	}
+
 	private async poll() {
 		if (!this.isRunning || this.isPolling) {
 			return;
@@ -211,6 +243,7 @@ export class JobWorker {
 		this.pollRequested = false;
 
 		try {
+			this.hasMedia = (await this.media?.hasDue()) ?? false;
 			const claim = await prepareClaims(
 				this.jobRepo,
 				this.concurrency,
@@ -225,10 +258,18 @@ export class JobWorker {
 
 			// 2. Keep thumbnail warming in its own single-worker pool. A burst of
 			// cache misses must not consume the general job concurrency.
-			if (this.activeThumbnailJobs < 1) {
+			if (
+				this.activeThumbnailJobs < 1 &&
+				this.preferThumbnailState &&
+				(await this.startMedia("thumbnail"))
+			) {
+				this.preferThumbnailState = false;
+			} else if (this.activeThumbnailJobs < 1) {
 				const jobs = await claim(1, {
 					includeTypes: Array.from(this.thumbnailJobTypes),
 				});
+				this.preferThumbnailState = jobs.length > 0;
+				if (!jobs.length) await this.startMedia("thumbnail");
 				for (const job of jobs) {
 					void this.processJob(job);
 				}
@@ -257,19 +298,26 @@ export class JobWorker {
 				const slots = this.concurrency - activeOtherJobs;
 				if (slots > 0) {
 					const preferSingle = this.generalClaims >= SingleAdmissionInterval;
-					const jobs = await claim(slots, {
-						...(preferSingle ? { preferStandalone: true } : {}),
-						excludeTypes: [
-							...this.aiJobTypes,
-							...this.thumbnailJobTypes,
-							...this.exportJobTypes,
-						],
-					});
+					const reserved =
+						preferSingle && (await this.startMedia("metadata")) ? 1 : 0;
+					const jobs =
+						slots <= reserved
+							? []
+							: await claim(slots - reserved, {
+									...(preferSingle ? { preferStandalone: true } : {}),
+									excludeTypes: [
+										...this.aiJobTypes,
+										...this.thumbnailJobTypes,
+										...this.exportJobTypes,
+									],
+								});
 					this.generalClaims =
 						(preferSingle ? 0 : this.generalClaims) + jobs.length;
 					for (const job of jobs) {
 						void this.processJob(job);
 					}
+					for (let free = slots - reserved - jobs.length; free > 0; free--)
+						if (!(await this.startMedia("metadata"))) break;
 				}
 			}
 		} catch (error) {
@@ -291,8 +339,27 @@ export class JobWorker {
 		for (let checked = 0; checked < importAiStages.length; checked++) {
 			const includeTypes = [...importAiStages[this.stageIndex]];
 			const cutoff = this.stageStartedAt ?? new Date();
+			const kind =
+				includeTypes[0] === "auto_tagging"
+					? "tagging"
+					: includeTypes[0] === "extract_ccip_vector"
+						? "ccip"
+						: undefined;
+			const tryMedia = async () => {
+				if (
+					!kind ||
+					this.mediaStageClaims >= SingleAdmissionInterval ||
+					!(await this.startMedia(kind))
+				)
+					return false;
+				this.stageStartedAt = cutoff;
+				this.mediaStageClaims++;
+				this.needsOffload = true;
+				return true;
+			};
 			if (this.stageStartedAt && this.stageClaims >= SingleAdmissionInterval) {
 				this.stageClaims = 0;
+				if (await tryMedia()) return;
 				const [single] = await claim(1, {
 					includeTypes,
 					standaloneOnly: true,
@@ -314,6 +381,7 @@ export class JobWorker {
 				for (const job of work) void this.processJob(job);
 				return;
 			}
+			if (await tryMedia()) return;
 			if (this.activeAiJobs) return;
 			// Admit one late arrival before closing this snapshot. Continuous submissions
 			// must not extend the current model's turn indefinitely.
@@ -340,6 +408,7 @@ export class JobWorker {
 	}
 
 	private advanceStage() {
+		this.mediaStageClaims = 0;
 		this.stageStartedAt = undefined;
 		this.stageClaims = 0;
 		this.admittedLateSingle = false;
@@ -425,13 +494,15 @@ export class JobWorker {
 			this.activeExportJobs++;
 		}
 		const controller = new AbortController();
+		const output: JobOutput = {};
 		let renewing = false;
 		const heartbeatId = setInterval(() => {
 			if (renewing) return;
 			renewing = true;
 			void this.jobRepo
 				.renewLease(job.id, attemptCount, job.claimToken)
-				.then((renewed) => {
+				.then(async (renewed) => {
+					if (renewed) await output.media?.heartbeat();
 					if (!renewed) {
 						clearInterval(heartbeatId);
 						controller.abort(new Error("Job lease lost or cancelled"));
@@ -462,7 +533,6 @@ export class JobWorker {
 			"Job started",
 		);
 		try {
-			const output: JobOutput = {};
 			let outcome: JobAttemptOutcome;
 			let started = false;
 			try {
@@ -496,7 +566,7 @@ export class JobWorker {
 				await this.finishAttempt(
 					job,
 					outcome,
-					output.write || output.progress || output.afterCommit
+					output.media || output.write || output.progress || output.afterCommit
 						? output
 						: undefined,
 				);
@@ -505,11 +575,15 @@ export class JobWorker {
 				if (!(error instanceof JobOutputError)) throw error;
 				const cause = error.cause;
 				logger.warn({ err: cause, jobId: job.id }, "Job output rolled back");
-				await this.finishAttempt(job, {
-					status: "failed",
-					error: cause instanceof Error ? cause.message : String(cause),
-					retryable: shouldRetryJob(job, cause),
-				});
+				await this.finishAttempt(
+					job,
+					{
+						status: "failed",
+						error: cause instanceof Error ? cause.message : String(cause),
+						retryable: shouldRetryJob(job, cause),
+					},
+					output.media ? { media: output.media } : undefined,
+				);
 			}
 			logger.info(
 				{ jobId: job.id, attemptCount, durationMs: Date.now() - startedAt },
@@ -524,6 +598,11 @@ export class JobWorker {
 			);
 		} finally {
 			clearInterval(heartbeatId);
+			await output.media
+				?.cleanup()
+				.catch((err) =>
+					logger.warn({ err }, "Failed to clean media staging files"),
+				);
 			this.activeJobs--;
 			if (isAiJob) {
 				this.activeAiJobs--;
@@ -641,6 +720,7 @@ export class JobWorker {
 	private async recoverStaleJobs() {
 		try {
 			const count = await this.jobRepo.requeueStaleInProgress();
+			if (await this.media?.recoverExpired(100)) this.requestPoll();
 			if (count > 0) {
 				logger.warn({ count }, "Requeued stale in-progress jobs");
 				this.requestPoll();

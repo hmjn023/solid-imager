@@ -19,6 +19,7 @@ import {
 	detectAndCropResponseSchema,
 	oppaiOracleResponseSchema,
 	startBatchTaggingResponseSchema,
+	mediaCcipResponseSchema,
 	startCcipExtractionResponseSchema,
 	taggingResponseSchema,
 	tagImageRequestSchema,
@@ -207,8 +208,15 @@ export const aiContract = {
 			}),
 		)
 
-		.input(ccipExtractionRequestSchema)
-		.output(startCcipExtractionResponseSchema),
+		.input(
+			ccipExtractionRequestSchema.extend({
+				trackJob: z
+					.boolean()
+					.optional()
+					.describe("Keep an inspectable job history entry for this request."),
+			}),
+		)
+		.output(mediaCcipResponseSchema),
 
 	scanBatchCcipTargets: oc
 		.meta(

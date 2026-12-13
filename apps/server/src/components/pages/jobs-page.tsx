@@ -39,6 +39,7 @@ export function JobsPage() {
 
 	return (
 		<JobsScreen
+			processingClient={orpc.jobs}
 			{...jobsList.screen}
 			{...actions}
 			inspection={inspection}

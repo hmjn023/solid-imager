@@ -39,6 +39,10 @@ export class MediaQueryService {
 		private readonly tagRepository: TagRepository,
 		private readonly imageProcessor: IImageProcessor,
 		private readonly logger: ILogger,
+		private readonly ensureMetadata?: (
+			sourceId: string,
+			mediaId: string,
+		) => Promise<void>,
 	) {}
 
 	async searchMedia(
@@ -244,6 +248,10 @@ export class MediaQueryService {
 		const fullPath = path.join(connectionInfo.path, media.filePath);
 
 		try {
+			if (this.ensureMetadata) {
+				await this.ensureMetadata(sourceId, media.id);
+				return await this.mediaRepository.getGenerationInfo(media.id);
+			}
 			const metadata = await this.imageProcessor.extractMetadata(fullPath);
 
 			this.logger.info(

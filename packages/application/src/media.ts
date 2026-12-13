@@ -43,6 +43,7 @@ export interface MediaServiceDeps {
 	sourceRepository: SourceRepository;
 	tagRepository: TagRepository;
 	jobRepository: IJobRepository;
+	ensureMetadata?: (sourceId: string, mediaId: string) => Promise<void>;
 	authorRepository: IAuthorRepository;
 	projectRepository: IProjectRepository;
 	characterRepository: CharacterRepository;
@@ -65,6 +66,7 @@ export function createMediaService(deps: MediaServiceDeps): IMediaService {
 		deps.tagRepository,
 		deps.imageProcessor,
 		deps.logger,
+		deps.ensureMetadata,
 	);
 	const upload = new MediaUploadService(
 		deps.mediaRepository,

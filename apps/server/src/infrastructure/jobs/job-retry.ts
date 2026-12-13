@@ -25,7 +25,7 @@ const TRANSIENT_CODES = new Set([
 ]);
 const TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
-function transient(error: unknown, depth = 0): boolean {
+export function transient(error: unknown, depth = 0): boolean {
 	if (depth >= 6 || !isRecord(error)) return false;
 	if (error instanceof AggregateError)
 		return (

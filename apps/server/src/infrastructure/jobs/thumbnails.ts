@@ -243,6 +243,11 @@ export async function generateThumbnailForMedia(
 	size: ThumbnailSize,
 	job?: Job,
 ): Promise<void> {
+	if (!job && services.getJobRepository?.().requestMediaProcessing) {
+		const { ensureMediaOutput } = await import("./media-tasks");
+		await ensureMediaOutput(mediaSourceId, mediaId, "thumbnail");
+		return;
+	}
 	const [source, media] = await Promise.all([
 		sourceRepo.findById(mediaSourceId),
 		MediaRepository.findById(mediaId),
@@ -439,13 +444,19 @@ export async function queueThumbnailGeneration(
 		await existing;
 		return;
 	}
-	const queued = services
-		.getJobRepository()
-		.createIfUnique({
-			type: "generate_thumbnail",
-			mediaSourceId,
-			payload: { mediaId, size },
-		})
+	const repo = services.getJobRepository();
+	const queued = (
+		repo.requestMediaProcessing
+			? repo.requestMediaProcessing(mediaSourceId, mediaId, {
+					thumbnailOnly: true,
+					refresh: true,
+				})
+			: repo.createIfUnique({
+					type: "generate_thumbnail",
+					mediaSourceId,
+					payload: { mediaId, size },
+				})
+	)
 		.then(() => undefined)
 		.finally(() => thumbnailQueueInFlight.delete(key));
 	thumbnailQueueInFlight.set(key, queued);
@@ -535,4 +546,130 @@ async function finalizeThumbnailParent(
 			message: "Batch completed",
 		});
 	}
+}
+
+// Render both sizes privately. Only the current revision may rename them under the media lock.
+export async function stageThumbnails(
+	input: string,
+	sourceId: string,
+	mediaId: string,
+	token: string,
+) {
+	const before = await fs.stat(input);
+	const storage = getStorageConfig();
+	const large = getThumbnailPath(sourceId, mediaId, THUMBNAIL_SIZE_LARGE);
+	const small = getThumbnailPath(sourceId, mediaId, THUMBNAIL_SIZE_SMALL);
+	await fs.mkdir(path.dirname(small), { recursive: true });
+	const folder = await fs.mkdtemp(
+		path.join(path.dirname(large), `.processing-${mediaId}-${token}-`),
+	);
+	const first = path.join(folder, "large.webp");
+	const second = path.join(folder, "small.webp");
+	let publishing = false;
+	const cleanup = async () => {
+		if (publishing)
+			await recoverThumbnailPublication(
+				path.dirname(large),
+				path.basename(folder),
+			);
+		else await fs.rm(folder, { recursive: true, force: true });
+	};
+	try {
+		await publishThumbnail(input, before, first, THUMBNAIL_SIZE_LARGE, storage);
+		await publishThumbnail(
+			first,
+			await fs.stat(first),
+			second,
+			THUMBNAIL_SIZE_SMALL,
+			storage,
+		);
+		return {
+			cleanup,
+			publish: async () => {
+				if (inputRevision(before) !== inputRevision(await fs.stat(input)))
+					throw new Error("Media changed before thumbnail publication");
+				// Retain the inode of each candidate so rollback can never replace
+				// a later publication. Store the old pair before either rename.
+				for (const [candidate, final] of [
+					[first, large],
+					[second, small],
+				]) {
+					try {
+						await fs.copyFile(final, candidate + ".old");
+					} catch (err) {
+						if (!(
+							err instanceof Error &&
+							"code" in err &&
+							err.code === "ENOENT"
+						))
+							throw err;
+					}
+					await fs.link(candidate, candidate + ".new");
+				}
+				await fs.writeFile(path.join(folder, "publishing"), "");
+				publishing = true;
+				await fs.rename(first + ".new", large);
+				await fs.rename(second + ".new", small);
+			},
+		};
+	} catch (error) {
+		await cleanup();
+		throw error;
+	}
+}
+
+// The DB commit records which pair won. On recovery, compare file identities
+// under the same row lock as publication before undoing an interrupted attempt.
+export async function recoverThumbnailPublication(
+	root: string,
+	name: string,
+	startup = false,
+) {
+	const match =
+		/^\.processing-([a-f0-9-]{36})-([a-f0-9-]{36})-[a-zA-Z0-9]{6}$/i.exec(name);
+	if (!match) return;
+	const [, mediaId, token] = match;
+	const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+	if (!uuid.test(mediaId) || !uuid.test(token)) return;
+	const folder = path.join(root, name);
+	const { mediaProcessingStates: states } =
+		await import("@solid-imager/db/schema");
+	const { and, eq } = await import("drizzle-orm");
+	const { getExecutor } = await import("../db/executor");
+	const stat = async (file: string) =>
+		fs.lstat(file, { bigint: true }).catch((err: NodeJS.ErrnoException) => {
+			if (err.code !== "ENOENT") throw err;
+			return undefined;
+		});
+	if (!(await stat(folder))?.isDirectory()) return;
+	await getExecutor().transaction(async (tx) => {
+		const [row] = await tx
+			.select({ published: states.thumbnailToken, claim: states.claimToken })
+			.from(states)
+			.where(and(eq(states.mediaId, mediaId), eq(states.taskKind, "thumbnail")))
+			.for("update");
+		const marker = await stat(path.join(folder, "publishing"));
+		if (startup && !marker && row?.claim === token) return;
+		if (row && marker && row.published !== token) {
+			for (const [candidate, final] of [
+				["large.webp", path.join(root, mediaId + ".webp")],
+				["small.webp", path.join(root, "256", mediaId + ".webp")],
+			]) {
+				const staged = path.join(folder, candidate);
+				const original = await stat(staged),
+					current = await stat(final);
+				if (
+					!original?.isFile() ||
+					!current?.isFile() ||
+					original.dev !== current.dev ||
+					original.ino !== current.ino
+				)
+					continue;
+				if ((await stat(staged + ".old"))?.isFile())
+					await fs.rename(staged + ".old", final);
+				else await fs.unlink(final);
+			}
+		}
+		await fs.rm(folder, { recursive: true, force: true });
+	});
 }

@@ -151,14 +151,17 @@ async function handleFileChanged(
 
 		// Queue processMedia job for thumbnail regeneration and metadata re-extraction
 		const jobRepo = services.getJobRepository();
-		await jobRepo.create({
-			type: "processMedia",
-			mediaSourceId,
-			payload: {
-				mediaId: media.id,
-				sourcePath: basePath,
-			},
-		});
+		if (jobRepo.requestMediaProcessing)
+			await jobRepo.requestMediaProcessing(mediaSourceId, media.id);
+		else
+			await jobRepo.create({
+				type: "processMedia",
+				mediaSourceId,
+				payload: {
+					mediaId: media.id,
+					sourcePath: basePath,
+				},
+			});
 
 		// Notify
 		RealtimeEventBus.publishSource(mediaSourceId, "media-changed", {

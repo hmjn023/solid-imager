@@ -1366,3 +1366,59 @@ export type MediaSource = InferSelectModel<typeof mediaSources>;
 export type Media = InferSelectModel<typeof medias>;
 export type NewMedia = InferInsertModel<typeof medias>;
 export type NewJob = InferInsertModel<typeof jobs>;
+
+/** Current desired output per task. Batch membership and historical attempts live separately. */
+export const mediaProcessingStates = pgTable(
+	"media_processing_states",
+	{
+		mediaId: uuid("media_id")
+			.notNull()
+			.references(() => medias.id, { onDelete: "cascade" }),
+		taskKind: text("task_kind").notNull(),
+		ticketId: uuid("ticket_id"),
+		thumbnailToken: uuid("thumbnail_token"),
+		input: jsonb("input").notNull(),
+		status: text("status").notNull().default("pending"),
+		requestedRevision: text("requested_revision").notNull(),
+		completedRevision: text("completed_revision"),
+		claimToken: uuid("claim_token"),
+		claimedAt: timestamp("claimed_at", { withTimezone: true }),
+		heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		attemptCount: integer("attempt_count").notNull().default(0),
+		availableAt: timestamp("available_at", { withTimezone: true }).defaultNow(),
+		lastError: text("last_error"),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.mediaId, t.taskKind] }),
+		check(
+			"media_processing_task",
+			sql`${t.taskKind} in ('metadata','thumbnail','tagging','ccip') AND (${t.input}->'task'->>'kind') IS NOT DISTINCT FROM ${t.taskKind} AND (${t.input}->>'mediaId') IS NOT DISTINCT FROM ${t.mediaId}::text`,
+		),
+		check(
+			"media_processing_status",
+			sql`${t.status} in ('pending','in_progress','ready','failed','unverified') AND ${t.attemptCount}>=0 AND length(${t.requestedRevision})>0 AND ((${t.status}='pending')=(${t.availableAt} IS NOT NULL)) AND (${t.status}<>'ready' OR ${t.completedRevision} IS NOT DISTINCT FROM ${t.requestedRevision}) AND (${t.status}<>'failed' OR ${t.lastError} IS NOT NULL)`,
+		),
+		check(
+			"media_processing_claim",
+			sql`CASE WHEN ${t.status}='in_progress' THEN ${t.attemptCount}>0 AND ${t.claimToken} IS NOT NULL AND ${t.claimedAt} IS NOT NULL AND ${t.heartbeatAt} IS NOT NULL AND ${t.leaseExpiresAt} IS NOT NULL ELSE ${t.claimToken} IS NULL AND ${t.claimedAt} IS NULL AND ${t.heartbeatAt} IS NULL AND ${t.leaseExpiresAt} IS NULL END`,
+		),
+		index("idx_media_processing_ticket")
+			.on(t.ticketId)
+			.where(sql`${t.ticketId} is not null`),
+		index("idx_media_processing_updated").on(
+			t.updatedAt,
+			t.mediaId,
+			t.taskKind,
+		),
+		index("idx_media_processing_due")
+			.on(t.availableAt, t.mediaId, t.taskKind)
+			.where(sql`${t.status}='pending'`),
+		index("idx_media_processing_stale")
+			.on(t.leaseExpiresAt)
+			.where(sql`${t.status}='in_progress'`),
+	],
+);

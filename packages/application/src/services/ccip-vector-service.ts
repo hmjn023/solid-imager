@@ -108,6 +108,11 @@ export class CcipVectorService {
 		return results;
 	}
 
+	/** Compute a fresh record for a caller that owns the publication transaction. */
+	async computeRecord(sourceId: string, mediaId: string) {
+		return (await this.prepareExtraction(sourceId, mediaId, null)).record;
+	}
+
 	private async prepareExtraction(
 		mediaSourceId: string,
 		mediaId: string,
