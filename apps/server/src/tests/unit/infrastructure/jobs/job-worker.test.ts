@@ -138,6 +138,7 @@ describe("JobWorker", () => {
 				3,
 				expect.objectContaining({ status: proposed }),
 				undefined,
+				undefined,
 			);
 			expect(publish).toHaveBeenCalledWith(
 				"job-cancelled",
@@ -207,6 +208,7 @@ describe("JobWorker", () => {
 			"notification",
 			1,
 			expect.objectContaining({ status: "completed" }),
+			undefined,
 			undefined,
 		);
 		publish.mockRestore();
@@ -396,6 +398,7 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledWith(
 			expect.objectContaining({ id: "ai-job-0" }),
 			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 	});
 
@@ -477,6 +480,7 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledWith(
 			expect.objectContaining({ id: "single" }),
 			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 		expect(embeddings).toHaveLength(1);
 		barrier.resolve();
@@ -591,7 +595,11 @@ describe("JobWorker", () => {
 		worker.start();
 		await vi.advanceTimersByTimeAsync(TimerDelay);
 
-		expect(processor).toHaveBeenCalledWith(customJob, expect.any(AbortSignal));
+		expect(processor).toHaveBeenCalledWith(
+			customJob,
+			expect.any(AbortSignal),
+			expect.any(Object),
+		);
 		expect(jobRepo.finishAttempt).toHaveBeenCalledWith(
 			"custom-1",
 			0,
@@ -599,6 +607,7 @@ describe("JobWorker", () => {
 				status: "completed",
 				result: { success: true, parentProcessed: true },
 			},
+			undefined,
 			undefined,
 		);
 	});
@@ -676,11 +685,13 @@ describe("JobWorker", () => {
 			1,
 			expect.objectContaining({ id: "thumbnail-1" }),
 			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 		expect(processor).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ id: "thumbnail-2" }),
 			expect.any(AbortSignal),
+			expect.any(Object),
 		);
 	});
 

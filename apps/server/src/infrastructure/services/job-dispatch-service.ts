@@ -1,6 +1,6 @@
 import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
 import type { DeferredActions } from "@solid-imager/application/media";
-import type { Job } from "@solid-imager/core/jobs";
+import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import {
 	processAutoTaggingJob,
@@ -17,7 +17,10 @@ import { mediaDeletionEffects } from "./media-deletion-effects";
 
 /** Thumbnail operations injected into job dispatch to avoid a direct module dependency. */
 export type ThumbnailJobHandlers = {
-	processThumbnailGenerationJob: (job: Job) => Promise<void>;
+	processThumbnailGenerationJob: (
+		job: Job,
+		output?: JobOutput,
+	) => Promise<void>;
 };
 
 let thumbnailJobHandlers: ThumbnailJobHandlers | undefined;
@@ -37,7 +40,11 @@ function getThumbnailJobHandlers(): ThumbnailJobHandlers {
 }
 
 /** Dispatches a job to its type-specific handler; most types require a media source ID. */
-export async function processJob(job: Job, signal?: AbortSignal) {
+export async function processJob(
+	job: Job,
+	signal?: AbortSignal,
+	output?: JobOutput,
+) {
 	signal?.throwIfAborted();
 	const parsed = workerJobSchema.safeParse(job);
 	if (!parsed.success) {
@@ -62,7 +69,19 @@ export async function processJob(job: Job, signal?: AbortSignal) {
 		case "processMedia": {
 			const { MediaProcessingService } =
 				await import("~/infrastructure/services/media-processing-service");
-			await MediaProcessingService.executeProcessMediaJob(job);
+			if (output && job.mediaSourceId) {
+				const { prepareMediaGuard } = await import("../jobs/media-guard");
+				const guard = await prepareMediaGuard(
+					job.mediaSourceId,
+					parsed.data.payload.mediaId,
+				);
+				await MediaProcessingService.executeProcessMediaJob(job, output);
+				const save = output.write;
+				output.write = async (tx, queue) => {
+					await guard(tx);
+					await save?.(tx, queue);
+				};
+			} else await MediaProcessingService.executeProcessMediaJob(job);
 			return;
 		}
 		case "import_upload":
@@ -78,13 +97,13 @@ export async function processJob(job: Job, signal?: AbortSignal) {
 			return;
 		}
 		case "auto_tagging": {
-			await processAutoTaggingJob(job);
+			await processAutoTaggingJob(job, output);
 			return;
 		}
 		case "extract_embedding_vector": {
 			const { processEmbeddingExtractionJob } =
 				await import("~/infrastructure/jobs/embedding-jobs");
-			await processEmbeddingExtractionJob(job);
+			await processEmbeddingExtractionJob(job, output);
 			return;
 		}
 		case "extract_embedding_batch": {
@@ -96,21 +115,26 @@ export async function processJob(job: Job, signal?: AbortSignal) {
 		case "extract_ccip_vector": {
 			const { processCcipExtractionJob } =
 				await import("~/infrastructure/jobs/ccip-jobs");
-			await processCcipExtractionJob(job);
+			await processCcipExtractionJob(job, output);
 			return;
 		}
 		case "bulk_tagging_dispatch": {
-			await processBulkTaggingDispatchJob(job);
+			await processBulkTaggingDispatchJob(job, output);
 			return;
 		}
 		case "batch_ccip_dispatch": {
 			const { processBatchCcipDispatchJob } =
 				await import("~/infrastructure/jobs/ccip-jobs");
-			await processBatchCcipDispatchJob(job, signal);
+			await processBatchCcipDispatchJob(job, signal, output);
 			return;
 		}
 		case "generate_thumbnail": {
-			await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
+			if (output)
+				await getThumbnailJobHandlers().processThumbnailGenerationJob(
+					job,
+					output,
+				);
+			else await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
 			return;
 		}
 		case "source_export": {

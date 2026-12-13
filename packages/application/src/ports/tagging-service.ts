@@ -1,3 +1,4 @@
+import type { JobOutput } from "@solid-imager/core/jobs";
 import type {
 	CcipFeatureResponse,
 	TaggingResponse,
@@ -10,7 +11,7 @@ export interface ITaggingService {
 	getTagsForMedia(
 		mediaSourceId: string,
 		mediaId: string,
-		options?: { skipCache?: boolean },
+		options?: { skipCache?: boolean; output?: JobOutput },
 	): Promise<TaggingResponse | null>;
 	getCcipFeature(imageBuffer: ArrayBuffer): Promise<CcipFeatureResponse>;
 	getCcipFeatureForMedia(

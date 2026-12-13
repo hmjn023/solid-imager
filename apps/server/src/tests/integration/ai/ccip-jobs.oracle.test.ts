@@ -352,6 +352,7 @@ it("resumes after a dispatch interruption between pages and processes each membe
 		includeTypes: ["batch_ccip_dispatch"],
 	});
 	expect(retry.attemptCount).toBe(2);
+	await expect(processJob(first)).rejects.toThrow("claim lost");
 	const worker = new JobWorker(repo, processJob);
 	await worker["processJob"](retry);
 	const children = await repo.claimPending(10);

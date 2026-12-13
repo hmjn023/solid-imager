@@ -125,11 +125,7 @@ export function initServices() {
 		enableAutoCcipExtraction: config.jobs.enableAutoCcipExtraction,
 		enableAutoEmbeddingExtraction: config.jobs.enableAutoEmbeddingExtraction,
 		supportedExtensions: config.media.supportedExtensions,
-		generateThumbnail: (
-			media: { id: string; filePath: string },
-			sourcePath: string,
-			mediaSourceId: string,
-		) => generateThumbnail(media, sourcePath, mediaSourceId),
+		generateThumbnail,
 		publishSourceEvent: (mediaSourceId, event, data) =>
 			RealtimeEventBus.publishSource(mediaSourceId, event, data),
 	});

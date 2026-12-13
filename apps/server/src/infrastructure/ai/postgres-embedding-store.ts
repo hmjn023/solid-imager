@@ -10,7 +10,11 @@ import {
 	embeddingVectorSchema,
 } from "@solid-imager/core/search";
 import { imageEmbeddings, medias } from "@solid-imager/db/schema";
-import { lockVectorWrite, type DrizzleExecutor } from "@solid-imager/db";
+import {
+	requireJobTransaction,
+	lockVectorWrite,
+	type DrizzleExecutor,
+} from "@solid-imager/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -75,12 +79,15 @@ export class PostgresEmbeddingStore
 					},
 					setWhere: sql`${imageEmbeddings.mediaModifiedAt} <= ${record.mediaModifiedAt}`,
 				});
-		if (owner)
-			await this.database.transaction(async (tx) => {
+		if (owner) {
+			const persist = async (tx: DrizzleExecutor) => {
 				await lockVectorWrite(tx, owner, "extract_embedding_vector", [record]);
 				await save(tx);
-			});
-		else await save(this.database);
+			};
+			if (owner.output)
+				owner.output.write = (tx) => persist(requireJobTransaction(tx));
+			else await this.database.transaction(persist);
+		} else await save(this.database);
 	}
 
 	/** A raw distance ORDER BY lets pgvector stop its HNSW scan at the requested limit. */

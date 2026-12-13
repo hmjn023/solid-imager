@@ -1,5 +1,5 @@
 import { batchPayloadSchema } from "~/infrastructure/jobs/job-payloads";
-import { activeClaim } from "@solid-imager/db";
+import { activeClaim, createJobRepository } from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -9,7 +9,7 @@ import { batchCcipExtractionRequestSchema } from "@solid-imager/core/tagging";
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "~/infrastructure/db";
-import type { Job } from "@solid-imager/core/jobs";
+import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import {
 	imageEmbeddings,
 	jobs,
@@ -124,23 +124,39 @@ export async function processEmbeddingBatchJob(
 	const repository = services.getJobRepository();
 	const total = payload.total || (await countEmbeddingTargets(payload));
 	let { processed, failed, cursor } = payload;
-	const persist = async () => {
-		const updated = await db
-			.update(jobs)
-			.set({
-				payload: { ...payload, cursor, processed, failed, total },
-				updatedAt: new Date(),
-			})
-			.where(
-				and(
-					eq(jobs.id, job.id),
-					eq(jobs.attemptCount, job.attemptCount ?? 0),
-					activeClaim(job.claimToken),
-					eq(jobs.status, "in_progress"),
-				),
-			)
-			.returning();
-		if (updated.length === 0) return false;
+	// Legacy batches resume from a cursor. Commit each vector with that cursor
+	// so a recovered worker never skips a missing vector or repeats a committed one.
+	const persist = async (output?: JobOutput) => {
+		const expired = new Error("Embedding checkpoint lost ownership");
+		try {
+			await db.transaction(async (tx) => {
+				if (output?.write)
+					await output.write(
+						tx,
+						createJobRepository(() => tx),
+					);
+				const updated = await tx
+					.update(jobs)
+					.set({
+						payload: { ...payload, cursor, processed, failed, total },
+						updatedAt: new Date(),
+					})
+					.where(
+						and(
+							eq(jobs.id, job.id),
+							eq(jobs.attemptCount, job.attemptCount ?? 0),
+							activeClaim(job.claimToken),
+							isNull(jobs.cancelRequestedAt),
+							eq(jobs.status, "in_progress"),
+						),
+					)
+					.returning();
+				if (!updated.length) throw expired;
+			});
+		} catch (error) {
+			if (error === expired) return false;
+			throw error;
+		}
 		RealtimeEventBus.publishJob("job-progress", {
 			jobId: job.id,
 			processed,
@@ -180,15 +196,18 @@ export async function processEmbeddingBatchJob(
 				return;
 			}
 			const extractionStartedAt = performance.now();
+			const output: JobOutput = {};
 			try {
 				await service.extract(row.mediaSourceId, row.id, payload.force, {
 					id: job.id,
 					attemptCount: job.attemptCount ?? 0,
 					claimToken: job.claimToken,
 					mediaSourceId: row.mediaSourceId,
+					output,
 				});
 				processed += 1;
 			} catch (error) {
+				output.write = undefined;
 				failed += 1;
 				logger.error(
 					{ err: error, jobId: job.id, mediaId: row.id },
@@ -196,7 +215,7 @@ export async function processEmbeddingBatchJob(
 				);
 			}
 			cursor = row.id;
-			if (!(await persist())) return;
+			if (!(await persist(output))) return;
 			logger.info(
 				{
 					jobId: job.id,
@@ -246,7 +265,10 @@ export async function processEmbeddingBatchJob(
 	);
 }
 
-export async function processEmbeddingExtractionJob(job: Job): Promise<void> {
+export async function processEmbeddingExtractionJob(
+	job: Job,
+	output?: JobOutput,
+): Promise<void> {
 	const input = embeddingExtractionPayloadSchema.parse(job.payload);
 	if (!job.mediaSourceId)
 		throw new Error("Embedding extraction requires a media source");
@@ -268,6 +290,7 @@ export async function processEmbeddingExtractionJob(job: Job): Promise<void> {
 				id: job.id,
 				attemptCount: job.attemptCount ?? 0,
 				claimToken: job.claimToken,
+				...(output && { output }),
 				mediaSourceId: job.mediaSourceId,
 			},
 		);

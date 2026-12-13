@@ -9,6 +9,7 @@ import {
 
 // Helper to capture jobs and processor
 let capturedJobs: any[] = [];
+const findCopy = vi.fn();
 let _capturedProcessor: ((job: any) => Promise<void>) | null = null;
 
 // Mock Job Manager
@@ -188,7 +189,7 @@ describe("Reproduction: Copy Media Job Type", () => {
 			await import("@solid-imager/application/media-processing");
 		const mediaProcessingService = createMediaProcessingService({
 			sourceRepo: mockSourceRepository as any,
-			mediaRepo: MediaRepository as any,
+			mediaRepo: { ...MediaRepository, findById: findCopy },
 			tagRepo: mockTagRepo,
 			authorRepo: mockAuthorRepo,
 			characterRepo: mockCharRepo,
@@ -265,7 +266,9 @@ describe("Reproduction: Copy Media Job Type", () => {
 		// MediaService.copyMedia calls jobRepo.create.
 		const { MediaProcessingService } =
 			await import("~/infrastructure/services/media-processing-service");
+		findCopy.mockResolvedValueOnce(result.media);
 		await MediaProcessingService.executeProcessMediaJob(job);
+		expect(findCopy).toHaveBeenCalledWith(result.media?.id);
 
 		// 5. Assert generateThumbnail was called
 		// If job type is "thumbnail", executeProcessMediaJob will return early and this will FAIL.

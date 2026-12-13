@@ -260,6 +260,20 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+### 業務出力とジョブの確定（#619）
+
+[Worker](../apps/server/src/infrastructure/jobs/job-worker.ts) は推論やファイル読み取りをトランザクションの外で実行し、書き込み処理だけをメモリに保持する。[終了処理](../packages/db/src/repositories/job-repository.ts) は試行番号・claim token・lease・取消を確認して行をロックし、業務出力と親の集計とジョブの確定を一緒にコミットする。書き込み後の再検査で実行権を失っていたら全体をロールバックする。再試行の予約時には出力を破棄する。確定結果が不明な通信断では二重に失敗を報告せず、lease による回収に任せる。
+
+- [ベクトルのオラクル](../apps/server/src/tests/integration/ai/vector-admission.oracle.test.ts)は CCIP と EmbeddingGemma の保存前後の可視性、保存直後の例外、取消、回収、対象変更、保存中の期限切れを確認する。CCIP の一部失敗が終端になるときは成功分のベクトルと集計を同時に残す。旧形式の EmbeddingGemma 一括処理は 1 件ずつベクトルと再開位置を確定する。
+- [メディア処理のオラクル](../apps/server/src/tests/integration/ai/job-output.oracle.test.ts)は実際のリポジトリを使い、推論・メタデータ抽出・画像生成を模擬する。自動タグ付けでは AI 関連付けの削除と再登録をまとめ、メディア処理ではメタデータ・抽出タグ・後続ジョブをまとめる。処理前後でソース、パス、DB 精度の更新時刻を照合する。取消や回収時には旧ワーカーからの通知も抑止する。
+- CCIP とタグの一括投入では再開できるようページごとに実行権を検査して保存し、最終件数は投入ジョブの完了と一緒に保存する。
+- サムネイルは試行ごとに描画を分け、公開直前に実行権と入力の変更を検査する。行ロックを保持して一時ファイルを rename する。rename 後に停止した場合はファイルが残り得る。DB とファイルシステムをまたぐ一括ロールバック、外部推論の実行回数、ほかの転送・復元処理での副作用の防止はこの試験の保証範囲に含めない。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-output.oracle media-processing-service tagging-service job-dispatch job-retry.oracle tagging-jobs thumbnail-generation download-jobs job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
 ### 不正ジョブの終端処理と dispatch の網羅性（#619）
 
 [Worker の入力スキーマ](../apps/server/src/infrastructure/jobs/job-payloads.ts)は `type` を識別子とする union で実行対象を定義する。[dispatch](../apps/server/src/infrastructure/services/job-dispatch-service.ts) の switch は残りの型が `never` になることを検査する。実行対象を追加するときは、分岐と[正常入力の例](../apps/server/src/tests/unit/application/services/job-dispatch-service.test.ts)を両方追加する。集計用の親、インポートの対象行、外部からの投入待ちの予約は Worker の実行対象から除外する。
@@ -294,7 +308,7 @@ bun run --cwd apps/server test:postgres-recovery
 - 延長と終了確定は、実行中の行の ID・試行番号・token が一致し、行ロック取得後も期限内の場合だけ受け付ける。取消要求後の延長は拒否し、有効な所有者の終了報告または期限切れ回収で取消を確定する。回収・終了時には token と期限を消す。再取得時は新しい token が必要になる。
 - [専用 PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)は東京とロサンゼルスのセッションで、同一行の競合回収、ロック待ち中の期限切れ、古い token の拒否を検証する。Worker の強制停止と DB 異常終了後も、新しい所有者だけが確定できることを確認する。
 - [移行](../apps/server/drizzle/20261213100812_job_leases/migration.sql)では旧 Worker と新規投入を停止し、旧版と新版を混在させない。既存の実行中ジョブで両列とも NULL の行は、従来の更新時刻から 1 時間後に回収対象になる。進捗用の親行は除外する。手動での token 発行や一括再投入は不要。
-- 延長を拒否された Worker は中断シグナルを送る。CCIP の一括投入と EmbeddingGemma の一括処理は途中で確認する。すでに開始した外部推論やファイル操作の強制停止、業務出力とジョブ終了の同時確定は保証しない。
+- 延長を拒否された Worker は中断シグナルを送る。CCIP の一括投入と EmbeddingGemma の一括処理は途中で確認する。開始済みの外部推論やファイル操作の強制停止は保証しない。DB 出力の確定範囲は「業務出力とジョブの確定」を参照。
 
 ```sh
 ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-dispatch-service.test job-repository.test ai-batch-targets job-state-persistence tagging-jobs embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
@@ -359,7 +373,7 @@ bun run --cwd apps/server test:postgres-recovery
 専用試験は通常のVitestから独立している。非rootユーザーでPostgreSQL 18のサーバー・クライアントツール、pg_trgm、pgvectorとループバックの待受が必要。pgvectorを別prefixに配置した場合は `TEST_PGVECTOR_PREFIX` で指定する。配下の `share/postgresql/extension/vector.control` の module_pathname は `vector` とし、`lib/postgresql/vector.so` を検索可能にする。試験環境がなければコマンドは失敗する。通常の接続URLは使わない。毎回新しい一時クラスタをSCRAM認証で起動し、data_directoryを照合する。終了時にそのクラスタを停止し、作成した一時領域を片付ける。
 
 - 独立した2接続（各プール上限1）で同じ要求を登録。一方が行をロックしている間に他方の取得が空で返ることを確認し、解放後の同時取得が合計1件であることを確認する。
-- 別のBunプロセスでclaimした直後、または試験用の出力行のcommit直後に親へIDを通知して強制停止する。期限切れを模擬し、試行2が取得でき、試行1の遅延確定が拒否されることを確認する。実GPU処理や実ストレージへの副作用は含まない。
+- 別の Bun プロセスを claim 直後、終了トランザクション内での出力直後、独立した試験用出力のコミット直後の 3 地点で強制停止する。終了トランザクションの途中なら未確定の出力が消え、再取得後に同じ主キーで 1 件だけ保存できることを確認する。期限切れを模擬し、試行2が取得でき、試行1の遅延確定が拒否されることを確認する。実GPU処理や実ストレージへの副作用は含まない。
 - 20261122085957までのスキーマにデータを投入し、次の移行の途中でインデックス名を衝突させ、再実行と切り戻しを確認する。物理IDを含むDB比較と、復元先で新しいIDを採番するソースTARの比較は分ける。TARの検証範囲にjobs・CCIP・作者・キャラクターの完全復元は含めない。
 
 #### 修正前の再現手順と修正後の確認

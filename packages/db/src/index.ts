@@ -18,9 +18,18 @@ import { createUserRepository } from "./repositories/user-repository";
 import type { DrizzleExecutor } from "./types";
 
 export type { DrizzleExecutor } from "./types";
-export { activeClaim, jobClock, newLease } from "./repositories/job-lease";
+export {
+	JobOutputError,
+	requireJobTransaction,
+	activeClaim,
+	jobClock,
+	newLease,
+} from "./repositories/job-lease";
 export { lockVectorWrite } from "./repositories/vector-write";
-export { findLatestCcipJob } from "./repositories/job-repository";
+export {
+	createJobRepository,
+	findLatestCcipJob,
+} from "./repositories/job-repository";
 export { relations } from "./relations";
 export {
 	lockTagNames,

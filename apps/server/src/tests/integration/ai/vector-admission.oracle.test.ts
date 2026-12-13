@@ -1,3 +1,5 @@
+import type { JobOutput } from "@solid-imager/core/jobs";
+import { JobOutputError, requireJobTransaction } from "@solid-imager/db";
 import { eq } from "drizzle-orm";
 import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
 import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
@@ -435,6 +437,164 @@ oracleProperty({
 				trace.map((entry, i) =>
 					i === 2 ? { ...entry, value: { accepted: true, value: 3 } } : entry,
 				),
+		},
+	],
+});
+
+const atomicLaw = "vector-and-attempt-commit-together";
+oracleProperty({
+	id: atomicLaw,
+	law: {
+		statement:
+			"Inference alone is invisible. A vector and its terminal attempt commit together, or neither is published.",
+		authority: "Worker output atomicity (#619)",
+		limits: "PGlite, real vector stores, synthetic inference.",
+	},
+	owns: [
+		"src/infrastructure/ai/postgres-ccip-vector-store.ts#upsertMany",
+		"src/infrastructure/ai/postgres-embedding-store.ts#upsert",
+	],
+	histories: {
+		arbitrary: fc.record({
+			type: fc.constantFrom(ccip, embedding),
+			action: fc.constantFrom(
+				"commit",
+				"cancel",
+				"reclaim",
+				"change",
+				"rollback",
+				"expire",
+				"retry",
+			),
+		}),
+		runs: 15,
+		fixedSeeds: [619],
+		fixed: [
+			{ name: "rollback", history: { type: ccip, action: "rollback" } },
+			{ name: "commit", history: { type: embedding, action: "commit" } },
+			{
+				name: "expire during write",
+				history: { type: embedding, action: "expire" },
+			},
+			{ name: "reclaimed", history: { type: ccip, action: "reclaim" } },
+		],
+	},
+	model: ({ action }) => ({
+		before: false,
+		after: action === "commit",
+		status:
+			action === "commit"
+				? "completed"
+				: action === "cancel"
+					? "cancelled"
+					: action === "retry"
+						? "pending"
+						: "in_progress",
+		attempt: action === "reclaim" ? 2 : 1,
+	}),
+	driver: async ({ type, action }, observe) => {
+		await db.delete(jobs);
+		await db.delete(ccipEmbeddings);
+		await db.delete(imageEmbeddings);
+		await db.update(medias).set({ modifiedAt: date(0) });
+		await repo.create({ type, mediaSourceId, payload: { mediaId } });
+		const [first] = await repo.claimPending(1);
+		const output: JobOutput = {};
+		const owner = {
+			id: first.id,
+			attemptCount: 1,
+			claimToken: first.claimToken,
+			mediaSourceId,
+			output,
+		};
+		const record = {
+			mediaId,
+			mediaModifiedAt: date(0),
+			vector: Array.from(
+				{
+					length:
+						type === ccip ? CCIP_VECTOR_DIMENSIONS : EMBEDDING_GEMMA_DIMENSIONS,
+				},
+				(_, i) => (i ? 0 : 1),
+			),
+		};
+		if (type === ccip)
+			await new PostgresCcipVectorStore(db).upsert(
+				{
+					...record,
+					mediaSourceId,
+					model: CCIP_MODEL,
+					embeddingVersion: CCIP_EMBEDDING_VERSION,
+					extractedAt: date(10),
+				},
+				owner,
+			);
+		else
+			await new PostgresEmbeddingStore(db).upsert(
+				{
+					...record,
+					model: EMBEDDING_GEMMA_MODEL,
+					version: EMBEDDING_GEMMA_VERSION,
+				},
+				owner,
+			);
+		const visible = async () =>
+			!!(
+				await db.select().from(type === ccip ? ccipEmbeddings : imageEmbeddings)
+			).length;
+		const before = await visible();
+		if (action === "cancel") await repo.requestCancellation(first.id);
+		if (action === "change")
+			await db.update(medias).set({ modifiedAt: date(1) });
+		if (action === "reclaim") {
+			await db.update(jobs).set({ leaseExpiresAt: new Date(0) });
+			await repo.requeueStaleInProgress();
+			await repo.claimPending(1);
+		}
+		const write = output.write;
+		if (action === "rollback" || action === "expire")
+			output.write = async (tx, queue) => {
+				await write?.(tx, queue);
+				if (action === "rollback")
+					throw new Error("injected failure after write");
+				await requireJobTransaction(tx)
+					.update(jobs)
+					.set({ leaseExpiresAt: new Date(0) });
+			};
+		try {
+			await repo.finishAttempt(
+				first.id,
+				1,
+				action === "retry"
+					? { status: "failed", retryable: true, error: "temporary" }
+					: { status: "completed", result: null },
+				first.claimToken,
+				output,
+			);
+		} catch (error) {
+			if (
+				!(error instanceof JobOutputError) ||
+				!["change", "rollback"].includes(action)
+			)
+				throw error;
+		}
+		const row = await repo.findById(first.id);
+		observe("finished", {
+			before,
+			after: await visible(),
+			status: row?.status,
+			attempt: row?.attemptCount,
+		});
+	},
+	check: (_history, trace, expected) =>
+		differs("finished", atomicLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "partial commit",
+			law: atomicLaw,
+			history: { fixed: "rollback" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: { after: true } })),
 		},
 	],
 });

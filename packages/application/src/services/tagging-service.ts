@@ -1,4 +1,5 @@
 import path from "node:path";
+import type { JobOutput } from "@solid-imager/core/jobs";
 import type {
 	IAiClient,
 	Transaction,
@@ -77,7 +78,7 @@ class TaggingServiceImpl implements ITaggingService {
 	async getTagsForMedia(
 		mediaSourceId: string,
 		mediaId: string,
-		options?: { skipCache?: boolean },
+		options?: { skipCache?: boolean; output?: JobOutput },
 	): Promise<TaggingResponse | null> {
 		const media = await this.mediaRepo.findById(mediaId);
 		if (!media) {
@@ -192,16 +193,23 @@ class TaggingServiceImpl implements ITaggingService {
 		}
 
 		// Save to DB
-		await this.transactionManager.transaction(async (tx) => {
+		const save = async (tx: Transaction) => {
 			await this.mediaRepo.clearAiAssociations(mediaId, tx);
 			await this.saveTags(mediaId, response, tx);
-		});
-		this.publishSourceEvent(mediaSourceId, "media-changed", {
-			filePath: media.filePath,
-			mediaId,
-			timestamp: new Date().toISOString(),
-		});
-
+		};
+		const notify = () =>
+			this.publishSourceEvent(mediaSourceId, "media-changed", {
+				filePath: media.filePath,
+				mediaId,
+				timestamp: new Date().toISOString(),
+			});
+		if (options?.output) {
+			options.output.write = save;
+			options.output.afterCommit = notify;
+		} else {
+			await this.transactionManager.transaction(save);
+			notify();
+		}
 		return response;
 	}
 

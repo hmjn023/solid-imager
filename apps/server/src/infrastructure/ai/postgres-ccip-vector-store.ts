@@ -14,7 +14,11 @@ import {
 	mediaRegions,
 	medias,
 } from "@solid-imager/db/schema";
-import { lockVectorWrite, type DrizzleExecutor } from "@solid-imager/db";
+import {
+	requireJobTransaction,
+	lockVectorWrite,
+	type DrizzleExecutor,
+} from "@solid-imager/db";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -197,7 +201,7 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 			}
 		}
 		const now = new Date();
-		await this.database.transaction(async (transaction) => {
+		const save = async (transaction: DrizzleExecutor) => {
 			if (owner)
 				await lockVectorWrite(
 					transaction,
@@ -301,7 +305,10 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 						`,
 					},
 				});
-		});
+		};
+		if (owner?.output)
+			owner.output.write = (tx) => save(requireJobTransaction(tx));
+		else await this.database.transaction(save);
 	}
 
 	async delete(mediaId: string): Promise<void> {

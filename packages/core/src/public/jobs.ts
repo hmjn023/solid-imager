@@ -23,6 +23,7 @@ export {
 } from "../domain/jobs/schemas";
 export type {
 	BatchProgress,
+	JobOutput,
 	IJobRepository,
 	VectorJobAttempt,
 	Job,

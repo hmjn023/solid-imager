@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -6,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
 import {
+	requireJobTransaction,
 	createRepositories,
 	findLatestCcipJob,
 	relations,
@@ -597,7 +599,7 @@ async function ccipBatch() {
 	}
 }
 
-async function interruptWorker(phase: "before" | "after") {
+async function interruptWorker(phase: "before" | "during" | "after") {
 	const { client, db, job } = connect();
 	try {
 		await db.delete(jobs);
@@ -656,9 +658,27 @@ async function interruptWorker(phase: "before" | "after") {
 					result: { attempt: 2 },
 				},
 				next.claimToken,
+				phase === "during"
+					? {
+							write: async (tx) => {
+								await requireJobTransaction(tx).execute(
+									sql`insert into committed_output values (${id})`,
+								);
+							},
+						}
+					: undefined,
 			),
 			"completed",
 		);
+		if (phase === "during")
+			assert.equal(
+				(
+					await client<
+						{ id: string }[]
+					>`select id from committed_output where id=${id}`
+				).length,
+				1,
+			);
 		await verifyResult(client, id, (await job.findById(id))?.result, {
 			attempt: 2,
 		});
@@ -762,6 +782,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await ccipBatch();
 	await resultTypes();
 	await interruptWorker("before");
+	await interruptWorker("during");
 	await interruptWorker("after");
 	await crash();
 	console.log("durable recovery and stale attempt rejection passed");

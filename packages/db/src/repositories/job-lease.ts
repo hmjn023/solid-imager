@@ -1,3 +1,4 @@
+import type { DrizzleExecutor } from "../types";
 import { sql } from "drizzle-orm";
 import { jobs } from "../schema";
 
@@ -22,4 +23,29 @@ export function activeClaim(token: string | null | undefined) {
 		)
 		SELECT 1 FROM locked WHERE lease_expires_at > clock_timestamp()
 	)`;
+}
+
+/** Only emitted for a failed write inside the transaction, never an uncertain commit. */
+export class JobOutputError extends Error {
+	constructor(cause: unknown) {
+		super("Job output failed", { cause });
+	}
+}
+
+function isJobTransaction(value: unknown): value is DrizzleExecutor {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"select" in value &&
+		"insert" in value &&
+		"update" in value &&
+		"rollback" in value
+	);
+}
+
+/** Fail closed instead of accidentally falling back to a non-transactional database. */
+export function requireJobTransaction(value: unknown) {
+	if (!isJobTransaction(value))
+		throw new Error("Job output requires a transaction");
+	return value;
 }

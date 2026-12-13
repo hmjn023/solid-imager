@@ -1,3 +1,4 @@
+import type { Transaction } from "../interfaces/transaction-manager";
 import type {
 	JobStatus,
 	JobAttemptOutcome,
@@ -32,8 +33,19 @@ export type Job = {
 	artifactExpiresAt?: Date | null;
 };
 
+/** In-memory work prepared by a processor, never serialized into a job. */
+export type JobOutput = {
+	write?: (
+		tx: Transaction,
+		queue: Pick<IJobRepository, "createIfUnique" | "create" | "setBatchTotal">,
+	) => Promise<void>;
+	progress?: { processed: number; failed: number };
+	afterCommit?: () => void;
+};
+
 /** Identity of a claimed vector job at its storage boundary. */
 export type VectorJobAttempt = {
+	output?: JobOutput;
 	id: string;
 	attemptCount: number;
 	claimToken?: string | null;
@@ -87,6 +99,7 @@ export type IJobRepository = {
 		attemptCount: number,
 		outcome: JobAttemptOutcome,
 		claimToken: Job["claimToken"],
+		output?: JobOutput,
 	): Promise<JobTerminalStatus | "pending" | null>;
 	/** Finalizes an open aggregate only after its known item count is accounted for. */
 	finishBatch(id: string): Promise<JobTerminalStatus | null>;

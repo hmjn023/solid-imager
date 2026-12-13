@@ -2,11 +2,16 @@ import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
 } from "@solid-imager/core/search";
-import { importWorkOwner, type IJobRepository } from "@solid-imager/core/jobs";
+import {
+	type VectorJobAttempt,
+	importWorkOwner,
+	type IJobRepository,
+} from "@solid-imager/core/jobs";
 import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
 import { runImportSubmission } from "~/infrastructure/services/import-submission";
 import {
 	type DrizzleExecutor,
+	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
 } from "@solid-imager/db";
@@ -616,6 +621,40 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		await database.delete(schema.medias).where(eq(schema.medias.id, ids[0]));
 		expect(await store.get(ids[0])).toBeNull();
 		await expect(store.upsert(record(ids[1], vector(0)))).rejects.toThrow();
+	});
+
+	it("rolls back a legacy vector and cursor if the checkpoint expires after writing", async () => {
+		const job = await mocks.repository.create({
+			type: "extract_embedding_batch",
+			mediaSourceId: sourceId,
+			status: "in_progress",
+			payload: { mediaSourceId: sourceId },
+		});
+		mocks.extract.mockImplementation(
+			async (
+				_source: string,
+				id: string,
+				_force: boolean,
+				owner: VectorJobAttempt,
+			) => {
+				await store.upsert(record(id, vector(1)), owner);
+				const output = owner.output;
+				if (!output?.write) throw new Error("Expected a staged vector");
+				const write = output.write;
+				output.write = async (tx, queue) => {
+					await write(tx, queue);
+					await requireJobTransaction(tx)
+						.update(schema.jobs)
+						.set({ leaseExpiresAt: new Date(0) });
+				};
+			},
+		);
+		await processEmbeddingBatchJob(job);
+		expect(mocks.extract).toHaveBeenCalledOnce();
+		expect(await store.get(ids[0])).toBeNull();
+		expect(await mocks.repository.findById(job.id)).toMatchObject({
+			payload: { processed: 0, failed: 0 },
+		});
 	});
 
 	it("runs a scoped batch and retries failed videos without losing its AI job payload", async () => {

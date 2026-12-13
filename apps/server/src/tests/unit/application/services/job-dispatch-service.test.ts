@@ -86,7 +86,11 @@ describe("processJob", () => {
 
 		const { signal } = new AbortController();
 		await expect(processJob(job, signal)).resolves.toBeUndefined();
-		expect(processBatchCcipDispatchJob).toHaveBeenCalledWith(job, signal);
+		expect(processBatchCcipDispatchJob).toHaveBeenCalledWith(
+			job,
+			signal,
+			undefined,
+		);
 	});
 
 	it("allows bulk_tagging_dispatch without mediaSourceId", async () => {
@@ -94,7 +98,7 @@ describe("processJob", () => {
 		processBulkTaggingDispatchJob.mockResolvedValueOnce(undefined);
 
 		await expect(processJob(job)).resolves.toBeUndefined();
-		expect(processBulkTaggingDispatchJob).toHaveBeenCalledWith(job);
+		expect(processBulkTaggingDispatchJob).toHaveBeenCalledWith(job, undefined);
 	});
 
 	it("rejects other job types without mediaSourceId", async () => {

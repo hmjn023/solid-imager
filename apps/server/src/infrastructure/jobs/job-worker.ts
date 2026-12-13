@@ -1,3 +1,5 @@
+import { batchParentPayloadSchema } from "@solid-imager/core/tagging";
+import { JobOutputError } from "@solid-imager/db";
 import { shouldRetryJob } from "./job-retry";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { importAiStages, readImportBatch } from "@solid-imager/core/jobs";
@@ -6,6 +8,7 @@ import type {
 	IJobRepository,
 	Job,
 	JobAttemptOutcome,
+	JobOutput,
 } from "@solid-imager/core/jobs";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { logger } from "~/infrastructure/logger";
@@ -100,6 +103,7 @@ export class JobWorker {
 	private readonly processor: (
 		job: Job,
 		signal?: AbortSignal,
+		output?: JobOutput,
 	) => Promise<unknown>;
 
 	private readonly aiJobTypes = new Set([
@@ -113,7 +117,11 @@ export class JobWorker {
 
 	constructor(
 		jobRepo: IJobRepository,
-		processor: (job: Job, signal?: AbortSignal) => Promise<unknown>,
+		processor: (
+			job: Job,
+			signal?: AbortSignal,
+			output?: JobOutput,
+		) => Promise<unknown>,
 		private readonly offload: () => Promise<void> = async () => {},
 	) {
 		this.jobRepo = jobRepo;
@@ -435,9 +443,10 @@ export class JobWorker {
 				await this.finishAttempt(job, { status: "cancelled" });
 				return;
 			}
+			const output: JobOutput = {};
 			let outcome: JobAttemptOutcome;
 			try {
-				const result = await this.processor(job, controller.signal);
+				const result = await this.processor(job, controller.signal, output);
 				outcome = {
 					status: "completed",
 					result:
@@ -455,7 +464,25 @@ export class JobWorker {
 					...(retryable && { retryable: true }),
 				};
 			}
-			await this.finishAttempt(job, outcome);
+			try {
+				await this.finishAttempt(
+					job,
+					outcome,
+					output.write || output.progress || output.afterCommit
+						? output
+						: undefined,
+				);
+			} catch (error) {
+				// Only a known rolled-back output error may be submitted as a failure.
+				if (!(error instanceof JobOutputError)) throw error;
+				const cause = error.cause;
+				logger.warn({ err: cause, jobId: job.id }, "Job output rolled back");
+				await this.finishAttempt(job, {
+					status: "failed",
+					error: cause instanceof Error ? cause.message : String(cause),
+					retryable: shouldRetryJob(job, cause),
+				});
+			}
 			logger.info(
 				{ jobId: job.id, attemptCount, durationMs: Date.now() - startedAt },
 				"Job attempt finished",
@@ -487,12 +514,14 @@ export class JobWorker {
 	private async finishAttempt(
 		job: Job,
 		outcome: JobAttemptOutcome,
+		output?: JobOutput,
 	): Promise<void> {
 		const status = await this.jobRepo.finishAttempt(
 			job.id,
 			job.attemptCount ?? 0,
 			outcome,
 			job.claimToken,
+			output,
 		);
 		if (!status) {
 			logger.warn(
@@ -517,6 +546,7 @@ export class JobWorker {
 			}
 			const batch = readImportBatch(job);
 			if (status === "completed") {
+				output?.afterCommit?.();
 				RealtimeEventBus.publishJob("job-completed", {
 					jobId: job.id,
 					...(batch && { importBatchId: batch.importBatchId }),
@@ -542,7 +572,17 @@ export class JobWorker {
 			}
 			const parentId = job.parentId;
 			if (parentId) {
-				const parentStatus = (await this.jobRepo.findById(parentId))?.status;
+				const parent = await this.jobRepo.findById(parentId);
+				const parentStatus = parent?.status;
+				if (output?.progress && parentStatus === "in_progress") {
+					const progress = batchParentPayloadSchema.safeParse(parent?.payload);
+					if (progress.success)
+						RealtimeEventBus.publishJob("job-progress", {
+							jobId: parentId,
+							processed: progress.data.processed,
+							total: progress.data.total,
+						});
+				}
 				if (parentStatus === "failed")
 					RealtimeEventBus.publishJob("job-failed", {
 						jobId: parentId,

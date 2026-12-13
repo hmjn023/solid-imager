@@ -241,10 +241,13 @@ describe("AI batch target counts", () => {
 				status: "in_progress",
 				payload: { total: expected.length, processed: 0, failed: 0 },
 			});
-			const dispatch = await repository.create({
+			await repository.create({
 				type: "bulk_tagging_dispatch",
 				parentId: parent.id,
 				payload: { mediaSourceId: local, force, batchSize: 1 },
+			});
+			const [dispatch] = await repository.claimPending(1, {
+				includeTypes: ["bulk_tagging_dispatch"],
 			});
 			await processBulkTaggingDispatchJob(dispatch);
 			await processBulkTaggingDispatchJob(dispatch);
@@ -298,10 +301,13 @@ describe("AI batch target counts", () => {
 				status: "in_progress",
 				payload: { total: expected.length, processed: 0, failed: 0 },
 			});
-			const dispatch = await repository.create({
+			await repository.create({
 				type: "batch_ccip_dispatch",
 				parentId: parent.id,
 				payload: { mediaSourceId: local, force, batchSize: 1 },
+			});
+			const [dispatch] = await repository.claimPending(1, {
+				includeTypes: ["batch_ccip_dispatch"],
 			});
 			await processBatchCcipDispatchJob(dispatch);
 			await processBatchCcipDispatchJob(dispatch);
@@ -342,10 +348,13 @@ describe("AI batch target counts", () => {
 			parentId: parent.id,
 			payload: JSON.stringify({ mediaIds: ids, force: true }),
 		});
-		const dispatch = await repository.create({
+		await repository.create({
 			type: "batch_ccip_dispatch",
 			parentId: parent.id,
 			payload: { mediaSourceId: sourceId, force: true },
+		});
+		const [dispatch] = await repository.claimPending(1, {
+			includeTypes: ["batch_ccip_dispatch"],
 		});
 		await processBatchCcipDispatchJob(dispatch);
 		expect((await repository.findById(parent.id))?.payload).toMatchObject({
