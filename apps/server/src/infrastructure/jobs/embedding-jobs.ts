@@ -1,3 +1,4 @@
+import { batchPayloadSchema } from "~/infrastructure/jobs/job-payloads";
 import { activeClaim } from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
@@ -6,7 +7,7 @@ import {
 } from "@solid-imager/core/search";
 import { batchCcipExtractionRequestSchema } from "@solid-imager/core/tagging";
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import { z } from "zod";
+import type { z } from "zod";
 import { db } from "~/infrastructure/db";
 import type { Job } from "@solid-imager/core/jobs";
 import {
@@ -19,13 +20,6 @@ import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
-
-const batchPayloadSchema = batchCcipExtractionRequestSchema.extend({
-	cursor: z.uuid().optional(),
-	processed: z.number().int().nonnegative().default(0),
-	failed: z.number().int().nonnegative().default(0),
-	total: z.number().int().nonnegative().default(0),
-});
 
 function targetQuery(
 	input: z.infer<typeof batchCcipExtractionRequestSchema>,

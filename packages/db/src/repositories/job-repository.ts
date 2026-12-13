@@ -386,7 +386,24 @@ export function createJobRepository(
 						type: jobs.type,
 					});
 				if (!finished) return null;
-				const importBatch = readImportBatch(finished);
+				// Serialize sibling commits before taking a fresh snapshot of open
+				// children. Recover damaged import context from the stored parent link.
+				const [parent] = finished.parentId
+					? await tx
+							.select({
+								id: jobs.id,
+								type: jobs.type,
+								parentId: jobs.parentId,
+								progress: sql`CASE WHEN ${finished.status === "failed"} THEN ${normalizedPayloadExpression()} END`,
+							})
+							.from(jobs)
+							.where(eq(jobs.id, finished.parentId))
+							.for("update")
+					: [];
+				const importBatch =
+					parent?.type === "import_batch_target" && parent.parentId
+						? { importBatchId: parent.parentId, importTargetId: parent.id }
+						: undefined;
 				if (importBatch) {
 					if (
 						finished.type === "import_upload" &&
@@ -407,52 +424,25 @@ export function createJobRepository(
 					await settleImportTarget(tx, importBatch);
 					return jobTerminalStatusSchema.parse(finished.status);
 				}
-				if (finished.parentId) {
-					// Serialize sibling terminal commits before taking a fresh snapshot of
-					// all children. Otherwise concurrent last children can each see the
-					// other's uncommitted in-progress row and both skip parent closure.
-					await tx
-						.select({ id: jobs.id })
-						.from(jobs)
-						.where(eq(jobs.id, finished.parentId))
-						.for("update");
-				}
-				// A failed CCIP chunk can contain successful items. Once this attempt
-				// reported its counts, let the last sibling close the aggregate.
-				const progress = isRecord(finished.payload)
-					? finished.payload.batchOutcome
-					: null;
-				const countedFailure =
-					finished.type === "extract_ccip_vector" &&
-					finished.status === "failed" &&
-					isRecord(progress) &&
-					progress.attempt === attemptCount &&
-					typeof progress.failed === "number" &&
-					progress.failed > 0;
-				if (
-					finished.parentId &&
-					finished.status !== "completed" &&
-					!countedFailure
-				) {
-					// Malformed payloads and failed dispatches can fail before a handler
-					// records item progress. They must not strand an open aggregate.
-					await tx
-						.update(jobs)
-						.set({
-							status: "failed",
-							error: "A batch job failed or was cancelled",
-							finishedAt: sql`NOW()`,
-							updatedAt: sql`NOW()`,
-						})
-						.where(
-							and(
-								eq(jobs.id, finished.parentId),
-								eq(jobs.status, "in_progress"),
-								inArray(jobs.type, [...batchParentJobTypes]),
-							),
+				if (parent && isBatchParentJobType(parent.type)) {
+					if (finished.status === "failed") {
+						const progress = failedItemProgress(
+							parent.progress,
+							finished,
+							attemptCount,
 						);
-				} else if (finished.parentId) {
-					await finishBatchWith(tx, finished.parentId);
+						if (progress)
+							await tx
+								.update(jobs)
+								.set({
+									payload: sql`${normalizedPayloadExpression()} || ${JSON.stringify(progress)}::text::jsonb`,
+									updatedAt: jobClock,
+								})
+								.where(
+									and(eq(jobs.id, parent.id), eq(jobs.status, "in_progress")),
+								);
+					}
+					await finishBatchWith(tx, parent.id);
 				}
 				return jobTerminalStatusSchema.parse(finished.status);
 			});
@@ -1093,16 +1083,63 @@ function workerOwnedSubmission() {
 	return sql`(jobs.type NOT IN ('import_register','import_upload') OR (jobs.payload->>'retrySubmission' IS NOT DISTINCT FROM 'true' AND jobs.payload->>'awaitingFile' IS DISTINCT FROM 'true'))`;
 }
 
+/** Failures before a handler reports progress still consume their batch items.
+ * A retry replaces an older contribution. A dispatcher owns no items itself. */
+function failedItemProgress(
+	parent: unknown,
+	child: Pick<Job, "type" | "payload">,
+	attempt: number,
+) {
+	if (
+		child.type === "bulk_tagging_dispatch" ||
+		child.type === "batch_ccip_dispatch"
+	)
+		return;
+	const progress = batchParentPayloadSchema.safeParse(parent);
+	if (!progress.success) return;
+	const data = isRecord(child.payload) ? child.payload : {};
+	const previous = isRecord(data.batchOutcome) ? data.batchOutcome : {};
+	if (previous.attempt === attempt) return;
+	const count =
+		child.type === "extract_ccip_vector" &&
+		Array.isArray(data.mediaIds) &&
+		!("mediaId" in data)
+			? Math.max(1, data.mediaIds.length)
+			: 1;
+	const oldCount = (value: unknown) =>
+		typeof value === "number" &&
+		Number.isSafeInteger(value) &&
+		value >= 0 &&
+		value <= count
+			? value
+			: 0;
+	const processed = Math.max(
+		0,
+		progress.data.processed - oldCount(previous.processed),
+	);
+	const failed =
+		Math.max(0, progress.data.failed - oldCount(previous.failed)) + count;
+	return {
+		processed,
+		failed: Math.min(Math.max(0, progress.data.total - processed), failed),
+	};
+}
+
 /** Uses the caller's transaction so the final child and its aggregate commit together. */
 async function finishBatchWith(
 	executor: Pick<DrizzleExecutor, "update">,
 	id: string,
 ) {
 	const payload = normalizedPayloadExpression();
+	// A failed dispatcher can leave undispatched items. Only fill that
+	// remainder after all children have settled.
+	const failedChild = sql`EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('failed','cancelled'))`;
+	const failedDispatch = sql`EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status='failed' AND child.type IN ('bulk_tagging_dispatch','batch_ccip_dispatch'))`;
 	const [finished] = await executor
 		.update(jobs)
 		.set({
-			status: sql`(CASE WHEN COALESCE((${payload}->>'failed')::int,0) > 0 THEN 'failed' ELSE 'completed' END)::job_status`,
+			payload: sql`CASE WHEN ${failedDispatch} THEN ${payload} || jsonb_build_object('failed', greatest(0,coalesce((${payload}->>'total')::int,0)-coalesce((${payload}->>'processed')::int,0))) ELSE ${jobs.payload} END`,
+			status: sql`(CASE WHEN ${failedChild} OR COALESCE((${payload}->>'failed')::int,0) > 0 THEN 'failed' ELSE 'completed' END)::job_status`,
 			finishedAt: sql`NOW()`,
 			updatedAt: sql`NOW()`,
 		})
@@ -1111,7 +1148,7 @@ async function finishBatchWith(
 				eq(jobs.id, id),
 				eq(jobs.status, "in_progress"),
 				inArray(jobs.type, [...batchParentJobTypes]),
-				sql`COALESCE((${payload}->>'processed')::int,0) + COALESCE((${payload}->>'failed')::int,0) >= COALESCE((${payload}->>'total')::int,0)`,
+				sql`(${failedChild} OR COALESCE((${payload}->>'processed')::int,0) + COALESCE((${payload}->>'failed')::int,0) >= COALESCE((${payload}->>'total')::int,0))`,
 				sql`NOT EXISTS (SELECT 1 FROM jobs child WHERE child.parent_id = ${jobs.id} AND child.status IN ('pending', 'in_progress'))`,
 			),
 		)
@@ -1335,6 +1372,9 @@ function parseJsonColumn(value: unknown, fieldName: string): unknown {
 	try {
 		return JSON.parse(value);
 	} catch {
+		// A JSONB string is valid storage even when it is not a serialized
+		// object. Let dispatch fail that row without abandoning its claimed peers.
+		if (fieldName === "payload") return value;
 		throw new Error(`Invalid claimed job row: ${fieldName}`);
 	}
 }

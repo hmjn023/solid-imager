@@ -559,6 +559,36 @@ async function ccipBatch() {
 		const final = await b.job.findById(parent.id);
 		assert.equal(final?.status, "failed");
 		assert.deepEqual(final.payload, { total: 3, processed: 2, failed: 1 });
+		const broken = await a.job.create({
+			type: "batch_ccip_parent",
+			status: "in_progress",
+			payload: { total: 3, processed: 0, failed: 0 },
+		});
+		await a.job.create({
+			...request,
+			parentId: broken.id,
+			payload: { mediaIds: [target, "invalid"] },
+		});
+		await a.job.create({
+			type: "unknown_job",
+			parentId: broken.id,
+			payload: "{broken",
+		});
+		const peers = await b.job.claimPending(2);
+		assert.equal(peers.length, 2);
+		await Promise.all(
+			[a, b].map(({ job }, index) =>
+				job.finishAttempt(
+					peers[index].id,
+					1,
+					{ status: "failed", error: "Rejected before dispatch" },
+					peers[index].claimToken,
+				),
+			),
+		);
+		const rejected = await a.job.findById(broken.id);
+		assert.equal(rejected?.status, "failed");
+		assert.deepEqual(rejected.payload, { total: 3, processed: 0, failed: 3 });
 		console.log(
 			"CCIP member lookup, parallel outcomes and aggregate completion passed",
 		);

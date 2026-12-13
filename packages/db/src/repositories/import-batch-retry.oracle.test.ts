@@ -648,7 +648,7 @@ it("settles the parent once when dispatch fails before item progress", async () 
 	expect(failedParent).toMatchObject({
 		status: "failed",
 		finishedAt: expect.any(Date),
-		payload: { total: 5, processed: 0, failed: 0 },
+		payload: { total: 5, processed: 0, failed: 5 },
 	});
 	expect(
 		await repo.finishAttempt(

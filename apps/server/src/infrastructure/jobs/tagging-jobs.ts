@@ -1,5 +1,9 @@
+import {
+	autoTaggingPayloadSchema,
+	bulkTaggingDispatchPayloadSchema,
+} from "~/infrastructure/jobs/job-payloads";
 import { and, asc, eq, gt, inArray, notExists, sql } from "drizzle-orm";
-import { z } from "zod";
+
 import { db } from "~/infrastructure/db";
 import { readImportBatch, type Job } from "@solid-imager/core/jobs";
 import {
@@ -15,17 +19,6 @@ import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { taggingService } from "~/infrastructure/services/tagging-service";
-
-const autoTaggingPayloadSchema = z.object({
-	mediaId: z.string(),
-	force: z.boolean().optional(),
-});
-
-const bulkTaggingDispatchPayloadSchema = z.object({
-	force: z.boolean().optional(),
-	batchSize: z.number().optional(),
-	mediaSourceId: z.string().optional(),
-});
 
 async function finalizeBatchParent(
 	parentId: string,

@@ -1,3 +1,7 @@
+import {
+	extractionPayloadSchema,
+	batchCcipDispatchPayloadSchema,
+} from "~/infrastructure/jobs/job-payloads";
 import { shouldRetryJob } from "./job-retry";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import {
@@ -19,27 +23,6 @@ import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
-
-const singleExtractionPayloadSchema = z.object({
-	mediaId: z.uuid(),
-	force: z.boolean().default(false),
-});
-
-const batchExtractionPayloadSchema = z.object({
-	mediaIds: z.array(z.uuid()).min(1).max(25),
-	force: z.boolean().default(false),
-});
-
-const extractionPayloadSchema = z.union([
-	singleExtractionPayloadSchema,
-	batchExtractionPayloadSchema,
-]);
-
-const batchCcipDispatchPayloadSchema = z.object({
-	force: z.boolean().default(false),
-	batchSize: z.number().int().min(1).max(5000).optional(),
-	mediaSourceId: z.uuid().optional(),
-});
 
 const dispatchedChildPayloadSchema = z.union([
 	z.object({ mediaId: z.uuid() }),
@@ -255,7 +238,7 @@ export async function processCcipExtractionJob(job: Job): Promise<void> {
 	if (!job.mediaSourceId) {
 		throw new Error("CCIP extraction job is missing mediaSourceId");
 	}
-	const mediaIds = "mediaIds" in payload ? payload.mediaIds : [payload.mediaId];
+	const mediaIds = payload.mediaIds ?? [payload.mediaId];
 	if (mediaIds.length > 1) {
 		await processCcipExtractionBatch(job, mediaIds, payload.force);
 		return;

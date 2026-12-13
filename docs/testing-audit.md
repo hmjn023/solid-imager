@@ -260,6 +260,19 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+### 不正ジョブの終端処理と dispatch の網羅性（#619）
+
+[Worker の入力スキーマ](../apps/server/src/infrastructure/jobs/job-payloads.ts)は `type` を識別子とする union で実行対象を定義する。[dispatch](../apps/server/src/infrastructure/services/job-dispatch-service.ts) の switch は残りの型が `never` になることを検査する。実行対象を追加するときは、分岐と[正常入力の例](../apps/server/src/tests/unit/application/services/job-dispatch-service.test.ts)を両方追加する。集計用の親、インポートの対象行、外部からの投入待ちの予約は Worker の実行対象から除外する。
+
+- [不正入力のオラクル](../apps/server/src/tests/integration/ai/job-dispatch.oracle.test.ts)は未知の型、壊れた JSON 文字列、必須項目の欠落、不正な CCIP 配列、単体と配列の混在を組み合わせる。再試行の予約がなく、実行権が解放され、失敗の再報告で親の件数が増えないことを検証する。
+- 子の処理開始前に失敗した場合は、単体は 1 件、CCIP 配列は要素数を親の合計の範囲で失敗に算入する。ほかの子が残っている間は親を閉じない。投入処理に失敗した場合は、全子の終了後に未処理分を失敗に含める。インポートでは DB の親子関係から対象を特定する。
+- 一度に取得した正常なジョブが不正な文字列に巻き込まれないことを PGlite で確認する。[PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)では別接続から 2 件を同時に失敗させ、親の件数と状態を確認する。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-dispatch job-retry.oracle tagging-jobs thumbnail-generation download-jobs job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
 ### ジョブの自動再試行（#619）
 
 [再試行のオラクル](../apps/server/src/tests/integration/ai/job-retry.oracle.test.ts)は CCIP の一部失敗、再取得、旧試行の再報告、取消、上限到達を組み合わせ、子の状態・取得可否・親の件数を操作ごとに照合する。推論だけを模擬し、待機は試験 DB 内の期限を変更して再現する。

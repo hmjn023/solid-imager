@@ -1,3 +1,4 @@
+import { retryPayload } from "~/infrastructure/jobs/job-payloads";
 import { activeClaim, jobClock } from "@solid-imager/db";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -7,10 +8,7 @@ import {
 	readImportBatch,
 	type Job,
 } from "@solid-imager/core/jobs";
-import {
-	uploadMediaRequestSchema,
-	type UploadMediaRequest,
-} from "@solid-imager/core/media";
+import { type UploadMediaRequest } from "@solid-imager/core/media";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { db } from "~/infrastructure/db";
 import { jobs } from "~/infrastructure/db/schema";
@@ -30,17 +28,6 @@ import {
 import { MediaProcessingService } from "./media-processing-service";
 import { MediaService } from "./media-service";
 
-const uploadInputSchema = z.object({
-	attempt: z.number().int().positive(),
-	expiresAt: z.number(),
-	name: z.string(),
-	mime: z.string(),
-	options: uploadMediaRequestSchema,
-});
-const retryPayload = z.object({
-	relativePath: z.string().optional(),
-	uploadInput: uploadInputSchema.optional(),
-});
 const inputKey = (id: string, attempt: number) => `${id}-${attempt}`;
 
 export async function isUploadBatchCancelled(sourceId: string, id: string) {
