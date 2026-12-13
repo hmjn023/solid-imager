@@ -1,3 +1,4 @@
+import type { DrizzleExecutor } from "@solid-imager/db";
 import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -585,7 +586,14 @@ export async function stageThumbnails(
 		);
 		return {
 			cleanup,
-			publish: async () => {
+			publish: async (tx: DrizzleExecutor) => {
+				const root = path.dirname(large);
+				// A failed publication may still be waiting for its cleanup to acquire the row lock.
+				// Resolve its journal before taking a backup, without scanning every cached image.
+				const pointer = path.join(root, ".publishing-" + mediaId);
+				const previous = await readPointer(pointer);
+				if (previous && previous.startsWith(".processing-" + mediaId + "-"))
+					await recoverThumbnailPublication(root, previous, false, tx);
 				if (inputRevision(before) !== inputRevision(await fs.stat(input)))
 					throw new Error("Media changed before thumbnail publication");
 				// Retain the inode of each candidate so rollback can never replace
@@ -595,7 +603,7 @@ export async function stageThumbnails(
 					[second, small],
 				]) {
 					try {
-						await fs.copyFile(final, candidate + ".old");
+						await fs.link(final, candidate + ".old");
 					} catch (err) {
 						if (!(
 							err instanceof Error &&
@@ -606,7 +614,10 @@ export async function stageThumbnails(
 					}
 					await fs.link(candidate, candidate + ".new");
 				}
-				await fs.writeFile(path.join(folder, "publishing"), "");
+				const marker = path.join(folder, "publishing");
+				await fs.writeFile(marker, path.basename(folder));
+				await fs.rm(pointer, { force: true });
+				await fs.link(marker, pointer);
 				publishing = true;
 				await fs.rename(first + ".new", large);
 				await fs.rename(second + ".new", small);
@@ -618,12 +629,19 @@ export async function stageThumbnails(
 	}
 }
 
+async function readPointer(file: string) {
+	return fs.readFile(file, "utf8").catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "ENOENT") throw error;
+		return undefined;
+	});
+}
 // The DB commit records which pair won. On recovery, compare file identities
 // under the same row lock as publication before undoing an interrupted attempt.
 export async function recoverThumbnailPublication(
 	root: string,
 	name: string,
 	startup = false,
+	locked?: DrizzleExecutor,
 ) {
 	const match =
 		/^\.processing-([a-f0-9-]{36})-([a-f0-9-]{36})-[a-zA-Z0-9]{6}$/i.exec(name);
@@ -642,7 +660,7 @@ export async function recoverThumbnailPublication(
 			return undefined;
 		});
 	if (!(await stat(folder))?.isDirectory()) return;
-	await getExecutor().transaction(async (tx) => {
+	const restore = async (tx: DrizzleExecutor) => {
 		const [row] = await tx
 			.select({ published: states.thumbnailToken, claim: states.claimToken })
 			.from(states)
@@ -670,6 +688,11 @@ export async function recoverThumbnailPublication(
 				else await fs.unlink(final);
 			}
 		}
+		const pointer = path.join(root, ".publishing-" + mediaId);
+		if ((await readPointer(pointer)) === name)
+			await fs.rm(pointer, { force: true });
 		await fs.rm(folder, { recursive: true, force: true });
-	});
+	};
+	if (locked) await restore(locked);
+	else await getExecutor().transaction(restore);
 }

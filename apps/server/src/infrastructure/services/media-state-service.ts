@@ -12,6 +12,7 @@ import {
 import {
 	mediaProcessingStates as states,
 	medias,
+	mediaSources,
 	mediaTags,
 	mediaRegions,
 	ccipEmbeddings,
@@ -92,11 +93,21 @@ export async function retryProcessing(input: ProcessingTarget) {
 			);
 		if (!row) return false;
 		const task = mediaTask(input.kind, services.getConfigService().getConfig());
-		// Recompute inputs under the media lock. A superseding request must win.
+		// Match the source -> media -> state lock order used by processing and cascade deletion.
+		const [source] = await tx
+			.select({ id: mediaSources.id })
+			.from(mediaSources)
+			.where(
+				sql`${mediaSources.id}=(select ${medias.mediaSourceId} from ${medias} where ${medias.id}=${input.mediaId})`,
+			)
+			.for("share");
+		if (!source) return false;
 		const [media] = await tx
 			.select({ id: medias.id })
 			.from(medias)
-			.where(eq(medias.id, input.mediaId))
+			.where(
+				and(eq(medias.id, input.mediaId), eq(medias.mediaSourceId, source.id)),
+			)
 			.for("update");
 		if (!media) return false;
 		const [current] = await tx

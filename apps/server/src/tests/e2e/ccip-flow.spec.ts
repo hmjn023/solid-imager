@@ -59,9 +59,16 @@ test(
 		const postSubmitStatusRequest = new Promise<void>((resolve) => {
 			markPostSubmitStatusRequest = resolve;
 		});
+		browserHealth.allowRequestFailure(ccipVectorStatusEndpoint);
+		let failNextStatus = true;
 		await page.route(ccipVectorStatusEndpoint, async (route) => {
 			markPostSubmitStatusRequest();
 			await statusRequestGate;
+			if (failNextStatus) {
+				failNextStatus = false;
+				await route.abort("aborted");
+				return;
+			}
 			await route.continue();
 		});
 

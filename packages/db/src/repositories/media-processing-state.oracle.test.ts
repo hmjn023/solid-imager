@@ -263,3 +263,16 @@ it("ignores key order but invalidates completed CCIP output on model change", as
 	expect(next.completedRevision).toBe(current.requestedRevision);
 	expect(next.requestedRevision).not.toBe(current.requestedRevision);
 });
+
+it("shares one recovery limit across abandoned tickets and standalone work", async () => {
+	const db = fixture.database;
+	await db.delete(states);
+	for (const task of TASKS) await repo.request(MEDIA, task);
+	await db.update(states).set({ ticketId: crypto.randomUUID() });
+	expect(await repo.recoverExpired(2)).toBe(2);
+	expect(
+		(await repo.list(MEDIA)).filter((row) => row.status === "failed"),
+	).toHaveLength(2);
+	expect(await repo.recoverExpired(2)).toBe(2);
+	expect(await repo.recoverExpired(2)).toBe(0);
+});

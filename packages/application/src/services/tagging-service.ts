@@ -78,7 +78,7 @@ class TaggingServiceImpl implements ITaggingService {
 	async getTagsForMedia(
 		mediaSourceId: string,
 		mediaId: string,
-		options?: { skipCache?: boolean; output?: JobOutput },
+		options?: { skipCache?: boolean; cacheOnly?: boolean; output?: JobOutput },
 	): Promise<TaggingResponse | null> {
 		const media = await this.mediaRepo.findById(mediaId);
 		if (!media) {
@@ -157,6 +157,7 @@ class TaggingServiceImpl implements ITaggingService {
 			}
 		}
 
+		if (options?.cacheOnly) return null;
 		const mediaSource = await this.sourceRepo.findById(mediaSourceId);
 
 		if (!mediaSource) {

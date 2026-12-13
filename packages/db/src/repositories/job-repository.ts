@@ -79,6 +79,7 @@ export async function findLatestCcipJob(
 			and(
 				eq(jobs.type, "extract_ccip_vector"),
 				eq(jobs.mediaSourceId, sourceId),
+				sql`(${payload}->>'vectorRevision' IS NULL OR ${payload}->>'vectorRevision' = ${vectorRevision(CCIP_MODEL, CCIP_EMBEDDING_VERSION, "")}::text || (select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}))`,
 				sql`(${payload}->>'mediaId' = ${mediaId} OR ${payload}->'mediaIds' @> jsonb_build_array(${mediaId}::text))`,
 			),
 		)
@@ -618,7 +619,9 @@ export function createJobRepository(
 					await output?.media?.settle(
 						tx,
 						finished.status,
-						outcome.status === "failed" ? outcome.error : undefined,
+						finished.status === "failed" && outcome.status === "failed"
+							? outcome.error
+							: undefined,
 					);
 					// Serialize sibling commits before taking a fresh snapshot of open
 					// children. Recover damaged import context from the stored parent link.
@@ -896,6 +899,24 @@ export function createJobRepository(
 					.select({ type: jobs.type })
 					.from(jobs)
 					.where(eq(jobs.id, id));
+				const cancelPending = async (batch: boolean) => {
+					await tx
+						.update(states)
+						.set({
+							status: "failed",
+							lastError: "Cancelled",
+							availableAt: null,
+							updatedAt: jobClock,
+						})
+						.where(
+							and(
+								eq(states.status, "pending"),
+								batch
+									? sql`${states.ticketId} in (select w.id from jobs w join jobs target on w.parent_id=target.id where target.parent_id=${id} and w.status='cancelled')`
+									: eq(states.ticketId, id),
+							),
+						);
+				};
 				if (job && hasBatchTargetHistory(job.type)) {
 					await lockBatchAdmissions(tx, id, true);
 					// Admissions are fenced. A concurrently finishing attempt can still commit
@@ -908,6 +929,7 @@ export function createJobRepository(
 						FROM jobs target
 						WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
 						  AND w.parent_id=target.id AND w.status IN ('pending','in_progress')`);
+					await cancelPending(true);
 					const payload = normalizedPayloadExpression();
 					const done = sql`(${payload}->>'processed')::int + (${payload}->>'failed')::int + coalesce((${payload}->>'cancelled')::int,0) + delta.n >= (${payload}->>'total')::int`;
 					await tx.execute(sql`
@@ -947,6 +969,7 @@ export function createJobRepository(
 						),
 					)
 					.returning({ ...PARENT_CONTEXT, status: jobs.status });
+				if (cancelled?.status === "cancelled") await cancelPending(false);
 				const importBatch = cancelled && readImportBatch(cancelled);
 				if (cancelled?.status === "cancelled" && importBatch) {
 					await settleImportTarget(tx, importBatch);

@@ -57,8 +57,20 @@ function mapState(row: typeof states.$inferSelect) {
 	});
 }
 
-// Always lock the media before its processing state. Read the full timestamp in SQL.
+// Match cascade deletion order: source, media, processing state. Recheck membership under lock.
 async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
+	const [source] = await tx
+		.select({
+			id: mediaSources.id,
+			type: mediaSources.type,
+			connection: mediaSources.connectionInfo,
+		})
+		.from(mediaSources)
+		.where(
+			sql`${mediaSources.id}=(select ${medias.mediaSourceId} from ${medias} where ${medias.id}=${id})`,
+		)
+		.for("share");
+	if (source?.type !== "local") return null;
 	const [media] = await tx
 		.select({
 			mediaId: medias.id,
@@ -71,16 +83,7 @@ async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
 		.from(medias)
 		.where(eq(medias.id, id))
 		.for("update");
-	if (!media) return null;
-	const [source] = await tx
-		.select({
-			type: mediaSources.type,
-			connection: mediaSources.connectionInfo,
-		})
-		.from(mediaSources)
-		.where(eq(mediaSources.id, media.sourceId))
-		.for("share");
-	if (source?.type !== "local") return null;
+	if (!media || media.sourceId !== source.id) return null;
 	return mediaTaskInputSchema.parse({
 		...media,
 		sourcePath: localConnectionSchema.parse(source.connection).path,
@@ -111,7 +114,7 @@ async function enqueue(
 		.onConflictDoUpdate({
 			target: [states.mediaId, states.taskKind],
 			set: next,
-			setWhere: sql`${states.requestedRevision} <> ${requestedRevision} OR ${states.status}='unverified' OR (${refresh} AND ${states.status}='ready')`,
+			setWhere: sql`${states.requestedRevision} <> ${requestedRevision} OR ${states.status}='unverified' OR (${refresh} AND (${states.status}='ready' OR (${states.status}='failed' AND ${states.ticketId} IS NULL)))`,
 		})
 		.returning();
 	if (row) return mapState(row);
@@ -420,7 +423,19 @@ export function createMediaProcessingStateRepository(
 				throw new RangeError("Positive recovery limit required");
 			const db = getExecutor();
 			// A parent owns retries and cancellation. Never promote an abandoned child to standalone work.
-			await db
+			const abandoned = db
+				.select({ mediaId: states.mediaId, taskKind: states.taskKind })
+				.from(states)
+				.where(
+					and(
+						sql`${states.ticketId} is not null`,
+						sql`((${states.status}='in_progress' and ${EXPIRED}) or (${states.status}='pending' and not exists(select 1 from jobs j where j.id=${states.ticketId} and j.status in ('pending','in_progress'))))`,
+					),
+				)
+				.orderBy(states.leaseExpiresAt, states.mediaId, states.taskKind)
+				.limit(limit)
+				.for("update", { skipLocked: true });
+			const attached = await db
 				.update(states)
 				.set({
 					...RELEASE,
@@ -429,12 +444,9 @@ export function createMediaProcessingStateRepository(
 					availableAt: null,
 					updatedAt: NOW,
 				})
-				.where(
-					and(
-						sql`${states.ticketId} is not null`,
-						sql`((${states.status}='in_progress' and ${EXPIRED}) or (${states.status}='pending' and not exists(select 1 from jobs j where j.id=${states.ticketId} and j.status in ('pending','in_progress'))))`,
-					),
-				);
+				.where(sql`(${states.mediaId},${states.taskKind}) in (${abandoned})`)
+				.returning({ id: states.mediaId });
+			if (attached.length === limit) return limit;
 			const candidates = db
 				.select({ mediaId: states.mediaId, taskKind: states.taskKind })
 				.from(states)
@@ -446,14 +458,14 @@ export function createMediaProcessingStateRepository(
 					),
 				)
 				.orderBy(states.leaseExpiresAt, states.mediaId, states.taskKind)
-				.limit(limit)
+				.limit(limit - attached.length)
 				.for("update", { skipLocked: true });
 			const rows = await db
 				.update(states)
 				.set(failure("Processing lease expired", true))
 				.where(sql`(${states.mediaId},${states.taskKind}) in (${candidates})`)
 				.returning({ id: states.mediaId });
-			return rows.length;
+			return rows.length + attached.length;
 		},
 		async retry(mediaId, kind, requestedRevision) {
 			const rows = await getExecutor()

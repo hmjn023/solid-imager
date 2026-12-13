@@ -104,7 +104,11 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 				<Button
 					size="sm"
 					variant="outline"
-					onClick={() => void query.refetch()}
+					onClick={() => {
+						void query.refetch().then((result) => {
+							if (result.isSuccess) setFailed(false);
+						});
+					}}
 				>
 					{t("actions.refresh")}
 				</Button>

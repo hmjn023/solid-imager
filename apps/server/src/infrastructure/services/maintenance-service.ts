@@ -277,6 +277,9 @@ export class MaintenanceService {
 									: ["processMedia"],
 							),
 							inArray(jobs.status, ["pending", "in_progress"]),
+							options.skipMetadataExtraction
+								? undefined
+								: sql`(${jobs.payload}->>'skipMetadataExtraction') IS DISTINCT FROM 'true'`,
 							inArray(
 								target,
 								pending.map((item) => item.payload.mediaId),
@@ -290,7 +293,7 @@ export class MaintenanceService {
 						await this.jobRepo.requestMediaProcessing(
 							job.mediaSourceId,
 							job.payload.mediaId,
-							{ ...options, refresh: true },
+							{ ...options, refresh: true, repairOnly: true },
 						);
 						queuedCount++;
 					} catch (err) {

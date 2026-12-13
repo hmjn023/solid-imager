@@ -107,6 +107,7 @@ export type IJobRepository = {
 			skipMetadataExtraction?: boolean;
 			skipThumbnailGeneration?: boolean;
 			thumbnailOnly?: boolean;
+			repairOnly?: boolean;
 			refresh?: boolean;
 		},
 		tx?: Transaction,

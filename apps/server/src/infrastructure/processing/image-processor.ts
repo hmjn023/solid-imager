@@ -128,7 +128,10 @@ export class LocalImageProcessor implements IImageProcessor {
 	 * @param {string} mediaPath - The path to the source image file.
 	 * @returns {Promise<void>} A promise that resolves when the metadata has been extracted and stored.
 	 */
-	async extractMetadata(mediaPath: string): Promise<{
+	async extractMetadata(
+		mediaPath: string,
+		strict = false,
+	): Promise<{
 		tags: { name: string; type: "positive" | "negative" }[];
 		prompt: unknown;
 		workflow: unknown;
@@ -221,6 +224,7 @@ export class LocalImageProcessor implements IImageProcessor {
 				{ err: error, mediaPath },
 				"[ImageProcessor] Failed to extract metadata",
 			);
+			if (strict) throw error;
 			return { tags: [], prompt: null, workflow: null };
 		}
 	}

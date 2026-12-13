@@ -127,7 +127,7 @@ export function MediaActions(props: MediaActionsProps) {
 			setIsCcipJobPending(result.status === "processing");
 		} catch {
 			if (ccipStatusRequestId !== requestId) return;
-			if (activeCcipJobId()) return;
+			if (isCcipJobPending()) return;
 			setCcipStatus("failed");
 			setActiveCcipJobId(null);
 			setIsCcipJobPending(false);

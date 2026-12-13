@@ -70,7 +70,7 @@ export const requestMediaProcessing: NonNullable<
 				tx,
 				options.refresh && (kind === "thumbnail" || kind === "metadata"),
 			);
-			if (state.input.sourceId !== sourceId)
+			if (state.input.sourceId !== sourceId.toLowerCase())
 				throw new Error("Media not found in source");
 			return state.input;
 		};
@@ -84,6 +84,7 @@ export const requestMediaProcessing: NonNullable<
 		const thumbnail = options.skipThumbnailGeneration
 			? undefined
 			: await request("thumbnail");
+		if (options.repairOnly) return;
 		const type = (input ?? thumbnail)?.mediaType;
 		if (type !== "image" && type !== "video") return;
 		if (config.jobs.enableAutoTagging && input) await request("tagging");
@@ -106,13 +107,27 @@ export async function prepare(
 	claim: MediaProcessingClaim,
 	output: JobOutput,
 	onTags?: (response: TaggingResponse) => void,
+	force = true,
 ) {
 	const { mediaId, sourceId, task, sourcePath, filePath } = claim.input;
+	const service = services.getConfigService();
+	const generation = service.aiGeneration;
+	const verifyInference = () => {
+		if (
+			generation !== service.aiGeneration ||
+			JSON.stringify(
+				mediaTaskSchema.parse(mediaTask(task.kind, service.getConfig())),
+			) !== JSON.stringify(task)
+		)
+			throw Object.assign(new Error("Inference configuration changed"), {
+				code: "40001",
+			});
+	};
 	switch (task.kind) {
 		case "metadata": {
 			const metadata = await services
 				.getImageProcessor()
-				.extractMetadata(path.join(sourcePath, filePath));
+				.extractMetadata(path.join(sourcePath, filePath), true);
 			output.write = async (tx) => {
 				await MediaRepository.upsertGenerationInfo(
 					mediaId,
@@ -137,10 +152,14 @@ export async function prepare(
 		case "tagging": {
 			const { taggingService } = await import("../services/tagging-service");
 			const tags = await taggingService.getTagsForMedia(sourceId, mediaId, {
-				skipCache: true,
+				skipCache: force,
 				output,
 			});
-			if (tags) onTags?.(tags);
+			verifyInference();
+			if (tags) {
+				onTags?.(tags);
+				if (!force && !output.write) output.write = async () => {};
+			}
 			break;
 		}
 		case "ccip": {
@@ -148,7 +167,16 @@ export async function prepare(
 				await import("../services/ccip-vector-service");
 			const { PostgresCcipVectorStore } =
 				await import("../ai/postgres-ccip-vector-store");
-			const record = await ccipVectorService.computeRecord(sourceId, mediaId);
+			const record = await ccipVectorService.computeRecord(
+				sourceId,
+				mediaId,
+				force,
+			);
+			verifyInference();
+			if (!record) {
+				output.write = async () => {};
+				break;
+			}
 			output.write = (tx) =>
 				new PostgresCcipVectorStore(requireJobTransaction(tx)).upsert(record);
 			break;
@@ -161,7 +189,7 @@ export async function prepare(
 				mediaId,
 				claim.claimToken,
 			);
-			output.write = staged.publish;
+			output.write = (tx) => staged.publish(requireJobTransaction(tx));
 			output.afterCommit = () =>
 				notifySource(sourceId, "thumbnail-generated", {
 					mediaId,
@@ -274,35 +302,57 @@ export async function ensureMediaOutput(
 	sourceId: string,
 	mediaId: string,
 	kind: "thumbnail" | "metadata" | "tagging",
+	refresh = kind !== "tagging",
 ) {
 	const config = services.getConfigService().getConfig();
-	const input = await getExecutor().transaction(async (tx) => {
-		const row = await states.request(
-			mediaId,
-			mediaTask(kind, config),
-			tx,
-			kind !== "tagging",
-		);
-		if (row.input.sourceId !== sourceId.toLowerCase())
-			throw new Error("Media not found in source");
-		return row;
-	});
+	const request = (force: boolean) =>
+		getExecutor().transaction(async (tx) => {
+			const row = await states.request(
+				mediaId,
+				mediaTask(kind, config),
+				tx,
+				force,
+			);
+			if (row.input.sourceId !== sourceId.toLowerCase())
+				throw new Error("Media not found in source");
+			return row;
+		});
+	let input = await request(refresh);
+	if (
+		kind === "tagging" &&
+		(input.status === "ready" || input.status === "failed")
+	) {
+		if (input.status === "ready") {
+			const { taggingService } = await import("../services/tagging-service");
+			const cached = await taggingService.getTagsForMedia(
+				input.input.sourceId,
+				input.input.mediaId,
+				{ cacheOnly: true },
+			);
+			if (cached) return cached;
+		}
+		input = await request(true);
+	}
 	const deadline = Date.now() + 30000;
 	let row = input;
 	let tags: TaggingResponse | undefined;
 	while (row.status !== "ready") {
 		if (
 			row.status === "failed" ||
-			row.requestedRevision !== input.requestedRevision ||
-			Date.now() > deadline
+			row.requestedRevision !== input.requestedRevision
 		)
 			throw new Error("Media output unavailable");
+		if (Date.now() > deadline)
+			throw Object.assign(new Error("Timed out waiting for media output"), {
+				code: "ETIMEDOUT",
+			});
 		const claim =
 			row.status === "pending" && !row.ticketId
 				? await states.claim(
 						[kind],
+						// Reserve one extra slot for video inference alongside background repair.
 						kind === "thumbnail"
-							? 1
+							? 2
 							: kind === "metadata"
 								? config.jobs.concurrency
 								: config.jobs.aiConcurrency,

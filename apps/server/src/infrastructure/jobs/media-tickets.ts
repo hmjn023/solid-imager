@@ -61,6 +61,7 @@ export async function processMediaTicket(
 	const outputs: { claim: MediaProcessingClaim; result: JobOutput }[] = [];
 	const claims: MediaProcessingClaim[] = [];
 	const errors: unknown[] = [];
+	let thumbnailError: string | undefined;
 	const scope = and(
 		eq(states.ticketId, job.id),
 		eq(states.claimToken, token),
@@ -79,9 +80,14 @@ export async function processMediaTicket(
 				.update(states)
 				.set({
 					status: status === "pending" ? "pending" : "failed",
+					// Completed image imports cannot be retried as a whole. Allow a cache repair.
+					...(status === "completed" && thumbnailError
+						? { ticketId: null }
+						: {}),
 					lastError:
-						error ??
-						(status === "cancelled" ? "Cancelled" : "Media attempt failed"),
+						status === "cancelled"
+							? "Cancelled"
+							: (error ?? thumbnailError ?? "Media attempt failed"),
 					availableAt:
 						status === "pending"
 							? sql`(select available_at from ${jobs} where id=${job.id})`
@@ -140,11 +146,26 @@ export async function processMediaTicket(
 			}
 			claims.push(claim);
 			const result: JobOutput = {};
-			const cleanup = await prepare(claim, result);
+			const force =
+				ticket.type === "auto_tagging" || ticket.type === "extract_ccip_vector"
+					? (ticket.payload.force ?? false)
+					: true;
+			const cleanup = await prepare(claim, result, undefined, force);
 			if (cleanup) cleanups.push(cleanup);
 			if (!result.write) throw new Error("Media processing produced no output");
 			outputs.push({ claim, result });
 		} catch (error) {
+			const current = claims.at(-1);
+			if (
+				ticket.type === "processMedia" &&
+				target.kind === "thumbnail" &&
+				current?.input.task.kind === "thumbnail" &&
+				current.input.mediaType === "image" &&
+				!signal?.aborted
+			) {
+				thumbnailError = error instanceof Error ? error.message : String(error);
+				continue;
+			}
 			errors.push(error);
 			if (!grouped) break;
 		}
@@ -167,14 +188,42 @@ export async function processMediaTicket(
 					JSON.stringify(
 						mediaTaskSchema.parse(mediaTask(task.kind, config())),
 					) === JSON.stringify(task);
-				const done =
-					valid() &&
-					(await withJobExecutor(tx, () =>
-						repo.complete(claim, async (handle) => {
-							await result.write?.(handle, queue);
-							if (!valid()) throw new Error("Processing configuration changed");
-						}),
-					));
+				let done = false;
+				try {
+					done =
+						valid() &&
+						(await withJobExecutor(tx, () =>
+							repo.complete(claim, async (handle) => {
+								await result.write?.(handle, queue);
+								if (!valid())
+									throw new Error("Processing configuration changed");
+							}),
+						));
+				} catch (error) {
+					// Only a filesystem failure in the thumbnail savepoint is optional.
+					// Claim loss, input changes and database failures must still roll back the job.
+					if (
+						ticket.type !== "processMedia" ||
+						task.kind !== "thumbnail" ||
+						claim.input.mediaType !== "image" ||
+						!isRecord(error) ||
+						typeof error.syscall !== "string" ||
+						![
+							"rename",
+							"link",
+							"open",
+							"unlink",
+							"stat",
+							"lstat",
+							"write",
+						].includes(error.syscall)
+					)
+						throw error;
+					thumbnailError =
+						error instanceof Error ? error.message : error.syscall;
+					result.afterCommit = undefined;
+					continue;
+				}
 				if (!done) {
 					if (!grouped || !output.progress)
 						throw new Error("Media claim superseded");

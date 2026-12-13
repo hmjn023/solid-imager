@@ -37,19 +37,36 @@ const config = structuredClone(defaultAppConfig);
 const source = crypto.randomUUID(),
 	id = crypto.randomUUID();
 let dir: string;
+let generation = 0;
+let switchEndpoint = false;
+let metadataError = false;
+let thumbnailError = false;
+let lastForce: boolean | undefined;
+let lastSkip: boolean | undefined;
+
 vi.mock("~/infrastructure/service-registry", () => ({
 	services: {
-		getConfigService: () => ({ getConfig: () => config }),
+		getConfigService: () => ({
+			getConfig: () => config,
+			get aiGeneration() {
+				return generation;
+			},
+		}),
 		getJobRepository: () => ({ requestMediaProcessing }),
 		getImageProcessor: () => ({
-			extractMetadata: async () => ({ prompt: "test", tags: [] }),
+			extractMetadata: async (_: string, strict: boolean) => {
+				if (metadataError && strict) throw new Error("Cannot read");
+				return { prompt: "test", tags: [] };
+			},
 		}),
 	},
 }));
 vi.mock("~/infrastructure/processing/image-processor", () => ({
 	ImageProcessor: {
-		generateThumbnail: async (from: string, to: string) =>
-			fs.copyFile(from, to),
+		generateThumbnail: async (from: string, to: string) => {
+			if (thumbnailError) throw new Error("EACCES");
+			await fs.copyFile(from, to);
+		},
 	},
 }));
 vi.mock("~/infrastructure/services/tagging-service", () => ({
@@ -57,8 +74,12 @@ vi.mock("~/infrastructure/services/tagging-service", () => ({
 		getTagsForMedia: async (
 			_: string,
 			mediaId: string,
-			options: { output: JobOutput },
+			options: { output: JobOutput; cacheOnly?: boolean; skipCache?: boolean },
 		) => {
+			if (options.cacheOnly) return null;
+			lastSkip = options.skipCache;
+			if (switchEndpoint) generation += 2;
+
 			options.output.write = async (tx) => {
 				await requireJobTransaction(tx)
 					.update(medias)
@@ -70,15 +91,22 @@ vi.mock("~/infrastructure/services/tagging-service", () => ({
 }));
 vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
 	ccipVectorService: {
-		computeRecord: async (mediaSourceId: string, mediaId: string) => ({
-			mediaId,
-			mediaSourceId,
-			model: CCIP_MODEL,
-			embeddingVersion: CCIP_EMBEDDING_VERSION,
-			vector: Array.from({ length: CCIP_VECTOR_DIMENSIONS }, () => 0.01),
-			extractedAt: new Date(),
-			mediaModifiedAt: new Date(0),
-		}),
+		computeRecord: async (
+			mediaSourceId: string,
+			mediaId: string,
+			force: boolean,
+		) => {
+			lastForce = force;
+			return {
+				mediaId,
+				mediaSourceId,
+				model: CCIP_MODEL,
+				embeddingVersion: CCIP_EMBEDDING_VERSION,
+				vector: Array.from({ length: CCIP_VECTOR_DIMENSIONS }, () => 0.01),
+				extractedAt: new Date(),
+				mediaModifiedAt: new Date(0),
+			};
+		},
 	},
 }));
 beforeAll(async () => {
@@ -140,8 +168,15 @@ oracleProperty({
 		config.jobs.enableAutoTagging = tag;
 		config.jobs.enableAutoCcipExtraction = ccip;
 		await db.delete(mediaProcessingStates);
+		await db.delete(mediaGenerationInfo);
+		await db.delete(ccipEmbeddings);
+		await db.update(medias).set({ description: null }).where(eq(medias.id, id));
+		for (const size of [256, 512] as const)
+			await fs.rm(getThumbnailPath(source, id, size), { force: true });
 		const request = () =>
-			requestMediaProcessing(source, id, { skipMetadataExtraction: skip });
+			requestMediaProcessing(source.toUpperCase(), id, {
+				skipMetadataExtraction: skip,
+			});
 		await request();
 		for (const kind of ["metadata", "thumbnail", "tagging", "ccip"] as const) {
 			const claim = await states.claim([kind]);
@@ -256,7 +291,11 @@ import {
 	listProcessing,
 	retryProcessing,
 } from "~/infrastructure/services/media-state-service";
-import { mediaTask, requestCcip } from "~/infrastructure/jobs/media-tasks";
+import {
+	mediaTask,
+	requestCcip,
+	ensureMediaOutput,
+} from "~/infrastructure/jobs/media-tasks";
 import { JobOutputError } from "@solid-imager/db";
 
 const TICKET = "media-ticket-publication";
@@ -332,7 +371,9 @@ oracleProperty({
 			JobRepository.finishAttempt(
 				job.id,
 				job.attemptCount ?? 1,
-				{ status: "completed", result: null },
+				action === "cancel"
+					? { status: "failed", error: "late failure" }
+					: { status: "completed", result: null },
 				job.claimToken,
 				output,
 			);
@@ -347,6 +388,8 @@ oracleProperty({
 			);
 		} else await finish();
 		const [row] = await states.list(id);
+		if (action === "cancel") expect(row.lastError).toBe("Cancelled");
+		expect(lastSkip).toBe(true);
 		observe("ticket", {
 			status: row.status,
 			published:
@@ -432,87 +475,104 @@ it("shares the AI pool between legacy tickets and independent claims", async () 
 	await db.delete(jobs);
 });
 
-it("publishes import outputs and queues both AI stages under the original target", async () => {
-	await db.delete(jobs);
-	await db.delete(mediaProcessingStates);
-	config.jobs.enableAutoCcipExtraction = true;
-	config.jobs.enableAutoTagging = true;
-	const root = await JobRepository.create({
-		type: "import_batch_parent",
-		mediaSourceId: source,
-		status: "in_progress",
-		payload: { total: 1, processed: 0, failed: 0 },
-	});
-	const target = await JobRepository.create({
-		type: "import_batch_target",
-		mediaSourceId: source,
-		status: "in_progress",
-		parentId: root.id,
-		payload: { label: "fixture" },
-	});
-	const work = await JobRepository.create({
-		type: "processMedia",
-		mediaSourceId: source,
-		parentId: target.id,
-		status: "in_progress",
-		attemptCount: 1,
-		payload: {
-			mediaId: id,
-			sourcePath: dir,
-			importBatchId: root.id,
-			importTargetId: target.id,
-		},
-	});
-	const output: JobOutput = {};
-	try {
-		expect(await processMediaTicket(work, output)).toBe(true);
-		expect(
-			await JobRepository.finishAttempt(
-				work.id,
-				1,
-				{ status: "completed", result: null },
-				work.claimToken,
-				output,
-			),
-		).toBe("completed");
-		expect((await states.list(id)).map((row) => row.status)).toEqual([
-			"ready",
-			"ready",
-		]);
-		const children = await db
-			.select()
-			.from(jobs)
-			.where(eq(jobs.parentId, target.id));
-		expect(children.map((row) => row.type).sort()).toEqual([
-			"auto_tagging",
-			"extract_ccip_vector",
-			"processMedia",
-		]);
-		for (const type of ["auto_tagging", "extract_ccip_vector"]) {
-			const [child] = await JobRepository.claimPending(1, {
-				includeTypes: [type],
-			});
-			const result: JobOutput = {};
-			expect(await processMediaTicket(child, result)).toBe(true);
+it.each(["none", "render", "publish"])(
+	"publishes import metadata and both AI stages with thumbnail failure=%s",
+	async (failure) => {
+		const failThumbnail = failure !== "none";
+		thumbnailError = failure === "render";
+		await db.delete(jobs);
+		await db.delete(mediaProcessingStates);
+		config.jobs.enableAutoCcipExtraction = true;
+		config.jobs.enableAutoTagging = true;
+		const root = await JobRepository.create({
+			type: "import_batch_parent",
+			mediaSourceId: source,
+			status: "in_progress",
+			payload: { total: 1, processed: 0, failed: 0 },
+		});
+		const target = await JobRepository.create({
+			type: "import_batch_target",
+			mediaSourceId: source,
+			status: "in_progress",
+			parentId: root.id,
+			payload: { label: "fixture" },
+		});
+		const work = await JobRepository.create({
+			type: "processMedia",
+			mediaSourceId: source,
+			parentId: target.id,
+			status: "in_progress",
+			attemptCount: 1,
+			payload: {
+				mediaId: id,
+				sourcePath: dir,
+				importBatchId: root.id,
+				importTargetId: target.id,
+			},
+		});
+		const output: JobOutput = {};
+		try {
+			expect(await processMediaTicket(work, output)).toBe(true);
+			if (failure === "publish")
+				vi.spyOn(fs, "link").mockRejectedValueOnce(
+					Object.assign(new Error("EACCES"), { syscall: "link" }),
+				);
 			expect(
 				await JobRepository.finishAttempt(
-					child.id,
+					work.id,
 					1,
 					{ status: "completed", result: null },
-					child.claimToken,
-					result,
+					work.claimToken,
+					output,
 				),
 			).toBe("completed");
+			expect((await states.list(id)).map((row) => row.status)).toEqual([
+				"ready",
+				failThumbnail ? "failed" : "ready",
+			]);
+			if (failThumbnail)
+				expect((await states.list(id))[1].lastError).toBe("EACCES");
+			const children = await db
+				.select()
+				.from(jobs)
+				.where(eq(jobs.parentId, target.id));
+			expect(children.map((row) => row.type).sort()).toEqual([
+				"auto_tagging",
+				"extract_ccip_vector",
+				"processMedia",
+			]);
+			for (const type of ["auto_tagging", "extract_ccip_vector"]) {
+				const [child] = await JobRepository.claimPending(1, {
+					includeTypes: [type],
+				});
+				const result: JobOutput = {};
+				expect(await processMediaTicket(child, result)).toBe(true);
+				expect(
+					await JobRepository.finishAttempt(
+						child.id,
+						1,
+						{ status: "completed", result: null },
+						child.claimToken,
+						result,
+					),
+				).toBe("completed");
+			}
+			expect(
+				(await states.list(id)).filter((row) => row.status === "ready"),
+			).toHaveLength(failThumbnail ? 3 : 4);
+			expect(lastForce).toBe(false);
+			expect(lastSkip).toBe(false);
+			expect((await JobRepository.findById(target.id))?.status).toBe(
+				"completed",
+			);
+		} finally {
+			thumbnailError = false;
+			vi.restoreAllMocks();
+			await output.media?.cleanup();
+			await db.delete(jobs);
 		}
-		expect(
-			(await states.list(id)).filter((row) => row.status === "ready"),
-		).toHaveLength(4);
-		expect((await JobRepository.findById(target.id))?.status).toBe("completed");
-	} finally {
-		await output.media?.cleanup();
-		await db.delete(jobs);
-	}
-});
+	},
+);
 
 it("restores the previous pair after interrupted publication and ignores a newer replacement", async () => {
 	const { stageThumbnails, recoverThumbnailPublication } =
@@ -526,20 +586,23 @@ it("restores the previous pair after interrupted publication and ignores a newer
 	await fs.mkdir(path.dirname(small), { recursive: true });
 	await fs.writeFile(big, "old-large");
 	await fs.writeFile(small, "old-small");
+	await fs.utimes(big, 100, 100);
 	const root = path.dirname(big);
 	for (const replaced of [false, true]) {
-		const staged = await stageThumbnails(
-			path.join(dir, "input"),
-			source,
-			id,
-			claim.claimToken,
-		);
-		await expect(
-			states.complete(claim, async () => {
-				await staged.publish();
-				throw new Error("Simulate crash before commit");
-			}),
-		).rejects.toThrow("Simulate crash before commit");
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const staged = await stageThumbnails(
+				path.join(dir, "input"),
+				source,
+				id,
+				claim.claimToken,
+			);
+			await expect(
+				states.complete(claim, async (tx) => {
+					await staged.publish(requireJobTransaction(tx));
+					throw new Error("Simulate crash before commit");
+				}),
+			).rejects.toThrow("Simulate crash before commit");
+		}
 		if (replaced) {
 			await fs.writeFile(big + ".tmp", "newer");
 			await fs.rename(big + ".tmp", big);
@@ -552,6 +615,7 @@ it("restores the previous pair after interrupted publication and ignores a newer
 		expect(await fs.readFile(big, "utf8")).toBe(
 			replaced ? "newer" : "old-large",
 		);
+		if (!replaced) expect((await fs.stat(big)).mtimeMs).toBe(100000);
 		expect(await fs.readFile(small, "utf8")).toBe("old-small");
 	}
 });
@@ -584,6 +648,10 @@ it("keeps an attached retry off the standalone queue and preserves its DB deadli
 	await db.update(mediaProcessingStates).set({ availableAt: new Date(0) });
 	expect(await states.claim(["ccip"])).toBeNull();
 	await JobRepository.requestCancellation(ticket.id);
+	expect((await states.list(id))[0]).toMatchObject({
+		status: "failed",
+		lastError: "Cancelled",
+	});
 	await states.recoverExpired(20);
 	expect((await states.list(id))[0].status).toBe("failed");
 	await db.delete(jobs);
@@ -623,4 +691,122 @@ it("only publishes the successful CCIP members of a partially failed batch", asy
 		failed: 1,
 	});
 	await db.delete(jobs);
+});
+
+it("keeps old metadata after a read error and allows explicit same-revision recovery", async () => {
+	await db.delete(mediaProcessingStates);
+	await ensureMediaOutput(source, id, "metadata");
+	metadataError = true;
+	try {
+		await expect(ensureMediaOutput(source, id, "metadata")).rejects.toThrow();
+		expect((await db.select().from(mediaGenerationInfo))[0].prompt).toBe(
+			"test",
+		);
+		expect((await states.list(id))[0].status).toBe("failed");
+	} finally {
+		metadataError = false;
+	}
+	await expect(
+		ensureMediaOutput(source, id, "metadata", false),
+	).rejects.toThrow();
+	await ensureMediaOutput(source, id, "metadata");
+	expect((await states.list(id))[0].status).toBe("ready");
+});
+
+it("repairs only missing thumbnails, even after a terminal failure", async () => {
+	await db.delete(mediaProcessingStates);
+	config.jobs.enableAutoCcipExtraction = true;
+	config.jobs.enableAutoTagging = true;
+	const repair = () =>
+		requestMediaProcessing(source, id, {
+			refresh: true,
+			skipMetadataExtraction: true,
+			repairOnly: true,
+		});
+	await repair();
+	const current = await states.claim(["thumbnail"]);
+	if (!current) throw new Error("Expected thumbnail");
+	await states.fail(current, "EACCES", false);
+	await repair();
+	expect(await states.list(id)).toMatchObject([
+		{ status: "pending", input: { task: { kind: "thumbnail" } } },
+	]);
+});
+
+it("recomputes removed AI tags within a fresh claim", async () => {
+	await db.delete(mediaProcessingStates);
+	await ensureMediaOutput(source, id, "tagging");
+	await db.update(medias).set({ description: null }).where(eq(medias.id, id));
+	await ensureMediaOutput(source, id, "tagging");
+	expect(
+		(await db.select().from(medias).where(eq(medias.id, id)))[0].description,
+	).toBe("tagged");
+});
+
+it.each([true, false])(
+	"rejects A-B-A inference settings changes for ticket=%s",
+	async (ticket) => {
+		await db.delete(jobs);
+		await db.delete(mediaProcessingStates);
+		await db.update(medias).set({ description: null }).where(eq(medias.id, id));
+		switchEndpoint = true;
+		try {
+			if (ticket) {
+				await JobRepository.create({
+					type: "auto_tagging",
+					mediaSourceId: source,
+					payload: { mediaId: id, force: true },
+				});
+				const [job] = await JobRepository.claimPending(1);
+				const output: JobOutput = {};
+				await expect(processMediaTicket(job, output)).rejects.toThrow(
+					"configuration changed",
+				);
+				await JobRepository.finishAttempt(
+					job.id,
+					1,
+					{ status: "failed", error: "changed" },
+					job.claimToken,
+					output,
+				);
+			} else {
+				await states.request(id, mediaTask("tagging", config));
+				const claim = await states.claim(["tagging"]);
+				if (!claim) throw new Error("Expected tagging");
+				await mediaTasks.run(claim);
+			}
+			expect((await states.list(id))[0].status).not.toBe("ready");
+			expect(
+				(await db.select().from(medias).where(eq(medias.id, id)))[0]
+					.description,
+			).toBeNull();
+		} finally {
+			switchEndpoint = false;
+			await db.delete(jobs);
+		}
+	},
+);
+
+it("renders an inference frame while an unrelated repair holds the background slot", async () => {
+	await db.delete(mediaProcessingStates);
+	const other = crypto.randomUUID();
+	await db.insert(medias).values({
+		id: other,
+		mediaSourceId: source,
+		fileName: "busy",
+		filePath: "busy",
+		mediaType: "video",
+		width: 1,
+		height: 1,
+	});
+	try {
+		await requestMediaProcessing(source, other, { thumbnailOnly: true });
+		const busy = await states.claim(["thumbnail"], 1, other);
+		if (!busy) throw new Error("Expected background repair");
+		await ensureMediaOutput(source, id, "thumbnail");
+		expect((await states.list(id))[0].status).toBe("ready");
+		expect((await states.list(other))[0].claimToken).toBe(busy.claimToken);
+	} finally {
+		await db.delete(medias).where(eq(medias.id, other));
+	}
 });

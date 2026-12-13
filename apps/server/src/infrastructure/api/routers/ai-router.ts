@@ -291,19 +291,18 @@ export const aiRouter = os.router({
 			}
 
 			const managed = services.getJobRepository().requestMediaProcessing;
-			const computed = managed
-				? await (
+			const cached = () =>
+				taggingService.getTagsForMedia(
+					mediaSourceId.toLowerCase(),
+					mediaId.toLowerCase(),
+					{ cacheOnly: true },
+				);
+			const result = managed
+				? ((await (
 						await import("../../jobs/media-tasks")
-					).ensureMediaOutput(mediaSourceId, mediaId, "tagging")
-				: undefined;
-			// A cache read may also infer when the model returns no tags. Never publish outside the claim.
-			const result =
-				computed ??
-				(await taggingService.getTagsForMedia(
-					mediaSourceId,
-					mediaId,
-					managed ? { output: {} } : undefined,
-				));
+					).ensureMediaOutput(mediaSourceId, mediaId, "tagging")) ??
+					(await cached()))
+				: await taggingService.getTagsForMedia(mediaSourceId, mediaId);
 			if (!result) {
 				throw new Error("AI tagging is unavailable for this media source");
 			}
@@ -500,7 +499,10 @@ export const aiRouter = os.router({
 			);
 			if (state?.status === "pending" || state?.status === "in_progress")
 				return { status: "processing" as const };
-			if (status.status === "ready" || status.status === "stale") {
+			if (
+				state?.status !== "failed" &&
+				(status.status === "ready" || status.status === "stale")
+			) {
 				return status;
 			}
 			const latestJob = await findLatestCcipJob(
@@ -516,7 +518,9 @@ export const aiRouter = os.router({
 			}
 			if (
 				state?.status === "failed" &&
-				(!latestJob || state.updatedAt > latestJob.updatedAt)
+				(!latestJob ||
+					latestJob.status !== "failed" ||
+					state.updatedAt >= latestJob.updatedAt)
 			)
 				return {
 					status: "failed" as const,

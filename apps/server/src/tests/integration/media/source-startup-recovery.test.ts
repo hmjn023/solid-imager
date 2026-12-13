@@ -90,6 +90,32 @@ describe("interrupted source startup recovery", () => {
 		if (directory) await fs.rm(directory, { recursive: true, force: true });
 	});
 
+	it("repairs metadata when the existing import only renders thumbnails", async () => {
+		const [media] = await db
+			.select()
+			.from(medias)
+			.where(eq(medias.mediaSourceId, sourceId));
+		await services.getJobRepository().create({
+			type: "processMedia",
+			mediaSourceId: sourceId,
+			payload: {
+				mediaId: media.id,
+				sourcePath: directory,
+				skipMetadataExtraction: true,
+			},
+		});
+		vi.spyOn(FileWatcherService, "startMonitoringAll").mockResolvedValueOnce(
+			undefined,
+		);
+		await new MaintenanceService(
+			services.getMediaRepository(),
+			services.getJobRepository(),
+			services.getSourceRepository(),
+		).performStartupChecks();
+		expect(
+			(await states.list(media.id)).map((row) => row.input.task.kind),
+		).toEqual(["metadata"]);
+	});
 	it("restores missing media and processing stages from disk during startup without duplicate registration", async () => {
 		const maintenance = new MaintenanceService(
 			services.getMediaRepository(),

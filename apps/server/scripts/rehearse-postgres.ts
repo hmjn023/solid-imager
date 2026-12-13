@@ -738,6 +738,37 @@ async function mediaProcessingRace() {
 		const [connection] = await b.client<
 			{ pid: number }[]
 		>`select pg_backend_pid() as pid`;
+		// Simulate a deletion that has locked the source but has not reached its media yet.
+		let waiting: Promise<typeof first> | undefined;
+		await a.db.transaction(async (tx) => {
+			await tx
+				.select({ id: mediaSources.id })
+				.from(mediaSources)
+				.where(eq(mediaSources.id, media.mediaSourceId))
+				.for("update");
+			waiting = b.mediaProcessing.request(id, task);
+			const deadline = Date.now() + 5000;
+			for (;;) {
+				const [result] = await tx
+					.select({
+						blocked: sql<boolean>`pg_backend_pid()=any(pg_blocking_pids(${connection.pid}::int))`,
+					})
+					.from(medias)
+					.where(eq(medias.id, id));
+				if (result.blocked) break;
+				assert.ok(
+					Date.now() < deadline,
+					"processing did not wait on the source",
+				);
+				await Bun.sleep(10);
+			}
+			await tx
+				.select({ id: medias.id })
+				.from(medias)
+				.where(eq(medias.id, id))
+				.for("update", { noWait: true });
+		});
+		assert.equal((await waiting)?.requestedRevision, first.requestedRevision);
 		let late: Promise<boolean> | undefined;
 		const next = await a.db.transaction(async (tx) => {
 			const replacement = await a.mediaProcessing.request(
