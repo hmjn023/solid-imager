@@ -90,6 +90,7 @@ export class MediaUploadService {
 		owner?: ImportWorkOwner,
 		guard?: UploadPhase,
 	): Promise<UploadResponse> {
+		if (owner && !guard) throw new Error("Batch uploads require a claim guard");
 		const phase: UploadPhase = guard ?? ((work) => work());
 		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
 		const mediaSource = await this.sourceRepository.findById(validatedSourceId);
@@ -166,19 +167,18 @@ export class MediaUploadService {
 								overwrite: uploadRequest.overwrite,
 								autoIncrement: uploadRequest.autoIncrement,
 							}),
-					...(owner &&
-						guard && {
-							publish: async (
-								info: MediaStorageResult,
-								commit: () => Promise<void>,
-							) => {
-								await phase(async () => {
-									await checkpoint(info);
-									await commit();
-								});
-								published = true;
-							},
-						}),
+					...(owner && {
+						publish: async (
+							info: MediaStorageResult,
+							commit: () => Promise<void>,
+						) => {
+							await phase(async () => {
+								await checkpoint(info);
+								await commit();
+							});
+							published = true;
+						},
+					}),
 				});
 				if (owner && !published) await phase(() => checkpoint(stored));
 				return stored;

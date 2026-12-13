@@ -1,5 +1,14 @@
+import { lockPgliteDirectory } from "../../infrastructure/db/pglite-lock";
 import { execFile } from "node:child_process";
-import { cp, mkdtemp, rm, symlink, truncate } from "node:fs/promises";
+import {
+	cp,
+	mkdir,
+	mkdtemp,
+	rename,
+	rm,
+	symlink,
+	truncate,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -29,6 +38,7 @@ beforeAll(async () => {
 		const db = drizzle({ client, relations });
 		await migrate(db, { migrationsFolder: await oldSchema(root) });
 		await seed(db, root);
+		expect(() => createPglite(template)).toThrow("already in use");
 		expected = await snapshot(db);
 		expect(expected.jobs).toHaveLength(3);
 		indexPath = (
@@ -221,3 +231,160 @@ it("rolls back an on-disk upgrade with duplicate work and releases the lock", as
 		await reopened.close();
 	}
 }, 30000);
+
+const LOCK_LOCATION = "pglite-directory-identity";
+oracleProperty({
+	id: LOCK_LOCATION,
+	law: {
+		statement:
+			"A live lock belongs to the database directory even if the same directory is reached through a different parent.",
+		authority: "#957",
+		limits:
+			"Rename the locked directory to give it another absolute path without privileged mounts. Only lock operations run during the rename.",
+	},
+	owns: ["src/infrastructure/db/pglite-lock.ts#lockPgliteDirectory"],
+	histories: {
+		arbitrary: fc.boolean(),
+		runs: 2,
+		fixedSeeds: [619],
+		fixed: [{ name: "different parent", history: true }],
+	},
+	model: () => true,
+	driver: async (moved, observe) => {
+		const folder = await mkdtemp(join(root, "mount-"));
+		const dir = join(folder, "db");
+		const alias = moved ? join(folder, "other", "db") : dir;
+		await mkdir(join(folder, "other"));
+		const release = lockPgliteDirectory(dir);
+		try {
+			if (moved) await rename(dir, alias);
+			try {
+				const second = lockPgliteDirectory(alias);
+				second();
+				observe("blocked", false);
+			} catch (error) {
+				if (
+					!(error instanceof Error) ||
+					!error.message.includes("already in use")
+				)
+					throw error;
+				observe("blocked", true);
+			}
+		} finally {
+			if (moved) await rename(alias, dir);
+			release();
+		}
+	},
+	check: (moved, trace, model) =>
+		differs(moved ? "alias" : "same", LOCK_LOCATION, trace[0]?.value, model) ??
+		pass,
+	calibrations: [
+		{
+			name: "independent locks",
+			law: LOCK_LOCATION,
+			history: { fixed: "different parent" },
+			corrupt: (trace) => trace.map((entry) => ({ ...entry, value: false })),
+		},
+	],
+});
+
+// Reuse a dedicated in-memory catalog. Roll back every injected fault.
+let catalog: ReturnType<typeof createPglite>;
+beforeAll(async () => {
+	catalog = createPglite();
+	await migrate(drizzle({ client: catalog }), {
+		migrationsFolder: MIGRATIONS_DIR,
+	});
+}, 30000);
+afterAll(async () => {
+	await catalog?.close();
+});
+const INDEX_LAW = "required-job-unique-indexes";
+const INDEX_NAMES = [
+	"uq_jobs_active_media_work",
+	"uq_jobs_active_vector",
+	"uq_jobs_batch_tagging_item",
+	"uq_jobs_active_thumbnail",
+	"uq_jobs_active_tag_dictionary_refresh",
+	"uq_jobs_import_media_step",
+];
+oracleProperty({
+	id: INDEX_LAW,
+	timeout: 60000,
+	law: {
+		statement:
+			"All required unique indexes must be valid and belong to jobs before startup.",
+		authority: "#957",
+		limits:
+			"Only disposable PGlite copies. Invalid catalog state is simulated in a rolled-back transaction.",
+	},
+	owns: ["src/infrastructure/db/pglite-check.ts#checkPgliteRuntime"],
+	histories: {
+		arbitrary: fc.record({
+			index: fc.constantFrom(...INDEX_NAMES),
+			fault: fc.constantFrom("missing", "invalid", "nonunique", "wrong-table"),
+		}),
+		runs: 2,
+		fixedSeeds: [619],
+		fixed: [
+			{
+				name: "missing vector",
+				history: { index: INDEX_NAMES[1], fault: "missing" },
+			},
+			{
+				name: "missing batch",
+				history: { index: INDEX_NAMES[2], fault: "missing" },
+			},
+			{ name: "invalid", history: { index: INDEX_NAMES[0], fault: "invalid" } },
+			{
+				name: "nonunique",
+				history: { index: INDEX_NAMES[0], fault: "nonunique" },
+			},
+			{
+				name: "wrong table",
+				history: { index: INDEX_NAMES[0], fault: "wrong-table" },
+			},
+		],
+	},
+	model: () => true,
+	driver: async ({ index, fault }, observe) => {
+		const client = catalog;
+		await checkPgliteRuntime(client);
+		await client.exec("BEGIN");
+		try {
+			if (fault === "invalid")
+				await client.query(
+					"UPDATE pg_index SET indisvalid=false WHERE indexrelid=$1::regclass",
+					[index],
+				);
+			else {
+				await client.exec("DROP INDEX " + index);
+				if (fault === "nonunique")
+					await client.exec("CREATE INDEX " + index + " ON jobs(id)");
+				if (fault === "wrong-table")
+					await client.exec("CREATE UNIQUE INDEX " + index + " ON media(id)");
+			}
+			let refused = false;
+			try {
+				await checkPgliteRuntime(client);
+			} catch (error) {
+				if (!(error instanceof Error) || !error.message.includes(index))
+					throw error;
+				refused = true;
+			}
+			observe("refused", refused);
+		} finally {
+			await client.exec("ROLLBACK");
+		}
+	},
+	check: (history, trace, model) =>
+		differs(history.fault, INDEX_LAW, trace[0]?.value, model) ?? pass,
+	calibrations: [
+		{
+			name: "ignored index",
+			law: INDEX_LAW,
+			history: { fixed: "missing vector" },
+			corrupt: (trace) => trace.map((entry) => ({ ...entry, value: false })),
+		},
+	],
+});

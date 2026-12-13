@@ -58,7 +58,8 @@ function removeOwner(directory: string, marker: string) {
 export function lockPgliteDirectory(path: string) {
 	mkdirSync(path, { recursive: true, mode: 0o700 });
 	const directory = realpathSync(path);
-	const lock = directory + ".solid-imager-lock";
+	// A bind mount can expose the data directory without exposing its parent.
+	const lock = join(directory, ".solid-imager-lock");
 	const marker = process.pid + "-" + pidNamespace() + "-" + randomUUID();
 	const pending = mkdtempSync(lock + "-");
 	writeFileSync(join(pending, marker), "");
