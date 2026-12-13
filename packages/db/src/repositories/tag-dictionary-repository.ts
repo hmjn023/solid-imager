@@ -1,3 +1,4 @@
+import { activeClaim } from "./job-lease";
 import {
 	canonicalTagName,
 	normalizeTagDictionaryQuery,
@@ -112,7 +113,7 @@ async function matchDictionaryNames(
 
 async function assertRefreshAttempt(
 	db: DrizzleExecutor,
-	attempt: { id: string; number: number },
+	attempt: { id: string; number: number; claimToken?: string | null },
 ) {
 	const [owner] = await db
 		.select({ id: jobs.id })
@@ -121,6 +122,7 @@ async function assertRefreshAttempt(
 			and(
 				eq(jobs.id, attempt.id),
 				eq(jobs.attemptCount, attempt.number),
+				activeClaim(attempt.claimToken),
 				eq(jobs.status, "in_progress"),
 				isNull(jobs.cancelRequestedAt),
 			),

@@ -19,6 +19,8 @@ export type Job = {
 	cancelRequestedAt?: Date | null;
 	cancelledAt?: Date | null;
 	attemptCount?: number;
+	claimToken?: string | null;
+	leaseExpiresAt?: Date | null;
 	startedAt?: Date | null;
 	finishedAt?: Date | null;
 	artifactPath?: string | null;
@@ -32,6 +34,7 @@ export type Job = {
 export type VectorJobAttempt = {
 	id: string;
 	attemptCount: number;
+	claimToken?: string | null;
 	mediaSourceId: string;
 };
 
@@ -81,6 +84,7 @@ export type IJobRepository = {
 		id: string,
 		attemptCount: number,
 		outcome: JobAttemptOutcome,
+		claimToken: Job["claimToken"],
 	): Promise<JobTerminalStatus | null>;
 	/** Finalizes an open aggregate only after its known item count is accounted for. */
 	finishBatch(id: string): Promise<JobTerminalStatus | null>;
@@ -98,28 +102,12 @@ export type IJobRepository = {
 			includeTypes?: string[];
 		},
 	): Promise<Job[]>;
-	markAsInProgress(id: string): Promise<void>;
-	markAsCompleted(
-		id: string,
-		result: unknown,
-		attemptCount: number,
-	): Promise<boolean>;
-	markAsFailed(
-		id: string,
-		error: string,
-		attemptCount: number,
-	): Promise<boolean>;
 	/** Reopens failed work and its existing targets in one transaction. */
 	retryFailedBatch(
 		id: string,
 		replacementUploadId?: string,
 	): Promise<Job | null>;
 	requestCancellation(id: string): Promise<void>;
-	markAsCancelled(
-		id: string,
-		reason: string | undefined,
-		attemptCount: number,
-	): Promise<boolean>;
 	isCancellationRequested(id: string): Promise<boolean>;
 	setArtifact(
 		id: string,
@@ -130,8 +118,14 @@ export type IJobRepository = {
 			size: number;
 			expiresAt: Date;
 		},
+		claimToken: Job["claimToken"],
 	): Promise<void>;
-	update(id: string, data: Partial<Job>, attempt?: number): Promise<void>;
+	update(
+		id: string,
+		data: Partial<Job>,
+		attempt?: number,
+		claimToken?: string | null,
+	): Promise<void>;
 	setBatchTotal(parentId: string, total: number): Promise<BatchProgress>;
 	recordBatchChildOutcome(
 		parentId: string,
@@ -139,6 +133,7 @@ export type IJobRepository = {
 		attempt: number,
 		processed: number,
 		failed: number,
+		claimToken: Job["claimToken"],
 	): Promise<BatchProgress | null>;
 	incrementProgress(
 		id: string,
@@ -160,5 +155,10 @@ export type IJobRepository = {
 			standaloneOnly?: boolean;
 		},
 	): Promise<Job[]>;
-	requeueStaleInProgress(olderThan: Date): Promise<number>;
+	renewLease(
+		id: string,
+		attempt: number,
+		claimToken: Job["claimToken"],
+	): Promise<boolean>;
+	requeueStaleInProgress(): Promise<number>;
 };

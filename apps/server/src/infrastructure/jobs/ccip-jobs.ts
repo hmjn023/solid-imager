@@ -90,7 +90,10 @@ async function finalizeBatchParent(
 }
 
 /** Queues CCIP extraction in chunks and sets the parent total to the number of distinct media IDs, including previously dispatched items on resume. */
-export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
+export async function processBatchCcipDispatchJob(
+	job: Job,
+	signal?: AbortSignal,
+): Promise<void> {
 	const payload = batchCcipDispatchPayloadSchema.parse(job.payload);
 	const force = payload.force ?? false;
 	const batchSize = payload.batchSize ?? 1000;
@@ -130,6 +133,7 @@ export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
 	let dispatchedCount = 0;
 
 	while (true) {
+		signal?.throwIfAborted();
 		const rows = await db
 			.select({
 				id: medias.id,
@@ -197,6 +201,7 @@ export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
 		}
 		for (let i = 0; i < jobRows.length; i += CHILD_INSERT_CHUNK) {
 			const chunk = jobRows.slice(i, i + CHILD_INSERT_CHUNK);
+			signal?.throwIfAborted();
 			await db.insert(jobs).values(chunk);
 		}
 		for (const row of targetRows) {
@@ -263,6 +268,7 @@ export async function processCcipExtractionJob(job: Job): Promise<void> {
 			{
 				id: job.id,
 				attemptCount: job.attemptCount ?? 0,
+				claimToken: job.claimToken,
 				mediaSourceId: job.mediaSourceId,
 			},
 		);
@@ -304,6 +310,7 @@ async function processCcipExtractionBatch(
 			{
 				id: job.id,
 				attemptCount: job.attemptCount ?? 0,
+				claimToken: job.claimToken,
 				mediaSourceId: job.mediaSourceId,
 			},
 		);
@@ -362,6 +369,7 @@ async function updateParentProgress(
 		job.attemptCount ?? 0,
 		processed,
 		failed,
+		job.claimToken,
 	);
 	if (!progress || progress.total <= 0) {
 		return;

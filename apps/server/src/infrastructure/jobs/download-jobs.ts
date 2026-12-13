@@ -215,6 +215,7 @@ async function handleTwitterDownload(
 				job.id,
 				{ payload: { ...payload, downloadOutputs: outputs, nextOutput } },
 				owner.attempt,
+				owner.claimToken,
 			);
 	};
 	if (!checkpoint.downloadOutputs) await checkpointOutputs(0);
@@ -788,6 +789,7 @@ async function registerPublishedDownload(
 				},
 			},
 			owner.attempt,
+			owner.claimToken,
 		);
 	}
 	await registerMedia(newMedia, mediaSourceId, item, basePath, owner);

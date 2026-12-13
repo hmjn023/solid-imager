@@ -82,8 +82,9 @@ describe("processJob", () => {
 		const job = createJob("batch_ccip_dispatch", null);
 		processBatchCcipDispatchJob.mockResolvedValueOnce(undefined);
 
-		await expect(processJob(job)).resolves.toBeUndefined();
-		expect(processBatchCcipDispatchJob).toHaveBeenCalledWith(job);
+		const { signal } = new AbortController();
+		await expect(processJob(job, signal)).resolves.toBeUndefined();
+		expect(processBatchCcipDispatchJob).toHaveBeenCalledWith(job, signal);
 	});
 
 	it("allows bulk_tagging_dispatch without mediaSourceId", async () => {

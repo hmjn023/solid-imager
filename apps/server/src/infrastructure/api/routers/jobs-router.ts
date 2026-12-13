@@ -313,6 +313,8 @@ export const jobsRouter = os.router({
 			.update(jobs)
 			.set({
 				status: "pending",
+				claimToken: null,
+				leaseExpiresAt: null,
 				error: null,
 				result: null,
 				cancelRequestedAt: null,

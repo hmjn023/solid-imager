@@ -86,6 +86,7 @@ export async function processAutoTaggingJob(job: Job): Promise<void> {
 				job.attemptCount ?? 0,
 				1,
 				0,
+				job.claimToken,
 			);
 			if (!progress || progress.total === 0) {
 				return;
@@ -111,6 +112,7 @@ export async function processAutoTaggingJob(job: Job): Promise<void> {
 				job.attemptCount ?? 0,
 				0,
 				1,
+				job.claimToken,
 			);
 			if (progress && progress.total > 0) {
 				notifyJob("job-progress", {

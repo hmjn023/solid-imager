@@ -1,6 +1,7 @@
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import { isRecord } from "@solid-imager/core/utils";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { activeClaim } from "./job-lease";
 import { jobs, medias } from "../schema";
 import type { DrizzleExecutor } from "../types";
 import { normalizedPayloadExpression } from "./job-payload";
@@ -38,6 +39,7 @@ export async function lockVectorWrite(
 			and(
 				eq(jobs.id, owner.id),
 				eq(jobs.attemptCount, owner.attemptCount),
+				activeClaim(owner.claimToken),
 				eq(jobs.status, "in_progress"),
 				isNull(jobs.cancelRequestedAt),
 			),

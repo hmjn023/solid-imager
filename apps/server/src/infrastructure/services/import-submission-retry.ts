@@ -1,3 +1,4 @@
+import { activeClaim, jobClock } from "@solid-imager/db";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -87,7 +88,7 @@ export async function submitBatchUpload(
 				"upload",
 				file,
 			);
-			await db
+			const [saved] = await db
 				.update(jobs)
 				.set({
 					payload: sql`payload || jsonb_build_object('uploadInput',${JSON.stringify(input)}::jsonb)`,
@@ -96,10 +97,13 @@ export async function submitBatchUpload(
 					and(
 						eq(jobs.id, id),
 						eq(jobs.attemptCount, owner.attempt),
+						activeClaim(owner.claimToken),
 						eq(jobs.status, "in_progress"),
 						isNull(jobs.cancelRequestedAt),
 					),
-				);
+				)
+				.returning({ id: jobs.id });
+			if (!saved) throw new Error("Upload lease lost or cancelled");
 			if (await JobRepository.isCancellationRequested(id))
 				throw new Error("Upload cancelled");
 			return MediaService.uploadMedia(sourceId, file, originalOptions, owner);
@@ -159,12 +163,14 @@ export async function replayImportSubmission(job: Job) {
 	if (!(await blob.exists())) {
 		// Storage may have expired since the retry was queued. Hand this work back
 		// to the uploader without releasing the batch's preparation barrier.
-		await db
+		const [released] = await db
 			.update(jobs)
 			.set({
 				status: "pending",
 				startedAt: null,
-				updatedAt: new Date(),
+				updatedAt: jobClock,
+				claimToken: null,
+				leaseExpiresAt: null,
 				payload: sql`payload || '{"awaitingFile":true}'::jsonb`,
 			})
 			.where(
@@ -172,9 +178,12 @@ export async function replayImportSubmission(job: Job) {
 					eq(jobs.id, job.id),
 					eq(jobs.status, "in_progress"),
 					eq(jobs.attemptCount, owner.attempt),
+					activeClaim(owner.claimToken),
 					isNull(jobs.cancelRequestedAt),
 				),
-			);
+			)
+			.returning({ id: jobs.id });
+		if (!released) throw new Error("Upload lease lost or cancelled");
 		await notifyBatchState(JobRepository, owner.importBatchId);
 		return;
 	}

@@ -120,7 +120,11 @@ describe("tag dictionary repository", () => {
 		expect(queued).not.toBeNull();
 		expect(await job.createIfUnique({ type, payload })).toBeNull();
 		const [running] = await job.claimPending(1, { includeTypes: [type] });
-		const attempt = { id: running.id, number: running.attemptCount ?? 0 };
+		const attempt = {
+			id: running.id,
+			number: running.attemptCount ?? 0,
+			claimToken: running.claimToken,
+		};
 		expect(running.id).toBe(queued?.id);
 		expect(await job.createIfUnique({ type, payload })).toBeNull();
 		await tagDictionary.replace(
@@ -194,9 +198,9 @@ describe("tag dictionary repository", () => {
 
 		await db
 			.update(schema.jobs)
-			.set({ updatedAt: new Date(0) })
+			.set({ leaseExpiresAt: new Date(0) })
 			.where(eq(schema.jobs.id, running.id));
-		expect(await job.requeueStaleInProgress(new Date())).toBe(1);
+		expect(await job.requeueStaleInProgress()).toBe(1);
 		const [redelivered] = await job.claimPending(1, { includeTypes: [type] });
 		expect(redelivered.attemptCount).toBe(attempt.number + 1);
 		await expect(
@@ -208,10 +212,15 @@ describe("tag dictionary repository", () => {
 		).rejects.toThrow("attempt ended");
 		expect(await tagDictionary.detail(tag.name)).not.toBeNull();
 
-		await job.finishAttempt(redelivered.id, redelivered.attemptCount ?? 0, {
-			status: "completed",
-			result: {},
-		});
+		await job.finishAttempt(
+			redelivered.id,
+			redelivered.attemptCount ?? 0,
+			{
+				status: "completed",
+				result: {},
+			},
+			redelivered.claimToken,
+		);
 		expect((await tagDictionary.status()).job?.status).toBe("completed");
 		expect(await job.createIfUnique({ type, payload })).not.toBeNull();
 	});
@@ -276,7 +285,11 @@ describe("tag dictionary repository", () => {
 		const [running] = await job.claimPending(1, {
 			includeTypes: [TAG_DICTIONARY_JOB],
 		});
-		const attempt = { id: running.id, number: running.attemptCount ?? 0 };
+		const attempt = {
+			id: running.id,
+			number: running.attemptCount ?? 0,
+			claimToken: running.claimToken,
+		};
 		await tagDictionary.replace(
 			{
 				source: "tags",

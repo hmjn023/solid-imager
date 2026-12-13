@@ -260,13 +260,28 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+### ジョブの実行権と期限（#619）
+
+[実行権のオラクル](../packages/db/src/repositories/job-lease.oracle.test.ts)は、取得、延長、期限切れ、取消、回収、再取得、成功・失敗の確定を生成する。別のジョブの token や古い token を現在の試行番号と組み合わせた場合も拒否し、各操作の戻り値と永続化された状態を照合する。期限切れは試験用 DB の期限を変更して再現する。
+
+- 取得時に DB が行ごとに UUID の `claim_token` を発行し、`lease_expires_at` を DB 時刻の 1 時間後に設定する。Worker は 5 分ごとに延長する。進捗更新や取消要求による `updated_at` の変更は実行権を延長しない。
+- 延長と終了確定は、実行中の行の ID・試行番号・token が一致し、行ロック取得後も期限内の場合だけ受け付ける。取消要求後の延長は拒否し、有効な所有者の終了報告または期限切れ回収で取消を確定する。回収・終了時には token と期限を消す。再取得時は新しい token が必要になる。
+- [専用 PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)は東京とロサンゼルスのセッションで、同一行の競合回収、ロック待ち中の期限切れ、古い token の拒否を検証する。Worker の強制停止と DB 異常終了後も、新しい所有者だけが確定できることを確認する。
+- [移行](../apps/server/drizzle/20261213100812_job_leases/migration.sql)では旧 Worker と新規投入を停止し、旧版と新版を混在させない。既存の実行中ジョブで両列とも NULL の行は、従来の更新時刻から 1 時間後に回収対象になる。進捗用の親行は除外する。手動での token 発行や一括再投入は不要。
+- 延長を拒否された Worker は中断シグナルを送る。CCIP の一括投入と EmbeddingGemma の一括処理は途中で確認する。すでに開始した外部推論やファイル操作の強制停止、業務出力とジョブ終了の同時確定は保証しない。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-dispatch-service.test job-repository.test ai-batch-targets job-state-persistence tagging-jobs embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
 ### 単体ベクトル抽出の投入と書き込み（#619）
 
 [Oracles の回帰試験](../apps/server/src/tests/integration/ai/vector-admission.oracle.test.ts)は、同一 CCIP 要求の連続投入と、メディア変更後の旧結果の書き込みを修正前に検出した。手動・自動の投入、取得、取消、完了、回収、メディア更新の履歴を生成する。推論は実行せず、保存されたベクトルの値まで照合する。
 
 - CCIP と EmbeddingGemma の単体要求では、種別、ソース、メディア、強制実行の有無、モデル名・バージョン・DB のメディア更新日時をキーにする。強制実行の省略は false と同じ。自動投入は重複時に追加件数を増やさず、API は既存 ID を返す。取消処理中の同一要求と実行中の同一要求にぶつかる手動再試行は競合を返す。
 - 子ジョブは親ごとに集計する。別バッチの要求や異なる revision は統合しない。旧形式の revision 不明な行は legacy として分離する。旧 JSON 文字列形式は索引の対象外なので、移行前に処理を終える。複数メディアの配列、ソース単位のジョブ、任意の payload の統合はこの制約の対象外。
-- ジョブからのベクトル保存は、同じトランザクションでジョブとメディアをロックし、試行番号、実行状態、取消、ソース、対象と更新時点を確認する。新規の単体要求はマイクロ秒単位の revision も照合する。子ジョブでは推論前の日時をミリ秒単位で照合する。ジョブの終了確定は別トランザクション。claim token、期限切れ前の停止、タグやファイルの保護は未検証。
+- ジョブからのベクトル保存は、同じトランザクションでジョブとメディアをロックし、試行番号、token、有効期限、実行状態、取消、ソース、対象と更新時点を確認する。新規の単体要求はマイクロ秒単位の revision も照合する。子ジョブでは推論前の日時をミリ秒単位で照合する。ジョブの終了確定は別トランザクション。タグやファイルの保護は別途検証する。
 
 #### 移行前の確認
 

@@ -1,3 +1,4 @@
+import { activeClaim } from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -119,7 +120,10 @@ export async function queueEmbeddingBatch(
 	});
 }
 
-export async function processEmbeddingBatchJob(job: Job): Promise<void> {
+export async function processEmbeddingBatchJob(
+	job: Job,
+	signal?: AbortSignal,
+): Promise<void> {
 	const startedAt = performance.now();
 	const payload = batchPayloadSchema.parse(job.payload);
 	const service = getEmbeddingSearchService();
@@ -137,6 +141,7 @@ export async function processEmbeddingBatchJob(job: Job): Promise<void> {
 				and(
 					eq(jobs.id, job.id),
 					eq(jobs.attemptCount, job.attemptCount ?? 0),
+					activeClaim(job.claimToken),
 					eq(jobs.status, "in_progress"),
 				),
 			)
@@ -165,11 +170,13 @@ export async function processEmbeddingBatchJob(job: Job): Promise<void> {
 		const rows = await targetQuery(payload, cursor).limit(100);
 		if (rows.length === 0) break;
 		for (const row of rows) {
+			signal?.throwIfAborted();
 			const currentJob = await repository.findById(job.id);
 			if (
 				!currentJob ||
 				currentJob.cancelRequestedAt ||
 				currentJob.status === "cancelled" ||
+				currentJob.claimToken !== job.claimToken ||
 				currentJob.attemptCount !== job.attemptCount
 			) {
 				logger.info(
@@ -183,6 +190,7 @@ export async function processEmbeddingBatchJob(job: Job): Promise<void> {
 				await service.extract(row.mediaSourceId, row.id, payload.force, {
 					id: job.id,
 					attemptCount: job.attemptCount ?? 0,
+					claimToken: job.claimToken,
 					mediaSourceId: row.mediaSourceId,
 				});
 				processed += 1;
@@ -221,9 +229,14 @@ export async function processEmbeddingBatchJob(job: Job): Promise<void> {
 			"EmbeddingGemma 2 batch failed",
 		);
 		// A user retry must revisit failed media; successful current vectors are skipped.
-		await repository.update(job.id, {
-			payload: { force: payload.force, mediaSourceId: payload.mediaSourceId },
-		});
+		await repository.update(
+			job.id,
+			{
+				payload: { force: payload.force, mediaSourceId: payload.mediaSourceId },
+			},
+			job.attemptCount ?? 0,
+			job.claimToken,
+		);
 		throw new Error(`${failed} EmbeddingGemma 2 extraction(s) failed`);
 	}
 	logger.info(
@@ -260,6 +273,7 @@ export async function processEmbeddingExtractionJob(job: Job): Promise<void> {
 			{
 				id: job.id,
 				attemptCount: job.attemptCount ?? 0,
+				claimToken: job.claimToken,
 				mediaSourceId: job.mediaSourceId,
 			},
 		);

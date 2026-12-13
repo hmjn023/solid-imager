@@ -85,7 +85,12 @@ async function resultTypes() {
 			const [claimed] = await job.claimPending(1);
 			assert.equal(claimed.id, id);
 			assert.equal(
-				await job.finishAttempt(id, 1, { status: "completed", result }),
+				await job.finishAttempt(
+					id,
+					1,
+					{ status: "completed", result },
+					claimed.claimToken,
+				),
 				"completed",
 			);
 			assert.deepEqual((await job.findById(id))?.result, result);
@@ -200,10 +205,15 @@ async function compete() {
 		assert.equal(await b.job.findById(parentId), null);
 		await Promise.all([
 			a.job.requestCancellation(id),
-			b.job.finishAttempt(id, 1, {
-				status: "completed",
-				result: { saved: true },
-			}),
+			b.job.finishAttempt(
+				id,
+				1,
+				{
+					status: "completed",
+					result: { saved: true },
+				},
+				claims[0].claimToken,
+			),
 		]);
 		const [row] = await a.db.select().from(jobs);
 		assert.ok(row.status === "cancelled" || row.status === "completed");
@@ -215,6 +225,85 @@ async function compete() {
 		);
 		console.log(
 			"parallel admission, claim, batch rollback and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function leases() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		await a.client`SET TIME ZONE 'Asia/Tokyo'`;
+		await b.client`SET TIME ZONE 'America/Los_Angeles'`;
+		const { id } = await a.job.create({ type: "processMedia" });
+		const [first] = await a.job.claimPending(1);
+		assert.ok(first.claimToken);
+		assert.ok(first.leaseExpiresAt);
+		await b.client`update jobs set updated_at=timestamp '1970-01-01' where id=${id}`;
+		assert.equal(await b.job.requeueStaleInProgress(), 0);
+		assert.equal(await b.job.renewLease(id, 1, first.claimToken), true);
+		const [row] = await a.client<
+			{ valid: boolean }[]
+		>`select lease_expires_at between clock_timestamp()+interval '59 minutes' and clock_timestamp()+interval '61 minutes' as valid from jobs where id=${id}`;
+		assert.equal(row.valid, true);
+		// Hold a pure row lock until the waiting heartbeat has passed its deadline.
+		await a.client`update jobs set lease_expires_at=clock_timestamp()+interval '1 second' where id=${id}`;
+		const [connection] = await b.client<
+			{ pid: number }[]
+		>`SELECT pg_backend_pid() AS pid`;
+		let heartbeat: Promise<boolean> | undefined;
+		await a.client.begin(async (tx) => {
+			await tx`SELECT id FROM jobs WHERE id=${id} FOR UPDATE`;
+			heartbeat = b.job.renewLease(id, 1, first.claimToken);
+			const [blocked] = await tx<
+				{ blocked: boolean }[]
+			>`SELECT pg_backend_pid()=ANY(pg_blocking_pids(${connection.pid}::int)) AS blocked FROM pg_sleep(0.25)`;
+			assert.equal(blocked.blocked, true);
+			await tx`SELECT pg_sleep(1)`;
+		});
+		assert.equal(await heartbeat, false);
+		await a.client`update jobs set lease_expires_at=clock_timestamp(), updated_at=timestamp '2099-01-01' where id=${id}`;
+		assert.equal(await a.job.renewLease(id, 1, first.claimToken), false);
+		assert.equal(
+			await b.job.finishAttempt(
+				id,
+				1,
+				{ status: "failed", error: "expired" },
+				first.claimToken,
+			),
+			null,
+		);
+		const counts = await Promise.all([
+			a.job.requeueStaleInProgress(),
+			b.job.requeueStaleInProgress(),
+		]);
+		assert.equal(counts[0] + counts[1], 1);
+		const [next] = await b.job.claimPending(1);
+		assert.notEqual(next.claimToken, first.claimToken);
+		assert.equal(await a.job.renewLease(id, 2, first.claimToken), false);
+		assert.equal(
+			await a.job.finishAttempt(
+				id,
+				2,
+				{ status: "completed", result: null },
+				first.claimToken,
+			),
+			null,
+		);
+		assert.equal(
+			await b.job.finishAttempt(
+				id,
+				2,
+				{ status: "completed", result: null },
+				next.claimToken,
+			),
+			"completed",
+		);
+		console.log(
+			"database clock, concurrent lease recovery and stale token rejection passed",
 		);
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
@@ -244,7 +333,8 @@ async function vectorAdmission() {
 				}),
 			]);
 			assert.equal(first.id, second.id);
-			assert.equal((await a.job.claimPending(1))[0].id, first.id);
+			const [initial] = await a.job.claimPending(1);
+			assert.equal(initial.id, first.id);
 			assert.equal(await b.job.createIfUnique(request), null);
 			const [before] = await a.client<
 				{ stamp: string }[]
@@ -259,6 +349,7 @@ async function vectorAdmission() {
 				const newStore = new PostgresEmbeddingStore(b.db);
 				const old = {
 					id: first.id,
+					claimToken: initial.claimToken,
 					attemptCount: 1,
 					mediaSourceId: media.mediaSourceId,
 				};
@@ -277,11 +368,16 @@ async function vectorAdmission() {
 					version: EMBEDDING_GEMMA_VERSION,
 					vector,
 				};
-				await b.job.requeueStaleInProgress(new Date(Date.now() + 60000));
+				await b.client`UPDATE jobs SET lease_expires_at=clock_timestamp() WHERE id=${first.id}`;
+				await b.job.requeueStaleInProgress();
 				const [next] = await b.job.claimPending(1);
 				assert.equal(next.attemptCount, 2);
 				await Promise.all([
-					newStore.upsert(record, { ...old, attemptCount: 2 }),
+					newStore.upsert(record, {
+						...old,
+						attemptCount: 2,
+						claimToken: next.claimToken,
+					}),
 					assert.rejects(
 						oldStore.upsert({ ...record, vector: vector.map((v) => -v) }, old),
 						/Vector job no longer current/,
@@ -290,7 +386,11 @@ async function vectorAdmission() {
 				assert.equal((await oldStore.get(media.mediaId))?.vector[0], 1);
 				await a.client`UPDATE media SET modified_at=modified_at+interval '1 microsecond' WHERE id=${media.mediaId}`;
 				await assert.rejects(
-					newStore.upsert(record, { ...old, attemptCount: 2 }),
+					newStore.upsert(record, {
+						...old,
+						attemptCount: 2,
+						claimToken: next.claimToken,
+					}),
 					/Vector job no longer current/,
 				);
 				console.log(
@@ -346,18 +446,52 @@ async function ccipBatch() {
 			(await findLatestCcipJob(b.db, source.id, target))?.id,
 			mixed.id,
 		);
-		assert.equal((await a.job.claimPending(2)).length, 2);
+		const children = await a.job.claimPending(2);
+		assert.equal(children.length, 2);
+		const token = (id: string) =>
+			children.find((child) => child.id === id)?.claimToken;
 		await Promise.all([
-			a.job.recordBatchChildOutcome(parent.id, mixed.id, 1, 1, 1),
-			b.job.recordBatchChildOutcome(parent.id, success.id, 1, 1, 0),
+			a.job.recordBatchChildOutcome(
+				parent.id,
+				mixed.id,
+				1,
+				1,
+				1,
+				token(mixed.id),
+			),
+			b.job.recordBatchChildOutcome(
+				parent.id,
+				success.id,
+				1,
+				1,
+				0,
+				token(success.id),
+			),
 		]);
-		await a.job.recordBatchChildOutcome(parent.id, mixed.id, 1, 1, 1);
+		await a.job.recordBatchChildOutcome(
+			parent.id,
+			mixed.id,
+			1,
+			1,
+			1,
+			token(mixed.id),
+		);
 		await Promise.all([
-			a.job.finishAttempt(mixed.id, 1, {
-				status: "failed",
-				error: "partial failure",
-			}),
-			b.job.finishAttempt(success.id, 1, { status: "completed", result: null }),
+			a.job.finishAttempt(
+				mixed.id,
+				1,
+				{
+					status: "failed",
+					error: "partial failure",
+				},
+				token(mixed.id),
+			),
+			b.job.finishAttempt(
+				success.id,
+				1,
+				{ status: "completed", result: null },
+				token(success.id),
+			),
 		]);
 		const final = await b.job.findById(parent.id);
 		assert.equal(final?.status, "failed");
@@ -405,19 +539,31 @@ async function interruptWorker(phase: "before" | "after") {
 			).length,
 			phase === "after" ? 1 : 0,
 		);
-		await job.requeueStaleInProgress(new Date(Date.now() + 60000));
+		const previous = await job.findById(id);
+		await client`UPDATE jobs SET lease_expires_at=clock_timestamp() WHERE id=${id}`;
+		await job.requeueStaleInProgress();
 		const [next] = await job.claimPending(1);
 		assert.equal(next.id, id);
 		assert.equal(next.attemptCount, 2);
 		assert.equal(
-			await job.finishAttempt(id, 1, { status: "completed", result: "old" }),
+			await job.finishAttempt(
+				id,
+				1,
+				{ status: "completed", result: "old" },
+				previous?.claimToken,
+			),
 			null,
 		);
 		assert.equal(
-			await job.finishAttempt(id, 2, {
-				status: "completed",
-				result: { attempt: 2 },
-			}),
+			await job.finishAttempt(
+				id,
+				2,
+				{
+					status: "completed",
+					result: { attempt: 2 },
+				},
+				next.claimToken,
+			),
 			"completed",
 		);
 		await verifyResult(client, id, (await job.findById(id))?.result, {
@@ -462,15 +608,21 @@ async function crash() {
 		const row = await fresh.job.findById(id);
 		assert.ok(row, "committed job disappeared after immediate shutdown");
 		assert.equal(row.status, "in_progress");
-		await fresh.job.requeueStaleInProgress(new Date(Date.now() + 60000));
+		await fresh.client`UPDATE jobs SET lease_expires_at=clock_timestamp() WHERE id=${id}`;
+		await fresh.job.requeueStaleInProgress();
 		const [claimed] = await fresh.job.claimPending(1);
 		assert.equal(claimed.id, id);
 		assert.equal(claimed.attemptCount, 2);
 		assert.equal(
-			await fresh.job.finishAttempt(id, 1, {
-				status: "failed",
-				error: "stale",
-			}),
+			await fresh.job.finishAttempt(
+				id,
+				1,
+				{
+					status: "failed",
+					error: "stale",
+				},
+				row.claimToken,
+			),
 			null,
 		);
 	} finally {
@@ -511,6 +663,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	start();
 	await migration();
 	await compete();
+	await leases();
 	await vectorAdmission();
 	await ccipBatch();
 	await resultTypes();

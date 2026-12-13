@@ -36,7 +36,8 @@ function getThumbnailJobHandlers(): ThumbnailJobHandlers {
 }
 
 /** Dispatches a job to its type-specific handler; most types require a media source ID. */
-export async function processJob(job: Job) {
+export async function processJob(job: Job, signal?: AbortSignal) {
+	signal?.throwIfAborted();
 	if (job.type === "tag_dictionary_refresh") {
 		const { processTagDictionaryRefresh } =
 			await import("./tag-dictionary-service");
@@ -78,7 +79,7 @@ export async function processJob(job: Job) {
 	} else if (job.type === "extract_embedding_batch") {
 		const { processEmbeddingBatchJob } =
 			await import("~/infrastructure/jobs/embedding-jobs");
-		await processEmbeddingBatchJob(job);
+		await processEmbeddingBatchJob(job, signal);
 	} else if (job.type === "extract_ccip_vector") {
 		const { processCcipExtractionJob } =
 			await import("~/infrastructure/jobs/ccip-jobs");
@@ -88,7 +89,7 @@ export async function processJob(job: Job) {
 	} else if (job.type === "batch_ccip_dispatch") {
 		const { processBatchCcipDispatchJob } =
 			await import("~/infrastructure/jobs/ccip-jobs");
-		await processBatchCcipDispatchJob(job);
+		await processBatchCcipDispatchJob(job, signal);
 	} else if (job.type === "generate_thumbnail") {
 		await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
 	} else if (job.type === "source_export") {

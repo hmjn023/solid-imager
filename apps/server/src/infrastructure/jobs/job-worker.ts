@@ -48,7 +48,6 @@ function toJsonSafeValue(value: unknown): JsonSafeValue {
 	return null;
 }
 
-const StaleInProgressJobMs = 60 * 60 * 1000;
 const SingleAdmissionInterval = 16;
 const JobHeartbeatMs = 5 * 60 * 1000;
 const PublicJobFailureMessage = "Job failed";
@@ -97,7 +96,10 @@ export class JobWorker {
 	private activeExportJobs = 0;
 
 	private readonly jobRepo: IJobRepository;
-	private readonly processor: (job: Job) => Promise<unknown>;
+	private readonly processor: (
+		job: Job,
+		signal?: AbortSignal,
+	) => Promise<unknown>;
 
 	private readonly aiJobTypes = new Set([
 		"auto_tagging",
@@ -110,7 +112,7 @@ export class JobWorker {
 
 	constructor(
 		jobRepo: IJobRepository,
-		processor: (job: Job) => Promise<unknown>,
+		processor: (job: Job, signal?: AbortSignal) => Promise<unknown>,
 		private readonly offload: () => Promise<void> = async () => {},
 	) {
 		this.jobRepo = jobRepo;
@@ -390,17 +392,33 @@ export class JobWorker {
 		if (isExportJob) {
 			this.activeExportJobs++;
 		}
+		const controller = new AbortController();
+		let renewing = false;
 		const heartbeatId = setInterval(() => {
-			void Promise.resolve(
-				this.jobRepo.update(job.id, { updatedAt: new Date() }, attemptCount),
-			).catch((error) => {
-				logger.error(
-					{ err: error, jobId: job.id },
-					"Failed to update job heartbeat",
-				);
-			});
+			if (renewing) return;
+			renewing = true;
+			void this.jobRepo
+				.renewLease(job.id, attemptCount, job.claimToken)
+				.then((renewed) => {
+					if (!renewed) {
+						clearInterval(heartbeatId);
+						controller.abort(new Error("Job lease lost or cancelled"));
+						logger.warn(
+							{ jobId: job.id, attemptCount },
+							"Job heartbeat rejected",
+						);
+					}
+				})
+				.catch((error) =>
+					logger.error(
+						{ err: error, jobId: job.id },
+						"Failed to update job heartbeat",
+					),
+				)
+				.finally(() => {
+					renewing = false;
+				});
 		}, JobHeartbeatMs);
-
 		logger.info(
 			{
 				jobId: job.id,
@@ -416,7 +434,7 @@ export class JobWorker {
 				await this.finishAttempt(job, { status: "cancelled" });
 				return;
 			}
-			const result = await this.processor(job);
+			const result = await this.processor(job, controller.signal);
 			await this.finishAttempt(job, {
 				status: "completed",
 				result:
@@ -457,6 +475,7 @@ export class JobWorker {
 			job.id,
 			job.attemptCount ?? 0,
 			outcome,
+			job.claimToken,
 		);
 		if (!status) {
 			logger.warn(
@@ -520,11 +539,10 @@ export class JobWorker {
 	}
 
 	private async recoverStaleJobs() {
-		const olderThan = new Date(Date.now() - StaleInProgressJobMs);
 		try {
-			const count = await this.jobRepo.requeueStaleInProgress(olderThan);
+			const count = await this.jobRepo.requeueStaleInProgress();
 			if (count > 0) {
-				logger.warn({ count, olderThan }, "Requeued stale in-progress jobs");
+				logger.warn({ count }, "Requeued stale in-progress jobs");
 				this.requestPoll();
 			}
 			try {

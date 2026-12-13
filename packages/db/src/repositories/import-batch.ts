@@ -351,7 +351,7 @@ function readImportMetadata(payload: unknown) {
 /** Rebuild stranded imports from their terminal targets after ordinary work recovery has committed. */
 export async function reconcileStaleImportBatches(
 	db: DrizzleExecutor,
-	olderThan: Date,
+	olderThan: SQL,
 ) {
 	const stale = and(
 		eq(jobs.type, "import_batch_parent"),

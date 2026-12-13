@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
 import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
 import {
@@ -141,10 +142,15 @@ oracleProperty({
 				for (const row of await db.select().from(jobs)) {
 					if (row.status !== "in_progress") continue;
 					if (a === "cancel") await repo.requestCancellation(row.id);
-					await repo.finishAttempt(row.id, row.attemptCount, {
-						status: "completed",
-						result: null,
-					});
+					await repo.finishAttempt(
+						row.id,
+						row.attemptCount,
+						{
+							status: "completed",
+							result: null,
+						},
+						row.claimToken,
+					);
 				}
 			} else if (a === "auto")
 				jobId = (
@@ -226,22 +232,32 @@ it("rejects conflicting retries and does not accept a cancelling attempt as new 
 	await db.delete(jobs);
 	const input = { mediaId, mediaSourceId, force: false };
 	const first = await call(aiRouter.startCcipExtraction, input);
-	await repo.claimPending(1);
-	await repo.finishAttempt(first.jobId, 1, {
-		status: "failed",
-		error: "fixture",
-	});
+	const [firstClaim] = await repo.claimPending(1);
+	await repo.finishAttempt(
+		first.jobId,
+		1,
+		{
+			status: "failed",
+			error: "fixture",
+		},
+		firstClaim.claimToken,
+	);
 	const second = await call(aiRouter.startCcipExtraction, input);
 	await expect(
 		call(jobsRouter.retry, { id: first.jobId }),
 	).rejects.toMatchObject({ code: "CONFLICT" });
 	expect((await repo.findById(first.jobId))?.status).toBe("failed");
-	await repo.claimPending(1);
+	const [secondClaim] = await repo.claimPending(1);
 	await repo.requestCancellation(second.jobId);
 	await expect(call(aiRouter.startCcipExtraction, input)).rejects.toMatchObject(
 		{ code: "CONFLICT" },
 	);
-	await repo.finishAttempt(second.jobId, 1, { status: "cancelled" });
+	await repo.finishAttempt(
+		second.jobId,
+		1,
+		{ status: "cancelled" },
+		secondClaim.claimToken,
+	);
 	expect((await call(aiRouter.startCcipExtraction, input)).jobId).not.toBe(
 		second.jobId,
 	);
@@ -330,23 +346,33 @@ oracleProperty({
 		for (const [i, step] of steps.entries()) {
 			let accepted = false;
 			if (step === "reclaim" && !terminal) {
-				await repo.requeueStaleInProgress(new Date(Date.now() + 60000));
+				await db
+					.update(jobs)
+					.set({ leaseExpiresAt: new Date(0) })
+					.where(eq(jobs.status, "in_progress"));
+				await repo.requeueStaleInProgress();
 				[current] = await repo.claimPending(1);
 			} else if (step === "change")
 				await db.update(medias).set({ modifiedAt: date(i + 1) });
 			else if (step === "cancel" || step === "finish") {
 				if (step === "cancel") await repo.requestCancellation(first.id);
 				else
-					await repo.finishAttempt(first.id, current.attemptCount ?? 0, {
-						status: "completed",
-						result: null,
-					});
+					await repo.finishAttempt(
+						first.id,
+						current.attemptCount ?? 0,
+						{
+							status: "completed",
+							result: null,
+						},
+						current.claimToken,
+					);
 				terminal = true;
 			} else if (step === "write" || step === "old") {
 				const job = step === "old" ? first : current;
 				const owner = {
 					id: job.id,
 					attemptCount: job.attemptCount ?? 0,
+					claimToken: job.claimToken,
 					mediaSourceId,
 				};
 				const vector = Array.from(

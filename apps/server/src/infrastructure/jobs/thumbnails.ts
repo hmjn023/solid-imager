@@ -457,6 +457,7 @@ async function updateThumbnailParentProgress(
 		job.attemptCount ?? 0,
 		succeeded ? 1 : 0,
 		succeeded ? 0 : 1,
+		job.claimToken,
 	);
 	if (!progress) {
 		return;

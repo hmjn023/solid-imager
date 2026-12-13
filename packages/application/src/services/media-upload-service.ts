@@ -116,6 +116,7 @@ export class MediaUploadService {
 			(!work ||
 				work.status !== "in_progress" ||
 				work.attemptCount !== owner.attempt ||
+				work.claimToken !== owner.claimToken ||
 				work.cancelRequestedAt)
 		)
 			throw new Error("Upload no longer active");
@@ -154,6 +155,7 @@ export class MediaUploadService {
 						owner.workId,
 						{ payload: { ...payload, savedUploadPath: fileInfo.filePath } },
 						owner.attempt,
+						owner.claimToken,
 					);
 			}
 		} catch (error) {

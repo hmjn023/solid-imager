@@ -1179,6 +1179,8 @@ export const jobs = pgTable(
 		cancelledAt: timestamp("cancelled_at"),
 		/** 実行回数（Retryを含む） */
 		attemptCount: integer("attempt_count").notNull().default(0),
+		claimToken: uuid("claim_token"),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
 		/** 最後にworkerが実行を開始した日時 */
 		startedAt: timestamp("started_at"),
 		/** 最後の実行が終了した日時 */
@@ -1236,6 +1238,11 @@ export const jobs = pgTable(
 			.on(table.type)
 			.where(
 				sql`${table.type} = 'tag_dictionary_refresh' AND ${table.status} IN ('pending', 'in_progress')`,
+			),
+		index("idx_jobs_active_lease")
+			.on(table.leaseExpiresAt)
+			.where(
+				sql`${table.status} = 'in_progress' AND ${table.leaseExpiresAt} IS NOT NULL`,
 			),
 		index("idx_jobs_cancelable")
 			.on(table.status, table.updatedAt)

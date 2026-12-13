@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { call } from "@orpc/server";
 import { createRepositories } from "@solid-imager/db";
 import { jobs, mediaSources, medias } from "@solid-imager/db/schema";
@@ -198,10 +199,15 @@ it.each([0, 3])(
 		const [dispatch] = await repo.claimPending(1);
 		await processBatchCcipDispatchJob(dispatch);
 		await processBatchCcipDispatchJob(dispatch);
-		await repo.finishAttempt(dispatch.id, 1, {
-			status: "completed",
-			result: null,
-		});
+		await repo.finishAttempt(
+			dispatch.id,
+			1,
+			{
+				status: "completed",
+				result: null,
+			},
+			dispatch.claimToken,
+		);
 		const children = await repo.claimPending(10);
 		expect(children).toHaveLength(count ? 2 : 0);
 		if (count) {
@@ -213,10 +219,15 @@ it.each([0, 3])(
 				{ status: "rejected", reason: new Error("infer") },
 			]);
 			await expect(processCcipExtractionJob(mixed)).rejects.toThrow("1 of 2");
-			await repo.finishAttempt(mixed.id, 1, {
-				status: "failed",
-				error: "1 of 2",
-			});
+			await repo.finishAttempt(
+				mixed.id,
+				1,
+				{
+					status: "failed",
+					error: "1 of 2",
+				},
+				mixed.claimToken,
+			);
 			expect(await repo.findById(jobId)).toMatchObject({
 				status: "in_progress",
 				payload: { total: 3, processed: 1, failed: 1 },
@@ -238,10 +249,15 @@ it.each([0, 3])(
 			).toEqual({ status: "failed", jobId: mixed.id, error: "1 of 2" });
 			vectors.extract.mockResolvedValue({ skipped: false });
 			await processCcipExtractionJob(success);
-			await repo.finishAttempt(success.id, 1, {
-				status: "completed",
-				result: null,
-			});
+			await repo.finishAttempt(
+				success.id,
+				1,
+				{
+					status: "completed",
+					result: null,
+				},
+				success.claimToken,
+			);
 		}
 		expect(await repo.findById(jobId)).toMatchObject({
 			status: count ? "failed" : "completed",
@@ -268,9 +284,20 @@ it.each(["extract_ccip_vector", "unknown_job"])(
 			mediaSourceId: source,
 			payload: { mediaIds: [] },
 		});
-		await repo.claimPending(1);
-		await repo.recordBatchChildOutcome(parent.id, child.id, 1, 0, 1);
-		await repo.requeueStaleInProgress(new Date(Date.now() + 60000));
+		const [original] = await repo.claimPending(1);
+		await repo.recordBatchChildOutcome(
+			parent.id,
+			child.id,
+			1,
+			0,
+			1,
+			original.claimToken,
+		);
+		await db
+			.update(jobs)
+			.set({ leaseExpiresAt: new Date(0) })
+			.where(eq(jobs.status, "in_progress"));
+		await repo.requeueStaleInProgress();
 		const [retried] = await repo.claimPending(1);
 		expect(retried.attemptCount).toBe(2);
 		const worker = new JobWorker(repo, processJob);
@@ -316,7 +343,11 @@ it("resumes after a dispatch interruption between pages and processes each membe
 		.mockRejectedValueOnce(new Error("interrupted"));
 	await expect(processJob(first)).rejects.toThrow("interrupted");
 	// Simulate a worker disappearing before finishAttempt, leaving page one committed.
-	await repo.requeueStaleInProgress(new Date(Date.now() + 60000));
+	await db
+		.update(jobs)
+		.set({ leaseExpiresAt: new Date(0) })
+		.where(eq(jobs.status, "in_progress"));
+	await repo.requeueStaleInProgress();
 	const [retry] = await repo.claimPending(1, {
 		includeTypes: ["batch_ccip_dispatch"],
 	});
@@ -409,10 +440,15 @@ oracleProperty({
 				);
 			}
 			await worker["processJob"](child);
-			await repo.finishAttempt(child.id, 1, {
-				status: "completed",
-				result: null,
-			});
+			await repo.finishAttempt(
+				child.id,
+				1,
+				{
+					status: "completed",
+					result: null,
+				},
+				child.claimToken,
+			);
 			const row = await repo.findById(parent.id);
 			observe("chunk " + index, { status: row?.status, payload: row?.payload });
 		}

@@ -46,10 +46,14 @@ export async function processSourceExportJob(job: Job): Promise<void> {
 		artifactCommitted = true;
 
 		const stat = await fs.stat(artifact.path);
-		await services.getJobRepository().setArtifact(job.id, {
-			...artifact,
-			size: stat.size,
-		});
+		await services.getJobRepository().setArtifact(
+			job.id,
+			{
+				...artifact,
+				size: stat.size,
+			},
+			job.claimToken,
+		);
 	} catch (error) {
 		if (artifactCommitted) {
 			await removeJobTransferFile(artifact.path);

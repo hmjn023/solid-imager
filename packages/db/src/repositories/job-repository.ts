@@ -1,3 +1,10 @@
+import {
+	activeClaim,
+	jobClock,
+	leaseDeadline,
+	newLease,
+	releaseLease,
+} from "./job-lease";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
 	batchParentJobTypes,
@@ -95,6 +102,8 @@ type RawClaimedJob = {
 	cancelRequestedAt: unknown;
 	cancelledAt: unknown;
 	attemptCount: unknown;
+	claimToken: unknown;
+	leaseExpiresAt: unknown;
 	startedAt: unknown;
 	finishedAt: unknown;
 	artifactPath: unknown;
@@ -119,6 +128,8 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
 		cancelRequestedAt: row.cancelRequestedAt,
 		cancelledAt: row.cancelledAt,
 		attemptCount: row.attemptCount,
+		claimToken: row.claimToken,
+		leaseExpiresAt: row.leaseExpiresAt,
 		startedAt: row.startedAt,
 		finishedAt: row.finishedAt,
 		artifactPath: row.artifactPath,
@@ -228,7 +239,15 @@ export function createJobRepository(
 		async create(job: NewJob): Promise<Job> {
 			const request = standaloneVector(job);
 			if (request) return (await admitVector(db(), job, request)).job;
-			const [created] = await db().insert(jobs).values(job).returning();
+			const running =
+				job.status === "in_progress" &&
+				!isBatchParentJobType(job.type) &&
+				job.type !== "import_batch_target" &&
+				job.type !== "import_batch_parent";
+			const [created] = await db()
+				.insert(jobs)
+				.values(running ? { ...job, ...newLease } : job)
+				.returning();
 			return mapJob(created);
 		},
 
@@ -262,12 +281,32 @@ export function createJobRepository(
 			}
 			return db().transaction(async (tx) => {
 				const [created] = await tx.insert(jobs).values(parent).returning();
-				await tx.insert(jobs).values({ ...dispatch, parentId: created.id });
+				await tx.insert(jobs).values({
+					...dispatch,
+					...(dispatch.status === "in_progress" ? newLease : {}),
+					parentId: created.id,
+				});
 				return mapJob(created);
 			});
 		},
 
-		async finishAttempt(id, attemptCount, outcome) {
+		async renewLease(id, attempt, claimToken) {
+			const [renewed] = await db()
+				.update(jobs)
+				.set({ updatedAt: jobClock, leaseExpiresAt: leaseDeadline })
+				.where(
+					and(
+						eq(jobs.id, id),
+						eq(jobs.status, "in_progress"),
+						eq(jobs.attemptCount, attempt),
+						activeClaim(claimToken),
+						isNull(jobs.cancelRequestedAt),
+					),
+				)
+				.returning({ id: jobs.id });
+			return !!renewed;
+		},
+		async finishAttempt(id, attemptCount, outcome, claimToken) {
 			// The row lock taken by this UPDATE orders a concurrent cancellation
 			// against completion. A cancelled current attempt always becomes terminal.
 			return db().transaction(async (tx) => {
@@ -275,6 +314,7 @@ export function createJobRepository(
 				const [finished] = await tx
 					.update(jobs)
 					.set({
+						...releaseLease,
 						status: sql`(CASE WHEN ${cancel} THEN 'cancelled' ELSE ${outcome.status} END)::job_status`,
 						// Bind text first so Bun.SQL does not encode serialized JSON again.
 						result:
@@ -285,10 +325,10 @@ export function createJobRepository(
 							outcome.status === "failed"
 								? sql`CASE WHEN ${cancel} THEN NULL ELSE ${outcome.error} END`
 								: null,
-						cancelledAt: sql`CASE WHEN ${cancel} THEN NOW() ELSE NULL END`,
-						cancelRequestedAt: sql`CASE WHEN ${cancel} THEN COALESCE(${jobs.cancelRequestedAt}, NOW()) ELSE NULL END`,
-						finishedAt: sql`NOW()`,
-						updatedAt: sql`NOW()`,
+						cancelledAt: sql`CASE WHEN ${cancel} THEN ${jobClock} ELSE NULL END`,
+						cancelRequestedAt: sql`CASE WHEN ${cancel} THEN COALESCE(${jobs.cancelRequestedAt}, ${jobClock}) ELSE NULL END`,
+						finishedAt: jobClock,
+						updatedAt: jobClock,
 						artifactPath: sql`CASE WHEN ${cancel} THEN NULL ELSE ${jobs.artifactPath} END`,
 						artifactFileName: sql`CASE WHEN ${cancel} THEN NULL ELSE ${jobs.artifactFileName} END`,
 						artifactContentType: sql`CASE WHEN ${cancel} THEN NULL ELSE ${jobs.artifactContentType} END`,
@@ -300,6 +340,7 @@ export function createJobRepository(
 							eq(jobs.id, id),
 							eq(jobs.status, "in_progress"),
 							eq(jobs.attemptCount, attemptCount),
+							activeClaim(claimToken),
 						),
 					)
 					.returning({
@@ -396,6 +437,7 @@ export function createJobRepository(
 								eq(jobs.id, owner.workId),
 								eq(jobs.parentId, owner.importTargetId),
 								eq(jobs.attemptCount, owner.attempt),
+								activeClaim(owner.claimToken),
 								eq(jobs.status, "in_progress"),
 								isNull(jobs.cancelRequestedAt),
 							),
@@ -520,74 +562,6 @@ export function createJobRepository(
 			return rows.map(mapJob);
 		},
 
-		async markAsInProgress(id: string): Promise<void> {
-			const now = new Date();
-			await db()
-				.update(jobs)
-				.set({
-					status: "in_progress",
-					attemptCount: sql`${jobs.attemptCount} + 1`,
-					startedAt: now,
-					finishedAt: null,
-					cancelRequestedAt: null,
-					cancelledAt: null,
-					updatedAt: now,
-				})
-				.where(eq(jobs.id, id));
-		},
-
-		async markAsCompleted(
-			id: string,
-			result: unknown,
-			attemptCount: number,
-		): Promise<boolean> {
-			const now = new Date();
-			const rows = await db()
-				.update(jobs)
-				.set({
-					status: "completed",
-					result: result ?? null,
-					finishedAt: now,
-					updatedAt: now,
-				})
-				.where(
-					and(
-						eq(jobs.id, id),
-						eq(jobs.status, "in_progress"),
-						eq(jobs.attemptCount, attemptCount),
-						isNull(jobs.cancelRequestedAt),
-					),
-				)
-				.returning({ id: jobs.id });
-			return rows.length > 0;
-		},
-
-		async markAsFailed(
-			id: string,
-			error: string,
-			attemptCount: number,
-		): Promise<boolean> {
-			const now = new Date();
-			const rows = await db()
-				.update(jobs)
-				.set({
-					status: "failed",
-					error,
-					finishedAt: now,
-					updatedAt: now,
-				})
-				.where(
-					and(
-						eq(jobs.id, id),
-						eq(jobs.status, "in_progress"),
-						eq(jobs.attemptCount, attemptCount),
-						isNull(jobs.cancelRequestedAt),
-					),
-				)
-				.returning({ id: jobs.id });
-			return rows.length > 0;
-		},
-
 		async retryFailedBatch(id, replacementUploadId) {
 			return db().transaction(async (tx) => {
 				await lockBatchAdmissions(tx, id, true);
@@ -622,7 +596,7 @@ export function createJobRepository(
 				const workPayload = normalizedPayloadExpression(sql`w.payload`);
 				await tx.execute(sql`
 					WITH reopened_work AS (
-						UPDATE jobs w SET status='pending',error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
+						UPDATE jobs w SET status='pending',claim_token=NULL,lease_expires_at=NULL,error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
 							cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
 							payload=CASE WHEN w.type IN ('import_upload','import_register')
 								THEN ${workPayload} || jsonb_build_object('retrySubmission',true,'awaitingFile',
@@ -725,42 +699,6 @@ export function createJobRepository(
 			});
 		},
 
-		async markAsCancelled(
-			id: string,
-			reason: string | undefined,
-			attemptCount: number,
-		): Promise<boolean> {
-			const now = new Date();
-			const updates: Partial<typeof jobs.$inferInsert> = {
-				status: "cancelled",
-				cancelRequestedAt: now,
-				cancelledAt: now,
-				finishedAt: now,
-				updatedAt: now,
-			};
-			if (reason) {
-				updates.error = reason;
-			}
-			updates.artifactPath = null;
-			updates.artifactFileName = null;
-			updates.artifactContentType = null;
-			updates.artifactSize = null;
-			updates.artifactExpiresAt = null;
-
-			const rows = await db()
-				.update(jobs)
-				.set(updates)
-				.where(
-					and(
-						eq(jobs.id, id),
-						eq(jobs.status, "in_progress"),
-						eq(jobs.attemptCount, attemptCount),
-					),
-				)
-				.returning({ id: jobs.id });
-			return rows.length > 0;
-		},
-
 		async isCancellationRequested(id: string): Promise<boolean> {
 			const [job] = await db()
 				.select({
@@ -774,8 +712,8 @@ export function createJobRepository(
 			);
 		},
 
-		async setArtifact(id, artifact): Promise<void> {
-			await db()
+		async setArtifact(id, artifact, claimToken): Promise<void> {
+			const [updated] = await db()
 				.update(jobs)
 				.set({
 					artifactPath: artifact.path,
@@ -783,15 +721,25 @@ export function createJobRepository(
 					artifactContentType: artifact.contentType,
 					artifactSize: artifact.size,
 					artifactExpiresAt: artifact.expiresAt,
-					updatedAt: new Date(),
+					updatedAt: jobClock,
 				})
-				.where(eq(jobs.id, id));
+				.where(
+					and(
+						eq(jobs.id, id),
+						eq(jobs.status, "in_progress"),
+						activeClaim(claimToken),
+						isNull(jobs.cancelRequestedAt),
+					),
+				)
+				.returning({ id: jobs.id });
+			if (!updated) throw new Error("Job lease lost");
 		},
 
 		async update(
 			id: string,
 			data: Partial<Job>,
 			attempt?: number,
+			claimToken?: string | null,
 		): Promise<void> {
 			const updates: Partial<typeof jobs.$inferInsert> = {};
 			if (data.type !== undefined) updates.type = data.type;
@@ -820,22 +768,25 @@ export function createJobRepository(
 				updates.artifactSize = data.artifactSize;
 			if (data.artifactExpiresAt !== undefined)
 				updates.artifactExpiresAt = data.artifactExpiresAt;
-			updates.updatedAt = new Date();
 
-			await db()
+			const [changed] = await db()
 				.update(jobs)
-				.set(updates)
+				.set({ ...updates, updatedAt: jobClock })
 				.where(
 					and(
 						eq(jobs.id, id),
 						attempt === undefined
-							? undefined
+							? isNull(jobs.claimToken)
 							: and(
 									eq(jobs.status, "in_progress"),
 									eq(jobs.attemptCount, attempt),
+									activeClaim(claimToken),
+									isNull(jobs.cancelRequestedAt),
 								),
 					),
-				);
+				)
+				.returning({ id: jobs.id });
+			if (!changed) throw new Error("Job no longer available for update");
 		},
 
 		/** Sets the dispatched item count while preserving progress recorded concurrently by children. */
@@ -858,6 +809,7 @@ export function createJobRepository(
 			attempt,
 			processed,
 			failed,
+			claimToken,
 		) {
 			// Keep the child's last contribution in its payload across retry/stale recovery.
 			// Applying both deltas in one update also accounts for mixed-result chunks.
@@ -866,7 +818,7 @@ export function createJobRepository(
 				WITH previous AS (
 					SELECT id, ${payload} AS data, COALESCE(result, '{}'::jsonb) AS legacy_result FROM ${jobs}
 					WHERE id = ${childId} AND parent_id = ${parentId}
-					  AND attempt_count = ${attempt} AND status = 'in_progress'
+					  AND attempt_count = ${attempt} AND status = 'in_progress' AND ${activeClaim(claimToken)}
 					FOR UPDATE
 				), ambiguous_legacy AS (
 					UPDATE ${jobs} parent SET status = 'failed', error = 'Legacy chunk progress requires a new batch', finished_at = NOW(), updated_at = NOW()
@@ -944,7 +896,6 @@ export function createJobRepository(
 				conditions.push(sql`type IN ${sqlTuple(options.includeTypes)}`);
 			}
 
-			const now = new Date();
 			if (options?.standaloneOnly) conditions.push(sql`jobs.parent_id IS NULL`);
 			if (options?.createdBefore) {
 				// Keep whole import batches in the same model turn, even when a single
@@ -960,7 +911,6 @@ export function createJobRepository(
 			const query = buildSimpleClaimQuery(
 				conditions,
 				limit,
-				now,
 				options?.preferStandalone,
 			);
 			// Batch dependency subqueries can trigger expensive JIT compilation even
@@ -974,11 +924,24 @@ export function createJobRepository(
 			return extractRows(result).map(mapClaimedJob);
 		},
 
-		async requeueStaleInProgress(olderThan: Date): Promise<number> {
+		async requeueStaleInProgress(): Promise<number> {
+			const olderThan = sql`(statement_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'`;
+			// A tokenless pre-migration job is recovered only after its old heartbeat goes stale.
+			const expiredLease = sql`(
+				(jobs.lease_expires_at <= statement_timestamp() AND jobs.claim_token = (
+					SELECT candidate.claim_token FROM jobs AS candidate
+					WHERE candidate.id=jobs.id AND candidate.status='in_progress'
+					  AND candidate.lease_expires_at <= statement_timestamp()
+					FOR UPDATE SKIP LOCKED
+				)) OR (
+					jobs.lease_expires_at IS NULL AND jobs.claim_token IS NULL
+					AND jobs.updated_at < ${olderThan}
+				)
+			)`;
 			const recovered = await db().transaction(async (tx) => {
 				const staleBaseCondition = and(
 					eq(jobs.status, "in_progress"),
-					lt(jobs.updatedAt, olderThan),
+					expiredLease,
 					notInArray(jobs.type, [
 						...batchParentJobTypes,
 						"import_batch_target",
@@ -988,15 +951,16 @@ export function createJobRepository(
 				const cancelledRows = await tx
 					.update(jobs)
 					.set({
+						...releaseLease,
 						status: "cancelled",
-						cancelledAt: new Date(),
-						finishedAt: new Date(),
+						cancelledAt: jobClock,
+						finishedAt: jobClock,
 						artifactPath: null,
 						artifactFileName: null,
 						artifactContentType: null,
 						artifactSize: null,
 						artifactExpiresAt: null,
-						updatedAt: new Date(),
+						updatedAt: jobClock,
 					})
 					.where(and(staleBaseCondition, isNotNull(jobs.cancelRequestedAt)))
 					.returning(PARENT_CONTEXT);
@@ -1011,20 +975,21 @@ export function createJobRepository(
 				const expired = await tx
 					.update(jobs)
 					.set({
+						...releaseLease,
 						status: sql`CASE WHEN cancel_requested_at IS NULL THEN 'failed'::job_status ELSE 'cancelled'::job_status END`,
 						cancelledAt: sql`CASE WHEN cancel_requested_at IS NOT NULL THEN now() END`,
 						error: sql`CASE WHEN cancel_requested_at IS NULL THEN 'Import submission interrupted' END`,
-						finishedAt: new Date(),
-						updatedAt: new Date(),
+						finishedAt: jobClock,
+						updatedAt: jobClock,
 					})
 					.where(
 						and(
 							inArray(jobs.type, ["import_upload", "import_register"]),
 							sql`NOT ${workerOwnedSubmission()}`,
 							inArray(jobs.status, ["pending", "in_progress"]),
-							lt(jobs.updatedAt, olderThan),
+							sql`(CASE WHEN jobs.status='pending' THEN jobs.updated_at < ${olderThan} ELSE ${expiredLease} END)`,
 							sql`(jobs.status = 'in_progress' OR NOT EXISTS (
-								SELECT 1 FROM jobs target JOIN jobs root ON root.id = target.parent_id WHERE target.id = jobs.parent_id AND root.updated_at >= ${olderThan.toISOString()}::timestamp
+								SELECT 1 FROM jobs target JOIN jobs root ON root.id = target.parent_id WHERE target.id = jobs.parent_id AND root.updated_at >= ${olderThan} AND root.payload->>'scanFailed' IS DISTINCT FROM 'true'
 							))`,
 						),
 					)
@@ -1059,11 +1024,12 @@ export function createJobRepository(
 				const rows = await tx
 					.update(jobs)
 					.set({
+						...releaseLease,
 						status: "pending",
 						result: null,
 						error: null,
 						startedAt: null,
-						updatedAt: new Date(),
+						updatedAt: jobClock,
 					})
 					.where(and(staleBaseCondition, isNull(jobs.cancelRequestedAt)))
 					.returning({ id: jobs.id });
@@ -1139,7 +1105,6 @@ export async function allocateJobId(
 function buildSimpleClaimQuery(
 	conditions: SQL[],
 	limit: number,
-	now: Date,
 	preferStandalone = false,
 ) {
 	return sql`
@@ -1151,17 +1116,19 @@ function buildSimpleClaimQuery(
 			LIMIT ${limit}
 			FOR UPDATE SKIP LOCKED
 		)
-		${buildClaimUpdate(now)}
+		${buildClaimUpdate()}
 	`;
 }
 
-function buildClaimUpdate(now: Date) {
+function buildClaimUpdate() {
 	// Match the UTC timestamps used by the typed job queries across driver parsers.
-	const claimedAt = sql.param(now, jobs.updatedAt);
+	const claimedAt = jobClock;
 	return sql`
 		UPDATE jobs
 		SET status = 'in_progress',
 			attempt_count = attempt_count + 1,
+			claim_token = gen_random_uuid(),
+			lease_expires_at = ${leaseDeadline},
 			started_at = ${claimedAt},
 			finished_at = NULL,
 			cancel_requested_at = NULL,
@@ -1182,6 +1149,8 @@ function buildClaimUpdate(now: Date) {
 			cancel_requested_at AT TIME ZONE 'UTC' AS "cancelRequestedAt",
 			cancelled_at AT TIME ZONE 'UTC' AS "cancelledAt",
 			attempt_count AS "attemptCount",
+			claim_token AS "claimToken",
+			lease_expires_at AS "leaseExpiresAt",
 			started_at AT TIME ZONE 'UTC' AS "startedAt",
 			finished_at AT TIME ZONE 'UTC' AS "finishedAt",
 			artifact_path AS "artifactPath",
@@ -1231,6 +1200,8 @@ function mapClaimedJob(row: unknown): Job {
 		parentId: nullableString(raw.parentId, "parentId"),
 		cancelRequestedAt: nullableDate(raw.cancelRequestedAt, "cancelRequestedAt"),
 		cancelledAt: nullableDate(raw.cancelledAt, "cancelledAt"),
+		claimToken: requireString(raw.claimToken, "claimToken"),
+		leaseExpiresAt: requireDate(raw.leaseExpiresAt, "leaseExpiresAt"),
 		attemptCount: nullableNumber(raw.attemptCount, "attemptCount") ?? 0,
 		startedAt: nullableDate(raw.startedAt, "startedAt"),
 		finishedAt: nullableDate(raw.finishedAt, "finishedAt"),

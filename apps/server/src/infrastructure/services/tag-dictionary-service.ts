@@ -66,12 +66,17 @@ export async function processTagDictionaryRefresh(job: Job) {
 	tagDictionaryJobPayloadSchema.parse(job.payload);
 	notifyJob("job-progress", { jobId: job.id, processed: 0, total: 3 });
 	const { snapshots } = await TagDictionaryRepository.status();
-	const attempt = { id: job.id, number: job.attemptCount ?? 0 };
+	const attempt = {
+		id: job.id,
+		number: job.attemptCount ?? 0,
+		claimToken: job.claimToken,
+	};
 	const isCurrentAttempt = async () => {
 		const current = await JobRepository.findById(job.id);
 		return (
 			current?.status === "in_progress" &&
 			current.attemptCount === attempt.number &&
+			current.claimToken === attempt.claimToken &&
 			!current.cancelRequestedAt
 		);
 	};
