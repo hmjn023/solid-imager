@@ -1,3 +1,4 @@
+import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
 import { retryPayload } from "~/infrastructure/jobs/job-payloads";
 import { activeClaim, jobClock } from "@solid-imager/db";
 import path from "node:path";
@@ -103,6 +104,7 @@ export async function submitBatchUpload(
 export async function replayImportSubmission(job: Job) {
 	const owner = importWorkOwner(job);
 	if (!owner || !job.mediaSourceId) throw new Error("Missing import target");
+	const sourceId = job.mediaSourceId;
 	const payload = retryPayload.parse(job.payload);
 	if (job.type === "import_register") {
 		const source = await DrizzleSourceRepository.findById(job.mediaSourceId);
@@ -123,7 +125,8 @@ export async function replayImportSubmission(job: Job) {
 			}
 		}
 		if (!relativePath) throw new Error("Import file unavailable");
-		const existing = await MediaRepository.findByPath(source.id, relativePath);
+		const filePath = relativePath;
+		const existing = await MediaRepository.findByPath(source.id, filePath);
 		if (existing) {
 			await JobRepository.createIfUnique(
 				{
@@ -134,11 +137,13 @@ export async function replayImportSubmission(job: Job) {
 				owner,
 			);
 		} else
-			await MediaProcessingService.registerAndProcess(
-				source.id,
-				relativePath,
-				undefined,
-				owner,
+			await withClaimWrite(job, () =>
+				MediaProcessingService.registerAndProcess(
+					source.id,
+					filePath,
+					undefined,
+					owner,
+				),
 			);
 		return;
 	}
@@ -174,11 +179,13 @@ export async function replayImportSubmission(job: Job) {
 		await notifyBatchState(JobRepository, owner.importBatchId);
 		return;
 	}
-	const result = await MediaService.uploadMedia(
-		job.mediaSourceId,
-		new File([blob], input.name, { type: input.mime }),
-		input.options,
-		owner,
+	const result = await withClaimWrite(job, () =>
+		MediaService.uploadMedia(
+			sourceId,
+			new File([blob], input.name, { type: input.mime }),
+			input.options,
+			owner,
+		),
 	);
 	return { skipped: !result.success };
 }

@@ -1,0 +1,149 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0bac66a1-f1f2-401a-92d2-7e66b956c2ff",
+  "prevIds": [
+    "ffc48db7-2105-4503-9122-6d0804ad802a"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "jobs",
+        "uq_jobs_active_media_work"
+      ],
+      "writes": [
+        "s|idx|public.uq_jobs_active_media_work",
+        "n|idx|public.uq_jobs_active_media_work",
+        "e|idx|public.uq_jobs_active_media_work",
+        "n|rel|public.uq_jobs_active_media_work"
+      ],
+      "reads": [
+        "n|tbl|public.jobs",
+        "n|sch|public",
+        "n|col|public.jobs.type",
+        "n|col|public.jobs.source_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "jobs",
+        "uq_jobs_batch_tagging_item"
+      ],
+      "writes": [
+        "s|idx|public.uq_jobs_batch_tagging_item",
+        "n|idx|public.uq_jobs_batch_tagging_item",
+        "e|idx|public.uq_jobs_batch_tagging_item",
+        "n|rel|public.uq_jobs_batch_tagging_item"
+      ],
+      "reads": [
+        "n|tbl|public.jobs",
+        "n|sch|public",
+        "n|col|public.jobs.parent_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "jobs",
+        "name": "uq_jobs_active_media_work",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "type",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "source_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(\"payload\"->>'mediaId')",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(coalesce(\"payload\"->>'workRevision','legacy'))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(coalesce(\"payload\"->>'force','false'))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(coalesce(\"payload\"->>'skipMetadataExtraction','false'))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(md5(coalesce(\"payload\"->>'sourcePath','')))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"type\" IN ('processMedia','auto_tagging') AND \"parent_id\" IS NULL\n AND \"source_id\" IS NOT NULL AND \"status\" IN ('pending','in_progress')\n AND \"payload\"->>'mediaId' IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "jobs",
+        "name": "uq_jobs_batch_tagging_item",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(\"payload\"->>'mediaId')",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"type\"='auto_tagging' AND \"parent_id\" IS NOT NULL AND \"status\" IN ('pending','in_progress')",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import {
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
 	AUTO_RETRY_TYPES,
+	importAiStages,
 	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	readImportBatch,
@@ -147,6 +148,77 @@ function mapJob(row: typeof jobs.$inferSelect): Job {
 	};
 }
 
+function mediaWork(job: NewJob) {
+	if (
+		job.parentId ||
+		!job.mediaSourceId ||
+		(job.status && job.status !== "pending") ||
+		(job.type !== "processMedia" && job.type !== "auto_tagging") ||
+		!isRecord(job.payload) ||
+		typeof job.payload.mediaId !== "string" ||
+		!validMediaId.test(job.payload.mediaId)
+	)
+		return null;
+	return {
+		sourceId: job.mediaSourceId,
+		mediaId: job.payload.mediaId.toLowerCase(),
+		payload: job.payload,
+	};
+}
+const validMediaId =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function stampedWork(
+	job: NewJob,
+	request: NonNullable<ReturnType<typeof mediaWork>>,
+) {
+	const { sourceId, mediaId, payload } = request;
+	return {
+		...job,
+		payload: sql`${JSON.stringify({ ...payload, mediaId })}::text::jsonb || jsonb_build_object('workRevision',
+ coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}),'missing'))`,
+	};
+}
+
+async function admitMediaWork(
+	database: DrizzleExecutor,
+	job: NewJob,
+	request: NonNullable<ReturnType<typeof mediaWork>>,
+) {
+	const { sourceId, mediaId, payload } = request;
+	return database.transaction(async (tx) => {
+		for (let i = 0; i < 3; i++) {
+			const [created] = await tx
+				.insert(jobs)
+				.values(stampedWork(job, request))
+				.onConflictDoNothing()
+				.returning();
+			if (created) return { job: mapJob(created), inserted: true };
+			const [active] = await tx
+				.select()
+				.from(jobs)
+				.where(
+					and(
+						eq(jobs.type, job.type),
+						eq(jobs.mediaSourceId, sourceId),
+						isNull(jobs.parentId),
+						inArray(jobs.status, ["pending", "in_progress"]),
+						sql`${jobs.payload}->>'mediaId'=${mediaId} AND ${jobs.payload}->>'workRevision'=coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}),'missing')
+ AND coalesce(${jobs.payload}->>'force','false')=${String(payload.force === true)}
+ AND coalesce(${jobs.payload}->>'skipMetadataExtraction','false')=${String(payload.skipMetadataExtraction === true)}
+ AND coalesce(${jobs.payload}->>'sourcePath','')=${typeof payload.sourcePath === "string" ? payload.sourcePath : ""}`,
+					),
+				)
+				.for("update");
+			if (!active) continue;
+			if (active.cancelRequestedAt)
+				throw new ResourceConflictError("Media work cancellation is pending");
+			return { job: mapJob(active), inserted: false };
+		}
+		throw new ResourceConflictError("Cannot resolve active media work");
+	});
+}
+
 /** Only standalone single-media requests share work. A child owes progress to its own parent. */
 function standaloneVector(job: NewJob) {
 	if (
@@ -244,6 +316,8 @@ export function createJobRepository(
 
 	return {
 		async create(job: NewJob): Promise<Job> {
+			const work = mediaWork(job);
+			if (work) return (await admitMediaWork(db(), job, work)).job;
 			const request = standaloneVector(job);
 			if (request) return (await admitVector(db(), job, request)).job;
 			const running =
@@ -263,7 +337,37 @@ export function createJobRepository(
 			let inserted = 0;
 			for (let offset = 0; offset < items.length; offset += batchSize) {
 				const batch = items.slice(offset, offset + batchSize);
-				const query = db().insert(jobs).values(batch);
+				const rest: NewJob[] = [];
+				const unique = batch.flatMap((item) => {
+					const work = mediaWork(item);
+					if (work) return [stampedWork(item, work)];
+					const vector = standaloneVector(item);
+					if (vector) {
+						const { sourceId, mediaId, force, model, version, payload } =
+							vector;
+						const prefix = vectorRevision(model, version, "");
+						return [
+							{
+								...item,
+								payload: sql`${JSON.stringify({ ...payload, mediaId, force })}::text::jsonb || jsonb_build_object('vectorRevision',${prefix}::text ||
+ coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}),'missing'))`,
+							},
+						];
+					}
+					rest.push(item);
+					return [];
+				});
+				if (unique.length) {
+					const rows = await db()
+						.insert(jobs)
+						.values(unique)
+						.onConflictDoNothing()
+						.returning({ id: jobs.id });
+					inserted += rows.length;
+				}
+
+				if (!rest.length) continue;
+				const query = db().insert(jobs).values(rest);
 				if (options?.ignoreConflicts) {
 					const rows = await query
 						.onConflictDoNothing()
@@ -271,7 +375,7 @@ export function createJobRepository(
 					inserted += rows.length;
 				} else {
 					await query;
-					inserted += batch.length;
+					inserted += rest.length;
 				}
 			}
 			return inserted;
@@ -552,6 +656,11 @@ export function createJobRepository(
 						.returning();
 					return created ? mapJob(created) : null;
 				});
+			}
+			const work = mediaWork(job);
+			if (work) {
+				const admission = await admitMediaWork(db(), job, work);
+				return admission.inserted ? admission.job : null;
 			}
 			const request = standaloneVector(job);
 			if (request) {
@@ -957,6 +1066,7 @@ export function createJobRepository(
 			options?: {
 				excludeTypes?: string[];
 				includeTypes?: string[];
+				poolLimit?: number;
 				createdBefore?: Date;
 				preferStandalone?: boolean;
 				standaloneOnly?: boolean;
@@ -994,17 +1104,51 @@ export function createJobRepository(
 					AND root.id::text=jobs.payload->>'importBatchId'
 				))`);
 			}
-			const query = buildSimpleClaimQuery(
-				conditions,
-				limit,
-				options?.preferStandalone,
-			);
+			// A transfer owns its source until it finishes. Only the oldest ready
+			// transfer for each source may enter a multi-row claim.
+			conditions.push(sql`(jobs.type NOT IN ('source_export','source_restore') OR jobs.source_id IS NULL OR NOT EXISTS (
+ SELECT 1 FROM jobs other WHERE other.source_id=jobs.source_id AND other.type IN ('source_restore','source_export')
+ AND (other.status='in_progress' OR (other.status='pending' AND (other.available_at IS NULL OR other.available_at<=statement_timestamp())
+ AND (other.created_at,other.id)<(jobs.created_at,jobs.id)))))`);
 			// Batch dependency subqueries can trigger expensive JIT compilation even
 			// when the pending queue is empty. Scope this setting to the claim's
 			// transaction so pooled connections retain their normal JIT behavior.
 			const result: unknown = await db().transaction(async (tx) => {
 				await tx.execute(sql`SET LOCAL jit = off`);
-				return tx.execute(query);
+				let slots = limit;
+				if (options?.poolLimit !== undefined) {
+					// Separate statement after locking: READ COMMITTED must see the previous claimant.
+					await tx.execute(sql`SELECT pg_advisory_xact_lock(619, 1)`);
+					const ai = importAiStages.flat();
+					const first = options.includeTypes?.[0];
+					const pool =
+						first === "generate_thumbnail" || first === "source_export"
+							? eq(jobs.type, first)
+							: first && ai.some((type) => type === first)
+								? inArray(jobs.type, ai)
+								: notInArray(jobs.type, [
+										...ai,
+										"generate_thumbnail",
+										"source_export",
+									]);
+					const [busy] = await tx
+						.select({ count: sql<number>`count(*)::int` })
+						.from(jobs)
+						.where(
+							and(
+								eq(jobs.status, "in_progress"),
+								isNotNull(jobs.claimToken),
+								pool,
+								workerOwnedSubmission(),
+							),
+						);
+					slots = Math.min(limit, options.poolLimit - busy.count);
+					if (slots <= 0) return [];
+					conditions.push(pool);
+				}
+				return tx.execute(
+					buildSimpleClaimQuery(conditions, slots, options?.preferStandalone),
+				);
 			});
 
 			return extractRows(result).map(mapClaimedJob);

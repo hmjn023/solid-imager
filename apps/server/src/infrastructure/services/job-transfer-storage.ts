@@ -145,6 +145,7 @@ function isNodeErrorCode(error: unknown, code: string): boolean {
  */
 export async function cleanupExpiredJobTransferFiles(
 	now = Date.now(),
+	findJob?: JobLookup,
 ): Promise<void> {
 	const expirationTime = now - JobArtifactTtlMs;
 	for (const directoryName of ["inputs", "artifacts"] as const) {
@@ -166,6 +167,17 @@ export async function cleanupExpiredJobTransferFiles(
 			const targetPath = path.join(directoryPath, entry.name);
 			const stat = await fs.stat(targetPath);
 			if (stat.mtimeMs <= expirationTime) {
+				const id = readTransferJobId(entry.name.replace(/\.partial$/, ""));
+				if (id && findJob) {
+					const job = await findJob(id);
+					if (
+						job &&
+						isExpectedTransferFile(directoryName, targetPath, job) &&
+						(job.status !== "completed" ||
+							(job.artifactExpiresAt?.getTime() ?? 0) > now)
+					)
+						continue;
+				}
 				await removeJobTransferFile(targetPath);
 			}
 		}
@@ -182,9 +194,9 @@ type JobTransferCleanupResult = {
 };
 
 const TransferFileNamePattern =
-	/^([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(?:ndjson|tar)$/i;
+	/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\.[0-9a-f-]{36})?\.(?:ndjson|tar)$/i;
 const TarStagingDirectoryNamePattern =
-	/^([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})-export-/i;
+	/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})-export-/i;
 
 function readTransferJobId(fileName: string): string | null {
 	return TransferFileNamePattern.exec(fileName)?.[1] ?? null;
@@ -216,7 +228,12 @@ function isExpectedTransferFile(
 	}
 
 	if (kind === "artifacts") {
-		return job.status === "completed" && job.artifactPath === targetPath;
+		return (
+			(job.status === "completed" && job.artifactPath === targetPath) ||
+			(job.status === "in_progress" &&
+				!!job.claimToken &&
+				path.basename(targetPath).startsWith(`${job.id}.${job.claimToken}.`))
+		);
 	}
 
 	return (
@@ -336,7 +353,7 @@ export async function cleanupOrphanedJobTransferFiles(
 				isPartial ? entry.name.slice(0, -".partial".length) : entry.name,
 			);
 			let shouldRemove = isPartial;
-			if (!isPartial && jobId) {
+			if (jobId && (!isPartial || entry.name.split(".").length === 4)) {
 				if (!jobCache.has(jobId)) {
 					jobCache.set(jobId, await findJob(jobId));
 				}
@@ -344,7 +361,8 @@ export async function cleanupOrphanedJobTransferFiles(
 				// An unknown job may belong to another isolated database/runtime.
 				// Keep it for age-based expiry instead of deleting user data.
 				shouldRemove =
-					job !== null && !isExpectedTransferFile(kind, targetPath, job);
+					(isPartial || job !== null) &&
+					!isExpectedTransferFile(kind, targetPath, job);
 			}
 
 			if (!shouldRemove) {

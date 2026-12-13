@@ -1,3 +1,4 @@
+import { withClaimWrite } from "./claim-guard";
 /**
  * Download Jobs - Handles downloading media from URLs
  */
@@ -21,11 +22,7 @@ import {
 } from "@solid-imager/core/media/files";
 import { asyncPool, isRecord } from "@solid-imager/core/utils";
 import { z } from "zod";
-import {
-	importWorkOwner,
-	type Job,
-	type ImportWorkOwner,
-} from "@solid-imager/core/jobs";
+import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { jobs, type NewJob } from "~/infrastructure/db/schema";
@@ -231,15 +228,17 @@ async function handleTwitterDownload(
 			}
 			return;
 		}
-		await publishDownloadOutput(outputs[i], !!checkpoint.downloadOutputs, () =>
-			checkpointOutputs(i),
+		await downloadWrite(job, () =>
+			publishDownloadOutput(outputs[i], !!checkpoint.downloadOutputs, () =>
+				checkpointOutputs(i),
+			),
 		);
 		await registerDownloadOutput(
 			outputs[i],
 			item,
 			mediaSourceId,
 			basePath,
-			owner,
+			job,
 		);
 		await checkpointOutputs(i + 1);
 	}
@@ -299,7 +298,7 @@ async function registerDownloadOutput(
 	item: DownloadItem,
 	mediaSourceId: string,
 	basePath: string,
-	owner?: ImportWorkOwner,
+	job: Job,
 ) {
 	const { metadata, targetPath: filePath } = output;
 	// Calculate relative path
@@ -333,7 +332,7 @@ async function registerDownloadOutput(
 		),
 	};
 
-	await registerMedia(newMedia, mediaSourceId, item, basePath, owner);
+	await registerMedia(newMedia, mediaSourceId, item, basePath, job);
 }
 
 async function resolveFinalPathWithAvoidance(
@@ -421,6 +420,10 @@ async function fetchMedia(
 	return { body, extension };
 }
 
+async function downloadWrite<T>(job: Job, work: () => Promise<T>) {
+	return job.claimToken ? withClaimWrite(job, work) : work();
+}
+
 /**
  * Handles direct image and video downloads (non-Twitter).
  */
@@ -428,7 +431,7 @@ async function handleDirectMediaDownload(
 	item: DownloadItem,
 	mediaSourceId: string,
 	basePath: string,
-	owner?: ImportWorkOwner,
+	job: Job,
 ) {
 	if (!item.targetUrl) {
 		throw new Error("Missing targetUrl for direct download");
@@ -449,17 +452,19 @@ async function handleDirectMediaDownload(
 		const arrayBuffer = await body.arrayBuffer();
 
 		// Use ServerMediaStorage to save with autoIncrement
-		const fileInfo = await ServerMediaStorage.saveFile(
-			basePath,
-			{
-				name: filename,
-				arrayBuffer: async () => arrayBuffer,
-			},
-			{
-				filename,
-				overwrite: false,
-				autoIncrement: true,
-			},
+		const fileInfo = await downloadWrite(job, () =>
+			ServerMediaStorage.saveFile(
+				basePath,
+				{
+					name: filename,
+					arrayBuffer: async () => arrayBuffer,
+				},
+				{
+					filename,
+					overwrite: false,
+					autoIncrement: true,
+				},
+			),
 		);
 
 		const fullPath = path.join(basePath, fileInfo.filePath);
@@ -513,7 +518,7 @@ async function handleDirectMediaDownload(
 			mediaSourceId,
 			item,
 			basePath,
-			owner,
+			job,
 		);
 
 		logger.info(
@@ -569,7 +574,7 @@ async function handleUgoiraDownload(
 	item: DownloadItem,
 	mediaSourceId: string,
 	basePath: string,
-	owner?: ImportWorkOwner,
+	job: Job,
 ): Promise<void> {
 	if (!item.ugoira || !item.targetUrl)
 		throw new Error("Missing ugoira download metadata");
@@ -587,10 +592,8 @@ async function handleUgoiraDownload(
 			item.ugoira.frames,
 		);
 		const stats = await fs.stat(videoPath);
-		const fileName = await publishUgoira(
-			videoPath,
-			basePath,
-			generateMediaFilename(item, ".mp4"),
+		const fileName = await downloadWrite(job, () =>
+			publishUgoira(videoPath, basePath, generateMediaFilename(item, ".mp4")),
 		);
 		try {
 			await registerPublishedDownload(
@@ -612,16 +615,19 @@ async function handleUgoiraDownload(
 				mediaSourceId,
 				item,
 				basePath,
-				owner,
+				job,
 			);
 		} catch (error) {
+			const owner = importWorkOwner(job);
 			// A watcher may already own the file. Remove only an unregistered result.
 			try {
 				if (
 					!owner &&
 					!(await MediaRepository.findByPath(mediaSourceId, fileName))
 				) {
-					await fs.unlink(path.join(basePath, fileName));
+					await downloadWrite(job, () =>
+						fs.unlink(path.join(basePath, fileName)),
+					);
 				}
 			} catch (cleanupError) {
 				logger.warn(
@@ -695,16 +701,11 @@ export async function processDownloadJob(job: Job): Promise<void> {
 		const owner = importWorkOwner(job);
 		if (owner && isRecord(job.payload) && job.payload.savedDownload) {
 			const saved = savedDownloadRegistration.parse(job.payload.savedDownload);
-			await registerMedia(saved, mediaSourceId, item, basePath, owner);
+			await registerMedia(saved, mediaSourceId, item, basePath, job);
 			return;
 		}
 		if (item.ugoira) {
-			await handleUgoiraDownload(
-				item,
-				mediaSourceId,
-				basePath,
-				importWorkOwner(job),
-			);
+			await handleUgoiraDownload(item, mediaSourceId, basePath, job);
 		} else if (postReference) {
 			await handleTwitterDownload(
 				postReference,
@@ -714,12 +715,7 @@ export async function processDownloadJob(job: Job): Promise<void> {
 				job,
 			);
 		} else {
-			await handleDirectMediaDownload(
-				item,
-				mediaSourceId,
-				basePath,
-				importWorkOwner(job),
-			);
+			await handleDirectMediaDownload(item, mediaSourceId, basePath, job);
 		}
 	} catch (error) {
 		logger.error(
@@ -774,8 +770,9 @@ async function registerPublishedDownload(
 	mediaSourceId: string,
 	item: DownloadItem,
 	basePath: string,
-	owner?: ImportWorkOwner,
+	job: Job,
 ) {
+	const owner = importWorkOwner(job);
 	if (owner) {
 		const producer = await JobRepository.findById(owner.workId);
 		if (!isRecord(producer?.payload) || producer.cancelRequestedAt)
@@ -792,7 +789,7 @@ async function registerPublishedDownload(
 			owner.claimToken,
 		);
 	}
-	await registerMedia(newMedia, mediaSourceId, item, basePath, owner);
+	await registerMedia(newMedia, mediaSourceId, item, basePath, job);
 }
 
 async function registerMedia(
@@ -800,28 +797,31 @@ async function registerMedia(
 	mediaSourceId: string,
 	item: DownloadItem,
 	basePath: string,
-	owner?: ImportWorkOwner,
+	job: Job,
 ) {
+	const owner = importWorkOwner(job);
 	try {
 		// Use MediaProcessingService for unified registration and processing
 		const { MediaProcessingService } =
 			await import("~/infrastructure/services/media-processing-service");
 
-		const insertedMedia = await MediaProcessingService.registerAndProcess(
-			mediaSourceId,
-			newMedia.filePath,
-			{
-				description: newMedia.description ?? undefined,
-				createdAt: newMedia.createdAt,
-				sourceUrls: newMedia.sourceUrls,
-				authors: item.authors,
-				tags: item.tags,
-				characters: item.characters,
-				ips: item.ips,
-				projects: item.projects,
-				generationInfo: item.generationInfo,
-			},
-			...(owner ? ([owner] as const) : []),
+		const insertedMedia = await downloadWrite(job, () =>
+			MediaProcessingService.registerAndProcess(
+				mediaSourceId,
+				newMedia.filePath,
+				{
+					description: newMedia.description ?? undefined,
+					createdAt: newMedia.createdAt,
+					sourceUrls: newMedia.sourceUrls,
+					authors: item.authors,
+					tags: item.tags,
+					characters: item.characters,
+					ips: item.ips,
+					projects: item.projects,
+					generationInfo: item.generationInfo,
+				},
+				...(owner ? ([owner] as const) : []),
+			),
 		);
 
 		logger.info(
@@ -847,11 +847,13 @@ async function registerMedia(
 					owner,
 				);
 			}
-			await updateExistingMediaWithMetadata(
-				existing.id,
-				mediaSourceId,
-				newMedia,
-				item,
+			await downloadWrite(job, () =>
+				updateExistingMediaWithMetadata(
+					existing.id,
+					mediaSourceId,
+					newMedia,
+					item,
+				),
 			);
 		} else {
 			throw error;

@@ -1,3 +1,4 @@
+import { isRecord } from "@solid-imager/core/utils";
 import { insertDispatchPage } from "./claim-guard";
 import { prepareMediaGuard } from "./media-guard";
 import {
@@ -61,7 +62,12 @@ export async function processAutoTaggingJob(
 
 	try {
 		const guard = output
-			? await prepareMediaGuard(mediaSourceId, mediaId)
+			? await prepareMediaGuard(
+					mediaSourceId,
+					mediaId,
+					undefined,
+					isRecord(job.payload) ? job.payload.workRevision : undefined,
+				)
 			: undefined;
 		const result = await taggingService.getTagsForMedia(
 			mediaSourceId,

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { appendFile, statfs, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
@@ -372,6 +372,255 @@ async function retrySchedule() {
 		);
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function sharedWorkers() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [media] = await a.db
+			.select({ mediaId: medias.id, mediaSourceId: medias.mediaSourceId })
+			.from(medias)
+			.limit(1);
+		for (const type of [
+			"processMedia",
+			"auto_tagging",
+			"extract_ccip_vector",
+			"extract_embedding_vector",
+		]) {
+			const request = {
+				type,
+				mediaSourceId: media.mediaSourceId,
+				payload: { mediaId: media.mediaId },
+			};
+			const [first, second] = await Promise.all([
+				a.job.create(request),
+				b.job.create(request),
+			]);
+			assert.equal(first.id, second.id);
+			const flags =
+				type !== "processMedia"
+					? { force: true }
+					: { skipMetadataExtraction: true };
+			const variant = { ...request, payload: { ...request.payload, ...flags } };
+			const counts = await Promise.all(
+				[a, b].map(({ job }) => job.enqueueMany([request, variant, variant])),
+			);
+			assert.equal(counts[0] + counts[1], 1);
+			assert.equal((await a.db.select().from(jobs)).length, 2);
+			await a.db.delete(jobs);
+		}
+		for (const [type, poolLimit] of [
+			["auto_tagging", 2],
+			["processMedia", 3],
+			["generate_thumbnail", 1],
+			["source_export", 1],
+		] as const) {
+			await a.job.enqueueMany(Array.from({ length: 6 }, () => ({ type })));
+			const race = async () =>
+				(
+					await Promise.all(
+						[a, b].map(({ job }) =>
+							job.claimPending(5, { includeTypes: [type], poolLimit }),
+						),
+					)
+				).flat();
+			const held = await race();
+			assert.equal(held.length, poolLimit, type);
+			const [first] = held;
+			await a.job.finishAttempt(
+				first.id,
+				1,
+				{ status: "completed", result: null },
+				first.claimToken,
+			);
+			assert.equal((await race()).length, 1);
+			await a.db.delete(jobs);
+		}
+		const other = randomUUID();
+		await a.db.insert(mediaSources).values({
+			id: other,
+			name: other,
+			type: "local",
+			connectionInfo: { path: "/unused" },
+		});
+		const restore = await a.job.create({
+			type: "source_restore",
+			mediaSourceId: media.mediaSourceId,
+		});
+		const next = await a.job.create({
+			type: "source_export",
+			mediaSourceId: media.mediaSourceId,
+		});
+		await a.job.create({ type: "source_restore", mediaSourceId: other });
+		const claims = (
+			await Promise.all([
+				a.job.claimPending(3, {
+					includeTypes: ["source_restore"],
+					poolLimit: 3,
+				}),
+				b.job.claimPending(1, {
+					includeTypes: ["source_export"],
+					poolLimit: 1,
+				}),
+			])
+		).flat();
+		assert.equal(claims.length, 2);
+		assert.deepEqual(
+			new Set(claims.map((row) => row.mediaSourceId)),
+			new Set([other, media.mediaSourceId]),
+		);
+		const first = claims.find((row) => row.id === restore.id);
+		assert.ok(first);
+		await a.job.finishAttempt(
+			first.id,
+			1,
+			{ status: "completed", result: null },
+			first.claimToken,
+		);
+		assert.equal(
+			(
+				await b.job.claimPending(1, {
+					includeTypes: ["source_export"],
+					poolLimit: 1,
+				})
+			)[0]?.id,
+			next.id,
+		);
+		await a.db.delete(jobs);
+		await a.client`delete from media_sources where id=${other}`;
+		console.log(
+			"two workers: media admission, shared limits and source serialization passed",
+		);
+	} finally {
+		await a.client.close();
+		await b.client.close();
+	}
+}
+
+async function scaleMigration() {
+	run("createdb", "scale");
+	const { client, db } = connect("scale");
+	const watcher = connect("scale");
+	const inspect = async (connection: SQL) => {
+		const [row] = await connection<
+			{
+				rows: number;
+				bytes: number;
+				indexes: number;
+				index_count: number;
+				persistence: string;
+			}[]
+		>`SELECT count(*)::int AS rows,pg_table_size('jobs')::float8 AS bytes,pg_indexes_size('jobs')::float8 AS indexes,(select count(*)::int from pg_indexes where tablename='jobs') as index_count,(select relpersistence from pg_class where oid='jobs'::regclass) as persistence FROM jobs`;
+		return row;
+	};
+	try {
+		await migrate(db, { migrationsFolder: join(root, "before") });
+		await client`INSERT INTO media_sources(name,type,connection_info) VALUES ('test','local','{}')`;
+		await client`INSERT INTO jobs(type,source_id,payload) SELECT 'processMedia',id,jsonb_build_object('mediaId',gen_random_uuid(),'sourcePath','/fixture') FROM media_sources CROSS JOIN generate_series(1,20774)`;
+		const preflight = await Bun.file(
+			join(import.meta.dir, "jobs-preflight.sql"),
+		).text();
+		const duplicates = () => client.unsafe<{ type: string }[]>(preflight);
+		assert.equal((await duplicates()).length, 0);
+		await client.begin(async (tx) => {
+			await tx`SAVEPOINT duplicate_fixture`;
+			await tx`INSERT INTO jobs(type,source_id,payload) SELECT 'processMedia',id,jsonb_build_object('mediaId',id) FROM media_sources CROSS JOIN generate_series(1,2)`;
+			const conflicts = await tx.unsafe<{ type: string }[]>(preflight);
+			assert.ok(
+				conflicts.length > 0 &&
+					conflicts.every((row) => row.type === "processMedia"),
+			);
+			await tx`ROLLBACK TO SAVEPOINT duplicate_fixture`;
+		});
+		const before = await inspect(client);
+		assert.equal(before.rows, 20774);
+		const disk = await statfs(data);
+		const dump = join(root, "scale.dump");
+		const startTime = performance.now();
+		run("pg_dump", "-Fc", "-f", dump, "scale");
+		const backupMs = Math.ceil(performance.now() - startTime);
+		await client`SET lock_timeout='5s'`;
+		const locked = async () =>
+			(
+				await watcher.client<
+					{ held: boolean }[]
+				>`select exists(select from pg_locks where database=(select oid from pg_database where datname=current_database()) and relation='jobs'::regclass and mode='AccessExclusiveLock' and granted) as held`
+			)[0].held;
+		await locked();
+		const begin = performance.now();
+		let done = false,
+			first = 0,
+			last = 0;
+		const migration = migrate(db, { migrationsFolder: MIGRATIONS_DIR }).finally(
+			() => {
+				done = true;
+			},
+		);
+		await Promise.all([
+			migration,
+			(async () => {
+				while (!done) {
+					if (await locked()) {
+						last = performance.now();
+						first ||= last;
+					}
+					await Bun.sleep(1);
+				}
+			})(),
+		]);
+		const elapsedMs = Math.ceil(performance.now() - begin);
+		const after = await inspect(client);
+		assert.equal(after.rows, before.rows);
+		assert.equal(after.persistence, "p");
+		assert.ok(after.index_count > before.index_count);
+		const rollbackStart = performance.now();
+		run("createdb", "scale_rollback");
+		run("pg_restore", "-e", "-d", "scale_rollback", dump);
+		const rollback = connect("scale_rollback");
+		try {
+			assert.equal((await inspect(rollback.client)).rows, before.rows);
+		} finally {
+			await rollback.client.close();
+		}
+		console.log(
+			"scale migration",
+			JSON.stringify({
+				before,
+				after,
+				freeBytes: disk.bavail * disk.bsize,
+				backupMs,
+				elapsedMs,
+				observedLockMs: Math.floor(last - first),
+				rollbackMs: Math.ceil(performance.now() - rollbackStart),
+			}),
+		);
+	} finally {
+		await watcher.client.close();
+		await client.close();
+	}
+	control("stop", "-m", "fast");
+	start();
+	const restarted = connect("scale");
+	try {
+		assert.equal((await inspect(restarted.client)).rows, 20774);
+		const [first] = await restarted.job.claimPending(1, {
+			includeTypes: ["processMedia"],
+			poolLimit: 1,
+		});
+		assert.ok(first.claimToken);
+		assert.ok(
+			await restarted.job.finishAttempt(
+				first.id,
+				1,
+				{ status: "completed", result: null },
+				first.claimToken,
+			),
+		);
+	} finally {
+		await restarted.client.close();
 	}
 }
 
@@ -779,6 +1028,8 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await leases();
 	await retrySchedule();
 	await vectorAdmission();
+	await sharedWorkers();
+	await scaleMigration();
 	await ccipBatch();
 	await resultTypes();
 	await interruptWorker("before");

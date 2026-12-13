@@ -290,7 +290,7 @@ describe("JobWorker", () => {
 			expect(jobRepo.claimPending).toHaveBeenCalledWith(
 				1,
 				type === "source_export"
-					? { includeTypes: [type] }
+					? { includeTypes: [type], poolLimit: 1 }
 					: expect.objectContaining({ excludeTypes: expect.any(Array) }),
 			);
 		},
@@ -338,9 +338,9 @@ describe("JobWorker", () => {
 			expect.objectContaining({
 				excludeTypes: [
 					"auto_tagging",
-					"extract_ccip_vector",
-					"extract_embedding_batch",
 					"extract_embedding_vector",
+					"extract_embedding_batch",
+					"extract_ccip_vector",
 					"generate_thumbnail",
 					"source_export",
 				],
@@ -546,9 +546,9 @@ describe("JobWorker", () => {
 			expect.objectContaining({
 				excludeTypes: [
 					"auto_tagging",
-					"extract_ccip_vector",
-					"extract_embedding_batch",
 					"extract_embedding_vector",
+					"extract_embedding_batch",
+					"extract_ccip_vector",
 					"generate_thumbnail",
 					"source_export",
 				],
@@ -647,6 +647,7 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledTimes(1);
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(1, {
 			includeTypes: ["generate_thumbnail"],
+			poolLimit: 1,
 		});
 		resolveThumbnail();
 		await vi.runOnlyPendingTimersAsync();
@@ -725,6 +726,7 @@ describe("JobWorker", () => {
 		expect(processor).toHaveBeenCalledTimes(1);
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(1, {
 			includeTypes: ["source_export"],
+			poolLimit: 1,
 		});
 
 		resolveExport();

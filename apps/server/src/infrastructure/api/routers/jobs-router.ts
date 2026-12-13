@@ -337,11 +337,13 @@ export const jobsRouter = os.router({
 				if (
 					isRecord(cause) &&
 					(cause.code === "23505" || cause.errno === "23505") &&
-					(cause.constraint === "uq_jobs_active_vector" ||
+					(cause.constraint === "uq_jobs_active_media_work" ||
+						cause.constraint_name === "uq_jobs_active_media_work" ||
+						cause.constraint === "uq_jobs_active_vector" ||
 						cause.constraint_name === "uq_jobs_active_vector")
 				) {
 					throw new ORPCError("CONFLICT", {
-						message: "Equivalent vector extraction is already active",
+						message: "Equivalent media work is already active",
 					});
 				}
 				throw error;

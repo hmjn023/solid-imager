@@ -3,11 +3,16 @@
  * Extracted from src/lib/drivers/local.ts
  */
 
+import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { LocalConnection } from "@solid-imager/core/sources";
-import type { MediaSourceDriver, MediaSourceEntry } from "./schema";
+import type {
+	MediaSourceDriver,
+	MediaSourceEntry,
+	PublishFile,
+} from "./schema";
 
 /**
  * Implements the MediaSourceDriver interface for local file system access.
@@ -112,10 +117,21 @@ export class LocalDriver implements MediaSourceDriver {
 	 * @param {Buffer} content - The content to write to the file.
 	 * @returns {Promise<void>} A promise that resolves when the content has been written.
 	 */
-	async put(p: string, content: Buffer): Promise<void> {
+	async put(p: string, content: Buffer, publish?: PublishFile): Promise<void> {
 		const absolutePath = this.getAbsolutePath(p);
 		await fs.mkdir(path.dirname(absolutePath), { recursive: true });
-		await Bun.write(absolutePath, content);
+		const staged = path.join(
+			path.dirname(absolutePath),
+			`.restore-${randomUUID()}.partial`,
+		);
+		try {
+			await fs.writeFile(staged, content, { flag: "wx" });
+			const rename = () => fs.rename(staged, absolutePath);
+			if (publish) await publish(rename);
+			else await rename();
+		} finally {
+			await fs.rm(staged, { force: true });
+		}
 	}
 
 	/**

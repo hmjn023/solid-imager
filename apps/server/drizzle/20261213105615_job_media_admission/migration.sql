@@ -1,0 +1,4 @@
+CREATE UNIQUE INDEX "uq_jobs_active_media_work" ON "jobs" ("type","source_id",("payload"->>'mediaId'),(coalesce("payload"->>'workRevision','legacy')),(coalesce("payload"->>'force','false')),(coalesce("payload"->>'skipMetadataExtraction','false')),(md5(coalesce("payload"->>'sourcePath','')))) WHERE "type" IN ('processMedia','auto_tagging') AND "parent_id" IS NULL
+ AND "source_id" IS NOT NULL AND "status" IN ('pending','in_progress')
+ AND "payload"->>'mediaId' IS NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "uq_jobs_batch_tagging_item" ON "jobs" ("parent_id",("payload"->>'mediaId')) WHERE "type"='auto_tagging' AND "parent_id" IS NOT NULL AND "status" IN ('pending','in_progress');

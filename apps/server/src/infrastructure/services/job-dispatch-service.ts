@@ -1,3 +1,4 @@
+import { isRecord } from "@solid-imager/core/utils";
 import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
 import type { DeferredActions } from "@solid-imager/application/media";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";
@@ -74,6 +75,8 @@ export async function processJob(
 				const guard = await prepareMediaGuard(
 					job.mediaSourceId,
 					parsed.data.payload.mediaId,
+					undefined,
+					isRecord(job.payload) ? job.payload.workRevision : undefined,
 				);
 				await MediaProcessingService.executeProcessMediaJob(job, output);
 				const save = output.write;
@@ -138,7 +141,7 @@ export async function processJob(
 			return;
 		}
 		case "source_export": {
-			await processSourceExportJob(job);
+			await processSourceExportJob(job, output);
 			return;
 		}
 		case "source_restore": {

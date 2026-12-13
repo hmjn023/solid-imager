@@ -149,6 +149,12 @@ export async function rehearse(
 	const withDuplicates = await snapshot(db);
 	await assert.rejects(migrate, /uq_jobs_active_vector/);
 	assert.deepEqual(await snapshot(db), withDuplicates);
+	await db.execute(
+		sql`UPDATE jobs SET type='processMedia' WHERE id IN (${duplicates[0]},${duplicates[1]})`,
+	);
+	const duplicateMedia = await snapshot(db);
+	await assert.rejects(migrate, /uq_jobs_active_media_work/);
+	assert.deepEqual(await snapshot(db), duplicateMedia);
 	await db.delete(jobs).where(inArray(jobs.id, duplicates));
 	await migrate();
 	await migrate();

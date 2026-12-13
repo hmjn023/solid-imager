@@ -37,7 +37,10 @@ export type Job = {
 export type JobOutput = {
 	write?: (
 		tx: Transaction,
-		queue: Pick<IJobRepository, "createIfUnique" | "create" | "setBatchTotal">,
+		queue: Pick<
+			IJobRepository,
+			"createIfUnique" | "create" | "setBatchTotal" | "setArtifact"
+		>,
 	) => Promise<void>;
 	progress?: { processed: number; failed: number };
 	afterCommit?: () => void;
@@ -165,6 +168,7 @@ export type IJobRepository = {
 		options?: {
 			excludeTypes?: string[];
 			includeTypes?: string[];
+			poolLimit?: number;
 			createdBefore?: Date;
 			preferStandalone?: boolean;
 			standaloneOnly?: boolean;

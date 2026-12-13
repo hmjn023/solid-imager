@@ -11,6 +11,7 @@ export async function prepareMediaGuard(
 	sourceId: string,
 	mediaId: string,
 	path?: string,
+	revisionAtAdmission?: unknown,
 ) {
 	const revision = sql<string>`extract(epoch from ${medias.modifiedAt})::text`;
 	const target = and(
@@ -21,7 +22,12 @@ export async function prepareMediaGuard(
 		.select({ revision, path: medias.filePath })
 		.from(medias)
 		.where(target);
-	if (!initial || (path !== undefined && path !== initial.path))
+	if (
+		!initial ||
+		(revisionAtAdmission !== undefined &&
+			initial.revision !== revisionAtAdmission) ||
+		(path !== undefined && path !== initial.path)
+	)
 		throw new Error("Media not found in source");
 	return async (transaction: Transaction) => {
 		const tx = requireJobTransaction(transaction);

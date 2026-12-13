@@ -1219,6 +1219,23 @@ export const jobs = pgTable(
 			.where(
 				sql`${table.status} = 'pending' AND ${table.type} <> 'import_request'`,
 			),
+		uniqueIndex("uq_jobs_active_media_work").on(
+			table.type,
+			table.mediaSourceId,
+			sql`(${table.payload}->>'mediaId')`,
+			sql`(coalesce(${table.payload}->>'workRevision','legacy'))`,
+			sql`(coalesce(${table.payload}->>'force','false'))`,
+			sql`(coalesce(${table.payload}->>'skipMetadataExtraction','false'))`,
+			sql`(md5(coalesce(${table.payload}->>'sourcePath','')))`,
+		)
+			.where(sql`${table.type} IN ('processMedia','auto_tagging') AND ${table.parentId} IS NULL
+ AND ${table.mediaSourceId} IS NOT NULL AND ${table.status} IN ('pending','in_progress')
+ AND ${table.payload}->>'mediaId' IS NOT NULL`),
+		uniqueIndex("uq_jobs_batch_tagging_item")
+			.on(table.parentId, sql`(${table.payload}->>'mediaId')`)
+			.where(
+				sql`${table.type}='auto_tagging' AND ${table.parentId} IS NOT NULL AND ${table.status} IN ('pending','in_progress')`,
+			),
 		uniqueIndex("uq_jobs_active_vector").on(
 			table.type,
 			table.mediaSourceId,

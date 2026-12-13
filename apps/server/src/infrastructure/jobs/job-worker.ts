@@ -2,7 +2,11 @@ import { batchParentPayloadSchema } from "@solid-imager/core/tagging";
 import { JobOutputError } from "@solid-imager/db";
 import { shouldRetryJob } from "./job-retry";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
-import { importAiStages, readImportBatch } from "@solid-imager/core/jobs";
+import {
+	sourceRestoreJobPayloadSchema,
+	importAiStages,
+	readImportBatch,
+} from "@solid-imager/core/jobs";
 import type { AppConfig } from "@solid-imager/core/config";
 import type {
 	IJobRepository,
@@ -13,6 +17,7 @@ import type {
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { logger } from "~/infrastructure/logger";
 import {
+	isJobTransferPath,
 	cleanupExpiredJobTransferFiles,
 	cleanupOrphanedJobTransferFiles,
 	removeJobTransferFile,
@@ -60,6 +65,8 @@ const PublicJobFailureMessage = "Job failed";
 // claims in the repository so locking, import dependencies and cutoffs apply.
 async function prepareClaims(
 	repo: IJobRepository,
+	general: number,
+	ai: number,
 ): Promise<IJobRepository["claimPending"]> {
 	const types = await repo.peekPendingTypes();
 	return async (limit, options) => {
@@ -73,7 +80,14 @@ async function prepareClaims(
 			)
 		)
 			return [];
-		return repo.claimPending(limit, options);
+		const type = options?.includeTypes?.[0];
+		const poolLimit =
+			type === "source_export" || type === "generate_thumbnail"
+				? 1
+				: type
+					? ai
+					: general;
+		return repo.claimPending(limit, { ...options, poolLimit });
 	};
 }
 
@@ -106,12 +120,7 @@ export class JobWorker {
 		output?: JobOutput,
 	) => Promise<unknown>;
 
-	private readonly aiJobTypes = new Set([
-		"auto_tagging",
-		"extract_ccip_vector",
-		"extract_embedding_batch",
-		"extract_embedding_vector",
-	]);
+	private readonly aiJobTypes = new Set<string>(importAiStages.flat());
 	private readonly thumbnailJobTypes = new Set(["generate_thumbnail"]);
 	private readonly exportJobTypes = new Set(["source_export"]);
 
@@ -202,7 +211,11 @@ export class JobWorker {
 		this.pollRequested = false;
 
 		try {
-			const claim = await prepareClaims(this.jobRepo);
+			const claim = await prepareClaims(
+				this.jobRepo,
+				this.concurrency,
+				this.aiConcurrency,
+			);
 			if (!this.isRunning) return;
 			try {
 				if (!this.offloading) await this.pollAiStage(claim);
@@ -546,6 +559,14 @@ export class JobWorker {
 			}
 			const batch = readImportBatch(job);
 			if (status === "completed") {
+				if (job.type === "source_restore") {
+					const payload = sourceRestoreJobPayloadSchema.safeParse(job.payload);
+					if (
+						payload.success &&
+						isJobTransferPath(job.id, payload.data.inputPath)
+					)
+						await removeJobTransferFile(payload.data.inputPath);
+				}
 				output?.afterCommit?.();
 				RealtimeEventBus.publishJob("job-completed", {
 					jobId: job.id,
@@ -628,7 +649,10 @@ export class JobWorker {
 					"Failed to clean up orphaned transfer files",
 				);
 			}
-			await cleanupExpiredJobTransferFiles();
+			await cleanupExpiredJobTransferFiles(
+				Date.now(),
+				this.jobRepo.findById.bind(this.jobRepo),
+			);
 		} catch (error) {
 			logger.error(
 				{ err: error },

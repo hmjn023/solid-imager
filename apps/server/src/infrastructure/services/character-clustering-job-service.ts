@@ -52,7 +52,11 @@ export async function processCharacterClusteringJob(
 			options,
 		);
 		if (await repo.isCancellationRequested(job.id)) return;
-		await rename(staging, path.join(root, name));
+		const publish = () => rename(staging, path.join(root, name));
+		if (job.claimToken) {
+			const { withClaimWrite } = await import("../jobs/claim-guard");
+			await withClaimWrite(job, publish);
+		} else await publish();
 		return { success: true };
 	} finally {
 		await rm(staging, { recursive: true, force: true });

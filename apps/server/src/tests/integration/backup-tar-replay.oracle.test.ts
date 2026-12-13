@@ -1,3 +1,5 @@
+import { createRepositories } from "@solid-imager/db";
+import { jobs } from "@solid-imager/db/schema";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import {
@@ -13,7 +15,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import type { MediaType } from "@solid-imager/core/media";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import fc from "fast-check";
 import { pack } from "tar-stream";
 import { vi, expect, it } from "vitest";
@@ -557,3 +559,65 @@ it.each(path.sep === "/" ? ["shared.bin", "a\\b.jpg"] : ["shared.bin"])(
 		}
 	},
 );
+
+it("refuses stale TAR publication and stale metadata after the restore is reclaimed", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "si-reclaim-"));
+	const fixture = archiveFixture(
+		{
+			fileName: "shared.bin",
+			overlap: true,
+			media: [exampleAudio, exampleImage],
+		},
+		root,
+	);
+	const repo = createRepositories(() => db, console).job;
+	try {
+		await fixture.seed();
+		const archive = await BackupService.createDump(fixture.origin.id, "tar");
+		await pipeline(archive, createWriteStream(fixture.path));
+		const dump = path.join(root, "dump.ndjson");
+		await pipeline(
+			await BackupService.createDump(fixture.origin.id, "ndjson"),
+			createWriteStream(dump),
+		);
+		await repo.create({
+			type: "source_restore",
+			mediaSourceId: fixture.target.id,
+			payload: { mode: "tar", inputPath: fixture.path },
+		});
+		const [old] = await repo.claimPending(1, {
+			includeTypes: ["source_restore"],
+			poolLimit: 1,
+		});
+		await db
+			.update(jobs)
+			.set({ leaseExpiresAt: new Date(0) })
+			.where(eq(jobs.id, old.id));
+		await repo.requeueStaleInProgress();
+		const [current] = await repo.claimPending(1, {
+			includeTypes: ["source_restore"],
+			poolLimit: 1,
+		});
+		const before = await fixture.read();
+		const bytes = await allFileBytes(fixture.target.directory);
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, fixture.path, old),
+		).rejects.toThrow("Job claim lost");
+		await expect(
+			BackupService.importSourceNdjson(fixture.target.id, dump, old),
+		).rejects.toThrow("Job claim lost");
+		expect(await allFileBytes(fixture.target.directory)).toEqual(bytes);
+		expect(await fixture.read()).toEqual(before);
+		expect(
+			await BackupService.importSourceTar(
+				fixture.target.id,
+				fixture.path,
+				current,
+			),
+		).toMatchObject({ success: true, importedCount: 2 });
+	} finally {
+		await db.delete(jobs).where(eq(jobs.mediaSourceId, fixture.target.id));
+		await fixture.cleanup();
+		await rm(root, { recursive: true, force: true });
+	}
+});

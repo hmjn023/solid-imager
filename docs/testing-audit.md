@@ -260,6 +260,10 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
 
+### #619 の完了条件と移行記録
+
+[要求の重複排除、複数ワーカー、転送・復元、移行の実測と再実行手順](jobs-619.md)を参照。
+
 ### 業務出力とジョブの確定（#619）
 
 [Worker](../apps/server/src/infrastructure/jobs/job-worker.ts) は推論やファイル読み取りをトランザクションの外で実行し、書き込み処理だけをメモリに保持する。[終了処理](../packages/db/src/repositories/job-repository.ts) は試行番号・claim token・lease・取消を確認して行をロックし、業務出力と親の集計とジョブの確定を一緒にコミットする。書き込み後の再検査で実行権を失っていたら全体をロールバックする。再試行の予約時には出力を破棄する。確定結果が不明な通信断では二重に失敗を報告せず、lease による回収に任せる。
