@@ -15,6 +15,8 @@ import type { MediaType } from "@solid-imager/core/media";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { inArray } from "drizzle-orm";
 import fc from "fast-check";
+import { vi, expect, it } from "vitest";
+import { LocalDriver } from "~/infrastructure/storage/local";
 import { db } from "~/infrastructure/db";
 import {
 	mediaSources,
@@ -328,7 +330,7 @@ oracleProperty({
 		authority:
 			"The media dump schema, source-and-path upsert and relation replacement in BackupService, and the existing TAR round-trip integration test.",
 		limits:
-			"Local sources, two distinct paths in a small valid archive, and tag relationships. Uses PGlite and real temporary files. Failure recovery, other associations, and remote storage are outside this law.",
+			"Local sources, two distinct paths in a small valid archive, and tag relationships. Uses PGlite and real temporary files. Other associations, and remote storage are outside this law.",
 	},
 	owns: ["src/infrastructure/services/backup-service.ts#_restoreMediaRecords"],
 	histories: {
@@ -376,6 +378,28 @@ oracleProperty({
 			const { originIds, initialTargetIds } = await fixture.seed();
 			const archive = await BackupService.createDump(fixture.origin.id, "tar");
 			await pipeline(archive, createWriteStream(fixture.path));
+			// Interrupt after one real write, before the database import. File iteration order is immaterial.
+			const initial = await fixture.read();
+			const put = LocalDriver.prototype.put;
+			let writes = 0;
+			const failure = vi
+				.spyOn(LocalDriver.prototype, "put")
+				.mockImplementation(async function (
+					this: LocalDriver,
+					relative,
+					content,
+				) {
+					if (++writes === 2) throw new Error("interrupted original restore");
+					return put.call(this, relative, content);
+				});
+			try {
+				await expect(
+					BackupService.importSourceTar(fixture.target.id, fixture.path),
+				).rejects.toThrow("interrupted original restore");
+				expect(await fixture.read()).toEqual(initial);
+			} finally {
+				failure.mockRestore();
+			}
 			let previousIds = initialTargetIds;
 			for (const attempt of [1, 2]) {
 				try {
@@ -433,4 +457,50 @@ oracleProperty({
 				),
 		},
 	],
+});
+
+it("detects an incomplete restore even when the import reports success", async () => {
+	const root = await mkdtemp(path.join(tmpdir(), "si-incomplete-"));
+	const history: History = {
+		fileName: "shared.bin",
+		overlap: false,
+		media: [exampleImage, exampleAudio],
+	};
+	const fixture = archiveFixture(history, root);
+	try {
+		await fixture.seed();
+		const [missing] = paths(history.fileName);
+		await rm(path.join(fixture.origin.directory, missing));
+		const archive = await BackupService.createDump(fixture.origin.id, "tar");
+		await pipeline(archive, createWriteStream(fixture.path));
+		const broken = path.join(root, "truncated.tar");
+		await writeFile(broken, (await readFile(fixture.path)).subarray(0, 256));
+		const initial = await fixture.read();
+		await expect(
+			BackupService.importSourceTar(fixture.target.id, broken),
+		).rejects.toThrow();
+		expect(await fixture.read()).toEqual(initial);
+		const result = await BackupService.importSourceTar(
+			fixture.target.id,
+			fixture.path,
+		);
+		const files = await allFileBytes(fixture.target.directory);
+		const absent = Object.keys(expectedRestore(history).bytes).filter(
+			(name) => !(name in files),
+		);
+		expect(absent).toEqual([missing]);
+		const mismatch = differs(
+			"restored originals",
+			lawId,
+			{ success: result.success, files },
+			{ success: true, files: expectedRestore(history).bytes },
+		);
+		expect(mismatch?.kind).toBe("violation");
+	} finally {
+		try {
+			await fixture.cleanup();
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	}
 });

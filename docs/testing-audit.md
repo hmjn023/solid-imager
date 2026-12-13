@@ -234,11 +234,11 @@ dev、Tauri 単独、単一のデスクトップ用 spec は既定で1ワーカ�
 | --- | --- | --- |
 | [検索条件の正規化](../packages/core/src/domain/search/logic.oracle.test.ts) | 入れ子から未入力の数値条件を除き、`0` と明示的な空判定を保持する | SQL 実行での検索結果 |
 | [検索モード変換とプリセットの復元](../packages/core/src/domain/search/conversion.oracle.test.ts) | 変換後の簡易検索を再構築して条件の意味を照合する。否定付きグループと複数キーワードの AND は既定のフォールバックで処理し、[旧形式セッションの回帰テスト](../packages/core/src/domain/search/session.test.ts)でも保持を確認する | 画面操作と DB 上の全文検索 |
-| [ジョブの状態遷移](../packages/db/src/repositories/job-lifecycle.oracle.test.ts) | マイグレーションを適用した PGlite で、取得順、キャンセル、期限切れ、再取得、古い試行からの完了を照合する | バッチ集計と複数接続のロック競合 |
+| [ジョブの状態遷移](../packages/db/src/repositories/job-lifecycle.oracle.test.ts) | マイグレーションを適用した PGlite で、取得順、キャンセル、期限切れ、再取得、古い試行からの完了を照合する | 複数接続のロック競合は下記の専用試験で扱う |
 | [ローカルメディア移動の障害復旧](../packages/application/src/tests/media-transfer-recovery.oracle.test.ts) | 一時ディレクトリの内容とリポジトリ境界の確定済みデータを照合する。ロールバック後の再試行、同名ファイル、コミット結果が不明な場合を含む | 一括・同時移動、リモートストレージ、HTTP エラーの表現 |
 | [DB 検索とページング](../packages/db/src/repositories/media-search.oracle.test.ts) | 入れ子の条件、タグ、欠損値、ソース指定、同値を ID で並べたページと総件数を PGlite と参照モデルで照合する | ページ取得の間のデータ更新、タグ名のリダイレクト、照合順序 |
 | [インポートバッチの再試行](../packages/db/src/repositories/import-batch-retry.oracle.test.ts) | 子工程の進行や再試行に対して、対象単位の親バッチ集計と成功済み工程の保持を PGlite で照合する | スキャン・アップロードの中断や、複数の DB 接続からの同時更新 |
-| [TAR バックアップの再復元](../apps/server/src/tests/integration/backup-tar-replay.oracle.test.ts) | 同じ TAR を繰り返し復元し、パスごとの原本、メディア種別、タグ、復元先の ID と無関係な既存データを一時ディレクトリと PGlite で照合する | リモートストレージ、Bun.SQL の COPY 経路、復元を中断した場合の復旧 |
+| [TAR バックアップの再復元](../apps/server/src/tests/integration/backup-tar-replay.oracle.test.ts) | 同じ TAR を繰り返し復元し、パスごとの原本、メディア種別、タグ、復元先の ID と無関係な既存データを一時ディレクトリと PGlite で照合する | リモートストレージ。COPY と中断後の再実行は下記を参照 |
 
 オラクルだけを実行する場合は `bun run test oracle.test` を使う。`oracle-gaps` は対象パッケージから実行できる。
 
@@ -258,6 +258,43 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - DB 検索では変更行に対する自動変異7件と、第2ソートキーを外した変異1件をすべて検出した。データが一定のとき、主ソート値が同じ行は ID を同じ昇降順で並べる。
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
+
+### DB・ジョブ刷新の移行前検証（#949、2026-12-13）
+
+Bun 1.4.5、TanStack Oracles 0.0.1、PostgreSQL 18.7、pgvector 0.8.6 で実施した。**現行 jobs の切替判定は不合格**。以下の結果はテスト基盤の動作と、現行実装が満たさない条件を区別している。
+
+| Issue | 実行した操作と判定 |
+| --- | --- |
+| [#952](https://github.com/hmjn023/solid-imager/issues/952) | 辞書更新を pending・実行中・再取得後に再送し、終端後だけ次を受け付けた。重なる ID 群の一括登録で入力集合と追加件数が一致した。旧試行の失敗・完了、取消後の期限切れを照合した。可変 payload の統合、外部ファイルや推論出力の書き込み防止は別途検証が必要。 |
+| [#951](https://github.com/hmjn023/solid-imager/issues/951) | 順不同の完了、取消、重複通知、失敗工程の再実行とリポジトリ再生成後の集計が一致した。進捗記録前の dispatch 失敗でも親が終端になった。不正要求はリポジトリへ失敗を渡す地点からの検証。 |
+| [#950](https://github.com/hmjn023/solid-imager/issues/950) | [専用試験](../apps/server/scripts/rehearse-postgres.ts)で、並行登録・排他取得、行ロック中の取得除外、子の作成失敗時の親のロールバック、取消と完了の競合を確認した。worker停止後の再取得は成功。DB異常終了と結果の型に関する違反は下記。 |
+| [#953](https://github.com/hmjn023/solid-imager/issues/953) | [移行前後の比較](../apps/server/src/tests/rehearsal/migration.ts)で11テーブルの全行と重複数を照合した。PostgreSQLの別DBへの復元、COPY中断後の再実行、PGliteのLOGGED対照試験は成功。TARでは2件目の原本書き込みを失敗させ、再実行後に全バイト・タグ・無関係な既存行とIDを照合した。破損TARを拒否し、原本欠落も検出した。 |
+| [#954](https://github.com/hmjn023/solid-imager/issues/954) | [共通driver](../packages/db/src/tests/job-drivers.ts)で参照モデルと現行実装を比較した。[誤りを含む比較対象](../packages/db/src/tests/job-drivers.test.ts)では重複・消失・旧結果を最初の不一致で検出した。#620・#621 の実装との比較は未実施。 |
+
+#### 再実行
+
+```sh
+bun run check
+bun run test
+ORACLE_SEED=949 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lifecycle.oracle import-batch-retry.oracle backup-tar-replay.oracle job-drivers.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+全体は182ファイルで1,351件成功、旧スキーマの既知の失敗1件。上記の拡張試験は72件成功、同じ既知の失敗1件。固定seedは14113、952、17103、27279。生成ケースの失敗時はOraclesが出力するseed、path、property、unitと縮小後の操作列を保存し、表示された再実行コマンドで確認する。
+
+専用試験は通常のVitestから独立している。非rootユーザーでPostgreSQL 18のサーバー・クライアントツール、pg_trgm、pgvectorとループバックの待受が必要。pgvectorを別prefixに配置した場合は `TEST_PGVECTOR_PREFIX` で指定する。配下の `share/postgresql/extension/vector.control` の module_pathname は `vector` とし、`lib/postgresql/vector.so` を検索可能にする。試験環境がなければコマンドは失敗する。通常の接続URLは使わない。毎回新しい一時クラスタをSCRAM認証で起動し、data_directoryを照合する。終了時にそのクラスタを停止し、作成した一時領域を片付ける。
+
+- 独立した2接続（各プール上限1）で同じ要求を登録。一方が行をロックしている間に他方の取得が空で返ることを確認し、解放後の同時取得が合計1件であることを確認する。
+- 別のBunプロセスでclaimした直後、または試験用の出力行のcommit直後に親へIDを通知して強制停止する。期限切れを模擬し、試行2が取得でき、試行1の遅延確定が拒否されることを確認する。実GPU処理や実ストレージへの副作用は含まない。
+- 20261122085957までのスキーマにデータを投入し、次の移行の途中でインデックス名を衝突させ、再実行と切り戻しを確認する。物理IDを含むDB比較と、復元先で新しいIDを採番するソースTARの比較は分ける。TARの検証範囲にjobs・CCIP・作者・キャラクターの完全復元は含めない。
+
+#### 切替前に解消する違反
+
+1. [#619](https://github.com/hmjn023/solid-imager/issues/619) で、現行の `jobs` が UNLOGGED（relpersistence=u）であることを確認した。1件を登録・取得し、出力行のcommit後に専用DBを immediate 停止して再起動すると、出力は残りジョブが消える。同じ試験を一時DBで SET LOGGED 後に行うと試行2で取得できる。[旧PGliteのデータディレクトリ復元](../apps/server/src/tests/integration/migration-recovery.test.ts)でも親・完了済み・未完了の3行が0行になる。この旧版の比較だけを expected failure とし、PostgreSQLの現行版は違反がある限り終了コード1を返す。
+2. #619 のBun.SQL経路で `finishAttempt` に `{attempt: 2}` を渡すと、保存値の `jsonb_typeof(result)` が object でなく string になる。再取得後の確定で毎回検査する。PG試験では他の障害も最後まで調べてから、検出した違反をまとめて報告する。
+3. [#775](https://github.com/hmjn023/solid-imager/issues/775) で扱う原本不足。2件のうち1件を削除してから画像付きTARを作ると、復元処理が成功を返しても原本が欠ける。成功フラグだけでは完全復元と判定できない。
+
+移行PRでは各 `jobDrivers` の `jobs` と並べて移行先のdriverを登録し、別DBで同じ履歴を実行する。物理IDは論理入力に、時刻は開始・終了の有無に変換し、試行番号・結果・集計を維持する。仕様差は根拠となるIssue、変更前後の期待値、固定回帰ケースを記録する。上記の再現ケースが解消し、未説明の差分がゼロになり、移行先の復元・切り戻しが通るまで該当範囲の切替を保留する。
 
 ## 2026-12-13 の計測
 

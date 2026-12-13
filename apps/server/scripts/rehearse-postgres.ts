@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SQL } from "bun";
+import { createRepositories, relations } from "@solid-imager/db";
+import { jobs, mediaTags } from "@solid-imager/db/schema";
+import { drizzle } from "drizzle-orm/bun-sql";
+import { migrate } from "drizzle-orm/bun-sql/migrator";
+import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
+import { MIGRATIONS_DIR } from "../src/tests/paths";
+import {
+	oldSchema,
+	rehearse,
+	seed,
+	snapshot,
+} from "../src/tests/rehearsal/migration";
+
+// Never accept a connection URL, data directory or cluster name from the caller.
+const root = await mkdtemp(join(tmpdir(), "si-pg18-"));
+const data = join(root, "pgdata");
+const password = randomUUID();
+const port = String(20000 + Math.floor(Math.random() * 30000));
+const env = {
+	PATH: process.env.PATH,
+	LC_ALL: "C",
+	PGUSER: "postgres",
+	PGPASSWORD: password,
+	PGHOST: "127.0.0.1",
+	PGPORT: port,
+};
+function run(tool: string, ...args: string[]) {
+	return execFileSync(tool, args, { env, encoding: "utf8", timeout: 60000 });
+}
+const control = (...args: string[]) =>
+	run("pg_ctl", "-D", data, "-w", "-t", "30", ...args);
+function start() {
+	control("start", "-l", join(root, "postgres.log"));
+	assert.equal(
+		run("psql", "-XAt", "-d", "postgres", "-c", "show data_directory").trim(),
+		data,
+	);
+}
+function url(name = "postgres") {
+	return `postgres://postgres:${password}@127.0.0.1:${port}/${name}`;
+}
+function connect(name = "postgres") {
+	const client = new SQL(url(name), { max: 1, connectionTimeout: 5 });
+	const db = drizzle({ client, relations, jit: true });
+	const { job } = createRepositories(() => db, console);
+	return { client, db, job };
+}
+
+const findings = new Set<string>();
+async function verifyResult(
+	client: SQL,
+	id: string,
+	actual: unknown,
+	expected: unknown,
+) {
+	const [row] = await client<
+		{ kind: string | null }[]
+	>`select jsonb_typeof(result) as kind from jobs where id=${id}`;
+	if (
+		row.kind === "string" &&
+		typeof actual === "string" &&
+		expected !== null
+	) {
+		assert.deepEqual(JSON.parse(actual), expected);
+		findings.add(
+			"#619: finishAttempt stored a JSON string instead of an object",
+		);
+	} else assert.deepEqual(actual, expected);
+}
+
+async function migration() {
+	const { client, db } = connect();
+	try {
+		await migrate(db, { migrationsFolder: await oldSchema(root) });
+		const link = await seed(db, root);
+		const before = await snapshot(db);
+		const dump = join(root, "before.dump");
+		run("pg_dump", "-Fc", "-f", dump, "postgres");
+		await rehearse(
+			db,
+			() => migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
+			before,
+		);
+		run("createdb", "rollback");
+		run("pg_restore", "-e", "-d", "rollback", dump);
+		const restored = connect("rollback");
+		try {
+			assert.deepEqual(await snapshot(restored.db), before);
+		} finally {
+			await restored.client.close();
+		}
+		await db.delete(mediaTags);
+		await assert.rejects(
+			client.begin(async (tx) => {
+				await copyBackupMediaTags(tx, [link]);
+				throw new Error("interrupted after COPY");
+			}),
+			/interrupted after COPY/,
+		);
+		assert.deepEqual(await db.select().from(mediaTags), []);
+		for (let i = 0; i < 2; i++)
+			await client.begin((tx) =>
+				copyBackupMediaTags(tx, [link, { ...link, source: "later" }]),
+			);
+		assert.deepEqual(await db.select().from(mediaTags), [link]);
+		console.log(
+			"migration rollback, pg_dump restore, COPY rollback and retry passed",
+		);
+	} finally {
+		await client.close();
+	}
+}
+
+async function compete() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const request = { type: "tag_dictionary_refresh" };
+		const results = await Promise.all([
+			a.job.createIfUnique(request),
+			b.job.createIfUnique(request),
+		]);
+		assert.equal(results.filter(Boolean).length, 1);
+		// Hold a real row lock and wait for SKIP LOCKED to return before releasing it.
+		await a.client.begin(async (tx) => {
+			await tx`select id from jobs for update`;
+			assert.deepEqual(await b.job.claimPending(1), []);
+		});
+		const [first, second] = await Promise.all([
+			a.job.claimPending(1),
+			b.job.claimPending(1),
+		]);
+		const claims = [...first, ...second];
+		assert.equal(claims.length, 1);
+		const { id } = claims[0];
+		const parentId = randomUUID();
+		await assert.rejects(
+			a.job.createBatch(
+				{ type: "bulk_tagging_parent", id: parentId, status: "in_progress" },
+				{ id, type: "auto_tagging" },
+			),
+			(error: Error) =>
+				error.cause instanceof Error &&
+				"errno" in error.cause &&
+				error.cause.errno === "23505",
+		);
+		assert.equal(await b.job.findById(parentId), null);
+		await Promise.all([
+			a.job.requestCancellation(id),
+			b.job.finishAttempt(id, 1, {
+				status: "completed",
+				result: { saved: true },
+			}),
+		]);
+		const [row] = await a.db.select().from(jobs);
+		assert.ok(row.status === "cancelled" || row.status === "completed");
+		await verifyResult(
+			a.client,
+			id,
+			row.result,
+			row.status === "cancelled" ? null : { saved: true },
+		);
+		console.log(
+			"parallel admission, claim, batch rollback and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function interruptWorker(phase: "before" | "after") {
+	const { client, db, job } = connect();
+	try {
+		await db.delete(jobs);
+		await client`create table if not exists committed_output(id uuid primary key)`;
+		const { id } = await job.create({ type: "processMedia" });
+		const worker = Bun.spawn(
+			[
+				process.execPath,
+				join(import.meta.dir, "../src/tests/rehearsal/interrupted-worker.ts"),
+				phase,
+				data,
+			],
+			{
+				stdin: Buffer.from(url()),
+				stdout: "pipe",
+				stderr: "inherit",
+				timeout: 15000,
+			},
+		);
+		try {
+			const { value } = await worker.stdout.getReader().read();
+			assert.equal(new TextDecoder().decode(value).trim(), id);
+		} finally {
+			worker.kill("SIGKILL");
+			await worker.exited;
+		}
+		assert.equal(
+			(
+				await client<
+					{ id: string }[]
+				>`select * from committed_output where id=${id}`
+			).length,
+			phase === "after" ? 1 : 0,
+		);
+		await job.requeueStaleInProgress(new Date(Date.now() + 60000));
+		const [next] = await job.claimPending(1);
+		assert.equal(next.id, id);
+		assert.equal(next.attemptCount, 2);
+		assert.equal(
+			await job.finishAttempt(id, 1, { status: "completed", result: "old" }),
+			null,
+		);
+		assert.equal(
+			await job.finishAttempt(id, 2, {
+				status: "completed",
+				result: { attempt: 2 },
+			}),
+			"completed",
+		);
+		await verifyResult(client, id, (await job.findById(id))?.result, {
+			attempt: 2,
+		});
+		console.log("worker killed", phase, "output: reclaimed attempt 2");
+	} finally {
+		await client.close();
+	}
+}
+
+async function crash(logged: boolean) {
+	const { client, db, job } = connect();
+	let id: string;
+	try {
+		await db.delete(jobs);
+		if (logged) await client`ALTER TABLE jobs SET LOGGED`;
+		const [table] = await client<
+			{ relpersistence: string }[]
+		>`select relpersistence from pg_class where oid='jobs'::regclass`;
+		console.log("jobs persistence", table.relpersistence);
+		if (logged) assert.equal(table.relpersistence, "p");
+		else if (table.relpersistence !== "p")
+			findings.add("#619: jobs is not a permanent table");
+		id = (await job.create({ type: "processMedia" })).id;
+		await job.claimPending(1);
+		await client`create table if not exists committed_output(id uuid primary key)`;
+		await client`insert into committed_output values (${id})`;
+	} finally {
+		await client.close();
+	}
+	control("stop", "-m", "immediate");
+	start();
+	const fresh = connect();
+	try {
+		assert.equal(
+			(
+				await fresh.client<
+					{ id: string }[]
+				>`select * from committed_output where id=${id}`
+			).length,
+			1,
+		);
+		const row = await fresh.job.findById(id);
+		if (!row) return false;
+		assert.equal(row.status, "in_progress");
+		await fresh.job.requeueStaleInProgress(new Date(Date.now() + 60000));
+		const [claimed] = await fresh.job.claimPending(1);
+		assert.equal(claimed.id, id);
+		assert.equal(claimed.attemptCount, 2);
+		assert.equal(
+			await fresh.job.finishAttempt(id, 1, {
+				status: "failed",
+				error: "stale",
+			}),
+			null,
+		);
+		return true;
+	} finally {
+		await fresh.client.close();
+	}
+}
+
+try {
+	assert.match(run("postgres", "--version"), /PostgreSQL\) 18\./);
+	await writeFile(join(root, "password"), password + "\n", { mode: 0o600 });
+	run(
+		"initdb",
+		"-D",
+		data,
+		"-U",
+		"postgres",
+		"--auth=scram-sha-256",
+		"--pwfile=" + join(root, "password"),
+		"--locale=C",
+		"-E",
+		"UTF8",
+	);
+	const extensions = process.env.TEST_PGVECTOR_PREFIX;
+	if (extensions) assert.match(extensions, /^\/[\w./-]+$/);
+	await appendFile(
+		join(data, "postgresql.conf"),
+		`\nlisten_addresses='127.0.0.1'
+port=${port}
+unix_socket_directories=''
+statement_timeout='15s'
+${
+	extensions
+		? `extension_control_path='${extensions}/share/postgresql:$system'
+dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
+		: ""
+}\n`,
+	);
+	start();
+	await migration();
+	await compete();
+	await interruptWorker("before");
+	await interruptWorker("after");
+	const durable = await crash(false);
+	assert.ok(await crash(true), "LOGGED control lost a job");
+	console.log("LOGGED recovery and stale attempt rejection passed");
+	if (!durable)
+		findings.add("#619: committed job disappeared after immediate shutdown");
+	if (findings.size) throw new Error([...findings].join("\n"));
+} finally {
+	if (await Bun.file(join(data, "postmaster.pid")).exists())
+		control("stop", "-m", "fast");
+	await rm(root, { recursive: true, force: true });
+}

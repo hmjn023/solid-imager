@@ -7,7 +7,7 @@ import { vector } from "@electric-sql/pglite-pgvector";
  * uses in production. Migrations still run `CREATE EXTENSION vector`; passing
  * the extension here makes that SQL available in every local/test runtime.
  */
-export function createPglite(dataDir?: string): PGlite {
-	const options = { extensions: { vector, pg_trgm } };
+export function createPglite(dataDir?: string, loadDataDir?: Blob): PGlite {
+	const options = { loadDataDir, extensions: { vector, pg_trgm } };
 	return dataDir ? new PGlite(dataDir, options) : new PGlite(options);
 }
