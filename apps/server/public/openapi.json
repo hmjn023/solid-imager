@@ -2819,6 +2819,9 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "itemized": {
+                              "type": "boolean"
+                            },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
                               "type": "object",
@@ -3138,6 +3141,9 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "itemized": {
+                              "type": "boolean"
                             },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
@@ -19356,6 +19362,9 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "itemized": {
+                                "type": "boolean"
+                              },
                               "importWork": {
                                 "description": "Work counts and overall progress for an active import.",
                                 "type": "object",
@@ -19740,6 +19749,9 @@
                                     "minimum": 0,
                                     "maximum": 9007199254740991
                                   },
+                                  "itemized": {
+                                    "type": "boolean"
+                                  },
                                   "importWork": {
                                     "description": "Work counts and overall progress for an active import.",
                                     "type": "object",
@@ -20044,6 +20056,9 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "itemized": {
+                              "type": "boolean"
                             },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
@@ -20389,6 +20404,9 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "itemized": {
+                              "type": "boolean"
+                            },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
                               "type": "object",
@@ -20690,6 +20708,9 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "itemized": {
+                              "type": "boolean"
                             },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",

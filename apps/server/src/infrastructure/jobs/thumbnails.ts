@@ -353,6 +353,23 @@ export async function generateThumbnailsForSource(
 	}
 
 	const jobRepo = services.getJobRepository();
+	const { queueFixedBatch } = await import("../services/ai-batch-targets");
+	const { getExecutor } = await import("../db/executor");
+	const fixed = await queueFixedBatch(getExecutor(), {
+		kind: "thumbnail",
+		mediaSourceId,
+		ids: targets.map((t) => t.id),
+		size: options.size,
+	});
+	if (fixed) {
+		if (!fixed.total) return { count: 0 };
+		notifyJob("job-progress", {
+			jobId: fixed.id,
+			processed: 0,
+			total: fixed.total,
+		});
+		return { count: fixed.total, jobId: fixed.id };
+	}
 	const parent = await jobRepo.create({
 		type: "thumbnail_generation_parent",
 		mediaSourceId,

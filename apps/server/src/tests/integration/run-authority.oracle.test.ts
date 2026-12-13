@@ -155,3 +155,78 @@ it("fences old writers, rejects rollback during a claim and cascades across part
 	await db.delete(activeRuns).where(eq(activeRuns.id, parent.id));
 	expect(await db.select().from(activeRuns)).toHaveLength(0);
 });
+
+it.each(["tagging", "ccip", "thumbnail"] as const)(
+	"freezes %s membership and resumes only unfinished targets",
+	async (kind) => {
+		const { mediaSources, medias } = await import("@solid-imager/db/schema");
+		const { queueFixedBatch } =
+			await import("~/infrastructure/services/ai-batch-targets");
+		await db.delete(activeRuns);
+		await prepareImports();
+		let { state } = await db.transaction(inspectRuntime);
+		if (!state.epoch) state = await switchRuntime(db, "prepare", 0);
+		if (state.authority === "legacy")
+			await switchRuntime(db, "activate", state.epoch);
+		const [{ id: mediaSourceId }] = await db
+			.insert(mediaSources)
+			.values({
+				name: crypto.randomUUID(),
+				type: "local",
+				connectionInfo: { path: "/unused" },
+			})
+			.returning();
+		const add = async () => {
+			const id = crypto.randomUUID();
+			await db.insert(medias).values({
+				id,
+				mediaSourceId,
+				mediaType: "image",
+				fileName: id,
+				filePath: id,
+				width: 32,
+				height: 32,
+				modifiedAt: new Date(),
+			});
+			return id;
+		};
+		const ids = [await add(), await add()];
+		const input =
+			kind === "thumbnail"
+				? { kind, mediaSourceId, ids, size: 256 as const }
+				: { kind, mediaSourceId };
+		const batch = await queueFixedBatch(db, input);
+		if (!batch) throw new Error("batch missing");
+		expect(batch.total).toBe(2);
+		if (kind === "thumbnail")
+			expect((await queueFixedBatch(db, input))?.total).toBe(0);
+		await add();
+		const [one] = await JobRepository.claimPending(1);
+		await JobRepository.finishAttempt(
+			one.id,
+			one.attemptCount ?? 1,
+			{ status: "completed", result: null },
+			one.claimToken,
+		);
+		await JobRepository.requestCancellation(batch.id);
+		expect(await JobRepository.findById(batch.id)).toMatchObject({
+			status: "cancelled",
+			payload: { processed: 1, cancelled: 1, total: 2 },
+		});
+		await JobRepository.retryFailedBatch(batch.id);
+		const work = await JobRepository.claimPending(10);
+		expect(work).toHaveLength(1);
+		expect(work[0].id).not.toBe(one.id);
+		await JobRepository.finishAttempt(
+			work[0].id,
+			work[0].attemptCount ?? 1,
+			{ status: "completed", result: null },
+			work[0].claimToken,
+		);
+		expect(await JobRepository.findById(batch.id)).toMatchObject({
+			status: "completed",
+			payload: { processed: 2, cancelled: 0, total: 2 },
+		});
+		await db.delete(mediaSources).where(eq(mediaSources.id, mediaSourceId));
+	},
+);

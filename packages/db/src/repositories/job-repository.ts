@@ -846,7 +846,7 @@ export function createJobRepository(
 					.for("update");
 				if (
 					!parent ||
-					!hasBatchTargetHistory(parent.type) ||
+					!hasBatchTargetHistory(parent.type, parent.payload) ||
 					(parent.status !== "failed" && parent.status !== "cancelled")
 				)
 					return null;
@@ -877,14 +877,15 @@ export function createJobRepository(
 									w.type='import_upload' AND (w.id IS NOT DISTINCT FROM ${replacementUploadId ?? null}::uuid OR coalesce((${workPayload}#>>'{uploadInput,expiresAt}')::bigint,0) <= extract(epoch from now())*1000))
 								ELSE w.payload END
 						FROM active_runs target WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
-						  AND target.status='failed' AND w.parent_id=target.id AND w.status='failed'
-						RETURNING w.parent_id
+						  AND w.parent_id=target.id AND ((target.status='failed' AND w.status='failed')
+ OR (${isRecord(parent.payload) && parent.payload.itemized === true} AND target.status='cancelled' AND w.status='cancelled'))
+						RETURNING w.parent_id,target.status as prior_status
 					), reopened_targets AS (
 						UPDATE active_runs SET status='in_progress',finished_at=NULL,cancelled_at=NULL,updated_at=now(),error=NULL
 						WHERE id IN (SELECT parent_id FROM reopened_work) RETURNING 1
-					), delta AS (SELECT count(*)::int n FROM reopened_targets)
+					), delta AS (SELECT count(distinct parent_id)::int n,count(distinct parent_id) filter(where prior_status='cancelled')::int cancelled FROM reopened_work)
 					UPDATE active_runs SET status='in_progress', error=NULL,finished_at=NULL,cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
-						payload=${payload} || jsonb_build_object('failed',(${payload}->>'failed')::int - delta.n)
+						payload=${payload} || jsonb_build_object('failed',(${payload}->>'failed')::int - delta.n + delta.cancelled) || case when delta.cancelled>0 then jsonb_build_object('cancelled',(${payload}->>'cancelled')::int-delta.cancelled) else '{}'::jsonb end
 					FROM delta WHERE id=${id}::uuid AND delta.n>0`);
 				const [reopened] = await tx
 					.select()
@@ -897,7 +898,7 @@ export function createJobRepository(
 		async requestCancellation(id: string): Promise<void> {
 			await db().transaction(async (tx) => {
 				const [job] = await tx
-					.select({ type: jobs.type })
+					.select({ type: jobs.type, payload: jobs.payload })
 					.from(jobs)
 					.where(eq(jobs.id, id));
 				const cancelPending = async (batch: boolean) => {
@@ -918,7 +919,7 @@ export function createJobRepository(
 							),
 						);
 				};
-				if (job && hasBatchTargetHistory(job.type)) {
+				if (job && hasBatchTargetHistory(job.type, job.payload)) {
 					await lockBatchAdmissions(tx, id, true);
 					// Admissions are fenced. A concurrently finishing attempt can still commit
 					// until its work row is locked by this update.
