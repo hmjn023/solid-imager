@@ -19,6 +19,7 @@ import type {
 	CcipVectorStatus,
 	DetectAndCropResponse,
 	OppaiOracleResponse,
+	MediaCcipResponse,
 	StartCcipExtractionResponse,
 	TaggingResponse,
 } from "@solid-imager/core/tagging";
@@ -85,7 +86,7 @@ export type MediaRuntimeClient = {
 			mediaSourceId: string;
 			mediaId: string;
 			force?: boolean;
-		}) => Promise<StartCcipExtractionResponse>;
+		}) => Promise<MediaCcipResponse>;
 		startEmbeddingExtraction: (input: {
 			mediaSourceId: string;
 			mediaId: string;

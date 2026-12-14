@@ -12,14 +12,14 @@ import {
 import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import sharp from "sharp";
-import { afterAll, beforeAll, expect, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 import { db } from "~/infrastructure/db";
 import { services } from "~/infrastructure/service-registry";
 import { getThumbnailPath } from "~/infrastructure/jobs/thumbnails";
-import { processJob } from "~/infrastructure/services/job-dispatch-service";
-import type { JobOutput } from "@solid-imager/core/jobs";
+import { mediaTasks } from "~/infrastructure/jobs/media-tasks";
+import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
 
 const mediaSourceId = crypto.randomUUID();
 const mediaId = crypto.randomUUID();
@@ -31,6 +31,7 @@ beforeAll(async () => {
 	const config = service.getConfig();
 	vi.spyOn(service, "getConfig").mockReturnValue({
 		...config,
+		jobs: { ...config.jobs },
 		storage: { ...config.storage, thumbnailDir: join(root, "thumbnails") },
 	});
 	await sharp({
@@ -65,11 +66,7 @@ afterAll(async () => {
 	if (root) await rm(root, { recursive: true, force: true });
 });
 const law = "derivative-import-settings";
-const types = [
-	"auto_tagging",
-	"extract_ccip_vector",
-	"extract_embedding_vector",
-];
+const types = ["tagging", "ccip", "extract_embedding_vector"];
 oracleProperty({
 	id: law,
 	law: {
@@ -93,7 +90,8 @@ oracleProperty({
 		types.filter((_, index) => Boolean(mask & (1 << index))).sort(),
 	driver: async (mask, observe) => {
 		await db.delete(jobs).where(eq(jobs.mediaSourceId, mediaSourceId));
-		services.getMediaProcessingService().updateConfig({
+		const config = services.getConfigService().getConfig();
+		Object.assign(config.jobs, {
 			enableAutoTagging: Boolean(mask & 1),
 			enableAutoCcipExtraction: Boolean(mask & 2),
 			enableAutoEmbeddingExtraction: Boolean(mask & 4),
@@ -110,23 +108,19 @@ oracleProperty({
 				.where(eq(mediaRelationsTable.childMediaId, child)),
 		).toMatchObject([{ parentMediaId: mediaId, relationType: "derivative" }]);
 		const queue = services.getJobRepository();
-		const [job] = await queue.claimPending(1, {
-			includeTypes: ["processMedia"],
-		});
-		expect(job.payload).toMatchObject({
-			mediaId: child,
-			sourcePath: root,
-			workRevision: expect.any(String),
-		});
-		const output: JobOutput = {};
-		await processJob(job, undefined, output);
-		await queue.finishAttempt(
-			job.id,
-			job.attemptCount ?? 0,
-			{ status: "completed", result: null },
-			job.claimToken,
-			output,
-		);
+		for (const kind of ["metadata", "thumbnail"] as const) {
+			const claim = await mediaTasks.claim([kind]);
+			if (!claim) throw new Error("Missing " + kind);
+			expect(claim.input.mediaId).toBe(child);
+			await mediaTasks.run(claim);
+		}
+		const rows = await states.list(child);
+		expect(
+			rows
+				.filter((row) => row.status === "ready")
+				.map((row) => row.input.task.kind)
+				.sort(),
+		).toEqual(["metadata", "thumbnail"]);
 		for (const size of [256, 512] as const) {
 			const metadata = await sharp(
 				getThumbnailPath(mediaSourceId, child, size),
@@ -139,7 +133,15 @@ oracleProperty({
 			expect(work.payload).toMatchObject({ mediaId: child });
 		}
 		expect(await call(aiRouter.listRegions, { mediaId })).toEqual([region]);
-		observe("queued", pending.map((work) => work.type).sort());
+		observe(
+			"queued",
+			[
+				...pending.map((work) => work.type),
+				...rows
+					.filter((row) => row.status === "pending")
+					.map((row) => row.input.task.kind),
+			].sort(),
+		);
 	},
 	check: (_history, trace, expected) =>
 		differs("queued", law, trace[0]?.value, expected) ?? pass,
@@ -152,4 +154,47 @@ oracleProperty({
 				trace.map((entry) => ({ ...entry, value: ["auto_tagging"] })),
 		},
 	],
+});
+
+const emptyTags = {
+	general: {},
+	character: {},
+	attributes: {},
+	ips: [],
+	ips_mapping: {},
+};
+it("completes audio tagging without a write or inference", async () => {
+	const audio = crypto.randomUUID();
+	await db.insert(medias).values({
+		id: audio,
+		mediaSourceId,
+		filePath: "song.wav",
+		fileName: "song.wav",
+		mediaType: "audio",
+		width: 0,
+		height: 0,
+	});
+	expect(await call(aiRouter.tag, { mediaId: audio, mediaSourceId })).toEqual(
+		emptyTags,
+	);
+	expect(await states.list(audio)).toMatchObject([{ status: "ready" }]);
+});
+
+it("returns an empty successful response to a caller joining a running tagger", async () => {
+	const { mediaTask } = await import("~/infrastructure/jobs/media-tasks");
+	await states.request(
+		mediaId,
+		mediaTask("tagging", services.getConfigService().getConfig()),
+	);
+	const claim = await states.claim(["tagging"], undefined, mediaId);
+	if (!claim) throw new Error("Missing tagging claim");
+	const request = vi.spyOn(states, "request");
+	try {
+		const waiting = call(aiRouter.tag, { mediaId, mediaSourceId });
+		await vi.waitFor(() => expect(request).toHaveBeenCalled());
+		expect(await states.complete(claim, async () => {})).toBe(true);
+		expect(await waiting).toEqual(emptyTags);
+	} finally {
+		request.mockRestore();
+	}
 });

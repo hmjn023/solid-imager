@@ -1,3 +1,5 @@
+import { processMediaTicket } from "./jobs/media-tickets";
+import { requestMediaProcessing, mediaTasks } from "./jobs/media-tasks";
 import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
 import { closePgliteDatabase } from "~/infrastructure/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
@@ -75,7 +77,7 @@ export function initServices() {
 	services.registerCharacterRepository(DrizzleCharacterRepository);
 	services.registerIpRepository(IpRepository);
 
-	const jobRepo = JobRepository;
+	const jobRepo = { ...JobRepository, requestMediaProcessing };
 	services.registerJobRepository(jobRepo);
 	configureThumbnailJobHandlers({
 		processThumbnailGenerationJob,
@@ -93,8 +95,14 @@ export function initServices() {
 		rustAiClient.updateConfig(newConfig.ai),
 	);
 
-	const jobWorker = new JobWorker(jobRepo, processJob, () =>
-		rustAiClient.offload(),
+	const jobWorker = new JobWorker(
+		jobRepo,
+		async (job, signal, output) => {
+			if (output && (await processMediaTicket(job, output, signal))) return;
+			return processJob(job, signal, output);
+		},
+		() => rustAiClient.offload(),
+		mediaTasks,
 	);
 	// Initialize worker with current config and subscribe to changes
 	jobWorker.updateConfig(configService.getConfig());

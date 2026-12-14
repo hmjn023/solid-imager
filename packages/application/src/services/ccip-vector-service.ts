@@ -108,6 +108,15 @@ export class CcipVectorService {
 		return results;
 	}
 
+	/** Null means the current record already satisfies the request. */
+	async computeRecord(sourceId: string, mediaId: string, force = true) {
+		const existing = force
+			? null
+			: await this.deps.vectorStore.get(mediaId, this.currentVectorQuery());
+		const result = await this.prepareExtraction(sourceId, mediaId, existing);
+		return result.skipped ? null : result.record;
+	}
+
 	private async prepareExtraction(
 		mediaSourceId: string,
 		mediaId: string,

@@ -1,3 +1,4 @@
+import { mediaProcessingStates as states } from "../schema";
 import {
 	activeClaim,
 	JobOutputError,
@@ -67,12 +68,18 @@ export async function findLatestCcipJob(
 	mediaId = mediaId.toLowerCase();
 	const payload = normalizedPayloadExpression();
 	const [latest] = await database
-		.select({ id: jobs.id, status: jobs.status, error: jobs.error })
+		.select({
+			id: jobs.id,
+			status: jobs.status,
+			error: jobs.error,
+			updatedAt: jobs.updatedAt,
+		})
 		.from(jobs)
 		.where(
 			and(
 				eq(jobs.type, "extract_ccip_vector"),
 				eq(jobs.mediaSourceId, sourceId),
+				sql`(${payload}->>'vectorRevision' IS NULL OR ${payload}->>'vectorRevision' = ${vectorRevision(CCIP_MODEL, CCIP_EMBEDDING_VERSION, "")}::text || (select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}))`,
 				sql`(${payload}->>'mediaId' = ${mediaId} OR ${payload}->'mediaIds' @> jsonb_build_array(${mediaId}::text))`,
 			),
 		)
@@ -507,7 +514,10 @@ export function createJobRepository(
 								),
 							)
 							.returning({ id: jobs.id });
-						if (scheduled) return "pending";
+						if (scheduled) {
+							await output?.media?.settle(tx, "pending", outcome.error);
+							return "pending";
+						}
 						// A racing cancellation or exhausted budget still needs a terminal CAS.
 					}
 					if (output && outcome.status !== "cancelled") {
@@ -606,6 +616,13 @@ export function createJobRepository(
 						if (output) throw lostClaim;
 						return null;
 					}
+					await output?.media?.settle(
+						tx,
+						finished.status,
+						finished.status === "failed" && outcome.status === "failed"
+							? outcome.error
+							: undefined,
+					);
 					// Serialize sibling commits before taking a fresh snapshot of open
 					// children. Recover damaged import context from the stored parent link.
 					const [parent] = finished.parentId
@@ -882,6 +899,24 @@ export function createJobRepository(
 					.select({ type: jobs.type })
 					.from(jobs)
 					.where(eq(jobs.id, id));
+				const cancelPending = async (batch: boolean) => {
+					await tx
+						.update(states)
+						.set({
+							status: "failed",
+							lastError: "Cancelled",
+							availableAt: null,
+							updatedAt: jobClock,
+						})
+						.where(
+							and(
+								eq(states.status, "pending"),
+								batch
+									? sql`${states.ticketId} in (select w.id from jobs w join jobs target on w.parent_id=target.id where target.parent_id=${id} and w.status='cancelled')`
+									: eq(states.ticketId, id),
+							),
+						);
+				};
 				if (job && hasBatchTargetHistory(job.type)) {
 					await lockBatchAdmissions(tx, id, true);
 					// Admissions are fenced. A concurrently finishing attempt can still commit
@@ -894,6 +929,7 @@ export function createJobRepository(
 						FROM jobs target
 						WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
 						  AND w.parent_id=target.id AND w.status IN ('pending','in_progress')`);
+					await cancelPending(true);
 					const payload = normalizedPayloadExpression();
 					const done = sql`(${payload}->>'processed')::int + (${payload}->>'failed')::int + coalesce((${payload}->>'cancelled')::int,0) + delta.n >= (${payload}->>'total')::int`;
 					await tx.execute(sql`
@@ -933,6 +969,7 @@ export function createJobRepository(
 						),
 					)
 					.returning({ ...PARENT_CONTEXT, status: jobs.status });
+				if (cancelled?.status === "cancelled") await cancelPending(false);
 				const importBatch = cancelled && readImportBatch(cancelled);
 				if (cancelled?.status === "cancelled" && importBatch) {
 					await settleImportTarget(tx, importBatch);
@@ -1179,32 +1216,11 @@ export function createJobRepository(
 				await tx.execute(sql`SET LOCAL jit = off`);
 				let slots = limit;
 				if (options?.poolLimit !== undefined) {
-					// Separate statement after locking: READ COMMITTED must see the previous claimant.
-					await tx.execute(sql`SELECT pg_advisory_xact_lock(619, 1)`);
-					const ai = workerAiStages.flat();
-					const first = options.includeTypes?.[0];
-					const pool =
-						first === "generate_thumbnail" || first === "source_export"
-							? eq(jobs.type, first)
-							: first && ai.some((type) => type === first)
-								? inArray(jobs.type, ai)
-								: notInArray(jobs.type, [
-										...ai,
-										"generate_thumbnail",
-										"source_export",
-									]);
-					const [busy] = await tx
-						.select({ count: sql<number>`count(*)::int` })
-						.from(jobs)
-						.where(
-							and(
-								eq(jobs.status, "in_progress"),
-								isNotNull(jobs.claimToken),
-								pool,
-								workerOwnedSubmission(),
-							),
-						);
-					slots = Math.min(limit, options.poolLimit - busy.count);
+					const { pool, busy } = await lockWorkerPool(
+						tx,
+						options.includeTypes?.[0],
+					);
+					slots = Math.min(limit, options.poolLimit - busy);
 					if (slots <= 0) return [];
 					conditions.push(pool);
 				}
@@ -1718,4 +1734,51 @@ async function incrementBatchCount(
 		failed: parsed.data.failed,
 		total: parsed.data.total,
 	};
+}
+
+// Both dispatch paths must charge the same cross-process pool. An attached
+// task is already counted by its job and must never consume a second slot.
+export async function lockWorkerPool(tx: DrizzleExecutor, first?: string) {
+	// Separate statement after locking: READ COMMITTED must see the previous claimant.
+	await tx.execute(sql`SELECT pg_advisory_xact_lock(619, 1)`);
+	const ai = workerAiStages.flat();
+	const aiPool = first && ai.some((type) => type === first);
+	const kinds =
+		first === "generate_thumbnail"
+			? ["thumbnail"]
+			: first === "source_export"
+				? []
+				: aiPool
+					? ["tagging", "ccip"]
+					: ["metadata"];
+	const pool =
+		first === "generate_thumbnail" || first === "source_export"
+			? eq(jobs.type, first)
+			: aiPool
+				? inArray(jobs.type, ai)
+				: notInArray(jobs.type, [...ai, "generate_thumbnail", "source_export"]);
+	const [busy] = await tx
+		.select({ count: sql<number>`count(*)::int` })
+		.from(jobs)
+		.where(
+			and(
+				eq(jobs.status, "in_progress"),
+				isNotNull(jobs.claimToken),
+				pool,
+				workerOwnedSubmission(),
+			),
+		);
+
+	if (!kinds.length) return { pool, busy: busy.count };
+	const [standalone] = await tx
+		.select({ count: sql<number>`count(*)::int` })
+		.from(states)
+		.where(
+			and(
+				eq(states.status, "in_progress"),
+				isNull(states.ticketId),
+				inArray(states.taskKind, kinds),
+			),
+		);
+	return { pool, busy: busy.count + standalone.count };
 }

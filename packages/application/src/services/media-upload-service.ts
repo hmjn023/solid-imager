@@ -239,6 +239,11 @@ export class MediaUploadService {
 				basePath,
 			);
 			if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
+			else if (this.jobRepo.requestMediaProcessing)
+				await this.jobRepo.requestMediaProcessing(
+					validatedSourceId,
+					insertedMedia.id,
+				);
 			else await this.jobRepo.create(prepareJob);
 
 			return {
@@ -294,6 +299,10 @@ export class MediaUploadService {
 		}
 
 		for (const item of newMediaItems) {
+			if (this.jobRepo.requestMediaProcessing) {
+				await this.jobRepo.requestMediaProcessing(validatedSourceId, item.id);
+				continue;
+			}
 			await this.jobRepo.create(
 				createProcessMediaJob(validatedSourceId, item.id, directoryPath),
 			);

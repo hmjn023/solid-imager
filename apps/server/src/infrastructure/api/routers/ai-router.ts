@@ -31,6 +31,7 @@ import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
 import { nativeInferenceProcess } from "~/infrastructure/ai/native-inference-process";
 import { createNativeInferenceOptions } from "~/infrastructure/ai/inference-options";
 import { db } from "~/infrastructure/db";
+import { MediaProcessingRepository } from "~/infrastructure/db/repositories";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
@@ -239,10 +240,19 @@ export const aiRouter = os.router({
 				throw new Error("mediaSourceId and mediaId are required");
 			}
 
-			const result = await taggingService.getTagsForMedia(
-				mediaSourceId,
-				mediaId,
-			);
+			const managed = services.getJobRepository().requestMediaProcessing;
+			const cached = () =>
+				taggingService.getTagsForMedia(
+					mediaSourceId.toLowerCase(),
+					mediaId.toLowerCase(),
+					{ cacheOnly: "completed" },
+				);
+			const result = managed
+				? ((await (
+						await import("../../jobs/media-tasks")
+					).ensureMediaOutput(mediaSourceId, mediaId, "tagging")) ??
+					(await cached()))
+				: await taggingService.getTagsForMedia(mediaSourceId, mediaId);
 			if (!result) {
 				throw new Error("AI tagging is unavailable for this media source");
 			}
@@ -432,7 +442,17 @@ export const aiRouter = os.router({
 				input.mediaSourceId,
 				input.mediaId,
 			);
-			if (status.status === "ready" || status.status === "stale") {
+			const state = (await MediaProcessingRepository.list(input.mediaId)).find(
+				(row) =>
+					row.input.sourceId === input.mediaSourceId.toLowerCase() &&
+					row.input.task.kind === "ccip",
+			);
+			if (state?.status === "pending" || state?.status === "in_progress")
+				return { status: "processing" as const };
+			if (
+				state?.status !== "failed" &&
+				(status.status === "ready" || status.status === "stale")
+			) {
 				return status;
 			}
 			const latestJob = await findLatestCcipJob(
@@ -446,6 +466,16 @@ export const aiRouter = os.router({
 			) {
 				return { status: "processing" as const, jobId: latestJob.id };
 			}
+			if (
+				state?.status === "failed" &&
+				(!latestJob ||
+					latestJob.status !== "failed" ||
+					state.updatedAt >= latestJob.updatedAt)
+			)
+				return {
+					status: "failed" as const,
+					error: "CCIP vector extraction failed",
+				};
 			if (latestJob?.status === "failed") {
 				return {
 					status: "failed" as const,
@@ -471,6 +501,11 @@ export const aiRouter = os.router({
 	}),
 
 	startCcipExtraction: os.startCcipExtraction.handler(async ({ input }) => {
+		if (!input.trackJob) {
+			const { requestCcip } = await import("../../jobs/media-tasks");
+			await requestCcip(input.mediaSourceId, input.mediaId, input.force);
+			return { success: true, message: "CCIP vector extraction queued" };
+		}
 		const job = await queueVector("extract_ccip_vector", input);
 		logger.info(
 			{

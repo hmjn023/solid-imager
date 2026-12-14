@@ -10,6 +10,7 @@ export const {
 	ip: IpRepository,
 	job: JobRepository,
 	media: MediaRepository,
+	mediaProcessing: MediaProcessingRepository,
 	preset: DrizzlePresetRepository,
 	project: ProjectRepository,
 	searchSnapshot: SearchSnapshotRepository,

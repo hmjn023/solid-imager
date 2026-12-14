@@ -9,7 +9,6 @@ import type {
 } from "@solid-imager/core/tagging";
 import {
 	assertRegion,
-	createJobRepository,
 	lockRegionSource,
 	recordDetections,
 } from "@solid-imager/db";
@@ -20,7 +19,7 @@ import {
 } from "@solid-imager/db/schema";
 import sharp from "sharp";
 
-import { createProcessMediaJob } from "@solid-imager/application/media-processing";
+import { requestMediaProcessing } from "../jobs/media-tasks";
 import { notifySource } from "../events/state-notifications";
 import { db } from "~/infrastructure/db";
 
@@ -170,9 +169,7 @@ export async function materialize(
 					transparent: input.transparent,
 				},
 			});
-			await createJobRepository(() => tx).create(
-				createProcessMediaJob(source.mediaSourceId, child.mediaId, source.root),
-			);
+			await requestMediaProcessing(source.mediaSourceId, child.mediaId, {}, tx);
 			return child;
 		});
 	} catch (error) {

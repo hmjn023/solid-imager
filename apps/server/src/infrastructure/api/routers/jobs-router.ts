@@ -186,6 +186,12 @@ const os =
 	implement(jobsContract).$context<ResponseHeadersHandlerPluginContext>();
 
 export const jobsRouter = os.router({
+	processing: os.processing.handler(async ({ input }) =>
+		(await import("../../services/media-state-service")).listProcessing(input),
+	),
+	retryProcessing: os.retryProcessing.handler(async ({ input }) =>
+		(await import("../../services/media-state-service")).retryProcessing(input),
+	),
 	types: os.types.handler(async () => {
 		const rows = await db
 			.selectDistinct({ type: jobs.type })

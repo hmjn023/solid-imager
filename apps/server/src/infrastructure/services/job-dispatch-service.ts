@@ -178,7 +178,19 @@ async function dispatchDeferredJobs(groups: DeferredActions["jobs"]) {
 			},
 		})),
 	);
-	if (pending.length) await services.getJobRepository().enqueueMany(pending);
+	if (!pending.length) return;
+	const repo = services.getJobRepository();
+	const remaining = [];
+	for (const job of pending) {
+		if (
+			job.type === "processMedia" &&
+			job.payload.mediaId &&
+			repo.requestMediaProcessing
+		)
+			await repo.requestMediaProcessing(job.mediaSourceId, job.payload.mediaId);
+		else remaining.push(job);
+	}
+	if (remaining.length) await repo.enqueueMany(remaining);
 }
 
 /** Runs post-commit work so job or cleanup errors cannot suppress notifications. */

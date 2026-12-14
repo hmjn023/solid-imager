@@ -105,6 +105,9 @@ export const startCcipExtractionResponseSchema = z.object({
 	jobId: z.uuid(),
 });
 
+export const mediaCcipResponseSchema =
+	startCcipExtractionResponseSchema.partial({ jobId: true });
+export type MediaCcipResponse = z.infer<typeof mediaCcipResponseSchema>;
 export type StartCcipExtractionResponse = z.infer<
 	typeof startCcipExtractionResponseSchema
 >;

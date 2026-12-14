@@ -39,6 +39,11 @@ export class MediaQueryService {
 		private readonly tagRepository: TagRepository,
 		private readonly imageProcessor: IImageProcessor,
 		private readonly logger: ILogger,
+		private readonly ensureMetadata?: (
+			sourceId: string,
+			mediaId: string,
+			explicit: boolean,
+		) => Promise<void>,
 	) {}
 
 	async searchMedia(
@@ -176,7 +181,7 @@ export class MediaQueryService {
 			throw new ResourceNotFoundError("Media", validatedMediaId);
 		}
 
-		return await this.extractAndUpdateMetadata(media, validatedSourceId);
+		return await this.extractAndUpdateMetadata(media, validatedSourceId, true);
 	}
 
 	async getMediaTags(mediaSourceId: string, mediaId: string) {
@@ -232,6 +237,7 @@ export class MediaQueryService {
 	private async extractAndUpdateMetadata(
 		media: Media,
 		sourceId: string,
+		explicit = false,
 	): Promise<MediaGenerationInfo | null> {
 		const mediaSource = await this.sourceRepository.findById(sourceId);
 		if (mediaSource?.type !== "local") {
@@ -244,6 +250,10 @@ export class MediaQueryService {
 		const fullPath = path.join(connectionInfo.path, media.filePath);
 
 		try {
+			if (this.ensureMetadata) {
+				await this.ensureMetadata(sourceId, media.id, explicit);
+				return await this.mediaRepository.getGenerationInfo(media.id);
+			}
 			const metadata = await this.imageProcessor.extractMetadata(fullPath);
 
 			this.logger.info(
@@ -279,6 +289,7 @@ export class MediaQueryService {
 				{ err: e, mediaId: media.id, fullPath },
 				"[MediaQueryService] extractAndUpdateMetadata FAILED",
 			);
+			if (explicit && this.ensureMetadata) throw e;
 			return null;
 		}
 	}

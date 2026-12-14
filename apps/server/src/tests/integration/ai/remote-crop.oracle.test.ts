@@ -1,7 +1,7 @@
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { getExecutor } from "~/infrastructure/db/executor";
 import { and, eq, sql } from "drizzle-orm";
-import { jobs } from "@solid-imager/db/schema";
+import { jobs, mediaProcessingStates } from "@solid-imager/db/schema";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,6 +60,12 @@ vi.mock("~/infrastructure/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
 			getConfig: () => ({
+				...defaultAppConfig,
+				jobs: {
+					...defaultAppConfig.jobs,
+					enableAutoTagging: true,
+					enableAutoCcipExtraction: true,
+				},
 				ai: {
 					...defaultAppConfig.ai,
 					baseUrl: "https://inference.example.org",
@@ -419,6 +425,17 @@ it("preserves edits and exclusions, fences stale writes and materializes only on
 		transparent: false,
 	});
 	expect((await repositories.media.findById(child))?.width).toBe(40);
+	const tasks = await db
+		.select()
+		.from(mediaProcessingStates)
+		.where(eq(mediaProcessingStates.mediaId, child));
+	expect(tasks.map((row) => row.taskKind).sort()).toEqual([
+		"ccip",
+		"metadata",
+		"tagging",
+		"thumbnail",
+	]);
+	expect(tasks.every((row) => row.status === "pending")).toBe(true);
 	await call(aiRouter.changeRegion, { ...manual, action: "delete" });
 	await call(aiRouter.changeRegion, {
 		...excluded,

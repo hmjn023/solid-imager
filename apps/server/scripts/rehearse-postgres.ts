@@ -1,5 +1,5 @@
 import { importWorkOwner } from "@solid-imager/core/jobs";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -64,8 +64,8 @@ function url(name = "postgres") {
 function connect(name = "postgres") {
 	const client = new SQL(url(name), { max: 1, connectionTimeout: 5 });
 	const db = drizzle({ client, relations, jit: true });
-	const { job } = createRepositories(() => db, console);
-	return { client, db, job };
+	const { job, mediaProcessing } = createRepositories(() => db, console);
+	return { client, db, job, mediaProcessing };
 }
 
 async function verifyResult(
@@ -744,6 +744,135 @@ async function scaleMigration() {
 	}
 }
 
+async function mediaProcessingRace() {
+	const a = connect(),
+		b = connect();
+	try {
+		const [media] = await a.db.select().from(medias).limit(1);
+		const id = media.id;
+		const task = {
+			kind: "thumbnail" as const,
+			schemaVersion: 1,
+			directory: "thumb",
+			size: 256,
+			quality: 80,
+		};
+		const [first, duplicate] = await Promise.all([
+			a.mediaProcessing.request(id, task),
+			b.mediaProcessing.request(id, task),
+		]);
+		assert.equal(first.requestedRevision, duplicate.requestedRevision);
+		const claims = await Promise.all([
+			a.mediaProcessing.claim(["thumbnail"]),
+			b.mediaProcessing.claim(["thumbnail"]),
+		]);
+		assert.equal(claims.filter(Boolean).length, 1);
+		const old = claims[0] ?? claims[1];
+		assert.ok(old);
+		const [connection] = await b.client<
+			{ pid: number }[]
+		>`select pg_backend_pid() as pid`;
+		// Simulate a deletion that has locked the source but has not reached its media yet.
+		let waiting: Promise<typeof first> | undefined;
+		await a.db.transaction(async (tx) => {
+			await tx
+				.select({ id: mediaSources.id })
+				.from(mediaSources)
+				.where(eq(mediaSources.id, media.mediaSourceId))
+				.for("update");
+			waiting = b.mediaProcessing.request(id, task);
+			const deadline = Date.now() + 5000;
+			for (;;) {
+				const [result] = await tx
+					.select({
+						blocked: sql<boolean>`pg_backend_pid()=any(pg_blocking_pids(${connection.pid}::int))`,
+					})
+					.from(medias)
+					.where(eq(medias.id, id));
+				if (result.blocked) break;
+				assert.ok(
+					Date.now() < deadline,
+					"processing did not wait on the source",
+				);
+				await Bun.sleep(10);
+			}
+			await tx
+				.select({ id: medias.id })
+				.from(medias)
+				.where(eq(medias.id, id))
+				.for("update", { noWait: true });
+		});
+		assert.equal((await waiting)?.requestedRevision, first.requestedRevision);
+		let late: Promise<boolean> | undefined;
+		const next = await a.db.transaction(async (tx) => {
+			const replacement = await a.mediaProcessing.request(
+				id,
+				{ ...task, size: 512 },
+				tx,
+			);
+			late = b.mediaProcessing.complete(old, async () =>
+				assert.fail("stale output reached publication"),
+			);
+			const deadline = Date.now() + 5000;
+			for (;;) {
+				const [result] = await tx
+					.select({
+						blocked: sql<boolean>`pg_backend_pid()=any(pg_blocking_pids(${connection.pid}::int))`,
+					})
+					.from(medias)
+					.where(eq(medias.id, id));
+				if (result.blocked) break;
+				assert.ok(
+					Date.now() < deadline,
+					"old completion did not wait for replacement",
+				);
+				await Bun.sleep(10);
+			}
+			return replacement;
+		});
+		assert.equal(await late, false);
+		assert.notEqual(first.requestedRevision, next.requestedRevision);
+		const current = await b.mediaProcessing.claim(["thumbnail"]);
+		assert.ok(current);
+		assert.equal(current.requestedRevision, next.requestedRevision);
+		const publish = async (handle: unknown) => {
+			await requireJobTransaction(handle)
+				.update(medias)
+				.set({ description: "processing fixture" })
+				.where(eq(medias.id, id));
+		};
+		await assert.rejects(
+			b.mediaProcessing.complete(current, async (handle) => {
+				await publish(handle);
+				throw new Error("interrupt output");
+			}),
+			/interrupt output/,
+		);
+		const [unchanged] = await a.db
+			.select()
+			.from(medias)
+			.where(eq(medias.id, id));
+		assert.equal(unchanged.description, media.description);
+		assert.equal(await b.mediaProcessing.complete(current, publish), true);
+		const [ready] = await a.mediaProcessing.list(id);
+		assert.equal(ready.completedRevision, next.requestedRevision);
+		const [published] = await a.db
+			.select()
+			.from(medias)
+			.where(eq(medias.id, id));
+		assert.equal(published.description, "processing fixture");
+		await a.db
+			.update(medias)
+			.set({ description: media.description })
+			.where(eq(medias.id, id));
+		console.log(
+			"media processing concurrent claim, supersession and atomic output passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
 async function vectorAdmission() {
 	const a = connect(),
 		b = connect();
@@ -1147,6 +1276,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await compete();
 	await leases();
 	await retrySchedule();
+	await mediaProcessingRace();
 	await vectorAdmission();
 	await importCancellationOrder();
 	await sharedWorkers();

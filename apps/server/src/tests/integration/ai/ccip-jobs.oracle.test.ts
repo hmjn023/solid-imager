@@ -49,6 +49,7 @@ afterEach(async () => {
 const action = fc.record({
 	shape: fc.constantFrom(
 		"single",
+		"obsolete",
 		"batch",
 		"unrelated",
 		"foreign",
@@ -96,6 +97,7 @@ oracleProperty({
 					vector: "missing",
 					actions: [
 						{ shape: "single", status: "pending" },
+						{ shape: "obsolete", status: "failed" },
 						{ shape: "batch", status: "failed" },
 						{ shape: "foreign", status: "pending" },
 						{ shape: "unrelated", status: "pending" },
@@ -140,10 +142,12 @@ oracleProperty({
 					shape === "legacy"
 						? JSON.stringify(batch)
 						: shape === "single"
-							? { mediaId, vectorRevision: String(index) }
-							: shape === "unrelated"
-								? { mediaIds: [neighbor] }
-								: batch,
+							? JSON.stringify({ mediaId })
+							: shape === "obsolete"
+								? { mediaId, vectorRevision: "old-" + index }
+								: shape === "unrelated"
+									? { mediaIds: [neighbor] }
+									: batch,
 				error: status === "failed" ? "fixture failure" : null,
 			});
 			observe(
@@ -483,3 +487,72 @@ oracleProperty({
 		},
 	],
 });
+
+it("reports standalone CCIP work without exposing local inputs or inventing a job ID", async () => {
+	await db.insert(medias).values({
+		id: mediaId,
+		mediaSourceId: source,
+		fileName: "x",
+		filePath: "x",
+		mediaType: "image",
+		width: 1,
+		height: 1,
+	});
+	const states = createRepositories(() => db, console).mediaProcessing;
+	await states.request(mediaId, {
+		kind: "ccip",
+		schemaVersion: 1,
+		embeddingVersion: 1,
+		dimensions: 768,
+		model: "test",
+		modelRevision: "1",
+		provider: "cpu",
+		device: null,
+	});
+	const input = { mediaId, mediaSourceId: source };
+	vectors.getStatus.mockResolvedValue({ status: "missing" });
+	expect(await call(aiRouter.ccipVectorStatus, input)).toEqual({
+		status: "processing",
+	});
+	const claim = await states.claim(["ccip"]);
+	if (!claim) throw new Error("Missing CCIP claim");
+	await states.fail(claim, "private/path", false);
+	expect(await call(aiRouter.ccipVectorStatus, input)).toEqual({
+		status: "failed",
+		error: "CCIP vector extraction failed",
+	});
+});
+
+it.each(["ready", "stale", "missing"])(
+	"reports a current failure ahead of a %s vector and an obsolete job",
+	async (status) => {
+		const { defaultAppConfig } = await import("@solid-imager/core/config");
+		const { mediaTask } = await import("~/infrastructure/jobs/media-tasks");
+		const states = createRepositories(() => db, console).mediaProcessing;
+		await db.insert(medias).values({
+			id: mediaId,
+			mediaSourceId: source,
+			filePath: "test",
+			fileName: "test",
+			mediaType: "image",
+			width: 1,
+			height: 1,
+		});
+		await states.request(mediaId, mediaTask("ccip", defaultAppConfig));
+		const claim = await states.claim(["ccip"]);
+		if (!claim) throw new Error("Expected claim");
+		await states.fail(claim, "current", false);
+		vectors.getStatus.mockResolvedValue({ status });
+		await db.insert(jobs).values({
+			type: "extract_ccip_vector",
+			status: "failed",
+			mediaSourceId: source,
+			payload: { mediaId, vectorRevision: "obsolete" },
+			error: "stale",
+			updatedAt: new Date(Date.now() + 10000),
+		});
+		expect(
+			await call(aiRouter.ccipVectorStatus, { mediaSourceId: source, mediaId }),
+		).toEqual({ status: "failed", error: "CCIP vector extraction failed" });
+	},
+);

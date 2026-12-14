@@ -3,6 +3,7 @@ import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
 import type {
 	CcipVectorStatus,
+	MediaCcipResponse,
 	StartCcipExtractionResponse,
 } from "@solid-imager/core/tagging";
 import { getErrorMessage } from "@solid-imager/core/utils";
@@ -59,9 +60,7 @@ export type MediaActionsProps = {
 		props: MediaActionModalProps,
 	) => import("@solidjs/web").JSX.Element;
 	getCcipVectorStatus?: () => Promise<CcipVectorStatus>;
-	startCcipExtraction?: (
-		force: boolean,
-	) => Promise<StartCcipExtractionResponse>;
+	startCcipExtraction?: (force: boolean) => Promise<MediaCcipResponse>;
 	startEmbeddingExtraction?: () => Promise<StartCcipExtractionResponse>;
 	useCcipJobEvents?: (
 		activeJobId: Accessor<string | null>,
@@ -128,7 +127,7 @@ export function MediaActions(props: MediaActionsProps) {
 			setIsCcipJobPending(result.status === "processing");
 		} catch {
 			if (ccipStatusRequestId !== requestId) return;
-			if (activeCcipJobId()) return;
+			if (isCcipJobPending()) return;
 			setCcipStatus("failed");
 			setActiveCcipJobId(null);
 			setIsCcipJobPending(false);
@@ -201,18 +200,20 @@ export function MediaActions(props: MediaActionsProps) {
 			);
 			if (!isCurrentMedia()) return;
 			setCcipStatus("processing");
-			setActiveCcipJobId(result.jobId);
+			const jobId = result.jobId;
+			setActiveCcipJobId(jobId ?? null);
 			setIsCcipJobPending(true);
 			setCcipMissingStatusCount(0);
 			void refreshCcipStatus();
 			toast.success(t("mediaActions.cCIPVectorExtractionQueued"), {
 				duration: 7_000,
-				action: props.onViewJobs
-					? {
-							label: t("actions.viewJobs"),
-							onClick: () => props.onViewJobs?.(result.jobId),
-						}
-					: undefined,
+				action:
+					jobId && props.onViewJobs
+						? {
+								label: t("actions.viewJobs"),
+								onClick: () => props.onViewJobs?.(jobId),
+							}
+						: undefined,
 			});
 		} catch (error) {
 			if (!isCurrentMedia()) return;
@@ -259,11 +260,11 @@ export function MediaActions(props: MediaActionsProps) {
 	}
 
 	createEffect(
-		() => (isCcipJobPending() ? activeCcipJobId() : null),
-		(jobId) => {
-			if (!jobId) return;
+		() => isCcipJobPending(),
+		(pending) => {
+			if (!pending) return;
 			const intervalId = setInterval(() => {
-				void refreshCcipStatus();
+				if (!document.hidden) void refreshCcipStatus();
 			}, CCIP_STATUS_REFRESH_INTERVAL_MS);
 			return () => clearInterval(intervalId);
 		},

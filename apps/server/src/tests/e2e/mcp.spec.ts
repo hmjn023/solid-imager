@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { McpConfig, McpToolInfo } from "@solid-imager/core/config";
 import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
+import type { JobDto } from "@solid-imager/core/jobs";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
@@ -898,6 +899,7 @@ test("CCIP WebMCP follows the returned job only when requested", async ({
 	request,
 	browserHealth,
 }) => {
+	test.setTimeout(120_000);
 	const tool = "ai_startCcipExtraction";
 	const settings = await apiRequest(request, "config/get");
 	const original: McpConfig = (await settings.json()).mcp;
@@ -936,6 +938,20 @@ test("CCIP WebMCP follows the returned job only when requested", async ({
 			success: true,
 			jobId: expect.any(String),
 		});
+		// Active requests for the same media coalesce. History needs two runs.
+		await expect
+			.poll(
+				async () => {
+					const response = await apiRequest(request, "jobs/get", {
+						id: dataOnly.jobId,
+					});
+					expect(response.ok()).toBe(true);
+					const job: JobDto = await response.json();
+					return job.status;
+				},
+				{ timeout: 60_000 },
+			)
+			.toBe("completed");
 		await expect(page).toHaveURL(/\/config$/);
 		await page.goto(mediaPath());
 		await waitForTool();

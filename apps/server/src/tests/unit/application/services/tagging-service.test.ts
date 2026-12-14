@@ -131,6 +131,35 @@ describe("createTaggingService", () => {
 		ips: [],
 		ips_mapping: {},
 	};
+	it("reconstructs character and IP associations without general tags only after completion", async () => {
+		vi.mocked(mockCharacterRepo.getMediaCharacters).mockResolvedValue([
+			{
+				name: "Hero",
+				confidence: 0.9,
+				associationSource: "AI",
+				ips: [{ id: "ip" }],
+			},
+		] as any);
+		vi.mocked(mockIpRepo.getMediaIps).mockResolvedValue([
+			{ id: "ip", name: "Title", associationSource: "AI" },
+		] as any);
+		expect(
+			await taggingService.getTagsForMedia("source-1", "media-1", {
+				cacheOnly: true,
+			}),
+		).toBeNull();
+		expect(
+			await taggingService.getTagsForMedia("source-1", "media-1", {
+				cacheOnly: "completed",
+			}),
+		).toEqual({
+			...emptyTags,
+			character: { Hero: 0.9 },
+			attributes: { Hero: "character" },
+			ips: ["Title"],
+			ips_mapping: { Hero: ["Title"] },
+		});
+	});
 	const video = {
 		id: "media-1",
 		mediaSourceId: "source-1",

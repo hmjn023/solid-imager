@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { medias } from "@solid-imager/db/schema";
 import { createRepositories, relations } from "@solid-imager/db";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { drizzle } from "drizzle-orm/pglite";
@@ -388,3 +389,63 @@ oracleProperty({
 		},
 	],
 });
+
+it("restores completed and delayed media tasks after upgrading and reopening PGlite", async () => {
+	const { dir } = await fixture();
+	await cli(dir);
+	async function readStates(initialize: boolean) {
+		const client = createPglite(dir);
+		try {
+			const db = drizzle({ client, relations });
+			const repo = createRepositories(() => db, console).mediaProcessing;
+			const [media] = await db
+				.select({ id: medias.id })
+				.from(medias)
+				.orderBy(medias.id)
+				.limit(1);
+			if (initialize) {
+				const { backfillMediaPage } =
+					await import("../../infrastructure/services/media-state-service");
+				const { defaultAppConfig } = await import("@solid-imager/core/config");
+				const context = { db, config: defaultAppConfig, repo };
+				await backfillMediaPage([media.id], () => true, context);
+				const inventory = await repo.list(media.id);
+				expect(inventory.some((row) => row.input.task.kind === "ccip")).toBe(
+					true,
+				);
+				expect(inventory.every((row) => row.status === "unverified")).toBe(
+					true,
+				);
+				await backfillMediaPage([media.id], () => true, context);
+				expect(await repo.list(media.id)).toEqual(inventory);
+				await repo.request(media.id, {
+					kind: "metadata",
+					schemaVersion: 1,
+					positiveNodeTypes: [],
+					negativeKeywords: [],
+					negativeTags: [],
+				});
+				await repo.request(media.id, {
+					kind: "thumbnail",
+					schemaVersion: 1,
+					directory: "thumb",
+					size: 256,
+					quality: 85,
+				});
+				const metadata = await repo.claim(["metadata"]);
+				const thumbnail = await repo.claim(["thumbnail"]);
+				if (!metadata || !thumbnail) throw new Error("Expected two claims");
+				expect(await repo.complete(metadata, async () => {})).toBe(true);
+				expect(await repo.fail(thumbnail, "transient", true)).toBe(true);
+			}
+			return await repo.list(media.id);
+		} finally {
+			await client.close();
+		}
+	}
+	const before = await readStates(true);
+	expect(before.map((row) => row.status)).toEqual(
+		expect.arrayContaining(["pending", "ready", "unverified"]),
+	);
+	expect(await readStates(false)).toEqual(before);
+}, 30000);

@@ -41,6 +41,7 @@ const types = [
 	"downloadImage",
 	"generate_thumbnail",
 	"source_export",
+	"region_tagging",
 ];
 oracleProperty({
 	id: law,
@@ -53,24 +54,34 @@ oracleProperty({
 	},
 	owns: ["src/repositories/job-repository.ts#claimPending"],
 	histories: {
-		arbitrary: fc.array(fc.integer({ min: 0, max: 6 }), {
+		arbitrary: fc.array(fc.integer({ min: 0, max: 7 }), {
 			minLength: 2,
 			maxLength: 12,
 		}),
 		fixedSeeds: [619],
 		runs: 15,
-		fixed: [{ name: "two workers", history: [0, 1, 2, 3, 4, 4, 5, 5, 6, 1] }],
+		fixed: [
+			{ name: "two workers", history: [0, 6, 1, 2, 3, 4, 4, 5, 5, 7, 1] },
+		],
 	},
 	model: (history) => {
 		const held: number[] = [];
 		return history.map((index) => {
-			if (index === 6) held.shift();
+			if (index === 7) held.shift();
 			else {
-				const pool = ["ai", "ai", "general", "general", "thumbnail", "export"];
+				const pool = [
+					"ai",
+					"ai",
+					"general",
+					"general",
+					"thumbnail",
+					"export",
+					"ai",
+				];
 				const used = held.filter(
 					(active) => pool[active] === pool[index],
 				).length;
-				if (used < (index < 4 ? 2 : 1)) held.push(index);
+				if (used < (index < 4 || index === 6 ? 2 : 1)) held.push(index);
 			}
 			return [...held];
 		});
@@ -79,7 +90,7 @@ oracleProperty({
 		await fixture.database.delete(jobs);
 		const held: Job[] = [];
 		for (const [step, index] of history.entries()) {
-			if (index === 6) {
+			if (index === 7) {
 				const job = held.shift();
 				if (job)
 					await repo.finishAttempt(
@@ -93,7 +104,7 @@ oracleProperty({
 				held.push(
 					...(await repo.claimPending(1, {
 						includeTypes: [types[index]],
-						poolLimit: index < 4 ? 2 : 1,
+						poolLimit: index < 4 || index === 6 ? 2 : 1,
 					})),
 				);
 			}

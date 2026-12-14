@@ -11,7 +11,11 @@ export interface ITaggingService {
 	getTagsForMedia(
 		mediaSourceId: string,
 		mediaId: string,
-		options?: { skipCache?: boolean; output?: JobOutput },
+		options?: {
+			skipCache?: boolean;
+			cacheOnly?: boolean | "completed";
+			output?: JobOutput;
+		},
 	): Promise<TaggingResponse | null>;
 	getCcipFeature(imageBuffer: ArrayBuffer): Promise<CcipFeatureResponse>;
 	getCcipFeatureForMedia(

@@ -107,6 +107,11 @@ async function commitTransfer(
 			copiedPath = transferred.media.filePath;
 			for (const group of transferred.deferred?.jobs ?? []) {
 				for (const job of group.jobs) {
+					const request = services.getJobRepository?.().requestMediaProcessing;
+					if (job.type === "processMedia" && job.mediaId && request) {
+						await request(group.mediaSourceId, job.mediaId, {}, tx);
+						continue;
+					}
 					await tx.insert(jobs).values({
 						type: job.type,
 						mediaSourceId: group.mediaSourceId,

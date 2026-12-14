@@ -51,7 +51,12 @@ import {
 	toggleJobSelection,
 } from "./jobs-selection";
 
+import {
+	MediaProcessingPanel,
+	type ProcessingClient,
+} from "./jobs/media-processing";
 export type JobsScreenProps = {
+	processingClient?: ProcessingClient;
 	loadTargets?: LoadTargets;
 	onUploadTarget?: (
 		sourceId: string,
@@ -211,6 +216,9 @@ export function JobsScreen(props: JobsScreenProps) {
 							: MANAGEMENT_CONTENT_PADDING
 					}
 				>
+					<Show when={props.processingClient}>
+						{(client) => <MediaProcessingPanel client={client()} />}
+					</Show>
 					<Show when={props.inspection?.failed()}>
 						<ErrorState
 							title={t("jobsScreen.couldNotLoadTheSelectedJob")}

@@ -78,7 +78,11 @@ class TaggingServiceImpl implements ITaggingService {
 	async getTagsForMedia(
 		mediaSourceId: string,
 		mediaId: string,
-		options?: { skipCache?: boolean; output?: JobOutput },
+		options?: {
+			skipCache?: boolean;
+			cacheOnly?: boolean | "completed";
+			output?: JobOutput;
+		},
 	): Promise<TaggingResponse | null> {
 		const media = await this.mediaRepo.findById(mediaId);
 		if (!media) {
@@ -102,7 +106,8 @@ class TaggingServiceImpl implements ITaggingService {
 			const existingTags = await this.tagRepo.findByMediaId(mediaId);
 			const aiTags = existingTags.filter((t) => t.source === "AI");
 
-			if (aiTags.length > 0) {
+			// A joined attempt has already committed, even if no general tags were found.
+			if (aiTags.length > 0 || options?.cacheOnly === "completed") {
 				const aiCharacters = (
 					await this.characterRepo.getMediaCharacters(mediaId)
 				).filter((c) => c.associationSource === "AI");
@@ -157,6 +162,7 @@ class TaggingServiceImpl implements ITaggingService {
 			}
 		}
 
+		if (options?.cacheOnly) return null;
 		const mediaSource = await this.sourceRepo.findById(mediaSourceId);
 
 		if (!mediaSource) {

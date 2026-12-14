@@ -89,6 +89,7 @@ export class ServerConfigService implements IConfigService {
 			const result = AppConfigSchema.safeParse(mergedConfig);
 
 			if (result.success) {
+				this.generation++;
 				this.config = result.data;
 			} else {
 				const errors = z.treeifyError(result.error);
@@ -106,6 +107,10 @@ export class ServerConfigService implements IConfigService {
 		}
 	}
 
+	private generation = 0;
+	get aiGeneration() {
+		return this.generation;
+	}
 	getConfig(): AppConfig {
 		return this.config;
 	}
@@ -132,6 +137,8 @@ export class ServerConfigService implements IConfigService {
 
 		await this.saveToDisk(validatedConfig);
 
+		if (!isDeepStrictEqual(this.config.ai, validatedConfig.ai))
+			this.generation++;
 		this.config = validatedConfig;
 
 		this.notifyListeners();

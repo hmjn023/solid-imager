@@ -176,6 +176,8 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		// Step 3: Queue processMedia job
 		const prepareJob = createProcessMediaJob(mediaSourceId, media.id, basePath);
 		if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
+		else if (this.jobRepo.requestMediaProcessing)
+			await this.jobRepo.requestMediaProcessing(mediaSourceId, media.id);
 		else await this.jobRepo.create(prepareJob);
 
 		// Notify clients

@@ -1,3 +1,4 @@
+import { createMediaProcessingStateRepository } from "./repositories/media-processing-state-repository";
 import { createAuthorRepository } from "./repositories/author-repository";
 import { createCategoryRepository } from "./repositories/category-repository";
 import { createCharacterRepository } from "./repositories/character-repository";
@@ -59,6 +60,7 @@ export function createRepositories(
 		collection: createCollectionRepository(getExecutor),
 		ip: createIpRepository(getExecutor),
 		job: createJobRepository(getExecutor),
+		mediaProcessing: createMediaProcessingStateRepository(getExecutor),
 		media: createMediaRepository(getExecutor, {
 			authorRepository: author,
 			tagRepository: tag,
