@@ -338,6 +338,7 @@ describe("JobWorker", () => {
 			expect.objectContaining({
 				excludeTypes: [
 					"auto_tagging",
+					"region_tagging",
 					"extract_embedding_vector",
 					"extract_embedding_batch",
 					"extract_ccip_vector",
@@ -391,7 +392,7 @@ describe("JobWorker", () => {
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(
 			1,
 			expect.objectContaining({
-				includeTypes: ["auto_tagging"],
+				includeTypes: ["auto_tagging", "region_tagging"],
 			}),
 		);
 		expect(processor).toHaveBeenCalledTimes(1);
@@ -538,7 +539,7 @@ describe("JobWorker", () => {
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(
 			1,
 			expect.objectContaining({
-				includeTypes: ["auto_tagging"],
+				includeTypes: ["auto_tagging", "region_tagging"],
 			}),
 		);
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(
@@ -546,6 +547,7 @@ describe("JobWorker", () => {
 			expect.objectContaining({
 				excludeTypes: [
 					"auto_tagging",
+					"region_tagging",
 					"extract_embedding_vector",
 					"extract_embedding_batch",
 					"extract_ccip_vector",

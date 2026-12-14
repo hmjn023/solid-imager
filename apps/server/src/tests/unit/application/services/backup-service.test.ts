@@ -62,7 +62,7 @@ vi.mock("~/infrastructure/db", () => ({
 			values: mockValues,
 		})),
 		delete: mockDelete,
-		select: vi.fn(),
+		select: vi.fn(() => ({ from: () => ({ where: async () => [] }) })),
 		transaction: vi.fn(async (cb: any) =>
 			cb({
 				query: {

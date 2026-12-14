@@ -1,0 +1,697 @@
+import { createRegionTargetSearch } from "./region-target-search";
+import { watchRegionTags } from "./region-job-events";
+import {
+	createEffect,
+	createSignal,
+	For,
+	onCleanup,
+	Show,
+	untrack,
+} from "solid-js";
+import { Link, useLocation } from "@tanstack/solid-router";
+import { t } from "@solid-imager/i18n";
+import type { MediaDetails } from "@solid-imager/core/media";
+import {
+	regionKinds,
+	type RegionChange,
+	type MediaRegion,
+	type RegionTarget,
+} from "@solid-imager/core/tagging";
+import type {
+	MediaRuntimeValue,
+	MediaRuntimeClient,
+} from "./media-runtime-context";
+import {
+	regionRef,
+	regionChanged,
+	CharacterCropModal,
+} from "./character-crop-modal";
+import { Input } from "../primitives/input";
+import { Button } from "../primitives/button";
+import {
+	Checkbox,
+	CheckboxControl,
+	CheckboxLabel,
+} from "../primitives/checkbox";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "../primitives/dialog";
+
+type Api = MediaRuntimeClient["ai"];
+const names = {
+	character: "labels.character",
+	tag: "mediaSidebar.positiveTags",
+	ip: "regions.work",
+	category: "regions.category",
+	collection: "statisticsScreen.collection",
+	project: "labels.project",
+} as const;
+const groupNames = {
+	...names,
+	character: "labels.characters",
+	ip: "aiTaggingModal.iPsSeries",
+	tag: "oppaiOracleModal.generalTags",
+} as const;
+const groupOrder = [
+	"character",
+	"ip",
+	"tag",
+	...regionKinds.filter(
+		(kind) => kind !== "character" && kind !== "ip" && kind !== "tag",
+	),
+] as const;
+function Targets(
+	props: {
+		api: Api;
+		toggle: (item: RegionTarget, remove: boolean) => void;
+	} & (
+		| { grouped: true; items: MediaRegion["links"] }
+		| { grouped?: false; items: RegionTarget[] }
+	),
+) {
+	const { kind, query, matches, failed, search, selectKind, editQuery } =
+		createRegionTargetSearch((input) => props.api.regionTargets(input));
+	return (
+		<div class="space-y-2">
+			<Show
+				when={props.grouped && props.items}
+				fallback={
+					<div class="flex flex-wrap gap-1">
+						<For each={props.items}>
+							{(item) => (
+								<Button
+									size="sm"
+									variant="secondary"
+									class="max-w-full whitespace-normal break-all"
+									onClick={() => props.toggle(item, true)}
+								>
+									{t(names[item.kind])} · {item.name} ×
+								</Button>
+							)}
+						</For>
+					</div>
+				}
+			>
+				{(links) => (
+					<For each={groupOrder}>
+						{(group) => {
+							const items = () =>
+								links()
+									.filter((item) => item.kind === group)
+									.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0));
+							return (
+								<Show when={items().length}>
+									<h3 class="mb-2 font-semibold text-sm">
+										{t(groupNames[group])}
+									</h3>
+									<div class="flex flex-wrap gap-1">
+										<For each={items()}>
+											{(item) => (
+												<Button
+													size="sm"
+													variant="secondary"
+													class="max-w-full whitespace-normal break-all"
+													onClick={() => props.toggle(item, true)}
+												>
+													{item.name}
+													{item.confidence !== null &&
+														item.origin === "ai" &&
+														(group === "tag" || group === "character") && (
+															<span class="text-xs opacity-70">
+																({(item.confidence * 100).toFixed(1)}%)
+															</span>
+														)}{" "}
+													×
+												</Button>
+											)}
+										</For>
+									</div>
+								</Show>
+							);
+						}}
+					</For>
+				)}
+			</Show>
+			<div class="flex flex-wrap gap-1">
+				<For each={regionKinds}>
+					{(value) => (
+						<Button
+							size="sm"
+							variant={kind() === value ? "default" : "outline"}
+							aria-pressed={kind() === value}
+							onClick={() => void selectKind(value)}
+						>
+							{t(names[value])}
+						</Button>
+					)}
+				</For>
+			</div>
+			<div class="flex gap-1">
+				<Input
+					placeholder={t("regions.targets")}
+					aria-label={t("regions.targets")}
+					value={query()}
+					onInput={(e) => editQuery(e.currentTarget.value)}
+					onKeyDown={(e) => {
+						if (e.key === "Enter") {
+							e.preventDefault();
+							void search();
+						}
+					}}
+				/>
+				<Button variant="outline" onClick={() => void search()}>
+					{t("actions.search")}
+				</Button>
+			</div>
+			<Show when={failed()}>
+				<p role="alert">{t("regions.error")}</p>
+			</Show>
+			<div class="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+				<For
+					each={matches().filter(
+						(item) =>
+							!props.items.some(
+								(old) => old.kind === item.kind && old.id === item.id,
+							),
+					)}
+				>
+					{(item) => (
+						<Button
+							size="sm"
+							variant="outline"
+							onClick={() => props.toggle(item, false)}
+						>
+							+ {item.name}
+						</Button>
+					)}
+				</For>
+			</div>
+		</div>
+	);
+}
+function Crop(props: { api: Api; row: MediaRegion }) {
+	const [src, setSrc] = createSignal("");
+	const [failed, setFailed] = createSignal(false);
+	let run = 0;
+	createEffect(
+		() => regionRef(props.row),
+		(ref) => {
+			const token = ++run;
+			setSrc("");
+			setFailed(false);
+			const api = untrack(() => props.api);
+			void api
+				.renderRegion({ ...ref, transparent: false })
+				.then((crop) => {
+					if (token === run)
+						setSrc(`data:image/${crop.format};base64,${crop.imageBase64}`);
+				})
+				.catch(() => {
+					if (token === run) setFailed(true);
+				});
+		},
+	);
+	return (
+		<Show
+			when={src()}
+			fallback={
+				<span>{failed() ? t("regions.stale") : t("regions.working")}</span>
+			}
+		>
+			{(url) => (
+				<img
+					src={url()}
+					class="max-h-60 w-full rounded-lg bg-muted object-contain"
+					alt={props.row.label}
+				/>
+			)}
+		</Show>
+	);
+}
+function Gallery(props: {
+	runtime: MediaRuntimeValue;
+	onClose: () => void;
+	select: (row: MediaRegion) => void;
+	mediaId: string;
+}) {
+	const [items, setItems] = createSignal<RegionTarget[]>([]);
+	const [same, setSame] = createSignal(true),
+		[parents, setParents] = createSignal(false),
+		[favorite, setFavorite] = createSignal(false);
+	const [results, setResults] = createSignal<Awaited<
+		ReturnType<Api["searchRegions"]>
+	> | null>(null);
+	const [offset, setOffset] = createSignal(0),
+		[error, setError] = createSignal(false),
+		[busy, setBusy] = createSignal(false);
+	async function search(page: number) {
+		setBusy(true);
+		setError(false);
+		try {
+			const rows = await props.runtime.client.ai.searchRegions({
+				targets: items(),
+				sameRegion: same(),
+				offset: page,
+				favorite: favorite(),
+				rating: 0,
+			});
+			setResults(rows);
+			setOffset(page);
+		} catch {
+			setError(true);
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<Dialog
+			open
+			onOpenChange={(open) => {
+				if (!open) props.onClose();
+			}}
+		>
+			<DialogContent class="sm:max-w-dialog-xl">
+				<DialogTitle>{t("regions.gallery")}</DialogTitle>
+				<DialogDescription>{t("regions.registeredOnly")}</DialogDescription>
+				<fieldset
+					disabled={busy()}
+					class="region-body min-w-0 space-y-3 overflow-y-auto overscroll-contain"
+				>
+					<Targets
+						api={props.runtime.client.ai}
+						items={items()}
+						toggle={(item, remove) =>
+							setItems((old) =>
+								remove ? old.filter((v) => v !== item) : [...old, item],
+							)
+						}
+					/>
+					<div class="flex flex-wrap items-center gap-2">
+						<Checkbox checked={same()} onChange={setSame}>
+							<CheckboxControl />
+							<CheckboxLabel>{t("regions.same")}</CheckboxLabel>
+						</Checkbox>
+						<Checkbox checked={parents()} onChange={setParents}>
+							<CheckboxControl />
+							<CheckboxLabel>{t("regions.parents")}</CheckboxLabel>
+						</Checkbox>
+						<Checkbox checked={favorite()} onChange={setFavorite}>
+							<CheckboxControl />
+							<CheckboxLabel>
+								{t("mediaActivityControls.favorite")}
+							</CheckboxLabel>
+						</Checkbox>
+						<Button onClick={() => void search(0)}>
+							{t("regions.gallery")}
+						</Button>
+					</div>
+					<Show when={error()}>
+						<p role="alert">{t("regions.error")}</p>
+					</Show>
+					<Show when={results()}>
+						{(rows) => (
+							<>
+								<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+									<For
+										each={rows().filter(
+											(r, i, all) =>
+												!parents() ||
+												all.findIndex((v) => v.mediaId === r.mediaId) === i,
+										)}
+										fallback={<p>{t("regions.noResults")}</p>}
+									>
+										{(row, index) => (
+											<Link
+												class="min-w-0 rounded-lg border p-2 text-sm"
+												to="/sources/$mediaSourceId/$mediaId"
+												params={{
+													mediaSourceId: row.mediaSourceId,
+													mediaId: row.mediaId,
+												}}
+												hash={`region-${row.id}`}
+												onClick={() => {
+													if (props.mediaId === row.mediaId) props.select(row);
+													props.onClose();
+												}}
+											>
+												<Show
+													when={parents()}
+													fallback={
+														<Crop api={props.runtime.client.ai} row={row} />
+													}
+												>
+													<img
+														class="max-h-60 w-full object-contain"
+														src={props.runtime.contentUrl(
+															row.mediaSourceId,
+															row.mediaId,
+														)}
+														alt={row.label}
+													/>
+												</Show>
+												{row.label ||
+													t("regions.region", { number: String(index() + 1) })}
+											</Link>
+										)}
+									</For>
+								</div>
+								<div class="flex gap-2">
+									<Button
+										variant="outline"
+										disabled={!offset()}
+										onClick={() => void search(offset() - 24)}
+									>
+										{t("actions.previous")}
+									</Button>
+									<Button
+										variant="outline"
+										disabled={rows().length < 24}
+										onClick={() => void search(offset() + 24)}
+									>
+										{t("actions.next")}
+									</Button>
+								</div>
+							</>
+						)}
+					</Show>
+				</fieldset>
+			</DialogContent>
+		</Dialog>
+	);
+}
+function Editor(props: {
+	onDirty: (value: boolean) => void;
+	row: MediaRegion;
+	api: Api;
+	change: (input: RegionChange) => void;
+}) {
+	const initial = untrack(() => props.row);
+	const ref = () => regionRef(props.row);
+	const [label, setLabel] = createSignal(initial.label),
+		[description, setDescription] = createSignal(initial.description),
+		[rating, setRating] = createSignal(initial.rating),
+		[favorite, setFavorite] = createSignal(initial.favorite);
+	const save = () =>
+		props.change({
+			...ref(),
+			action: "metadata",
+			metadata: {
+				label: label(),
+				description: description(),
+				rating: rating(),
+				favorite: favorite(),
+			},
+		});
+	const dirty = () =>
+		label() !== props.row.label ||
+		description() !== props.row.description ||
+		rating() !== props.row.rating ||
+		favorite() !== props.row.favorite;
+	const reportDirty = untrack(() => props.onDirty);
+	createEffect(dirty, (value) => reportDirty(value));
+	onCleanup(() => reportDirty(false));
+	return (
+		<div class="space-y-3 text-sm">
+			<Crop api={props.api} row={props.row} />
+			<label class="block">
+				{t("labels.name")}
+				<Input
+					value={label()}
+					onInput={(e) => setLabel(e.currentTarget.value)}
+				/>
+			</label>
+			<label class="block">
+				{t("labels.description")}
+				<Input
+					value={description()}
+					onInput={(e) => setDescription(e.currentTarget.value)}
+				/>
+			</label>
+			<div class="flex flex-wrap items-center gap-2">
+				<Checkbox checked={favorite()} onChange={setFavorite}>
+					<CheckboxControl />
+					<CheckboxLabel>{t("mediaActivityControls.favorite")}</CheckboxLabel>
+				</Checkbox>
+				<label class="flex items-center gap-1">
+					{t("sortOptions.rating")}
+					<Input
+						type="number"
+						class="w-20"
+						min={0}
+						max={5}
+						value={rating()}
+						onInput={(e) => setRating(e.currentTarget.valueAsNumber)}
+					/>
+				</label>
+				<Button
+					onClick={save}
+					disabled={
+						!dirty() ||
+						!Number.isInteger(rating()) ||
+						rating() < 0 ||
+						rating() > 5
+					}
+				>
+					{t("actions.save")}
+				</Button>
+			</div>
+			<fieldset disabled={dirty()} class="min-w-0 space-y-3">
+				<Targets
+					api={props.api}
+					items={props.row.links}
+					grouped
+					toggle={(item, remove) =>
+						props.change({
+							...ref(),
+							action: "link",
+							targetId: item.id,
+							kind: item.kind,
+							remove,
+						})
+					}
+				/>
+				<div class="flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						onClick={() => props.change({ ...ref(), action: "tag" })}
+					>
+						{t("regions.tag")}
+					</Button>
+					<Button
+						variant="outline"
+						disabled={!props.row.links.some((item) => item.kind === "tag")}
+						onClick={() => props.change({ ...ref(), action: "promote" })}
+					>
+						{t("regions.promote")}
+					</Button>
+				</div>
+			</fieldset>
+			<Show when={props.row.viewedAt}>
+				{(time) => (
+					<p>
+						{t("regions.visited", { time: new Date(time()).toLocaleString() })}
+					</p>
+				)}
+			</Show>
+		</div>
+	);
+}
+export function RegionInspector(props: {
+	onDirty: (value: boolean) => void;
+	confirmSelection: (action: () => void) => void;
+	runtime: MediaRuntimeValue;
+	media: MediaDetails;
+	onSelect: (mediaId: string | null) => void;
+	onUpdate?: () => void;
+}) {
+	const hash = useLocation({ select: (location) => location.hash });
+	const [dirty, setDirty] = createSignal(false);
+	const [active, setActive] = createSignal(""),
+		[rows, setRows] = createSignal<MediaRegion[]>([]);
+	const [modal, setModal] = createSignal(false),
+		[gallery, setGallery] = createSignal(false),
+		[busy, setBusy] = createSignal(false),
+		[error, setError] = createSignal("");
+	const api = () => props.runtime.client.ai;
+	const current = () => rows().find((r) => r.id === active());
+	let epoch = 0;
+	let pendingReload = false;
+	onCleanup(
+		watchRegionTags((id) => {
+			if (props.media.id === id) reload();
+		}),
+	);
+	async function refresh(input?: RegionChange) {
+		const id = props.media.id;
+		const token = ++epoch;
+		setBusy(true);
+		setError("");
+		try {
+			const data = input
+				? await api().changeRegion(input)
+				: await api().listRegions({ mediaId: id });
+			if (token !== epoch) return;
+			const registered = data.filter(
+				(r) => !r.stale && r.state === "registered",
+			);
+			const previous = current();
+			if (dirty() && previous && !input) {
+				// A completed tag job can advance the revision while metadata is being edited.
+				// Preserve the editor and only advance its reference if its base fields still match.
+				const fresh = registered.find((r) => r.id === previous.id);
+				if (
+					!fresh ||
+					fresh.label !== previous.label ||
+					fresh.description !== previous.description ||
+					fresh.favorite !== previous.favorite ||
+					fresh.rating !== previous.rating
+				) {
+					setError(t("regions.stale"));
+					return;
+				}
+			}
+			setRows(registered);
+			if (!registered.some((r) => r.id === active())) setActive("");
+			props.onSelect(active() ? id : null);
+			if (input?.action === "promote") props.onUpdate?.();
+		} catch (e) {
+			if (token === epoch && input)
+				setError(e instanceof Error ? e.message : t("regions.error"));
+		} finally {
+			if (token === epoch) {
+				setBusy(false);
+				if (pendingReload) {
+					pendingReload = false;
+					reload();
+				}
+			}
+		}
+	}
+	function select(row?: MediaRegion) {
+		if ((row?.id ?? "") === active()) return;
+		props.confirmSelection(() => activate(row));
+	}
+	function activate(row?: MediaRegion) {
+		setActive(row?.id ?? "");
+		props.onSelect(row?.mediaId ?? null);
+		if (row) void refresh({ ...regionRef(row), action: "view" });
+	}
+	const reload = () => {
+		if (busy()) {
+			pendingReload = true;
+			return;
+		}
+		void refresh();
+	};
+	createEffect(
+		() => [props.media.id, hash()] as const,
+		([, fragment]) =>
+			untrack(() => {
+				setActive(fragment.replace(/^#?region-/, ""));
+				setRows([]);
+				props.onSelect(null);
+				setModal(false);
+				setGallery(false);
+				void refresh();
+			}),
+	);
+	regionChanged.addEventListener("change", reload);
+	onCleanup(() => {
+		epoch++;
+		regionChanged.removeEventListener("change", reload);
+	});
+	return (
+		<div class="space-y-3">
+			<fieldset disabled={busy()} class="min-w-0 space-y-3">
+				<div class="flex flex-wrap gap-1">
+					<Show when={rows().length}>
+						<Button
+							size="sm"
+							variant={!current() ? "default" : "outline"}
+							onClick={() => select()}
+						>
+							{t("regions.whole")}
+						</Button>
+						<For each={rows()}>
+							{(row, index) => (
+								<Button
+									size="sm"
+									variant={active() === row.id ? "default" : "outline"}
+									onClick={() => select(row)}
+								>
+									{index() + 1} ·{" "}
+									{row.label ||
+										row.links.find((item) => item.kind === "character")?.name ||
+										t("regions.registered")}
+								</Button>
+							)}
+						</For>
+					</Show>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={dirty()}
+						onClick={() => setModal(true)}
+					>
+						{t("regions.manage")}
+					</Button>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={dirty()}
+						onClick={() => setGallery(true)}
+					>
+						{t("regions.gallery")}
+					</Button>
+				</div>
+				<Show when={current()}>
+					{(row) => (
+						<Show when={row().id} keyed>
+							{(id) => (
+								<Editor
+									onDirty={(value) => {
+										setDirty(value);
+										props.onDirty(value);
+									}}
+									row={row()}
+									api={api()}
+									change={(input) => {
+										if ("id" in input && input.id === id) void refresh(input);
+									}}
+								/>
+							)}
+						</Show>
+					)}
+				</Show>
+			</fieldset>
+			<Show when={error()}>
+				<p role="alert">{error()}</p>
+			</Show>
+			<Show when={gallery()}>
+				<Gallery
+					runtime={props.runtime}
+					mediaId={props.media.id}
+					select={select}
+					onClose={() => setGallery(false)}
+				/>
+			</Show>
+			<Show when={modal()}>
+				<CharacterCropModal
+					jobs={props.runtime.client.jobs}
+					isOpen
+					api={api()}
+					media={props.media}
+					imageUrl={props.runtime.contentUrl(
+						props.media.mediaSourceId,
+						props.media.id,
+						props.media.modifiedAt,
+					)}
+					onClose={() => setModal(false)}
+				/>
+			</Show>
+		</div>
+	);
+}

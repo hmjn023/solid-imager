@@ -28,6 +28,7 @@ type QueryOptionsFactory<TData> = () => QueryOptions<TData>;
 
 export type MediaSidebarContentProps = {
 	media: MediaDetails;
+	regionRuntime?: import("./media-runtime-context").MediaRuntimeValue;
 	activityApi: MediaActivityApi;
 	tagDictionaryLookup?: TagDictionaryLookup;
 	updatePositiveTags: (data: UpdatePositiveMediaTags) => Promise<unknown>;
@@ -111,6 +112,7 @@ export function MediaSidebarContent(props: MediaSidebarContentProps) {
 
 	return (
 		<MediaSidebar
+			regionRuntime={props.regionRuntime}
 			activityApi={props.activityApi}
 			tagDictionaryLookup={props.tagDictionaryLookup}
 			allCharacters={readQueryData(allCharacters) || []}

@@ -20,6 +20,7 @@ import {
 	EMBEDDING_GEMMA_DIMENSIONS,
 } from "@solid-imager/core/search";
 import { PostgresEmbeddingStore } from "../src/infrastructure/ai/postgres-embedding-store";
+import { recordDetections } from "@solid-imager/db";
 import { jobs, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
@@ -142,6 +143,39 @@ async function migration() {
 			() => migrate(db, { migrationsFolder: MIGRATIONS_DIR }),
 			before,
 		);
+		const [image] = await db
+			.select({
+				id: medias.id,
+				modifiedAt: medias.modifiedAt,
+				mediaSourceId: medias.mediaSourceId,
+				filePath: medias.filePath,
+				exactModifiedAt: sql<string>`${medias.modifiedAt}::text`,
+			})
+			.from(medias)
+			.limit(1);
+		const regionSource = {
+			...image,
+			mediaId: image.id,
+			width: 100,
+			height: 100,
+			revision: "fixture",
+		};
+		const detect = () =>
+			recordDetections(
+				db,
+				regionSource,
+				[
+					{
+						label: "person",
+						score: 0.99,
+						bbox: { x1: 20, y1: 0, x2: 100, y2: 100 },
+					},
+				],
+				"fixture",
+				"1",
+			);
+		const [left, right] = await Promise.all([detect(), detect()]);
+		assert.deepEqual(left, right);
 		run("createdb", "rollback");
 		run("pg_restore", "-e", "-d", "rollback", dump);
 		const restored = connect("rollback");

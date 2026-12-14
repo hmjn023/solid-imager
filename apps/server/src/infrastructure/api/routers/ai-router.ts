@@ -1,3 +1,18 @@
+import {
+	regionSource,
+	verifySource,
+	saveDetections,
+	materialize,
+} from "../../services/region-source";
+import {
+	assertRegion,
+	listRegions,
+	changeRegion,
+	findRegionTargets,
+	searchRegions,
+} from "@solid-imager/db";
+import { cropDetection, render } from "../../services/region-render";
+import { queueRegionTags } from "../../jobs/region-tagging";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
@@ -7,12 +22,9 @@ import path from "node:path";
 import { implement, ORPCError } from "@orpc/server";
 import { createClient } from "@solid-imager/client";
 import { aiContract, appContract } from "@solid-imager/core/contract";
-import {
-	detectAndCropResponseSchema,
-	type NapiBBox,
-} from "@solid-imager/core/tagging";
+import { detectAndCropResponseSchema } from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
-import type { NapiInferenceOptions } from "dghs-imgutils-rs";
+
 import { findLatestCcipJob } from "@solid-imager/db";
 import sharp from "sharp";
 import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
@@ -65,77 +77,15 @@ async function callRemoteCrop(
 	remoteUrl: string,
 	fileBuffer: Buffer,
 	fileName: string,
+	transparent: boolean,
 	timeoutMs: number,
 ): Promise<unknown> {
 	const file = new File([new Uint8Array(fileBuffer)], fileName);
 	const remoteOrpc = createClient(appContract, { url: remoteUrl, timeoutMs });
-	return remoteOrpc.ai.detectAndCropCharacters({ file });
-}
-
-async function cropDetection(
-	imagePath: string,
-	det: { bbox: NapiBBox; label: string; score: number },
-	idx: number,
-	transparent: boolean,
-	inferenceOptions: NapiInferenceOptions,
-) {
-	const { x1, y1, x2, y2 } = det.bbox;
-	const w = Math.round(x2 - x1);
-	const h = Math.round(y2 - y1);
-
-	let imageBase64: string;
-
-	if (transparent) {
-		const cropPath = path.join(
-			tmpdir(),
-			`crop-seg-${Date.now()}-${idx}-${Math.random().toString(36).slice(2)}.png`,
-		);
-		await sharp(imagePath)
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.png()
-			.toFile(cropPath);
-		try {
-			imageBase64 = await inferenceLifecycle.run("segmentation", async () =>
-				nativeInferenceProcess.call(
-					"segmentPngBase64",
-					cropPath,
-					undefined,
-					inferenceOptions,
-				),
-			);
-		} finally {
-			await Bun.file(cropPath)
-				.delete()
-				.catch(() => {});
-		}
-	} else {
-		const cropBuffer = await sharp(imagePath)
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.webp()
-			.toBuffer();
-		imageBase64 = cropBuffer.toString("base64");
-	}
-
-	return {
-		index: idx,
-		bbox: { x1, y1, x2, y2 },
-		label: det.label,
-		score: det.score,
-		imageBase64,
-		width: w,
-		height: h,
-		format: transparent ? ("png" as const) : ("webp" as const),
-	};
+	// Older peers reject multipart boolean fields. Their default is already opaque.
+	return remoteOrpc.ai.detectAndCropCharacters(
+		transparent ? { file, transparent } : { file },
+	);
 }
 
 const os = implement(aiContract);
@@ -617,6 +567,56 @@ export const aiRouter = os.router({
 		},
 	),
 
+	queueRegionTags: os.queueRegionTags.handler(async ({ input }) => {
+		const jobIds = await queueRegionTags(input);
+		for (const id of jobIds) notifyBatchQueued(id);
+		return { jobIds };
+	}),
+	listRegions: os.listRegions.handler(async ({ input }) =>
+		listRegions(db, await regionSource(input.mediaId)),
+	),
+	regionTargets: os.regionTargets.handler(({ input }) =>
+		findRegionTargets(db, input.kind, input.query),
+	),
+	searchRegions: os.searchRegions.handler(({ input }) =>
+		searchRegions(db, input, async (mediaId) => {
+			try {
+				return (await regionSource(mediaId)).revision;
+			} catch (error) {
+				logger.warn(
+					{ err: error, mediaId },
+					"Skipping unavailable region source",
+				);
+				return null;
+			}
+		}),
+	),
+	changeRegion: os.changeRegion.handler(async ({ input }) => {
+		const source = await regionSource(input.mediaId);
+		if (input.action === "tag") {
+			const region = await assertRegion(db, source, input);
+			if (region.state !== "registered")
+				throw new Error("Register before tagging");
+			const crop = await render(source, input, false);
+			const result = await taggingService.getTags(
+				new Uint8Array(Buffer.from(crop.imageBase64, "base64")).buffer,
+			);
+			await verifySource(source);
+			return changeRegion(db, source, input, result);
+		}
+		return changeRegion(db, source, input);
+	}),
+	renderRegion: os.renderRegion.handler(async ({ input }) =>
+		render(await regionSource(input.mediaId), input, input.transparent),
+	),
+	materializeRegion: os.materializeRegion.handler(async ({ input }) => {
+		const source = await regionSource(input.mediaId);
+		return materialize(
+			source,
+			input,
+			await render(source, input, input.transparent),
+		);
+	}),
 	detectAndCropCharacters: os.detectAndCropCharacters.handler(
 		async ({ input }) => {
 			const startedAt = Date.now();
@@ -684,32 +684,8 @@ export const aiRouter = os.router({
 					}
 				}
 
-				const { mediaId } = input;
-				const media = await services.getMediaRepository().findById(mediaId);
-				if (!media) {
-					throw new Error("Media not found");
-				}
-				const mediaSource = await services
-					.getSourceRepository()
-					.findById(media.mediaSourceId);
-				if (!mediaSource) {
-					throw new Error("Media source not found");
-				}
-				if (mediaSource.type !== "local") {
-					throw new Error(
-						"Only local media sources are supported for character detection",
-					);
-				}
-
-				const connectionInfo = mediaSource.connectionInfo as
-					| Record<string, unknown>
-					| null
-					| undefined;
-				if (!connectionInfo || typeof connectionInfo.path !== "string") {
-					throw new Error("Media source connection path is missing or invalid");
-				}
-				const fullPath = path.join(connectionInfo.path, media.filePath);
-
+				const source = await regionSource(input.mediaId);
+				const { fullPath } = source;
 				const remoteUrl = getRemoteServerUrl();
 				const config = services.getConfigService().getConfig();
 				if (remoteUrl && !isRemoteServerLocal(remoteUrl)) {
@@ -719,6 +695,7 @@ export const aiRouter = os.router({
 							remoteUrl,
 							fileBuffer,
 							path.basename(fullPath),
+							transparent,
 							config.ai.timeoutMs,
 						),
 					);
@@ -731,7 +708,7 @@ export const aiRouter = os.router({
 						},
 						"Character detection and cropping completed",
 					);
-					return result;
+					return await saveDetections(source, result, true);
 				}
 
 				const inferenceOptions = createNativeInferenceOptions(config.ai);
@@ -762,7 +739,11 @@ export const aiRouter = os.router({
 					},
 					"Character detection and cropping completed",
 				);
-				return { detections: resultDetections };
+				return await saveDetections(
+					source,
+					{ detections: resultDetections },
+					false,
+				);
 			} catch (error) {
 				logger.error(
 					{

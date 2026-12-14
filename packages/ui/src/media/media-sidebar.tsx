@@ -1,3 +1,4 @@
+import { RegionInspector } from "./region-inspector";
 import {
 	MediaAuthorsSection,
 	MediaAuthorRow,
@@ -52,6 +53,7 @@ import { ChevronDown } from "../workspace/icons";
 
 export type MediaSidebarProps = {
 	media: MediaDetails;
+	regionRuntime?: import("./media-runtime-context").MediaRuntimeValue;
 	activityApi: MediaActivityApi;
 	tagDictionaryLookup?: TagDictionaryLookup;
 	isUpdating?: Accessor<boolean>;
@@ -90,8 +92,12 @@ export function MediaSidebar(props: MediaSidebarProps) {
 	const descriptionDirty = () =>
 		isEditingDescription() &&
 		descriptionValue() !== (props.media.description ?? "");
+	const [regionDirty, setRegionDirty] = createSignal(false);
+	const [pendingSelection, setPendingSelection] = createSignal<{
+		run: () => void;
+	} | null>(null);
 	const hasUnsavedChanges = () =>
-		descriptionDirty() || tagsDirty() || relationsDirty();
+		regionDirty() || descriptionDirty() || tagsDirty() || relationsDirty();
 	const navigationBlocker = useBlocker({
 		shouldBlockFn: hasUnsavedChanges,
 		enableBeforeUnload: hasUnsavedChanges,
@@ -152,85 +158,108 @@ export function MediaSidebar(props: MediaSidebarProps) {
 		setIsEditingDescription(false);
 	};
 
+	const [regionMedia, setRegionMedia] = createSignal<string | null>(null);
+	const whole = () => regionMedia() !== props.media.id;
 	return (
 		<MediaDetailInspector>
-			<div class="space-y-2">
-				<div class="flex items-start justify-between gap-2">
-					<h2 class="font-semibold text-sm">{t("labels.description")}</h2>
-					<Show when={!isEditingDescription()}>
-						<Button
-							class="min-h-11 lg:min-h-8"
-							size="sm"
-							variant="outline"
-							onClick={() => {
-								setDescriptionValue(props.media.description ?? "");
-								setIsEditingDescription(true);
-							}}
-							type="button"
-						>
-							{t("actions.edit")}
-						</Button>
-					</Show>
-				</div>
-				<Show
-					fallback={
-						<div class="rounded-md bg-muted p-3 text-muted-foreground text-sm italic">
-							{t("labels.noDescription")}
-						</div>
-					}
-					when={isEditingDescription() || props.media.description}
-				>
-					<Show
-						fallback={
-							<div class="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm">
-								{props.media.description}
-							</div>
-						}
-						when={isEditingDescription()}
-					>
-						<TextField
-							disabled={isSavingDescription()}
-							onChange={setDescriptionValue}
-							value={descriptionValue()}
-						>
-							<TextFieldLabel class="sr-only">
-								{t("labels.description")}
-							</TextFieldLabel>
-							<TextFieldTextArea
-								class="scroll-mb-24 text-base sm:text-sm"
-								disabled={isSavingDescription()}
-								placeholder={t("mediaSidebar.enterDescription")}
-								rows={6}
-							/>
-						</TextField>
-						<div class="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:flex-row lg:border-0 lg:bg-transparent lg:p-0">
+			<Show
+				when={props.media.mediaType === "image" && props.regionRuntime}
+				keyed
+			>
+				{(runtime) => (
+					<RegionInspector
+						onDirty={setRegionDirty}
+						confirmSelection={(run) => {
+							if (hasUnsavedChanges()) setPendingSelection({ run });
+							else run();
+						}}
+						runtime={runtime}
+						media={props.media}
+						onSelect={(id) => setRegionMedia(id)}
+						onUpdate={props.onUpdate}
+					/>
+				)}
+			</Show>
+			<Show when={whole()}>
+				<div class="space-y-2">
+					<div class="flex items-start justify-between gap-2">
+						<h2 class="font-semibold text-sm">{t("labels.description")}</h2>
+						<Show when={!isEditingDescription()}>
 							<Button
-								aria-busy={isSavingDescription()}
-								class="min-h-11 w-full lg:min-h-8 lg:w-auto"
-								disabled={isSavingDescription()}
-								onClick={() => {
-									void handleSaveDescription();
-								}}
-								size="sm"
-							>
-								{isSavingDescription() ? t("status.saving") : t("actions.save")}
-							</Button>
-							<Button
-								class="min-h-11 w-full lg:min-h-8 lg:w-auto"
-								disabled={isSavingDescription()}
-								onClick={handleCancelEdit}
+								class="min-h-11 lg:min-h-8"
 								size="sm"
 								variant="outline"
+								onClick={() => {
+									setDescriptionValue(props.media.description ?? "");
+									setIsEditingDescription(true);
+								}}
+								type="button"
 							>
-								{t("actions.cancel")}
+								{t("actions.edit")}
 							</Button>
-						</div>
+						</Show>
+					</div>
+					<Show
+						fallback={
+							<div class="rounded-md bg-muted p-3 text-muted-foreground text-sm italic">
+								{t("labels.noDescription")}
+							</div>
+						}
+						when={isEditingDescription() || props.media.description}
+					>
+						<Show
+							fallback={
+								<div class="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm">
+									{props.media.description}
+								</div>
+							}
+							when={isEditingDescription()}
+						>
+							<TextField
+								disabled={isSavingDescription()}
+								onChange={setDescriptionValue}
+								value={descriptionValue()}
+							>
+								<TextFieldLabel class="sr-only">
+									{t("labels.description")}
+								</TextFieldLabel>
+								<TextFieldTextArea
+									class="scroll-mb-24 text-base sm:text-sm"
+									disabled={isSavingDescription()}
+									placeholder={t("mediaSidebar.enterDescription")}
+									rows={6}
+								/>
+							</TextField>
+							<div class="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:flex-row lg:border-0 lg:bg-transparent lg:p-0">
+								<Button
+									aria-busy={isSavingDescription()}
+									class="min-h-11 w-full lg:min-h-8 lg:w-auto"
+									disabled={isSavingDescription()}
+									onClick={() => {
+										void handleSaveDescription();
+									}}
+									size="sm"
+								>
+									{isSavingDescription()
+										? t("status.saving")
+										: t("actions.save")}
+								</Button>
+								<Button
+									class="min-h-11 w-full lg:min-h-8 lg:w-auto"
+									disabled={isSavingDescription()}
+									onClick={handleCancelEdit}
+									size="sm"
+									variant="outline"
+								>
+									{t("actions.cancel")}
+								</Button>
+							</div>
+						</Show>
 					</Show>
-				</Show>
-			</div>
+				</div>
 
-			<MediaActivityControls media={props.media} api={props.activityApi} />
-
+				<MediaActivityControls media={props.media} api={props.activityApi} />
+			</Show>
 			<Show when={props.media.urls?.length > 0}>
 				<div class="space-y-2">
 					<h2 class="font-semibold text-sm">{t("mediaSidebar.sourceURLs")}</h2>
@@ -253,149 +282,125 @@ export function MediaSidebar(props: MediaSidebarProps) {
 				</div>
 			</Show>
 
-			<Show when={props.media.authors?.length > 0}>
-				<MediaAuthorsSection>
-					<For each={props.media.authors}>
-						{(author) => (
-							<MediaAuthorRow
-								name={author.name}
-								accountId={
-									!author.accounts?.length ? author.accountId : undefined
-								}
-							>
-								<For each={author.accounts ?? []}>
-									{(account) => (
-										<p class="break-words text-xs text-muted-foreground">
-											{account.platform ?? t("status.unknown")}:{" "}
-											{account.displayName ?? author.name} ({account.accountId})
-										</p>
-									)}
-								</For>
-							</MediaAuthorRow>
-						)}
-					</For>
-				</MediaAuthorsSection>
-			</Show>
-
-			<div class="space-y-4">
-				<div class="flex items-center justify-between">
-					<h2 class="font-semibold text-sm">{t("mediaSidebar.relations")}</h2>
-					<RelationsEditor
-						disabled={
-							props.isProjectsLoading ||
-							props.isAllIpsLoading ||
-							props.isAllCharactersLoading ||
-							props.isUpdating?.()
-						}
-						onDirtyChange={setRelationsDirty}
-						onUpdate={props.onUpdate}
-						groups={{
-							projects: {
-								title: t("labels.projects"),
-								items: props.projects,
-								available: props.allProjects,
-								add: props.onProjectAdd,
-								remove: props.onProjectRemove,
-								create: props.onProjectCreate,
-							},
-							ips: {
-								title: t("labels.ips"),
-								items: props.media.ips,
-								available: props.allIps,
-								add: props.onIpAdd,
-								remove: props.onIpRemove,
-								create: props.onIpCreate,
-							},
-							characters: {
-								title: t("labels.characters"),
-								items: props.media.characters,
-								available: props.allCharacters,
-								add: props.onCharacterAdd,
-								remove: props.onCharacterRemove,
-								create: props.onCharacterCreate,
-							},
-						}}
-					/>
-				</div>
-				<For each={relationGroups}>
-					{(group) => (
-						<div class="space-y-2">
-							<h3 class="font-semibold text-sm">{group.title}</h3>
-							<div class="flex flex-wrap gap-2">
-								<For each={group.items()} keyed={(item) => item.id}>
-									{(item) => <Badge variant="secondary">{item().name}</Badge>}
-								</For>
-								<Show when={group.items().length === 0}>
-									<span class="text-muted-foreground text-sm italic">
-										{t("mediaSidebar.noValueAssociated", {
-											value0: group.preserveCase
-												? group.title
-												: group.title.toLowerCase(),
-										})}
-									</span>
-								</Show>
-							</div>
-						</div>
-					)}
-				</For>
-			</div>
-
-			<MediaMetadataSection
-				title={t("mediaSidebar.positiveTags")}
-				action={
-					<MediaTagEditor
-						tags={positiveTags()}
-						dictionary={props.tagDictionaryLookup}
-						open={editingTags()}
-						onOpenChange={setEditingTags}
-						onDirtyChange={setTagsDirty}
-						onSave={props.onPositiveTagsUpdate}
-						onUpdated={props.onUpdate}
-					/>
-				}
-			>
-				<Show when={positiveTags().length === 0}>
-					<span class="text-muted-foreground text-sm italic">
-						{t("mediaSidebar.noPositiveTags")}
-					</span>
+			<Show when={whole()}>
+				<Show when={props.media.authors?.length > 0}>
+					<MediaAuthorsSection>
+						<For each={props.media.authors}>
+							{(author) => (
+								<MediaAuthorRow
+									name={author.name}
+									accountId={
+										!author.accounts?.length ? author.accountId : undefined
+									}
+								>
+									<For each={author.accounts ?? []}>
+										{(account) => (
+											<p class="break-words text-xs text-muted-foreground">
+												{account.platform ?? t("status.unknown")}:{" "}
+												{account.displayName ?? author.name} (
+												{account.accountId})
+											</p>
+										)}
+									</For>
+								</MediaAuthorRow>
+							)}
+						</For>
+					</MediaAuthorsSection>
 				</Show>
-				<div class="flex flex-wrap gap-2">
-					<For each={positiveTags()}>
-						{(tag) => (
-							<MediaTagBadge
-								class={
-									tag.source === "AI"
-										? "border-input bg-info text-info-foreground"
-										: tag.source === "comfyui_workflow"
-											? "border-input bg-accent text-primary"
-											: undefined
-								}
-								onSearch={
-									props.onSearchTag
-										? () => props.onSearchTag?.(tag.name)
-										: undefined
-								}
-								title={t("mediaSidebar.sourceValue", {
-									value0: String(tag.source),
-								})}
-								variant={tag.source === "AI" ? "outline" : "default"}
-								name={tag.name}
-								wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
-							/>
+
+				<div class="space-y-4">
+					<div class="flex items-center justify-between">
+						<h2 class="font-semibold text-sm">{t("mediaSidebar.relations")}</h2>
+						<RelationsEditor
+							disabled={
+								props.isProjectsLoading ||
+								props.isAllIpsLoading ||
+								props.isAllCharactersLoading ||
+								props.isUpdating?.()
+							}
+							onDirtyChange={setRelationsDirty}
+							onUpdate={props.onUpdate}
+							groups={{
+								projects: {
+									title: t("labels.projects"),
+									items: props.projects,
+									available: props.allProjects,
+									add: props.onProjectAdd,
+									remove: props.onProjectRemove,
+									create: props.onProjectCreate,
+								},
+								ips: {
+									title: t("labels.ips"),
+									items: props.media.ips,
+									available: props.allIps,
+									add: props.onIpAdd,
+									remove: props.onIpRemove,
+									create: props.onIpCreate,
+								},
+								characters: {
+									title: t("labels.characters"),
+									items: props.media.characters,
+									available: props.allCharacters,
+									add: props.onCharacterAdd,
+									remove: props.onCharacterRemove,
+									create: props.onCharacterCreate,
+								},
+							}}
+						/>
+					</div>
+					<For each={relationGroups}>
+						{(group) => (
+							<div class="space-y-2">
+								<h3 class="font-semibold text-sm">{group.title}</h3>
+								<div class="flex flex-wrap gap-2">
+									<For each={group.items()} keyed={(item) => item.id}>
+										{(item) => <Badge variant="secondary">{item().name}</Badge>}
+									</For>
+									<Show when={group.items().length === 0}>
+										<span class="text-muted-foreground text-sm italic">
+											{t("mediaSidebar.noValueAssociated", {
+												value0: group.preserveCase
+													? group.title
+													: group.title.toLowerCase(),
+											})}
+										</span>
+									</Show>
+								</div>
+							</div>
 						)}
 					</For>
 				</div>
-			</MediaMetadataSection>
 
-			<Show when={negativeTags().length > 0}>
-				<div class="space-y-2">
-					<h2 class="font-semibold text-sm">
-						{t("configScreen.negativeTags")}
-					</h2>
+				<MediaMetadataSection
+					title={t("mediaSidebar.positiveTags")}
+					action={
+						<MediaTagEditor
+							tags={positiveTags()}
+							dictionary={props.tagDictionaryLookup}
+							open={editingTags()}
+							onOpenChange={setEditingTags}
+							onDirtyChange={setTagsDirty}
+							onSave={props.onPositiveTagsUpdate}
+							onUpdated={props.onUpdate}
+						/>
+					}
+				>
+					<Show when={positiveTags().length === 0}>
+						<span class="text-muted-foreground text-sm italic">
+							{t("mediaSidebar.noPositiveTags")}
+						</span>
+					</Show>
 					<div class="flex flex-wrap gap-2">
-						<For each={negativeTags()}>
+						<For each={positiveTags()}>
 							{(tag) => (
 								<MediaTagBadge
+									class={
+										tag.source === "AI"
+											? "border-input bg-info text-info-foreground"
+											: tag.source === "comfyui_workflow"
+												? "border-input bg-accent text-primary"
+												: undefined
+									}
 									onSearch={
 										props.onSearchTag
 											? () => props.onSearchTag?.(tag.name)
@@ -404,16 +409,42 @@ export function MediaSidebar(props: MediaSidebarProps) {
 									title={t("mediaSidebar.sourceValue", {
 										value0: String(tag.source),
 									})}
-									variant="secondary"
+									variant={tag.source === "AI" ? "outline" : "default"}
 									name={tag.name}
 									wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
 								/>
 							)}
 						</For>
 					</div>
-				</div>
-			</Show>
+				</MediaMetadataSection>
 
+				<Show when={negativeTags().length > 0}>
+					<div class="space-y-2">
+						<h2 class="font-semibold text-sm">
+							{t("configScreen.negativeTags")}
+						</h2>
+						<div class="flex flex-wrap gap-2">
+							<For each={negativeTags()}>
+								{(tag) => (
+									<MediaTagBadge
+										onSearch={
+											props.onSearchTag
+												? () => props.onSearchTag?.(tag.name)
+												: undefined
+										}
+										title={t("mediaSidebar.sourceValue", {
+											value0: String(tag.source),
+										})}
+										variant="secondary"
+										name={tag.name}
+										wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
+									/>
+								)}
+							</For>
+						</div>
+					</div>
+				</Show>
+			</Show>
 			<Show
 				when={
 					genInfo()?.prompt ||
@@ -513,6 +544,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 			<AlertDialog
 				onOpenChange={(open) => {
 					const resolver = navigationBlocker();
+					if (!open) setPendingSelection(null);
 					if (!open && resolver.status === "blocked") {
 						if (allowBlockedNavigation()) {
 							setAllowBlockedNavigation(false);
@@ -521,7 +553,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						resolver.reset?.();
 					}
 				}}
-				open={navigationBlocker().status === "blocked"}
+				open={!!pendingSelection() || navigationBlocker().status === "blocked"}
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
@@ -530,17 +562,20 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{t(
-								tagsDirty()
-									? "mediaTagEditor.leaveWithoutSaving"
-									: relationsDirty()
-										? "relationsEditor.yourRelationChangesHaveNotBeenSaved"
-										: "mediaSidebar.youHaveUnsavedChangesToThisDescriptionLeaveWithout",
+								regionDirty()
+									? "regions.discard"
+									: tagsDirty()
+										? "mediaTagEditor.leaveWithoutSaving"
+										: relationsDirty()
+											? "relationsEditor.yourRelationChangesHaveNotBeenSaved"
+											: "mediaSidebar.youHaveUnsavedChangesToThisDescriptionLeaveWithout",
 							)}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel
 							onClick={() => {
+								setPendingSelection(null);
 								navigationBlocker().reset?.();
 							}}
 						>
@@ -549,6 +584,16 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						<AlertDialogAction
 							onClick={() => {
 								const resolver = navigationBlocker();
+								const pending = pendingSelection();
+								if (pending) {
+									setPendingSelection(null);
+									setIsEditingDescription(false);
+									setEditingTags(false);
+									setTagsDirty(false);
+									setRelationsDirty(false);
+									pending.run();
+									return;
+								}
 								if (resolver.status !== "blocked") return;
 								setDescriptionValue(props.media.description ?? "");
 								setIsEditingDescription(false);

@@ -99,6 +99,17 @@ export async function processJob(
 			await processDownloadJob(job);
 			return;
 		}
+		case "region_tagging": {
+			if (!parsed.data.mediaSourceId) throw new Error("Region source required");
+			if (!output) throw new Error("Claimed output required");
+			const { prepareRegionTags } = await import("../jobs/region-tagging");
+			await prepareRegionTags(
+				parsed.data.payload,
+				parsed.data.mediaSourceId,
+				output,
+			);
+			return;
+		}
 		case "auto_tagging": {
 			await processAutoTaggingJob(job, output);
 			return;

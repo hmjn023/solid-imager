@@ -1,12 +1,30 @@
-import { cn } from "../utils/cn";
+import { createRegionPreferences } from "./region-preferences";
+import { createRegionPreviews } from "./region-previews";
+import { trackRegionTags, watchRegionTags } from "./region-job-events";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "../primitives/alert-dialog";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
-import type { DetectAndCropResponse } from "@solid-imager/core/tagging";
-import Download from "@lucide/solid/icons/download";
-import Scan from "@lucide/solid/icons/scan";
-import ScanFace from "@lucide/solid/icons/scan-face";
-import { createSignal, For, onCleanup, Show, untrack } from "solid-js";
-import { buttonVariants } from "../primitives/button";
+import type { MediaRegion, RegionRef } from "@solid-imager/core/tagging";
+import {
+	untrack,
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	onCleanup,
+	Show,
+} from "solid-js";
+import { Button, buttonVariants } from "../primitives/button";
 import {
 	Checkbox,
 	CheckboxControl,
@@ -19,220 +37,501 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "../primitives/dialog";
+import type { MediaRuntimeClient } from "./media-runtime-context";
+import { RegionBoxEditor, boxStyle } from "./region-box-editor";
 
 export type CharacterCropModalProps = {
 	isOpen: boolean;
 	onClose: () => void;
 	media: MediaDetails;
-	fetchCrops: (
-		mediaId: string,
-		transparent: boolean,
-	) => Promise<DetectAndCropResponse>;
+	api: MediaRuntimeClient["ai"];
+	jobs: MediaRuntimeClient["jobs"];
+	imageUrl: string;
 };
-
-const PERCENTAGE_MULTIPLIER = 100;
-
+export function regionRef({ id, mediaId, revision }: MediaRegion): RegionRef {
+	return { id, mediaId, revision };
+}
+export const regionChanged = new EventTarget();
 export function CharacterCropModal(props: CharacterCropModalProps) {
-	const [isLoading, setIsLoading] = createSignal(false);
-	const [result, setResult] = createSignal<DetectAndCropResponse | null>(null);
-	const [error, setError] = createSignal<string | null>(null);
-	const [transparent, setTransparent] = createSignal(false);
-	let requestId = 0;
-
+	const [rows, setRows] = createSignal<MediaRegion[]>([]);
+	const [selected, setSelected] = createSignal<string[]>([]);
+	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
+	const { settings, update, load } = createRegionPreferences();
+	const transparent = createMemo(() => settings().transparent);
+	const showExcluded = createMemo(() => settings().showExcluded);
+	const [busy, setBusy] = createSignal(false);
+	const [error, setError] = createSignal("");
+	const [notice, setNotice] = createSignal("");
+	let epoch = 0;
+	let needsRefresh = false;
+	const reload = () => {
+		if (busy()) {
+			needsRefresh = true;
+			return;
+		}
+		void run((mediaId) => props.api.listRegions({ mediaId }), false, true);
+	};
+	onCleanup(
+		watchRegionTags((mediaId) => {
+			if (props.isOpen && props.media.id === mediaId) reload();
+		}),
+	);
 	onCleanup(() => {
-		requestId += 1;
+		epoch++;
 	});
-
-	const detectAndCrop = async (
-		useTransparent: boolean,
-		fetchCrops = props.fetchCrops,
-		mediaId = props.media.id,
-	) => {
-		const currentRequestId = ++requestId;
-		setIsLoading(true);
-		setError(null);
-		setResult(null);
+	const visible = () =>
+		rows().filter((r) => showExcluded() || r.state !== "excluded");
+	const preview = createRegionPreviews(
+		() => (props.isOpen ? visible() : []),
+		transparent,
+		(input) => props.api.renderRegion(input),
+	);
+	const checked = () =>
+		visible().filter((r) => !r.stale && selected().includes(r.id));
+	function toggle(id: string) {
+		setSelected((ids) =>
+			ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
+		);
+	}
+	async function run(
+		task: (mediaId: string) => Promise<MediaRegion[] | void>,
+		notify = true,
+		background = false,
+	) {
+		const key = ++epoch;
+		setBusy(true);
+		setError("");
+		if (!background) {
+			setNotice("");
+		}
 		try {
-			const data = await fetchCrops(mediaId, useTransparent);
-			if (currentRequestId !== requestId) return;
-			setResult(data);
-		} catch (err) {
-			if (currentRequestId !== requestId) return;
-			setError(
-				err instanceof Error && err.message
-					? err.message
-					: t("characterCropModal.unknownErrorOccurred"),
-			);
+			const next = await task(props.media.id);
+			if (key !== epoch) return;
+			if (next) {
+				setRows(next);
+				if (!background) setEditing(null);
+				if (notify) regionChanged.dispatchEvent(new Event("change"));
+			}
+		} catch (e) {
+			if (key === epoch)
+				setError(
+					e instanceof Error
+						? e.message
+						: t("characterCropModal.unknownErrorOccurred"),
+				);
 		} finally {
-			if (currentRequestId === requestId) {
-				setIsLoading(false);
+			if (key === epoch) {
+				setBusy(false);
+				if (needsRefresh) {
+					needsRefresh = false;
+					reload();
+				}
 			}
 		}
-	};
-
+	}
 	createEffect(
-		() =>
-			props.isOpen ? ([props.fetchCrops, props.media.id] as const) : undefined,
-		(request) => {
-			if (request) {
-				void detectAndCrop(untrack(transparent), ...request);
-			} else {
-				requestId += 1;
-				setResult(null);
-				setError(null);
-				setIsLoading(false);
-			}
+		() => (props.isOpen ? props.media.id : null),
+		(id) => {
+			epoch++;
+			needsRefresh = false;
+			setRows([]);
+			setEditing(null);
+			setSelected([]);
+
+			if (id) load();
+			setBusy(false);
+			if (id)
+				untrack(
+					() => void run(() => props.api.listRegions({ mediaId: id }), false),
+				);
 		},
 	);
-
-	const handleTransparentToggle = (checked: boolean) => {
-		setTransparent(checked);
-		if (props.isOpen) {
-			void detectAndCrop(checked);
-		}
-	};
-
-	const baseFileName = () => {
-		const name = props.media.fileName.replace(/\.[^.]+$/, "");
-		return name || props.media.id;
-	};
-
+	function batch(state: "registered" | "excluded") {
+		const targets = checked();
+		void run(async (mediaId) => {
+			const key = epoch;
+			if (state === "registered") {
+				const { ccip, gemma2, pixai } = settings();
+				const jobs = props.jobs;
+				const { jobIds } = await props.api.queueRegionTags({
+					targets: targets.map(regionRef),
+					register: true,
+					extraction: { ccip, gemma2, pixai },
+				});
+				if (jobIds.length) trackRegionTags(mediaId, jobIds, jobs);
+				if (key !== epoch) return;
+				setNotice(
+					jobIds.length
+						? t("regions.queued", { count: String(jobIds.length) })
+						: t("regions.saved"),
+				);
+			} else {
+				for (const row of targets) {
+					const updated = await props.api.changeRegion({
+						...regionRef(row),
+						action: "state",
+						state,
+					});
+					if (key !== epoch) return;
+					setRows(updated);
+					setSelected((ids) => ids.filter((id) => id !== row.id));
+					regionChanged.dispatchEvent(new Event("change"));
+				}
+			}
+			setSelected([]);
+			return props.api.listRegions({ mediaId });
+		});
+	}
 	return (
 		<Dialog
-			onOpenChange={(open) => {
-				if (!open && !isLoading()) props.onClose();
-			}}
 			open={props.isOpen}
+			onOpenChange={(open) => {
+				if (!open && !busy()) props.onClose();
+			}}
 		>
-			<DialogContent class="sm:max-w-dialog-xl" closeDisabled={isLoading()}>
-				<DialogHeader>
-					<DialogTitle class="flex items-center gap-2">
-						<Scan aria-hidden="true" class="size-4 text-info-foreground" />
+			<DialogContent
+				class="crop-dialog flex h-dialog-screen flex-col gap-2 overflow-y-clip p-0 sm:max-w-7xl"
+				closeDisabled={busy()}
+			>
+				<DialogHeader class="static min-w-0 pl-4 pt-4 sm:pl-6">
+					<DialogTitle>
 						{t("characterCropModal.detectCropCharactersExperimental")}
 					</DialogTitle>
-					<DialogDescription>
+					<DialogDescription class="crop-description">
 						{t("characterCropModal.detectPersonsInTheImageUsingDghsImgutilsRs")}
 					</DialogDescription>
 				</DialogHeader>
-
-				<div class="flex items-center gap-2 py-2">
-					<Checkbox
-						checked={transparent()}
-						class="flex min-h-11 items-center gap-2 sm:min-h-9"
-						onChange={handleTransparentToggle}
-					>
-						<CheckboxControl />
-						<CheckboxLabel class="cursor-pointer text-sm">
-							{t(
-								"characterCropModal.transparentBackgroundISNetISSegmentationSlower",
-							)}
-						</CheckboxLabel>
-					</Checkbox>
-				</div>
-
-				<div class="py-2">
-					<Show when={isLoading()}>
-						<div class="flex flex-col items-center justify-center py-12">
-							<div class="h-10 w-10 motion-safe:animate-spin rounded-full border-4 border-info-foreground border-t-transparent" />
-							<span class="mt-4 font-medium text-muted-foreground text-sm">
-								{transparent()
-									? t("characterCropModal.runningPersonDetectionSegmentation")
-									: t("characterCropModal.runningPersonDetectionAndCropping")}
-							</span>
-						</div>
-					</Show>
-
-					<Show when={error()}>
-						<div
-							class="rounded-md border border-error bg-error p-4 text-destructive"
-							role="alert"
-						>
-							<h4 class="font-semibold">
-								{t("characterCropModal.detectionError")}
-							</h4>
-							<p class="mt-1 text-sm">{error()}</p>
-						</div>
-					</Show>
-
-					<Show when={result()}>
-						<Show
-							fallback={
-								<div class="py-8 text-center text-muted-foreground">
-									<ScanFace aria-hidden="true" class="inline-block size-12" />
-									<p class="mt-2">
-										{t("characterCropModal.noPersonsDetectedInThisImage")}
-									</p>
+				<fieldset
+					disabled={busy()}
+					class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 px-3 sm:px-5"
+				>
+					<Show
+						when={editing()}
+						keyed
+						fallback={
+							<>
+								<div class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1">
+									<div class="flex flex-wrap items-center gap-2">
+										<Button
+											onClick={() =>
+												void run(async (mediaId) => {
+													await props.api.detectAndCropCharacters({
+														mediaId,
+														transparent: false,
+													});
+													return props.api.listRegions({ mediaId });
+												})
+											}
+										>
+											{t("regions.detect")}
+										</Button>
+										<Button variant="outline" onClick={() => setEditing("new")}>
+											{t("regions.manual")}
+										</Button>
+									</div>
+									<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+										<Checkbox
+											class="flex min-h-11 items-center gap-2 text-sm"
+											checked={transparent()}
+											onChange={(v) => {
+												update("transparent", v);
+											}}
+										>
+											<CheckboxControl />
+											<CheckboxLabel>{t("regions.transparent")}</CheckboxLabel>
+										</Checkbox>
+										<Checkbox
+											class="flex min-h-11 items-center gap-2 text-sm"
+											checked={showExcluded()}
+											onChange={(v) => {
+												update("showExcluded", v);
+												setSelected([]);
+											}}
+										>
+											<CheckboxControl />
+											<CheckboxLabel>{t("regions.showExcluded")}</CheckboxLabel>
+										</Checkbox>
+									</div>
 								</div>
-							}
-							when={(result()?.detections.length ?? 0) > 0}
-						>
-							<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-								<For each={result()?.detections ?? []}>
-									{(det) => {
-										const dataUrl = () =>
-											`data:image/${det.format};base64,${det.imageBase64}`;
-										const downloadName = () =>
-											`${baseFileName()}-crop-${det.index + 1}.${det.format}`;
-										return (
-											<div class="overflow-hidden rounded-lg border bg-background">
-												<div
-													class={cn("relative bg-muted", {
-														"bg-checkerboard": transparent(),
-													})}
+								<fieldset class="min-w-0 shrink-0 rounded-lg border px-2">
+									<legend class="px-1 text-sm font-medium">
+										{t("regions.extractOnSave")}
+									</legend>
+									<div class="flex flex-wrap gap-x-3 gap-y-1">
+										<For each={["ccip", "gemma2", "pixai"] as const}>
+											{(model) => (
+												<Checkbox
+													class="flex min-h-11 items-center gap-2 text-sm"
+													checked={settings()[model]}
+													onChange={(value) => update(model, value)}
 												>
-													<img
-														alt={t("characterCropModal.valueValue", {
-															value0: String(det.label),
-															value1: String(det.index + 1),
-														})}
-														class="mx-auto block max-h-64 object-contain"
-														src={dataUrl()}
-													/>
-													<span class="absolute top-1 left-1 rounded bg-popover/90 px-1.5 py-0.5 font-mono text-popover-foreground text-xs">
-														#{det.index + 1}
-													</span>
-												</div>
-												<div class="space-y-2 p-3 text-sm">
-													<div class="flex items-center justify-between gap-2">
-														<span class="font-medium capitalize text-foreground">
-															{det.label}
-														</span>
-														<span class="rounded bg-info px-1.5 py-0.5 font-semibold text-info-foreground text-xs">
-															{(det.score * PERCENTAGE_MULTIPLIER).toFixed(1)}%
-														</span>
-													</div>
-													<div class="flex items-center justify-between gap-2">
-														<span class="text-muted-foreground text-xs">
-															{t("characterCropModal.valueXValue", {
-																value0: String(det.width),
-																value1: String(det.height),
-															})}
-														</span>
-														<a
-															class={buttonVariants({
-																class: "min-h-11 gap-1.5 sm:min-h-8",
-																size: "sm",
-																variant: "outline",
-															})}
-															download={downloadName()}
-															href={dataUrl()}
+													<CheckboxControl />
+													<CheckboxLabel>{t(`regions.${model}`)}</CheckboxLabel>
+												</Checkbox>
+											)}
+										</For>
+									</div>
+								</fieldset>
+								<div class="crop-workspace grid min-h-0 min-w-0 flex-1 gap-2 md:grid-cols-2">
+									<div class="crop-original grid min-h-0 min-w-0 place-items-center">
+										<div class="relative h-fit w-fit max-w-full">
+											<img
+												class="block max-w-full"
+												src={props.imageUrl}
+												alt={props.media.fileName}
+											/>
+											<For each={visible()}>
+												{(row, index) => (
+													<Show when={!row.stale}>
+														<button
+															type="button"
+															style={{ "--region-box": boxStyle(row.box) }}
+															class={
+																selected().includes(row.id)
+																	? "region-box absolute border-2 border-primary bg-primary/20"
+																	: "region-box absolute border-2 border-background"
+															}
+															aria-pressed={
+																selected().includes(row.id) ? "true" : "false"
+															}
+															onClick={() => toggle(row.id)}
 														>
-															<Download aria-hidden="true" size={14} />
-															{t("characterCropModal.downloadCrop")}
-														</a>
-													</div>
+															<span class="absolute top-0 left-0 rounded-sm bg-background px-1 text-sm">
+																{index() + 1}
+															</span>
+														</button>
+													</Show>
+												)}
+											</For>
+										</div>
+									</div>
+									<div
+										role="region"
+										aria-label={t("regions.previews")}
+										tabindex="0"
+										class="relative scrollbar-stable min-h-0 min-w-0 space-y-2 overflow-y-auto overscroll-contain p-1"
+									>
+										<For
+											each={visible()}
+											fallback={
+												<p class="text-muted-foreground text-sm">
+													{t("regions.empty")}
+												</p>
+											}
+										>
+											{(row, index) => (
+												<div class="flex flex-wrap items-center gap-2 rounded-lg border p-2">
+													<Checkbox
+														checked={selected().includes(row.id)}
+														disabled={row.stale}
+														onChange={() => toggle(row.id)}
+														class="flex min-h-11 items-center gap-2"
+													>
+														<CheckboxControl />
+														<CheckboxLabel>
+															{t("regions.region", {
+																number: String(index() + 1),
+															})}{" "}
+															{row.label} · {t(`regions.${row.state}`)}{" "}
+															{row.score !== null
+																? Math.round(row.score * 100) + "%"
+																: ""}
+														</CheckboxLabel>
+													</Checkbox>
+													<Show
+														when={!row.stale}
+														fallback={
+															<>
+																<p>{t("regions.stale")}</p>
+																<AlertDialog>
+																	<AlertDialogTrigger
+																		as={Button}
+																		variant="outline"
+																	>
+																		{t("actions.delete")}
+																	</AlertDialogTrigger>
+																	<AlertDialogContent>
+																		<AlertDialogHeader>
+																			<AlertDialogTitle>
+																				{t("dialogs.deleteThisItem")}
+																			</AlertDialogTitle>
+																			<AlertDialogDescription>
+																				{t("regions.deleteStale")}
+																			</AlertDialogDescription>
+																		</AlertDialogHeader>
+																		<AlertDialogFooter>
+																			<AlertDialogCancel>
+																				{t("actions.cancel")}
+																			</AlertDialogCancel>
+																			<AlertDialogAction
+																				variant="destructive"
+																				onClick={() =>
+																					void run(() =>
+																						props.api.changeRegion({
+																							...regionRef(row),
+																							action: "delete",
+																						}),
+																					)
+																				}
+																			>
+																				{t("actions.delete")}
+																			</AlertDialogAction>
+																		</AlertDialogFooter>
+																	</AlertDialogContent>
+																</AlertDialog>
+															</>
+														}
+													>
+														<Button
+															size="sm"
+															variant="outline"
+															onClick={() => {
+																setEditing(row);
+															}}
+														>
+															{t("actions.edit")}
+														</Button>
+														<Show when={row.state === "excluded"}>
+															<Button
+																variant="outline"
+																onClick={() =>
+																	void run(() =>
+																		props.api.changeRegion({
+																			...regionRef(row),
+																			action: "state",
+																			state: "candidate",
+																		}),
+																	)
+																}
+															>
+																{t("regions.restore")}
+															</Button>
+														</Show>
+														<Show
+															when={preview(row.id)}
+															fallback={
+																<p class="w-full text-sm text-muted-foreground">
+																	{preview(row.id) === null
+																		? t("regions.previewFailed")
+																		: t("regions.working")}
+																</p>
+															}
+															keyed
+														>
+															{(crop) => (
+																<>
+																	<img
+																		class="max-h-64 w-full object-contain bg-checkerboard"
+																		src={`data:image/${crop.format};base64,${crop.imageBase64}`}
+																		alt={row.label}
+																	/>
+																	<a
+																		class={buttonVariants({
+																			variant: "outline",
+																			size: "sm",
+																		})}
+																		href={`data:image/${crop.format};base64,${crop.imageBase64}`}
+																		download={`${props.media.fileName}-${index() + 1}.${crop.format}`}
+																	>
+																		{t("characterCropModal.downloadCrop")}
+																	</a>
+																	<Button
+																		size="sm"
+																		variant="secondary"
+																		onClick={() =>
+																			void run(async () => {
+																				await props.api.materializeRegion({
+																					...regionRef(row),
+																					transparent: transparent(),
+																				});
+																				setNotice(t("regions.created"));
+																			})
+																		}
+																	>
+																		{t("regions.materialize")}
+																	</Button>
+																</>
+															)}
+														</Show>
+													</Show>
 												</div>
-											</div>
-										);
-									}}
-								</For>
+											)}
+										</For>
+									</div>
+								</div>
+								<div class="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2 text-sm">
+									<span class="text-sm">
+										{t("regions.selected", {
+											count: String(checked().length),
+										})}
+									</span>
+									<Button
+										disabled={!checked().length}
+										onClick={() => batch("registered")}
+									>
+										{t("regions.register")}
+									</Button>
+									<Button
+										disabled={!checked().length}
+										variant="outline"
+										onClick={() => batch("excluded")}
+									>
+										{t("regions.exclude")}
+									</Button>
+								</div>
+							</>
+						}
+					>
+						{(row) => (
+							<div class="min-h-0 overflow-y-auto overscroll-contain p-1">
+								<RegionBoxEditor
+									src={props.imageUrl}
+									initial={
+										row === "new"
+											? { x: 0.2, y: 0.1, width: 0.6, height: 0.8 }
+											: row.box
+									}
+									onCancel={() => setEditing(null)}
+									onSave={(box) =>
+										void run((mediaId) => {
+											const reason = t("regions.manualReason");
+											return props.api.changeRegion(
+												row === "new"
+													? { action: "add", mediaId, box, reason }
+													: {
+															action: "edit",
+															...regionRef(
+																rows().find(
+																	(item) =>
+																		item.id === row.id &&
+																		item.manualReason === row.manualReason &&
+																		JSON.stringify(item.box) ===
+																			JSON.stringify(row.box),
+																) ?? row,
+															),
+															box,
+															reason,
+														},
+											);
+										})
+									}
+								/>
 							</div>
-						</Show>
+						)}
 					</Show>
-				</div>
+				</fieldset>
+				<output class="shrink-0 px-4 text-muted-foreground text-sm">
+					{busy() ? t("regions.working") : notice()}
+				</output>
+				<Show when={error()}>
+					<p
+						role="alert"
+						class="shrink-0 px-4 text-destructive text-sm break-words"
+					>
+						{error()}
+					</p>
+				</Show>
 			</DialogContent>
 		</Dialog>
 	);
 }
-
-import { createEffect } from "solid-js";

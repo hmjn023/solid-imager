@@ -227,3 +227,35 @@
 @utility max-w-toast-viewport {
 	max-width: calc(100vw - var(--spacing) * 6);
 }
+
+@layer components {
+	.region-box {
+		inset: var(--region-box);
+	}
+	.region-image {
+		max-block-size: 44dvh;
+	}
+	.crop-workspace {
+		grid-template-rows: minmax(0, 1fr);
+	}
+	.crop-original {
+		container-type: size;
+	}
+	.crop-original img {
+		max-block-size: 100cqh;
+	}
+	@media (width < 48rem) {
+		.crop-workspace {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
+		}
+	}
+	@media (height < 44rem) {
+		.crop-dialog .crop-description {
+			display: none;
+		}
+	}
+	.region-body {
+		max-block-size: 68dvh;
+	}
+}

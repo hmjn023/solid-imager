@@ -10,7 +10,7 @@ import {
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
 	AUTO_RETRY_TYPES,
-	importAiStages,
+	workerAiStages,
 	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	readImportBatch,
@@ -1741,7 +1741,7 @@ async function incrementBatchCount(
 export async function lockWorkerPool(tx: DrizzleExecutor, first?: string) {
 	// Separate statement after locking: READ COMMITTED must see the previous claimant.
 	await tx.execute(sql`SELECT pg_advisory_xact_lock(619, 1)`);
-	const ai = importAiStages.flat();
+	const ai = workerAiStages.flat();
 	const aiPool = first && ai.some((type) => type === first);
 	const kinds =
 		first === "generate_thumbnail"

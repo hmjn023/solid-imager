@@ -1,0 +1,139 @@
+import { t } from "@solid-imager/i18n";
+import type { MediaRegion } from "@solid-imager/core/tagging";
+import { untrack, createSignal, For } from "solid-js";
+import { Input } from "../primitives/input";
+import { Button } from "../primitives/button";
+type Box = MediaRegion["box"];
+export function boxStyle(box: Box) {
+	return `${box.y * 100}% ${(1 - box.x - box.width) * 100}% ${(1 - box.y - box.height) * 100}% ${box.x * 100}%`;
+}
+export function RegionBoxEditor(props: {
+	src: string;
+	initial: Box;
+	onSave: (box: Box) => void;
+	onCancel: () => void;
+}) {
+	const [box, setBox] = createSignal(props.initial);
+	let frame!: HTMLDivElement;
+	const clamp = (n: number, max: number, min = 0) =>
+		Math.max(min, Math.min(n, max));
+	function update(b: Box) {
+		const width = clamp(b.width, 1, 0.001),
+			height = clamp(b.height, 1, 0.001);
+		setBox({
+			width,
+			height,
+			x: clamp(b.x, 1 - width),
+			y: clamp(b.y, 1 - height),
+		});
+	}
+	function handle(resize: boolean) {
+		let start = untrack(box),
+			x = 0,
+			y = 0;
+		function move(b: Box, dx: number, dy: number) {
+			update(
+				resize
+					? {
+							...b,
+							width: Math.min(1 - b.x, b.width + dx),
+							height: Math.min(1 - b.y, b.height + dy),
+						}
+					: { ...b, x: b.x + dx, y: b.y + dy },
+			);
+		}
+		return (
+			<Button
+				type="button"
+				variant="secondary"
+				aria-label={resize ? t("regions.resize") : t("regions.move")}
+				class={
+					resize
+						? "absolute right-0 bottom-0 size-11 touch-none cursor-nwse-resize select-none"
+						: "absolute top-0 left-0 size-11 touch-none cursor-move select-none"
+				}
+				onPointerDown={(e) => {
+					if (e.button !== 0 || !e.isPrimary) return;
+					start = box();
+					x = e.clientX;
+					y = e.clientY;
+					e.currentTarget.setPointerCapture(e.pointerId);
+				}}
+				onPointerMove={(e) => {
+					if (e.currentTarget.hasPointerCapture(e.pointerId))
+						move(
+							start,
+							(e.clientX - x) / frame.clientWidth,
+							(e.clientY - y) / frame.clientHeight,
+						);
+				}}
+				onKeyDown={(e) => {
+					if (!e.key.startsWith("Arrow")) return;
+					e.preventDefault();
+					move(
+						box(),
+						Number(e.key === "ArrowRight") * 0.01 -
+							Number(e.key === "ArrowLeft") * 0.01,
+						Number(e.key === "ArrowDown") * 0.01 -
+							Number(e.key === "ArrowUp") * 0.01,
+					);
+				}}
+			>
+				{resize ? "↘" : "✥"}
+			</Button>
+		);
+	}
+	return (
+		<div class="space-y-3">
+			<div
+				ref={(el) => {
+					frame = el;
+				}}
+				class="relative mx-auto w-fit max-w-full"
+			>
+				<img
+					src={props.src}
+					class="block region-image max-w-full"
+					alt=""
+					draggable={false}
+				/>
+				<div
+					class="region-box absolute border-2 border-primary bg-primary/10"
+					style={{ "--region-box": boxStyle(box()) }}
+				>
+					{handle(false)}
+					{handle(true)}
+				</div>
+			</div>
+			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+				<For each={["x", "y", "width", "height"] as const}>
+					{(key) => (
+						<label class="text-sm">
+							{t(`regions.${key}`)}
+							<Input
+								type="number"
+								min={0}
+								max={100}
+								step={0.1}
+								value={Number((box()[key] * 100).toFixed(2))}
+								onChange={(e) => {
+									if (Number.isFinite(e.currentTarget.valueAsNumber))
+										update({
+											...box(),
+											[key]: e.currentTarget.valueAsNumber / 100,
+										});
+								}}
+							/>
+						</label>
+					)}
+				</For>
+			</div>
+			<div class="flex gap-2">
+				<Button onClick={() => props.onSave(box())}>{t("actions.save")}</Button>
+				<Button variant="outline" onClick={props.onCancel}>
+					{t("actions.cancel")}
+				</Button>
+			</div>
+		</div>
+	);
+}

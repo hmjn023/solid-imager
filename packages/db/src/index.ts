@@ -83,3 +83,4 @@ export {
 	lockBatchAdmissions,
 	sealImportScan,
 } from "./repositories/import-batch";
+export * from "./repositories/regions";
