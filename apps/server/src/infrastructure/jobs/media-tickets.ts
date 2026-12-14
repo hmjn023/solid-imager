@@ -81,7 +81,7 @@ export async function processMediaTicket(
 				.update(states)
 				.set({
 					status: status === "pending" ? "pending" : "failed",
-					// Completed image imports cannot be retried as a whole. Allow a cache repair.
+					// Completed imports cannot be retried as a whole. Allow a cache repair.
 					...(status === "completed" && thumbnailError
 						? { ticketId: null }
 						: {}),
@@ -161,7 +161,7 @@ export async function processMediaTicket(
 				ticket.type === "processMedia" &&
 				target.kind === "thumbnail" &&
 				current?.input.task.kind === "thumbnail" &&
-				current.input.mediaType === "image" &&
+				current.input.mediaType !== "video" &&
 				!signal?.aborted
 			) {
 				thumbnailError = error instanceof Error ? error.message : String(error);
@@ -206,7 +206,7 @@ export async function processMediaTicket(
 					if (
 						ticket.type !== "processMedia" ||
 						task.kind !== "thumbnail" ||
-						claim.input.mediaType !== "image" ||
+						claim.input.mediaType === "video" ||
 						!isRecord(error) ||
 						typeof error.syscall !== "string" ||
 						![
