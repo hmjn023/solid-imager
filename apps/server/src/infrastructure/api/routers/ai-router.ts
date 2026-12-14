@@ -246,7 +246,7 @@ export const aiRouter = os.router({
 				taggingService.getTagsForMedia(
 					mediaSourceId.toLowerCase(),
 					mediaId.toLowerCase(),
-					{ cacheOnly: true },
+					{ cacheOnly: "completed" },
 				);
 			const result = managed
 				? ((await (
