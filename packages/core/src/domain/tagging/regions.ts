@@ -3,7 +3,6 @@ export const regionKinds = [
 	"tag",
 	"character",
 	"ip",
-	"author",
 	"category",
 	"project",
 	"collection",
@@ -104,6 +103,9 @@ export type RegionChange = z.infer<typeof regionChangeSchema>;
 export type RegionTarget = z.infer<typeof regionTargetSchema>;
 export type RegionSearch = z.infer<typeof regionSearchSchema>;
 
+// Legacy region authors remain round-trippable, but authors are managed on media only.
+export const archivedRegionKinds = [...regionKinds, "author"] as const;
+
 // Keep rejected predictions and the detector's original box across manual edits.
 export const archivedRegionSchema = regionSchema
 	.omit({ mediaId: true, stale: true, links: true })
@@ -115,6 +117,7 @@ export const archivedRegionSchema = regionSchema
 			.nullable(),
 		links: z.array(
 			regionTargetSchema.extend({
+				kind: z.enum(archivedRegionKinds),
 				origin: z.enum(["ai", "manual", "rejected"]),
 				confidence: z.number().nullable(),
 			}),

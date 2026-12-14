@@ -364,17 +364,32 @@ it("returns transient file previews without region IDs or writes", async () => {
 vi.mock("~/infrastructure/services/tagging-service", () => ({
 	taggingService: {
 		getTags: async () => ({
-			general: { fixture: 0.86 },
-			character: {},
-			ips: [],
-			attributes: {},
-			ips_mapping: {},
+			general: { "fixture-old": 0.3 },
+			character: { "fixture-person": 0.85 },
+			ips: ["fixture-work"],
+			attributes: { "fixture-old": "general" },
+			ips_mapping: { "fixture-person": ["fixture-work"] },
 		}),
 	},
 }));
 it("queues only registered regions and fences reclaimed tag outputs", async () => {
 	const { processJob } =
 		await import("~/infrastructure/services/job-dispatch-service");
+	const {
+		tags,
+		tagNameRedirects,
+		characterIps,
+		mediaTags,
+		mediaCharacters,
+		mediaIps,
+	} = await import("@solid-imager/db/schema");
+	const [canonical] = await db
+		.insert(tags)
+		.values({ name: "fixture" })
+		.returning();
+	await db
+		.insert(tagNameRedirects)
+		.values({ name: "fixture-old", tagId: canonical.id });
 	const queue = createRepositories(getExecutor, console).job;
 	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const [candidate] = await call(aiRouter.listRegions, { mediaId });
@@ -419,9 +434,47 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 		current.claimToken,
 		accepted,
 	);
+	const [queued] = await call(aiRouter.listRegions, { mediaId });
+	expect(queued.links).toMatchObject([
+		{
+			kind: "tag",
+			id: canonical.id,
+			name: "fixture",
+			origin: "ai",
+			confidence: expect.closeTo(0.3),
+		},
+		{
+			kind: "character",
+			name: "fixture-person",
+			origin: "ai",
+			confidence: expect.closeTo(0.85),
+		},
+		{ kind: "ip", name: "fixture-work", origin: "ai", confidence: null },
+	]);
+	const [single] = await call(aiRouter.changeRegion, {
+		...queued,
+		action: "tag",
+	});
+	expect(single.links).toEqual(queued.links);
 	expect(
-		(await call(aiRouter.listRegions, { mediaId }))[0].links[0],
-	).toMatchObject({ name: "fixture", origin: "ai" });
+		await db
+			.select()
+			.from(characterIps)
+			.where(eq(characterIps.characterId, queued.links[1].id)),
+	).toEqual([
+		{ characterId: queued.links[1].id, ipId: queued.links[2].id, source: "AI" },
+	]);
+	expect(
+		await db.select().from(tags).where(eq(tags.id, canonical.id)),
+	).toMatchObject([{ attribute: "general" }]);
+	expect(
+		await db.select().from(tags).where(eq(tags.name, "fixture-old")),
+	).toEqual([]);
+	for (const table of [mediaTags, mediaCharacters, mediaIps]) {
+		expect(
+			await db.select().from(table).where(eq(table.mediaId, mediaId)),
+		).toEqual([]);
+	}
 });
 
 it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
@@ -429,7 +482,8 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 	const { BackupService } =
 		await import("~/infrastructure/services/backup-service");
 	const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
-	const { mediaRegions } = await import("@solid-imager/db/schema");
+	const { mediaRegions, authors, regionLinks } =
+		await import("@solid-imager/db/schema");
 
 	const [first] = await call(aiRouter.listRegions, { mediaId });
 	const [edited] = await call(aiRouter.changeRegion, {
@@ -437,6 +491,35 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 		action: "state",
 		state: "excluded",
 	});
+	// Simulate a legacy region link that must survive backup but stay out of the editor.
+	const [author] = await db
+		.insert(authors)
+		.values({ name: "legacy artist" })
+		.returning();
+	await db
+		.insert(regionLinks)
+		.values({ regionId: edited.id, authorId: author.id });
+	const { regionChangeSchema, regionSearchSchema, regionKindSchema } =
+		await import("@solid-imager/core/tagging");
+	expect(regionKindSchema.safeParse("author").success).toBe(false);
+	expect(
+		regionChangeSchema.safeParse({
+			...edited,
+			action: "link",
+			kind: "author",
+			targetId: author.id,
+			remove: false,
+		}).success,
+	).toBe(false);
+	expect(
+		regionSearchSchema.safeParse({
+			targets: [{ kind: "author", id: author.id }],
+			sameRegion: true,
+			offset: 0,
+			favorite: false,
+			rating: 0,
+		}).success,
+	).toBe(false);
 	const dump = await new Response(
 		await BackupService.createDump(mediaSourceId),
 	).text();
@@ -472,6 +555,13 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 		await call(aiRouter.detectAndCropCharacters, { mediaId });
 		const rows = await call(aiRouter.listRegions, { mediaId });
 		expect(rows).toHaveLength(1);
+		expect(rows[0].links.some((link) => link.id === author.id)).toBe(false);
+		expect(
+			await db
+				.select()
+				.from(regionLinks)
+				.where(eq(regionLinks.authorId, author.id)),
+		).toMatchObject([{ regionId: rows[0].id }]);
 		restoredId ??= rows[0].id;
 		expect(rows[0].id).toBe(restoredId);
 		expect(

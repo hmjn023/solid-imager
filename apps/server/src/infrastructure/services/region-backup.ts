@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { or, and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
-	regionKinds,
+	archivedRegionKinds,
 	archivedRegionSchema,
 	regionBoxSchema,
 	type ArchivedRegion,
@@ -45,7 +45,7 @@ export async function exportRegions(mediaIds: string[]) {
 		.where(and(inArray(regions.mediaId, mediaIds), ne(regions.kind, "full")));
 	if (!rows.length) return result;
 	const targets = new Map<string, ArchivedRegion["links"]>();
-	for (const kind of regionKinds) {
+	for (const kind of archivedRegionKinds) {
 		const table = regionMasters[kind];
 		const entries = await db
 			.select({
