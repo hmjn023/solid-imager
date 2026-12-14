@@ -1,3 +1,17 @@
+import {
+	regionSource,
+	verifySource,
+	saveDetections,
+	materialize,
+} from "../../services/region-source";
+import {
+	assertRegion,
+	listRegions,
+	changeRegion,
+	findRegionTargets,
+	searchRegions,
+} from "@solid-imager/db";
+import type { RegionRef } from "@solid-imager/core/tagging";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
@@ -141,6 +155,31 @@ async function cropDetection(
 	};
 }
 
+async function render(
+	source: Awaited<ReturnType<typeof regionSource>>,
+	input: RegionRef,
+	transparent: boolean,
+) {
+	const row = await assertRegion(db, source, input);
+	const { x, y, width, height } = row;
+	if (x === null || y === null || !width || !height)
+		throw new Error("Missing region coordinates");
+	const bbox = {
+		x1: Math.round(x * source.width),
+		y1: Math.round(y * source.height),
+		x2: Math.round((x + width) * source.width),
+		y2: Math.round((y + height) * source.height),
+	};
+	const crop = await cropDetection(
+		source.fullPath,
+		{ bbox, label: row.label ?? "", score: row.score ?? 0 },
+		0,
+		transparent,
+		createNativeInferenceOptions(services.getConfigService().getConfig().ai),
+	);
+	await verifySource(source);
+	return { ...crop, regionId: row.id };
+}
 const os = implement(aiContract);
 
 /** Initial progress is a post-commit hint; its delivery cannot undo batch acceptance. */
@@ -586,6 +625,41 @@ export const aiRouter = os.router({
 		},
 	),
 
+	listRegions: os.listRegions.handler(async ({ input }) =>
+		listRegions(db, await regionSource(input.mediaId)),
+	),
+	regionTargets: os.regionTargets.handler(({ input }) =>
+		findRegionTargets(db, input.kind, input.query),
+	),
+	searchRegions: os.searchRegions.handler(({ input }) =>
+		searchRegions(db, input),
+	),
+	changeRegion: os.changeRegion.handler(async ({ input }) => {
+		const source = await regionSource(input.mediaId);
+		if (input.action === "tag") {
+			const region = await assertRegion(db, source, input);
+			if (region.state !== "registered")
+				throw new Error("Register before tagging");
+			const crop = await render(source, input, false);
+			const result = await taggingService.getTags(
+				new Uint8Array(Buffer.from(crop.imageBase64, "base64")).buffer,
+			);
+			await verifySource(source);
+			return changeRegion(db, source, input, result);
+		}
+		return changeRegion(db, source, input);
+	}),
+	renderRegion: os.renderRegion.handler(async ({ input }) =>
+		render(await regionSource(input.mediaId), input, input.transparent),
+	),
+	materializeRegion: os.materializeRegion.handler(async ({ input }) => {
+		const source = await regionSource(input.mediaId);
+		return materialize(
+			source,
+			input,
+			await render(source, input, input.transparent),
+		);
+	}),
 	detectAndCropCharacters: os.detectAndCropCharacters.handler(
 		async ({ input }) => {
 			const startedAt = Date.now();
@@ -653,32 +727,8 @@ export const aiRouter = os.router({
 					}
 				}
 
-				const { mediaId } = input;
-				const media = await services.getMediaRepository().findById(mediaId);
-				if (!media) {
-					throw new Error("Media not found");
-				}
-				const mediaSource = await services
-					.getSourceRepository()
-					.findById(media.mediaSourceId);
-				if (!mediaSource) {
-					throw new Error("Media source not found");
-				}
-				if (mediaSource.type !== "local") {
-					throw new Error(
-						"Only local media sources are supported for character detection",
-					);
-				}
-
-				const connectionInfo = mediaSource.connectionInfo as
-					| Record<string, unknown>
-					| null
-					| undefined;
-				if (!connectionInfo || typeof connectionInfo.path !== "string") {
-					throw new Error("Media source connection path is missing or invalid");
-				}
-				const fullPath = path.join(connectionInfo.path, media.filePath);
-
+				const source = await regionSource(input.mediaId);
+				const { fullPath } = source;
 				const remoteUrl = getRemoteServerUrl();
 				const config = services.getConfigService().getConfig();
 				if (remoteUrl && !isRemoteServerLocal(remoteUrl)) {
@@ -701,7 +751,7 @@ export const aiRouter = os.router({
 						},
 						"Character detection and cropping completed",
 					);
-					return result;
+					return await saveDetections(source, result, true);
 				}
 
 				const inferenceOptions = createNativeInferenceOptions(config.ai);
@@ -732,7 +782,11 @@ export const aiRouter = os.router({
 					},
 					"Character detection and cropping completed",
 				);
-				return { detections: resultDetections };
+				return await saveDetections(
+					source,
+					{ detections: resultDetections },
+					false,
+				);
 			} catch (error) {
 				logger.error(
 					{

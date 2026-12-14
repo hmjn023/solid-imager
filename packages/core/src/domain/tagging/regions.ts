@@ -1,0 +1,105 @@
+import { z } from "zod";
+export const regionKinds = [
+	"tag",
+	"character",
+	"ip",
+	"author",
+	"category",
+	"project",
+	"collection",
+] as const;
+export const regionKindSchema = z.enum(regionKinds);
+export const regionStateSchema = z.enum([
+	"candidate",
+	"registered",
+	"excluded",
+]);
+export const regionBoxSchema = z
+	.object({
+		x: z.number().min(0),
+		y: z.number().min(0),
+		width: z.number().positive(),
+		height: z.number().positive(),
+	})
+	.refine((b) => b.x + b.width <= 1.0000001 && b.y + b.height <= 1.0000001);
+export const regionTargetSchema = z.object({
+	kind: regionKindSchema,
+	id: z.uuid(),
+	name: z.string(),
+});
+export const regionMetaSchema = z.object({
+	label: z.string().max(256),
+	description: z.string().max(10000),
+	favorite: z.boolean(),
+	rating: z.int().min(0).max(5),
+});
+export const regionSchema = regionMetaSchema.extend({
+	id: z.uuid(),
+	mediaId: z.uuid(),
+	revision: z.int().positive(),
+	state: regionStateSchema,
+	kind: z.enum(["person", "manual"]),
+	box: regionBoxSchema,
+	stale: z.boolean(),
+	sourceWidth: z.int(),
+	sourceHeight: z.int(),
+	score: z.number().nullable(),
+	detector: z.string().nullable(),
+	detectorVersion: z.string().nullable(),
+	manualReason: z.string().nullable(),
+	viewedAt: z.string().nullable(),
+	links: z.array(
+		regionTargetSchema.extend({
+			origin: z.enum(["ai", "manual"]),
+			confidence: z.number().nullable(),
+		}),
+	),
+});
+export const regionRefSchema = z.object({
+	mediaId: z.uuid(),
+	id: z.uuid(),
+	revision: z.int().positive(),
+});
+export const regionChangeSchema = z.discriminatedUnion("action", [
+	z.object({
+		action: z.literal("add"),
+		mediaId: z.uuid(),
+		box: regionBoxSchema,
+		reason: z.string().min(1).max(256),
+	}),
+	regionRefSchema.extend({
+		action: z.literal("edit"),
+		box: regionBoxSchema,
+		reason: z.string().min(1).max(256),
+	}),
+	regionRefSchema.extend({
+		action: z.literal("state"),
+		state: regionStateSchema,
+	}),
+	regionRefSchema.extend({
+		action: z.literal("metadata"),
+		metadata: regionMetaSchema,
+	}),
+	regionRefSchema.extend({
+		action: z.literal("link"),
+		kind: regionKindSchema,
+		targetId: z.uuid(),
+		remove: z.boolean(),
+	}),
+	regionRefSchema.extend({ action: z.literal("promote") }),
+	regionRefSchema.extend({ action: z.literal("view") }),
+	regionRefSchema.extend({ action: z.literal("delete") }),
+	regionRefSchema.extend({ action: z.literal("tag") }),
+]);
+export const regionSearchSchema = z.object({
+	targets: z.array(regionTargetSchema.omit({ name: true })).max(20),
+	sameRegion: z.boolean(),
+	offset: z.int().min(0),
+	favorite: z.boolean(),
+	rating: z.int().min(0).max(5),
+});
+export type MediaRegion = z.infer<typeof regionSchema>;
+export type RegionRef = z.infer<typeof regionRefSchema>;
+export type RegionChange = z.infer<typeof regionChangeSchema>;
+export type RegionTarget = z.infer<typeof regionTargetSchema>;
+export type RegionSearch = z.infer<typeof regionSearchSchema>;

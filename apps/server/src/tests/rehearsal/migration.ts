@@ -73,10 +73,10 @@ export async function seed(db: DrizzleExecutor, root: string) {
 		.insert(mediaTags)
 		.values({ mediaId, tagId: tag.id, source: 'foo,"bar"', confidence: 0.5 })
 		.returning();
-	const [region] = await db
-		.insert(mediaRegions)
-		.values({ mediaId, kind: "full", sourceModifiedAt: media.modifiedAt })
-		.returning();
+	// This fixture also runs against the pre-region-metadata schema.
+	const region = { id: crypto.randomUUID() };
+	await db.execute(sql`INSERT INTO media_regions (id,media_id,kind,source_modified_at)
+ SELECT ${region.id},id,'full',modified_at FROM media WHERE id=${mediaId}`);
 	await db.insert(ccipEmbeddings).values({
 		regionId: region.id,
 		embedding: Array.from({ length: 768 }, (value, index) =>
@@ -117,9 +117,11 @@ export async function snapshot(db: DrizzleExecutor) {
 		const rows = await db
 			.select({
 				row:
-					table === jobs
-						? sql<string>`CASE WHEN to_jsonb(t)->>'claim_token' IS NULL AND to_jsonb(t)->>'lease_expires_at' IS NULL AND to_jsonb(t)->>'available_at' IS NULL AND coalesce(to_jsonb(t)->>'retry_count','0')='0' THEN (to_jsonb(t) - 'claim_token' - 'lease_expires_at' - 'available_at' - 'retry_count')::text ELSE to_jsonb(t)::text END`
-						: sql<string>`to_jsonb(t)::text`,
+					table === mediaRegions
+						? sql<string>`(jsonb_build_object('state','candidate','revision',1,'detection_key',null,'source_revision',null,'source_width',null,'source_height',null,'label',null,'manual_reason',null,'description','','favorite',false,'rating',0,'viewed_at',null) || to_jsonb(t))::text`
+						: table === jobs
+							? sql<string>`CASE WHEN to_jsonb(t)->>'claim_token' IS NULL AND to_jsonb(t)->>'lease_expires_at' IS NULL AND to_jsonb(t)->>'available_at' IS NULL AND coalesce(to_jsonb(t)->>'retry_count','0')='0' THEN (to_jsonb(t) - 'claim_token' - 'lease_expires_at' - 'available_at' - 'retry_count')::text ELSE to_jsonb(t)::text END`
+							: sql<string>`to_jsonb(t)::text`,
 			})
 			.from(sql`${table} as t`);
 		result[name] = rows.map(({ row }) => row).sort();

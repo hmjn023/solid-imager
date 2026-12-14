@@ -261,6 +261,21 @@ export const mediaRegions = pgTable(
 			.notNull()
 			.references(() => medias.id, { onDelete: "cascade" }),
 		kind: mediaRegionKindEnum("kind").notNull(),
+		state: text("state", { enum: ["candidate", "registered", "excluded"] })
+			.notNull()
+			.default("candidate"),
+		revision: integer("revision").notNull().default(1),
+		detectionKey: text("detection_key").unique(),
+		sourceRevision: text("source_revision"),
+		sourceWidth: integer("source_width"),
+		sourceHeight: integer("source_height"),
+		label: text("label"),
+		manualReason: text("manual_reason"),
+		description: text("description").notNull().default(""),
+		favorite: boolean("favorite").notNull().default(false),
+		rating: integer("rating").notNull().default(0),
+		viewedAt: timestamp("viewed_at"),
+
 		x: real("x"),
 		y: real("y"),
 		width: real("width"),
@@ -273,6 +288,11 @@ export const mediaRegions = pgTable(
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 	},
 	(table) => [
+		check("media_regions_rating", sql`${table.rating} BETWEEN 0 AND 5`),
+		check(
+			"media_regions_state",
+			sql`${table.state} IN ('candidate','registered','excluded')`,
+		),
 		index("idx_media_regions_media_id").on(table.mediaId),
 		uniqueIndex("uq_media_regions_full_media_id")
 			.on(table.mediaId)
@@ -1366,3 +1386,50 @@ export type MediaSource = InferSelectModel<typeof mediaSources>;
 export type Media = InferSelectModel<typeof medias>;
 export type NewMedia = InferInsertModel<typeof medias>;
 export type NewJob = InferInsertModel<typeof jobs>;
+
+export const regionLinks = pgTable(
+	"media_region_links",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		regionId: uuid("region_id")
+			.notNull()
+			.references(() => mediaRegions.id, { onDelete: "cascade" }),
+		tagId: uuid("tag_id").references(() => tags.id, { onDelete: "cascade" }),
+		characterId: uuid("character_id").references(() => characters.id, {
+			onDelete: "cascade",
+		}),
+		ipId: uuid("ip_id").references(() => ips.id, { onDelete: "cascade" }),
+		authorId: uuid("author_id").references(() => authors.id, {
+			onDelete: "cascade",
+		}),
+		categoryId: uuid("category_id").references(() => categories.id, {
+			onDelete: "cascade",
+		}),
+		projectId: uuid("project_id").references(() => projects.id, {
+			onDelete: "cascade",
+		}),
+		collectionId: uuid("collection_id").references(() => collections.id, {
+			onDelete: "cascade",
+		}),
+
+		origin: text("origin", { enum: ["manual", "ai", "rejected"] })
+			.notNull()
+			.default("manual"),
+		confidence: real("confidence"),
+	},
+	(t) => [
+		check(
+			"one_region_target",
+			sql`num_nonnulls(${t.tagId},${t.characterId},${t.ipId},${t.authorId},${t.categoryId},${t.projectId},${t.collectionId}) = 1`,
+		),
+		unique().on(t.regionId, t.tagId),
+		unique().on(t.regionId, t.characterId),
+		unique().on(t.regionId, t.ipId),
+		unique().on(t.regionId, t.authorId),
+		unique().on(t.regionId, t.categoryId),
+		unique().on(t.regionId, t.projectId),
+		unique().on(t.regionId, t.collectionId),
+	],
+);

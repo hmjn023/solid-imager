@@ -1,3 +1,12 @@
+import {
+	regionSchema,
+	regionChangeSchema,
+	regionKindSchema,
+	regionTargetSchema,
+	regionRefSchema,
+	regionSearchSchema,
+} from "../tagging/regions";
+import { characterCropSchema } from "../tagging/schemas";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -25,6 +34,72 @@ import {
 } from "../tagging/schemas";
 
 export const aiContract = {
+	searchRegions: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/searchRegions",
+				tags: ["AI"],
+				summary: "searchRegions",
+			}),
+		)
+		.input(regionSearchSchema)
+		.output(z.array(regionSchema)),
+	materializeRegion: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/materializeRegion",
+				tags: ["AI"],
+				summary: "materializeRegion",
+			}),
+		)
+		.input(regionRefSchema.extend({ transparent: z.boolean() }))
+		.output(z.object({ mediaId: z.uuid() })),
+	renderRegion: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/renderRegion",
+				tags: ["AI"],
+				summary: "renderRegion",
+			}),
+		)
+		.input(regionRefSchema.extend({ transparent: z.boolean() }))
+		.output(characterCropSchema),
+	regionTargets: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/regionTargets",
+				tags: ["AI"],
+				summary: "regionTargets",
+			}),
+		)
+		.input(z.object({ kind: regionKindSchema, query: z.string().max(200) }))
+		.output(z.array(regionTargetSchema)),
+	changeRegion: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/changeRegion",
+				tags: ["AI"],
+				summary: "changeRegion",
+			}),
+		)
+		.input(regionChangeSchema)
+		.output(z.array(regionSchema)),
+	listRegions: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/listRegions",
+				tags: ["AI"],
+				summary: "listRegions",
+			}),
+		)
+		.input(z.object({ mediaId: z.uuid() }))
+		.output(z.array(regionSchema)),
 	offload: oc
 		.meta(
 			openapi({
