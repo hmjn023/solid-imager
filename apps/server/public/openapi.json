@@ -17330,8 +17330,18 @@
                         "contentEncoding": "binary"
                       },
                       "transparent": {
-                        "default": false,
-                        "type": "boolean"
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "true",
+                              "false"
+                            ]
+                          }
+                        ]
                       }
                     },
                     "required": [
@@ -17370,8 +17380,18 @@
                         "contentEncoding": "binary"
                       },
                       "transparent": {
-                        "default": false,
-                        "type": "boolean"
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "true",
+                              "false"
+                            ]
+                          }
+                        ]
                       }
                     },
                     "required": [
