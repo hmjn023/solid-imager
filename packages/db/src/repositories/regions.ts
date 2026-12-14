@@ -36,7 +36,7 @@ import {
 } from "../schema";
 import type { DrizzleExecutor } from "../types";
 
-const masters = {
+export const regionMasters = {
 	tag: tags,
 	character: characters,
 	ip: ips,
@@ -81,7 +81,7 @@ export async function lockRegionSource(
 	return media;
 }
 // Binary fractions keep the float4 right/bottom edges inside the database constraint.
-function normalized(box: MediaRegion["box"]) {
+export function normalizeRegionBox(box: MediaRegion["box"]) {
 	const round = (n: number) => Math.round(n * 2 ** 23) / 2 ** 23;
 	const x = round(box.x),
 		y = round(box.y);
@@ -101,6 +101,14 @@ function fields(s: RegionSource) {
 		sourceRevision: s.revision,
 	};
 }
+export function regionDetectionKey(
+	s: RegionSource,
+	detector: string,
+	version: string,
+	box: MediaRegion["box"],
+) {
+	return JSON.stringify([s.mediaId, s.revision, detector, version, box]);
+}
 export async function recordDetections(
 	db: DrizzleExecutor,
 	s: RegionSource,
@@ -112,19 +120,18 @@ export async function recordDetections(
 		await lockRegionSource(tx, s);
 		const ids: string[] = [];
 		for (const { bbox: b, label, score } of detections) {
-			const box = normalized({
+			const box = normalizeRegionBox({
 				x: b.x1 / s.width,
 				y: b.y1 / s.height,
 				width: (b.x2 - b.x1) / s.width,
 				height: (b.y2 - b.y1) / s.height,
 			});
-			const detectionKey = JSON.stringify([
-				s.mediaId,
-				s.revision,
+			const detectionKey = regionDetectionKey(
+				s,
 				detector,
 				detectorVersion,
 				box,
-			]);
+			);
 			const [existing] = await tx
 				.select({ id: r.id })
 				.from(r)
@@ -156,7 +163,7 @@ export async function findRegionTargets(
 	kind: Kind,
 	query: string,
 ) {
-	const table = masters[kind];
+	const table = regionMasters[kind];
 	const rows = await db
 		.select({ id: table.id, name: table.name })
 		.from(table)
@@ -170,7 +177,7 @@ async function hydrate(db: DrizzleExecutor, rows: Row[], revision?: string) {
 	const links = new Map<string, MediaRegion["links"]>();
 	const ids = rows.map((row) => row.id);
 	for (const kind of regionKinds) {
-		const table = masters[kind];
+		const table = regionMasters[kind];
 		const items = await db
 			.select({
 				regionId: l.regionId,
@@ -244,6 +251,7 @@ export async function searchRegions(db: DrizzleExecutor, input: RegionSearch) {
 			and(
 				ne(r.kind, "full"),
 				eq(r.state, "registered"),
+				sql`${r.sourceRevision} IS NOT NULL`,
 				sql`${medias.modifiedAt}=${r.sourceModifiedAt}`,
 				gte(r.rating, input.rating),
 				input.favorite ? eq(r.favorite, true) : undefined,
@@ -293,7 +301,7 @@ async function applyTags(
 		["character", result.character],
 		["ip", Object.fromEntries(result.ips.map((name) => [name, 1]))],
 	] as const) {
-		const table = masters[kind];
+		const table = regionMasters[kind];
 		for (const [name, confidence] of Object.entries(entries)) {
 			await tx
 				.insert(table)
@@ -326,7 +334,7 @@ export async function changeRegion(
 		if (input.action === "add") {
 			await tx.insert(r).values({
 				...fields(s),
-				...normalized(input.box),
+				...normalizeRegionBox(input.box),
 				kind: "manual",
 				state: "registered",
 				manualReason: input.reason,
@@ -340,7 +348,7 @@ export async function changeRegion(
 			};
 			switch (input.action) {
 				case "edit":
-					Object.assign(patch, normalized(input.box), {
+					Object.assign(patch, normalizeRegionBox(input.box), {
 						manualReason: input.reason,
 					});
 					await tx

@@ -304,3 +304,50 @@ it("returns transient file previews without region IDs or writes", async () => {
 		spy.mockRestore();
 	}
 });
+
+it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
+	const { BackupService } =
+		await import("~/infrastructure/services/backup-service");
+	const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
+	const { mediaRegions } = await import("@solid-imager/db/schema");
+	const { eq } = await import("drizzle-orm");
+	const [first] = await call(aiRouter.listRegions, { mediaId });
+	const [edited] = await call(aiRouter.changeRegion, {
+		...first,
+		action: "state",
+		state: "excluded",
+	});
+	const dump = await new Response(
+		await BackupService.createDump(mediaSourceId),
+	).text();
+	const item = dump
+		.trim()
+		.split("\n")
+		.map((line) => mediaDumpItemSchema.parse(JSON.parse(line)))
+		.find((v) => v.id === mediaId);
+	expect(item?.regions?.[0].state).toBe("excluded");
+	expect(dump).not.toContain("imageBase64");
+	await db.delete(mediaRegions).where(eq(mediaRegions.mediaId, mediaId));
+	for (let i = 0; i < 2; i++) {
+		await BackupService.restoreSource(mediaSourceId, [item]);
+		await call(aiRouter.detectAndCropCharacters, { mediaId });
+		const rows = await call(aiRouter.listRegions, { mediaId });
+		expect(rows).toHaveLength(1);
+		expect(rows[0]).toMatchObject({
+			box: edited.box,
+			state: "excluded",
+			stale: false,
+		});
+	}
+	await sharp({
+		create: { width: 80, height: 60, channels: 3, background: "black" },
+	})
+		.png()
+		.toFile(join(root, "sample.png"));
+	await BackupService.restoreSource(mediaSourceId, [item]);
+	const rows = await call(aiRouter.listRegions, { mediaId });
+	expect(rows.every((row) => row.stale)).toBe(true);
+	await expect(
+		call(aiRouter.renderRegion, { ...rows[0], transparent: false }),
+	).rejects.toThrow();
+});

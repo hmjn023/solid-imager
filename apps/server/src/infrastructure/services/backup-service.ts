@@ -1,3 +1,4 @@
+import { exportRegions, restoreRegions } from "./region-backup";
 import type { Job } from "@solid-imager/core/jobs";
 import { lockCurrentJob } from "../jobs/claim-guard";
 import {
@@ -226,7 +227,11 @@ async function* iterateMediaDumpItems(
 		lastId = mediaList.at(-1)?.id ?? lastId;
 
 		if (mediaList.length > 0) {
-			yield* transform(mediaList);
+			const archived = await exportRegions(mediaList.map((item) => item.id));
+			for (const item of transform(mediaList)) {
+				const regions = item.id ? archived.get(item.id) : undefined;
+				yield regions ? { ...item, regions } : item;
+			}
 		}
 	}
 }
@@ -476,6 +481,11 @@ export const BackupService = {
 				tx,
 				nativeTx,
 			);
+			for (const item of validItems) {
+				const mediaId = mediaPathToId.get(item.filePath ?? "");
+				if (mediaId && item.regions?.length)
+					await restoreRegions(tx, mediaId, item.regions);
+			}
 			if (job) await lockCurrentJob(tx, job);
 		};
 

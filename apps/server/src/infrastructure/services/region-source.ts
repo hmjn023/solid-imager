@@ -12,29 +12,36 @@ import {
 	lockRegionSource,
 	recordDetections,
 } from "@solid-imager/db";
-import { medias, mediaRelationsTable } from "@solid-imager/db/schema";
+import {
+	medias,
+	mediaSources,
+	mediaRelationsTable,
+} from "@solid-imager/db/schema";
 import sharp from "sharp";
-import { services } from "~/infrastructure/service-registry";
+
 import { db } from "~/infrastructure/db";
 
-export async function regionSource(mediaId: string) {
-	const [media] = await db
+export async function regionSource(
+	mediaId: string,
+	executor: Pick<typeof db, "select"> = db,
+) {
+	const [media] = await executor
 		.select({
 			mediaType: medias.mediaType,
+			sourceType: mediaSources.type,
+			connectionInfo: mediaSources.connectionInfo,
 			filePath: medias.filePath,
 			mediaSourceId: medias.mediaSourceId,
 			modifiedAt: medias.modifiedAt,
 			exactModifiedAt: sql<string>`${medias.modifiedAt}::text`,
 		})
 		.from(medias)
+		.innerJoin(mediaSources, eq(medias.mediaSourceId, mediaSources.id))
 		.where(eq(medias.id, mediaId));
 	if (!media || media.mediaType !== "image") throw new Error("Image required");
-	const source = await services
-		.getSourceRepository()
-		.findById(media.mediaSourceId);
-	if (source?.type !== "local") throw new Error("Local source required");
+	if (media.sourceType !== "local") throw new Error("Local source required");
 	const root = await realpath(
-		localConnectionSchema.parse(source.connectionInfo).path,
+		localConnectionSchema.parse(media.connectionInfo).path,
 	);
 	const fullPath = await realpath(path.resolve(root, media.filePath));
 	const relative = path.relative(root, fullPath);
