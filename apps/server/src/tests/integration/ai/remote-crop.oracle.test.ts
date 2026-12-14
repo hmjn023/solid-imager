@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
@@ -355,4 +355,161 @@ it("returns transient file previews without region IDs or writes", async () => {
 	} finally {
 		spy.mockRestore();
 	}
+});
+
+const backupLaw = "region-metadata-without-original";
+oracleProperty({
+	id: backupLaw,
+	law: {
+		statement:
+			"A missing original preserves region metadata and clears only its digest.",
+		authority: "#617",
+		limits: "Local PGlite, NDJSON and metadata-only TAR exports.",
+	},
+	owns: ["src/infrastructure/services/region-backup.ts"],
+	histories: {
+		arbitrary: fc.constantFrom("ndjson" as const, "tar" as const),
+		runs: 2,
+		fixedSeeds: [617],
+		fixed: [
+			{ name: "plain", history: "ndjson" as const },
+			{ name: "archive", history: "tar" as const },
+		],
+	},
+	model: () => [null],
+	driver: async (mode, observe) => {
+		const { BackupService } =
+			await import("~/infrastructure/services/backup-service");
+		const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
+		const read = (dump: string) =>
+			dump
+				.trim()
+				.split("\n")
+				.map((line) => mediaDumpItemSchema.parse(JSON.parse(line)))
+				.find((item) => item.id === mediaId)?.regions;
+		await call(aiRouter.detectAndCropCharacters, { mediaId });
+		const before = read(
+			await new Response(await BackupService.createDump(mediaSourceId)).text(),
+		);
+		expect(before?.[0].originalDigest).toMatch(/^[a-f0-9]{64}$/);
+		const file = join(root, "sample.png");
+		await rename(file, file + ".offline");
+		try {
+			const stream = await BackupService.createDump(mediaSourceId, mode, {
+				includeImages: false,
+			});
+			let dump = "";
+			if (mode === "tar") {
+				const { extract } = await import("tar-stream");
+				const { pipeline } = await import("node:stream/promises");
+				const { text } = await import("node:stream/consumers");
+				const archive = extract();
+				archive.on("entry", (header, entry, next) => {
+					void text(entry).then((value) => {
+						if (header.name === "dump.ndjson") dump = value;
+						next();
+					}, next);
+				});
+				await pipeline(stream, archive);
+			} else dump = await new Response(stream).text();
+			const regions = read(dump);
+			expect(regions).toEqual(
+				before?.map((row) => ({ ...row, originalDigest: null })),
+			);
+			observe("digest", regions?.[0].originalDigest);
+		} finally {
+			await rename(file + ".offline", file);
+		}
+	},
+	check: (mode, trace, model) =>
+		differs(
+			mode,
+			backupLaw,
+			trace.map((t) => t.value),
+			model,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "trust missing original",
+			law: backupLaw,
+			history: { fixed: "plain" },
+			corrupt: (trace) => trace.map((t) => ({ ...t, value: "old" })),
+		},
+	],
+});
+
+it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
+	const { BackupService } =
+		await import("~/infrastructure/services/backup-service");
+	const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
+	const { mediaRegions } = await import("@solid-imager/db/schema");
+	const { eq } = await import("drizzle-orm");
+	const [first] = await call(aiRouter.listRegions, { mediaId });
+	const [edited] = await call(aiRouter.changeRegion, {
+		...first,
+		action: "state",
+		state: "excluded",
+	});
+	const dump = await new Response(
+		await BackupService.createDump(mediaSourceId),
+	).text();
+	const item = dump
+		.trim()
+		.split("\n")
+		.map((line) => mediaDumpItemSchema.parse(JSON.parse(line)))
+		.find((v) => v.id === mediaId);
+	expect(item?.regions?.[0].state).toBe("excluded");
+	expect(dump).not.toContain("imageBase64");
+	if (!item?.regions?.length) throw new Error("Missing archived region");
+	const { tags, tagNameRedirects } = await import("@solid-imager/db/schema");
+	const [target] = await db
+		.insert(tags)
+		.values({ name: "canonical-617" })
+		.returning();
+	await db
+		.insert(tagNameRedirects)
+		.values({ name: "renamed-617", tagId: target.id });
+	for (const name of ["renamed-617", "canonical-617"]) {
+		item.regions[0].links.push({
+			kind: "tag",
+			name,
+			id: crypto.randomUUID(),
+			origin: name === target.name ? "ai" : "manual",
+			confidence: null,
+		});
+	}
+	let restoredId: string | undefined;
+	await db.delete(mediaRegions).where(eq(mediaRegions.mediaId, mediaId));
+	for (let i = 0; i < 2; i++) {
+		await BackupService.restoreSource(mediaSourceId, [item]);
+		await call(aiRouter.detectAndCropCharacters, { mediaId });
+		const rows = await call(aiRouter.listRegions, { mediaId });
+		expect(rows).toHaveLength(1);
+		restoredId ??= rows[0].id;
+		expect(rows[0].id).toBe(restoredId);
+		expect(
+			rows[0].links
+				.filter((link) => link.id === target.id)
+				.map((link) => link.origin),
+		).toEqual(["manual"]);
+		expect(
+			await db.select().from(tags).where(eq(tags.name, "renamed-617")),
+		).toHaveLength(0);
+		expect(rows[0]).toMatchObject({
+			box: edited.box,
+			state: "excluded",
+			stale: false,
+		});
+	}
+	await sharp({
+		create: { width: 80, height: 60, channels: 3, background: "black" },
+	})
+		.png()
+		.toFile(join(root, "sample.png"));
+	await BackupService.restoreSource(mediaSourceId, [item]);
+	const rows = await call(aiRouter.listRegions, { mediaId });
+	expect(rows.map((row) => [row.id, row.stale])).toEqual([[restoredId, true]]);
+	await expect(
+		call(aiRouter.renderRegion, { ...rows[0], transparent: false }),
+	).rejects.toThrow();
 });

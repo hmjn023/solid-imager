@@ -103,3 +103,21 @@ export type RegionRef = z.infer<typeof regionRefSchema>;
 export type RegionChange = z.infer<typeof regionChangeSchema>;
 export type RegionTarget = z.infer<typeof regionTargetSchema>;
 export type RegionSearch = z.infer<typeof regionSearchSchema>;
+
+// Keep rejected predictions and the detector's original box across manual edits.
+export const archivedRegionSchema = regionSchema
+	.omit({ mediaId: true, stale: true, links: true })
+	.extend({
+		originalBox: regionBoxSchema.nullable(),
+		originalDigest: z
+			.string()
+			.regex(/^[0-9a-f]{64}$/)
+			.nullable(),
+		links: z.array(
+			regionTargetSchema.extend({
+				origin: z.enum(["ai", "manual", "rejected"]),
+				confidence: z.number().nullable(),
+			}),
+		),
+	});
+export type ArchivedRegion = z.infer<typeof archivedRegionSchema>;
