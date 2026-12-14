@@ -17,7 +17,17 @@ import { db } from "~/infrastructure/db";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 
 const remote = vi.fn(async (_input: { file: File; transparent: boolean }) => ({
-	detections: [],
+	detections: [
+		{
+			label: "person",
+			index: 0,
+			bbox: { x1: 8, y1: 6, x2: 40, y2: 36 },
+			score: 0.95,
+			imageBase64: "preview",
+			width: 32,
+			height: 30,
+		},
+	],
 }));
 const handler = new OpenAPIHandler(
 	{
@@ -110,7 +120,14 @@ oracleProperty({
 	driver: async (actions, observe) => {
 		for (const transparent of actions) {
 			remote.mockClear();
-			await call(aiRouter.detectAndCropCharacters, { mediaId, transparent });
+			const detected = await call(aiRouter.detectAndCropCharacters, {
+				mediaId,
+				transparent,
+			});
+			const rows = await call(aiRouter.listRegions, { mediaId });
+			expect(rows).toHaveLength(1);
+			expect(rows[0].id).toBe(detected.detections[0].regionId);
+			expect(rows[0]).not.toHaveProperty("imageBase64");
 			expect(remote).toHaveBeenCalledTimes(1);
 			const [input] = remote.mock.calls[0];
 			expect(input.file.name).toBe("sample.png");
@@ -151,4 +168,168 @@ it.each([
 	expect(response.status).toBe(status);
 	if (status === 200) expect(remote.mock.calls[0][0].transparent).toBe(false);
 	else expect(remote).not.toHaveBeenCalled();
+});
+
+it("filters unsynchronized replacements and allows only revision-guarded removal", async () => {
+	const path = join(root, "replacement.png");
+	const id = crypto.randomUUID();
+	async function write(background: string) {
+		await sharp({ create: { width: 80, height: 60, channels: 3, background } })
+			.png()
+			.toFile(path);
+	}
+	await write("white");
+	await db.insert(medias).values({
+		id,
+		mediaSourceId,
+		fileName: "replacement.png",
+		filePath: "replacement.png",
+		mediaType: "image",
+		width: 80,
+		height: 60,
+	});
+	const [row] = await call(aiRouter.changeRegion, {
+		action: "add",
+		mediaId: id,
+		reason: "manual",
+		box: { x: 0, y: 0, width: 1, height: 1 },
+	});
+	const search = async () =>
+		(
+			await call(aiRouter.searchRegions, {
+				targets: [],
+				sameRegion: true,
+				offset: 0,
+				rating: 0,
+				favorite: false,
+			})
+		).map((r) => r.id);
+	expect(await search()).toContain(row.id);
+	await write("black");
+	expect(await search()).not.toContain(row.id);
+	await expect(
+		call(aiRouter.changeRegion, { ...row, action: "state", state: "excluded" }),
+	).rejects.toThrow();
+	await expect(
+		call(aiRouter.changeRegion, {
+			...row,
+			action: "delete",
+			revision: row.revision + 1,
+		}),
+	).rejects.toThrow();
+	expect(
+		await call(aiRouter.changeRegion, { ...row, action: "delete" }),
+	).toEqual([]);
+});
+
+it("preserves edits and exclusions, fences stale writes and materializes only on request", async () => {
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
+	const [first] = await call(aiRouter.listRegions, { mediaId });
+	const [edited] = await call(aiRouter.changeRegion, {
+		...first,
+		action: "edit",
+		reason: "trim",
+		box: { x: 0.5, y: 0, width: 0.5, height: 1 },
+	});
+	await expect(
+		call(aiRouter.changeRegion, { ...first, action: "delete" }),
+	).rejects.toThrow();
+	const [excluded] = await call(aiRouter.changeRegion, {
+		...edited,
+		action: "state",
+		state: "excluded",
+	});
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
+	expect(await call(aiRouter.listRegions, { mediaId })).toEqual([excluded]);
+	const rows = await call(aiRouter.changeRegion, {
+		action: "add",
+		mediaId,
+		box: { x: 0, y: 0, width: 0.5, height: 1 },
+		reason: "missing",
+	});
+	const manual = rows.find((r) => r.kind === "manual");
+	if (!manual) throw new Error("missing manual region");
+	const crop = await call(aiRouter.renderRegion, {
+		...manual,
+		transparent: false,
+	});
+	expect([crop.width, crop.height]).toEqual([40, 60]);
+	const { mediaId: child } = await call(aiRouter.materializeRegion, {
+		...manual,
+		transparent: false,
+	});
+	expect((await repositories.media.findById(child))?.width).toBe(40);
+	await call(aiRouter.changeRegion, { ...manual, action: "delete" });
+	await call(aiRouter.changeRegion, {
+		...excluded,
+		action: "state",
+		state: "candidate",
+	});
+});
+
+it("keeps rejected and manual labels across inference and scopes intersections to one person", async () => {
+	const { changeRegion } = await import("@solid-imager/db");
+	const { regionSource } =
+		await import("~/infrastructure/services/region-source");
+	const source = await regionSource(mediaId);
+	const add = async (x: number) => {
+		const rows = await call(aiRouter.changeRegion, {
+			mediaId,
+			action: "add",
+			reason: "manual",
+			box: { x, y: 0, width: 0.5, height: 1 },
+		});
+		const row = rows.find((r) => r.kind === "manual" && r.box.x === x);
+		if (!row) throw new Error("Missing region");
+		return row;
+	};
+	const first = await add(0),
+		second = await add(0.5);
+	const tag = async (row: typeof first, name: string) => {
+		const rows = await changeRegion(
+			db,
+			source,
+			{ ...row, action: "tag" },
+			{
+				general: { [name]: 0.95 },
+				character: {},
+				attributes: {},
+				ips: [],
+				ips_mapping: {},
+			},
+		);
+		const updated = rows.find((r) => r.id === row.id);
+		if (!updated) throw new Error("Missing region");
+		return updated;
+	};
+	const a = await tag(first, "blonde"),
+		b = await tag(second, "black hair");
+	const criteria = {
+		targets: [a.links[0], b.links[0]],
+		offset: 0,
+		favorite: false,
+		rating: 0,
+	};
+	expect(
+		await call(aiRouter.searchRegions, { ...criteria, sameRegion: true }),
+	).toHaveLength(0);
+	expect(
+		await call(aiRouter.searchRegions, { ...criteria, sameRegion: false }),
+	).toHaveLength(2);
+	for (const row of [a, b]) {
+		const rows = await call(aiRouter.changeRegion, {
+			...row,
+			action: "link",
+			kind: "tag",
+			targetId: row.links[0].id,
+			remove: row === a,
+		});
+		const updated = rows.find((r) => r.id === row.id);
+		if (!updated) throw new Error("Missing region");
+		const refreshed = await tag(updated, row.links[0].name);
+		expect(refreshed.links.map((item) => item.origin)).toEqual(
+			row === a ? [] : ["manual"],
+		);
+		await call(aiRouter.changeRegion, { ...refreshed, action: "delete" });
+	}
 });

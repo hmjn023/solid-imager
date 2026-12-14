@@ -1,0 +1,1196 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e6b1078f-ba38-4f75-9c50-81bc5e32cde8",
+  "prevIds": [
+    "0bac66a1-f1f2-401a-92d2-7e66b956c2ff"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|tbl|public.media_region_links",
+        "n|tbl|public.media_region_links",
+        "e|tbl|public.media_region_links",
+        "n|rel|public.media_region_links",
+        "n|type|public.media_region_links",
+        "n|rel|public.media_region_links_pkey",
+        "n|rel|public.media_region_links_region_id_tag_id_unique",
+        "n|rel|public.media_region_links_region_id_character_id_unique",
+        "n|rel|public.media_region_links_region_id_ip_id_unique",
+        "n|rel|public.media_region_links_region_id_author_id_unique",
+        "n|rel|public.media_region_links_region_id_category_id_unique",
+        "n|rel|public.media_region_links_region_id_project_id_unique",
+        "n|rel|public.media_region_links_region_id_collection_id_unique"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "state"
+      ],
+      "writes": [
+        "s|col|public.media_regions.state",
+        "n|col|public.media_regions.state",
+        "e|col|public.media_regions.state"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "revision"
+      ],
+      "writes": [
+        "s|col|public.media_regions.revision",
+        "n|col|public.media_regions.revision",
+        "e|col|public.media_regions.revision"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "detection_key"
+      ],
+      "writes": [
+        "s|col|public.media_regions.detection_key",
+        "n|col|public.media_regions.detection_key",
+        "e|col|public.media_regions.detection_key"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "source_revision"
+      ],
+      "writes": [
+        "s|col|public.media_regions.source_revision",
+        "n|col|public.media_regions.source_revision",
+        "e|col|public.media_regions.source_revision"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "source_width"
+      ],
+      "writes": [
+        "s|col|public.media_regions.source_width",
+        "n|col|public.media_regions.source_width",
+        "e|col|public.media_regions.source_width"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "source_height"
+      ],
+      "writes": [
+        "s|col|public.media_regions.source_height",
+        "n|col|public.media_regions.source_height",
+        "e|col|public.media_regions.source_height"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "label"
+      ],
+      "writes": [
+        "s|col|public.media_regions.label",
+        "n|col|public.media_regions.label",
+        "e|col|public.media_regions.label"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "manual_reason"
+      ],
+      "writes": [
+        "s|col|public.media_regions.manual_reason",
+        "n|col|public.media_regions.manual_reason",
+        "e|col|public.media_regions.manual_reason"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "description"
+      ],
+      "writes": [
+        "s|col|public.media_regions.description",
+        "n|col|public.media_regions.description",
+        "e|col|public.media_regions.description"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "favorite"
+      ],
+      "writes": [
+        "s|col|public.media_regions.favorite",
+        "n|col|public.media_regions.favorite",
+        "e|col|public.media_regions.favorite"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "rating"
+      ],
+      "writes": [
+        "s|col|public.media_regions.rating",
+        "n|col|public.media_regions.rating",
+        "e|col|public.media_regions.rating"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_regions",
+        "viewed_at"
+      ],
+      "writes": [
+        "s|col|public.media_regions.viewed_at",
+        "n|col|public.media_regions.viewed_at",
+        "e|col|public.media_regions.viewed_at"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_regions"
+      ],
+      "writes": [
+        "s|uq|public.media_regions.media_regions_detection_key_key",
+        "n|uq|public.media_regions.media_regions_detection_key_key",
+        "e|uq|public.media_regions.media_regions_detection_key_key",
+        "n|con|public.media_regions.media_regions_detection_key_key",
+        "n|rel|public.media_regions_detection_key_key"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public",
+        "n|col|public.media_regions.detection_key"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_region_id_media_regions_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_region_id_media_regions_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_region_id_media_regions_id_fkey",
+        "n|con|public.media_region_links.media_region_links_region_id_media_regions_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.media_regions",
+        "n|sch|public",
+        "n|col|public.media_region_links.region_id",
+        "n|col|public.media_regions.id",
+        "e|uniqueness|public.media_regions.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_tag_id_tags_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_tag_id_tags_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_tag_id_tags_id_fkey",
+        "n|con|public.media_region_links.media_region_links_tag_id_tags_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.tags",
+        "n|sch|public",
+        "n|col|public.media_region_links.tag_id",
+        "n|col|public.tags.id",
+        "e|uniqueness|public.tags.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_character_id_characters_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_character_id_characters_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_character_id_characters_id_fkey",
+        "n|con|public.media_region_links.media_region_links_character_id_characters_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.characters",
+        "n|sch|public",
+        "n|col|public.media_region_links.character_id",
+        "n|col|public.characters.id",
+        "e|uniqueness|public.characters.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_ip_id_ips_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_ip_id_ips_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_ip_id_ips_id_fkey",
+        "n|con|public.media_region_links.media_region_links_ip_id_ips_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.ips",
+        "n|sch|public",
+        "n|col|public.media_region_links.ip_id",
+        "n|col|public.ips.id",
+        "e|uniqueness|public.ips.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_author_id_authors_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_author_id_authors_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_author_id_authors_id_fkey",
+        "n|con|public.media_region_links.media_region_links_author_id_authors_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.authors",
+        "n|sch|public",
+        "n|col|public.media_region_links.author_id",
+        "n|col|public.authors.id",
+        "e|uniqueness|public.authors.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_category_id_categories_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_category_id_categories_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_category_id_categories_id_fkey",
+        "n|con|public.media_region_links.media_region_links_category_id_categories_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.categories",
+        "n|sch|public",
+        "n|col|public.media_region_links.category_id",
+        "n|col|public.categories.id",
+        "e|uniqueness|public.categories.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_project_id_projects_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_project_id_projects_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_project_id_projects_id_fkey",
+        "n|con|public.media_region_links.media_region_links_project_id_projects_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.projects",
+        "n|sch|public",
+        "n|col|public.media_region_links.project_id",
+        "n|col|public.projects.id",
+        "e|uniqueness|public.projects.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_links"
+      ],
+      "writes": [
+        "s|fk|public.media_region_links.media_region_links_collection_id_collections_id_fkey",
+        "n|fk|public.media_region_links.media_region_links_collection_id_collections_id_fkey",
+        "e|fk|public.media_region_links.media_region_links_collection_id_collections_id_fkey",
+        "n|con|public.media_region_links.media_region_links_collection_id_collections_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_links",
+        "n|sch|public",
+        "n|tbl|public.collections",
+        "n|sch|public",
+        "n|col|public.media_region_links.collection_id",
+        "n|col|public.collections.id",
+        "e|uniqueness|public.collections.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_regions"
+      ],
+      "writes": [
+        "s|ck|public.media_regions.media_regions_rating",
+        "n|ck|public.media_regions.media_regions_rating",
+        "e|ck|public.media_regions.media_regions_rating",
+        "n|con|public.media_regions.media_regions_rating"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public",
+        "n|col|public.media_regions.rating"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_regions"
+      ],
+      "writes": [
+        "s|ck|public.media_regions.media_regions_state",
+        "n|ck|public.media_regions.media_regions_state",
+        "e|ck|public.media_regions.media_regions_state",
+        "n|con|public.media_regions.media_regions_state"
+      ],
+      "reads": [
+        "n|tbl|public.media_regions",
+        "n|sch|public",
+        "n|col|public.media_regions.state"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "media_region_links",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "state",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'candidate'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "revision",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "detection_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "source_revision",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "source_width",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "source_height",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "manual_reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "favorite",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "rating",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "viewed_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "region_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "tag_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "character_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "ip_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "author_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "category_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "collection_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "origin",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'manual'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "confidence",
+        "type": "real",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_media_regions_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "region_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media_regions",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_tag_id_tags_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tag_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tags",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_character_id_characters_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "character_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "characters",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_ip_id_ips_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ip_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ips",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_author_id_authors_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "author_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "authors",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_category_id_categories_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "category_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "categories",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_project_id_projects_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "projects",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_collection_id_collections_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "collection_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "collections",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_tag_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "tag_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_character_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "character_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_ip_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "ip_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_author_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "author_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_category_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "category_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_project_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "project_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "media_region_links_region_id_collection_id_unique",
+        "nameExplicit": false,
+        "columns": [
+          "region_id",
+          "collection_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "media_regions_detection_key_key",
+        "nameExplicit": false,
+        "columns": [
+          "detection_key"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "media_regions_rating",
+        "value": "\"rating\" BETWEEN 0 AND 5",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_regions",
+        "name": "media_regions_state",
+        "value": "\"state\" IN ('candidate','registered','excluded')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_links",
+        "name": "one_region_target",
+        "value": "num_nonnulls(\"tag_id\",\"character_id\",\"ip_id\",\"author_id\",\"category_id\",\"project_id\",\"collection_id\") = 1",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

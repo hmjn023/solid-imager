@@ -147,6 +147,7 @@ export type NapiBBox = z.infer<typeof napiBBoxSchema>;
 
 /** Detected character crop, its bounding box, score and encoded image. */
 export const characterCropSchema = z.object({
+	regionId: z.uuid().optional(),
 	index: z.number(),
 	bbox: napiBBoxSchema,
 	label: z.string(),

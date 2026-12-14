@@ -1,0 +1,146 @@
+import { eq, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { realpath, stat, writeFile, unlink } from "node:fs/promises";
+import path from "node:path";
+import { localConnectionSchema } from "@solid-imager/core/sources";
+import type {
+	RegionRef,
+	DetectAndCropResponse,
+} from "@solid-imager/core/tagging";
+import {
+	assertRegion,
+	lockRegionSource,
+	recordDetections,
+} from "@solid-imager/db";
+import { medias, mediaRelationsTable } from "@solid-imager/db/schema";
+import sharp from "sharp";
+import { services } from "~/infrastructure/service-registry";
+import { db } from "~/infrastructure/db";
+
+export async function regionSource(mediaId: string) {
+	const [media] = await db
+		.select({
+			mediaType: medias.mediaType,
+			filePath: medias.filePath,
+			mediaSourceId: medias.mediaSourceId,
+			modifiedAt: medias.modifiedAt,
+			exactModifiedAt: sql<string>`${medias.modifiedAt}::text`,
+		})
+		.from(medias)
+		.where(eq(medias.id, mediaId));
+	if (!media || media.mediaType !== "image") throw new Error("Image required");
+	const source = await services
+		.getSourceRepository()
+		.findById(media.mediaSourceId);
+	if (source?.type !== "local") throw new Error("Local source required");
+	const root = await realpath(
+		localConnectionSchema.parse(source.connectionInfo).path,
+	);
+	const fullPath = await realpath(path.resolve(root, media.filePath));
+	const relative = path.relative(root, fullPath);
+	if (
+		relative === ".." ||
+		relative.startsWith(".." + path.sep) ||
+		path.isAbsolute(relative)
+	)
+		throw new Error("Outside media source");
+	const file = await stat(fullPath);
+	const { width, height } = await sharp(fullPath).metadata();
+	const revision = createHash("sha256")
+		.update(
+			JSON.stringify([
+				media.exactModifiedAt,
+				file.mtimeMs,
+				file.size,
+				width,
+				height,
+			]),
+		)
+		.digest("hex");
+	return {
+		mediaId,
+		mediaSourceId: media.mediaSourceId,
+		filePath: media.filePath,
+		modifiedAt: media.modifiedAt,
+		exactModifiedAt: media.exactModifiedAt,
+		root,
+		fullPath,
+		width,
+		height,
+		revision,
+	};
+}
+type Source = Awaited<ReturnType<typeof regionSource>>;
+export async function verifySource(source: Source) {
+	const current = await regionSource(source.mediaId);
+	if (
+		current.revision !== source.revision ||
+		current.fullPath !== source.fullPath
+	)
+		throw new Error("Image changed");
+}
+export async function saveDetections(
+	source: Source,
+	result: DetectAndCropResponse,
+	remote: boolean,
+) {
+	await verifySource(source);
+	const ids = await recordDetections(
+		db,
+		source,
+		result.detections,
+		remote ? "remote-person" : "dghs-person-m",
+		remote ? "unreported" : "v1.1",
+	);
+	return {
+		detections: result.detections.map((item, i) => ({
+			...item,
+			regionId: ids[i],
+		})),
+	};
+}
+export async function materialize(
+	source: Source,
+	input: RegionRef & { transparent: boolean },
+	crop: DetectAndCropResponse["detections"][number],
+) {
+	const fileName = `crop-${crypto.randomUUID()}.${crop.format}`;
+	const target = path.join(source.root, fileName);
+	const bytes = Buffer.from(crop.imageBase64, "base64");
+	await writeFile(target, bytes, { flag: "wx" });
+	try {
+		const file = await stat(target);
+		return await db.transaction(async (tx) => {
+			await lockRegionSource(tx, source);
+			await assertRegion(tx, source, input);
+			const [child] = await tx
+				.insert(medias)
+				.values({
+					mediaSourceId: source.mediaSourceId,
+					filePath: fileName,
+					fileName,
+					mediaType: "image",
+					width: crop.width,
+					height: crop.height,
+					fileSize: file.size,
+					modifiedAt: file.mtime,
+				})
+				.returning({ mediaId: medias.id });
+			await tx.insert(mediaRelationsTable).values({
+				parentMediaId: source.mediaId,
+				childMediaId: child.mediaId,
+				relationType: "derivative",
+				metadata: {
+					regionId: input.id,
+					revision: input.revision,
+					bbox: crop.bbox,
+					transparent: input.transparent,
+				},
+			});
+			return child;
+		});
+	} catch (error) {
+		await unlink(target);
+		throw error;
+	}
+}
