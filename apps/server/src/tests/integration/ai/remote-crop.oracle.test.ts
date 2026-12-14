@@ -170,6 +170,58 @@ it.each([
 	else expect(remote).not.toHaveBeenCalled();
 });
 
+it("filters unsynchronized replacements and allows only revision-guarded removal", async () => {
+	const path = join(root, "replacement.png");
+	const id = crypto.randomUUID();
+	async function write(background: string) {
+		await sharp({ create: { width: 80, height: 60, channels: 3, background } })
+			.png()
+			.toFile(path);
+	}
+	await write("white");
+	await db.insert(medias).values({
+		id,
+		mediaSourceId,
+		fileName: "replacement.png",
+		filePath: "replacement.png",
+		mediaType: "image",
+		width: 80,
+		height: 60,
+	});
+	const [row] = await call(aiRouter.changeRegion, {
+		action: "add",
+		mediaId: id,
+		reason: "manual",
+		box: { x: 0, y: 0, width: 1, height: 1 },
+	});
+	const search = async () =>
+		(
+			await call(aiRouter.searchRegions, {
+				targets: [],
+				sameRegion: true,
+				offset: 0,
+				rating: 0,
+				favorite: false,
+			})
+		).map((r) => r.id);
+	expect(await search()).toContain(row.id);
+	await write("black");
+	expect(await search()).not.toContain(row.id);
+	await expect(
+		call(aiRouter.changeRegion, { ...row, action: "state", state: "excluded" }),
+	).rejects.toThrow();
+	await expect(
+		call(aiRouter.changeRegion, {
+			...row,
+			action: "delete",
+			revision: row.revision + 1,
+		}),
+	).rejects.toThrow();
+	expect(
+		await call(aiRouter.changeRegion, { ...row, action: "delete" }),
+	).toEqual([]);
+});
+
 it("preserves edits and exclusions, fences stale writes and materializes only on request", async () => {
 	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const [first] = await call(aiRouter.listRegions, { mediaId });

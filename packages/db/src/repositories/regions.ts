@@ -214,7 +214,11 @@ export async function listRegions(db: DrizzleExecutor, s: RegionSource) {
 		s.revision,
 	);
 }
-export async function searchRegions(db: DrizzleExecutor, input: RegionSearch) {
+export async function searchRegions(
+	db: DrizzleExecutor,
+	input: RegionSearch,
+	currentRevision: (mediaId: string) => Promise<string | null>,
+) {
 	const other = alias(r, "other_region");
 	const filters = input.targets.map(({ kind, id }) =>
 		exists(
@@ -236,23 +240,47 @@ export async function searchRegions(db: DrizzleExecutor, input: RegionSearch) {
 				),
 		),
 	);
-	const rows = await db
-		.select({ region: r })
-		.from(r)
-		.innerJoin(medias, eq(r.mediaId, medias.id))
-		.where(
-			and(
-				ne(r.kind, "full"),
-				eq(r.state, "registered"),
-				sql`${medias.modifiedAt}=${r.sourceModifiedAt}`,
-				gte(r.rating, input.rating),
-				input.favorite ? eq(r.favorite, true) : undefined,
-				...filters,
-			),
-		)
-		.orderBy(asc(r.mediaId), asc(r.id))
-		.limit(24)
-		.offset(input.offset);
+	const page = (offset: number) =>
+		db
+			.select({ region: r })
+			.from(r)
+			.innerJoin(medias, eq(r.mediaId, medias.id))
+			.where(
+				and(
+					ne(r.kind, "full"),
+					eq(r.state, "registered"),
+					sql`${medias.modifiedAt}=${r.sourceModifiedAt}`,
+					gte(r.rating, input.rating),
+					input.favorite ? eq(r.favorite, true) : undefined,
+					...filters,
+				),
+			)
+			.orderBy(asc(r.mediaId), asc(r.id))
+			.limit(24)
+			.offset(offset);
+	// Stale rows must not count towards either the requested offset or the page size.
+	const rows: Awaited<ReturnType<typeof page>> = [];
+	let skip = input.offset;
+	let lastId: string | undefined;
+	let revision: string | null = null;
+	for (let offset = 0; rows.length < 24; offset += 24) {
+		const batch = await page(offset);
+		for (const entry of batch) {
+			if (entry.region.mediaId !== lastId) {
+				lastId = entry.region.mediaId;
+				revision = await currentRevision(lastId);
+			}
+			if (!revision || revision !== entry.region.sourceRevision) continue;
+			if (skip > 0) {
+				skip--;
+				continue;
+			}
+			rows.push(entry);
+			if (rows.length === 24) break;
+		}
+		if (batch.length < 24) break;
+	}
+
 	return hydrate(
 		db,
 		rows.map((row) => row.region),
@@ -262,6 +290,7 @@ export async function assertRegion(
 	tx: DrizzleExecutor,
 	s: RegionSource,
 	ref: RegionRef,
+	mode: "current" | "delete" = "current",
 ) {
 	const [row] = await tx
 		.select()
@@ -274,7 +303,7 @@ export async function assertRegion(
 				ne(r.kind, "full"),
 			),
 		);
-	if (!row || row.sourceRevision !== s.revision)
+	if (!row || (mode !== "delete" && row.sourceRevision !== s.revision))
 		throw new Error("Stale region");
 	return row;
 }
@@ -328,7 +357,12 @@ export async function changeRegion(
 				manualReason: input.reason,
 			});
 		} else {
-			const row = await assertRegion(tx, s, input);
+			const row = await assertRegion(
+				tx,
+				s,
+				input,
+				input.action === "delete" ? "delete" : "current",
+			);
 			const match = eq(r.id, row.id);
 			const patch: Partial<typeof r.$inferInsert> = {
 				revision: row.revision + 1,
