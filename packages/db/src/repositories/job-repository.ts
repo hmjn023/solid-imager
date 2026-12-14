@@ -9,7 +9,7 @@ import {
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
 	AUTO_RETRY_TYPES,
-	importAiStages,
+	workerAiStages,
 	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	readImportBatch,
@@ -1181,7 +1181,7 @@ export function createJobRepository(
 				if (options?.poolLimit !== undefined) {
 					// Separate statement after locking: READ COMMITTED must see the previous claimant.
 					await tx.execute(sql`SELECT pg_advisory_xact_lock(619, 1)`);
-					const ai = importAiStages.flat();
+					const ai = workerAiStages.flat();
 					const first = options.includeTypes?.[0];
 					const pool =
 						first === "generate_thumbnail" || first === "source_export"

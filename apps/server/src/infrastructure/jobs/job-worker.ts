@@ -4,7 +4,7 @@ import { shouldRetryJob } from "./job-retry";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import {
 	sourceRestoreJobPayloadSchema,
-	importAiStages,
+	workerAiStages,
 	readImportBatch,
 } from "@solid-imager/core/jobs";
 import type { AppConfig } from "@solid-imager/core/config";
@@ -120,7 +120,7 @@ export class JobWorker {
 		output?: JobOutput,
 	) => Promise<unknown>;
 
-	private readonly aiJobTypes = new Set<string>(importAiStages.flat());
+	private readonly aiJobTypes = new Set<string>(workerAiStages.flat());
 	private readonly thumbnailJobTypes = new Set(["generate_thumbnail"]);
 	private readonly exportJobTypes = new Set(["source_export"]);
 
@@ -288,8 +288,8 @@ export class JobWorker {
 	private async pollAiStage(claim: IJobRepository["claimPending"]) {
 		const slots = this.aiConcurrency - this.activeAiJobs;
 		if (slots <= 0) return;
-		for (let checked = 0; checked < importAiStages.length; checked++) {
-			const includeTypes = [...importAiStages[this.stageIndex]];
+		for (let checked = 0; checked < workerAiStages.length; checked++) {
+			const includeTypes = [...workerAiStages[this.stageIndex]];
 			const cutoff = this.stageStartedAt ?? new Date();
 			if (this.stageStartedAt && this.stageClaims >= SingleAdmissionInterval) {
 				this.stageClaims = 0;
@@ -343,7 +343,7 @@ export class JobWorker {
 		this.stageStartedAt = undefined;
 		this.stageClaims = 0;
 		this.admittedLateSingle = false;
-		this.stageIndex = (this.stageIndex + 1) % importAiStages.length;
+		this.stageIndex = (this.stageIndex + 1) % workerAiStages.length;
 	}
 
 	private releaseStage(): Promise<void> {

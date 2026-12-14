@@ -1,3 +1,7 @@
+import type { JobOutput } from "@solid-imager/core/jobs";
+import { getExecutor } from "~/infrastructure/db/executor";
+import { and, eq, sql } from "drizzle-orm";
+import { jobs } from "@solid-imager/db/schema";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,6 +50,12 @@ const handler = new OpenAPIHandler(
 		],
 	},
 );
+const gemma = vi.fn(async () =>
+	Array.from({ length: 768 }, (_, i) => Number(i === 1)),
+);
+const ccip = vi.fn(async () => ({
+	feature: Array.from({ length: 768 }, (_, i) => Number(i === 0)),
+}));
 vi.mock("~/infrastructure/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
@@ -56,6 +66,7 @@ vi.mock("~/infrastructure/service-registry", () => ({
 				},
 			}),
 		}),
+		getAiClient: () => ({ extractImageEmbedding: gemma }),
 		getMediaRepository: () => repositories.media,
 		getSourceRepository: () => repositories.source,
 	},
@@ -153,6 +164,155 @@ oracleProperty({
 	],
 });
 
+const resubmitLaw = "region-extraction-after-cancellation";
+oracleProperty({
+	id: resubmitLaw,
+	law: {
+		statement:
+			"Resubmitting a running extraction reuses it only while it can still publish output.",
+		authority: "#965",
+		limits: "PGlite with a claimed job, before cancellation settles.",
+	},
+	owns: ["src/infrastructure/jobs/region-tagging.ts#queueRegionTags"],
+	histories: {
+		arbitrary: fc.boolean(),
+		runs: 2,
+		fixedSeeds: [617],
+		fixed: [
+			{ name: "cancel", history: true },
+			{ name: "active", history: false },
+		],
+	},
+	model: (cancel) => ({ reused: !cancel, pending: cancel ? 1 : 0 }),
+	driver: async (cancel, observe) => {
+		const queue = repositories.job;
+		const added = await call(aiRouter.changeRegion, {
+			action: "add",
+			mediaId,
+			box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+			reason: "retry",
+		});
+		const row = added.find((r) => r.manualReason === "retry");
+		if (!row) throw new Error("Missing retry region");
+		const request = { targets: [row] };
+		try {
+			const initial = await call(aiRouter.queueRegionTags, request);
+			const [running] = await queue.claimPending(1, {
+				includeTypes: ["region_tagging"],
+			});
+			expect(running.id).toBe(initial.jobIds[0]);
+			if (cancel) await queue.requestCancellation(running.id);
+			const retried = await call(aiRouter.queueRegionTags, request);
+			expect(await call(aiRouter.queueRegionTags, request)).toEqual(retried);
+			const pending = await queue.claimPending(1, {
+				includeTypes: ["region_tagging"],
+			});
+			if (pending.length) expect(pending[0].id).toBe(retried.jobIds[0]);
+			observe("retry", {
+				reused: retried.jobIds[0] === running.id,
+				pending: pending.length,
+			});
+		} finally {
+			await db
+				.delete(jobs)
+				.where(
+					and(
+						eq(jobs.type, "region_tagging"),
+						sql`${jobs.payload}->>'id' = ${row.id}`,
+					),
+				);
+			await call(aiRouter.changeRegion, { ...row, action: "delete" });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("retry", resubmitLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "reuse cancelled",
+			law: resubmitLaw,
+			history: { fixed: "cancel" },
+			corrupt: (trace) =>
+				trace.map((event) => ({
+					...event,
+					value: { reused: true, pending: 0 },
+				})),
+		},
+	],
+});
+const previewLaw = "region-preview-current-revision";
+oracleProperty({
+	id: previewLaw,
+	law: {
+		statement:
+			"The same region ID renders the latest saved width after each crop edit.",
+		authority: "#965",
+		limits:
+			"PGlite and real WebP rendering. Browser binding covered by media-regions.spec.ts.",
+	},
+	owns: ["src/infrastructure/services/region-render.ts#render"],
+	histories: {
+		arbitrary: fc.array(fc.integer({ min: 10, max: 75 }), {
+			minLength: 1,
+			maxLength: 4,
+		}),
+		runs: 3,
+		fixedSeeds: [617],
+		fixed: [{ name: "resize", history: [48, 24] }],
+	},
+	model: (widths) => widths,
+	driver: async (widths, observe) => {
+		const reason = "preview-resize";
+		const added = await call(aiRouter.changeRegion, {
+			action: "add",
+			mediaId,
+			box: { x: 0, y: 0, width: 1, height: 1 },
+			reason,
+		});
+		const initial = added.find((row) => row.manualReason === reason);
+		if (!initial) throw new Error("Missing region");
+		const id = initial.id;
+		let current: typeof initial = initial;
+		try {
+			for (const width of widths) {
+				const edited = await call(aiRouter.changeRegion, {
+					...current,
+					action: "edit",
+					box: { x: 0, y: 0, width: width / 80, height: 1 },
+					reason,
+				});
+				const fresh = edited.find((row) => row.id === id);
+				if (!fresh) throw new Error("Missing edited region");
+				current = fresh;
+				const crop = await call(aiRouter.renderRegion, {
+					...current,
+					transparent: false,
+				});
+				observe(
+					"width",
+					(await sharp(Buffer.from(crop.imageBase64, "base64")).metadata())
+						.width,
+				);
+			}
+		} finally {
+			await call(aiRouter.changeRegion, { ...current, action: "delete" });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs(
+			"width",
+			previewLaw,
+			trace.map((event) => event.value),
+			expected,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "stale crop",
+			law: previewLaw,
+			history: { fixed: "resize" },
+			corrupt: (trace) => trace.map((event) => ({ ...event, value: 48 })),
+		},
+	],
+});
 it.each([
 	["false", 200],
 	["invalid", 400],
@@ -357,6 +517,207 @@ it("returns transient file previews without region IDs or writes", async () => {
 	}
 });
 
+vi.mock("~/infrastructure/services/tagging-service", () => ({
+	taggingService: {
+		getCcipFeature: () => ccip(),
+		getTags: async () => ({
+			general: { "fixture-old": 0.3 },
+			character: { "fixture-person": 0.85 },
+			ips: ["fixture-work"],
+			attributes: { "fixture-old": "general" },
+			ips_mapping: { "fixture-person": ["fixture-work"] },
+		}),
+	},
+}));
+it("queues only registered regions and fences reclaimed tag outputs", async () => {
+	const { processJob } =
+		await import("~/infrastructure/services/job-dispatch-service");
+	const {
+		tags,
+		tagNameRedirects,
+		characterIps,
+		mediaTags,
+		mediaCharacters,
+		mediaIps,
+	} = await import("@solid-imager/db/schema");
+	const [canonical] = await db
+		.insert(tags)
+		.values({ name: "fixture" })
+		.returning();
+	await db
+		.insert(tagNameRedirects)
+		.values({ name: "fixture-old", tagId: canonical.id });
+	const queue = createRepositories(getExecutor, console).job;
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
+	const [candidate] = await call(aiRouter.listRegions, { mediaId });
+	const inputs = { targets: [candidate] };
+	await expect(call(aiRouter.queueRegionTags, inputs)).rejects.toThrow();
+	const { ccipEmbeddings, regionImageEmbeddings, imageEmbeddings } =
+		await import("@solid-imager/db/schema");
+	const extraction = { ccip: true, gemma2: true, pixai: true };
+	const result = await call(aiRouter.queueRegionTags, {
+		targets: [candidate, candidate],
+		register: true,
+		extraction,
+	});
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	expect(row.state).toBe("registered");
+	const request = { targets: [row, row], extraction };
+	await expect(
+		call(aiRouter.queueRegionTags, {
+			targets: [row],
+			extraction: { ...extraction, pixai: false },
+		}),
+	).rejects.toThrow();
+	expect(result.jobIds).toHaveLength(1);
+	expect(await call(aiRouter.queueRegionTags, request)).toEqual(result);
+	const [old] = await queue.claimPending(1, {
+		includeTypes: ["region_tagging"],
+	});
+	const output: JobOutput = {};
+	await processJob(old, undefined, output);
+	await db
+		.update(jobs)
+		.set({ leaseExpiresAt: new Date(0) })
+		.where(eq(jobs.id, old.id));
+	await queue.requeueStaleInProgress();
+	const [current] = await queue.claimPending(1, {
+		includeTypes: ["region_tagging"],
+	});
+	await queue.finishAttempt(
+		old.id,
+		old.attemptCount ?? 0,
+		{ status: "completed", result: null },
+		old.claimToken,
+		output,
+	);
+	expect((await call(aiRouter.listRegions, { mediaId }))[0].links).toEqual([]);
+	for (const table of [ccipEmbeddings, regionImageEmbeddings]) {
+		expect(
+			await db.select().from(table).where(eq(table.regionId, row.id)),
+		).toEqual([]);
+	}
+	const accepted: JobOutput = {};
+	await processJob(current, undefined, accepted);
+	await queue.finishAttempt(
+		current.id,
+		current.attemptCount ?? 0,
+		{ status: "completed", result: null },
+		current.claimToken,
+		accepted,
+	);
+	const [cv] = await db
+		.select()
+		.from(ccipEmbeddings)
+		.where(eq(ccipEmbeddings.regionId, row.id));
+	const [gv] = await db
+		.select()
+		.from(regionImageEmbeddings)
+		.where(eq(regionImageEmbeddings.regionId, row.id));
+	expect(cv.embedding.slice(0, 2)).toEqual([1, 0]);
+	expect(gv.embedding.slice(0, 2)).toEqual([0, 1]);
+	expect(
+		await db
+			.select()
+			.from(imageEmbeddings)
+			.where(eq(imageEmbeddings.mediaId, mediaId)),
+	).toEqual([]);
+	const [queued] = await call(aiRouter.listRegions, { mediaId });
+	expect(queued.links).toMatchObject([
+		{
+			kind: "tag",
+			id: canonical.id,
+			name: "fixture",
+			origin: "ai",
+			confidence: expect.closeTo(0.3),
+		},
+		{
+			kind: "character",
+			name: "fixture-person",
+			origin: "ai",
+			confidence: expect.closeTo(0.85),
+		},
+		{ kind: "ip", name: "fixture-work", origin: "ai", confidence: null },
+	]);
+	const [single] = await call(aiRouter.changeRegion, {
+		...queued,
+		action: "tag",
+	});
+	expect(single.links).toEqual(queued.links);
+	expect(
+		await db
+			.select()
+			.from(characterIps)
+			.where(eq(characterIps.characterId, queued.links[1].id)),
+	).toEqual([
+		{ characterId: queued.links[1].id, ipId: queued.links[2].id, source: "AI" },
+	]);
+	expect(
+		await db.select().from(tags).where(eq(tags.id, canonical.id)),
+	).toMatchObject([{ attribute: "general" }]);
+	expect(
+		await db.select().from(tags).where(eq(tags.name, "fixture-old")),
+	).toEqual([]);
+	for (const table of [mediaTags, mediaCharacters, mediaIps]) {
+		expect(
+			await db.select().from(table).where(eq(table.mediaId, mediaId)),
+		).toEqual([]);
+	}
+});
+
+it("saves without inference and runs vector-only jobs without replacing tags", async () => {
+	const { ccipEmbeddings, regionImageEmbeddings } =
+		await import("@solid-imager/db/schema");
+	const { processJob } =
+		await import("~/infrastructure/services/job-dispatch-service");
+	const queue = createRepositories(getExecutor, console).job;
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	const extraction = { ccip: false, gemma2: false, pixai: false };
+	expect(
+		await call(aiRouter.queueRegionTags, {
+			targets: [row],
+			register: true,
+			extraction,
+		}),
+	).toEqual({ jobIds: [] });
+	gemma.mockClear();
+	ccip.mockClear();
+	for (const model of ["ccip", "gemma2"] as const) {
+		await call(aiRouter.queueRegionTags, {
+			targets: [row],
+			register: true,
+			extraction: { ...extraction, [model]: true },
+		});
+		const [job] = await queue.claimPending(1, {
+			includeTypes: ["region_tagging"],
+		});
+		const output: JobOutput = {};
+		await processJob(job, undefined, output);
+		await queue.finishAttempt(
+			job.id,
+			job.attemptCount ?? 0,
+			{ status: "completed", result: null },
+			job.claimToken,
+			output,
+		);
+		const [same] = await call(aiRouter.listRegions, { mediaId });
+		expect(same.links).toEqual(row.links);
+		expect(same.revision).toBe(row.revision);
+	}
+	expect(gemma).toHaveBeenCalledTimes(1);
+	expect(ccip).toHaveBeenCalledTimes(1);
+	await call(aiRouter.changeRegion, {
+		...row,
+		action: "edit",
+		box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+		reason: "new crop",
+	});
+	for (const table of [ccipEmbeddings, regionImageEmbeddings])
+		expect(
+			await db.select().from(table).where(eq(table.regionId, row.id)),
+		).toEqual([]);
+});
+
 const backupLaw = "region-metadata-without-original";
 oracleProperty({
 	id: backupLaw,
@@ -439,17 +800,48 @@ oracleProperty({
 });
 
 it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const { BackupService } =
 		await import("~/infrastructure/services/backup-service");
 	const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
-	const { mediaRegions } = await import("@solid-imager/db/schema");
-	const { eq } = await import("drizzle-orm");
+	const { mediaRegions, authors, regionLinks } =
+		await import("@solid-imager/db/schema");
+
 	const [first] = await call(aiRouter.listRegions, { mediaId });
 	const [edited] = await call(aiRouter.changeRegion, {
 		...first,
 		action: "state",
 		state: "excluded",
 	});
+	// Simulate a legacy region link that must survive backup but stay out of the editor.
+	const [author] = await db
+		.insert(authors)
+		.values({ name: "legacy artist" })
+		.returning();
+	await db
+		.insert(regionLinks)
+		.values({ regionId: edited.id, authorId: author.id });
+	const { regionChangeSchema, regionSearchSchema, regionKindSchema } =
+		await import("@solid-imager/core/tagging");
+	expect(regionKindSchema.safeParse("author").success).toBe(false);
+	expect(
+		regionChangeSchema.safeParse({
+			...edited,
+			action: "link",
+			kind: "author",
+			targetId: author.id,
+			remove: false,
+		}).success,
+	).toBe(false);
+	expect(
+		regionSearchSchema.safeParse({
+			targets: [{ kind: "author", id: author.id }],
+			sameRegion: true,
+			offset: 0,
+			favorite: false,
+			rating: 0,
+		}).success,
+	).toBe(false);
 	const dump = await new Response(
 		await BackupService.createDump(mediaSourceId),
 	).text();
@@ -485,6 +877,13 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 		await call(aiRouter.detectAndCropCharacters, { mediaId });
 		const rows = await call(aiRouter.listRegions, { mediaId });
 		expect(rows).toHaveLength(1);
+		expect(rows[0].links.some((link) => link.id === author.id)).toBe(false);
+		expect(
+			await db
+				.select()
+				.from(regionLinks)
+				.where(eq(regionLinks.authorId, author.id)),
+		).toMatchObject([{ regionId: rows[0].id }]);
 		restoredId ??= rows[0].id;
 		expect(rows[0].id).toBe(restoredId);
 		expect(

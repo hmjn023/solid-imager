@@ -1,3 +1,5 @@
+import { createRegionTargetSearch } from "./region-target-search";
+import { watchRegionTags } from "./region-job-events";
 import {
 	createEffect,
 	createSignal,
@@ -43,62 +45,104 @@ const names = {
 	character: "labels.character",
 	tag: "mediaSidebar.positiveTags",
 	ip: "regions.work",
-	author: "labels.authors",
 	category: "regions.category",
 	collection: "statisticsScreen.collection",
 	project: "labels.project",
 } as const;
-function Targets(props: {
-	api: Api;
-	items: RegionTarget[];
-	toggle: (item: RegionTarget, remove: boolean) => void;
-}) {
-	const [kind, setKind] = createSignal<RegionTarget["kind"]>("tag");
-	const [query, setQuery] = createSignal("");
-	const [matches, setMatches] = createSignal<RegionTarget[]>([]);
-	const [failed, setFailed] = createSignal(false);
-	let run = 0;
-	async function search() {
-		const token = ++run;
-		setFailed(false);
-		try {
-			const results = await props.api.regionTargets({
-				kind: kind(),
-				query: query(),
-			});
-			if (token === run) setMatches(results);
-		} catch {
-			if (token === run) setFailed(true);
-		}
-	}
+const groupNames = {
+	...names,
+	character: "labels.characters",
+	ip: "aiTaggingModal.iPsSeries",
+	tag: "oppaiOracleModal.generalTags",
+} as const;
+const groupOrder = [
+	"character",
+	"ip",
+	"tag",
+	...regionKinds.filter(
+		(kind) => kind !== "character" && kind !== "ip" && kind !== "tag",
+	),
+] as const;
+function Targets(
+	props: {
+		api: Api;
+		toggle: (item: RegionTarget, remove: boolean) => void;
+	} & (
+		| { grouped: true; items: MediaRegion["links"] }
+		| { grouped?: false; items: RegionTarget[] }
+	),
+) {
+	const { kind, query, matches, failed, search, selectKind, editQuery } =
+		createRegionTargetSearch((input) => props.api.regionTargets(input));
 	return (
 		<div class="space-y-2">
-			<div class="flex flex-wrap gap-1">
-				<For each={props.items}>
-					{(item) => (
-						<Button
-							size="sm"
-							variant="secondary"
-							class="max-w-full whitespace-normal break-all"
-							onClick={() => props.toggle(item, true)}
-						>
-							{t(names[item.kind])} · {item.name} ×
-						</Button>
-					)}
-				</For>
-			</div>
+			<Show
+				when={props.grouped && props.items}
+				fallback={
+					<div class="flex flex-wrap gap-1">
+						<For each={props.items}>
+							{(item) => (
+								<Button
+									size="sm"
+									variant="secondary"
+									class="max-w-full whitespace-normal break-all"
+									onClick={() => props.toggle(item, true)}
+								>
+									{t(names[item.kind])} · {item.name} ×
+								</Button>
+							)}
+						</For>
+					</div>
+				}
+			>
+				{(links) => (
+					<For each={groupOrder}>
+						{(group) => {
+							const items = () =>
+								links()
+									.filter((item) => item.kind === group)
+									.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0));
+							return (
+								<Show when={items().length}>
+									<h3 class="mb-2 font-semibold text-sm">
+										{t(groupNames[group])}
+									</h3>
+									<div class="flex flex-wrap gap-1">
+										<For each={items()}>
+											{(item) => (
+												<Button
+													size="sm"
+													variant="secondary"
+													class="max-w-full whitespace-normal break-all"
+													onClick={() => props.toggle(item, true)}
+												>
+													{item.name}
+													{item.confidence !== null &&
+														item.origin === "ai" &&
+														(group === "tag" || group === "character") && (
+															<span class="text-xs opacity-70">
+																({(item.confidence * 100).toFixed(1)}%)
+															</span>
+														)}{" "}
+													×
+												</Button>
+											)}
+										</For>
+									</div>
+								</Show>
+							);
+						}}
+					</For>
+				)}
+			</Show>
 			<div class="flex flex-wrap gap-1">
 				<For each={regionKinds}>
 					{(value) => (
 						<Button
 							size="sm"
 							variant={kind() === value ? "default" : "outline"}
-							onClick={() => {
-								setKind(value);
-								setQuery("");
-								setMatches([]);
-								void search();
-							}}
+							aria-pressed={kind() === value}
+							onClick={() => void selectKind(value)}
 						>
 							{t(names[value])}
 						</Button>
@@ -110,11 +154,7 @@ function Targets(props: {
 					placeholder={t("regions.targets")}
 					aria-label={t("regions.targets")}
 					value={query()}
-					onInput={(e) => {
-						setQuery(e.currentTarget.value);
-						run++;
-						setMatches([]);
-					}}
+					onInput={(e) => editQuery(e.currentTarget.value)}
 					onKeyDown={(e) => {
 						if (e.key === "Enter") {
 							e.preventDefault();
@@ -348,15 +388,15 @@ function Editor(props: {
 	api: Api;
 	change: (input: RegionChange) => void;
 }) {
-	const row = untrack(() => props.row);
-	const ref = regionRef(row);
-	const [label, setLabel] = createSignal(row.label),
-		[description, setDescription] = createSignal(row.description),
-		[rating, setRating] = createSignal(row.rating),
-		[favorite, setFavorite] = createSignal(row.favorite);
+	const initial = untrack(() => props.row);
+	const ref = () => regionRef(props.row);
+	const [label, setLabel] = createSignal(initial.label),
+		[description, setDescription] = createSignal(initial.description),
+		[rating, setRating] = createSignal(initial.rating),
+		[favorite, setFavorite] = createSignal(initial.favorite);
 	const save = () =>
 		props.change({
-			...ref,
+			...ref(),
 			action: "metadata",
 			metadata: {
 				label: label(),
@@ -366,16 +406,16 @@ function Editor(props: {
 			},
 		});
 	const dirty = () =>
-		label() !== row.label ||
-		description() !== row.description ||
-		rating() !== row.rating ||
-		favorite() !== row.favorite;
+		label() !== props.row.label ||
+		description() !== props.row.description ||
+		rating() !== props.row.rating ||
+		favorite() !== props.row.favorite;
 	const reportDirty = untrack(() => props.onDirty);
 	createEffect(dirty, (value) => reportDirty(value));
 	onCleanup(() => reportDirty(false));
 	return (
 		<div class="space-y-3 text-sm">
-			<Crop api={props.api} row={row} />
+			<Crop api={props.api} row={props.row} />
 			<label class="block">
 				{t("labels.name")}
 				<Input
@@ -421,10 +461,11 @@ function Editor(props: {
 			<fieldset disabled={dirty()} class="min-w-0 space-y-3">
 				<Targets
 					api={props.api}
-					items={row.links}
+					items={props.row.links}
+					grouped
 					toggle={(item, remove) =>
 						props.change({
-							...ref,
+							...ref(),
 							action: "link",
 							targetId: item.id,
 							kind: item.kind,
@@ -435,27 +476,26 @@ function Editor(props: {
 				<div class="flex flex-wrap gap-2">
 					<Button
 						variant="outline"
-						onClick={() => props.change({ ...ref, action: "tag" })}
+						onClick={() => props.change({ ...ref(), action: "tag" })}
 					>
 						{t("regions.tag")}
 					</Button>
 					<Button
 						variant="outline"
-						disabled={!row.links.some((item) => item.kind === "tag")}
-						onClick={() => props.change({ ...ref, action: "promote" })}
+						disabled={!props.row.links.some((item) => item.kind === "tag")}
+						onClick={() => props.change({ ...ref(), action: "promote" })}
 					>
 						{t("regions.promote")}
 					</Button>
 				</div>
 			</fieldset>
-			<Show when={row.viewedAt}>
+			<Show when={props.row.viewedAt}>
 				{(time) => (
 					<p>
 						{t("regions.visited", { time: new Date(time()).toLocaleString() })}
 					</p>
 				)}
 			</Show>
-			<p class="text-muted-foreground text-xs">{t("regions.vector")}</p>
 		</div>
 	);
 }
@@ -478,6 +518,12 @@ export function RegionInspector(props: {
 	const api = () => props.runtime.client.ai;
 	const current = () => rows().find((r) => r.id === active());
 	let epoch = 0;
+	let pendingReload = false;
+	onCleanup(
+		watchRegionTags((id) => {
+			if (props.media.id === id) reload();
+		}),
+	);
 	async function refresh(input?: RegionChange) {
 		const id = props.media.id;
 		const token = ++epoch;
@@ -491,6 +537,22 @@ export function RegionInspector(props: {
 			const registered = data.filter(
 				(r) => !r.stale && r.state === "registered",
 			);
+			const previous = current();
+			if (dirty() && previous && !input) {
+				// A completed tag job can advance the revision while metadata is being edited.
+				// Preserve the editor and only advance its reference if its base fields still match.
+				const fresh = registered.find((r) => r.id === previous.id);
+				if (
+					!fresh ||
+					fresh.label !== previous.label ||
+					fresh.description !== previous.description ||
+					fresh.favorite !== previous.favorite ||
+					fresh.rating !== previous.rating
+				) {
+					setError(t("regions.stale"));
+					return;
+				}
+			}
 			setRows(registered);
 			if (!registered.some((r) => r.id === active())) setActive("");
 			props.onSelect(active() ? id : null);
@@ -499,7 +561,13 @@ export function RegionInspector(props: {
 			if (token === epoch && input)
 				setError(e instanceof Error ? e.message : t("regions.error"));
 		} finally {
-			if (token === epoch) setBusy(false);
+			if (token === epoch) {
+				setBusy(false);
+				if (pendingReload) {
+					pendingReload = false;
+					reload();
+				}
+			}
 		}
 	}
 	function select(row?: MediaRegion) {
@@ -512,7 +580,11 @@ export function RegionInspector(props: {
 		if (row) void refresh({ ...regionRef(row), action: "view" });
 	}
 	const reload = () => {
-		if (!dirty()) void refresh();
+		if (busy()) {
+			pendingReload = true;
+			return;
+		}
+		void refresh();
 	};
 	createEffect(
 		() => [props.media.id, hash()] as const,
@@ -575,17 +647,23 @@ export function RegionInspector(props: {
 						{t("regions.gallery")}
 					</Button>
 				</div>
-				<Show when={current()} keyed>
+				<Show when={current()}>
 					{(row) => (
-						<Editor
-							onDirty={(value) => {
-								setDirty(value);
-								props.onDirty(value);
-							}}
-							row={row}
-							api={api()}
-							change={(input) => void refresh(input)}
-						/>
+						<Show when={row().id} keyed>
+							{(id) => (
+								<Editor
+									onDirty={(value) => {
+										setDirty(value);
+										props.onDirty(value);
+									}}
+									row={row()}
+									api={api()}
+									change={(input) => {
+										if ("id" in input && input.id === id) void refresh(input);
+									}}
+								/>
+							)}
+						</Show>
 					)}
 				</Show>
 			</fieldset>
@@ -602,6 +680,7 @@ export function RegionInspector(props: {
 			</Show>
 			<Show when={modal()}>
 				<CharacterCropModal
+					jobs={props.runtime.client.jobs}
 					isOpen
 					api={api()}
 					media={props.media}

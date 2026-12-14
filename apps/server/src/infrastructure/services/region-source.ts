@@ -9,6 +9,7 @@ import type {
 } from "@solid-imager/core/tagging";
 import {
 	assertRegion,
+	createJobRepository,
 	lockRegionSource,
 	recordDetections,
 } from "@solid-imager/db";
@@ -19,6 +20,8 @@ import {
 } from "@solid-imager/db/schema";
 import sharp from "sharp";
 
+import { createProcessMediaJob } from "@solid-imager/application/media-processing";
+import { notifySource } from "../events/state-notifications";
 import { db } from "~/infrastructure/db";
 
 async function lookupRegionMedia(
@@ -137,9 +140,10 @@ export async function materialize(
 	const target = path.join(source.root, fileName);
 	const bytes = Buffer.from(crop.imageBase64, "base64");
 	await writeFile(target, bytes, { flag: "wx" });
+	let saved: { mediaId: string };
 	try {
 		const file = await stat(target);
-		return await db.transaction(async (tx) => {
+		saved = await db.transaction(async (tx) => {
 			await lockRegionSource(tx, source);
 			await assertRegion(tx, source, input);
 			const [child] = await tx
@@ -166,10 +170,18 @@ export async function materialize(
 					transparent: input.transparent,
 				},
 			});
+			await createJobRepository(() => tx).create(
+				createProcessMediaJob(source.mediaSourceId, child.mediaId, source.root),
+			);
 			return child;
 		});
 	} catch (error) {
 		await unlink(target);
 		throw error;
 	}
+	notifySource(source.mediaSourceId, "media-added", {
+		mediaId: saved.mediaId,
+		filePath: fileName,
+	});
+	return saved;
 }

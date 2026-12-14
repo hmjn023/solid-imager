@@ -222,6 +222,7 @@ export function ConnectedCharacterCropModal(
 
 	return (
 		<SharedCharacterCropModal
+			jobs={runtime.client.jobs}
 			api={runtime.client.ai}
 			imageUrl={runtime.contentUrl(
 				props.media.mediaSourceId,

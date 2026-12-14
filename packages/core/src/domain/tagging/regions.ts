@@ -3,7 +3,6 @@ export const regionKinds = [
 	"tag",
 	"character",
 	"ip",
-	"author",
 	"category",
 	"project",
 	"collection",
@@ -60,6 +59,25 @@ export const regionRefSchema = z.object({
 	id: z.uuid(),
 	revision: z.int().positive(),
 });
+export const regionExtractionSchema = z.object({
+	ccip: z.boolean(),
+	gemma2: z.boolean(),
+	pixai: z.boolean(),
+});
+export type RegionExtraction = z.infer<typeof regionExtractionSchema>;
+export const queueRegionsSchema = z.object({
+	targets: z.array(regionRefSchema).min(1).max(200),
+	register: z.boolean().optional(),
+	extraction: regionExtractionSchema.optional(),
+});
+export type QueueRegions = z.infer<typeof queueRegionsSchema>;
+export const regionJobSchema = regionRefSchema.extend({
+	extraction: regionExtractionSchema
+		.refine((value) => value.ccip || value.gemma2 || value.pixai)
+		.optional(),
+});
+export type RegionJob = z.infer<typeof regionJobSchema>;
+
 export const regionChangeSchema = z.discriminatedUnion("action", [
 	z.object({
 		action: z.literal("add"),
@@ -104,6 +122,9 @@ export type RegionChange = z.infer<typeof regionChangeSchema>;
 export type RegionTarget = z.infer<typeof regionTargetSchema>;
 export type RegionSearch = z.infer<typeof regionSearchSchema>;
 
+// Legacy region authors remain round-trippable, but authors are managed on media only.
+export const archivedRegionKinds = [...regionKinds, "author"] as const;
+
 // Keep rejected predictions and the detector's original box across manual edits.
 export const archivedRegionSchema = regionSchema
 	.omit({ mediaId: true, stale: true, links: true })
@@ -115,6 +136,7 @@ export const archivedRegionSchema = regionSchema
 			.nullable(),
 		links: z.array(
 			regionTargetSchema.extend({
+				kind: z.enum(archivedRegionKinds),
 				origin: z.enum(["ai", "manual", "rejected"]),
 				confidence: z.number().nullable(),
 			}),

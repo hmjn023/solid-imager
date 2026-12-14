@@ -16049,6 +16049,108 @@
         }
       }
     },
+    "/ai/regions/queue-tags": {
+      "post": {
+        "operationId": "ai.queueRegionTags",
+        "summary": "選択領域の登録とAI抽出の予約",
+        "tags": [
+          "AI"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targets": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "id",
+                        "revision"
+                      ]
+                    }
+                  },
+                  "register": {
+                    "type": "boolean"
+                  },
+                  "extraction": {
+                    "type": "object",
+                    "properties": {
+                      "ccip": {
+                        "type": "boolean"
+                      },
+                      "gemma2": {
+                        "type": "boolean"
+                      },
+                      "pixai": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "ccip",
+                      "gemma2",
+                      "pixai"
+                    ]
+                  }
+                },
+                "required": [
+                  "targets"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jobIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "jobIds"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/regions/searchRegions": {
       "post": {
         "operationId": "ai.searchRegions",
@@ -16075,7 +16177,6 @@
                             "tag",
                             "character",
                             "ip",
-                            "author",
                             "category",
                             "project",
                             "collection"
@@ -16259,7 +16360,6 @@
                                 "tag",
                                 "character",
                                 "ip",
-                                "author",
                                 "category",
                                 "project",
                                 "collection"
@@ -16545,7 +16645,6 @@
                       "tag",
                       "character",
                       "ip",
-                      "author",
                       "category",
                       "project",
                       "collection"
@@ -16580,7 +16679,6 @@
                           "tag",
                           "character",
                           "ip",
-                          "author",
                           "category",
                           "project",
                           "collection"
@@ -16863,7 +16961,6 @@
                           "tag",
                           "character",
                           "ip",
-                          "author",
                           "category",
                           "project",
                           "collection"
@@ -17151,7 +17248,6 @@
                                 "tag",
                                 "character",
                                 "ip",
-                                "author",
                                 "category",
                                 "project",
                                 "collection"
@@ -17385,7 +17481,6 @@
                                 "tag",
                                 "character",
                                 "ip",
-                                "author",
                                 "category",
                                 "project",
                                 "collection"

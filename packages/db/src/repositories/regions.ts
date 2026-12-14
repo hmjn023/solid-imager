@@ -23,6 +23,8 @@ import {
 } from "@solid-imager/core/tagging";
 import {
 	medias,
+	ccipEmbeddings,
+	regionImageEmbeddings,
 	mediaRegions as r,
 	regionLinks as l,
 	tags,
@@ -35,6 +37,10 @@ import {
 	mediaTags,
 } from "../schema";
 import type { DrizzleExecutor } from "../types";
+
+import { resolveTagAssignments } from "./tag-repository";
+import { createCharacterRepository } from "./character-repository";
+import { createIpRepository } from "./ip-repository";
 
 export const regionMasters = {
 	tag: tags,
@@ -325,27 +331,48 @@ async function applyTags(
 	result: TaggingResponse,
 ) {
 	await tx.delete(l).where(and(eq(l.regionId, regionId), eq(l.origin, "ai")));
-	for (const [kind, entries] of [
-		["tag", result.general],
-		["character", result.character],
-		["ip", Object.fromEntries(result.ips.map((name) => [name, 1]))],
-	] as const) {
-		const table = regionMasters[kind];
-		for (const [name, confidence] of Object.entries(entries)) {
-			await tx
-				.insert(table)
-				.values({ name, source: "AI" })
-				.onConflictDoNothing();
-			const [item] = await tx
-				.select({ id: table.id })
-				.from(table)
-				.where(eq(table.name, name));
-			await tx
-				.insert(l)
-				.values({ regionId, [`${kind}Id`]: item.id, origin: "ai", confidence })
-				.onConflictDoNothing();
-		}
-	}
+	const assignments = await resolveTagAssignments(
+		tx,
+		Object.entries(result.general).map(([name, confidence]) => ({
+			name,
+			confidence,
+			type: "positive",
+			attribute: result.attributes[name],
+		})),
+		"AI",
+	);
+	const works = await createIpRepository(() => tx).findOrCreateBulk(
+		result.ips,
+		"AI",
+	);
+	const workIds = new Map(works.map((work) => [work.name, work.id]));
+	const people = await createCharacterRepository(() => tx).findOrCreateBulk(
+		Object.keys(result.character).map((name) => ({
+			name,
+			ipIds: (result.ips_mapping[name] ?? []).flatMap(
+				(work) => workIds.get(work) ?? [],
+			),
+		})),
+		"AI",
+	);
+	const links: (typeof l.$inferInsert)[] = [
+		...assignments.map(({ tagId, confidence }) => ({ tagId, confidence })),
+		...works.map((work) => ({ ipId: work.id })),
+		...people.map((person) => ({
+			characterId: person.id,
+			confidence: result.character[person.name],
+		})),
+	].map((item) => ({ ...item, regionId, origin: "ai" as const }));
+	if (links.length) await tx.insert(l).values(links).onConflictDoNothing();
+}
+export async function invalidateRegionVectors(
+	tx: Pick<DrizzleExecutor, "delete">,
+	regionId: string,
+) {
+	await tx.delete(ccipEmbeddings).where(eq(ccipEmbeddings.regionId, regionId));
+	await tx
+		.delete(regionImageEmbeddings)
+		.where(eq(regionImageEmbeddings.regionId, regionId));
 }
 export async function changeRegion(
 	db: DrizzleExecutor,
@@ -382,6 +409,7 @@ export async function changeRegion(
 			};
 			switch (input.action) {
 				case "edit":
+					await invalidateRegionVectors(tx, row.id);
 					Object.assign(patch, normalizeRegionBox(input.box), {
 						manualReason: input.reason,
 					});

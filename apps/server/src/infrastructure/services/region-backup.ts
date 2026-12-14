@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { or, and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
-	regionKinds,
+	archivedRegionKinds,
 	archivedRegionSchema,
 	regionBoxSchema,
 	type ArchivedRegion,
 } from "@solid-imager/core/tagging";
 import {
 	regionMasters,
+	invalidateRegionVectors,
 	regionDetectionKey,
 	normalizeRegionBox,
 	type DrizzleExecutor,
@@ -45,7 +46,7 @@ export async function exportRegions(mediaIds: string[]) {
 		.where(and(inArray(regions.mediaId, mediaIds), ne(regions.kind, "full")));
 	if (!rows.length) return result;
 	const targets = new Map<string, ArchivedRegion["links"]>();
-	for (const kind of regionKinds) {
+	for (const kind of archivedRegionKinds) {
 		const table = regionMasters[kind];
 		const entries = await db
 			.select({
@@ -194,6 +195,7 @@ export async function restoreRegions(
 						},
 					})
 					.returning({ id: regions.id });
+		await invalidateRegionVectors(tx, saved.id);
 		await tx.delete(links).where(eq(links.regionId, saved.id));
 		// Merged tag names may resolve to a single target. Keep explicit user choices ahead of predictions.
 		const rank = { manual: 0, rejected: 1, ai: 2 };

@@ -32,6 +32,7 @@ export type {
 export {
 	importBatchContextSchema,
 	importAiStages,
+	workerAiStages,
 	importWorkOwner,
 	type ImportWorkProgress,
 	type ImportWorkOwner,

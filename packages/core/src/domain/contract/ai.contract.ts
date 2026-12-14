@@ -1,5 +1,6 @@
 import {
 	regionSchema,
+	queueRegionsSchema,
 	regionChangeSchema,
 	regionKindSchema,
 	regionTargetSchema,
@@ -34,6 +35,17 @@ import {
 } from "../tagging/schemas";
 
 export const aiContract = {
+	queueRegionTags: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/queue-tags",
+				tags: ["AI"],
+				summary: "選択領域の登録とAI抽出の予約",
+			}),
+		)
+		.input(queueRegionsSchema)
+		.output(z.object({ jobIds: z.array(z.uuid()) })),
 	searchRegions: oc
 		.meta(
 			openapi({

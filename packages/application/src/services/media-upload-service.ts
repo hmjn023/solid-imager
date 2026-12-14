@@ -1,3 +1,4 @@
+import { createProcessMediaJob } from "./process-media-job";
 import type { UploadPhase } from "../ports/media-service";
 import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 import path from "node:path";
@@ -232,15 +233,11 @@ export class MediaUploadService {
 				]);
 			}
 
-			const prepareJob = {
-				type: "processMedia",
-				mediaSourceId: validatedSourceId,
-				payload: {
-					mediaId: insertedMedia.id,
-					sourcePath: basePath,
-					type: "processMedia",
-				},
-			};
+			const prepareJob = createProcessMediaJob(
+				validatedSourceId,
+				insertedMedia.id,
+				basePath,
+			);
 			if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
 			else await this.jobRepo.create(prepareJob);
 
@@ -297,15 +294,9 @@ export class MediaUploadService {
 		}
 
 		for (const item of newMediaItems) {
-			await this.jobRepo.create({
-				type: "processMedia",
-				mediaSourceId: validatedSourceId,
-				payload: {
-					mediaId: item.id,
-					sourcePath: directoryPath,
-					type: "processMedia",
-				},
-			});
+			await this.jobRepo.create(
+				createProcessMediaJob(validatedSourceId, item.id, directoryPath),
+			);
 		}
 	}
 }
