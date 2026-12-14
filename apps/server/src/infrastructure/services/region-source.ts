@@ -24,7 +24,7 @@ import { createProcessMediaJob } from "@solid-imager/application/media-processin
 import { notifySource } from "../events/state-notifications";
 import { db } from "~/infrastructure/db";
 
-export async function regionSource(
+async function lookupRegionMedia(
 	mediaId: string,
 	executor: Pick<typeof db, "select"> = db,
 ) {
@@ -43,9 +43,31 @@ export async function regionSource(
 		.where(eq(medias.id, mediaId));
 	if (!media || media.mediaType !== "image") throw new Error("Image required");
 	if (media.sourceType !== "local") throw new Error("Local source required");
-	const root = await realpath(
-		localConnectionSchema.parse(media.connectionInfo).path,
-	);
+	return {
+		...media,
+		mediaId,
+		path: localConnectionSchema.parse(media.connectionInfo).path,
+	};
+}
+
+export async function regionSource(
+	mediaId: string,
+	executor: Pick<typeof db, "select"> = db,
+) {
+	return inspectOriginal(await lookupRegionMedia(mediaId, executor));
+}
+
+export async function regionBackupSource(mediaId: string) {
+	// Only the original is optional. Propagate database and configuration failures.
+	const media = await lookupRegionMedia(mediaId);
+	return inspectOriginal(media).catch(() => null);
+}
+
+async function inspectOriginal(
+	media: Awaited<ReturnType<typeof lookupRegionMedia>>,
+) {
+	const { mediaId } = media;
+	const root = await realpath(media.path);
 	const fullPath = await realpath(path.resolve(root, media.filePath));
 	const relative = path.relative(root, fullPath);
 	if (

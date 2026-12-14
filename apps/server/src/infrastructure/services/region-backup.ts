@@ -19,7 +19,7 @@ import {
 	regionLinks as links,
 } from "@solid-imager/db/schema";
 import { db } from "~/infrastructure/db";
-import { regionSource } from "./region-source";
+import { regionBackupSource, regionSource } from "./region-source";
 type Executor = Pick<
 	DrizzleExecutor,
 	"select" | "insert" | "delete" | "update"
@@ -66,12 +66,18 @@ export async function exportRegions(mediaIds: string[]) {
 			targets.set(regionId, list);
 		}
 	}
-	const sources = new Map<string, { revision: string; digest: string }>();
+	const sources = new Map<
+		string,
+		{ revision: string | null; digest: string | null }
+	>();
 	for (const row of rows) {
 		let source = sources.get(row.mediaId);
 		if (!source) {
-			const s = await regionSource(row.mediaId);
-			source = { revision: s.revision, digest: await digest(s.fullPath) };
+			const s = await regionBackupSource(row.mediaId);
+			source = {
+				revision: s?.revision ?? null,
+				digest: s ? await digest(s.fullPath).catch(() => null) : null,
+			};
 			sources.set(row.mediaId, source);
 		}
 		const list = result.get(row.mediaId) ?? [];

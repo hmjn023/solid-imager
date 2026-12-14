@@ -2,7 +2,7 @@ import type { JobOutput } from "@solid-imager/core/jobs";
 import { getExecutor } from "~/infrastructure/db/executor";
 import { and, eq, sql } from "drizzle-orm";
 import { jobs } from "@solid-imager/db/schema";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
@@ -716,6 +716,87 @@ it("saves without inference and runs vector-only jobs without replacing tags", a
 		expect(
 			await db.select().from(table).where(eq(table.regionId, row.id)),
 		).toEqual([]);
+});
+
+const backupLaw = "region-metadata-without-original";
+oracleProperty({
+	id: backupLaw,
+	law: {
+		statement:
+			"A missing original preserves region metadata and clears only its digest.",
+		authority: "#617",
+		limits: "Local PGlite, NDJSON and metadata-only TAR exports.",
+	},
+	owns: ["src/infrastructure/services/region-backup.ts"],
+	histories: {
+		arbitrary: fc.constantFrom("ndjson" as const, "tar" as const),
+		runs: 2,
+		fixedSeeds: [617],
+		fixed: [
+			{ name: "plain", history: "ndjson" as const },
+			{ name: "archive", history: "tar" as const },
+		],
+	},
+	model: () => [null],
+	driver: async (mode, observe) => {
+		const { BackupService } =
+			await import("~/infrastructure/services/backup-service");
+		const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
+		const read = (dump: string) =>
+			dump
+				.trim()
+				.split("\n")
+				.map((line) => mediaDumpItemSchema.parse(JSON.parse(line)))
+				.find((item) => item.id === mediaId)?.regions;
+		await call(aiRouter.detectAndCropCharacters, { mediaId });
+		const before = read(
+			await new Response(await BackupService.createDump(mediaSourceId)).text(),
+		);
+		expect(before?.[0].originalDigest).toMatch(/^[a-f0-9]{64}$/);
+		const file = join(root, "sample.png");
+		await rename(file, file + ".offline");
+		try {
+			const stream = await BackupService.createDump(mediaSourceId, mode, {
+				includeImages: false,
+			});
+			let dump = "";
+			if (mode === "tar") {
+				const { extract } = await import("tar-stream");
+				const { pipeline } = await import("node:stream/promises");
+				const { text } = await import("node:stream/consumers");
+				const archive = extract();
+				archive.on("entry", (header, entry, next) => {
+					void text(entry).then((value) => {
+						if (header.name === "dump.ndjson") dump = value;
+						next();
+					}, next);
+				});
+				await pipeline(stream, archive);
+			} else dump = await new Response(stream).text();
+			const regions = read(dump);
+			expect(regions).toEqual(
+				before?.map((row) => ({ ...row, originalDigest: null })),
+			);
+			observe("digest", regions?.[0].originalDigest);
+		} finally {
+			await rename(file + ".offline", file);
+		}
+	},
+	check: (mode, trace, model) =>
+		differs(
+			mode,
+			backupLaw,
+			trace.map((t) => t.value),
+			model,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "trust missing original",
+			law: backupLaw,
+			history: { fixed: "plain" },
+			corrupt: (trace) => trace.map((t) => ({ ...t, value: "old" })),
+		},
+	],
 });
 
 it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
