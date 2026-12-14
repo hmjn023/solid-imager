@@ -1,5 +1,6 @@
 import type {
 	RegionChange,
+	QueueRegions,
 	MediaRegion,
 	RegionRef,
 	RegionTarget,
@@ -49,9 +50,7 @@ export type MediaRuntimeClient = {
 			kind: RegionTarget["kind"];
 			query: string;
 		}) => Promise<RegionTarget[]>;
-		queueRegionTags: (input: {
-			targets: RegionRef[];
-		}) => Promise<{ jobIds: string[] }>;
+		queueRegionTags: (input: QueueRegions) => Promise<{ jobIds: string[] }>;
 		searchRegions: (
 			input: RegionSearch,
 		) => Promise<(MediaRegion & { mediaSourceId: string })[]>;

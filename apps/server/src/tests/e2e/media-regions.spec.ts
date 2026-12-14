@@ -21,14 +21,54 @@ test("manual region persists without running detection and can be rendered", asy
 	};
 	await open();
 	const modal = page.getByRole("dialog");
+	const initialSize = page.viewportSize();
+	for (const width of [390, 768, 1280]) {
+		await page.setViewportSize({ width, height: 844 });
+		const detect = modal.getByRole("button", {
+			name: "人物を検出",
+			exact: true,
+		});
+		await expect(detect).toBeVisible();
+		await expect
+			.poll(async () => modal.evaluate((el) => el.scrollWidth - el.clientWidth))
+			.toBeLessThanOrEqual(1);
+		const header = await modal
+			.locator('[data-slot="dialog-header"]')
+			.boundingBox();
+		const button = await detect.boundingBox();
+		if (!header || !button) throw new Error("Missing crop controls");
+		expect(button.y).toBeGreaterThanOrEqual(header.y + header.height + 4);
+		for (const name of ["背景を透過", "除外を表示"]) {
+			const checkbox = modal.getByRole("checkbox", { name });
+			await expect(checkbox).toBeInViewport();
+			const control = await checkbox.boundingBox();
+			const label = await modal.getByText(name, { exact: true }).boundingBox();
+			if (!control || !label) throw new Error("Missing checkbox");
+			expect(control.y).toBeGreaterThanOrEqual(header.y + header.height);
+			expect(label.x).toBeGreaterThanOrEqual(control.x + control.width + 4);
+		}
+	}
+	if (initialSize) await page.setViewportSize(initialSize);
 	await modal.getByRole("button", { name: "手動で追加" }).click();
 	await modal.getByRole("button", { name: "保存", exact: true }).click();
 	await expect(modal.getByText(/登録済み/).first()).toBeVisible();
+	await modal.getByText("Gemma2抽出", { exact: true }).click();
+	await expect(
+		modal.getByRole("checkbox", { name: "Gemma2抽出" }),
+	).toBeChecked();
 	await page.keyboard.press("Escape");
 	await page.reload();
 	await waitForAppHydration(page);
 	await open();
-	await modal.getByRole("button", { name: "プレビュー" }).first().click();
+	await expect(modal.getByRole("button", { name: "プレビュー" })).toHaveCount(
+		0,
+	);
+	await expect(
+		modal.getByRole("checkbox", { name: "Gemma2抽出" }),
+	).toBeChecked();
+	await expect(
+		modal.getByRole("checkbox", { name: "CCIP抽出" }),
+	).not.toBeChecked();
 	await expect(
 		modal.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
@@ -84,6 +124,44 @@ test("keeps committed revisions after a failed batch item", async ({
 		await modal.getByRole("button", { name: "手動で追加" }).click();
 		await modal.getByRole("button", { name: "保存", exact: true }).click();
 	}
+	const list = modal.getByRole("region", { name: "領域とプレビュー" });
+	await expect(
+		list.getByRole("link", { name: "切り抜きをダウンロード" }).nth(1),
+	).toBeVisible();
+	const originalSize = page.viewportSize();
+	for (const [width, height] of [
+		[390, 844],
+		[1280, 720],
+		[844, 390],
+	] as const) {
+		await page.setViewportSize({ width, height });
+		await modal.evaluate(async (el) => {
+			await Promise.allSettled(
+				el.getAnimations().map((animation) => animation.finished),
+			);
+		});
+		const original = modal.locator(".crop-original img");
+		const save = modal.getByRole("button", { name: "選択した領域を保存" });
+		await expect(save).toBeInViewport({ ratio: 1 });
+		await expect(original).toBeInViewport();
+		await expect
+			.poll(() => modal.evaluate((el) => el.scrollHeight - el.clientHeight))
+			.toBeLessThanOrEqual(1);
+		await list.evaluate((el) => {
+			el.scrollTop = 0;
+		});
+		const before = await original.boundingBox();
+		const footer = await save.boundingBox();
+		await list.hover();
+		await page.mouse.wheel(0, 1000);
+		await expect
+			.poll(() => list.evaluate((el) => el.scrollTop))
+			.toBeGreaterThan(0);
+		expect(await original.boundingBox()).toEqual(before);
+		expect(await save.boundingBox()).toEqual(footer);
+		expect(await modal.evaluate((el) => el.scrollTop)).toBe(0);
+	}
+	if (originalSize) await page.setViewportSize(originalSize);
 	for (const number of [1, 2])
 		await modal
 			.getByText(new RegExp("領域 " + number + " "))
@@ -163,20 +241,30 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	await waitForAppHydration(page);
 	await page.getByRole("button", { name: "人物領域を管理" }).click();
 	const modal = page.getByRole("dialog");
+	await expect(modal.getByText(/Before job/)).toBeVisible();
+	const downloads = modal.getByRole("link", { name: "切り抜きをダウンロード" });
+	await expect(downloads).toHaveCount(
+		await modal.getByRole("button", { name: "編集", exact: true }).count(),
+	);
 	await modal.getByText(/Before job/).click();
-	await modal
-		.getByRole("button", { name: "登録済みの選択にAIタグ付け" })
-		.click();
+	await modal.getByText("CCIP抽出", { exact: true }).click();
+	await modal.getByText("PixAIでタグ抽出", { exact: true }).click();
+	const queued = page.waitForRequest((req) =>
+		req.url().endsWith("/ai/regions/queue-tags"),
+	);
+	await modal.getByRole("button", { name: "選択した領域を保存" }).click();
+	expect((await queued).postDataJSON()).toMatchObject({
+		register: true,
+		extraction: { ccip: true, gemma2: false, pixai: true },
+	});
 	await expect(modal.getByText(/件の領域をジョブに登録しました/)).toBeVisible();
 	await rename(row.revision + 1, "After job");
 	await expect(modal.getByText(/After job/)).toBeVisible({ timeout: 12000 });
-	await modal
-		.getByText(/After job/)
-		.locator("../..")
-		.getByRole("button", { name: "プレビュー" })
-		.click();
 	await expect(
-		modal.getByRole("link", { name: "切り抜きをダウンロード" }),
+		modal
+			.getByText(/After job/)
+			.locator("../..")
+			.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("button", { name: /After job/ })).toBeVisible();

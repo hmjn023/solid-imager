@@ -16052,7 +16052,7 @@
     "/ai/regions/queue-tags": {
       "post": {
         "operationId": "ai.queueRegionTags",
-        "summary": "選択した領域のAIタグ付けを予約",
+        "summary": "選択領域の登録とAI抽出の予約",
         "tags": [
           "AI"
         ],
@@ -16092,6 +16092,28 @@
                         "revision"
                       ]
                     }
+                  },
+                  "register": {
+                    "type": "boolean"
+                  },
+                  "extraction": {
+                    "type": "object",
+                    "properties": {
+                      "ccip": {
+                        "type": "boolean"
+                      },
+                      "gemma2": {
+                        "type": "boolean"
+                      },
+                      "pixai": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "ccip",
+                      "gemma2",
+                      "pixai"
+                    ]
                   }
                 },
                 "required": [

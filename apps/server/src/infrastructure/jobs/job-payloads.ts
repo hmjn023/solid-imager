@@ -12,7 +12,7 @@ import {
 import { embeddingExtractionPayloadSchema } from "@solid-imager/core/search";
 import {
 	batchCcipExtractionRequestSchema,
-	regionRefSchema,
+	regionJobSchema,
 } from "@solid-imager/core/tagging";
 import { tagDictionaryJobPayloadSchema } from "@solid-imager/core/tags";
 import { generateThumbnailJobPayloadSchema } from "@solid-imager/core/thumbnails";
@@ -106,7 +106,7 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 		retryPayload.extend(importBatchContextSchema.shape),
 	),
 	workerJob("downloadImage", downloadItemSchema.required({ targetUrl: true })),
-	workerJob("region_tagging", regionRefSchema),
+	workerJob("region_tagging", regionJobSchema),
 	workerJob("auto_tagging", autoTaggingPayloadSchema),
 	workerJob("extract_embedding_vector", embeddingExtractionPayloadSchema),
 	workerJob("extract_embedding_batch", batchPayloadSchema, "global"),

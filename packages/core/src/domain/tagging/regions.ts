@@ -59,6 +59,25 @@ export const regionRefSchema = z.object({
 	id: z.uuid(),
 	revision: z.int().positive(),
 });
+export const regionExtractionSchema = z.object({
+	ccip: z.boolean(),
+	gemma2: z.boolean(),
+	pixai: z.boolean(),
+});
+export type RegionExtraction = z.infer<typeof regionExtractionSchema>;
+export const queueRegionsSchema = z.object({
+	targets: z.array(regionRefSchema).min(1).max(200),
+	register: z.boolean().optional(),
+	extraction: regionExtractionSchema.optional(),
+});
+export type QueueRegions = z.infer<typeof queueRegionsSchema>;
+export const regionJobSchema = regionRefSchema.extend({
+	extraction: regionExtractionSchema
+		.refine((value) => value.ccip || value.gemma2 || value.pixai)
+		.optional(),
+});
+export type RegionJob = z.infer<typeof regionJobSchema>;
+
 export const regionChangeSchema = z.discriminatedUnion("action", [
 	z.object({
 		action: z.literal("add"),

@@ -50,6 +50,12 @@ const handler = new OpenAPIHandler(
 		],
 	},
 );
+const gemma = vi.fn(async () =>
+	Array.from({ length: 768 }, (_, i) => Number(i === 1)),
+);
+const ccip = vi.fn(async () => ({
+	feature: Array.from({ length: 768 }, (_, i) => Number(i === 0)),
+}));
 vi.mock("~/infrastructure/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
@@ -60,6 +66,7 @@ vi.mock("~/infrastructure/service-registry", () => ({
 				},
 			}),
 		}),
+		getAiClient: () => ({ extractImageEmbedding: gemma }),
 		getMediaRepository: () => repositories.media,
 		getSourceRepository: () => repositories.source,
 	},
@@ -363,6 +370,7 @@ it("returns transient file previews without region IDs or writes", async () => {
 
 vi.mock("~/infrastructure/services/tagging-service", () => ({
 	taggingService: {
+		getCcipFeature: () => ccip(),
 		getTags: async () => ({
 			general: { "fixture-old": 0.3 },
 			character: { "fixture-person": 0.85 },
@@ -395,13 +403,23 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 	const [candidate] = await call(aiRouter.listRegions, { mediaId });
 	const inputs = { targets: [candidate] };
 	await expect(call(aiRouter.queueRegionTags, inputs)).rejects.toThrow();
-	const [row] = await call(aiRouter.changeRegion, {
-		...candidate,
-		action: "state",
-		state: "registered",
+	const { ccipEmbeddings, regionImageEmbeddings, imageEmbeddings } =
+		await import("@solid-imager/db/schema");
+	const extraction = { ccip: true, gemma2: true, pixai: true };
+	const result = await call(aiRouter.queueRegionTags, {
+		targets: [candidate, candidate],
+		register: true,
+		extraction,
 	});
-	const request = { targets: [row, row] };
-	const result = await call(aiRouter.queueRegionTags, request);
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	expect(row.state).toBe("registered");
+	const request = { targets: [row, row], extraction };
+	await expect(
+		call(aiRouter.queueRegionTags, {
+			targets: [row],
+			extraction: { ...extraction, pixai: false },
+		}),
+	).rejects.toThrow();
 	expect(result.jobIds).toHaveLength(1);
 	expect(await call(aiRouter.queueRegionTags, request)).toEqual(result);
 	const [old] = await queue.claimPending(1, {
@@ -425,6 +443,11 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 		output,
 	);
 	expect((await call(aiRouter.listRegions, { mediaId }))[0].links).toEqual([]);
+	for (const table of [ccipEmbeddings, regionImageEmbeddings]) {
+		expect(
+			await db.select().from(table).where(eq(table.regionId, row.id)),
+		).toEqual([]);
+	}
 	const accepted: JobOutput = {};
 	await processJob(current, undefined, accepted);
 	await queue.finishAttempt(
@@ -434,6 +457,22 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 		current.claimToken,
 		accepted,
 	);
+	const [cv] = await db
+		.select()
+		.from(ccipEmbeddings)
+		.where(eq(ccipEmbeddings.regionId, row.id));
+	const [gv] = await db
+		.select()
+		.from(regionImageEmbeddings)
+		.where(eq(regionImageEmbeddings.regionId, row.id));
+	expect(cv.embedding.slice(0, 2)).toEqual([1, 0]);
+	expect(gv.embedding.slice(0, 2)).toEqual([0, 1]);
+	expect(
+		await db
+			.select()
+			.from(imageEmbeddings)
+			.where(eq(imageEmbeddings.mediaId, mediaId)),
+	).toEqual([]);
 	const [queued] = await call(aiRouter.listRegions, { mediaId });
 	expect(queued.links).toMatchObject([
 		{
@@ -475,6 +514,59 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 			await db.select().from(table).where(eq(table.mediaId, mediaId)),
 		).toEqual([]);
 	}
+});
+
+it("saves without inference and runs vector-only jobs without replacing tags", async () => {
+	const { ccipEmbeddings, regionImageEmbeddings } =
+		await import("@solid-imager/db/schema");
+	const { processJob } =
+		await import("~/infrastructure/services/job-dispatch-service");
+	const queue = createRepositories(getExecutor, console).job;
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	const extraction = { ccip: false, gemma2: false, pixai: false };
+	expect(
+		await call(aiRouter.queueRegionTags, {
+			targets: [row],
+			register: true,
+			extraction,
+		}),
+	).toEqual({ jobIds: [] });
+	gemma.mockClear();
+	ccip.mockClear();
+	for (const model of ["ccip", "gemma2"] as const) {
+		await call(aiRouter.queueRegionTags, {
+			targets: [row],
+			register: true,
+			extraction: { ...extraction, [model]: true },
+		});
+		const [job] = await queue.claimPending(1, {
+			includeTypes: ["region_tagging"],
+		});
+		const output: JobOutput = {};
+		await processJob(job, undefined, output);
+		await queue.finishAttempt(
+			job.id,
+			job.attemptCount ?? 0,
+			{ status: "completed", result: null },
+			job.claimToken,
+			output,
+		);
+		const [same] = await call(aiRouter.listRegions, { mediaId });
+		expect(same.links).toEqual(row.links);
+		expect(same.revision).toBe(row.revision);
+	}
+	expect(gemma).toHaveBeenCalledTimes(1);
+	expect(ccip).toHaveBeenCalledTimes(1);
+	await call(aiRouter.changeRegion, {
+		...row,
+		action: "edit",
+		box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+		reason: "new crop",
+	});
+	for (const table of [ccipEmbeddings, regionImageEmbeddings])
+		expect(
+			await db.select().from(table).where(eq(table.regionId, row.id)),
+		).toEqual([]);
 });
 
 it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {

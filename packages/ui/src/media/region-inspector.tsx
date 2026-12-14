@@ -496,7 +496,6 @@ function Editor(props: {
 					</p>
 				)}
 			</Show>
-			<p class="text-muted-foreground text-xs">{t("regions.vector")}</p>
 		</div>
 	);
 }

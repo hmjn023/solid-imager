@@ -533,7 +533,7 @@ export const aiRouter = os.router({
 	),
 
 	queueRegionTags: os.queueRegionTags.handler(async ({ input }) => {
-		const jobIds = await queueRegionTags(input.targets);
+		const jobIds = await queueRegionTags(input);
 		for (const id of jobIds) notifyBatchQueued(id);
 		return { jobIds };
 	}),

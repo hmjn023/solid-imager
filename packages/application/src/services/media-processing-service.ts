@@ -1,3 +1,4 @@
+import { createProcessMediaJob } from "./process-media-job";
 import path from "node:path";
 import type {
 	Character,
@@ -173,15 +174,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		}
 
 		// Step 3: Queue processMedia job
-		const prepareJob = {
-			type: "processMedia",
-			mediaSourceId,
-			payload: {
-				mediaId: media.id,
-				sourcePath: basePath,
-				type: "processMedia",
-			},
-		};
+		const prepareJob = createProcessMediaJob(mediaSourceId, media.id, basePath);
 		if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
 		else await this.jobRepo.create(prepareJob);
 

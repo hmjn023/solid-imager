@@ -9,6 +9,7 @@ import {
 } from "@solid-imager/core/tagging";
 import {
 	regionMasters,
+	invalidateRegionVectors,
 	regionDetectionKey,
 	normalizeRegionBox,
 	type DrizzleExecutor,
@@ -188,6 +189,7 @@ export async function restoreRegions(
 						},
 					})
 					.returning({ id: regions.id });
+		await invalidateRegionVectors(tx, saved.id);
 		await tx.delete(links).where(eq(links.regionId, saved.id));
 		// Merged tag names may resolve to a single target. Keep explicit user choices ahead of predictions.
 		const rank = { manual: 0, rejected: 1, ai: 2 };

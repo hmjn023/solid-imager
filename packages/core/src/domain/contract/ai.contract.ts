@@ -1,5 +1,6 @@
 import {
 	regionSchema,
+	queueRegionsSchema,
 	regionChangeSchema,
 	regionKindSchema,
 	regionTargetSchema,
@@ -40,10 +41,10 @@ export const aiContract = {
 				method: "POST",
 				path: "/ai/regions/queue-tags",
 				tags: ["AI"],
-				summary: "選択した領域のAIタグ付けを予約",
+				summary: "選択領域の登録とAI抽出の予約",
 			}),
 		)
-		.input(z.object({ targets: z.array(regionRefSchema).min(1).max(200) }))
+		.input(queueRegionsSchema)
 		.output(z.object({ jobIds: z.array(z.uuid()) })),
 	searchRegions: oc
 		.meta(

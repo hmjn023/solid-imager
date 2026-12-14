@@ -23,6 +23,8 @@ import {
 } from "@solid-imager/core/tagging";
 import {
 	medias,
+	ccipEmbeddings,
+	regionImageEmbeddings,
 	mediaRegions as r,
 	regionLinks as l,
 	tags,
@@ -363,6 +365,15 @@ async function applyTags(
 	].map((item) => ({ ...item, regionId, origin: "ai" as const }));
 	if (links.length) await tx.insert(l).values(links).onConflictDoNothing();
 }
+export async function invalidateRegionVectors(
+	tx: Pick<DrizzleExecutor, "delete">,
+	regionId: string,
+) {
+	await tx.delete(ccipEmbeddings).where(eq(ccipEmbeddings.regionId, regionId));
+	await tx
+		.delete(regionImageEmbeddings)
+		.where(eq(regionImageEmbeddings.regionId, regionId));
+}
 export async function changeRegion(
 	db: DrizzleExecutor,
 	s: RegionSource,
@@ -398,6 +409,7 @@ export async function changeRegion(
 			};
 			switch (input.action) {
 				case "edit":
+					await invalidateRegionVectors(tx, row.id);
 					Object.assign(patch, normalizeRegionBox(input.box), {
 						manualReason: input.reason,
 					});

@@ -350,6 +350,24 @@ export const ccipEmbeddings = pgTable(
 	],
 );
 
+/** Crop embeddings must never replace the full image's EmbeddingGemma vector. */
+export const regionImageEmbeddings = pgTable(
+	"region_image_embeddings",
+	{
+		regionId: uuid("region_id")
+			.notNull()
+			.references(() => mediaRegions.id, { onDelete: "cascade" }),
+		embedding: ccipVector("embedding").notNull(),
+		model: text("model").notNull(),
+		version: integer("version").notNull(),
+		mediaModifiedAt: timestamp("media_modified_at").notNull(),
+		extractedAt: timestamp("extracted_at").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.regionId, table.model, table.version] }),
+	],
+);
+
 /** EmbeddingGemma 2 image embeddings, kept separate from character embeddings. */
 export const imageEmbeddings = pgTable(
 	"image_embeddings",
