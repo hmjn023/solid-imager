@@ -266,6 +266,7 @@ export const mediaRegions = pgTable(
 			.default("candidate"),
 		revision: integer("revision").notNull().default(1),
 		detectionKey: text("detection_key").unique(),
+		archiveId: uuid("archive_id"),
 		sourceRevision: text("source_revision"),
 		sourceWidth: integer("source_width"),
 		sourceHeight: integer("source_height"),
@@ -293,6 +294,7 @@ export const mediaRegions = pgTable(
 			"media_regions_state",
 			sql`${table.state} IN ('candidate','registered','excluded')`,
 		),
+		unique().on(table.mediaId, table.archiveId),
 		index("idx_media_regions_media_id").on(table.mediaId),
 		uniqueIndex("uq_media_regions_full_media_id")
 			.on(table.mediaId)

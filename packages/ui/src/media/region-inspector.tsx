@@ -6,7 +6,7 @@ import {
 	Show,
 	untrack,
 } from "solid-js";
-import { Link } from "@tanstack/solid-router";
+import { Link, useLocation } from "@tanstack/solid-router";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
 import {
@@ -343,6 +343,7 @@ function Gallery(props: {
 	);
 }
 function Editor(props: {
+	onDirty: (value: boolean) => void;
 	row: MediaRegion;
 	api: Api;
 	change: (input: RegionChange) => void;
@@ -369,6 +370,9 @@ function Editor(props: {
 		description() !== row.description ||
 		rating() !== row.rating ||
 		favorite() !== row.favorite;
+	const reportDirty = untrack(() => props.onDirty);
+	createEffect(dirty, (value) => reportDirty(value));
+	onCleanup(() => reportDirty(false));
 	return (
 		<div class="space-y-3 text-sm">
 			<Crop api={props.api} row={row} />
@@ -456,11 +460,15 @@ function Editor(props: {
 	);
 }
 export function RegionInspector(props: {
+	onDirty: (value: boolean) => void;
+	confirmSelection: (action: () => void) => void;
 	runtime: MediaRuntimeValue;
 	media: MediaDetails;
 	onSelect: (mediaId: string | null) => void;
 	onUpdate?: () => void;
 }) {
+	const hash = useLocation({ select: (location) => location.hash });
+	const [dirty, setDirty] = createSignal(false);
 	const [active, setActive] = createSignal(""),
 		[rows, setRows] = createSignal<MediaRegion[]>([]);
 	const [modal, setModal] = createSignal(false),
@@ -495,21 +503,27 @@ export function RegionInspector(props: {
 		}
 	}
 	function select(row?: MediaRegion) {
+		if ((row?.id ?? "") === active()) return;
+		props.confirmSelection(() => activate(row));
+	}
+	function activate(row?: MediaRegion) {
 		setActive(row?.id ?? "");
 		props.onSelect(row?.mediaId ?? null);
 		if (row) void refresh({ ...regionRef(row), action: "view" });
 	}
-	const reload = () => void refresh();
+	const reload = () => {
+		if (!dirty()) void refresh();
+	};
 	createEffect(
-		() => props.media.id,
-		() =>
+		() => [props.media.id, hash()] as const,
+		([, fragment]) =>
 			untrack(() => {
-				setActive(window.location.hash.replace(/^#region-/, ""));
+				setActive(fragment.replace(/^#?region-/, ""));
 				setRows([]);
 				props.onSelect(null);
 				setModal(false);
 				setGallery(false);
-				reload();
+				void refresh();
 			}),
 	);
 	regionChanged.addEventListener("change", reload);
@@ -544,16 +558,30 @@ export function RegionInspector(props: {
 							)}
 						</For>
 					</Show>
-					<Button size="sm" variant="outline" onClick={() => setModal(true)}>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={dirty()}
+						onClick={() => setModal(true)}
+					>
 						{t("regions.manage")}
 					</Button>
-					<Button size="sm" variant="outline" onClick={() => setGallery(true)}>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={dirty()}
+						onClick={() => setGallery(true)}
+					>
 						{t("regions.gallery")}
 					</Button>
 				</div>
 				<Show when={current()} keyed>
 					{(row) => (
 						<Editor
+							onDirty={(value) => {
+								setDirty(value);
+								props.onDirty(value);
+							}}
 							row={row}
 							api={api()}
 							change={(input) => void refresh(input)}

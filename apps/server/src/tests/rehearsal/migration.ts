@@ -118,7 +118,7 @@ export async function snapshot(db: DrizzleExecutor) {
 			.select({
 				row:
 					table === mediaRegions
-						? sql<string>`(jsonb_build_object('state','candidate','revision',1,'detection_key',null,'source_revision',null,'source_width',null,'source_height',null,'label',null,'manual_reason',null,'description','','favorite',false,'rating',0,'viewed_at',null) || to_jsonb(t))::text`
+						? sql<string>`(jsonb_build_object('state','candidate','revision',1,'detection_key',null,'archive_id',null,'source_revision',null,'source_width',null,'source_height',null,'label',null,'manual_reason',null,'description','','favorite',false,'rating',0,'viewed_at',null) || to_jsonb(t))::text`
 						: table === jobs
 							? sql<string>`CASE WHEN to_jsonb(t)->>'claim_token' IS NULL AND to_jsonb(t)->>'lease_expires_at' IS NULL AND to_jsonb(t)->>'available_at' IS NULL AND coalesce(to_jsonb(t)->>'retry_count','0')='0' THEN (to_jsonb(t) - 'claim_token' - 'lease_expires_at' - 'available_at' - 'retry_count')::text ELSE to_jsonb(t)::text END`
 							: sql<string>`to_jsonb(t)::text`,

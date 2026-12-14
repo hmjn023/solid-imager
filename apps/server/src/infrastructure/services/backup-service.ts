@@ -484,7 +484,7 @@ export const BackupService = {
 			for (const item of validItems) {
 				const mediaId = mediaPathToId.get(item.filePath ?? "");
 				if (mediaId && item.regions?.length)
-					await restoreRegions(tx, mediaId, item.regions);
+					await restoreRegions(tx, mediaId, item.regions, tagMap);
 			}
 			if (job) await lockCurrentJob(tx, job);
 		};
@@ -574,6 +574,10 @@ export const BackupService = {
 		const ipNames = new Set<string>();
 
 		for (const item of validItems) {
+			for (const region of item.regions ?? [])
+				for (const link of region.links) {
+					if (link.kind === "tag") tagNames.add(link.name);
+				}
 			if (item.tags) {
 				for (const t of item.tags) {
 					if (t.name) {

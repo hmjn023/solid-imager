@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { or, and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
 	regionKinds,
 	archivedRegionSchema,
@@ -77,6 +77,7 @@ export async function exportRegions(mediaIds: string[]) {
 		list.push(
 			archivedRegionSchema.parse({
 				...row,
+				id: row.archiveId ?? row.id,
 				label: row.label ?? "",
 				sourceWidth: row.sourceWidth ?? 0,
 				sourceHeight: row.sourceHeight ?? 0,
@@ -115,6 +116,7 @@ export async function restoreRegions(
 	tx: Executor,
 	mediaId: string,
 	items: ArchivedRegion[],
+	tagMap: ReadonlyMap<string, string>,
 ) {
 	if (!items.length) return;
 	const source = await regionSource(mediaId, tx);
@@ -134,6 +136,7 @@ export async function restoreRegions(
 					)
 				: `restore:${mediaId}:${item.id}`;
 		const values = {
+			archiveId: item.id,
 			mediaId,
 			kind: item.kind,
 			...normalizeRegionBox(item.box),
@@ -158,7 +161,7 @@ export async function restoreRegions(
 			.from(regions)
 			.where(
 				and(
-					eq(regions.id, item.id),
+					or(eq(regions.id, item.id), eq(regions.archiveId, item.id)),
 					eq(regions.mediaId, mediaId),
 					ne(regions.kind, "full"),
 				),
@@ -186,8 +189,20 @@ export async function restoreRegions(
 					})
 					.returning({ id: regions.id });
 		await tx.delete(links).where(eq(links.regionId, saved.id));
-		for (const itemLink of item.links) {
-			const id = await targetId(tx, itemLink);
+		// Merged tag names may resolve to a single target. Keep explicit user choices ahead of predictions.
+		const rank = { manual: 0, rejected: 1, ai: 2 };
+		const seen = new Set<string>();
+		for (const itemLink of [...item.links].sort(
+			(a, b) => rank[a.origin] - rank[b.origin],
+		)) {
+			const id =
+				itemLink.kind === "tag"
+					? tagMap.get(itemLink.name)
+					: await targetId(tx, itemLink);
+			if (!id) throw new Error("Missing restored region tag");
+			const key = itemLink.kind + ":" + id;
+			if (seen.has(key)) continue;
+			seen.add(key);
 			await tx.insert(links).values({
 				regionId: saved.id,
 				[`${itemLink.kind}Id`]: id,
