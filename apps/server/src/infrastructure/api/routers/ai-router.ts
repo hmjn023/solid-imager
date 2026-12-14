@@ -64,11 +64,15 @@ async function callRemoteCrop(
 	remoteUrl: string,
 	fileBuffer: Buffer,
 	fileName: string,
+	transparent: boolean,
 	timeoutMs: number,
 ): Promise<unknown> {
 	const file = new File([new Uint8Array(fileBuffer)], fileName);
 	const remoteOrpc = createClient(appContract, { url: remoteUrl, timeoutMs });
-	return remoteOrpc.ai.detectAndCropCharacters({ file });
+	// Older peers reject multipart boolean fields. Their default is already opaque.
+	return remoteOrpc.ai.detectAndCropCharacters(
+		transparent ? { file, transparent } : { file },
+	);
 }
 
 async function cropDetection(
@@ -684,6 +688,7 @@ export const aiRouter = os.router({
 							remoteUrl,
 							fileBuffer,
 							path.basename(fullPath),
+							transparent,
 							config.ai.timeoutMs,
 						),
 					);

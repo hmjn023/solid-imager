@@ -290,7 +290,14 @@ export const aiContract = {
 				}),
 				z.object({
 					file: z.file(),
-					transparent: z.boolean().optional().default(false),
+					// Multipart sends booleans as text. Never coerce the string "false" by truthiness.
+					transparent: z
+						.union([
+							z.boolean(),
+							z.enum(["true", "false"]).transform((value) => value === "true"),
+						])
+						.optional()
+						.default(false),
 				}),
 			]),
 		)
