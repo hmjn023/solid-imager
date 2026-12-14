@@ -544,7 +544,17 @@ export const aiRouter = os.router({
 		findRegionTargets(db, input.kind, input.query),
 	),
 	searchRegions: os.searchRegions.handler(({ input }) =>
-		searchRegions(db, input),
+		searchRegions(db, input, async (mediaId) => {
+			try {
+				return (await regionSource(mediaId)).revision;
+			} catch (error) {
+				logger.warn(
+					{ err: error, mediaId },
+					"Skipping unavailable region source",
+				);
+				return null;
+			}
+		}),
 	),
 	changeRegion: os.changeRegion.handler(async ({ input }) => {
 		const source = await regionSource(input.mediaId);

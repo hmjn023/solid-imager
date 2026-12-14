@@ -324,6 +324,7 @@ export const en = defineMessages({
 	"characterClusteringStart.neighborCount": "Neighbor count",
 	"characterClusteringStart.stableGroupsEOM": "Stable groups (EOM)",
 	"characterClusteringStart.startClustering": "Start clustering",
+	"regions.discard": "Discard unsaved changes to this region and continue?",
 	"regions.whole": "Whole image",
 	"regions.manage": "Manage people",
 	"regions.gallery": "Search regions",
@@ -348,6 +349,8 @@ export const en = defineMessages({
 	"regions.candidate": "Candidate",
 	"regions.registered": "Registered",
 	"regions.excluded": "Excluded",
+	"regions.deleteStale":
+		"Delete the outdated region and its associations. The original image will be kept.",
 	"regions.stale": "Source changed. Detect again.",
 	"regions.manual": "Add manually",
 	"regions.move": "Move with arrow keys or drag",

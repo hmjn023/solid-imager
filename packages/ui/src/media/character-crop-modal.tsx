@@ -1,3 +1,15 @@
+import { trackRegionTags, watchRegionTags } from "./region-job-events";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "../primitives/alert-dialog";
 import { Input } from "../primitives/input";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
@@ -35,6 +47,7 @@ export type CharacterCropModalProps = {
 	onClose: () => void;
 	media: MediaDetails;
 	api: MediaRuntimeClient["ai"];
+	jobs: MediaRuntimeClient["jobs"];
 	imageUrl: string;
 };
 export function regionRef({ id, mediaId, revision }: MediaRegion): RegionRef {
@@ -59,6 +72,19 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 		null,
 	);
 	let epoch = 0;
+	let needsRefresh = false;
+	const reload = () => {
+		if (busy()) {
+			needsRefresh = true;
+			return;
+		}
+		void run((mediaId) => props.api.listRegions({ mediaId }), false, true);
+	};
+	onCleanup(
+		watchRegionTags((mediaId) => {
+			if (props.isOpen && props.media.id === mediaId) reload();
+		}),
+	);
 	onCleanup(() => {
 		epoch++;
 	});
@@ -74,18 +100,21 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	async function run(
 		task: (mediaId: string) => Promise<MediaRegion[] | void>,
 		notify = true,
+		background = false,
 	) {
 		const key = ++epoch;
 		setBusy(true);
 		setError("");
-		setNotice("");
-		setPreview(null);
+		if (!background) {
+			setNotice("");
+			setPreview(null);
+		}
 		try {
 			const next = await task(props.media.id);
 			if (key !== epoch) return;
 			if (next) {
 				setRows(next);
-				setEditing(null);
+				if (!background) setEditing(null);
 				if (notify) regionChanged.dispatchEvent(new Event("change"));
 			}
 		} catch (e) {
@@ -96,13 +125,20 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 						: t("characterCropModal.unknownErrorOccurred"),
 				);
 		} finally {
-			if (key === epoch) setBusy(false);
+			if (key === epoch) {
+				setBusy(false);
+				if (needsRefresh) {
+					needsRefresh = false;
+					reload();
+				}
+			}
 		}
 	}
 	createEffect(
 		() => (props.isOpen ? props.media.id : null),
 		(id) => {
 			epoch++;
+			needsRefresh = false;
 			setRows([]);
 			setFileMode(false);
 			setFile(null);
@@ -121,20 +157,29 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	function batch(state: MediaRegion["state"] | "tag") {
 		const targets = checked();
 		void run(async (mediaId) => {
+			const key = epoch;
 			if (state === "tag") {
+				const jobs = props.jobs;
 				const { jobIds } = await props.api.queueRegionTags({
 					targets: targets
 						.filter((row) => row.state === "registered")
 						.map(regionRef),
 				});
+				trackRegionTags(mediaId, jobIds, jobs);
+				if (key !== epoch) return;
 				setNotice(t("regions.queued", { count: String(jobIds.length) }));
 			} else {
-				for (const row of targets)
-					await props.api.changeRegion({
+				for (const row of targets) {
+					const updated = await props.api.changeRegion({
 						...regionRef(row),
 						action: "state",
 						state,
 					});
+					if (key !== epoch) return;
+					setRows(updated);
+					setSelected((ids) => ids.filter((id) => id !== row.id));
+					regionChanged.dispatchEvent(new Event("change"));
+				}
 			}
 			setSelected([]);
 			return props.api.listRegions({ mediaId });
@@ -357,7 +402,47 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 														</Checkbox>
 														<Show
 															when={!row.stale}
-															fallback={<p>{t("regions.stale")}</p>}
+															fallback={
+																<>
+																	<p>{t("regions.stale")}</p>
+																	<AlertDialog>
+																		<AlertDialogTrigger
+																			as={Button}
+																			variant="outline"
+																		>
+																			{t("actions.delete")}
+																		</AlertDialogTrigger>
+																		<AlertDialogContent>
+																			<AlertDialogHeader>
+																				<AlertDialogTitle>
+																					{t("dialogs.deleteThisItem")}
+																				</AlertDialogTitle>
+																				<AlertDialogDescription>
+																					{t("regions.deleteStale")}
+																				</AlertDialogDescription>
+																			</AlertDialogHeader>
+																			<AlertDialogFooter>
+																				<AlertDialogCancel>
+																					{t("actions.cancel")}
+																				</AlertDialogCancel>
+																				<AlertDialogAction
+																					variant="destructive"
+																					onClick={() =>
+																						void run(() =>
+																							props.api.changeRegion({
+																								...regionRef(row),
+																								action: "delete",
+																							}),
+																						)
+																					}
+																				>
+																					{t("actions.delete")}
+																				</AlertDialogAction>
+																			</AlertDialogFooter>
+																		</AlertDialogContent>
+																	</AlertDialog>
+																</>
+															}
 														>
 															<Button
 																size="sm"
@@ -495,7 +580,20 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											return props.api.changeRegion(
 												row === "new"
 													? { action: "add", mediaId, box, reason }
-													: { action: "edit", ...regionRef(row), box, reason },
+													: {
+															action: "edit",
+															...regionRef(
+																rows().find(
+																	(item) =>
+																		item.id === row.id &&
+																		item.manualReason === row.manualReason &&
+																		JSON.stringify(item.box) ===
+																			JSON.stringify(row.box),
+																) ?? row,
+															),
+															box,
+															reason,
+														},
 											);
 										})
 									}

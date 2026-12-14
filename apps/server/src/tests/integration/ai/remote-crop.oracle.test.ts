@@ -174,6 +174,58 @@ it.each([
 	else expect(remote).not.toHaveBeenCalled();
 });
 
+it("filters unsynchronized replacements and allows only revision-guarded removal", async () => {
+	const path = join(root, "replacement.png");
+	const id = crypto.randomUUID();
+	async function write(background: string) {
+		await sharp({ create: { width: 80, height: 60, channels: 3, background } })
+			.png()
+			.toFile(path);
+	}
+	await write("white");
+	await db.insert(medias).values({
+		id,
+		mediaSourceId,
+		fileName: "replacement.png",
+		filePath: "replacement.png",
+		mediaType: "image",
+		width: 80,
+		height: 60,
+	});
+	const [row] = await call(aiRouter.changeRegion, {
+		action: "add",
+		mediaId: id,
+		reason: "manual",
+		box: { x: 0, y: 0, width: 1, height: 1 },
+	});
+	const search = async () =>
+		(
+			await call(aiRouter.searchRegions, {
+				targets: [],
+				sameRegion: true,
+				offset: 0,
+				rating: 0,
+				favorite: false,
+			})
+		).map((r) => r.id);
+	expect(await search()).toContain(row.id);
+	await write("black");
+	expect(await search()).not.toContain(row.id);
+	await expect(
+		call(aiRouter.changeRegion, { ...row, action: "state", state: "excluded" }),
+	).rejects.toThrow();
+	await expect(
+		call(aiRouter.changeRegion, {
+			...row,
+			action: "delete",
+			revision: row.revision + 1,
+		}),
+	).rejects.toThrow();
+	expect(
+		await call(aiRouter.changeRegion, { ...row, action: "delete" }),
+	).toEqual([]);
+});
+
 it("preserves edits and exclusions, fences stale writes and materializes only on request", async () => {
 	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const [first] = await call(aiRouter.listRegions, { mediaId });
@@ -395,12 +447,41 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 		.find((v) => v.id === mediaId);
 	expect(item?.regions?.[0].state).toBe("excluded");
 	expect(dump).not.toContain("imageBase64");
+	if (!item?.regions?.length) throw new Error("Missing archived region");
+	const { tags, tagNameRedirects } = await import("@solid-imager/db/schema");
+	const [target] = await db
+		.insert(tags)
+		.values({ name: "canonical-617" })
+		.returning();
+	await db
+		.insert(tagNameRedirects)
+		.values({ name: "renamed-617", tagId: target.id });
+	for (const name of ["renamed-617", "canonical-617"]) {
+		item.regions[0].links.push({
+			kind: "tag",
+			name,
+			id: crypto.randomUUID(),
+			origin: name === target.name ? "ai" : "manual",
+			confidence: null,
+		});
+	}
+	let restoredId: string | undefined;
 	await db.delete(mediaRegions).where(eq(mediaRegions.mediaId, mediaId));
 	for (let i = 0; i < 2; i++) {
 		await BackupService.restoreSource(mediaSourceId, [item]);
 		await call(aiRouter.detectAndCropCharacters, { mediaId });
 		const rows = await call(aiRouter.listRegions, { mediaId });
 		expect(rows).toHaveLength(1);
+		restoredId ??= rows[0].id;
+		expect(rows[0].id).toBe(restoredId);
+		expect(
+			rows[0].links
+				.filter((link) => link.id === target.id)
+				.map((link) => link.origin),
+		).toEqual(["manual"]);
+		expect(
+			await db.select().from(tags).where(eq(tags.name, "renamed-617")),
+		).toHaveLength(0);
 		expect(rows[0]).toMatchObject({
 			box: edited.box,
 			state: "excluded",
@@ -414,7 +495,7 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 		.toFile(join(root, "sample.png"));
 	await BackupService.restoreSource(mediaSourceId, [item]);
 	const rows = await call(aiRouter.listRegions, { mediaId });
-	expect(rows.every((row) => row.stale)).toBe(true);
+	expect(rows.map((row) => [row.id, row.stale])).toEqual([[restoredId, true]]);
 	await expect(
 		call(aiRouter.renderRegion, { ...rows[0], transparent: false }),
 	).rejects.toThrow();

@@ -1074,3 +1074,49 @@ test("Tauri restores its display language before mounting shared screens", async
 	).toBeVisible();
 	await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
+
+test("Tauri region fragment selects the matching person and protects navigation", async ({
+	page,
+	browserHealth,
+}) => {
+	browserHealth.allowConsole(nativeMediaSandboxMessage);
+	const { regionSchema } = await import("@solid-imager/core/tagging");
+	const origin = `http://127.0.0.1:${process.env.E2E_PORT}`;
+	const mediaId = E2E_PRIMARY_MEDIA_ID;
+	const response = await apiRequest(
+		page.request,
+		"ai/changeRegion",
+		{
+			mediaId,
+			action: "add",
+			reason: "tauri-fragment",
+			box: { x: 0, y: 0, width: 1, height: 1 },
+		},
+		origin,
+	);
+	const row = regionSchema
+		.array()
+		.parse(await response.json())
+		.find((item) => item.manualReason === "tauri-fragment");
+	if (!row) throw new Error("Missing region fixture");
+	try {
+		await openTauriRoute(page, `${mediaPath}#region-${row.id}`);
+		await expectTauriMediaDetail(page);
+		const name = page.getByRole("textbox", { name: "名前", exact: true });
+		await expect(name).toBeVisible();
+		await name.fill("Draft");
+		await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
+		await page
+			.getByRole("alertdialog")
+			.getByRole("button", { name: "この画面に留まる" })
+			.click();
+		await expect(name).toHaveValue("Draft");
+	} finally {
+		await apiRequest(
+			page.request,
+			"ai/changeRegion",
+			{ action: "delete", mediaId, id: row.id, revision: row.revision },
+			origin,
+		);
+	}
+});

@@ -37,6 +37,11 @@ type QueryOptions<TData> = {
 export type MediaRuntimeThumbnailProps = MediaGridThumbnailProps<MediaSafe>;
 
 export type MediaRuntimeClient = {
+	jobs: {
+		get: (input: {
+			id: string;
+		}) => Promise<import("@solid-imager/core/jobs").JobDto>;
+	};
 	ai: {
 		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
 		changeRegion: (input: RegionChange) => Promise<MediaRegion[]>;

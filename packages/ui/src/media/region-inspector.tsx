@@ -1,3 +1,4 @@
+import { watchRegionTags } from "./region-job-events";
 import {
 	createEffect,
 	createSignal,
@@ -6,7 +7,7 @@ import {
 	Show,
 	untrack,
 } from "solid-js";
-import { Link } from "@tanstack/solid-router";
+import { Link, useLocation } from "@tanstack/solid-router";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
 import {
@@ -343,19 +344,20 @@ function Gallery(props: {
 	);
 }
 function Editor(props: {
+	onDirty: (value: boolean) => void;
 	row: MediaRegion;
 	api: Api;
 	change: (input: RegionChange) => void;
 }) {
 	const row = untrack(() => props.row);
-	const ref = regionRef(row);
+	const ref = () => regionRef(props.row);
 	const [label, setLabel] = createSignal(row.label),
 		[description, setDescription] = createSignal(row.description),
 		[rating, setRating] = createSignal(row.rating),
 		[favorite, setFavorite] = createSignal(row.favorite);
 	const save = () =>
 		props.change({
-			...ref,
+			...ref(),
 			action: "metadata",
 			metadata: {
 				label: label(),
@@ -365,10 +367,13 @@ function Editor(props: {
 			},
 		});
 	const dirty = () =>
-		label() !== row.label ||
-		description() !== row.description ||
-		rating() !== row.rating ||
-		favorite() !== row.favorite;
+		label() !== props.row.label ||
+		description() !== props.row.description ||
+		rating() !== props.row.rating ||
+		favorite() !== props.row.favorite;
+	const reportDirty = untrack(() => props.onDirty);
+	createEffect(dirty, (value) => reportDirty(value));
+	onCleanup(() => reportDirty(false));
 	return (
 		<div class="space-y-3 text-sm">
 			<Crop api={props.api} row={row} />
@@ -417,10 +422,10 @@ function Editor(props: {
 			<fieldset disabled={dirty()} class="min-w-0 space-y-3">
 				<Targets
 					api={props.api}
-					items={row.links}
+					items={props.row.links}
 					toggle={(item, remove) =>
 						props.change({
-							...ref,
+							...ref(),
 							action: "link",
 							targetId: item.id,
 							kind: item.kind,
@@ -431,14 +436,14 @@ function Editor(props: {
 				<div class="flex flex-wrap gap-2">
 					<Button
 						variant="outline"
-						onClick={() => props.change({ ...ref, action: "tag" })}
+						onClick={() => props.change({ ...ref(), action: "tag" })}
 					>
 						{t("regions.tag")}
 					</Button>
 					<Button
 						variant="outline"
-						disabled={!row.links.some((item) => item.kind === "tag")}
-						onClick={() => props.change({ ...ref, action: "promote" })}
+						disabled={!props.row.links.some((item) => item.kind === "tag")}
+						onClick={() => props.change({ ...ref(), action: "promote" })}
 					>
 						{t("regions.promote")}
 					</Button>
@@ -456,11 +461,15 @@ function Editor(props: {
 	);
 }
 export function RegionInspector(props: {
+	onDirty: (value: boolean) => void;
+	confirmSelection: (action: () => void) => void;
 	runtime: MediaRuntimeValue;
 	media: MediaDetails;
 	onSelect: (mediaId: string | null) => void;
 	onUpdate?: () => void;
 }) {
+	const hash = useLocation({ select: (location) => location.hash });
+	const [dirty, setDirty] = createSignal(false);
 	const [active, setActive] = createSignal(""),
 		[rows, setRows] = createSignal<MediaRegion[]>([]);
 	const [modal, setModal] = createSignal(false),
@@ -470,6 +479,12 @@ export function RegionInspector(props: {
 	const api = () => props.runtime.client.ai;
 	const current = () => rows().find((r) => r.id === active());
 	let epoch = 0;
+	let pendingReload = false;
+	onCleanup(
+		watchRegionTags((id) => {
+			if (props.media.id === id) reload();
+		}),
+	);
 	async function refresh(input?: RegionChange) {
 		const id = props.media.id;
 		const token = ++epoch;
@@ -483,6 +498,22 @@ export function RegionInspector(props: {
 			const registered = data.filter(
 				(r) => !r.stale && r.state === "registered",
 			);
+			const previous = current();
+			if (dirty() && previous && !input) {
+				// A completed tag job can advance the revision while metadata is being edited.
+				// Preserve the editor and only advance its reference if its base fields still match.
+				const fresh = registered.find((r) => r.id === previous.id);
+				if (
+					!fresh ||
+					fresh.label !== previous.label ||
+					fresh.description !== previous.description ||
+					fresh.favorite !== previous.favorite ||
+					fresh.rating !== previous.rating
+				) {
+					setError(t("regions.stale"));
+					return;
+				}
+			}
 			setRows(registered);
 			if (!registered.some((r) => r.id === active())) setActive("");
 			props.onSelect(active() ? id : null);
@@ -491,25 +522,41 @@ export function RegionInspector(props: {
 			if (token === epoch && input)
 				setError(e instanceof Error ? e.message : t("regions.error"));
 		} finally {
-			if (token === epoch) setBusy(false);
+			if (token === epoch) {
+				setBusy(false);
+				if (pendingReload) {
+					pendingReload = false;
+					reload();
+				}
+			}
 		}
 	}
 	function select(row?: MediaRegion) {
+		if ((row?.id ?? "") === active()) return;
+		props.confirmSelection(() => activate(row));
+	}
+	function activate(row?: MediaRegion) {
 		setActive(row?.id ?? "");
 		props.onSelect(row?.mediaId ?? null);
 		if (row) void refresh({ ...regionRef(row), action: "view" });
 	}
-	const reload = () => void refresh();
+	const reload = () => {
+		if (busy()) {
+			pendingReload = true;
+			return;
+		}
+		void refresh();
+	};
 	createEffect(
-		() => props.media.id,
-		() =>
+		() => [props.media.id, hash()] as const,
+		([, fragment]) =>
 			untrack(() => {
-				setActive(window.location.hash.replace(/^#region-/, ""));
+				setActive(fragment.replace(/^#?region-/, ""));
 				setRows([]);
 				props.onSelect(null);
 				setModal(false);
 				setGallery(false);
-				reload();
+				void refresh();
 			}),
 	);
 	regionChanged.addEventListener("change", reload);
@@ -544,20 +591,40 @@ export function RegionInspector(props: {
 							)}
 						</For>
 					</Show>
-					<Button size="sm" variant="outline" onClick={() => setModal(true)}>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={dirty()}
+						onClick={() => setModal(true)}
+					>
 						{t("regions.manage")}
 					</Button>
-					<Button size="sm" variant="outline" onClick={() => setGallery(true)}>
+					<Button
+						size="sm"
+						variant="outline"
+						disabled={dirty()}
+						onClick={() => setGallery(true)}
+					>
 						{t("regions.gallery")}
 					</Button>
 				</div>
-				<Show when={current()} keyed>
+				<Show when={current()}>
 					{(row) => (
-						<Editor
-							row={row}
-							api={api()}
-							change={(input) => void refresh(input)}
-						/>
+						<Show when={row().id} keyed>
+							{(id) => (
+								<Editor
+									onDirty={(value) => {
+										setDirty(value);
+										props.onDirty(value);
+									}}
+									row={row()}
+									api={api()}
+									change={(input) => {
+										if ("id" in input && input.id === id) void refresh(input);
+									}}
+								/>
+							)}
+						</Show>
 					)}
 				</Show>
 			</fieldset>
@@ -574,6 +641,7 @@ export function RegionInspector(props: {
 			</Show>
 			<Show when={modal()}>
 				<CharacterCropModal
+					jobs={props.runtime.client.jobs}
 					isOpen
 					api={api()}
 					media={props.media}
