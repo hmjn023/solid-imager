@@ -1,3 +1,10 @@
+import type {
+	RegionChange,
+	MediaRegion,
+	RegionRef,
+	RegionTarget,
+	RegionSearch,
+} from "@solid-imager/core/tagging";
 import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type {
@@ -31,6 +38,20 @@ export type MediaRuntimeThumbnailProps = MediaGridThumbnailProps<MediaSafe>;
 
 export type MediaRuntimeClient = {
 	ai: {
+		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
+		changeRegion: (input: RegionChange) => Promise<MediaRegion[]>;
+		regionTargets: (input: {
+			kind: RegionTarget["kind"];
+			query: string;
+		}) => Promise<RegionTarget[]>;
+		searchRegions: (input: RegionSearch) => Promise<MediaRegion[]>;
+		renderRegion: (
+			input: RegionRef & { transparent: boolean },
+		) => Promise<DetectAndCropResponse["detections"][number]>;
+		materializeRegion: (
+			input: RegionRef & { transparent: boolean },
+		) => Promise<{ mediaId: string }>;
+
 		tag: (input: {
 			mediaSourceId: string;
 			mediaId: string;
@@ -122,6 +143,7 @@ export type DeletedMediaIdentity = Pick<MediaDetails, "id" | "mediaSourceId">;
 
 export type MediaRuntimeValue = {
 	client: MediaRuntimeClient;
+	contentUrl: (sourceId: string, id: string, modifiedAt?: Date) => string;
 	renderThumbnail: (props: MediaRuntimeThumbnailProps) => JSX.Element;
 	downloadMedia: (media: MediaDetails) => void | Promise<void>;
 	fetchUploadBlob: (url: string) => Promise<Blob>;

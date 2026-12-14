@@ -227,3 +227,15 @@
 @utility max-w-toast-viewport {
 	max-width: calc(100vw - var(--spacing) * 6);
 }
+
+@layer components {
+	.region-box {
+		inset: var(--region-box);
+	}
+	.region-image {
+		max-block-size: 44dvh;
+	}
+	.region-body {
+		max-block-size: 68dvh;
+	}
+}
