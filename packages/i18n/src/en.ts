@@ -328,6 +328,8 @@ export const en = defineMessages({
 	"regions.candidate": "Candidate",
 	"regions.registered": "Registered",
 	"regions.excluded": "Excluded",
+	"regions.deleteStale":
+		"Delete the outdated region and its associations. The original image will be kept.",
 	"regions.stale": "Source changed. Detect again.",
 	"regions.manual": "Add manually",
 	"regions.move": "Move with arrow keys or drag",
