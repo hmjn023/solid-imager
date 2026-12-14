@@ -12,7 +12,7 @@ import {
 import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import sharp from "sharp";
-import { afterAll, beforeAll, expect, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 import { db } from "~/infrastructure/db";
@@ -154,4 +154,47 @@ oracleProperty({
 				trace.map((entry) => ({ ...entry, value: ["auto_tagging"] })),
 		},
 	],
+});
+
+const emptyTags = {
+	general: {},
+	character: {},
+	attributes: {},
+	ips: [],
+	ips_mapping: {},
+};
+it("completes audio tagging without a write or inference", async () => {
+	const audio = crypto.randomUUID();
+	await db.insert(medias).values({
+		id: audio,
+		mediaSourceId,
+		filePath: "song.wav",
+		fileName: "song.wav",
+		mediaType: "audio",
+		width: 0,
+		height: 0,
+	});
+	expect(await call(aiRouter.tag, { mediaId: audio, mediaSourceId })).toEqual(
+		emptyTags,
+	);
+	expect(await states.list(audio)).toMatchObject([{ status: "ready" }]);
+});
+
+it("returns an empty successful response to a caller joining a running tagger", async () => {
+	const { mediaTask } = await import("~/infrastructure/jobs/media-tasks");
+	await states.request(
+		mediaId,
+		mediaTask("tagging", services.getConfigService().getConfig()),
+	);
+	const claim = await states.claim(["tagging"], undefined, mediaId);
+	if (!claim) throw new Error("Missing tagging claim");
+	const request = vi.spyOn(states, "request");
+	try {
+		const waiting = call(aiRouter.tag, { mediaId, mediaSourceId });
+		await vi.waitFor(() => expect(request).toHaveBeenCalled());
+		expect(await states.complete(claim, async () => {})).toBe(true);
+		expect(await waiting).toEqual(emptyTags);
+	} finally {
+		request.mockRestore();
+	}
 });

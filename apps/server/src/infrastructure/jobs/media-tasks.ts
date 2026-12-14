@@ -158,7 +158,8 @@ export async function prepare(
 			verifyInference();
 			if (tags) {
 				onTags?.(tags);
-				if (!force && !output.write) output.write = async () => {};
+				if (!output.write && (!force || claim.input.mediaType === "audio"))
+					output.write = async () => {};
 			}
 			break;
 		}
