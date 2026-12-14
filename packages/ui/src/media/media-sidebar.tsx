@@ -92,8 +92,12 @@ export function MediaSidebar(props: MediaSidebarProps) {
 	const descriptionDirty = () =>
 		isEditingDescription() &&
 		descriptionValue() !== (props.media.description ?? "");
+	const [regionDirty, setRegionDirty] = createSignal(false);
+	const [pendingSelection, setPendingSelection] = createSignal<{
+		run: () => void;
+	} | null>(null);
 	const hasUnsavedChanges = () =>
-		descriptionDirty() || tagsDirty() || relationsDirty();
+		regionDirty() || descriptionDirty() || tagsDirty() || relationsDirty();
 	const navigationBlocker = useBlocker({
 		shouldBlockFn: hasUnsavedChanges,
 		enableBeforeUnload: hasUnsavedChanges,
@@ -164,6 +168,11 @@ export function MediaSidebar(props: MediaSidebarProps) {
 			>
 				{(runtime) => (
 					<RegionInspector
+						onDirty={setRegionDirty}
+						confirmSelection={(run) => {
+							if (hasUnsavedChanges()) setPendingSelection({ run });
+							else run();
+						}}
 						runtime={runtime}
 						media={props.media}
 						onSelect={(id) => setRegionMedia(id)}
@@ -535,6 +544,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 			<AlertDialog
 				onOpenChange={(open) => {
 					const resolver = navigationBlocker();
+					if (!open) setPendingSelection(null);
 					if (!open && resolver.status === "blocked") {
 						if (allowBlockedNavigation()) {
 							setAllowBlockedNavigation(false);
@@ -543,7 +553,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						resolver.reset?.();
 					}
 				}}
-				open={navigationBlocker().status === "blocked"}
+				open={!!pendingSelection() || navigationBlocker().status === "blocked"}
 			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
@@ -552,17 +562,20 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{t(
-								tagsDirty()
-									? "mediaTagEditor.leaveWithoutSaving"
-									: relationsDirty()
-										? "relationsEditor.yourRelationChangesHaveNotBeenSaved"
-										: "mediaSidebar.youHaveUnsavedChangesToThisDescriptionLeaveWithout",
+								regionDirty()
+									? "regions.discard"
+									: tagsDirty()
+										? "mediaTagEditor.leaveWithoutSaving"
+										: relationsDirty()
+											? "relationsEditor.yourRelationChangesHaveNotBeenSaved"
+											: "mediaSidebar.youHaveUnsavedChangesToThisDescriptionLeaveWithout",
 							)}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel
 							onClick={() => {
+								setPendingSelection(null);
 								navigationBlocker().reset?.();
 							}}
 						>
@@ -571,6 +584,16 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						<AlertDialogAction
 							onClick={() => {
 								const resolver = navigationBlocker();
+								const pending = pendingSelection();
+								if (pending) {
+									setPendingSelection(null);
+									setIsEditingDescription(false);
+									setEditingTags(false);
+									setTagsDirty(false);
+									setRelationsDirty(false);
+									pending.run();
+									return;
+								}
 								if (resolver.status !== "blocked") return;
 								setDescriptionValue(props.media.description ?? "");
 								setIsEditingDescription(false);

@@ -320,6 +320,7 @@ export const ja = defineLocale({
 	"characterClusteringStart.neighborCount": "近傍数",
 	"characterClusteringStart.stableGroupsEOM": "安定したグループ（EOM）",
 	"characterClusteringStart.startClustering": "クラスタリングを開始",
+	"regions.discard": "人物領域の未保存の変更を破棄して移動しますか？",
 	"regions.whole": "画像全体",
 	"regions.manage": "人物領域を管理",
 	"regions.gallery": "領域を検索",
@@ -343,6 +344,8 @@ export const ja = defineLocale({
 	"regions.candidate": "候補",
 	"regions.registered": "登録済み",
 	"regions.excluded": "除外",
+	"regions.deleteStale":
+		"古い領域とその関連付けを削除します。元画像は残ります。",
 	"regions.stale": "元画像が変更されました。再検出してください。",
 	"regions.manual": "手動で追加",
 	"regions.move": "矢印キーまたはドラッグで移動",

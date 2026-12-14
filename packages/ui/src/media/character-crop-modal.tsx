@@ -1,3 +1,14 @@
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "../primitives/alert-dialog";
 import { Input } from "../primitives/input";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
@@ -121,14 +132,19 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	function batch(state: MediaRegion["state"] | "tag") {
 		const targets = checked();
 		void run(async (mediaId) => {
+			const key = epoch;
 			for (const row of targets) {
 				if (state === "tag" && row.state !== "registered") continue;
 				const ref = regionRef(row);
-				await props.api.changeRegion(
+				const updated = await props.api.changeRegion(
 					state === "tag"
 						? { ...ref, action: "tag" }
 						: { ...ref, action: "state", state },
 				);
+				if (key !== epoch) return;
+				setRows(updated);
+				setSelected((ids) => ids.filter((id) => id !== row.id));
+				regionChanged.dispatchEvent(new Event("change"));
 			}
 			setSelected([]);
 			return props.api.listRegions({ mediaId });
@@ -351,7 +367,47 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 														</Checkbox>
 														<Show
 															when={!row.stale}
-															fallback={<p>{t("regions.stale")}</p>}
+															fallback={
+																<>
+																	<p>{t("regions.stale")}</p>
+																	<AlertDialog>
+																		<AlertDialogTrigger
+																			as={Button}
+																			variant="outline"
+																		>
+																			{t("actions.delete")}
+																		</AlertDialogTrigger>
+																		<AlertDialogContent>
+																			<AlertDialogHeader>
+																				<AlertDialogTitle>
+																					{t("dialogs.deleteThisItem")}
+																				</AlertDialogTitle>
+																				<AlertDialogDescription>
+																					{t("regions.deleteStale")}
+																				</AlertDialogDescription>
+																			</AlertDialogHeader>
+																			<AlertDialogFooter>
+																				<AlertDialogCancel>
+																					{t("actions.cancel")}
+																				</AlertDialogCancel>
+																				<AlertDialogAction
+																					variant="destructive"
+																					onClick={() =>
+																						void run(() =>
+																							props.api.changeRegion({
+																								...regionRef(row),
+																								action: "delete",
+																							}),
+																						)
+																					}
+																				>
+																					{t("actions.delete")}
+																				</AlertDialogAction>
+																			</AlertDialogFooter>
+																		</AlertDialogContent>
+																	</AlertDialog>
+																</>
+															}
 														>
 															<Button
 																size="sm"
