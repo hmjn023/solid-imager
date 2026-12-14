@@ -44,6 +44,9 @@ export type MediaRuntimeClient = {
 			kind: RegionTarget["kind"];
 			query: string;
 		}) => Promise<RegionTarget[]>;
+		queueRegionTags: (input: {
+			targets: RegionRef[];
+		}) => Promise<{ jobIds: string[] }>;
 		searchRegions: (
 			input: RegionSearch,
 		) => Promise<(MediaRegion & { mediaSourceId: string })[]>;

@@ -929,6 +929,8 @@ export const ja = defineLocale({
 	"jobStatus.targetScan": "対象の確認",
 	"jobStatus.trackProgress": "進捗を確認",
 	"jobStatus.valueFailed": "{value0}件失敗",
+	"jobTypes.region_tagging": "人物領域のAIタグ付け",
+	"regions.queued": "{count}件の領域をジョブに登録しました",
 	"jobTypes.auto_tagging": "AIタグ付け",
 	"jobTypes.batch_ccip_parent": "CCIPの一括抽出",
 	"jobTypes.bulk_tagging_parent": "一括タグ付け",

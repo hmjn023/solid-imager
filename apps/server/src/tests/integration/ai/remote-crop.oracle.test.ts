@@ -1,3 +1,7 @@
+import type { JobOutput } from "@solid-imager/core/jobs";
+import { getExecutor } from "~/infrastructure/db/executor";
+import { eq } from "drizzle-orm";
+import { jobs } from "@solid-imager/db/schema";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -305,12 +309,76 @@ it("returns transient file previews without region IDs or writes", async () => {
 	}
 });
 
+vi.mock("~/infrastructure/services/tagging-service", () => ({
+	taggingService: {
+		getTags: async () => ({
+			general: { fixture: 0.86 },
+			character: {},
+			ips: [],
+			attributes: {},
+			ips_mapping: {},
+		}),
+	},
+}));
+it("queues only registered regions and fences reclaimed tag outputs", async () => {
+	const { processJob } =
+		await import("~/infrastructure/services/job-dispatch-service");
+	const queue = createRepositories(getExecutor, console).job;
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
+	const [candidate] = await call(aiRouter.listRegions, { mediaId });
+	const inputs = { targets: [candidate] };
+	await expect(call(aiRouter.queueRegionTags, inputs)).rejects.toThrow();
+	const [row] = await call(aiRouter.changeRegion, {
+		...candidate,
+		action: "state",
+		state: "registered",
+	});
+	const request = { targets: [row, row] };
+	const result = await call(aiRouter.queueRegionTags, request);
+	expect(result.jobIds).toHaveLength(1);
+	expect(await call(aiRouter.queueRegionTags, request)).toEqual(result);
+	const [old] = await queue.claimPending(1, {
+		includeTypes: ["region_tagging"],
+	});
+	const output: JobOutput = {};
+	await processJob(old, undefined, output);
+	await db
+		.update(jobs)
+		.set({ leaseExpiresAt: new Date(0) })
+		.where(eq(jobs.id, old.id));
+	await queue.requeueStaleInProgress();
+	const [current] = await queue.claimPending(1, {
+		includeTypes: ["region_tagging"],
+	});
+	await queue.finishAttempt(
+		old.id,
+		old.attemptCount ?? 0,
+		{ status: "completed", result: null },
+		old.claimToken,
+		output,
+	);
+	expect((await call(aiRouter.listRegions, { mediaId }))[0].links).toEqual([]);
+	const accepted: JobOutput = {};
+	await processJob(current, undefined, accepted);
+	await queue.finishAttempt(
+		current.id,
+		current.attemptCount ?? 0,
+		{ status: "completed", result: null },
+		current.claimToken,
+		accepted,
+	);
+	expect(
+		(await call(aiRouter.listRegions, { mediaId }))[0].links[0],
+	).toMatchObject({ name: "fixture", origin: "ai" });
+});
+
 it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const { BackupService } =
 		await import("~/infrastructure/services/backup-service");
 	const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
 	const { mediaRegions } = await import("@solid-imager/db/schema");
-	const { eq } = await import("drizzle-orm");
+
 	const [first] = await call(aiRouter.listRegions, { mediaId });
 	const [edited] = await call(aiRouter.changeRegion, {
 		...first,

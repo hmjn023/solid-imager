@@ -121,14 +121,20 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	function batch(state: MediaRegion["state"] | "tag") {
 		const targets = checked();
 		void run(async (mediaId) => {
-			for (const row of targets) {
-				if (state === "tag" && row.state !== "registered") continue;
-				const ref = regionRef(row);
-				await props.api.changeRegion(
-					state === "tag"
-						? { ...ref, action: "tag" }
-						: { ...ref, action: "state", state },
-				);
+			if (state === "tag") {
+				const { jobIds } = await props.api.queueRegionTags({
+					targets: targets
+						.filter((row) => row.state === "registered")
+						.map(regionRef),
+				});
+				setNotice(t("regions.queued", { count: String(jobIds.length) }));
+			} else {
+				for (const row of targets)
+					await props.api.changeRegion({
+						...regionRef(row),
+						action: "state",
+						state,
+					});
 			}
 			setSelected([]);
 			return props.api.listRegions({ mediaId });

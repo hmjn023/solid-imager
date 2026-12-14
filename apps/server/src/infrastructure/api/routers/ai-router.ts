@@ -11,7 +11,8 @@ import {
 	findRegionTargets,
 	searchRegions,
 } from "@solid-imager/db";
-import type { RegionRef } from "@solid-imager/core/tagging";
+import { cropDetection, render } from "../../services/region-render";
+import { queueRegionTags } from "../../jobs/region-tagging";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
@@ -21,12 +22,9 @@ import path from "node:path";
 import { implement, ORPCError } from "@orpc/server";
 import { createClient } from "@solid-imager/client";
 import { aiContract, appContract } from "@solid-imager/core/contract";
-import {
-	detectAndCropResponseSchema,
-	type NapiBBox,
-} from "@solid-imager/core/tagging";
+import { detectAndCropResponseSchema } from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
-import type { NapiInferenceOptions } from "dghs-imgutils-rs";
+
 import { findLatestCcipJob } from "@solid-imager/db";
 import sharp from "sharp";
 import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
@@ -89,97 +87,6 @@ async function callRemoteCrop(
 	);
 }
 
-async function cropDetection(
-	imagePath: string,
-	det: { bbox: NapiBBox; label: string; score: number },
-	idx: number,
-	transparent: boolean,
-	inferenceOptions: NapiInferenceOptions,
-) {
-	const { x1, y1, x2, y2 } = det.bbox;
-	const w = Math.round(x2 - x1);
-	const h = Math.round(y2 - y1);
-
-	let imageBase64: string;
-
-	if (transparent) {
-		const cropPath = path.join(
-			tmpdir(),
-			`crop-seg-${Date.now()}-${idx}-${Math.random().toString(36).slice(2)}.png`,
-		);
-		await sharp(imagePath)
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.png()
-			.toFile(cropPath);
-		try {
-			imageBase64 = await inferenceLifecycle.run("segmentation", async () =>
-				nativeInferenceProcess.call(
-					"segmentPngBase64",
-					cropPath,
-					undefined,
-					inferenceOptions,
-				),
-			);
-		} finally {
-			await Bun.file(cropPath)
-				.delete()
-				.catch(() => {});
-		}
-	} else {
-		const cropBuffer = await sharp(imagePath)
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.webp()
-			.toBuffer();
-		imageBase64 = cropBuffer.toString("base64");
-	}
-
-	return {
-		index: idx,
-		bbox: { x1, y1, x2, y2 },
-		label: det.label,
-		score: det.score,
-		imageBase64,
-		width: w,
-		height: h,
-		format: transparent ? ("png" as const) : ("webp" as const),
-	};
-}
-
-async function render(
-	source: Awaited<ReturnType<typeof regionSource>>,
-	input: RegionRef,
-	transparent: boolean,
-) {
-	const row = await assertRegion(db, source, input);
-	const { x, y, width, height } = row;
-	if (x === null || y === null || !width || !height)
-		throw new Error("Missing region coordinates");
-	const bbox = {
-		x1: Math.round(x * source.width),
-		y1: Math.round(y * source.height),
-		x2: Math.round((x + width) * source.width),
-		y2: Math.round((y + height) * source.height),
-	};
-	const crop = await cropDetection(
-		source.fullPath,
-		{ bbox, label: row.label ?? "", score: row.score ?? 0 },
-		0,
-		transparent,
-		createNativeInferenceOptions(services.getConfigService().getConfig().ai),
-	);
-	await verifySource(source);
-	return { ...crop, regionId: row.id };
-}
 const os = implement(aiContract);
 
 /** Initial progress is a post-commit hint; its delivery cannot undo batch acceptance. */
@@ -625,6 +532,11 @@ export const aiRouter = os.router({
 		},
 	),
 
+	queueRegionTags: os.queueRegionTags.handler(async ({ input }) => {
+		const jobIds = await queueRegionTags(input.targets);
+		for (const id of jobIds) notifyBatchQueued(id);
+		return { jobIds };
+	}),
 	listRegions: os.listRegions.handler(async ({ input }) =>
 		listRegions(db, await regionSource(input.mediaId)),
 	),

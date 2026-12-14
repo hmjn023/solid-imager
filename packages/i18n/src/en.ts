@@ -934,6 +934,8 @@ export const en = defineMessages({
 	"jobStatus.targetScan": "Target scan",
 	"jobStatus.trackProgress": "Track progress",
 	"jobStatus.valueFailed": "{value0} failed",
+	"jobTypes.region_tagging": "Region auto-tagging",
+	"regions.queued": "Queued {count} regions for tagging",
 	"jobTypes.auto_tagging": "AI tagging",
 	"jobTypes.batch_ccip_parent": "Batch CCIP extraction",
 	"jobTypes.bulk_tagging_parent": "Batch tagging",
