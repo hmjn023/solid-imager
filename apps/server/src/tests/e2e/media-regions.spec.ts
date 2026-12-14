@@ -95,6 +95,32 @@ test("manual region persists without running detection and can be rendered", asy
 	await page.reload();
 	await waitForAppHydration(page);
 	await expect(name).toHaveValue("Mina");
+	// The selected editor stays mounted when the management modal changes its box.
+	const inspectorCrop = page.getByRole("img", { name: "Mina", exact: true });
+	await expect(inspectorCrop).toBeVisible();
+	const originalWidth = await inspectorCrop.evaluate(
+		(el: HTMLImageElement) => el.naturalWidth,
+	);
+	expect(originalWidth).toBeGreaterThan(0);
+	await page.getByRole("button", { name: "人物領域を管理" }).click();
+	await modal
+		.getByRole("button", { name: "編集", exact: true })
+		.first()
+		.click();
+	const width = modal.getByRole("spinbutton", { name: "幅 (%)" });
+	await width.fill("30");
+	await width.blur();
+	await modal.getByRole("button", { name: "保存", exact: true }).click();
+	await expect(
+		modal.getByRole("button", { name: "編集", exact: true }).first(),
+	).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect
+		.poll(() =>
+			inspectorCrop.evaluate((el: HTMLImageElement) => el.naturalWidth),
+		)
+		.toBe(Math.round(originalWidth / 2));
+	await expect(name).toHaveValue("Mina");
 	await name.fill("Mina draft");
 	await page.getByRole("button", { name: "画像全体", exact: true }).click();
 	await dialog.getByRole("button", { name: "移動", exact: true }).click();

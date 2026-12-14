@@ -388,12 +388,12 @@ function Editor(props: {
 	api: Api;
 	change: (input: RegionChange) => void;
 }) {
-	const row = untrack(() => props.row);
+	const initial = untrack(() => props.row);
 	const ref = () => regionRef(props.row);
-	const [label, setLabel] = createSignal(row.label),
-		[description, setDescription] = createSignal(row.description),
-		[rating, setRating] = createSignal(row.rating),
-		[favorite, setFavorite] = createSignal(row.favorite);
+	const [label, setLabel] = createSignal(initial.label),
+		[description, setDescription] = createSignal(initial.description),
+		[rating, setRating] = createSignal(initial.rating),
+		[favorite, setFavorite] = createSignal(initial.favorite);
 	const save = () =>
 		props.change({
 			...ref(),
@@ -415,7 +415,7 @@ function Editor(props: {
 	onCleanup(() => reportDirty(false));
 	return (
 		<div class="space-y-3 text-sm">
-			<Crop api={props.api} row={row} />
+			<Crop api={props.api} row={props.row} />
 			<label class="block">
 				{t("labels.name")}
 				<Input
@@ -489,7 +489,7 @@ function Editor(props: {
 					</Button>
 				</div>
 			</fieldset>
-			<Show when={row.viewedAt}>
+			<Show when={props.row.viewedAt}>
 				{(time) => (
 					<p>
 						{t("regions.visited", { time: new Date(time()).toLocaleString() })}

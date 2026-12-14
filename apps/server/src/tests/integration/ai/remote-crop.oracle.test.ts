@@ -1,6 +1,6 @@
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { getExecutor } from "~/infrastructure/db/executor";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { jobs } from "@solid-imager/db/schema";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -164,6 +164,155 @@ oracleProperty({
 	],
 });
 
+const resubmitLaw = "region-extraction-after-cancellation";
+oracleProperty({
+	id: resubmitLaw,
+	law: {
+		statement:
+			"Resubmitting a running extraction reuses it only while it can still publish output.",
+		authority: "#965",
+		limits: "PGlite with a claimed job, before cancellation settles.",
+	},
+	owns: ["src/infrastructure/jobs/region-tagging.ts#queueRegionTags"],
+	histories: {
+		arbitrary: fc.boolean(),
+		runs: 2,
+		fixedSeeds: [617],
+		fixed: [
+			{ name: "cancel", history: true },
+			{ name: "active", history: false },
+		],
+	},
+	model: (cancel) => ({ reused: !cancel, pending: cancel ? 1 : 0 }),
+	driver: async (cancel, observe) => {
+		const queue = repositories.job;
+		const added = await call(aiRouter.changeRegion, {
+			action: "add",
+			mediaId,
+			box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+			reason: "retry",
+		});
+		const row = added.find((r) => r.manualReason === "retry");
+		if (!row) throw new Error("Missing retry region");
+		const request = { targets: [row] };
+		try {
+			const initial = await call(aiRouter.queueRegionTags, request);
+			const [running] = await queue.claimPending(1, {
+				includeTypes: ["region_tagging"],
+			});
+			expect(running.id).toBe(initial.jobIds[0]);
+			if (cancel) await queue.requestCancellation(running.id);
+			const retried = await call(aiRouter.queueRegionTags, request);
+			expect(await call(aiRouter.queueRegionTags, request)).toEqual(retried);
+			const pending = await queue.claimPending(1, {
+				includeTypes: ["region_tagging"],
+			});
+			if (pending.length) expect(pending[0].id).toBe(retried.jobIds[0]);
+			observe("retry", {
+				reused: retried.jobIds[0] === running.id,
+				pending: pending.length,
+			});
+		} finally {
+			await db
+				.delete(jobs)
+				.where(
+					and(
+						eq(jobs.type, "region_tagging"),
+						sql`${jobs.payload}->>'id' = ${row.id}`,
+					),
+				);
+			await call(aiRouter.changeRegion, { ...row, action: "delete" });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("retry", resubmitLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "reuse cancelled",
+			law: resubmitLaw,
+			history: { fixed: "cancel" },
+			corrupt: (trace) =>
+				trace.map((event) => ({
+					...event,
+					value: { reused: true, pending: 0 },
+				})),
+		},
+	],
+});
+const previewLaw = "region-preview-current-revision";
+oracleProperty({
+	id: previewLaw,
+	law: {
+		statement:
+			"The same region ID renders the latest saved width after each crop edit.",
+		authority: "#965",
+		limits:
+			"PGlite and real WebP rendering. Browser binding covered by media-regions.spec.ts.",
+	},
+	owns: ["src/infrastructure/services/region-render.ts#render"],
+	histories: {
+		arbitrary: fc.array(fc.integer({ min: 10, max: 75 }), {
+			minLength: 1,
+			maxLength: 4,
+		}),
+		runs: 3,
+		fixedSeeds: [617],
+		fixed: [{ name: "resize", history: [48, 24] }],
+	},
+	model: (widths) => widths,
+	driver: async (widths, observe) => {
+		const reason = "preview-resize";
+		const added = await call(aiRouter.changeRegion, {
+			action: "add",
+			mediaId,
+			box: { x: 0, y: 0, width: 1, height: 1 },
+			reason,
+		});
+		const initial = added.find((row) => row.manualReason === reason);
+		if (!initial) throw new Error("Missing region");
+		const id = initial.id;
+		let current: typeof initial = initial;
+		try {
+			for (const width of widths) {
+				const edited = await call(aiRouter.changeRegion, {
+					...current,
+					action: "edit",
+					box: { x: 0, y: 0, width: width / 80, height: 1 },
+					reason,
+				});
+				const fresh = edited.find((row) => row.id === id);
+				if (!fresh) throw new Error("Missing edited region");
+				current = fresh;
+				const crop = await call(aiRouter.renderRegion, {
+					...current,
+					transparent: false,
+				});
+				observe(
+					"width",
+					(await sharp(Buffer.from(crop.imageBase64, "base64")).metadata())
+						.width,
+				);
+			}
+		} finally {
+			await call(aiRouter.changeRegion, { ...current, action: "delete" });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs(
+			"width",
+			previewLaw,
+			trace.map((event) => event.value),
+			expected,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "stale crop",
+			law: previewLaw,
+			history: { fixed: "resize" },
+			corrupt: (trace) => trace.map((event) => ({ ...event, value: 48 })),
+		},
+	],
+});
 it.each([
 	["false", 200],
 	["invalid", 400],

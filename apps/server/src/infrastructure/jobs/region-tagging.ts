@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { assertRegion, lockRegionSource, changeRegion } from "@solid-imager/db";
 import {
 	jobs,
@@ -63,6 +63,7 @@ export async function queueRegionTags({
 						eq(jobs.type, "region_tagging"),
 						eq(jobs.mediaSourceId, source.mediaSourceId),
 						inArray(jobs.status, ["pending", "in_progress"]),
+						isNull(jobs.cancelRequestedAt),
 						sql`${jobs.payload} @> ${JSON.stringify(ref)}::jsonb`,
 					),
 				)
