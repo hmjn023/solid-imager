@@ -237,7 +237,7 @@ export async function searchRegions(db: DrizzleExecutor, input: RegionSearch) {
 		),
 	);
 	const rows = await db
-		.select({ region: r })
+		.select({ region: r, mediaSourceId: medias.mediaSourceId })
 		.from(r)
 		.innerJoin(medias, eq(r.mediaId, medias.id))
 		.where(
@@ -253,10 +253,14 @@ export async function searchRegions(db: DrizzleExecutor, input: RegionSearch) {
 		.orderBy(asc(r.mediaId), asc(r.id))
 		.limit(24)
 		.offset(input.offset);
-	return hydrate(
+	const hydrated = await hydrate(
 		db,
 		rows.map((row) => row.region),
 	);
+	return hydrated.map((row, index) => ({
+		...row,
+		mediaSourceId: rows[index].mediaSourceId,
+	}));
 }
 export async function assertRegion(
 	tx: DrizzleExecutor,

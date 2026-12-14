@@ -91,6 +91,7 @@ export function ConnectedMediaSidebar(props: ConnectedMediaSidebarProps) {
 
 	return (
 		<MediaSidebarContent
+			regionRuntime={runtime}
 			activityApi={runtime.client.media}
 			tagDictionaryLookup={runtime.client.tags}
 			updatePositiveTags={runtime.client.media.updatePositiveTags}
