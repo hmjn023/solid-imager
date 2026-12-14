@@ -475,9 +475,15 @@ it("shares the AI pool between legacy tickets and independent claims", async () 
 	await db.delete(jobs);
 });
 
-it.each(["none", "render", "publish"])(
-	"publishes import metadata and both AI stages with thumbnail failure=%s",
-	async (failure) => {
+it.each([
+	["image", "none"],
+	["image", "render"],
+	["image", "publish"],
+	["audio", "render"],
+	["audio", "publish"],
+] as const)(
+	"publishes %s import metadata and applicable AI stages with thumbnail failure=%s",
+	async (mediaType, failure) => {
 		const failThumbnail = failure !== "none";
 		thumbnailError = failure === "render";
 		await db.delete(jobs);
@@ -512,6 +518,7 @@ it.each(["none", "render", "publish"])(
 		});
 		const output: JobOutput = {};
 		try {
+			await db.update(medias).set({ mediaType }).where(eq(medias.id, id));
 			expect(await processMediaTicket(work, output)).toBe(true);
 			if (failure === "publish")
 				vi.spyOn(fs, "link").mockRejectedValueOnce(
@@ -536,6 +543,13 @@ it.each(["none", "render", "publish"])(
 				.select()
 				.from(jobs)
 				.where(eq(jobs.parentId, target.id));
+			if (mediaType === "audio") {
+				expect(children.map((row) => row.type)).toEqual(["processMedia"]);
+				expect((await JobRepository.findById(target.id))?.status).toBe(
+					"completed",
+				);
+				return;
+			}
 			expect(children.map((row) => row.type).sort()).toEqual([
 				"auto_tagging",
 				"extract_ccip_vector",
@@ -567,6 +581,10 @@ it.each(["none", "render", "publish"])(
 			);
 		} finally {
 			thumbnailError = false;
+			await db
+				.update(medias)
+				.set({ mediaType: "image" })
+				.where(eq(medias.id, id));
 			vi.restoreAllMocks();
 			await output.media?.cleanup();
 			await db.delete(jobs);
