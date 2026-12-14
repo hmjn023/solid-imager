@@ -58,7 +58,7 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 				: undefined;
 		},
 		(media) => {
-			if (media) setPreviousMedia(media);
+			if (media) untrack(() => setPreviousMedia(media));
 		},
 	);
 	const errorMessage = () => {

@@ -26,3 +26,4 @@ export {
 	tagImageRequestSchema,
 	taggingResponseSchema,
 } from "../domain/tagging/schemas";
+export * from "../domain/tagging/regions";

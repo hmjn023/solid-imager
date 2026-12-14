@@ -1,0 +1,474 @@
+import {
+	and,
+	asc,
+	eq,
+	exists,
+	ilike,
+	inArray,
+	ne,
+	sql,
+	gte,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import {
+	regionKinds,
+	regionSchema,
+	type RegionRef,
+	type RegionSearch,
+	type RegionChange,
+	type RegionTarget,
+	type MediaRegion,
+	type TaggingResponse,
+	type NapiBBox,
+} from "@solid-imager/core/tagging";
+import {
+	medias,
+	ccipEmbeddings,
+	regionImageEmbeddings,
+	mediaRegions as r,
+	regionLinks as l,
+	tags,
+	characters,
+	ips,
+	authors,
+	categories,
+	projects,
+	collections,
+	mediaTags,
+} from "../schema";
+import type { DrizzleExecutor } from "../types";
+
+import { resolveTagAssignments } from "./tag-repository";
+import { createCharacterRepository } from "./character-repository";
+import { createIpRepository } from "./ip-repository";
+
+export const regionMasters = {
+	tag: tags,
+	character: characters,
+	ip: ips,
+	author: authors,
+	category: categories,
+	project: projects,
+	collection: collections,
+};
+type Kind = RegionTarget["kind"];
+type Row = typeof r.$inferSelect;
+export type RegionSource = {
+	mediaId: string;
+	modifiedAt: Date;
+	exactModifiedAt: string;
+	width: number;
+	height: number;
+	revision: string;
+	filePath: string;
+	mediaSourceId: string;
+};
+export async function lockRegionSource(
+	tx: DrizzleExecutor,
+	source: RegionSource,
+) {
+	const [media] = await tx
+		.select()
+		.from(medias)
+		.where(
+			and(
+				eq(medias.id, source.mediaId),
+				sql`${medias.modifiedAt}=${source.exactModifiedAt}::timestamp`,
+			),
+		)
+		.for("update");
+	if (
+		!media ||
+		media.modifiedAt.getTime() !== source.modifiedAt.getTime() ||
+		media.filePath !== source.filePath ||
+		media.mediaSourceId !== source.mediaSourceId
+	)
+		throw new Error("Source changed");
+	return media;
+}
+// Binary fractions keep the float4 right/bottom edges inside the database constraint.
+export function normalizeRegionBox(box: MediaRegion["box"]) {
+	const round = (n: number) => Math.round(n * 2 ** 23) / 2 ** 23;
+	const x = round(box.x),
+		y = round(box.y);
+	return {
+		x,
+		y,
+		width: round(Math.min(1, box.x + box.width)) - x,
+		height: round(Math.min(1, box.y + box.height)) - y,
+	};
+}
+function fields(s: RegionSource) {
+	return {
+		mediaId: s.mediaId,
+		sourceModifiedAt: sql`${s.exactModifiedAt}::timestamp`,
+		sourceWidth: s.width,
+		sourceHeight: s.height,
+		sourceRevision: s.revision,
+	};
+}
+export function regionDetectionKey(
+	s: RegionSource,
+	detector: string,
+	version: string,
+	box: MediaRegion["box"],
+) {
+	return JSON.stringify([s.mediaId, s.revision, detector, version, box]);
+}
+export async function recordDetections(
+	db: DrizzleExecutor,
+	s: RegionSource,
+	detections: { bbox: NapiBBox; label: string; score: number }[],
+	detector: string,
+	detectorVersion: string,
+) {
+	return db.transaction(async (tx) => {
+		await lockRegionSource(tx, s);
+		const ids: string[] = [];
+		for (const { bbox: b, label, score } of detections) {
+			const box = normalizeRegionBox({
+				x: b.x1 / s.width,
+				y: b.y1 / s.height,
+				width: (b.x2 - b.x1) / s.width,
+				height: (b.y2 - b.y1) / s.height,
+			});
+			const detectionKey = regionDetectionKey(
+				s,
+				detector,
+				detectorVersion,
+				box,
+			);
+			const [existing] = await tx
+				.select({ id: r.id })
+				.from(r)
+				.where(eq(r.detectionKey, detectionKey));
+			if (existing) {
+				ids.push(existing.id);
+				continue;
+			}
+			const [row] = await tx
+				.insert(r)
+				.values({
+					...fields(s),
+					...box,
+					kind: "person",
+					label,
+					score,
+					detector,
+					detectorVersion,
+					detectionKey,
+				})
+				.returning({ id: r.id });
+			ids.push(row.id);
+		}
+		return ids;
+	});
+}
+export async function findRegionTargets(
+	db: DrizzleExecutor,
+	kind: Kind,
+	query: string,
+) {
+	const table = regionMasters[kind];
+	const rows = await db
+		.select({ id: table.id, name: table.name })
+		.from(table)
+		.where(ilike(table.name, `%${query}%`))
+		.orderBy(table.name, table.id)
+		.limit(40);
+	return rows.map((row) => ({ ...row, kind }));
+}
+async function hydrate(db: DrizzleExecutor, rows: Row[], revision?: string) {
+	if (!rows.length) return [];
+	const links = new Map<string, MediaRegion["links"]>();
+	const ids = rows.map((row) => row.id);
+	for (const kind of regionKinds) {
+		const table = regionMasters[kind];
+		const items = await db
+			.select({
+				regionId: l.regionId,
+				id: table.id,
+				name: table.name,
+				origin: l.origin,
+				confidence: l.confidence,
+			})
+			.from(l)
+			.innerJoin(table, eq(table.id, l[`${kind}Id`]))
+			.where(and(inArray(l.regionId, ids), ne(l.origin, "rejected")))
+			.orderBy(table.name);
+		for (const { regionId, origin, ...item } of items) {
+			if (origin === "rejected") continue;
+			const list = links.get(regionId) ?? [];
+			list.push({ ...item, origin, kind });
+			links.set(regionId, list);
+		}
+	}
+	return rows.map((row) =>
+		regionSchema.parse({
+			...row,
+			label: row.label ?? "",
+			box: { x: row.x, y: row.y, width: row.width, height: row.height },
+			sourceWidth: row.sourceWidth ?? 0,
+			sourceHeight: row.sourceHeight ?? 0,
+			viewedAt: row.viewedAt?.toISOString() ?? null,
+			stale: revision !== undefined && revision !== row.sourceRevision,
+			links: links.get(row.id) ?? [],
+		}),
+	);
+}
+export async function listRegions(db: DrizzleExecutor, s: RegionSource) {
+	return hydrate(
+		db,
+		await db
+			.select()
+			.from(r)
+			.where(and(eq(r.mediaId, s.mediaId), ne(r.kind, "full")))
+			.orderBy(r.createdAt, r.id),
+		s.revision,
+	);
+}
+export async function searchRegions(
+	db: DrizzleExecutor,
+	input: RegionSearch,
+	currentRevision: (mediaId: string) => Promise<string | null>,
+) {
+	const other = alias(r, "other_region");
+	const filters = input.targets.map(({ kind, id }) =>
+		exists(
+			db
+				.select({ id: l.id })
+				.from(l)
+				.innerJoin(other, eq(l.regionId, other.id))
+				.where(
+					and(
+						eq(l[`${kind}Id`], id),
+						ne(l.origin, "rejected"),
+						eq(other.state, "registered"),
+						ne(other.kind, "full"),
+						eq(other.sourceRevision, r.sourceRevision),
+						input.sameRegion
+							? eq(other.id, r.id)
+							: eq(other.mediaId, r.mediaId),
+					),
+				),
+		),
+	);
+	const page = (offset: number) =>
+		db
+			.select({ region: r, mediaSourceId: medias.mediaSourceId })
+			.from(r)
+			.innerJoin(medias, eq(r.mediaId, medias.id))
+			.where(
+				and(
+					ne(r.kind, "full"),
+					eq(r.state, "registered"),
+					sql`${r.sourceRevision} IS NOT NULL`,
+					sql`${medias.modifiedAt}=${r.sourceModifiedAt}`,
+					gte(r.rating, input.rating),
+					input.favorite ? eq(r.favorite, true) : undefined,
+					...filters,
+				),
+			)
+			.orderBy(asc(r.mediaId), asc(r.id))
+			.limit(24)
+			.offset(offset);
+	// Stale rows must not count towards either the requested offset or the page size.
+	const rows: Awaited<ReturnType<typeof page>> = [];
+	let skip = input.offset;
+	let lastId: string | undefined;
+	let revision: string | null = null;
+	for (let offset = 0; rows.length < 24; offset += 24) {
+		const batch = await page(offset);
+		for (const entry of batch) {
+			if (entry.region.mediaId !== lastId) {
+				lastId = entry.region.mediaId;
+				revision = await currentRevision(lastId);
+			}
+			if (!revision || revision !== entry.region.sourceRevision) continue;
+			if (skip > 0) {
+				skip--;
+				continue;
+			}
+			rows.push(entry);
+			if (rows.length === 24) break;
+		}
+		if (batch.length < 24) break;
+	}
+
+	const hydrated = await hydrate(
+		db,
+		rows.map((row) => row.region),
+	);
+	return hydrated.map((row, index) => ({
+		...row,
+		mediaSourceId: rows[index].mediaSourceId,
+	}));
+}
+export async function assertRegion(
+	tx: DrizzleExecutor,
+	s: RegionSource,
+	ref: RegionRef,
+	mode: "current" | "delete" = "current",
+) {
+	const [row] = await tx
+		.select()
+		.from(r)
+		.where(
+			and(
+				eq(r.mediaId, s.mediaId),
+				eq(r.id, ref.id),
+				eq(r.revision, ref.revision),
+				ne(r.kind, "full"),
+			),
+		);
+	if (!row || (mode !== "delete" && row.sourceRevision !== s.revision))
+		throw new Error("Stale region");
+	return row;
+}
+async function applyTags(
+	tx: DrizzleExecutor,
+	regionId: string,
+	result: TaggingResponse,
+) {
+	await tx.delete(l).where(and(eq(l.regionId, regionId), eq(l.origin, "ai")));
+	const assignments = await resolveTagAssignments(
+		tx,
+		Object.entries(result.general).map(([name, confidence]) => ({
+			name,
+			confidence,
+			type: "positive",
+			attribute: result.attributes[name],
+		})),
+		"AI",
+	);
+	const works = await createIpRepository(() => tx).findOrCreateBulk(
+		result.ips,
+		"AI",
+	);
+	const workIds = new Map(works.map((work) => [work.name, work.id]));
+	const people = await createCharacterRepository(() => tx).findOrCreateBulk(
+		Object.keys(result.character).map((name) => ({
+			name,
+			ipIds: (result.ips_mapping[name] ?? []).flatMap(
+				(work) => workIds.get(work) ?? [],
+			),
+		})),
+		"AI",
+	);
+	const links: (typeof l.$inferInsert)[] = [
+		...assignments.map(({ tagId, confidence }) => ({ tagId, confidence })),
+		...works.map((work) => ({ ipId: work.id })),
+		...people.map((person) => ({
+			characterId: person.id,
+			confidence: result.character[person.name],
+		})),
+	].map((item) => ({ ...item, regionId, origin: "ai" as const }));
+	if (links.length) await tx.insert(l).values(links).onConflictDoNothing();
+}
+export async function invalidateRegionVectors(
+	tx: Pick<DrizzleExecutor, "delete">,
+	regionId: string,
+) {
+	await tx.delete(ccipEmbeddings).where(eq(ccipEmbeddings.regionId, regionId));
+	await tx
+		.delete(regionImageEmbeddings)
+		.where(eq(regionImageEmbeddings.regionId, regionId));
+}
+export async function changeRegion(
+	db: DrizzleExecutor,
+	s: RegionSource,
+	input: RegionChange,
+	result?: TaggingResponse,
+) {
+	return db.transaction(async (tx) => {
+		await lockRegionSource(tx, s);
+		if (
+			"box" in input &&
+			(input.box.width * s.width < 1 || input.box.height * s.height < 1)
+		)
+			throw new Error("Region must be at least one pixel");
+		if (input.action === "add") {
+			await tx.insert(r).values({
+				...fields(s),
+				...normalizeRegionBox(input.box),
+				kind: "manual",
+				state: "registered",
+				manualReason: input.reason,
+			});
+		} else {
+			const row = await assertRegion(
+				tx,
+				s,
+				input,
+				input.action === "delete" ? "delete" : "current",
+			);
+			const match = eq(r.id, row.id);
+			const patch: Partial<typeof r.$inferInsert> = {
+				revision: row.revision + 1,
+				updatedAt: new Date(),
+			};
+			switch (input.action) {
+				case "edit":
+					await invalidateRegionVectors(tx, row.id);
+					Object.assign(patch, normalizeRegionBox(input.box), {
+						manualReason: input.reason,
+					});
+					await tx
+						.delete(l)
+						.where(and(eq(l.regionId, row.id), eq(l.origin, "ai")));
+					break;
+				case "metadata":
+					Object.assign(patch, input.metadata);
+					break;
+				case "state":
+					patch.state = input.state;
+					break;
+				case "delete":
+					await tx.delete(r).where(match);
+					break;
+				case "view":
+					patch.viewedAt = new Date();
+					patch.revision = row.revision;
+					break;
+				case "tag":
+					if (!result || row.state !== "registered")
+						throw new Error("Registered region required");
+					await applyTags(tx, row.id, result);
+					break;
+				case "promote": {
+					const items = await tx
+						.select()
+						.from(l)
+						.where(and(eq(l.regionId, row.id), ne(l.origin, "rejected")));
+					for (const { tagId } of items)
+						if (tagId)
+							await tx
+								.insert(mediaTags)
+								.values({ mediaId: s.mediaId, tagId })
+								.onConflictDoNothing();
+					break;
+				}
+				case "link": {
+					const key = `${input.kind}Id` as const;
+					await tx
+						.insert(l)
+						.values({
+							regionId: row.id,
+							[key]: input.targetId,
+							origin: input.remove ? "rejected" : "manual",
+						})
+						.onConflictDoUpdate({
+							target: [l.regionId, l[key]],
+							set: {
+								origin: input.remove ? "rejected" : "manual",
+								confidence: null,
+							},
+						});
+					break;
+				}
+			}
+			if (input.action !== "delete") await tx.update(r).set(patch).where(match);
+		}
+		return listRegions(tx, s);
+	});
+}

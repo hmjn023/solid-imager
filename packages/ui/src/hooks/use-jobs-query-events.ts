@@ -1,3 +1,4 @@
+import { handleRegionJobEvent } from "../media/region-job-events";
 import { useQueryClient } from "@tanstack/solid-query";
 import { onCleanup } from "solid-js";
 import {
@@ -46,6 +47,7 @@ export function useJobsQueryEvents(openStream: JobEventStreamFactory) {
 			await client.invalidateQueries(detail, { cancelRefetch: true });
 	}
 	useJobEvents(openStream, (event) => {
+		handleRegionJobEvent(event);
 		if ("importBatchId" in event.data && event.data.importBatchId) {
 			// Child jobs are hidden from the list. The parent publishes its own progress.
 			if (event.data.jobId) void refreshDetail(event.data.jobId);

@@ -103,3 +103,4 @@ export {
 	lockActiveDownloadUrls,
 	reserveDownload,
 } from "./repositories/download-runs";
+export * from "./repositories/regions";

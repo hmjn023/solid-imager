@@ -10,7 +10,10 @@ import {
 	uploadMediaRequestSchema,
 } from "@solid-imager/core/media";
 import { embeddingExtractionPayloadSchema } from "@solid-imager/core/search";
-import { batchCcipExtractionRequestSchema } from "@solid-imager/core/tagging";
+import {
+	batchCcipExtractionRequestSchema,
+	regionJobSchema,
+} from "@solid-imager/core/tagging";
 import { tagDictionaryJobPayloadSchema } from "@solid-imager/core/tags";
 import { generateThumbnailJobPayloadSchema } from "@solid-imager/core/thumbnails";
 export const autoTaggingPayloadSchema = z.object({
@@ -74,6 +77,10 @@ type Operations = {
 	prepareMedia(mediaId: string): Promise<unknown>;
 	submitImport(): Promise<unknown>;
 	download(): Promise<unknown>;
+	tagRegion(
+		payload: z.output<typeof regionJobSchema>,
+		sourceId: string,
+	): Promise<unknown>;
 	tag(): Promise<unknown>;
 	embed(): Promise<unknown>;
 	embedBatch(): Promise<unknown>;
@@ -164,6 +171,17 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 	workerJob("extract_ccip_vector", extractionPayloadSchema, (ops) =>
 		ops.extractCcip(),
 	),
+	z
+		.object({
+			type: z.literal("region_tagging"),
+			mediaSourceId: z.uuid(),
+			payload: regionJobSchema,
+		})
+		.transform((data) => ({
+			...data,
+			execute: (ops: Operations) =>
+				ops.tagRegion(data.payload, data.mediaSourceId),
+		})),
 	workerJob(
 		"bulk_tagging_dispatch",
 		bulkTaggingDispatchPayloadSchema,

@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { archivedRegionSchema } from "../tagging/regions";
 import { authorSchema, newAuthorSchema } from "../authors/schemas";
 import { mediaSortSchema } from "../search/sort";
 import { searchGroupSchema } from "../search/criteria";
@@ -508,6 +509,7 @@ export type MediaMetadataContext = z.infer<typeof mediaMetadataContextSchema>;
  * Extends MediaMetadataContext with file-specific information.
  */
 export const mediaDumpItemSchema = mediaMetadataContextSchema.extend({
+	regions: z.array(archivedRegionSchema).optional(),
 	// Basic file info (ignored/generated on import for most fields)
 	id: z.string().optional(),
 	filePath: z.string().optional(),

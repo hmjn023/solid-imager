@@ -98,6 +98,11 @@ export async function processJob(
 			await processDownloadJob(job);
 			return;
 		},
+		async tagRegion(payload, sourceId) {
+			if (!output) throw new Error("Claimed output required");
+			const { prepareRegionTags } = await import("../jobs/region-tagging");
+			await prepareRegionTags(payload, sourceId, output);
+		},
 		async tag() {
 			await processAutoTaggingJob(job, output);
 			return;

@@ -91,6 +91,7 @@ export function ConnectedMediaSidebar(props: ConnectedMediaSidebarProps) {
 
 	return (
 		<MediaSidebarContent
+			regionRuntime={runtime}
 			activityApi={runtime.client.media}
 			tagDictionaryLookup={runtime.client.tags}
 			updatePositiveTags={runtime.client.media.updatePositiveTags}
@@ -221,12 +222,13 @@ export function ConnectedCharacterCropModal(
 
 	return (
 		<SharedCharacterCropModal
-			fetchCrops={(mediaId, transparent) =>
-				runtime.client.ai.detectAndCropCharacters({
-					mediaId,
-					transparent,
-				})
-			}
+			jobs={runtime.client.jobs}
+			api={runtime.client.ai}
+			imageUrl={runtime.contentUrl(
+				props.media.mediaSourceId,
+				props.media.id,
+				props.media.modifiedAt,
+			)}
 			isOpen={props.isOpen}
 			media={props.media}
 			onClose={props.onClose}

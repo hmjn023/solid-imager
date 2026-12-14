@@ -16,6 +16,7 @@
 |import_batch_target|import-batch、embedding-jobs、ai-batch-targets|親と工程の中間行。対象IDと工程で重複防止|batch_items|jobs.targets、項目別の状態|
 |bulk_tagging_dispatch、batch_ccip_dispatch、extract_embedding_batch|旧ai-router、旧embedding-jobs|既存分の配布・カーソル再開。子や処理済み範囲を照合|batch_dispatch_runs|jobs、旧バッチの進捗|
 |processMedia、generate_thumbnail|media-processing-service、thumbnails、maintenance-service|一般・サムネイル枠。メディア・版・サイズで照合|media_runs と media_processing_states|jobs、ソース更新|
+|region_tagging|region-tagging|AI枠。領域ID、版、抽出モデルと取消状態を照合|region_runs|jobs、人物領域|
 |auto_tagging、extract_ccip_vector、extract_embedding_vector|media-tasks、ai-router、各バッチ|AI枠。入力版、force、親、メディアを照合|media_runs と工程別状態・出力|jobs、AI管理|
 |source_export、source_restore|sources-router|同一ソース直列、エクスポート枠1。入力と成果物の所有者を照合|source_transfer_runs|jobs、成果物API、ソース管理|
 |character_clustering、tag_dictionary_refresh|character-clustering-job-service、tag-dictionary-repository|実行ID、辞書更新は同時1件|maintenance_runs|jobs、文字・辞書管理|

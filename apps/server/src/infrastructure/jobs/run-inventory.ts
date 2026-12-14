@@ -18,6 +18,7 @@ export const runDestinations = {
 	batch_ccip_dispatch: "batch_dispatch_runs",
 	bulk_tagging_dispatch: "batch_dispatch_runs",
 	processMedia: "media_runs",
+	region_tagging: "region_runs",
 	auto_tagging: "media_runs",
 	extract_ccip_vector: "media_runs",
 	extract_embedding_vector: "media_runs",
