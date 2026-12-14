@@ -54,13 +54,21 @@ export function isBatchParentJobType(type: string): boolean {
 }
 
 /** These parents keep one target record per input and durable work for each stage. */
-export function hasBatchTargetHistory(type: string) {
+export function hasBatchTargetHistory(type: string, progress?: unknown) {
+	if (
+		isBatchParentJobType(type) &&
+		typeof progress === "object" &&
+		progress !== null &&
+		"itemized" in progress &&
+		progress.itemized === true
+	)
+		return true;
 	return type === "import_batch_parent" || type === "batch_embedding_parent";
 }
 
-export function canCancelJobType(type: string) {
+export function canCancelJobType(type: string, progress?: unknown) {
 	return (
-		hasBatchTargetHistory(type) ||
+		hasBatchTargetHistory(type, progress) ||
 		(!isBatchParentJobType(type) && type !== "import_batch_target")
 	);
 }
@@ -70,13 +78,14 @@ export function canRetryJob(job: {
 	status: string;
 	type?: string;
 	parentId?: string | null;
-	progress?: { failed: number } | null;
+	progress?: { failed: number; itemized?: boolean; cancelled?: number } | null;
 }): boolean {
-	if (job.type && hasBatchTargetHistory(job.type))
+	if (job.type && hasBatchTargetHistory(job.type, job.progress))
 		return (
 			(job.status === "failed" || job.status === "cancelled") &&
 			!job.parentId &&
-			(job.progress?.failed ?? 1) > 0
+			((job.progress?.failed ?? 1) > 0 ||
+				(job.progress?.itemized === true && (job.progress.cancelled ?? 0) > 0))
 		);
 	return (
 		job.status === "failed" &&
@@ -99,6 +108,7 @@ const jobProgressCountsSchema = z.object({
 
 export const jobProgressSchema = jobProgressCountsSchema
 	.extend({
+		itemized: z.boolean().optional(),
 		importWork: importWorkProgressSchema
 			.optional()
 			.describe("Work counts and overall progress for an active import."),

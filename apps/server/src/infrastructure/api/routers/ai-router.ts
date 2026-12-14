@@ -40,6 +40,7 @@ import { resolveVideoThumbnail } from "~/infrastructure/services/video-thumbnail
 import { embeddingGemmaWorker } from "~/infrastructure/ai/embedding-gemma-worker";
 import {
 	countCcipTargets,
+	queueFixedBatch,
 	countTaggingTargets,
 } from "~/infrastructure/services/ai-batch-targets";
 import {
@@ -395,29 +396,31 @@ export const aiRouter = os.router({
 		const { mediaSourceId, force, batchSize } = input;
 		const jobRepo = services.getJobRepository();
 
-		const parentJob = await jobRepo.createBatch(
-			{
-				type: "bulk_tagging_parent",
-				status: "in_progress",
-				mediaSourceId,
-				payload: {
-					total: 0,
-					processed: 0,
-					failed: 0,
+		const parentJob =
+			(await queueFixedBatch(db, { kind: "tagging", mediaSourceId, force })) ??
+			(await jobRepo.createBatch(
+				{
+					type: "bulk_tagging_parent",
+					status: "in_progress",
 					mediaSourceId,
-					force,
+					payload: {
+						total: 0,
+						processed: 0,
+						failed: 0,
+						mediaSourceId,
+						force,
+					},
 				},
-			},
-			{
-				type: "bulk_tagging_dispatch",
-				mediaSourceId,
-				payload: {
+				{
+					type: "bulk_tagging_dispatch",
 					mediaSourceId,
-					force,
-					...(batchSize !== undefined ? { batchSize } : {}),
+					payload: {
+						mediaSourceId,
+						force,
+						...(batchSize !== undefined ? { batchSize } : {}),
+					},
 				},
-			},
-		);
+			));
 		notifyBatchQueued(parentJob.id);
 
 		logger.info(
@@ -531,25 +534,27 @@ export const aiRouter = os.router({
 		async ({ input }) => {
 			const { mediaSourceId, force } = input;
 			const jobRepo = services.getJobRepository();
-			const parent = await jobRepo.createBatch(
-				{
-					type: "batch_ccip_parent",
-					status: "in_progress",
-					mediaSourceId,
-					payload: {
-						total: 0,
-						processed: 0,
-						failed: 0,
+			const parent =
+				(await queueFixedBatch(db, { kind: "ccip", mediaSourceId, force })) ??
+				(await jobRepo.createBatch(
+					{
+						type: "batch_ccip_parent",
+						status: "in_progress",
 						mediaSourceId,
-						force,
+						payload: {
+							total: 0,
+							processed: 0,
+							failed: 0,
+							mediaSourceId,
+							force,
+						},
 					},
-				},
-				{
-					type: "batch_ccip_dispatch",
-					mediaSourceId,
-					payload: { mediaSourceId, force },
-				},
-			);
+					{
+						type: "batch_ccip_dispatch",
+						mediaSourceId,
+						payload: { mediaSourceId, force },
+					},
+				));
 			notifyBatchQueued(parent.id);
 			logger.info(
 				{

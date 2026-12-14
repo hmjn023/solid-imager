@@ -2819,6 +2819,9 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "itemized": {
+                              "type": "boolean"
+                            },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
                               "type": "object",
@@ -3138,6 +3141,9 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "itemized": {
+                              "type": "boolean"
                             },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
@@ -19493,12 +19499,6 @@
                       "item": {
                         "type": "object",
                         "properties": {
-                          "description": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
                           "createdAt": {
                             "anyOf": [
                               {},
@@ -19509,12 +19509,140 @@
                               }
                             ]
                           },
-                          "sourceUrls": {
+                          "tags": {
                             "type": "array",
                             "items": {
-                              "type": "string",
-                              "format": "uri"
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "positive",
+                                    "negative"
+                                  ]
+                                },
+                                "confidence": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "source": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
                             }
+                          },
+                          "characters": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "confidence": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "linkedIps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "source": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "ips": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "confidence": {
+                                  "type": [
+                                    "number",
+                                    "null"
+                                  ]
+                                },
+                                "source": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "projects": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "targetUrl": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "previewUrl": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "fileName": {
+                            "type": "string"
                           },
                           "authors": {
                             "type": "array",
@@ -19652,200 +19780,12 @@
                               "additionalProperties": false
                             }
                           },
-                          "tags": {
+                          "sourceUrls": {
                             "type": "array",
                             "items": {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string"
-                                },
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
-                                    "positive",
-                                    "negative"
-                                  ]
-                                },
-                                "confidence": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
-                                },
-                                "source": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "name"
-                              ],
-                              "additionalProperties": false
+                              "type": "string",
+                              "format": "uri"
                             }
-                          },
-                          "characters": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                },
-                                "confidence": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
-                                },
-                                "linkedIps": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "string"
-                                  }
-                                },
-                                "source": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "name"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "ips": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                },
-                                "confidence": {
-                                  "type": [
-                                    "number",
-                                    "null"
-                                  ]
-                                },
-                                "source": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "name"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "projects": {
-                            "type": "array",
-                            "items": {
-                              "type": "object",
-                              "properties": {
-                                "name": {
-                                  "type": "string"
-                                },
-                                "description": {
-                                  "type": [
-                                    "string",
-                                    "null"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "name"
-                              ],
-                              "additionalProperties": false
-                            }
-                          },
-                          "generationInfo": {
-                            "anyOf": [
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "prompt": {
-                                    "type": [
-                                      "string",
-                                      "null"
-                                    ]
-                                  },
-                                  "negativePrompt": {
-                                    "type": [
-                                      "string",
-                                      "null"
-                                    ]
-                                  },
-                                  "modelName": {
-                                    "type": "string"
-                                  },
-                                  "seed": {
-                                    "type": "number"
-                                  },
-                                  "steps": {
-                                    "type": "number"
-                                  },
-                                  "cfgScale": {
-                                    "type": "number"
-                                  },
-                                  "aiGenerated": {
-                                    "type": "boolean"
-                                  },
-                                  "workflow": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  },
-                                  "metadata": {
-                                    "anyOf": [
-                                      {},
-                                      {
-                                        "type": "null"
-                                      }
-                                    ]
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "targetUrl": {
-                            "type": "string",
-                            "format": "uri"
-                          },
-                          "previewUrl": {
-                            "type": "string",
-                            "format": "uri"
-                          },
-                          "filePath": {
-                            "type": "string"
-                          },
-                          "fileName": {
-                            "type": "string"
-                          },
-                          "cookies": {
-                            "type": "array",
-                            "items": {}
-                          },
-                          "userAgent": {
-                            "type": "string"
                           },
                           "ugoira": {
                             "type": "object",
@@ -20947,6 +20887,9 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "itemized": {
+                                "type": "boolean"
+                              },
                               "importWork": {
                                 "description": "Work counts and overall progress for an active import.",
                                 "type": "object",
@@ -21331,6 +21274,9 @@
                                     "minimum": 0,
                                     "maximum": 9007199254740991
                                   },
+                                  "itemized": {
+                                    "type": "boolean"
+                                  },
                                   "importWork": {
                                     "description": "Work counts and overall progress for an active import.",
                                     "type": "object",
@@ -21635,6 +21581,9 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "itemized": {
+                              "type": "boolean"
                             },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
@@ -21980,6 +21929,9 @@
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "itemized": {
+                              "type": "boolean"
+                            },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",
                               "type": "object",
@@ -22281,6 +22233,9 @@
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "itemized": {
+                              "type": "boolean"
                             },
                             "importWork": {
                               "description": "Work counts and overall progress for an active import.",

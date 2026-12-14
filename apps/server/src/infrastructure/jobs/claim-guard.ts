@@ -6,7 +6,8 @@ import {
 	activeClaim,
 	type DrizzleExecutor,
 } from "@solid-imager/db";
-import { jobs, type NewJob } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { type NewJob } from "@solid-imager/db/schema";
 import { readImportBatch, type Job } from "@solid-imager/core/jobs";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "~/infrastructure/db";

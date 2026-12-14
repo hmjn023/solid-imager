@@ -84,7 +84,7 @@ export function JobsInspector(props: {
 			!job ||
 			(job.status !== "pending" && job.status !== "in_progress") ||
 			job.cancelRequestedAt ||
-			!canCancelJobType(job.type) ||
+			!canCancelJobType(job.type, job.progress) ||
 			isCancelling()
 		)
 			return;
@@ -190,7 +190,7 @@ export function JobsInspector(props: {
 										when={
 											(job().status === "pending" ||
 												job().status === "in_progress") &&
-											canCancelJobType(job().type)
+											canCancelJobType(job().type, job().progress)
 										}
 									>
 										<Button
@@ -219,7 +219,7 @@ export function JobsInspector(props: {
 											<RotateCcw aria-hidden="true" size={15} />
 											{isRetrying()
 												? t("status.retrying")
-												: hasBatchTargetHistory(job().type)
+												: hasBatchTargetHistory(job().type, job().progress)
 													? t("jobsScreen.retryFailedStages")
 													: t("jobsScreen.retryJob")}
 										</Button>

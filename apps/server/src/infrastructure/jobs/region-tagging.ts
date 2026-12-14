@@ -1,7 +1,11 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { assertRegion, lockRegionSource, changeRegion } from "@solid-imager/db";
 import {
-	jobs,
+	activeRuns as jobs,
+	assertRegion,
+	lockRegionSource,
+	changeRegion,
+} from "@solid-imager/db";
+import {
 	mediaRegions,
 	ccipEmbeddings,
 	regionImageEmbeddings,

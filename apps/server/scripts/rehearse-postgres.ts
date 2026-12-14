@@ -1,5 +1,5 @@
 import { importWorkOwner } from "@solid-imager/core/jobs";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -8,6 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SQL } from "bun";
 import {
+	auditImportRequests,
+	claimSourceSync,
+	finishSourceSync,
+	recordSourceChange,
+	switchRuntime,
+	switchImports,
+	inspectRuntime,
+	activeRuns,
 	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
@@ -417,6 +425,46 @@ async function retrySchedule() {
 		assert.equal((await b.job.findById(id))?.retryCount, 1);
 		console.log(
 			"concurrent retry scheduling, deadline, claim and cancellation passed",
+		);
+	} finally {
+		await Promise.all([a.client.close(), b.client.close()]);
+	}
+}
+
+async function importReceiptMirror() {
+	const a = connect(),
+		b = connect();
+	try {
+		const [receipt] = await a.db
+			.insert(jobs)
+			.values({
+				type: "import_request",
+				payload: { targetUrl: "https://example.org/image.png" },
+			})
+			.returning();
+		const pending = and(eq(jobs.id, receipt.id), eq(jobs.status, "pending"));
+		const [approved, cancelled] = await Promise.all([
+			a.db
+				.update(jobs)
+				.set({ status: "completed", result: { status: "submitted" } })
+				.where(pending)
+				.returning({ id: jobs.id }),
+			b.db.delete(jobs).where(pending).returning({ id: jobs.id }),
+		]);
+		assert.equal(approved.length + cancelled.length, 1);
+		assert.deepEqual(await auditImportRequests(a.db), {
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		await a.db.delete(jobs).where(eq(jobs.id, receipt.id));
+		assert.deepEqual(await auditImportRequests(b.db), {
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		console.log(
+			"concurrent import approval/cancellation and shadow reconciliation passed",
 		);
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
@@ -1241,6 +1289,83 @@ async function crash() {
 	}
 }
 
+async function runCutover() {
+	const a = connect(),
+		b = connect();
+	try {
+		await a.db.delete(jobs);
+		const [source] = await a.db
+			.insert(mediaSources)
+			.values({
+				name: randomUUID(),
+				type: "local",
+				connectionInfo: { path: "/unused" },
+			})
+			.returning();
+		await recordSourceChange(a.db, source.id, "test.png", "upsert");
+		const scans = await Promise.all([
+			claimSourceSync(a.db, source.id),
+			claimSourceSync(b.db, source.id),
+		]);
+		const [owner] = scans.filter((c) => c !== null);
+		assert.equal(scans.filter(Boolean).length, 1);
+		await recordSourceChange(b.db, source.id, "test.png", "delete");
+		await finishSourceSync(a.db, owner, true);
+		const [marker] =
+			await b.client`select operation from source_sync_changes where source_id=${source.id}`;
+		assert.equal(marker.operation, "delete");
+		await a.db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+		await switchImports(a.db, "dedicated", 0);
+		const [row] = await a.db
+			.insert(jobs)
+			.values({
+				type: "downloadImage",
+				payload: { targetUrl: "https://example.org" },
+			})
+			.returning();
+		await switchRuntime(a.db, "prepare", 0);
+		await a.db.update(jobs).set({ retryCount: 1 }).where(eq(jobs.id, row.id));
+		assert.deepEqual((await a.db.transaction(inspectRuntime)).diff, {
+			missing: 0,
+			extra: 0,
+			changed: 0,
+		});
+		await assert.rejects(
+			a.db.transaction(async (tx) => {
+				await switchRuntime(tx, "activate", 1);
+				throw new Error("interrupt");
+			}),
+			/interrupt/,
+		);
+		assert.equal((await b.db.select().from(jobs)).length, 1);
+		await switchRuntime(a.db, "activate", 1);
+		const [legacy, ...claims] = await Promise.all([
+			b.client`update jobs set status='in_progress' where id=${row.id} returning id`,
+			a.job.claimPending(1),
+			b.job.claimPending(1),
+		]);
+		assert.equal(legacy.length, 0);
+		assert.equal(claims.flat().length, 1);
+		await assert.rejects(
+			b.db.insert(jobs).values({ type: "downloadImage" }).execute(),
+		);
+		await a.db
+			.update(activeRuns)
+			.set({ status: "completed", claimToken: null, leaseExpiresAt: null })
+			.where(eq(activeRuns.id, row.id));
+		await switchRuntime(a.db, "rollback", 2);
+		assert.equal((await b.db.select().from(jobs))[0].status, "completed");
+		await switchImports(a.db, "legacy", 1);
+		await a.db.delete(jobs);
+		console.log(
+			"run authority, interrupted switch, concurrent claims and rollback passed",
+		);
+	} finally {
+		await a.client.close();
+		await b.client.close();
+	}
+}
+
 try {
 	assert.match(run("postgres", "--version"), /PostgreSQL\) 18\./);
 	await writeFile(join(root, "password"), password + "\n", { mode: 0o600 });
@@ -1278,6 +1403,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await retrySchedule();
 	await mediaProcessingRace();
 	await vectorAdmission();
+	await importReceiptMirror();
 	await importCancellationOrder();
 	await sharedWorkers();
 	await scaleMigration();
@@ -1287,6 +1413,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await interruptWorker("during");
 	await interruptWorker("after");
 	await crash();
+	await runCutover();
 	console.log("durable recovery and stale attempt rejection passed");
 } finally {
 	if (await Bun.file(join(data, "postmaster.pid")).exists())

@@ -56,25 +56,25 @@ export async function processJob(
 			throw new Error(`Job ${job.id} missing mediaSourceId or invalid source`);
 		throw parsed.error;
 	}
-	switch (parsed.data.type) {
-		case "tag_dictionary_refresh": {
+	return parsed.data.execute({
+		async refreshDictionary() {
 			const { processTagDictionaryRefresh } =
 				await import("./tag-dictionary-service");
 			return processTagDictionaryRefresh(job);
-		}
-		case "character_clustering": {
+		},
+		async clusterCharacters() {
 			const { processCharacterClusteringJob } =
 				await import("./character-clustering-job-service");
 			return processCharacterClusteringJob(job, services.getJobRepository());
-		}
-		case "processMedia": {
+		},
+		async prepareMedia(mediaId: string) {
 			const { MediaProcessingService } =
 				await import("~/infrastructure/services/media-processing-service");
 			if (output && job.mediaSourceId) {
 				const { prepareMediaGuard } = await import("../jobs/media-guard");
 				const guard = await prepareMediaGuard(
 					job.mediaSourceId,
-					parsed.data.payload.mediaId,
+					mediaId,
 					undefined,
 					isRecord(job.payload) ? job.payload.workRevision : undefined,
 				);
@@ -86,63 +86,56 @@ export async function processJob(
 				};
 			} else await MediaProcessingService.executeProcessMediaJob(job);
 			return;
-		}
-		case "import_upload":
-		case "import_register": {
+		},
+		async submitImport() {
 			const { replayImportSubmission } =
 				await import("./import-submission-retry");
 			return replayImportSubmission(job);
-		}
-		case "downloadImage": {
+		},
+		async download() {
 			const { processDownloadJob } =
 				await import("~/infrastructure/jobs/download-jobs");
 			await processDownloadJob(job);
 			return;
-		}
-		case "region_tagging": {
-			if (!parsed.data.mediaSourceId) throw new Error("Region source required");
+		},
+		async tagRegion(payload, sourceId) {
 			if (!output) throw new Error("Claimed output required");
 			const { prepareRegionTags } = await import("../jobs/region-tagging");
-			await prepareRegionTags(
-				parsed.data.payload,
-				parsed.data.mediaSourceId,
-				output,
-			);
-			return;
-		}
-		case "auto_tagging": {
+			await prepareRegionTags(payload, sourceId, output);
+		},
+		async tag() {
 			await processAutoTaggingJob(job, output);
 			return;
-		}
-		case "extract_embedding_vector": {
+		},
+		async embed() {
 			const { processEmbeddingExtractionJob } =
 				await import("~/infrastructure/jobs/embedding-jobs");
 			await processEmbeddingExtractionJob(job, output);
 			return;
-		}
-		case "extract_embedding_batch": {
+		},
+		async embedBatch() {
 			const { processEmbeddingBatchJob } =
 				await import("~/infrastructure/jobs/embedding-jobs");
 			await processEmbeddingBatchJob(job, signal);
 			return;
-		}
-		case "extract_ccip_vector": {
+		},
+		async extractCcip() {
 			const { processCcipExtractionJob } =
 				await import("~/infrastructure/jobs/ccip-jobs");
 			await processCcipExtractionJob(job, output);
 			return;
-		}
-		case "bulk_tagging_dispatch": {
+		},
+		async dispatchTags() {
 			await processBulkTaggingDispatchJob(job, output);
 			return;
-		}
-		case "batch_ccip_dispatch": {
+		},
+		async dispatchCcip() {
 			const { processBatchCcipDispatchJob } =
 				await import("~/infrastructure/jobs/ccip-jobs");
 			await processBatchCcipDispatchJob(job, signal, output);
 			return;
-		}
-		case "generate_thumbnail": {
+		},
+		async thumbnail() {
 			if (output)
 				await getThumbnailJobHandlers().processThumbnailGenerationJob(
 					job,
@@ -150,19 +143,15 @@ export async function processJob(
 				);
 			else await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
 			return;
-		}
-		case "source_export": {
+		},
+		async exportSource() {
 			await processSourceExportJob(job, output);
 			return;
-		}
-		case "source_restore": {
+		},
+		async restoreSource() {
 			return processSourceRestoreJob(job);
-		}
-		default: {
-			parsed.data satisfies never;
-			throw new Error("Unsupported job type");
-		}
-	}
+		},
+	});
 }
 
 async function dispatchDeferredJobs(groups: DeferredActions["jobs"]) {

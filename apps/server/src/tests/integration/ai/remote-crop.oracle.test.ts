@@ -1,7 +1,7 @@
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { getExecutor } from "~/infrastructure/db/executor";
 import { and, eq, sql } from "drizzle-orm";
-import { jobs, mediaProcessingStates } from "@solid-imager/db/schema";
+import { mediaProcessingStates } from "@solid-imager/db/schema";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +11,12 @@ import { ZodToJsonSchemaConverter } from "@orpc/zod";
 import { aiContract } from "@solid-imager/core/contract";
 import { call, implement } from "@orpc/server";
 import { defaultAppConfig } from "@solid-imager/core/config";
-import { createRepositories } from "@solid-imager/db";
+import {
+	activeRuns as jobs,
+	createRepositories,
+	switchImports,
+	switchRuntime,
+} from "@solid-imager/db";
 import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
@@ -82,6 +87,10 @@ const mediaId = crypto.randomUUID(),
 	mediaSourceId = crypto.randomUUID();
 let root: string;
 beforeAll(async () => {
+	// Exercise the real producer, cancellation and worker after the storage cutover.
+	await switchImports(db, "dedicated", 0);
+	const prepared = await switchRuntime(db, "prepare", 0);
+	await switchRuntime(db, "activate", prepared.epoch);
 	vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
 		const request = new Request(url, init);
 		const { response } = await handler.handle(request, { prefix: "/api" });
@@ -177,7 +186,8 @@ oracleProperty({
 		statement:
 			"Resubmitting a running extraction reuses it only while it can still publish output.",
 		authority: "#965",
-		limits: "PGlite with a claimed job, before cancellation settles.",
+		limits:
+			"PGlite with dedicated run storage and a claimed job, before cancellation settles.",
 	},
 	owns: ["src/infrastructure/jobs/region-tagging.ts#queueRegionTags"],
 	histories: {

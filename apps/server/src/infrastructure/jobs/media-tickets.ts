@@ -12,7 +12,8 @@ import {
 } from "@solid-imager/core/processing";
 import { isRecord } from "@solid-imager/core/utils";
 import { requireJobTransaction } from "@solid-imager/db";
-import { jobs, mediaProcessingStates as states } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaProcessingStates as states } from "@solid-imager/db/schema";
 import { getExecutor, withJobExecutor } from "../db/executor";
 import { MediaProcessingRepository as repo } from "../db/repositories";
 import { services } from "../service-registry";

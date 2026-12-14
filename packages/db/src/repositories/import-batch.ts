@@ -3,17 +3,9 @@ import {
 	type ImportBatchContext,
 } from "@solid-imager/core/jobs";
 import { isRecord } from "@solid-imager/core/utils";
-import {
-	and,
-	eq,
-	inArray,
-	isNotNull,
-	isNull,
-	lt,
-	sql,
-	type SQL,
-} from "drizzle-orm";
-import { jobs } from "../schema";
+import { and, eq, inArray, isNotNull, lt, sql, type SQL } from "drizzle-orm";
+import { activeRuns as jobs } from "../run-storage";
+
 import { normalizedPayloadExpression } from "./job-payload";
 import type { DrizzleExecutor } from "../types";
 
@@ -38,31 +30,6 @@ export async function lockBatchAdmissions(
 
 export class ClosedImportScanError extends Error {}
 
-/** Serialize approvals for the same destination before checking its active downloads. */
-export async function lockActiveDownloadUrls(
-	tx: Executor,
-	mediaSourceId: string,
-	urls: string[],
-): Promise<Set<string>> {
-	const key = sql`hashtextextended('solid-imager:import-destination:' || ${mediaSourceId}::uuid::text, 0)`;
-	await tx.execute(sql`SELECT pg_advisory_xact_lock(${key})`);
-	if (urls.length === 0) return new Set();
-	const targetUrl = sql<string>`${normalizedPayloadExpression()}->>'targetUrl'`;
-	const active = await tx
-		.select({ targetUrl })
-		.from(jobs)
-		.where(
-			and(
-				eq(jobs.mediaSourceId, mediaSourceId),
-				eq(jobs.type, "downloadImage"),
-				inArray(jobs.status, ["pending", "in_progress"]),
-				isNull(jobs.cancelRequestedAt),
-				inArray(targetUrl, urls),
-			),
-		);
-	return new Set(active.map((job) => job.targetUrl));
-}
-
 /** All target reservations and their first work are published by the caller's transaction. */
 export async function createImportBatch(
 	tx: Executor,
@@ -76,7 +43,7 @@ export async function createImportBatch(
 	scanId?: string,
 ) {
 	if (scanId) await lockBatchAdmissions(tx, scanId);
-	const payload = normalizedPayloadExpression(sql`jobs.payload`);
+	const payload = normalizedPayloadExpression(sql`active_runs.payload`);
 	const skipped = items.filter((item) => item.skipped).length;
 	const insert = tx.insert(jobs).values({
 		id: scanId,
@@ -95,12 +62,12 @@ export async function createImportBatch(
 	const [parent] = scanId
 		? await insert
 				.onConflictDoUpdate({
-					target: jobs.id,
+					target: [jobs.id, jobs.type],
 					set: {
 						payload: sql`${payload} || jsonb_build_object('total',(${payload}->>'total')::int + ${items.length}::int, 'processed', (${payload}->>'processed')::int + ${skipped}::int)`,
 						updatedAt: new Date(),
 					},
-					setWhere: sql`${payload}->>'collecting'='true' AND jobs.status='in_progress' AND jobs.cancel_requested_at IS NULL`,
+					setWhere: sql`${payload}->>'collecting'='true' AND active_runs.status='in_progress' AND active_runs.cancel_requested_at IS NULL`,
 				})
 				.returning()
 		: await insert.returning();
@@ -236,13 +203,13 @@ export function importStageReady() {
 			sql`,`,
 		);
 		prerequisites.push(...types);
-		return sql`(jobs.type NOT IN (${current}) OR NOT EXISTS (
-			SELECT 1 FROM jobs prev WHERE prev.payload->>'importBatchId' = jobs.payload->>'importBatchId'
+		return sql`(active_runs.type NOT IN (${current}) OR NOT EXISTS (
+			SELECT 1 FROM active_runs prev WHERE prev.payload->>'importBatchId' = active_runs.payload->>'importBatchId'
 			AND prev.status IN ('pending','in_progress') AND prev.type IN (${prior})
 		))`;
 	});
-	return sql`(jobs.payload->>'importBatchId' IS NULL OR ((jobs.type IN ('downloadImage','processMedia') OR NOT EXISTS (
-		SELECT 1 FROM jobs root WHERE root.id = CASE WHEN pg_input_is_valid(jobs.payload->>'importBatchId', 'uuid') THEN (jobs.payload->>'importBatchId')::uuid END AND ${normalizedPayloadExpression(sql`root.payload`)}->>'collecting' = 'true'
+	return sql`(active_runs.payload->>'importBatchId' IS NULL OR ((active_runs.type IN ('downloadImage','processMedia') OR NOT EXISTS (
+		SELECT 1 FROM active_runs root WHERE root.id = CASE WHEN pg_input_is_valid(active_runs.payload->>'importBatchId', 'uuid') THEN (active_runs.payload->>'importBatchId')::uuid END AND ${normalizedPayloadExpression(sql`root.payload`)}->>'collecting' = 'true'
 	)) AND ${sql.join(guards, sql` AND `)}))`;
 }
 
@@ -354,7 +321,7 @@ export async function reconcileStaleImportBatches(
 	olderThan: SQL,
 ) {
 	const stale = and(
-		eq(jobs.type, "import_batch_parent"),
+		sql`(${jobs.type} in ('import_batch_parent','batch_embedding_parent') or (${jobs.type} in ('batch_ccip_parent','bulk_tagging_parent','thumbnail_generation_parent') and ${normalizedPayloadExpression()}->>'itemized'='true'))`,
 		eq(jobs.status, "in_progress"),
 		lt(jobs.updatedAt, olderThan),
 	);
@@ -364,8 +331,8 @@ export async function reconcileStaleImportBatches(
 		.where(
 			and(
 				stale,
-				sql`EXISTS (SELECT 1 FROM jobs t WHERE t.parent_id=jobs.id AND t.type='import_batch_target')`,
-				sql`NOT EXISTS (SELECT 1 FROM jobs t WHERE t.parent_id=jobs.id AND t.status IN ('pending','in_progress'))`,
+				sql`EXISTS (SELECT 1 FROM active_runs t WHERE t.parent_id=active_runs.id AND t.type='import_batch_target')`,
+				sql`NOT EXISTS (SELECT 1 FROM active_runs t WHERE t.parent_id=active_runs.id AND t.status IN ('pending','in_progress'))`,
 			),
 		)
 		.orderBy(jobs.id);
@@ -401,7 +368,7 @@ export async function reconcileStaleImportBatches(
 				.from(jobs)
 				.where(eq(jobs.parentId, id)).having(sql`
 				count(*) > 0 AND bool_and(type='import_batch_target' AND status IN ('completed','failed','cancelled'))
-				AND NOT EXISTS (SELECT 1 FROM jobs t JOIN jobs w ON w.parent_id=t.id
+				AND NOT EXISTS (SELECT 1 FROM active_runs t JOIN active_runs w ON w.parent_id=t.id
 					WHERE t.parent_id=${id}::uuid AND w.status IN ('pending','in_progress'))`);
 			if (!targets) return;
 			const { collecting, ...flags } = metadata;

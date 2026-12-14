@@ -429,7 +429,7 @@ export function createMediaProcessingStateRepository(
 				.where(
 					and(
 						sql`${states.ticketId} is not null`,
-						sql`((${states.status}='in_progress' and ${EXPIRED}) or (${states.status}='pending' and not exists(select 1 from jobs j where j.id=${states.ticketId} and j.status in ('pending','in_progress'))))`,
+						sql`((${states.status}='in_progress' and ${EXPIRED}) or (${states.status}='pending' and not exists(select 1 from active_runs j where j.id=${states.ticketId} and j.status in ('pending','in_progress'))))`,
 					),
 				)
 				.orderBy(states.leaseExpiresAt, states.mediaId, states.taskKind)

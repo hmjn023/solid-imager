@@ -33,7 +33,8 @@ import {
 } from "~/infrastructure/api/job-artifact";
 import { db } from "~/infrastructure/db";
 import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
@@ -81,6 +82,7 @@ function readProgress(payload: unknown) {
 	}
 	return {
 		processed,
+		...(payload.itemized === true && { itemized: true }),
 		failed: readNonNegativeInteger(payload.failed) ?? 0,
 		...(payload.cancelled !== undefined && {
 			cancelled: readNonNegativeInteger(payload.cancelled) ?? 0,
@@ -302,7 +304,7 @@ export const jobsRouter = os.router({
 
 	retry: os.retry.handler(async ({ input }) => {
 		const current = await JobRepository.findById(input.id);
-		if (current && hasBatchTargetHistory(current.type)) {
+		if (current && hasBatchTargetHistory(current.type, current.payload)) {
 			const parent = await JobRepository.retryFailedBatch(
 				input.id,
 				input.replacementUploadId,
@@ -408,7 +410,7 @@ export const jobsRouter = os.router({
 				message: "Only pending or in-progress jobs can be cancelled",
 			});
 		}
-		if (!canCancelJobType(job.type)) {
+		if (!canCancelJobType(job.type, job.payload)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Batch parent jobs cannot be cancelled",
 			});

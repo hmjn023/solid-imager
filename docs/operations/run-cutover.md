@@ -1,0 +1,67 @@
+# #621 実行データの移行と復旧
+
+初期運用はサーバー1台。DBを更新した直後は受付も実行も旧版が権限を持つ。自動昇格は行わない。移行先と旧版の照合、バックアップの復元確認、切替作業を環境ごとに記録する。
+
+## 型別の移行先
+
+[型と保存先の一覧](../../apps/server/src/infrastructure/jobs/run-inventory.ts)はワーカーの入力と親型を型検査し、[実DBのテスト](../../apps/server/src/tests/integration/run-authority.oracle.test.ts)は全型の物理テーブルを確認する。
+
+|元の型|作成・再投入|実行・重複判定|保存先|再取得・通知|
+|---|---|---|---|---|
+|import_request|imports-router|承認または取消。入力ハッシュごとに保留1件|import_requests|imports.listPending、取り込み一覧|
+|downloadImage|download-jobs、import-queue-service|一般枠。受付IDから予約IDを導出、宛先ごとにURLを照合|download_runs|jobs、取り込み進捗|
+|import_upload、import_register|import-submission、import-submission-retry|予約時の所有者、再開時は一般枠。期限切れの入力は再指定|submission_runs|jobs、取り込み対象一覧|
+|import_batch_parent、batch_embedding_parent|import-batch、embedding-jobs|親は取得対象外。子から集計|batch_runs|jobs.targets、取り込み・検索管理|
+|bulk_tagging_parent、batch_ccip_parent、thumbnail_generation_parent|ai-router、thumbnails|切替後の新規分は対象固定。完了済み項目を再実行しない|batch_runs|jobs.activeBatches、管理画面|
+|import_batch_target|import-batch、embedding-jobs、ai-batch-targets|親と工程の中間行。対象IDと工程で重複防止|batch_items|jobs.targets、項目別の状態|
+|bulk_tagging_dispatch、batch_ccip_dispatch、extract_embedding_batch|旧ai-router、旧embedding-jobs|既存分の配布・カーソル再開。子や処理済み範囲を照合|batch_dispatch_runs|jobs、旧バッチの進捗|
+|processMedia、generate_thumbnail|media-processing-service、thumbnails、maintenance-service|一般・サムネイル枠。メディア・版・サイズで照合|media_runs と media_processing_states|jobs、ソース更新|
+|region_tagging|region-tagging|AI枠。領域ID、版、抽出モデルと取消状態を照合|region_runs|jobs、人物領域|
+|auto_tagging、extract_ccip_vector、extract_embedding_vector|media-tasks、ai-router、各バッチ|AI枠。入力版、force、親、メディアを照合|media_runs と工程別状態・出力|jobs、AI管理|
+|source_export、source_restore|sources-router|同一ソース直列、エクスポート枠1。入力と成果物の所有者を照合|source_transfer_runs|jobs、成果物API、ソース管理|
+|character_clustering、tag_dictionary_refresh|character-clustering-job-service、tag-dictionary-repository|実行ID、辞書更新は同時1件|maintenance_runs|jobs、文字・辞書管理|
+|sync_lancedb、sync_lancedb_full、sync_lancedb_delta|現行の生成経路なし|見つけたら移行停止。#638で扱いを確認|未分類のまま保全|管理者が旧DBを確認|
+|ディレクトリ同期|file-watcher-service、directory-sync-service|ソースごとの期限付き取得。変更世代と取得時点を照合|source_sync_runs、source_sync_changes|sources、source-sync-status|
+
+共通の読み書きは active_runs を経由する。既存APIとイベント名は維持し、ジョブ一覧・詳細・対象・ソースの再読込で状態を取得する。SSEの再送に完全性はない。複数サーバー運用には永続的な通知経路が必要。メディアの単独処理と既存予約の関係は [#619](../jobs-619.md) を参照。
+
+## 停止と照合
+
+1. サーバー、CLI、監視、ワーカーの書き込みを停止し、実行中の処理を完了させる。期限切れの取得は旧環境の復旧処理で解消する。DB、入力ファイル、成果物を一緒に保全し、一時環境で復元する。PGliteは全接続を閉じてデータディレクトリ全体をコピーする。旧行の複製、索引、アーカイブの空き容量を確保する。
+2. 接続先を確認する。以下は apps/server で実行する。PGlite は DB_HOST=pglite と絶対パスの PGLITE_DATA_DIR を明示する。マイグレーション後に旧版と新版のサーバーを混在させない。特に旧ファイル監視は同期のリースを取得できない。
+3. 下記の世代番号は初回の例。毎回 inspect の epoch に合わせる。runtime の inventory は型別に全件と未完了件数を示す。unclassified があれば停止し、由来と保存方針を確認する。unknown を別の型に読み替えない。
+
+```sh
+bun run db:migrate
+bun scripts/run-cutover.ts imports inspect
+bun scripts/run-cutover.ts runtime inspect
+bun scripts/run-cutover.ts runtime prepare --writers-stopped 0
+bun scripts/run-cutover.ts runtime inspect
+```
+
+prepare は全行を旧版から再構成する。以後は旧版の変更が同一トランザクションで複製される。観測を挟む場合は旧権限のまま新版サーバーを再開し、切替前に再停止する。diff の全項目と inconsistentBatches が0件であることを確認する。差分のある状態で昇格しない。
+
+```sh
+bun scripts/run-cutover.ts imports activate --writers-stopped 0
+bun scripts/run-cutover.ts runtime activate --writers-stopped 1
+bun scripts/run-cutover.ts runtime inspect
+```
+
+受付は独立して切替可能。重複した旧IDは代表IDに紐付ける。不正入力、失敗、既存予約の疑いは blocked として隔離し、管理者が blocked_reason と件数を確認する。入力やアーカイブに Cookie が含まれ得るため、内容をログに出さない。
+
+実行系はダウンロード、対象、後続処理の親子関係と取得枠を保つため同一トランザクションで切り替える。個別の部分昇格はサポートしない。実行ID、親ID、再試行日時、試行回数、結果、成果物を維持する。旧テーブルを空にし、旧クライアントの書き込みを拒否する。中断時は inspect でコミット済み世代を取得してから再開する。
+
+## 切り戻しと廃止条件
+
+再停止し、実行・同期を排出後、切替と逆の順で戻す。切替後の新規行や完了状態も書き戻す。旧アーカイブだけを上書き復元すると新規行を失う。旧形式で再承認されないよう、未承認の重複別名と隔離行は失敗扱いとする。取消済みの受付は旧版の削除仕様に合わせる。
+
+```sh
+bun scripts/run-cutover.ts runtime rollback --writers-stopped 2
+bun scripts/run-cutover.ts imports rollback --writers-stopped 1
+bun scripts/run-cutover.ts runtime inspect
+bun scripts/run-cutover.ts imports inspect
+```
+
+切替後の観測期間は連続14日間を提案する。復元可能なバックアップと legacy_run_archive は少なくとも観測終了まで保管する。旧表の行数だけでは読み取りゼロを証明できない。切替直後の統計基準値、監査ログ、統計リセット・再起動の有無、各日の読取・書込差分を環境ごとに記録する。観測が欠けた場合は期間を取り直す。旧版照合や復元テストは複製環境で行う。
+
+#792 の削除条件は未達。運用DBの型別照合、旧表の未完了行ゼロ、#620の展開、全経路の移行、実測記録、切り戻し期限の経過を確認する。互換リポジトリ、旧表を使う受付・復旧コード、スキーマ公開、旧テストと直接SQLの参照を除去し、型検査と復旧試験を再実施する。全条件を満たしてから別PRで削除マイグレーションを作成する。

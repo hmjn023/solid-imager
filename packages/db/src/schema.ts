@@ -1180,14 +1180,75 @@ export const mediaCollections = pgTable(
 	],
 );
 
+export const runAuthorities = pgTable(
+	"run_authorities",
+	{
+		family: text("family").primaryKey(),
+		epoch: integer("epoch").notNull().default(0),
+		authority: text("authority").notNull().default("legacy"),
+		changedAt: timestamp("changed_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		check(
+			"valid_run_authority",
+			sql`${t.authority} in ('legacy','moving','dedicated') and ${t.epoch}>=0`,
+		),
+	],
+);
+
+// Private snapshots are kept across rollback cycles. Never use them for UI responses.
+export const runArchive = pgTable(
+	"legacy_run_archive",
+	{
+		family: text("family").notNull(),
+		epoch: integer("epoch").notNull(),
+		id: uuid("id").notNull(),
+		original: jsonb("original").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.family, t.epoch, t.id] })],
+);
+
+// Mirrors receipts before cutover, then owns approval independently of the worker queue.
+// Keep the original ID and JSON values, including malformed or duplicate requests.
+export const importRequests = pgTable(
+	"import_requests",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		targetSourceId: uuid("target_source_id"),
+		requestKey: text("request_key"),
+		canonicalId: uuid("canonical_id"),
+		blockedReason: text("blocked_reason"),
+		status: text("status").notNull(),
+		input: jsonb("input"),
+		result: jsonb("result"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("uq_pending_import_key")
+			.on(table.requestKey)
+			.where(sql`${table.status}='pending'`),
+		check(
+			"valid_import_state",
+			sql`${table.status} in ('pending','in_progress','completed','failed','cancelled','blocked','alias') and (${table.status}='alias')=(${table.canonicalId} is not null) and (${table.status}='blocked')=(${table.blockedReason} is not null)`,
+		),
+		index("idx_import_requests_pending")
+			.on(table.createdAt, table.id)
+			.where(sql`${table.status}='pending'`),
+	],
+);
+
 /**
  * Schema for the jobs table.
  * Manages background jobs such as thumbnail generation, metadata extraction, and bulk tagging.
  * It tracks their progress and results.
  */
-export const jobs = pgTable(
-	"jobs",
-	{
+export function runColumns() {
+	return {
 		id: uuid("id")
 			.primaryKey()
 			.default(sql`uuidv7()`),
@@ -1210,9 +1271,7 @@ export const jobs = pgTable(
 		/** 最終更新日時 */
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 		/** 親ジョブID (バッチ処理用) */
-		parentId: uuid("parent_id").references((): AnyPgColumn => jobs.id, {
-			onDelete: "cascade",
-		}),
+		parentId: uuid("parent_id"),
 		/** キャンセル要求日時。実行中ジョブは協調的に停止する。 */
 		cancelRequestedAt: timestamp("cancel_requested_at"),
 		/** キャンセル確定日時 */
@@ -1237,6 +1296,15 @@ export const jobs = pgTable(
 		artifactSize: bigint("artifact_size", { mode: "number" }),
 		/** 成果物の有効期限 */
 		artifactExpiresAt: timestamp("artifact_expires_at"),
+	};
+}
+export const jobs = pgTable(
+	"jobs",
+	{
+		...runColumns(),
+		parentId: uuid("parent_id").references((): AnyPgColumn => jobs.id, {
+			onDelete: "cascade",
+		}),
 	},
 	(table) => [
 		index("idx_jobs_pending_import_request")
@@ -1460,6 +1528,46 @@ export const mediaProcessingStates = pgTable(
 		index("idx_media_processing_stale")
 			.on(t.leaseExpiresAt)
 			.where(sql`${t.status}='in_progress'`),
+	],
+);
+
+// A full directory scan owns one source until its database-clock lease expires.
+export const sourceSyncRuns = pgTable(
+	"source_sync_runs",
+	{
+		sourceId: uuid("source_id")
+			.primaryKey()
+			.references(() => mediaSources.id, { onDelete: "cascade" }),
+		generation: bigint("generation", { mode: "bigint" }).notNull().default(0n),
+		target: bigint("target", { mode: "bigint" }).notNull().default(0n),
+		completed: bigint("completed", { mode: "bigint" }).notNull().default(0n),
+		claimToken: uuid("claim_token"),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+	},
+	(t) => [
+		check(
+			"sync_watermarks",
+			sql`${t.completed}<=${t.target} and ${t.target}<=${t.generation} and (${t.claimToken} is null)=(${t.leaseExpiresAt} is null)`,
+		),
+	],
+);
+
+export const sourceChanges = pgTable(
+	"source_sync_changes",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		sourceId: uuid("source_id")
+			.notNull()
+			.references(() => sourceSyncRuns.sourceId, { onDelete: "cascade" }),
+		filePath: text("file_path").notNull(),
+		revision: bigint("revision", { mode: "bigint" }).notNull(),
+		operation: text("operation", { enum: ["upsert", "delete"] }).notNull(),
+	},
+	(t) => [
+		uniqueIndex("source_dirty_path").on(t.sourceId, t.filePath),
+		check("source_operation", sql`${t.operation} in ('upsert','delete')`),
 	],
 );
 

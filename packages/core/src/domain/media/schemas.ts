@@ -551,7 +551,21 @@ export type DownloadItem = z.infer<typeof downloadItemSchema>;
 /** A queued import item, its creation time and optional target source. */
 export const pendingImportJobSchema = z.object({
 	id: z.string(),
-	item: downloadItemSchema,
+	// Only expose fields used by the review screen. Download credentials stay server-side.
+	item: downloadItemSchema.pick({
+		createdAt: true,
+		tags: true,
+		characters: true,
+		ips: true,
+		projects: true,
+		targetUrl: true,
+		previewUrl: true,
+		description: true,
+		fileName: true,
+		authors: true,
+		sourceUrls: true,
+		ugoira: true,
+	}),
 	createdAt: z.coerce.date(),
 	targetSourceId: z.string().optional(),
 });

@@ -95,6 +95,11 @@ describe("persisted import, attempt and batch transitions", () => {
 					started_at timestamp, finished_at timestamp, artifact_path text, artifact_file_name text,
 					artifact_content_type text, artifact_size bigint, artifact_expires_at timestamp
 				);
+				CREATE UNIQUE INDEX uq_jobs_identity ON jobs(id,type);
+ CREATE VIEW active_runs AS SELECT * FROM jobs;
+ CREATE VIEW source_sync_runs AS SELECT id AS source_id,NULL::uuid AS claim_token,NULL::timestamptz AS lease_expires_at FROM media_sources;
+				CREATE TABLE IF NOT EXISTS run_authorities(family text PRIMARY KEY, authority text, epoch integer, changed_at timestamptz);
+				INSERT INTO run_authorities VALUES ('imports','legacy',0,now()) ON CONFLICT DO NOTHING;
 			`);
 		} else {
 			({ client, database } = await createTestDatabase());

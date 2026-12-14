@@ -1,3 +1,4 @@
+import { markSourcePath } from "../services/source-sync-lease";
 /**
  * FileWatcherService - Manages file system monitoring for media sources
  *
@@ -190,6 +191,12 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 		callback: (sourceId: string, filePath: string) => Promise<void>,
 		filePath: string,
 	) => {
+		if (!isCurrent()) return;
+		await markSourcePath(
+			mediaSourceId,
+			filePath,
+			callback === handleFileDeleted ? "delete" : "upsert",
+		);
 		if (!isCurrent()) return;
 		if (buffering) pendingEvents.push(() => callback(mediaSourceId, filePath));
 		else await callback(mediaSourceId, filePath);

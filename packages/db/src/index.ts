@@ -1,3 +1,4 @@
+export { auditImportRequests } from "./repositories/import-requests";
 import { createMediaProcessingStateRepository } from "./repositories/media-processing-state-repository";
 import { createAuthorRepository } from "./repositories/author-repository";
 import { createCategoryRepository } from "./repositories/category-repository";
@@ -79,8 +80,27 @@ export function createRepositories(
 export {
 	ClosedImportScanError,
 	createImportBatch,
-	lockActiveDownloadUrls,
 	lockBatchAdmissions,
 	sealImportScan,
 } from "./repositories/import-batch";
+export {
+	authority,
+	dedicatedImports,
+	switchImports,
+	selectedReceipts,
+	addImportReceipts,
+	decodeImport,
+} from "./repositories/import-authority";
+export { activeRuns } from "./run-storage";
+export { inspectRuntime, switchRuntime } from "./repositories/run-authority";
+export {
+	recordSourceChange,
+	claimSourceSync,
+	renewSourceSync,
+	finishSourceSync,
+} from "./repositories/source-sync";
+export {
+	lockActiveDownloadUrls,
+	reserveDownload,
+} from "./repositories/download-runs";
 export * from "./repositories/regions";

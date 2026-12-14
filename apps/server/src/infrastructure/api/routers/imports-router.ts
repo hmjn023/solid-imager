@@ -4,12 +4,20 @@ import {
 	importsContract,
 	type AppContractClient,
 } from "@solid-imager/core/contract";
-import type { downloadItemSchema } from "@solid-imager/core/media";
+import {
+	pendingImportJobSchema,
+	type downloadItemSchema,
+} from "@solid-imager/core/media";
 import type { ImportEvent } from "@solid-imager/core/events";
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql, desc, ne } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "~/infrastructure/db";
-import { jobs } from "~/infrastructure/db/schema";
+import {
+	dedicatedImports,
+	addImportReceipts,
+	decodeImport,
+} from "@solid-imager/db";
+import { jobs, importRequests } from "~/infrastructure/db/schema";
 import { JobRepository } from "~/infrastructure/db/repositories";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
@@ -116,6 +124,15 @@ export const bulkAddHandler = async ({
 		}));
 
 		await db.transaction(async (tx) => {
+			if (await dedicatedImports(tx)) {
+				const added = await addImportReceipts(
+					tx,
+					jobValues.map((row) => row.payload),
+				);
+				createdRequests.push(...added);
+				skippedCount += jobValues.length - added.length;
+				return;
+			}
 			const chunkSize = 100;
 			for (let i = 0; i < jobValues.length; i += chunkSize) {
 				const created = await tx
@@ -158,38 +175,80 @@ export const importsRouter = os.router({
 	 * List pending import requests.
 	 */
 	listPending: os.listPending.handler(async () => {
-		const pendingJobs = await db.query.jobs.findMany({
-			where: { type: "import_request", status: "pending" },
-			orderBy: { createdAt: "desc" },
+		const pendingJobs = await db.transaction(async (tx) => {
+			if (await dedicatedImports(tx))
+				return tx
+					.select({
+						id: importRequests.id,
+						payload: importRequests.input,
+						createdAt: importRequests.createdAt,
+					})
+					.from(importRequests)
+					.where(eq(importRequests.status, "pending"))
+					.orderBy(desc(importRequests.createdAt), desc(importRequests.id));
+			return tx
+				.select({
+					id: jobs.id,
+					payload: jobs.payload,
+					createdAt: jobs.createdAt,
+				})
+				.from(jobs)
+				.where(and(eq(jobs.type, "import_request"), eq(jobs.status, "pending")))
+				.orderBy(desc(jobs.createdAt), desc(jobs.id));
 		});
-
-		return pendingJobs.map((job) => ({
-			id: job.id,
-			item: job.payload as z.infer<typeof downloadItemSchema>,
-			createdAt: job.createdAt,
-		}));
+		return pendingJobs.map((job) =>
+			pendingImportJobSchema.parse({
+				id: job.id,
+				item: decodeImport(job.payload),
+				createdAt: job.createdAt,
+			}),
+		);
 	}),
 
 	/**
 	 * Count pending import requests without loading their payloads.
 	 */
 	countPending: os.countPending.handler(async () => {
-		const [result] = await db
-			.select({ count: count() })
-			.from(jobs)
-			.where(and(eq(jobs.type, "import_request"), eq(jobs.status, "pending")));
-
+		const [result] = await db.transaction(async (tx) =>
+			(await dedicatedImports(tx))
+				? tx
+						.select({ count: count() })
+						.from(importRequests)
+						.where(eq(importRequests.status, "pending"))
+				: tx
+						.select({ count: count() })
+						.from(jobs)
+						.where(
+							and(eq(jobs.type, "import_request"), eq(jobs.status, "pending")),
+						),
+		);
 		return { count: result?.count ?? 0 };
 	}),
 
 	existingRequestIds: os.existingRequestIds.handler(async ({ input }) => {
 		if (!input.jobIds.length) return [];
-		const rows = await db
-			.select({ id: jobs.id })
-			.from(jobs)
-			.where(
-				and(eq(jobs.type, "import_request"), inArray(jobs.id, input.jobIds)),
-			);
+		const rows = await db.transaction(async (tx) =>
+			(await dedicatedImports(tx))
+				? tx
+						.select({ id: importRequests.id })
+						.from(importRequests)
+						.where(
+							and(
+								inArray(importRequests.id, input.jobIds),
+								ne(importRequests.status, "cancelled"),
+								sql`(${importRequests.canonicalId} is null or exists(select 1 from import_requests c where c.id=${importRequests.canonicalId} and c.status<>'cancelled'))`,
+							),
+						)
+				: tx
+						.select({ id: jobs.id })
+						.from(jobs)
+						.where(
+							and(
+								eq(jobs.type, "import_request"),
+								inArray(jobs.id, input.jobIds),
+							),
+						),
+		);
 		return rows.map(({ id }) => id);
 	}),
 

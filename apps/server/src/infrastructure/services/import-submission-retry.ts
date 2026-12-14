@@ -12,7 +12,8 @@ import {
 import { type UploadMediaRequest } from "@solid-imager/core/media";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { db } from "~/infrastructure/db";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import {
 	DrizzleSourceRepository,
 	JobRepository,
