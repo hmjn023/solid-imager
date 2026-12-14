@@ -44,7 +44,7 @@ export const aiContract = {
 			}),
 		)
 		.input(regionSearchSchema)
-		.output(z.array(regionSchema)),
+		.output(z.array(regionSchema.extend({ mediaSourceId: z.uuid() }))),
 	materializeRegion: oc
 		.meta(
 			openapi({

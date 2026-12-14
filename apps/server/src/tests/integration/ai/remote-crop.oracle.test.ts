@@ -333,3 +333,26 @@ it("keeps rejected and manual labels across inference and scopes intersections t
 		await call(aiRouter.changeRegion, { ...refreshed, action: "delete" });
 	}
 });
+
+it("returns transient file previews without region IDs or writes", async () => {
+	const { nativeInferenceProcess } =
+		await import("~/infrastructure/ai/native-inference-process");
+	const spy = vi
+		.spyOn(nativeInferenceProcess, "call")
+		.mockResolvedValueOnce([
+			{ label: "person", score: 0.98, bbox: { x1: 0, y1: 0, x2: 25, y2: 20 } },
+		]);
+	const before = await call(aiRouter.listRegions, { mediaId });
+	try {
+		const file = new File(
+			[await Bun.file(join(root, "sample.png")).arrayBuffer()],
+			"preview.png",
+		);
+		const output = await call(aiRouter.detectAndCropCharacters, { file });
+		expect(output.detections[0].width).toBe(25);
+		expect(output.detections[0]).not.toHaveProperty("regionId");
+		expect(await call(aiRouter.listRegions, { mediaId })).toEqual(before);
+	} finally {
+		spy.mockRestore();
+	}
+});

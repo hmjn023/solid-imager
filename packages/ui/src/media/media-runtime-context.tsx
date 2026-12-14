@@ -44,7 +44,9 @@ export type MediaRuntimeClient = {
 			kind: RegionTarget["kind"];
 			query: string;
 		}) => Promise<RegionTarget[]>;
-		searchRegions: (input: RegionSearch) => Promise<MediaRegion[]>;
+		searchRegions: (
+			input: RegionSearch,
+		) => Promise<(MediaRegion & { mediaSourceId: string })[]>;
 		renderRegion: (
 			input: RegionRef & { transparent: boolean },
 		) => Promise<DetectAndCropResponse["detections"][number]>;
@@ -60,10 +62,14 @@ export type MediaRuntimeClient = {
 			mediaSourceId: string;
 			mediaId: string;
 		}) => Promise<OppaiOracleResponse>;
-		detectAndCropCharacters: (input: {
-			mediaId: string;
-			transparent?: boolean;
-		}) => Promise<DetectAndCropResponse>;
+		detectAndCropCharacters: (
+			input:
+				| { file: File; transparent?: boolean }
+				| {
+						mediaId: string;
+						transparent?: boolean;
+				  },
+		) => Promise<DetectAndCropResponse>;
 		ccipVectorStatus: (input: {
 			mediaSourceId: string;
 			mediaId: string;
