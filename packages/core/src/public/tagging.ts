@@ -27,3 +27,4 @@ export {
 	taggingResponseSchema,
 } from "../domain/tagging/schemas";
 export * from "../domain/tagging/regions";
+export { bestParents } from "../domain/tagging/crop-ranking";

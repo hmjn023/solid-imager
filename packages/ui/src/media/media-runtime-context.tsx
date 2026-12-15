@@ -1,5 +1,7 @@
 import type {
 	RegionChange,
+	SimilarRegionsInput,
+	SimilarRegionsResult,
 	QueueRegions,
 	MediaRegion,
 	RegionRef,
@@ -46,6 +48,9 @@ export type MediaRuntimeClient = {
 	};
 	ai: {
 		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
+		similarRegions: (
+			input: SimilarRegionsInput,
+		) => Promise<SimilarRegionsResult>;
 		changeRegion: (input: RegionChange) => Promise<MediaRegion[]>;
 		regionTargets: (input: {
 			kind: RegionTarget["kind"];

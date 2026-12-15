@@ -340,6 +340,13 @@ export const ja = defineLocale({
 	"regions.targets": "関連付けを検索",
 	"regions.registeredOnly": "登録済みの領域を検索します。",
 	"regions.parents": "元画像ごとに表示",
+	"regions.similar": "似た領域を探す",
+	"regions.similarInfo":
+		"同じソースの登録済み領域をCCIPで比較し、画像ごとに最も近い領域を表示します。距離が小さいほど似ています。",
+	"regions.similarUnavailable":
+		"この領域のCCIPが未抽出か古くなっています。人物領域の管理でCCIP抽出を選び、保存してください。",
+	"regions.distance": "コサイン距離 {distance}",
+	"regions.similarCount": "{count}件の画像が見つかりました",
 	"regions.noResults": "一致する領域はありません",
 	"regions.visited": "最終閲覧 {time}",
 	"regions.error": "領域を取得できませんでした",

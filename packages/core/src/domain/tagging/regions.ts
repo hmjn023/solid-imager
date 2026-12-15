@@ -143,3 +143,33 @@ export const archivedRegionSchema = regionSchema
 		),
 	});
 export type ArchivedRegion = z.infer<typeof archivedRegionSchema>;
+
+export const similarRegionsInputSchema = regionRefSchema.extend({
+	topK: z.int().min(1).max(48),
+});
+export const similarRegionsResultSchema = z.object({
+	status: z.enum(["ready", "unavailable"]),
+	scope: z.literal("crop"),
+	policy: z
+		.object({
+			version: z.literal("crop-ccip-v1"),
+			model: z.string(),
+			embeddingVersion: z.int(),
+			modelRevision: z.string(),
+			rendererVersion: z.int(),
+			transparent: z.literal(false),
+			metric: z.literal("cosine"),
+		})
+		.nullable(),
+	matches: z.array(
+		regionRefSchema.extend({
+			mediaSourceId: z.uuid(),
+			kind: z.enum(["manual", "person"]),
+			box: regionBoxSchema,
+			label: z.string(),
+			cosineDistance: z.number(),
+		}),
+	),
+});
+export type SimilarRegionsInput = z.infer<typeof similarRegionsInputSchema>;
+export type SimilarRegionsResult = z.infer<typeof similarRegionsResultSchema>;

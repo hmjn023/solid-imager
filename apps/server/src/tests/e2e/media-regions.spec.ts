@@ -295,3 +295,77 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("button", { name: /After job/ })).toBeVisible();
 });
+
+test("region similarity opens the winning crop on a different parent with real CCIP", async ({
+	page,
+	request,
+}) => {
+	const { apiRequest } = await import("./support/api");
+	const { E2E_PRIMARY_MEDIA_ID, E2E_SIMILAR_MEDIA_ID } =
+		await import("./support/fixture");
+	const { regionSchema } = await import("@solid-imager/core/tagging");
+	async function add(mediaId: string) {
+		const reason = crypto.randomUUID();
+		const response = await apiRequest(request, "ai/changeRegion", {
+			mediaId,
+			action: "add",
+			reason,
+			box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+		});
+		const row = regionSchema
+			.array()
+			.parse(await response.json())
+			.find((item) => item.manualReason === reason);
+		if (!row) throw new Error("Missing crop");
+		return row;
+	}
+	const anchor = await add(E2E_PRIMARY_MEDIA_ID);
+	const match = await add(E2E_SIMILAR_MEDIA_ID);
+	test.setTimeout(180000);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(mediaPath() + "#region-" + anchor.id);
+	await waitForAppHydration(page);
+	await page.getByRole("button", { name: "似た領域を探す" }).click();
+	const modal = page.getByRole("dialog");
+	await expect(modal.getByText(/CCIPが未抽出/)).toBeVisible();
+	await page.keyboard.press("Escape");
+
+	const { similarRegionsResultSchema } =
+		await import("@solid-imager/core/tagging");
+	for (const { id, revision, mediaId } of [anchor, match]) {
+		const response = await apiRequest(request, "ai/queueRegionTags", {
+			targets: [{ id, revision, mediaId }],
+			extraction: { ccip: true, gemma2: false, pixai: false },
+		});
+		expect(response.ok()).toBe(true);
+	}
+	await expect
+		.poll(
+			async () => {
+				const response = await apiRequest(request, "ai/similarRegions", {
+					id: anchor.id,
+					mediaId: anchor.mediaId,
+					revision: anchor.revision,
+					topK: 24,
+				});
+				return similarRegionsResultSchema
+					.parse(await response.json())
+					.matches.map((row) => row.id);
+			},
+			{ timeout: 90000, intervals: [500, 1000, 2000] },
+		)
+		.toContain(match.id);
+	await page.getByRole("button", { name: "似た領域を探す" }).click();
+	const result = modal
+		.getByRole("link", { name: /コサイン距離/ })
+		.and(modal.locator('a[href$="' + match.id + '"]'));
+	await expect(result.locator(".region-box")).toBeVisible();
+	await expect(result).toBeInViewport();
+	await result.click();
+	await expect(page).toHaveURL(
+		new RegExp(match.mediaId + "#region-" + match.id + "$"),
+	);
+	await expect(
+		page.getByRole("textbox", { name: "名前", exact: true }),
+	).toBeVisible();
+});

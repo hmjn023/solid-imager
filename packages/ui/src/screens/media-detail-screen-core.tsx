@@ -10,6 +10,7 @@ import {
 	createEffect,
 	createMemo,
 	createProjection,
+	snapshot,
 	createSignal,
 	Match,
 	Show,
@@ -58,7 +59,8 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 				: undefined;
 		},
 		(media) => {
-			if (media) untrack(() => setPreviousMedia(media));
+			// Query compares placeholder fields outside the Solid tracking scope.
+			if (media) untrack(() => setPreviousMedia(snapshot(media)));
 		},
 	);
 	const errorMessage = () => {
