@@ -8,10 +8,9 @@ const law = "crop-scope-best-parent-before-top-k";
 const row = fc.record({
 	parent: fc.integer({ min: 0, max: 5 }),
 	full: fc.boolean(),
-	distance: fc.integer({ min: 0, max: 4 }),
 	cosine: fc.integer({ min: 0, max: 3 }),
 });
-const best = { parent: 1, full: false, distance: 0, cosine: 1 };
+const best = { parent: 1, full: false, cosine: 1 };
 oracleProperty({
 	id: law,
 	law: {
@@ -36,7 +35,7 @@ oracleProperty({
 					rows: [
 						best,
 						best,
-						{ ...best, parent: 2, distance: 1 },
+						{ ...best, parent: 2, cosine: 2 },
 						{ ...best, parent: 0 },
 						{ ...best, parent: 3, full: true },
 					],
@@ -51,10 +50,7 @@ oracleProperty({
 			.filter((r) => !r.full && r.parent !== 0)
 			.sort(
 				(a, b) =>
-					a.distance - b.distance ||
-					a.cosine - b.cosine ||
-					a.parent - b.parent ||
-					a.index - b.index,
+					a.cosine - b.cosine || a.parent - b.parent || a.index - b.index,
 			)
 			.filter((r) => {
 				if (seen.has(r.parent)) return false;
@@ -70,7 +66,6 @@ oracleProperty({
 			regionId: String(i).padStart(3, "0"),
 			mediaId: String(r.parent),
 			kind: r.full ? "full" : "person",
-			distance: r.distance / 10,
 			cosine: r.cosine / 10,
 		}));
 		for (const order of [candidates, [...candidates].reverse()]) {
@@ -107,18 +102,18 @@ it("counts missed parents even when filtering removes their only positive region
 	const [all, selective] = evaluateCrops(fixture).policies;
 	expect(all.metrics[0]).toMatchObject({
 		correct: 1,
-		returned: 2,
+		returned: 3,
 		relevant: 3,
 	});
 	expect(selective.metrics[1]).toMatchObject({
-		correct: 2,
+		correct: 1,
 		returned: 2,
 		relevant: 3,
-		precision: 1,
-		recall: 2 / 3,
+		precision: 0.5,
+		recall: 1 / 3,
 	});
 	expect(selective.results[0].matches.map((c) => c.regionId)).toEqual([
-		"b2",
+		"b1",
 		"e1",
 	]);
 });
@@ -127,7 +122,7 @@ it("rejects duplicate candidates and invalid distance inputs", () => {
 	const first = q.candidates[0];
 	for (const candidates of [
 		[first, first],
-		[{ ...first, distance: NaN }],
+		[{ ...first, cosine: NaN }],
 		[{ ...first, cosine: 3 }],
 	]) {
 		expect(() =>

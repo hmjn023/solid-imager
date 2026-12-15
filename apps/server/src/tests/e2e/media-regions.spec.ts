@@ -342,7 +342,6 @@ test(
 							scope: "crop",
 							status: "unavailable",
 							matches: [],
-							truncated: false,
 							policy: null,
 						},
 					});
@@ -358,7 +357,6 @@ test(
 					json: {
 						scope: "crop",
 						status: "ready",
-						truncated: false,
 						policy: {
 							version: "crop-ccip-v1",
 							model: "fixture",
@@ -366,14 +364,13 @@ test(
 							modelRevision: "fixture",
 							rendererVersion: 1,
 							transparent: false,
-							candidateLimit: 192,
+							metric: "cosine",
 						},
 						matches: [
 							{
 								...match,
 								mediaSourceId: E2E_SOURCE_ID,
 								cosineDistance: 0.05,
-								ccipDistance: 0.1234,
 							},
 						],
 					},
@@ -416,7 +413,7 @@ test(
 		}
 		await page.getByRole("button", { name: "似た領域を探す" }).click();
 		const result = modal
-			.getByRole("link", { name: /CCIP距離/ })
+			.getByRole("link", { name: /コサイン距離/ })
 			.and(modal.locator('a[href$="' + match.id + '"]'));
 		await expect(result.locator(".region-box")).toBeVisible();
 		await expect(result).toBeInViewport();

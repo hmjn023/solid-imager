@@ -158,10 +158,9 @@ export const similarRegionsResultSchema = z.object({
 			modelRevision: z.string(),
 			rendererVersion: z.int(),
 			transparent: z.literal(false),
-			candidateLimit: z.int(),
+			metric: z.literal("cosine"),
 		})
 		.nullable(),
-	truncated: z.boolean(),
 	matches: z.array(
 		regionRefSchema.extend({
 			mediaSourceId: z.uuid(),
@@ -169,7 +168,6 @@ export const similarRegionsResultSchema = z.object({
 			box: regionBoxSchema,
 			label: z.string(),
 			cosineDistance: z.number(),
-			ccipDistance: z.number(),
 		}),
 	),
 });

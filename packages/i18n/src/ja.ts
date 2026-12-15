@@ -346,8 +346,7 @@ export const ja = defineLocale({
 	"regions.similarUnavailable":
 		"この領域のCCIPが未抽出か古くなっています。人物領域の管理でCCIP抽出を選び、保存してください。",
 	"regions.similarDisabled": "領域の類似検索は無効です。",
-	"regions.distance": "CCIP距離 {distance}",
-	"regions.truncated": "上位候補だけを比較しました。",
+	"regions.distance": "コサイン距離 {distance}",
 	"regions.similarCount": "{count}件の画像が見つかりました",
 	"regions.noResults": "一致する領域はありません",
 	"regions.visited": "最終閲覧 {time}",

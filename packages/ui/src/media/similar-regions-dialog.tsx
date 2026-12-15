@@ -1,4 +1,4 @@
-import { createSignal, For, Show, createEffect } from "solid-js";
+import { createSignal, For, createEffect } from "solid-js";
 import { Link } from "@tanstack/solid-router";
 import { t } from "@solid-imager/i18n";
 import type {
@@ -66,11 +66,6 @@ export function SimilarRegionsDialog(props: {
 					<output aria-live="polite" class="block text-sm">
 						{status()}
 					</output>
-					<Show when={result()?.truncated}>
-						<p class="text-sm text-muted-foreground">
-							{t("regions.truncated")}
-						</p>
-					</Show>
 					<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
 						<For each={result()?.matches}>
 							{(row, index) => (
@@ -107,7 +102,7 @@ export function SimilarRegionsDialog(props: {
 									</span>
 									<span class="text-xs text-muted-foreground tabular-nums">
 										{t("regions.distance", {
-											distance: row.ccipDistance.toFixed(4),
+											distance: row.cosineDistance.toFixed(4),
 										})}
 									</span>
 								</Link>

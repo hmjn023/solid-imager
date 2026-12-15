@@ -11,7 +11,7 @@ import {
 	ccipEmbeddings,
 	regionProcessingStates,
 } from "@solid-imager/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import sharp from "sharp";
@@ -21,16 +21,8 @@ import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 import { vectorInput } from "~/infrastructure/jobs/region-vectors";
 import { regionSource } from "~/infrastructure/services/region-source";
 
-const distances = vi.fn(async (_feature: number[], vectors: number[][]) =>
-	vectors.map((v) => 1 / v[1]),
-);
 vi.mock("~/infrastructure/service-registry", () => ({
 	services: { getConfigService: () => ({ getConfig: () => defaultAppConfig }) },
-}));
-vi.mock("~/infrastructure/services/tagging-service", () => ({
-	taggingService: {
-		getCcipDistances: (f: number[], v: number[][]) => distances(f, v),
-	},
 }));
 const sourceId = crypto.randomUUID();
 const other = crypto.randomUUID();
@@ -113,9 +105,9 @@ oracleProperty({
 	id: law,
 	law: {
 		statement:
-			"Rerank only ready registered crops in the anchor source and return one best match per other parent.",
+			"Use pgvector cosine order for ready registered crops in the anchor source and return one best match per other parent.",
 		authority: "#618",
-		limits: "PGlite, real files and router with simulated Rust distances.",
+		limits: "PGlite, real files and router with synthetic vectors.",
 	},
 	owns: ["src/infrastructure/services/similar-regions.ts"],
 	histories: {
@@ -127,15 +119,15 @@ oracleProperty({
 		fixedSeeds: [618],
 		fixed: [
 			{
-				name: "reverse cosine",
+				name: "cosine order",
 				history: { active: [true, true, true], topK: 2 },
 			},
 		],
 	},
 	model: ({ active, topK }) =>
 		[
+			active[0] ? regions[1] : active[1] ? regions[2] : null,
 			active[2] ? regions[3] : null,
-			active[1] ? regions[2] : active[0] ? regions[1] : null,
 		]
 			.filter(Boolean)
 			.slice(0, topK),
@@ -155,14 +147,14 @@ oracleProperty({
 		differs("matches", law, trace[0]?.value, expected) ?? pass,
 	calibrations: [
 		{
-			name: "return cosine order",
+			name: "reverse parent order",
 			law,
-			history: { fixed: "reverse cosine" },
-			corrupt: (t) => t.map((e) => ({ ...e, value: [regions[1], regions[3]] })),
+			history: { fixed: "cosine order" },
+			corrupt: (t) => t.map((e) => ({ ...e, value: [regions[3], regions[1]] })),
 		},
 	],
 });
-it("fails closed without the flag, rejects stale references and drops concurrent edits", async () => {
+it("fails closed without the flag, rejects stale references and reports cosine distance", async () => {
 	vi.stubEnv("EXPERIMENTAL_REGION_SEARCH", "0");
 	expect((await call(aiRouter.similarRegions, anchor)).status).toBe("disabled");
 	vi.stubEnv("EXPERIMENTAL_REGION_SEARCH", "1");
@@ -170,18 +162,73 @@ it("fails closed without the flag, rejects stale references and drops concurrent
 		(await call(aiRouter.similarRegions, { ...anchor, revision: 2 })).status,
 	).toBe("unavailable");
 	await db.update(regionProcessingStates).set({ status: "ready" });
-	distances.mockImplementationOnce(async (_, vectors) => {
-		await db
-			.update(mediaRegions)
-			.set({ revision: 2 })
-			.where(eq(mediaRegions.id, regions[3]));
-		return vectors.map((v) => 1 / v[1]);
-	});
 	const result = await call(aiRouter.similarRegions, anchor);
-	expect(result.matches).toMatchObject([
-		{ id: regions[2], box: { x: 0.5 }, ccipDistance: 0.5 },
-	]);
+	expect(result.matches.map((row) => row.id)).toEqual([regions[1], regions[3]]);
+	expect(result.matches[0].cosineDistance).toBeCloseTo(1 - 1 / Math.sqrt(2));
+	expect(result.policy?.metric).toBe("cosine");
 	expect(result.policy?.version).toBe("crop-ccip-v1");
+});
+
+it("continues past a full first page from one parent", async () => {
+	const source = await regionSource(ids[1]);
+	const extra = await db
+		.insert(mediaRegions)
+		.values(
+			Array.from({ length: 192 }, (_, i) => ({
+				mediaId: ids[1],
+				kind: "manual" as const,
+				state: "registered" as const,
+				x: i / 512,
+				y: 0,
+				width: 0.5,
+				height: 1,
+				sourceModifiedAt: source.modifiedAt,
+				sourceRevision: source.revision,
+			})),
+		)
+		.returning();
+	try {
+		const inputs = extra.map((row) => vectorInput(source, row, "ccip"));
+		await db.insert(regionProcessingStates).values(
+			inputs.map((input) => {
+				const revision = regionVectorRevision(input);
+				return {
+					input,
+					regionId: input.regionId,
+					taskKind: "ccip",
+					status: "ready",
+					availableAt: null,
+					requestedRevision: revision,
+					completedRevision: revision,
+				};
+			}),
+		);
+		const embedding = Array.from({ length: 768 }, (_, i) => Number(i === 0));
+		await db.insert(ccipEmbeddings).values(
+			inputs.map((input) => ({
+				regionId: input.regionId,
+				model: input.model,
+				embeddingVersion: input.embeddingVersion,
+				mediaModifiedAt: source.modifiedAt,
+				extractedAt: new Date(),
+				embedding,
+			})),
+		);
+		await db
+			.update(regionProcessingStates)
+			.set({ status: "ready" })
+			.where(eq(regionProcessingStates.regionId, regions[3]));
+		const result = await call(aiRouter.similarRegions, anchor);
+		expect(result.matches.map((row) => row.mediaId)).toEqual([ids[1], ids[2]]);
+		expect(result.matches[0].id).toBe(extra.map((row) => row.id).sort()[0]);
+	} finally {
+		await db.delete(mediaRegions).where(
+			inArray(
+				mediaRegions.id,
+				extra.map((row) => row.id),
+			),
+		);
+	}
 });
 
 it("skips mismatched geometry, source and model versions without masking valid siblings", async () => {
@@ -189,13 +236,13 @@ it("skips mismatched geometry, source and model versions without masking valid s
 	await db
 		.update(mediaRegions)
 		.set({ width: 0.25 })
-		.where(eq(mediaRegions.id, regions[2]));
+		.where(eq(mediaRegions.id, regions[1]));
 	await db
 		.update(ccipEmbeddings)
 		.set({ embeddingVersion: 999 })
 		.where(eq(ccipEmbeddings.regionId, regions[3]));
 	const result = await call(aiRouter.similarRegions, anchor);
-	expect(result.matches.map((row) => row.id)).toEqual([regions[1]]);
+	expect(result.matches.map((row) => row.id)).toEqual([regions[2]]);
 	await db
 		.update(medias)
 		.set({ modifiedAt: new Date(1000) })

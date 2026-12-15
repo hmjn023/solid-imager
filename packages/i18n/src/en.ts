@@ -350,8 +350,7 @@ export const en = defineMessages({
 	"regions.similarUnavailable":
 		"The CCIP vector is missing or outdated. Select CCIP extraction in Manage regions and save this region.",
 	"regions.similarDisabled": "Region similarity search is disabled.",
-	"regions.distance": "CCIP distance {distance}",
-	"regions.truncated": "Only the nearest candidates were compared.",
+	"regions.distance": "Cosine distance {distance}",
 	"regions.similarCount": "Images found: {count}",
 	"regions.noResults": "No matching regions",
 	"regions.visited": "Last viewed {time}",

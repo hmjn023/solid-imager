@@ -11,7 +11,6 @@ const candidate = z.strictObject({
 	coverage: ratio.positive(),
 	score: ratio.nullable(),
 	cosine: z.number().min(0).max(2),
-	distance: z.number().nonnegative(),
 	sameCharacter: z.boolean(),
 	scenario: z.enum([
 		"ordinary",
@@ -89,7 +88,7 @@ export function evaluateCrops(input: unknown) {
 		const selected = samples.flatMap((s) => s[policy]);
 		const metrics = profile.thresholds.map((threshold) => {
 			const hits = results.flatMap((r) =>
-				r.matches.filter((c) => c.distance <= threshold),
+				r.matches.filter((c) => c.cosine <= threshold),
 			);
 			const correct = hits.filter((c) => c.sameCharacter).length;
 			const relevant = results.reduce((n, r) => n + r.relevant, 0);

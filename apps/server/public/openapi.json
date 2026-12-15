@@ -16251,10 +16251,9 @@
                               "type": "boolean",
                               "const": false
                             },
-                            "candidateLimit": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                            "metric": {
+                              "type": "string",
+                              "const": "cosine"
                             }
                           },
                           "required": [
@@ -16264,7 +16263,7 @@
                             "modelRevision",
                             "rendererVersion",
                             "transparent",
-                            "candidateLimit"
+                            "metric"
                           ],
                           "additionalProperties": false
                         },
@@ -16272,9 +16271,6 @@
                           "type": "null"
                         }
                       ]
-                    },
-                    "truncated": {
-                      "type": "boolean"
                     },
                     "matches": {
                       "type": "array",
@@ -16341,9 +16337,6 @@
                           },
                           "cosineDistance": {
                             "type": "number"
-                          },
-                          "ccipDistance": {
-                            "type": "number"
                           }
                         },
                         "required": [
@@ -16354,8 +16347,7 @@
                           "kind",
                           "box",
                           "label",
-                          "cosineDistance",
-                          "ccipDistance"
+                          "cosineDistance"
                         ],
                         "additionalProperties": false
                       }
@@ -16365,7 +16357,6 @@
                     "status",
                     "scope",
                     "policy",
-                    "truncated",
                     "matches"
                   ],
                   "additionalProperties": false
