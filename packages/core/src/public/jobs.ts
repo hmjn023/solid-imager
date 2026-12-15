@@ -11,6 +11,7 @@ export {
 	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	canRetryJob,
+	canResumeCancelledItems,
 	canCancelJobType,
 	hasBatchTargetHistory,
 	jobProgressSchema,

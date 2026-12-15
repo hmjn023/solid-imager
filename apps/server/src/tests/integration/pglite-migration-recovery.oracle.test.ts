@@ -529,3 +529,19 @@ it("inventories existing crop vectors once without scheduling inference or impor
 		await reopened.close();
 	}
 }, 30000);
+
+it.each(["batch_runs", "batch_items", "batch_dispatch_runs"])(
+	"rejects a missing %s partition before opening the runtime",
+	async (name) => {
+		await catalog.exec("BEGIN");
+		try {
+			await catalog.exec(
+				`ALTER TABLE ${name} RENAME TO missing_batch_partition`,
+			);
+			await expect(checkPgliteRuntime(catalog)).rejects.toThrow("out of date");
+		} finally {
+			await catalog.exec("ROLLBACK");
+		}
+		await checkPgliteRuntime(catalog);
+	},
+);

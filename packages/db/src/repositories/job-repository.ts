@@ -15,6 +15,7 @@ import {
 	batchParentJobTypes,
 	readImportBatch,
 	hasBatchTargetHistory,
+	canResumeCancelledItems,
 	type BatchProgress,
 	type IJobRepository,
 	type Job,
@@ -878,7 +879,7 @@ export function createJobRepository(
 								ELSE w.payload END
 						FROM active_runs target WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
 						  AND w.parent_id=target.id AND ((target.status='failed' AND w.status='failed')
- OR (${isRecord(parent.payload) && parent.payload.itemized === true} AND target.status='cancelled' AND w.status='cancelled'))
+ OR (${canResumeCancelledItems(parent.type, parent.payload)} AND target.status='cancelled' AND w.status='cancelled'))
 						RETURNING w.parent_id,target.status as prior_status
 					), reopened_targets AS (
 						UPDATE active_runs SET status='in_progress',finished_at=NULL,cancelled_at=NULL,updated_at=now(),error=NULL

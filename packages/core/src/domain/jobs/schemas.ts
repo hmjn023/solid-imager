@@ -53,17 +53,23 @@ export function isBatchParentJobType(type: string): boolean {
 	return batchParentJobTypes.some((parentType) => parentType === type);
 }
 
+/** Embedding batches already had fixed items before the itemized marker existed. */
+export function canResumeCancelledItems(type: string, progress: unknown) {
+	return (
+		type === "batch_embedding_parent" ||
+		(isBatchParentJobType(type) &&
+			typeof progress === "object" &&
+			progress !== null &&
+			"itemized" in progress &&
+			progress.itemized === true)
+	);
+}
+
 /** These parents keep one target record per input and durable work for each stage. */
 export function hasBatchTargetHistory(type: string, progress?: unknown) {
-	if (
-		isBatchParentJobType(type) &&
-		typeof progress === "object" &&
-		progress !== null &&
-		"itemized" in progress &&
-		progress.itemized === true
-	)
-		return true;
-	return type === "import_batch_parent" || type === "batch_embedding_parent";
+	return (
+		type === "import_batch_parent" || canResumeCancelledItems(type, progress)
+	);
 }
 
 export function canCancelJobType(type: string, progress?: unknown) {
@@ -85,7 +91,8 @@ export function canRetryJob(job: {
 			(job.status === "failed" || job.status === "cancelled") &&
 			!job.parentId &&
 			((job.progress?.failed ?? 1) > 0 ||
-				(job.progress?.itemized === true && (job.progress.cancelled ?? 0) > 0))
+				(canResumeCancelledItems(job.type, job.progress) &&
+					(job.progress?.cancelled ?? 0) > 0))
 		);
 	return (
 		job.status === "failed" &&

@@ -1,3 +1,4 @@
+import { queueFixedBatch } from "../src/infrastructure/services/ai-batch-targets";
 import { importWorkOwner } from "@solid-imager/core/jobs";
 import { and, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -18,6 +19,7 @@ import {
 	activeRuns,
 	requireJobTransaction,
 	createImportBatch,
+	createFixedMediaBatch,
 	createRepositories,
 	findLatestCcipJob,
 	relations,
@@ -1321,6 +1323,117 @@ async function crash() {
 	}
 }
 
+async function fixedBatchRace(
+	a: ReturnType<typeof connect>,
+	b: ReturnType<typeof connect>,
+) {
+	const [source] = await a.db
+		.insert(mediaSources)
+		.values({
+			name: randomUUID(),
+			type: "local",
+			connectionInfo: { path: "/unused" },
+		})
+		.returning();
+	const ids: string[] = [randomUUID(), randomUUID()];
+	await a.db.insert(medias).values(
+		ids.map((id) => ({
+			id,
+			mediaSourceId: source.id,
+			mediaType: "image" as const,
+			width: 16,
+			height: 16,
+			filePath: id,
+			fileName: id,
+		})),
+	);
+	const batch = await a.db.transaction((tx) =>
+		createFixedMediaBatch(
+			tx,
+			{ kind: "embedding", mediaSourceId: source.id, force: true },
+			tx
+				.select({
+					id: medias.id,
+					source: medias.mediaSourceId,
+					label: medias.fileName,
+				})
+				.from(medias)
+				.where(eq(medias.mediaSourceId, source.id)),
+		),
+	);
+	assert.equal(batch.total, 2);
+	const [work] = await a.job.claimPending(1);
+	assert.ok(
+		work.payload &&
+			typeof work.payload === "object" &&
+			"mediaId" in work.payload &&
+			typeof work.payload.mediaId === "string" &&
+			ids.includes(work.payload.mediaId),
+	);
+	assert.deepEqual(work.payload, {
+		force: true,
+		mediaId: work.payload.mediaId,
+		importBatchId: batch.id,
+		importTargetId: work.parentId,
+	});
+	await a.job.finishAttempt(
+		work.id,
+		work.attemptCount ?? 1,
+		{ status: "completed", result: null },
+		work.claimToken,
+	);
+	await b.job.requestCancellation(batch.id);
+	const resumed = await Promise.all([
+		a.job.retryFailedBatch(batch.id),
+		b.job.retryFailedBatch(batch.id),
+	]);
+	assert.equal(resumed.filter(Boolean).length, 1);
+	const claims = (
+		await Promise.all([a.job.claimPending(2), b.job.claimPending(2)])
+	).flat();
+	assert.equal(claims.length, 1);
+	const [next] = claims;
+	assert.notEqual(next.id, work.id);
+	await Promise.all(
+		[a, b].map((conn) =>
+			conn.job.finishAttempt(
+				next.id,
+				next.attemptCount ?? 1,
+				{ status: "completed", result: null },
+				next.claimToken,
+			),
+		),
+	);
+	const [totals] =
+		await a.client`select (p.payload->>'processed')::int as processed,
+ count(i.id)::int as items from batch_runs p join batch_items i on i.parent_id=p.id
+ where p.id=${batch.id} and p.status='completed' and i.status='completed' group by p.payload`;
+	assert.equal(totals.processed, 2);
+	assert.equal(totals.items, 2);
+
+	assert.equal((await b.db.transaction(inspectRuntime)).inconsistentBatches, 0);
+	const thumb = await queueFixedBatch(a.db, {
+		kind: "thumbnail",
+		mediaSourceId: source.id,
+		ids,
+		size: 256,
+	});
+	assert.equal(thumb?.total, 2);
+	const [thumbnail] = await b.job.claimPending(1, {
+		includeTypes: ["generate_thumbnail"],
+	});
+	assert.ok(
+		thumbnail.payload &&
+			typeof thumbnail.payload === "object" &&
+			"size" in thumbnail.payload,
+	);
+	assert.equal(thumbnail.payload.size, 256);
+	await a.db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+	console.log(
+		"fixed batch concurrent retry, claim and duplicate publication passed",
+	);
+}
+
 async function runCutover() {
 	const a = connect(),
 		b = connect();
@@ -1385,6 +1498,7 @@ async function runCutover() {
 			.update(activeRuns)
 			.set({ status: "completed", claimToken: null, leaseExpiresAt: null })
 			.where(eq(activeRuns.id, row.id));
+		await fixedBatchRace(a, b);
 		await switchRuntime(a.db, "rollback", 2);
 		assert.equal((await b.db.select().from(jobs))[0].status, "completed");
 		await switchImports(a.db, "legacy", 1);
