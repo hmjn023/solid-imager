@@ -345,7 +345,6 @@ export const ja = defineLocale({
 		"同じソースの登録済み領域をCCIPで比較し、画像ごとに最も近い領域を表示します。距離が小さいほど似ています。",
 	"regions.similarUnavailable":
 		"この領域のCCIPが未抽出か古くなっています。人物領域の管理でCCIP抽出を選び、保存してください。",
-	"regions.similarDisabled": "領域の類似検索は無効です。",
 	"regions.distance": "コサイン距離 {distance}",
 	"regions.similarCount": "{count}件の画像が見つかりました",
 	"regions.noResults": "一致する領域はありません",

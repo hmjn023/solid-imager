@@ -16,8 +16,6 @@ import { db } from "../db";
 import { vectorInput } from "../jobs/region-vectors";
 import { regionSource } from "./region-source";
 
-export const regionSearchEnabled = () =>
-	process.env.EXPERIMENTAL_REGION_SEARCH === "1";
 const PAGE_SIZE = 192;
 
 function vectors(
@@ -103,7 +101,6 @@ export async function similarRegions(
 		matches: [],
 		policy: null,
 	};
-	if (!regionSearchEnabled()) return { ...empty, status: "disabled" };
 	const source = await regionSource(input.mediaId);
 	const sourceId = source.mediaSourceId;
 	const anchor = await readAnchor(input, sourceId);

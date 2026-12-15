@@ -45,7 +45,6 @@ export function SimilarRegionsDialog(props: {
 		const response = result();
 		if (failed()) return t("regions.error");
 		if (!response) return t("regions.working");
-		if (response.status === "disabled") return t("regions.similarDisabled");
 		if (response.status === "unavailable")
 			return t("regions.similarUnavailable");
 		return response.matches.length

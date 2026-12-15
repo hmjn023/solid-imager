@@ -517,7 +517,6 @@ export function RegionInspector(props: {
 		[busy, setBusy] = createSignal(false),
 		[error, setError] = createSignal("");
 	const api = () => props.runtime.client.ai;
-	const [canSearch, setCanSearch] = createSignal(false);
 	const [similar, setSimilar] = createSignal(false);
 	const current = () => rows().find((r) => r.id === active());
 	let epoch = 0;
@@ -537,13 +536,7 @@ export function RegionInspector(props: {
 				? await api().changeRegion(input)
 				: await api().listRegions({ mediaId: id });
 			if (token !== epoch) return;
-			if (!input)
-				setCanSearch(
-					data.some(
-						(row) =>
-							"similarityEnabled" in row && row.similarityEnabled === true,
-					),
-				);
+
 			const registered = data.filter(
 				(r) => !r.stale && r.state === "registered",
 			);
@@ -605,7 +598,6 @@ export function RegionInspector(props: {
 				const requestedId = fragment.replace(/^#?region-/, "");
 				setActive("");
 				setRows([]);
-				setCanSearch(false);
 				setSimilar(false);
 				props.onSelect(null);
 				setModal(false);
@@ -665,16 +657,15 @@ export function RegionInspector(props: {
 				<Show when={current()}>
 					{(row) => (
 						<>
-							<Show when={canSearch()}>
-								<Button
-									type="button"
-									variant="outline"
-									disabled={dirty()}
-									onClick={() => setSimilar(true)}
-								>
-									{t("regions.similar")}
-								</Button>
-							</Show>
+							<Button
+								type="button"
+								variant="outline"
+								disabled={dirty()}
+								onClick={() => setSimilar(true)}
+							>
+								{t("regions.similar")}
+							</Button>
+
 							<Show when={row().id} keyed>
 								{(id) => (
 									<Editor

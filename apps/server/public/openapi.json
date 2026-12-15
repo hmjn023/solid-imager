@@ -16214,8 +16214,7 @@
                       "type": "string",
                       "enum": [
                         "ready",
-                        "unavailable",
-                        "disabled"
+                        "unavailable"
                       ]
                     },
                     "scope": {
@@ -17733,9 +17732,6 @@
                           ],
                           "additionalProperties": false
                         }
-                      },
-                      "similarityEnabled": {
-                        "type": "boolean"
                       }
                     },
                     "required": [

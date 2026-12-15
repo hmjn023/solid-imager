@@ -47,9 +47,7 @@ export type MediaRuntimeClient = {
 		}) => Promise<import("@solid-imager/core/jobs").JobDto>;
 	};
 	ai: {
-		listRegions: (input: {
-			mediaId: string;
-		}) => Promise<(MediaRegion & { similarityEnabled?: boolean })[]>;
+		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
 		similarRegions: (
 			input: SimilarRegionsInput,
 		) => Promise<SimilarRegionsResult>;

@@ -1,7 +1,4 @@
-import {
-	similarRegions,
-	regionSearchEnabled,
-} from "../../services/similar-regions";
+import { similarRegions } from "../../services/similar-regions";
 import {
 	regionSource,
 	verifySource,
@@ -585,10 +582,7 @@ export const aiRouter = os.router({
 		similarRegions(input),
 	),
 	listRegions: os.listRegions.handler(async ({ input }) => {
-		const rows = await listRegions(db, await regionSource(input.mediaId));
-		return regionSearchEnabled()
-			? rows.map((row) => ({ ...row, similarityEnabled: true }))
-			: rows;
+		return listRegions(db, await regionSource(input.mediaId));
 	}),
 	regionTargets: os.regionTargets.handler(({ input }) =>
 		findRegionTargets(db, input.kind, input.query),

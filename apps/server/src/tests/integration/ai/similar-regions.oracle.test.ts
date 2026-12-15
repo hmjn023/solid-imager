@@ -31,7 +31,6 @@ const regions = Array.from({ length: 6 }, () => crypto.randomUUID());
 const anchor = { mediaId: ids[0], id: regions[0], revision: 1, topK: 2 };
 let root: string;
 beforeAll(async () => {
-	vi.stubEnv("EXPERIMENTAL_REGION_SEARCH", "1");
 	root = await mkdtemp(join(tmpdir(), "similar-regions-"));
 	for (const id of [sourceId, other])
 		await db
@@ -97,7 +96,6 @@ beforeAll(async () => {
 	}
 });
 afterAll(async () => {
-	vi.unstubAllEnvs();
 	if (root) await rm(root, { recursive: true, force: true });
 });
 const law = "region-similarity-live-candidates";
@@ -154,10 +152,7 @@ oracleProperty({
 		},
 	],
 });
-it("fails closed without the flag, rejects stale references and reports cosine distance", async () => {
-	vi.stubEnv("EXPERIMENTAL_REGION_SEARCH", "0");
-	expect((await call(aiRouter.similarRegions, anchor)).status).toBe("disabled");
-	vi.stubEnv("EXPERIMENTAL_REGION_SEARCH", "1");
+it("rejects stale references and reports cosine distance", async () => {
 	expect(
 		(await call(aiRouter.similarRegions, { ...anchor, revision: 2 })).status,
 	).toBe("unavailable");

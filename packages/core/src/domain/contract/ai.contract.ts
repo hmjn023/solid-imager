@@ -125,11 +125,7 @@ export const aiContract = {
 			}),
 		)
 		.input(z.object({ mediaId: z.uuid() }))
-		.output(
-			z.array(
-				regionSchema.extend({ similarityEnabled: z.boolean().optional() }),
-			),
-		),
+		.output(z.array(regionSchema)),
 	offload: oc
 		.meta(
 			openapi({

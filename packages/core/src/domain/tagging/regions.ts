@@ -148,7 +148,7 @@ export const similarRegionsInputSchema = regionRefSchema.extend({
 	topK: z.int().min(1).max(48),
 });
 export const similarRegionsResultSchema = z.object({
-	status: z.enum(["ready", "unavailable", "disabled"]),
+	status: z.enum(["ready", "unavailable"]),
 	scope: z.literal("crop"),
 	policy: z
 		.object({
