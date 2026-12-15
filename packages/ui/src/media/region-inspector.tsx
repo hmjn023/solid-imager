@@ -1,3 +1,4 @@
+import { SimilarRegionsDialog } from "./similar-regions-dialog";
 import { createRegionTargetSearch } from "./region-target-search";
 import { watchRegionTags } from "./region-job-events";
 import {
@@ -516,6 +517,8 @@ export function RegionInspector(props: {
 		[busy, setBusy] = createSignal(false),
 		[error, setError] = createSignal("");
 	const api = () => props.runtime.client.ai;
+	const [canSearch, setCanSearch] = createSignal(false);
+	const [similar, setSimilar] = createSignal(false);
 	const current = () => rows().find((r) => r.id === active());
 	let epoch = 0;
 	let pendingReload = false;
@@ -524,7 +527,7 @@ export function RegionInspector(props: {
 			if (props.media.id === id) reload();
 		}),
 	);
-	async function refresh(input?: RegionChange) {
+	async function refresh(input?: RegionChange, requestedId?: string) {
 		const id = props.media.id;
 		const token = ++epoch;
 		setBusy(true);
@@ -534,6 +537,13 @@ export function RegionInspector(props: {
 				? await api().changeRegion(input)
 				: await api().listRegions({ mediaId: id });
 			if (token !== epoch) return;
+			if (!input)
+				setCanSearch(
+					data.some(
+						(row) =>
+							"similarityEnabled" in row && row.similarityEnabled === true,
+					),
+				);
 			const registered = data.filter(
 				(r) => !r.stale && r.state === "registered",
 			);
@@ -554,8 +564,10 @@ export function RegionInspector(props: {
 				}
 			}
 			setRows(registered);
-			if (!registered.some((r) => r.id === active())) setActive("");
-			props.onSelect(active() ? id : null);
+			const selected = requestedId ?? active();
+			const found = registered.some((r) => r.id === selected);
+			setActive(found ? selected : "");
+			props.onSelect(found ? id : null);
 			if (input?.action === "promote") props.onUpdate?.();
 		} catch (e) {
 			if (token === epoch && input)
@@ -590,12 +602,15 @@ export function RegionInspector(props: {
 		() => [props.media.id, hash()] as const,
 		([, fragment]) =>
 			untrack(() => {
-				setActive(fragment.replace(/^#?region-/, ""));
+				const requestedId = fragment.replace(/^#?region-/, "");
+				setActive("");
 				setRows([]);
+				setCanSearch(false);
+				setSimilar(false);
 				props.onSelect(null);
 				setModal(false);
 				setGallery(false);
-				void refresh();
+				void refresh(undefined, requestedId);
 			}),
 	);
 	regionChanged.addEventListener("change", reload);
@@ -649,26 +664,47 @@ export function RegionInspector(props: {
 				</div>
 				<Show when={current()}>
 					{(row) => (
-						<Show when={row().id} keyed>
-							{(id) => (
-								<Editor
-									onDirty={(value) => {
-										setDirty(value);
-										props.onDirty(value);
-									}}
-									row={row()}
-									api={api()}
-									change={(input) => {
-										if ("id" in input && input.id === id) void refresh(input);
-									}}
-								/>
-							)}
-						</Show>
+						<>
+							<Show when={canSearch()}>
+								<Button
+									type="button"
+									variant="outline"
+									disabled={dirty()}
+									onClick={() => setSimilar(true)}
+								>
+									{t("regions.similar")}
+								</Button>
+							</Show>
+							<Show when={row().id} keyed>
+								{(id) => (
+									<Editor
+										onDirty={(value) => {
+											setDirty(value);
+											props.onDirty(value);
+										}}
+										row={row()}
+										api={api()}
+										change={(input) => {
+											if ("id" in input && input.id === id) void refresh(input);
+										}}
+									/>
+								)}
+							</Show>
+						</>
 					)}
 				</Show>
 			</fieldset>
 			<Show when={error()}>
 				<p role="alert">{error()}</p>
+			</Show>
+			<Show when={similar() && current()} keyed>
+				{(row) => (
+					<SimilarRegionsDialog
+						runtime={props.runtime}
+						anchor={regionRef(row)}
+						onClose={() => setSimilar(false)}
+					/>
+				)}
 			</Show>
 			<Show when={gallery()}>
 				<Gallery

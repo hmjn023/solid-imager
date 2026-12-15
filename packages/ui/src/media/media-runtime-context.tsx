@@ -1,5 +1,7 @@
 import type {
 	RegionChange,
+	SimilarRegionsInput,
+	SimilarRegionsResult,
 	QueueRegions,
 	MediaRegion,
 	RegionRef,
@@ -45,7 +47,12 @@ export type MediaRuntimeClient = {
 		}) => Promise<import("@solid-imager/core/jobs").JobDto>;
 	};
 	ai: {
-		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
+		listRegions: (input: {
+			mediaId: string;
+		}) => Promise<(MediaRegion & { similarityEnabled?: boolean })[]>;
+		similarRegions: (
+			input: SimilarRegionsInput,
+		) => Promise<SimilarRegionsResult>;
 		changeRegion: (input: RegionChange) => Promise<MediaRegion[]>;
 		regionTargets: (input: {
 			kind: RegionTarget["kind"];

@@ -6,6 +6,8 @@ import {
 	regionTargetSchema,
 	regionRefSchema,
 	regionSearchSchema,
+	similarRegionsInputSchema,
+	similarRegionsResultSchema,
 } from "../tagging/regions";
 import { characterCropSchema } from "../tagging/schemas";
 import { openapi } from "@orpc/openapi";
@@ -47,6 +49,17 @@ export const aiContract = {
 		)
 		.input(queueRegionsSchema)
 		.output(z.object({ jobIds: z.array(z.uuid()) })),
+	similarRegions: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/similar",
+				tags: ["AI"],
+				summary: "Find similar registered regions in the same source",
+			}),
+		)
+		.input(similarRegionsInputSchema)
+		.output(similarRegionsResultSchema),
 	searchRegions: oc
 		.meta(
 			openapi({
@@ -112,7 +125,11 @@ export const aiContract = {
 			}),
 		)
 		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(regionSchema)),
+		.output(
+			z.array(
+				regionSchema.extend({ similarityEnabled: z.boolean().optional() }),
+			),
+		),
 	offload: oc
 		.meta(
 			openapi({

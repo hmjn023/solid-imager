@@ -295,3 +295,137 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	await page.keyboard.press("Escape");
 	await expect(page.getByRole("button", { name: /After job/ })).toBeVisible();
 });
+
+test(
+	"region similarity opens the winning crop on a different parent " +
+		(process.env.EXPERIMENTAL_REGION_SEARCH === "1"
+			? "(real CCIP)"
+			: "(fixture)"),
+	async ({ page, request }) => {
+		const { apiRequest, routeApi } = await import("./support/api");
+		const { E2E_PRIMARY_MEDIA_ID, E2E_SIMILAR_MEDIA_ID, E2E_SOURCE_ID } =
+			await import("./support/fixture");
+		const { regionSchema } = await import("@solid-imager/core/tagging");
+		async function add(mediaId: string) {
+			const reason = crypto.randomUUID();
+			const response = await apiRequest(request, "ai/changeRegion", {
+				mediaId,
+				action: "add",
+				reason,
+				box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+			});
+			const row = regionSchema
+				.array()
+				.parse(await response.json())
+				.find((item) => item.manualReason === reason);
+			if (!row) throw new Error("Missing crop");
+			return row;
+		}
+		const anchor = await add(E2E_PRIMARY_MEDIA_ID);
+		const match = await add(E2E_SIMILAR_MEDIA_ID);
+		const real = process.env.EXPERIMENTAL_REGION_SEARCH === "1";
+		test.setTimeout(180000);
+		if (!real) {
+			await routeApi(page, "ai/listRegions", async (route) => {
+				const response = await route.fetch();
+				const rows = regionSchema.array().parse(await response.json());
+				await route.fulfill({
+					json: rows.map((row) => ({ ...row, similarityEnabled: true })),
+				});
+			});
+			let first = true;
+			await routeApi(page, "ai/similarRegions", async (route) => {
+				if (first) {
+					first = false;
+					await route.fulfill({
+						json: {
+							scope: "crop",
+							status: "unavailable",
+							matches: [],
+							truncated: false,
+							policy: null,
+						},
+					});
+					return;
+				}
+				expect(route.request().postDataJSON()).toMatchObject({
+					id: anchor.id,
+					mediaId: anchor.mediaId,
+					revision: anchor.revision,
+					topK: 24,
+				});
+				await route.fulfill({
+					json: {
+						scope: "crop",
+						status: "ready",
+						truncated: false,
+						policy: {
+							version: "crop-ccip-v1",
+							model: "fixture",
+							embeddingVersion: 1,
+							modelRevision: "fixture",
+							rendererVersion: 1,
+							transparent: false,
+							candidateLimit: 192,
+						},
+						matches: [
+							{
+								...match,
+								mediaSourceId: E2E_SOURCE_ID,
+								cosineDistance: 0.05,
+								ccipDistance: 0.1234,
+							},
+						],
+					},
+				});
+			});
+		}
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto(mediaPath() + "#region-" + anchor.id);
+		await waitForAppHydration(page);
+		await page.getByRole("button", { name: "似た領域を探す" }).click();
+		const modal = page.getByRole("dialog");
+		await expect(modal.getByText(/CCIPが未抽出/)).toBeVisible();
+		await page.keyboard.press("Escape");
+		if (real) {
+			const { similarRegionsResultSchema } =
+				await import("@solid-imager/core/tagging");
+			for (const { id, revision, mediaId } of [anchor, match]) {
+				const response = await apiRequest(request, "ai/queueRegionTags", {
+					targets: [{ id, revision, mediaId }],
+					extraction: { ccip: true, gemma2: false, pixai: false },
+				});
+				expect(response.ok()).toBe(true);
+			}
+			await expect
+				.poll(
+					async () => {
+						const response = await apiRequest(request, "ai/similarRegions", {
+							id: anchor.id,
+							mediaId: anchor.mediaId,
+							revision: anchor.revision,
+							topK: 24,
+						});
+						return similarRegionsResultSchema
+							.parse(await response.json())
+							.matches.map((row) => row.id);
+					},
+					{ timeout: 90000, intervals: [500, 1000, 2000] },
+				)
+				.toContain(match.id);
+		}
+		await page.getByRole("button", { name: "似た領域を探す" }).click();
+		const result = modal
+			.getByRole("link", { name: /CCIP距離/ })
+			.and(modal.locator('a[href$="' + match.id + '"]'));
+		await expect(result.locator(".region-box")).toBeVisible();
+		await expect(result).toBeInViewport();
+		await result.click();
+		await expect(page).toHaveURL(
+			new RegExp(match.mediaId + "#region-" + match.id + "$"),
+		);
+		await expect(
+			page.getByRole("textbox", { name: "名前", exact: true }),
+		).toBeVisible();
+	},
+);

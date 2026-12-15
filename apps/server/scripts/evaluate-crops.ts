@@ -1,3 +1,4 @@
+import { bestParents } from "@solid-imager/core/tagging";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
@@ -20,7 +21,6 @@ const candidate = z.strictObject({
 		"multiple",
 	]),
 });
-type Candidate = z.infer<typeof candidate>;
 const query = z
 	.strictObject({
 		anchorMediaId: id,
@@ -46,26 +46,6 @@ export const evaluationSchema = z.strictObject({
 	topK: z.number().int().min(1).max(100),
 	queries: z.array(query).min(1),
 });
-
-const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-function compare(a: Candidate, b: Candidate) {
-	return (
-		a.distance - b.distance ||
-		a.cosine - b.cosine ||
-		compareId(a.mediaId, b.mediaId) ||
-		compareId(a.regionId, b.regionId)
-	);
-}
-
-// Distances are precomputed by the evaluator. Never use truth labels to choose a crop.
-export function bestParents(rows: Candidate[], topK: number) {
-	const winners = new Map<string, Candidate>();
-	for (const row of rows) {
-		const current = winners.get(row.mediaId);
-		if (!current || compare(row, current) < 0) winners.set(row.mediaId, row);
-	}
-	return [...winners.values()].sort(compare).slice(0, topK);
-}
 
 export function evaluateCrops(input: unknown) {
 	const { queries, ...profile } = evaluationSchema.parse(input);

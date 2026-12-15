@@ -344,6 +344,15 @@ export const en = defineMessages({
 	"regions.targets": "Find associations",
 	"regions.registeredOnly": "Search registered regions.",
 	"regions.parents": "Group by original image",
+	"regions.similar": "Find similar regions",
+	"regions.similarInfo":
+		"Compare registered regions in this source using CCIP. Each image shows its closest match. Lower distances are closer.",
+	"regions.similarUnavailable":
+		"The CCIP vector is missing or outdated. Select CCIP extraction in Manage regions and save this region.",
+	"regions.similarDisabled": "Region similarity search is disabled.",
+	"regions.distance": "CCIP distance {distance}",
+	"regions.truncated": "Only the nearest candidates were compared.",
+	"regions.similarCount": "Images found: {count}",
 	"regions.noResults": "No matching regions",
 	"regions.visited": "Last viewed {time}",
 	"regions.error": "Could not load regions",

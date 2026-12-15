@@ -1,4 +1,8 @@
 import {
+	similarRegions,
+	regionSearchEnabled,
+} from "../../services/similar-regions";
+import {
 	regionSource,
 	verifySource,
 	saveDetections,
@@ -577,9 +581,15 @@ export const aiRouter = os.router({
 		for (const id of jobIds) notifyBatchQueued(id);
 		return { jobIds };
 	}),
-	listRegions: os.listRegions.handler(async ({ input }) =>
-		listRegions(db, await regionSource(input.mediaId)),
+	similarRegions: os.similarRegions.handler(({ input }) =>
+		similarRegions(input),
 	),
+	listRegions: os.listRegions.handler(async ({ input }) => {
+		const rows = await listRegions(db, await regionSource(input.mediaId));
+		return regionSearchEnabled()
+			? rows.map((row) => ({ ...row, similarityEnabled: true }))
+			: rows;
+	}),
 	regionTargets: os.regionTargets.handler(({ input }) =>
 		findRegionTargets(db, input.kind, input.query),
 	),

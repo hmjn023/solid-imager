@@ -32,3 +32,18 @@ ORACLE_SEED=618 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run crop-evaluation.oracle
 [読み取り専用SQL](../apps/server/scripts/crop-capacity.sql) は合成例と同じ仮条件（面積率 0.04、信頼度 0.7）で、ソース別に画像あたりの登録領域数と選択数の分布を出す。0件も含む。元画像の更新時刻が一致する登録行の概算で、実ファイルと処理状態の検証は含まない。selected_payload_bytes を合計すると選択後の768次元 float32 の容量が得られる。既存の全体画像ベクトル、索引、行の付加情報、WAL は含まない。
 
 実画像では調整用と評価用の親画像を分け、同じ画像を両方に含めない。検索の公開前に実測で閾値と抽出条件を評価し、Web/Tauri の表示を照合する。一括抽出前に件数分布、exact 検索の p50/p95/p99、並行負荷、ストレージと WAL の増分、再抽出時間を測る。
+
+## 登録済み領域からの実験検索
+
+サーバー起動時に `EXPERIMENTAL_REGION_SEARCH=1` を指定すると、Web と Tauri のメディア詳細で登録済みの領域を選んだときに「似た領域を探す」が表示される。既定は無効。未抽出の場合は「人物領域を管理」で対象と「CCIP抽出」を選び、保存する。検索操作自体は抽出を開始しない。
+
+`POST /api/ai/regions/similar` に `mediaId`、領域の `id` と `revision`、`topK`（1〜48、画面では24）を渡す。無効時は disabled、アンカーの現行ベクトルがない場合は unavailable を返す。
+
+- crop-ccip-v1 は同一ソースの別画像にある登録済みの person と manual のみを対象とする。手動で抽出済みの領域を対象にするため、合成評価の仮の面積率・検出スコアは適用しない。
+- 処理が ready で要求版と完了版が一致し、現行のモデル・描画条件に合う候補を exact cosine 順に最大192領域取得する。切り詰め時は truncated を返す。CCIP 距離による順位は候補内での順位となる。
+- Rust CCIP 距離で再順位付けし、推論中に更新された行や元画像が変わった候補を除外する。親ごとの最良領域を返し、画面では一致範囲と CCIP 距離を表示する。閾値で同一人物と断定しない。
+- 実モデルの動作確認は以下で実行する。テスト用画像での動作確認は実ライブラリでの精度・負荷評価とは分けて記録する。
+
+```sh
+EXPERIMENTAL_REGION_SEARCH=1 bun run --cwd apps/server test:e2e --mode=dev media-regions.spec.ts -g "region similarity"
+```
