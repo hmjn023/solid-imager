@@ -46,12 +46,13 @@ export function MediaProcessingPanel(props: { client: ProcessingClient }) {
 
 function ProcessingRows(props: { client: ProcessingClient }) {
 	const [status, setStatus] = createSignal<ProcessingList["status"]>();
+	const [regions, setRegions] = createSignal(false);
 	const [offset, setOffset] = createSignal(0);
 	const [busy, setBusy] = createSignal(false);
 	const [failed, setFailed] = createSignal(false);
 	const query = useQuery(() => {
 		const client = props.client;
-		const input = { status: status(), offset: offset() };
+		const input = { status: status(), offset: offset(), regions: regions() };
 		return {
 			queryKey: ["jobs", "processing", input],
 			queryFn: ({ signal }) => client.processing(input, { signal }),
@@ -64,9 +65,14 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 		setBusy(true);
 		setFailed(false);
 		try {
-			const { mediaId, kind, revision } = target;
+			const { mediaId, kind, revision, regionId } = target;
 			setFailed(
-				!(await props.client.retryProcessing({ mediaId, kind, revision })),
+				!(await props.client.retryProcessing({
+					mediaId,
+					kind,
+					revision,
+					regionId,
+				})),
 			);
 			await query.refetch();
 		} catch {
@@ -86,6 +92,17 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 	return (
 		<div class="mt-3 space-y-2 text-sm">
 			<div class="flex flex-wrap gap-1">
+				<Button
+					size="sm"
+					variant={regions() ? "secondary" : "outline"}
+					aria-pressed={regions()}
+					onClick={() => {
+						setRegions(!regions());
+						setOffset(0);
+					}}
+				>
+					{t("processing.regions")}
+				</Button>
 				<For each={filters}>
 					{(filter) => (
 						<Button
@@ -134,12 +151,15 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 												{item.fileName}
 											</p>
 											<p class="break-all text-xs text-muted-foreground">
-												{item.mediaId}
+												{item.regionId ?? item.mediaId}
 											</p>
 										</div>
 										<div class="min-w-0 flex-1 basis-48">
 											<p>
-												{taskLabel(item.kind)} · {statusLabel(item.status)}
+												{item.regionId && item.kind === "ccip"
+													? t("processing.regionCcip")
+													: taskLabel(item.kind)}{" "}
+												· {statusLabel(item.status)}
 											</p>
 											<p class="text-xs text-muted-foreground">
 												{t("processing.attempts", { count: item.attemptCount })}

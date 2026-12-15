@@ -1,12 +1,14 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
 	activeRuns as jobs,
+	requestRegionVector,
 	assertRegion,
 	lockRegionSource,
 	changeRegion,
 } from "@solid-imager/db";
 import {
 	mediaRegions,
+	regionProcessingStates,
 	ccipEmbeddings,
 	regionImageEmbeddings,
 } from "@solid-imager/db/schema";
@@ -17,6 +19,8 @@ import {
 	EMBEDDING_GEMMA_VERSION,
 	embeddingVectorSchema,
 } from "@solid-imager/core/search";
+import { vectorInput } from "./region-vectors";
+import { regionVectorKindSchema } from "@solid-imager/core/processing";
 import { services } from "../service-registry";
 import {
 	regionJobSchema,
@@ -76,14 +80,29 @@ export async function queueRegionTags({
 				const active =
 					regionJobSchema.parse(existing.payload).extraction ??
 					legacyExtraction;
-				if (
-					active.ccip !== extraction.ccip ||
-					active.gemma2 !== extraction.gemma2 ||
-					active.pixai !== extraction.pixai
-				)
-					throw new Error(
-						"Region extraction already running with different models",
+				// Do not let an older combined job race a new independent vector writer.
+				if (active.ccip || active.gemma2) {
+					if (
+						active.ccip !== extraction.ccip ||
+						active.gemma2 !== extraction.gemma2 ||
+						active.pixai !== extraction.pixai
+					)
+						throw new Error(
+							"Region extraction already running with different models",
+						);
+					ids.add(existing.id);
+					continue;
+				}
+			}
+			for (const kind of regionVectorKindSchema.options) {
+				if (extraction[kind])
+					await requestRegionVector(
+						tx,
+						vectorInput(source, { ...region, revision }, kind),
 					);
+			}
+			if (!extraction.pixai) continue;
+			if (existing) {
 				ids.add(existing.id);
 				continue;
 			}
@@ -92,7 +111,7 @@ export async function queueRegionTags({
 				.values({
 					type: "region_tagging",
 					mediaSourceId: source.mediaSourceId,
-					payload: { ...ref, extraction },
+					payload: { ...ref, extraction: legacyExtraction },
 				})
 				.returning({ id: jobs.id });
 			ids.add(job.id);
@@ -177,6 +196,29 @@ export async function prepareRegionTags(
 					set: values,
 				});
 		}
-		if (tags) await changeRegion(tx, source, { ...ref, action: "tag" }, tags);
+		if (tags) {
+			await changeRegion(tx, source, { ...ref, action: "tag" }, tags);
+			// Tagging increments the region revision without changing crop pixels. Fence any
+			// concurrent vector computation and carry its request over to the new revision.
+			const active = await tx
+				.select({ kind: regionProcessingStates.taskKind })
+				.from(regionProcessingStates)
+				.where(
+					and(
+						eq(regionProcessingStates.regionId, ref.id),
+						inArray(regionProcessingStates.status, ["pending", "in_progress"]),
+					),
+				)
+				.for("update");
+			for (const row of active)
+				await requestRegionVector(
+					tx,
+					vectorInput(
+						source,
+						{ ...current, revision: ref.revision + 1 },
+						regionVectorKindSchema.parse(row.kind),
+					),
+				);
+		}
 	};
 }

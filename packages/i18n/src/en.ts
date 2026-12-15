@@ -838,6 +838,9 @@ export const en = defineMessages({
 	"jobs.valueJobsQueuedForRetry": "{value0} jobs queued for retry",
 	"jobs.valueOfValueJobsFailedToQueueForRetry":
 		"{value0} of {value1} jobs failed to queue for retry",
+	"processing.regions": "Show region tasks",
+	"processing.regionCcip": "Region CCIP",
+	"processing.gemma2": "Gemma2",
 	"processing.title": "Media processing",
 	"processing.metadata": "Metadata",
 	"processing.ccip": "Full-image CCIP",

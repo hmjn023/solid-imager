@@ -111,6 +111,8 @@ export class JobWorker {
 	private mediaStageClaims = 0;
 	private preferThumbnailState = false;
 	private hasMedia = false;
+	private hasRegions = false;
+	private preferRegion = true;
 	private generalClaims = 0;
 	private offloading?: Promise<void>;
 	private activeThumbnailJobs = 0;
@@ -244,6 +246,7 @@ export class JobWorker {
 
 		try {
 			this.hasMedia = (await this.media?.hasDue()) ?? false;
+			this.hasRegions = (await this.media?.hasRegions?.()) ?? false;
 			const claim = await prepareClaims(
 				this.jobRepo,
 				this.concurrency,
@@ -346,12 +349,35 @@ export class JobWorker {
 						? "ccip"
 						: undefined;
 			const tryMedia = async () => {
-				if (
-					!kind ||
-					this.mediaStageClaims >= SingleAdmissionInterval ||
-					!(await this.startMedia(kind))
-				)
-					return false;
+				if (this.mediaStageClaims >= SingleAdmissionInterval) return false;
+				const vector =
+					includeTypes[0] === "extract_ccip_vector"
+						? "ccip"
+						: includeTypes[0] === "extract_embedding_vector"
+							? "gemma2"
+							: null;
+				const tryRegion = async () => {
+					if (!vector || !this.hasRegions || !this.isRunning) return false;
+					const run = await this.media?.nextRegion(vector, this.aiConcurrency);
+					if (!run) return false;
+					this.activeJobs++;
+					this.activeAiJobs++;
+					void run()
+						.catch((err) => logger.error({ err }, "Region vector task failed"))
+						.finally(() => {
+							this.activeJobs--;
+							this.activeAiJobs--;
+							this.releaseIfStopped();
+							this.requestPoll();
+						});
+					return true;
+				};
+				const tryWhole = () => (kind ? this.startMedia(kind) : false);
+				const started = this.preferRegion
+					? (await tryRegion()) || (await tryWhole())
+					: (await tryWhole()) || (await tryRegion());
+				if (!started) return false;
+				if (kind === "ccip") this.preferRegion = !this.preferRegion;
 				this.stageStartedAt = cutoff;
 				this.mediaStageClaims++;
 				this.needsOffload = true;

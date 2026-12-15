@@ -161,8 +161,8 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 				if (jobIds.length) trackRegionTags(mediaId, jobIds, jobs);
 				if (key !== epoch) return;
 				setNotice(
-					jobIds.length
-						? t("regions.queued", { count: String(jobIds.length) })
+					ccip || gemma2 || pixai
+						? t("regions.queued", { count: String(targets.length) })
 						: t("regions.saved"),
 				);
 			} else {

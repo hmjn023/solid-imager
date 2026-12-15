@@ -479,3 +479,53 @@ it("backfills duplicate and malformed private import inputs once across upgrades
 		await reopened.close();
 	}
 }, 30000);
+
+it("inventories existing crop vectors once without scheduling inference or importing full-image vectors", async () => {
+	const { dir, folder } = await fixture();
+	const previous = join(folder, "before-region-processing");
+	await cp(MIGRATIONS_DIR, previous, {
+		recursive: true,
+		filter: (path) => !path.endsWith("_region_processing_states"),
+	});
+	const client = createPglite(dir);
+	const id = crypto.randomUUID();
+	try {
+		await migrate(drizzle({ client }), { migrationsFolder: previous });
+		await client.query(
+			`insert into media_regions(id,media_id,kind,state,x,y,width,height,source_modified_at)
+ select $1,media_id,'manual','registered',0,0,1,1,source_modified_at from media_regions where kind='full' limit 1`,
+			[id],
+		);
+		await client.query(
+			`insert into region_image_embeddings(region_id,model,version,embedding,media_modified_at,extracted_at)
+ select $1,'legacy',1,embedding,media_modified_at,now() from ccip_embeddings limit 1`,
+			[id],
+		);
+		await client.query(
+			`insert into ccip_embeddings(region_id,model,embedding_version,embedding,media_modified_at,extracted_at)
+ select $1,'legacy',1,embedding,media_modified_at,now() from ccip_embeddings limit 1`,
+			[id],
+		);
+	} finally {
+		await client.close();
+	}
+	await cli(dir);
+	await cli(dir);
+	const reopened = createPglite(dir);
+	try {
+		await checkPgliteRuntime(reopened);
+		const { rows } = await reopened.query(
+			"select region_id,task_kind,status,available_at from region_processing_states order by task_kind",
+		);
+		expect(rows).toEqual(
+			["ccip", "gemma2"].map((task_kind) => ({
+				region_id: id,
+				task_kind,
+				status: "unverified",
+				available_at: null,
+			})),
+		);
+	} finally {
+		await reopened.close();
+	}
+}, 30000);

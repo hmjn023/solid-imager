@@ -64,11 +64,20 @@ PixAI の threshold が null の場合は推論エンジンの既定値を使用
 - GET `/api/jobs/media/processing` は status、kind、mediaId、offset に対応する。POST `/api/jobs/media/retry` は mediaId、kind、revision が現在の対象と一致する場合に処理する。入力パスや生のエラーは一覧に出さない。
 - 単体の `ai.startCcipExtraction` の jobId は省略可能になった。状態は `ai.ccipVectorStatus` で確認する。履歴が必要な呼び出しは `trackJob: true` を指定する。
 
+## 人物領域の処理
+
+`region_processing_states` の主キーは領域IDと工程（ccip、gemma2）。通常の領域保存時に選んだモデルだけを、領域登録と同じトランザクションで要求する。PixAI のタグ付けは従来の `region_tagging` で追跡し、旧バージョンが投入した複合ジョブも引き続き処理する。ベクトルだけを要求したときの `jobIds` は空になる。
+
+- 入力版は `regionVectorInputSchema` の宣言順に正規化したJSONの SHA-256。領域ID、メディアID、ソースID、元画像版、領域版、正規化座標（左、上、幅、高さ）、工程、モデル名、実装版と接続先のハッシュ、provider、device、埋め込み版、描画版、背景透過の有無を含める。
+- 全画像と同じAI並列数、期限、再試行上限を使う。推論はトランザクション外で行い、出力と完了を同じトランザクションで確定する。PixAI の完了で領域版が進むときは未完了のベクトル要求も更新する。座標の編集や復元時は古いベクトルと対応する状態を破棄する。
+- 移行時は全画像を除く既存ベクトルを未検証として登録する。移行だけでは推論しない。未検証の照合用 revision は「領域ID/工程」の SHA-256 であり、再処理の要求時に現在の入力版に置き換える。
+- ジョブ画面の「メディアの処理状況」から「領域の処理を表示」を選ぶ。処理一覧は `regions=true` を指定し、再試行はメディアID、領域ID、工程、表示時点の要求版を渡す。バックオフ中に同一入力を再送しても試行回数はリセットしない。
+
 ## 別Issueとの境界
 
-固定したバッチ対象、取消・再開、履歴は #621 の batch_items で扱う。領域の外部キーと座標・領域版を含む crop CCIP は #617・#618 の後に検証する。
+固定したバッチ対象、取消・再開、履歴は #621 の batch_items で扱う。領域ベクトルを使った類似検索と親画像への集約は #618 で扱う。
 
 ## 検証
 
-- `ORACLE_SEED=620 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run media-tasks.oracle media-processing-state.oracle pglite-migration-recovery.oracle source-startup-recovery register-media-integration` で状態遷移と旧PGliteからの移行・再起動を確認する。
+- `ORACLE_SEED=620 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run remote-crop.oracle media-tasks.oracle media-processing-state.oracle pglite-migration-recovery.oracle source-startup-recovery register-media-integration` で状態遷移と旧PGliteからの移行・再起動を確認する。
 - `bun run --cwd apps/server test:postgres-recovery` で一時PostgreSQLの2接続を競合させ、同時取得、新要求の確定待ち、旧出力の拒否、例外時のロールバックを確認する。PostgreSQLとpgvectorが必要。

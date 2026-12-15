@@ -61,3 +61,52 @@ test("clears the retry error after refreshing persisted media states", async ({
 	await section.getByRole("button", { name: "更新", exact: true }).click();
 	await expect(section.getByRole("alert")).toHaveCount(0);
 });
+
+test("region processing retry identifies the region and model", async ({
+	page,
+}) => {
+	const regionId = crypto.randomUUID(),
+		mediaId = crypto.randomUUID();
+	const revision = "a".repeat(64);
+	await routeApi(page, "jobs/processing", (route) =>
+		route.fulfill({
+			json: {
+				items:
+					new URL(route.request().url()).searchParams.get("regions") === "true"
+						? [
+								{
+									regionId,
+									mediaId,
+									kind: "ccip",
+									revision,
+									fileName: "region.png",
+									ticketId: null,
+									status: "failed",
+									attemptCount: 2,
+									updatedAt: new Date().toISOString(),
+									availableAt: null,
+									failure: "expired",
+								},
+							]
+						: [],
+				hasMore: false,
+			},
+		}),
+	);
+	await routeApi(page, "jobs/retryProcessing", (route) =>
+		route.fulfill({ json: true }),
+	);
+	await page.goto("/jobs");
+	await waitForAppHydration(page);
+	await page.getByRole("button", { name: "メディアの処理状況" }).click();
+	await page.getByRole("button", { name: "領域の処理を表示" }).click();
+	await expect(page.getByText(regionId)).toBeVisible();
+	const retry = page.waitForRequest(apiPathPattern("jobs/retryProcessing"));
+	await page.getByRole("button", { name: "再試行", exact: true }).click();
+	expect((await retry).postDataJSON()).toEqual({
+		mediaId,
+		regionId,
+		kind: "ccip",
+		revision,
+	});
+});

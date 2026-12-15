@@ -833,6 +833,9 @@ export const ja = defineLocale({
 	"jobs.valueJobsQueuedForRetry": "{value0}件のジョブの再試行を登録しました",
 	"jobs.valueOfValueJobsFailedToQueueForRetry":
 		"{value1}件中{value0}件の再試行を登録できませんでした",
+	"processing.regions": "領域の処理を表示",
+	"processing.regionCcip": "領域CCIP",
+	"processing.gemma2": "Gemma2",
 	"processing.title": "メディアの処理状況",
 	"processing.metadata": "メタデータ",
 	"processing.ccip": "全画像CCIP",
@@ -950,7 +953,7 @@ export const ja = defineLocale({
 	"jobStatus.trackProgress": "進捗を確認",
 	"jobStatus.valueFailed": "{value0}件失敗",
 	"jobTypes.region_tagging": "人物領域のAI抽出",
-	"regions.queued": "{count}件の領域をジョブに登録しました",
+	"regions.queued": "{count}件の領域の処理を受け付けました",
 	"jobTypes.auto_tagging": "AIタグ付け",
 	"jobTypes.batch_ccip_parent": "CCIPの一括抽出",
 	"jobTypes.bulk_tagging_parent": "一括タグ付け",

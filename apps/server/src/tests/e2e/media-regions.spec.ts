@@ -283,7 +283,7 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 		register: true,
 		extraction: { ccip: true, gemma2: false, pixai: true },
 	});
-	await expect(modal.getByText(/件の領域をジョブに登録しました/)).toBeVisible();
+	await expect(modal.getByText(/件の領域の処理を受け付けました/)).toBeVisible();
 	await rename(row.revision + 1, "After job");
 	await expect(modal.getByText(/After job/)).toBeVisible({ timeout: 12000 });
 	await expect(

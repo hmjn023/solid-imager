@@ -20249,8 +20249,18 @@
                 "metadata",
                 "thumbnail",
                 "tagging",
-                "ccip"
+                "ccip",
+                "gemma2"
               ]
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "regions",
+            "schema": {
+              "type": "boolean"
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -20303,8 +20313,14 @@
                               "metadata",
                               "thumbnail",
                               "tagging",
-                              "ccip"
+                              "ccip",
+                              "gemma2"
                             ]
+                          },
+                          "regionId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "revision": {
                             "type": "string",
@@ -20430,8 +20446,14 @@
                       "metadata",
                       "thumbnail",
                       "tagging",
-                      "ccip"
+                      "ccip",
+                      "gemma2"
                     ]
+                  },
+                  "regionId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
                   "revision": {
                     "type": "string",
