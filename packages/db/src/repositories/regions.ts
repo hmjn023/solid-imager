@@ -25,6 +25,7 @@ import {
 	medias,
 	ccipEmbeddings,
 	regionImageEmbeddings,
+	regionProcessingStates,
 	mediaRegions as r,
 	regionLinks as l,
 	tags,
@@ -369,6 +370,9 @@ export async function invalidateRegionVectors(
 	tx: Pick<DrizzleExecutor, "delete">,
 	regionId: string,
 ) {
+	await tx
+		.delete(regionProcessingStates)
+		.where(eq(regionProcessingStates.regionId, regionId));
 	await tx.delete(ccipEmbeddings).where(eq(ccipEmbeddings.regionId, regionId));
 	await tx
 		.delete(regionImageEmbeddings)

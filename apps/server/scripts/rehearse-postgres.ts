@@ -28,8 +28,8 @@ import {
 	EMBEDDING_GEMMA_DIMENSIONS,
 } from "@solid-imager/core/search";
 import { PostgresEmbeddingStore } from "../src/infrastructure/ai/postgres-embedding-store";
-import { recordDetections } from "@solid-imager/db";
-import { jobs, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
+import { recordDetections, requestRegionVector,claimRegionVector,completeRegionVector } from "@solid-imager/db";
+import { mediaRegions,regionProcessingStates, jobs, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
@@ -792,6 +792,38 @@ async function scaleMigration() {
 	}
 }
 
+async function regionVectorRace(){
+ const a=connect(), b=connect();
+ try{
+ const [media]=await a.db.select().from(medias).limit(1);
+ const [region]=await a.db.insert(mediaRegions).values({kind:"manual",mediaId:media.id,state:"registered",sourceRevision:"fixture",sourceModifiedAt:media.modifiedAt,x:0,y:0,width:1,height:1}).returning();
+ const input={regionId:region.id,mediaId:media.id,sourceId:media.mediaSourceId,sourceRevision:"fixture",revision:1,box:[0,0,1,1],kind:"ccip",model:"ccip",modelRevision:"old",provider:"local",device:null,embeddingVersion:1,rendererVersion:1,transparent:false} satisfies import("@solid-imager/core/processing").RegionVectorInput;
+ await requestRegionVector(a.db,input);
+ const claims=await Promise.all([a,b].map(c=>claimRegionVector(c.db,"ccip",100)));
+ assert.equal(claims.filter(Boolean).length,1);
+ const old=claims[0]??claims[1];
+ assert.ok(old);
+ await requestRegionVector(b.db,{...input,modelRevision:"new"});
+ const current=await claimRegionVector(b.db,"ccip",100);
+ assert.ok(current);
+ const publish=(claim:typeof current,label:string)=>a.db.transaction(tx=>completeRegionVector(tx,claim,async()=>{
+ await tx.update(mediaRegions).set({label}).where(eq(mediaRegions.id,region.id));
+ }));
+ assert.equal(await publish(old,"stale"),false);
+ await assert.rejects(a.db.transaction(tx=>completeRegionVector(tx,current,async()=>{
+ await tx.update(mediaRegions).set({label:"rollback"}).where(eq(mediaRegions.id,region.id));
+ throw new Error("interrupted output");
+ })),/interrupted output/);
+ const [check]=await b.db.select().from(mediaRegions).where(eq(mediaRegions.id,region.id));
+ assert.equal(check.label,null);
+ assert.equal(await publish(current,"current"),true);
+ const [done]=await b.db.select().from(regionProcessingStates).where(eq(regionProcessingStates.regionId,region.id));
+ assert.equal(done.completedRevision,current.requestedRevision);
+ await a.db.delete(mediaRegions).where(eq(mediaRegions.id,region.id));
+ console.log("region concurrent claims, supersession and output rollback passed");
+ }finally{await a.client.close();await b.client.close();}
+}
+
 async function mediaProcessingRace() {
 	const a = connect(),
 		b = connect();
@@ -1402,6 +1434,7 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await leases();
 	await retrySchedule();
 	await mediaProcessingRace();
+ await regionVectorRace();
 	await vectorAdmission();
 	await importReceiptMirror();
 	await importCancellationOrder();

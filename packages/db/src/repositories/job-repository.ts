@@ -49,7 +49,7 @@ import {
 } from "./import-batch";
 import { vectorStamp, vectorRevision } from "./vector-write";
 import { activeRuns as jobs } from "../run-storage";
-import { medias } from "../schema";
+import { medias, regionProcessingStates } from "../schema";
 import {
 	CCIP_MODEL,
 	CCIP_EMBEDDING_VERSION,
@@ -1786,5 +1786,13 @@ export async function lockWorkerPool(tx: DrizzleExecutor, first?: string) {
 				inArray(states.taskKind, kinds),
 			),
 		);
-	return { pool, busy: busy.count + standalone.count };
+	let regions = 0;
+	if (aiPool) {
+		const [active] = await tx
+			.select({ count: sql<number>`count(*)::int` })
+			.from(regionProcessingStates)
+			.where(eq(regionProcessingStates.status, "in_progress"));
+		regions = active.count;
+	}
+	return { pool, busy: busy.count + standalone.count + regions };
 }

@@ -1617,3 +1617,53 @@ export const regionLinks = pgTable(
 		unique().on(t.regionId, t.collectionId),
 	],
 );
+
+export const regionProcessingStates = pgTable(
+	"region_processing_states",
+	{
+		regionId: uuid("region_id")
+			.notNull()
+			.references(() => mediaRegions.id, { onDelete: "cascade" }),
+		taskKind: text("task_kind").notNull(),
+		input: jsonb("input").notNull(),
+		status: text("status").notNull().default("pending"),
+		requestedRevision: text("requested_revision").notNull(),
+		completedRevision: text("completed_revision"),
+		claimToken: uuid("claim_token"),
+		claimedAt: timestamp("claimed_at", { withTimezone: true }),
+		heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		attemptCount: integer("attempt_count").notNull().default(0),
+		availableAt: timestamp("available_at", { withTimezone: true }).defaultNow(),
+		lastError: text("last_error"),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.regionId, t.taskKind] }),
+		check(
+			"region_processing_task",
+			sql`${t.taskKind} in ('ccip','gemma2') AND (${t.input}->>'kind') IS NOT DISTINCT FROM ${t.taskKind} AND (${t.input}->>'regionId') IS NOT DISTINCT FROM ${t.regionId}::text`,
+		),
+		check(
+			"region_processing_status",
+			sql`${t.status} in ('pending','in_progress','ready','failed','unverified') AND ${t.attemptCount}>=0 AND length(${t.requestedRevision})>0 AND ((${t.status}='pending')=(${t.availableAt} IS NOT NULL)) AND (${t.status}<>'ready' OR ${t.completedRevision} IS NOT DISTINCT FROM ${t.requestedRevision}) AND (${t.status}<>'failed' OR ${t.lastError} IS NOT NULL)`,
+		),
+		check(
+			"region_processing_claim",
+			sql`CASE WHEN ${t.status}='in_progress' THEN ${t.attemptCount}>0 AND ${t.claimToken} IS NOT NULL AND ${t.claimedAt} IS NOT NULL AND ${t.heartbeatAt} IS NOT NULL AND ${t.leaseExpiresAt} IS NOT NULL ELSE ${t.claimToken} IS NULL AND ${t.claimedAt} IS NULL AND ${t.heartbeatAt} IS NULL AND ${t.leaseExpiresAt} IS NULL END`,
+		),
+		index("idx_region_processing_updated").on(
+			t.updatedAt,
+			t.regionId,
+			t.taskKind,
+		),
+		index("idx_region_processing_due")
+			.on(t.availableAt, t.regionId, t.taskKind)
+			.where(sql`${t.status}='pending'`),
+		index("idx_region_processing_stale")
+			.on(t.leaseExpiresAt)
+			.where(sql`${t.status}='in_progress'`),
+	],
+);

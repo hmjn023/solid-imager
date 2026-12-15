@@ -102,8 +102,11 @@ async function inspectOriginal(
 	};
 }
 type Source = Awaited<ReturnType<typeof regionSource>>;
-export async function verifySource(source: Source) {
-	const current = await regionSource(source.mediaId);
+export async function verifySource(
+	source: Source,
+	executor: Pick<typeof db, "select"> = db,
+) {
+	const current = await regionSource(source.mediaId, executor);
 	if (
 		current.revision !== source.revision ||
 		current.fullPath !== source.fullPath

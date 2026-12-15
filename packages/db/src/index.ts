@@ -104,3 +104,4 @@ export {
 	reserveDownload,
 } from "./repositories/download-runs";
 export * from "./repositories/regions";
+export * from "./repositories/region-processing";

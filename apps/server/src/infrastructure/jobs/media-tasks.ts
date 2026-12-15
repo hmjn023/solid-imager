@@ -268,9 +268,21 @@ export async function runMediaTask(
 }
 class ConfigChanged extends Error {}
 export const mediaTasks = {
+	nextRegion: async (
+		kind: import("@solid-imager/core/processing").RegionVectorKind,
+		limit: number,
+	) => (await import("./region-vectors")).nextRegionVector(kind, limit),
+	hasRegions: async () =>
+		(await import("./region-vectors")).hasDueRegionVectors(),
 	hasDue: () => states.hasDue(),
 	claim: (kinds: MediaTaskKind[], limit?: number) => states.claim(kinds, limit),
-	recoverExpired: (limit: number) => states.recoverExpired(limit),
+	recoverExpired: async (limit: number) => {
+		const { recoverRegionVectors } = await import("@solid-imager/db");
+		return (
+			(await states.recoverExpired(limit)) +
+			(await recoverRegionVectors(getExecutor(), limit))
+		);
+	},
 	run: runMediaTask,
 };
 

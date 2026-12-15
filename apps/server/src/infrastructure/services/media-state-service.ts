@@ -11,6 +11,7 @@ import {
 } from "@solid-imager/core/processing";
 import {
 	mediaProcessingStates as states,
+	regionProcessingStates as regions,
 	medias,
 	mediaSources,
 	mediaTags,
@@ -26,35 +27,67 @@ import { mediaTask } from "../jobs/media-tasks";
 export async function listProcessing(
 	input: ProcessingList,
 ): Promise<ProcessingPage> {
-	const rows = await getExecutor()
-		.select({
-			mediaId: states.mediaId,
-			kind: states.taskKind,
-			status: states.status,
-			revision: states.requestedRevision,
-			fileName: medias.fileName,
-			attemptCount: states.attemptCount,
-			updatedAt: states.updatedAt,
-			ticketId: states.ticketId,
-			availableAt: states.availableAt,
-			error: states.lastError,
-		})
-		.from(states)
-		.innerJoin(medias, eq(states.mediaId, medias.id))
-		.where(
-			and(
-				input.mediaId ? eq(states.mediaId, input.mediaId) : undefined,
-				input.kind ? eq(states.taskKind, input.kind) : undefined,
-				input.status ? eq(states.status, input.status) : undefined,
-			),
-		)
-		.orderBy(
-			desc(states.updatedAt),
-			desc(states.mediaId),
-			desc(states.taskKind),
-		)
-		.limit(26)
-		.offset(input.offset);
+	const rows = input.regions
+		? await getExecutor()
+				.select({
+					mediaId: mediaRegions.mediaId,
+					regionId: regions.regionId,
+					kind: regions.taskKind,
+					status: regions.status,
+					revision: regions.requestedRevision,
+					fileName: medias.fileName,
+					attemptCount: regions.attemptCount,
+					updatedAt: regions.updatedAt,
+					ticketId: sql<null>`null`,
+					availableAt: regions.availableAt,
+					error: regions.lastError,
+				})
+				.from(regions)
+				.innerJoin(mediaRegions, eq(regions.regionId, mediaRegions.id))
+				.innerJoin(medias, eq(mediaRegions.mediaId, medias.id))
+				.where(
+					and(
+						input.mediaId ? eq(mediaRegions.mediaId, input.mediaId) : undefined,
+						input.kind ? eq(regions.taskKind, input.kind) : undefined,
+						input.status ? eq(regions.status, input.status) : undefined,
+					),
+				)
+				.orderBy(
+					desc(regions.updatedAt),
+					desc(regions.regionId),
+					desc(regions.taskKind),
+				)
+				.limit(26)
+				.offset(input.offset)
+		: await getExecutor()
+				.select({
+					mediaId: states.mediaId,
+					kind: states.taskKind,
+					status: states.status,
+					revision: states.requestedRevision,
+					fileName: medias.fileName,
+					attemptCount: states.attemptCount,
+					updatedAt: states.updatedAt,
+					ticketId: states.ticketId,
+					availableAt: states.availableAt,
+					error: states.lastError,
+				})
+				.from(states)
+				.innerJoin(medias, eq(states.mediaId, medias.id))
+				.where(
+					and(
+						input.mediaId ? eq(states.mediaId, input.mediaId) : undefined,
+						input.kind ? eq(states.taskKind, input.kind) : undefined,
+						input.status ? eq(states.status, input.status) : undefined,
+					),
+				)
+				.orderBy(
+					desc(states.updatedAt),
+					desc(states.mediaId),
+					desc(states.taskKind),
+				)
+				.limit(26)
+				.offset(input.offset);
 	return {
 		hasMore: rows.length > 25,
 		items: rows.slice(0, 25).map(({ error, status, ...row }) => ({
@@ -77,6 +110,18 @@ export async function listProcessing(
 const processingStatus = mediaProcessingStateSchema.shape.status;
 
 export async function retryProcessing(input: ProcessingTarget) {
+	if (input.regionId) {
+		if (input.kind !== "ccip" && input.kind !== "gemma2") return false;
+		const { retryRegionVector } = await import("../jobs/region-vectors");
+		return retryRegionVector(
+			input.mediaId,
+			input.regionId,
+			input.kind,
+			input.revision,
+		);
+	}
+	if (input.kind === "gemma2") return false;
+	const kind = input.kind;
 	const db = getExecutor();
 	return db.transaction(async (tx) => {
 		const [row] = await tx
@@ -85,14 +130,14 @@ export async function retryProcessing(input: ProcessingTarget) {
 			.where(
 				and(
 					eq(states.mediaId, input.mediaId),
-					eq(states.taskKind, input.kind),
+					eq(states.taskKind, kind),
 					eq(states.requestedRevision, input.revision),
 					sql`${states.ticketId} is null`,
 					inArray(states.status, ["failed", "unverified"]),
 				),
 			);
 		if (!row) return false;
-		const task = mediaTask(input.kind, services.getConfigService().getConfig());
+		const task = mediaTask(kind, services.getConfigService().getConfig());
 		// Match the source -> media -> state lock order used by processing and cascade deletion.
 		const [source] = await tx
 			.select({ id: mediaSources.id })
@@ -117,9 +162,7 @@ export async function retryProcessing(input: ProcessingTarget) {
 				ticket: states.ticketId,
 			})
 			.from(states)
-			.where(
-				and(eq(states.mediaId, input.mediaId), eq(states.taskKind, input.kind)),
-			)
+			.where(and(eq(states.mediaId, input.mediaId), eq(states.taskKind, kind)))
 			.for("update");
 		if (
 			!current ||
@@ -142,7 +185,7 @@ export async function retryProcessing(input: ProcessingTarget) {
 			.where(
 				and(
 					eq(states.mediaId, input.mediaId),
-					eq(states.taskKind, input.kind),
+					eq(states.taskKind, kind),
 					eq(states.status, "failed"),
 					eq(states.requestedRevision, input.revision),
 				),

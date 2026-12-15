@@ -1,3 +1,12 @@
+import {
+	claimRegionVector,
+	completeRegionVector,
+	failRegionVector,
+	requestRegionVector,
+	recoverRegionVectors,
+} from "@solid-imager/db";
+import { regionProcessingStates as vectorStates } from "@solid-imager/db/schema";
+import { nextRegionVector } from "~/infrastructure/jobs/region-vectors";
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { getExecutor } from "~/infrastructure/db/executor";
 import { and, eq, sql } from "drizzle-orm";
@@ -590,12 +599,12 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	expect(row.state).toBe("registered");
 	const request = { targets: [row, row], extraction };
-	await expect(
-		call(aiRouter.queueRegionTags, {
+	expect(
+		await call(aiRouter.queueRegionTags, {
 			targets: [row],
 			extraction: { ...extraction, pixai: false },
 		}),
-	).rejects.toThrow();
+	).toEqual({ jobIds: [] });
 	expect(result.jobIds).toHaveLength(1);
 	expect(await call(aiRouter.queueRegionTags, request)).toEqual(result);
 	const [old] = await queue.claimPending(1, {
@@ -633,6 +642,11 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 		current.claimToken,
 		accepted,
 	);
+	for (const kind of ["ccip", "gemma2"] as const) {
+		const run = await nextRegionVector(kind, 1);
+		if (!run) throw new Error("Missing independent region task");
+		await run();
+	}
 	const [cv] = await db
 		.select()
 		.from(ccipEmbeddings)
@@ -692,12 +706,11 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 	}
 });
 
-it("saves without inference and runs vector-only jobs without replacing tags", async () => {
+it("saves without inference and retries vector states without replacing tags", async () => {
 	const { ccipEmbeddings, regionImageEmbeddings } =
 		await import("@solid-imager/db/schema");
-	const { processJob } =
-		await import("~/infrastructure/services/job-dispatch-service");
-	const queue = createRepositories(getExecutor, console).job;
+	const { listProcessing, retryProcessing } =
+		await import("~/infrastructure/services/media-state-service");
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	const extraction = { ccip: false, gemma2: false, pixai: false };
 	expect(
@@ -710,23 +723,43 @@ it("saves without inference and runs vector-only jobs without replacing tags", a
 	gemma.mockClear();
 	ccip.mockClear();
 	for (const model of ["ccip", "gemma2"] as const) {
-		await call(aiRouter.queueRegionTags, {
-			targets: [row],
-			register: true,
-			extraction: { ...extraction, [model]: true },
+		// A fresh explicit retry of one failed model must not touch the other.
+		await db
+			.update(vectorStates)
+			.set({ status: "failed", lastError: "fixture" })
+			.where(
+				and(
+					eq(vectorStates.regionId, row.id),
+					eq(vectorStates.taskKind, model),
+				),
+			);
+		const page = await listProcessing({
+			regions: true,
+			mediaId,
+			offset: 0,
+			status: "failed",
 		});
-		const [job] = await queue.claimPending(1, {
-			includeTypes: ["region_tagging"],
+		const [item] = page.items;
+		expect(item).toMatchObject({
+			regionId: row.id,
+			kind: model,
+			failure: "processing",
 		});
-		const output: JobOutput = {};
-		await processJob(job, undefined, output);
-		await queue.finishAttempt(
-			job.id,
-			job.attemptCount ?? 0,
-			{ status: "completed", result: null },
-			job.claimToken,
-			output,
-		);
+		expect(await retryProcessing(item)).toBe(true);
+		expect(await retryProcessing(item)).toBe(false);
+		const run = await nextRegionVector(model, 1);
+		if (!run) throw new Error("Missing vector retry");
+		await run();
+		expect(
+			(
+				await listProcessing({
+					regions: true,
+					mediaId,
+					offset: 0,
+					status: "ready",
+				})
+			).items,
+		).toHaveLength(2);
 		const [same] = await call(aiRouter.listRegions, { mediaId });
 		expect(same.links).toEqual(row.links);
 		expect(same.revision).toBe(row.revision);
@@ -744,6 +777,201 @@ it("saves without inference and runs vector-only jobs without replacing tags", a
 			await db.select().from(table).where(eq(table.regionId, row.id)),
 		).toEqual([]);
 });
+
+const vectorLaw = "region-vector-fencing";
+oracleProperty({
+	id: vectorLaw,
+	law: {
+		statement:
+			"A superseded or expired crop claim cannot publish a vector or change another model's state.",
+		authority: "#620",
+		limits:
+			"Real PGlite, fake inference; token and revision races are replayed deterministically.",
+	},
+	owns: ["src/infrastructure/jobs/region-vectors.ts"],
+	histories: {
+		arbitrary: fc.boolean(),
+		runs: 2,
+		fixedSeeds: [620],
+		fixed: [
+			{ name: "lease", history: false },
+			{ name: "revision", history: true },
+		],
+	},
+	model: () => ({ written: false, ccip: "ready", gemma2: "pending" }),
+	driver: async (replace, observe) => {
+		const added = await call(aiRouter.changeRegion, {
+			mediaId,
+			action: "add",
+			reason: "fence",
+			box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+		});
+		const row = added.find((r) => r.manualReason === "fence");
+		if (!row) throw new Error("Missing region");
+		try {
+			const request = {
+				targets: [row],
+				extraction: { ccip: true, gemma2: true, pixai: false },
+			};
+			expect(await call(aiRouter.queueRegionTags, request)).toEqual({
+				jobIds: [],
+			});
+			const old = await claimRegionVector(db, "ccip", 1);
+			if (!old) throw new Error("Missing claim");
+			expect(await claimRegionVector(db, "gemma2", 1)).toBeNull();
+			const key = and(
+				eq(vectorStates.regionId, row.id),
+				eq(vectorStates.taskKind, "ccip"),
+			);
+			if (replace) {
+				await requestRegionVector(db, {
+					...old.input,
+					modelRevision: "replacement",
+				});
+			} else {
+				await db
+					.update(vectorStates)
+					.set({ leaseExpiresAt: new Date(0) })
+					.where(key);
+				expect(await recoverRegionVectors(db, 10)).toBe(1);
+				await call(aiRouter.queueRegionTags, request);
+				expect(await claimRegionVector(db, "ccip", 1)).toBeNull();
+				await db
+					.update(vectorStates)
+					.set({ availableAt: new Date(0) })
+					.where(key);
+			}
+			const current = await claimRegionVector(db, "ccip", 1);
+			if (!current) throw new Error("Missing replacement");
+			expect(current.attemptCount).toBe(replace ? 1 : 2);
+			let written = false;
+			await db.transaction((tx) =>
+				completeRegionVector(tx, old, async () => {
+					written = true;
+				}),
+			);
+			await failRegionVector(db, old, "old", false);
+			expect(
+				await db.transaction((tx) =>
+					completeRegionVector(tx, current, async () => {}),
+				),
+			).toBe(true);
+			const rows = await db
+				.select()
+				.from(vectorStates)
+				.where(eq(vectorStates.regionId, row.id));
+			observe("result", {
+				written,
+				...Object.fromEntries(rows.map((r) => [r.taskKind, r.status])),
+			});
+		} finally {
+			await call(aiRouter.changeRegion, { ...row, action: "delete" });
+			expect(
+				await db
+					.select()
+					.from(vectorStates)
+					.where(eq(vectorStates.regionId, row.id)),
+			).toHaveLength(0);
+		}
+	},
+	check: (_, trace, model) =>
+		differs("claim", vectorLaw, trace[0]?.value, model) ?? pass,
+	calibrations: [
+		{
+			name: "permit stale write",
+			law: vectorLaw,
+			history: { fixed: "lease" },
+			corrupt: (trace) =>
+				trace.map((e) => ({ ...e, value: { written: true } })),
+		},
+	],
+});
+
+it("requeues changed model inputs and respects the retry budget for the same revision", async () => {
+	const { runRegionVector } =
+		await import("~/infrastructure/jobs/region-vectors");
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	const request = {
+		targets: [row],
+		extraction: { ccip: true, gemma2: false, pixai: false },
+	};
+	await call(aiRouter.queueRegionTags, request);
+	const initial = await claimRegionVector(db, "ccip", 1);
+	if (!initial) throw new Error("Expected queued region");
+	await requestRegionVector(db, {
+		...initial.input,
+		modelRevision: "old-model",
+	});
+	const stale = await claimRegionVector(db, "ccip", 1);
+	if (!stale) throw new Error("Expected stale model");
+	await runRegionVector(stale);
+	const key = and(
+		eq(vectorStates.regionId, row.id),
+		eq(vectorStates.taskKind, "ccip"),
+	);
+	for (let attempt = 1; attempt <= 4; attempt++) {
+		const claim = await claimRegionVector(db, "ccip", 1);
+		if (!claim) throw new Error("Expected retry");
+		expect(claim.requestedRevision).toBe(initial.requestedRevision);
+		expect(claim.attemptCount).toBe(attempt);
+		await failRegionVector(db, claim, "ETIMEDOUT", true);
+		if (attempt < 4) {
+			await call(aiRouter.queueRegionTags, request);
+			expect(await claimRegionVector(db, "ccip", 1)).toBeNull();
+			await db
+				.update(vectorStates)
+				.set({ availableAt: new Date(0) })
+				.where(key);
+		}
+	}
+	expect(await db.select().from(vectorStates).where(key)).toMatchObject([
+		{ status: "failed", attemptCount: 4, availableAt: null },
+	]);
+});
+
+it("drains independent region vectors after a worker restart without a generic job", async () => {
+	const { JobWorker } = await import("~/infrastructure/jobs/job-worker");
+	const { mediaTasks } = await import("~/infrastructure/jobs/media-tasks");
+	const { listProcessing } =
+		await import("~/infrastructure/services/media-state-service");
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	const request = {
+		targets: [row],
+		extraction: { ccip: true, gemma2: true, pixai: false },
+	};
+	const before = await db.select({ id: jobs.id }).from(jobs).orderBy(jobs.id);
+	expect(await call(aiRouter.queueRegionTags, request)).toEqual({ jobIds: [] });
+	expect(await db.select({ id: jobs.id }).from(jobs).orderBy(jobs.id)).toEqual(
+		before,
+	);
+	// Leave the unrelated derivative import from the earlier fixture untouched.
+	const process = vi.fn();
+	const worker = new JobWorker(repositories.job, process, async () => {}, {
+		...mediaTasks,
+		hasDue: async () => false,
+	});
+	worker.start();
+	try {
+		await vi.waitFor(
+			async () => {
+				const page = await listProcessing({
+					regions: true,
+					mediaId,
+					offset: 0,
+					status: "ready",
+				});
+				expect(page.items.map((item) => item.kind).sort()).toEqual([
+					"ccip",
+					"gemma2",
+				]);
+			},
+			{ timeout: 6000 },
+		);
+		expect(process).not.toHaveBeenCalled();
+	} finally {
+		worker.stop();
+	}
+}, 10000);
 
 const backupLaw = "region-metadata-without-original";
 oracleProperty({

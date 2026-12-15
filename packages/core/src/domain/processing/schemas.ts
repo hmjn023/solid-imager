@@ -83,16 +83,24 @@ export const mediaProcessingClaimSchema = mediaProcessingStateSchema.extend({
 });
 export type MediaProcessingClaim = z.infer<typeof mediaProcessingClaimSchema>;
 
-const kindSchema = z.enum(["metadata", "thumbnail", "tagging", "ccip"]);
+const kindSchema = z.enum([
+	"metadata",
+	"thumbnail",
+	"tagging",
+	"ccip",
+	"gemma2",
+]);
 export const processingListSchema = z.object({
 	status: mediaProcessingStateSchema.shape.status.optional(),
 	kind: kindSchema.optional(),
+	regions: z.boolean().optional(),
 	mediaId: z.uuid().optional(),
 	offset: z.number().int().nonnegative().default(0),
 });
 export const processingTargetSchema = z.object({
 	mediaId: z.uuid(),
 	kind: kindSchema,
+	regionId: z.uuid().optional(),
 	revision: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export const processingPageSchema = z.object({
@@ -114,3 +122,24 @@ export const processingPageSchema = z.object({
 export type ProcessingPage = z.infer<typeof processingPageSchema>;
 export type ProcessingTarget = z.infer<typeof processingTargetSchema>;
 export type ProcessingList = z.infer<typeof processingListSchema>;
+
+export const regionVectorKindSchema = z.enum(["ccip", "gemma2"]);
+export type RegionVectorKind = z.infer<typeof regionVectorKindSchema>;
+export const regionVectorInputSchema = z.strictObject({
+	regionId: z.uuid(),
+	mediaId: z.uuid(),
+	sourceId: z.uuid(),
+	sourceRevision: z.string().min(1),
+	revision: version,
+	box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+	kind: regionVectorKindSchema,
+	...ai,
+	embeddingVersion: version,
+	rendererVersion: version,
+	transparent: z.literal(false),
+});
+export type RegionVectorInput = z.infer<typeof regionVectorInputSchema>;
+export const regionClaimSchema = mediaProcessingClaimSchema
+	.omit({ ticketId: true })
+	.extend({ input: regionVectorInputSchema });
+export type RegionClaim = z.infer<typeof regionClaimSchema>;
