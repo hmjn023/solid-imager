@@ -24,6 +24,25 @@ import { MediaProcessingRepository as repo } from "../db/repositories";
 import { services } from "../service-registry";
 import { mediaTask } from "../jobs/media-tasks";
 
+export async function processingSummary() {
+	const db = getExecutor();
+	async function counts(table: typeof states | typeof regions) {
+		const [row] = await db
+			.select({
+				failed: sql<number>`count(*) filter (where ${table.status} = 'failed')::int`,
+				unverified: sql<number>`count(*) filter (where ${table.status} = 'unverified')::int`,
+			})
+			.from(table)
+			.where(inArray(table.status, ["failed", "unverified"]));
+		return row;
+	}
+	const [media, regionCounts] = await Promise.all([
+		counts(states),
+		counts(regions),
+	]);
+	return { media, regions: regionCounts };
+}
+
 export async function listProcessing(
 	input: ProcessingList,
 ): Promise<ProcessingPage> {

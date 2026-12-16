@@ -103,6 +103,14 @@ export const processingTargetSchema = z.object({
 	regionId: z.uuid().optional(),
 	revision: z.string().regex(/^[a-f0-9]{64}$/),
 });
+const attentionCounts = z.object({
+	failed: z.int().nonnegative(),
+	unverified: z.int().nonnegative(),
+});
+export const processingSummarySchema = z.object({
+	media: attentionCounts,
+	regions: attentionCounts,
+});
 export const processingPageSchema = z.object({
 	items: z.array(
 		processingTargetSchema.extend({

@@ -197,6 +197,9 @@ const os =
 	implement(jobsContract).$context<ResponseHeadersHandlerPluginContext>();
 
 export const jobsRouter = os.router({
+	processingSummary: os.processingSummary.handler(async () =>
+		(await import("../../services/media-state-service")).processingSummary(),
+	),
 	processing: os.processing.handler(async ({ input }) =>
 		(await import("../../services/media-state-service")).listProcessing(input),
 	),

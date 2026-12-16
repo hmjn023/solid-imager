@@ -229,6 +229,10 @@
 }
 
 @layer components {
+	.region-image-bounds {
+		width: min(100cqw, calc(100cqh * var(--region-aspect)));
+		aspect-ratio: var(--region-aspect);
+	}
 	.region-box {
 		inset: var(--region-box);
 	}

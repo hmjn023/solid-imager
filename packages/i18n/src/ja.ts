@@ -846,6 +846,10 @@ export const ja = defineLocale({
 	"jobs.valueJobsQueuedForRetry": "{value0}件のジョブの再試行を登録しました",
 	"jobs.valueOfValueJobsFailedToQueueForRetry":
 		"{value1}件中{value0}件の再試行を登録できませんでした",
+	"regions.namedOutline": "{region} · {name}",
+	"regions.outlines": "領域枠を表示",
+	"processing.mediaCount": "メディア · {status} {count}",
+	"processing.regionCount": "領域 · {status} {count}",
 	"processing.regions": "領域の処理を表示",
 	"processing.regionCcip": "領域CCIP",
 	"processing.gemma2": "Gemma2",

@@ -85,6 +85,42 @@ test("manual region persists without running detection and can be rendered", asy
 		modal.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
 	await page.keyboard.press("Escape");
+	const viewer = page.locator("[data-media-viewer]");
+	const outlines = viewer.getByRole("button", { name: "領域枠を表示" });
+	await outlines.click();
+	const box = viewer.locator("[data-viewer-region]").first();
+	const bounds = await box.boundingBox();
+	const image = await viewer
+		.locator("img")
+		.first()
+		.evaluate((img: HTMLImageElement) => {
+			const rect = img.getBoundingClientRect();
+			return Math.min(
+				rect.width,
+				(rect.height * img.naturalWidth) / img.naturalHeight,
+			);
+		});
+	expect(bounds?.width).toBeCloseTo(image * 0.6, 0);
+	await box.getByRole("button").click();
+	await expect(page).toHaveURL(/#region-/);
+	await expect(box.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+	await viewer.getByRole("button", { name: /画像ビューアーを開く/ }).click();
+	const zoomedBox = modal.locator("[data-viewer-region]").first();
+	await expect(zoomedBox).toBeVisible();
+	await modal.evaluate(async (el) => {
+		await Promise.allSettled(
+			el.getAnimations().map((animation) => animation.finished),
+		);
+	});
+	const initialBox = await zoomedBox.boundingBox();
+	if (!initialBox) throw new Error("Missing enlarged region");
+	await modal.getByRole("button", { name: "拡大", exact: true }).click();
+	await expect
+		.poll(async () => (await zoomedBox.boundingBox())?.width)
+		.toBeCloseTo(initialBox.width * 1.25, 0);
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "画像全体", exact: true }).click();
+	await expect(outlines).toHaveAttribute("aria-pressed", "false");
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page
 		.getByRole("button", { name: /1 · 登録済み/ })
@@ -100,7 +136,9 @@ test("manual region persists without running detection and can be rendered", asy
 	await dialog.getByRole("button", { name: "この画面に留まる" }).click();
 	await expect(name).toHaveValue("Mina");
 	await page.getByRole("button", { name: "保存", exact: true }).click();
-	await expect(page.getByRole("button", { name: "1 · Mina" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "1 · Mina", exact: true }),
+	).toBeVisible();
 	expect(renders).toBe(beforeSave);
 	await page.getByRole("button", { name: "画像全体", exact: true }).click();
 	await page.getByRole("button", { name: "領域を検索" }).click();
@@ -157,7 +195,7 @@ test("manual region persists without running detection and can be rendered", asy
 	await page.getByRole("button", { name: "画像全体", exact: true }).click();
 	await dialog.getByRole("button", { name: "移動", exact: true }).click();
 	await expect(name).toHaveCount(0);
-	await page.getByRole("button", { name: "1 · Mina" }).click();
+	await page.getByRole("button", { name: "1 · Mina", exact: true }).click();
 	await expect(name).toHaveValue("Mina");
 	expect(requests).toEqual([]);
 });

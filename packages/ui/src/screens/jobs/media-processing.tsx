@@ -19,11 +19,30 @@ const taskLabel = (kind: ProcessingTarget["kind"]) =>
 			: t(`processing.${kind}`);
 export type ProcessingClient = Pick<
 	AppContractClient["jobs"],
-	"processing" | "retryProcessing"
+	"processing" | "retryProcessing" | "processingSummary"
 >;
 export function MediaProcessingPanel(props: { client: ProcessingClient }) {
 	const [open, setOpen] = createSignal(false);
 	const id = createUniqueId();
+	const [status, setStatus] = createSignal<ProcessingList["status"]>();
+	const [regions, setRegions] = createSignal(false);
+	const [offset, setOffset] = createSignal(0);
+	const summary = useQuery(() => {
+		const client = props.client;
+		return {
+			queryKey: ["jobs", "processingSummary"],
+			queryFn: ({ signal }) => client.processingSummary({}, { signal }),
+			refetchInterval: 30000,
+			refetchIntervalInBackground: false,
+		};
+	});
+	function filter(region: boolean, value: ProcessingList["status"]) {
+		setRegions(region);
+		setStatus(value);
+		setOffset(0);
+		setOpen(true);
+	}
+
 	return (
 		<section class="mb-4 min-w-0 rounded-md border border-border bg-card p-3">
 			<Button
@@ -35,19 +54,77 @@ export function MediaProcessingPanel(props: { client: ProcessingClient }) {
 			>
 				{t("processing.title")}
 			</Button>
+			<Show when={readQueryData(summary)}>
+				{(data) => (
+					<For each={["media", "regions"] as const}>
+						{(scope) => (
+							<For each={["failed", "unverified"] as const}>
+								{(state) => (
+									<Show when={data()[scope][state] > 0}>
+										<Button
+											size="sm"
+											variant="ghost"
+											class={
+												state === "failed"
+													? "text-destructive hover:text-destructive tabular-nums"
+													: "text-muted-foreground tabular-nums"
+											}
+											onClick={() => filter(scope === "regions", state)}
+										>
+											<span
+												class={
+													state === "failed"
+														? "rounded-md bg-destructive/10 px-2 py-1"
+														: "rounded-md bg-muted px-2 py-1"
+												}
+											>
+												{t(
+													scope === "media"
+														? "processing.mediaCount"
+														: "processing.regionCount",
+													{
+														status: statusLabel(state),
+														count: data()[scope][state],
+													},
+												)}
+											</span>
+										</Button>
+									</Show>
+								)}
+							</For>
+						)}
+					</For>
+				)}
+			</Show>
 			<div id={id}>
 				<Show when={open()}>
-					<ProcessingRows client={props.client} />
+					<ProcessingRows
+						client={props.client}
+						status={status()}
+						regions={regions()}
+						offset={offset()}
+						setOffset={setOffset}
+						filter={filter}
+						refreshSummary={() => void summary.refetch()}
+					/>
 				</Show>
 			</div>
 		</section>
 	);
 }
 
-function ProcessingRows(props: { client: ProcessingClient }) {
-	const [status, setStatus] = createSignal<ProcessingList["status"]>();
-	const [regions, setRegions] = createSignal(false);
-	const [offset, setOffset] = createSignal(0);
+function ProcessingRows(props: {
+	client: ProcessingClient;
+	status: ProcessingList["status"];
+	regions: boolean;
+	offset: number;
+	setOffset: (value: number) => void;
+	filter: (regions: boolean, status: ProcessingList["status"]) => void;
+	refreshSummary: () => void;
+}) {
+	const status = () => props.status,
+		regions = () => props.regions,
+		offset = () => props.offset;
 	const [busy, setBusy] = createSignal(false);
 	const [failed, setFailed] = createSignal(false);
 	const query = useQuery(() => {
@@ -74,6 +151,7 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 					regionId,
 				})),
 			);
+			props.refreshSummary();
 			await query.refetch();
 		} catch {
 			setFailed(true);
@@ -102,8 +180,7 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 					}
 					aria-pressed={regions()}
 					onClick={() => {
-						setRegions(!regions());
-						setOffset(0);
+						props.filter(!regions(), status());
 					}}
 				>
 					{t("processing.regions")}
@@ -120,8 +197,7 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 							}
 							aria-pressed={filter === status()}
 							onClick={() => {
-								setOffset(0);
-								setStatus(filter);
+								props.filter(regions(), filter);
 							}}
 						>
 							{filter ? statusLabel(filter) : t("jobsScreen.all")}
@@ -132,6 +208,7 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 					size="sm"
 					variant="outline"
 					onClick={() => {
+						props.refreshSummary();
 						void query.refetch().then((result) => {
 							if (result.isSuccess) setFailed(false);
 						});
@@ -230,7 +307,7 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 								variant="outline"
 								size="sm"
 								disabled={!offset()}
-								onClick={() => setOffset(Math.max(0, offset() - 25))}
+								onClick={() => props.setOffset(Math.max(0, offset() - 25))}
 							>
 								{t("actions.previous")}
 							</Button>
@@ -238,7 +315,7 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 								variant="outline"
 								size="sm"
 								disabled={!data().hasMore}
-								onClick={() => setOffset(offset() + 25)}
+								onClick={() => props.setOffset(offset() + 25)}
 							>
 								{t("actions.next")}
 							</Button>

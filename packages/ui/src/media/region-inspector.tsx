@@ -1,3 +1,4 @@
+import { useRegionOverlay } from "./region-overlay";
 import { SimilarRegionsDialog } from "./similar-regions-dialog";
 import { createRegionTargetSearch } from "./region-target-search";
 import { watchRegionTags } from "./region-job-events";
@@ -6,6 +7,7 @@ import {
 	createSignal,
 	For,
 	onCleanup,
+	onSettled,
 	Show,
 	untrack,
 } from "solid-js";
@@ -309,6 +311,7 @@ function Gallery(props: { runtime: MediaRuntimeValue; onClose: () => void }) {
 					/>
 					<div class="flex flex-wrap items-center gap-2">
 						<Checkbox
+							class="flex min-h-11 items-center gap-2"
 							checked={same()}
 							onChange={(value) => {
 								setSame(value);
@@ -319,6 +322,7 @@ function Gallery(props: { runtime: MediaRuntimeValue; onClose: () => void }) {
 							<CheckboxLabel>{t("regions.same")}</CheckboxLabel>
 						</Checkbox>
 						<Checkbox
+							class="flex min-h-11 items-center gap-2"
 							checked={parents()}
 							onChange={(value) => {
 								setParents(value);
@@ -329,6 +333,7 @@ function Gallery(props: { runtime: MediaRuntimeValue; onClose: () => void }) {
 							<CheckboxLabel>{t("regions.parents")}</CheckboxLabel>
 						</Checkbox>
 						<Checkbox
+							class="flex min-h-11 items-center gap-2"
 							checked={favorite()}
 							onChange={(value) => {
 								setFavorite(value);
@@ -484,27 +489,31 @@ function Editor(props: {
 					onInput={(e) => setDescription(e.currentTarget.value)}
 				/>
 			</label>
-			<div class="flex flex-wrap items-center gap-2">
-				<Checkbox checked={favorite()} onChange={setFavorite}>
+			<fieldset class="grid min-w-0 grid-cols-6 gap-1">
+				<legend class="mb-1 text-sm">{t("sortOptions.rating")}</legend>
+				<For each={[0, 1, 2, 3, 4, 5]}>
+					{(value) => (
+						<Button
+							type="button"
+							variant="outline"
+							class={rating() === value ? selectedStyle : ""}
+							aria-pressed={rating() === value}
+							onClick={() => setRating(value)}
+						>
+							{value}
+						</Button>
+					)}
+				</For>
+			</fieldset>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<Checkbox
+					class="flex min-h-11 items-center gap-2"
+					checked={favorite()}
+					onChange={setFavorite}
+				>
 					<CheckboxControl />
 					<CheckboxLabel>{t("mediaActivityControls.favorite")}</CheckboxLabel>
 				</Checkbox>
-				<fieldset class="flex flex-wrap gap-1">
-					<legend class="text-sm">{t("sortOptions.rating")}</legend>
-					<For each={[0, 1, 2, 3, 4, 5]}>
-						{(value) => (
-							<Button
-								type="button"
-								variant="outline"
-								class={rating() === value ? selectedStyle : ""}
-								aria-pressed={rating() === value}
-								onClick={() => setRating(value)}
-							>
-								{value}
-							</Button>
-						)}
-					</For>
-				</fieldset>
 				<Button onClick={save} disabled={!dirty()}>
 					{t("actions.save")}
 				</Button>
@@ -563,6 +572,7 @@ export function RegionInspector(props: {
 	onSelect: (mediaId: string | null) => void;
 	onUpdate?: () => void;
 }) {
+	const overlay = useRegionOverlay();
 	const navigate = useNavigate();
 	const hash = useLocation({ select: (location) => location.hash });
 	const [dirty, setDirty] = createSignal(false);
@@ -667,6 +677,12 @@ export function RegionInspector(props: {
 		}
 		void refresh();
 	};
+	if (overlay) {
+		onSettled(() => overlay.connect({ rows, active, busy, select }));
+		createEffect(active, (id) => {
+			overlay.setVisible(Boolean(id));
+		});
+	}
 	let loadedMedia = "";
 	createEffect(
 		() => [props.media.id, hash()] as const,

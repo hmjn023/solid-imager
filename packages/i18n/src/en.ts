@@ -851,6 +851,10 @@ export const en = defineMessages({
 	"jobs.valueJobsQueuedForRetry": "{value0} jobs queued for retry",
 	"jobs.valueOfValueJobsFailedToQueueForRetry":
 		"{value0} of {value1} jobs failed to queue for retry",
+	"regions.namedOutline": "{region} · {name}",
+	"regions.outlines": "Show region outlines",
+	"processing.mediaCount": "Media · {status} {count}",
+	"processing.regionCount": "Regions · {status} {count}",
 	"processing.regions": "Show region tasks",
 	"processing.regionCcip": "Region CCIP",
 	"processing.gemma2": "Gemma2",

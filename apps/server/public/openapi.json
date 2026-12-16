@@ -20767,6 +20767,74 @@
         }
       }
     },
+    "/jobs/media/processing/summary": {
+      "get": {
+        "operationId": "jobs.processingSummary",
+        "summary": "メディアと領域の失敗・未検証の処理件数",
+        "tags": [
+          "Jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "media": {
+                      "type": "object",
+                      "properties": {
+                        "failed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unverified": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "failed",
+                        "unverified"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "regions": {
+                      "type": "object",
+                      "properties": {
+                        "failed": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unverified": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "failed",
+                        "unverified"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "media",
+                    "regions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/jobs/media/processing": {
       "get": {
         "operationId": "jobs.processing",
