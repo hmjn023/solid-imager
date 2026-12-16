@@ -1,7 +1,9 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import { readFile, rm } from "node:fs/promises";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { createRepositories } from "@solid-imager/db";
-import { jobs, mediaSources } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import fc from "fast-check";
@@ -16,6 +18,7 @@ import { processSourceExportJob } from "~/infrastructure/services/source-transfe
 const repo = createRepositories(getExecutor, console).job;
 const mediaSourceId = crypto.randomUUID();
 beforeAll(async () => {
+	await retireTestJobs(db);
 	await db.insert(mediaSources).values({
 		id: mediaSourceId,
 		type: "local",

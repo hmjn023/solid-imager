@@ -3,8 +3,8 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
+import { activeRuns as jobs } from "../run-storage";
 import {
-	jobs,
 	mediaSources,
 	medias,
 	mediaProcessingStates as states,
@@ -48,7 +48,7 @@ const TASKS: MediaTask[] = [
 	},
 ];
 beforeAll(async () => {
-	fixture = await createTestDatabase();
+	fixture = await createTestDatabase({ retireJobs: true });
 	await fixture.database.insert(mediaSources).values({
 		id: SOURCE,
 		name: "test",

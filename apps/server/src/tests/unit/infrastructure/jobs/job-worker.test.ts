@@ -1,6 +1,6 @@
 import type { AppConfig } from "@solid-imager/core/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { IJobRepository, Job } from "@solid-imager/core/jobs";
+import type { RunServices, Job } from "@solid-imager/core/jobs";
 import { JobWorker } from "~/infrastructure/jobs/job-worker";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 
@@ -31,7 +31,7 @@ vi.mock("~/infrastructure/services/job-transfer-storage", () => ({
 }));
 
 describe("JobWorker", () => {
-	let jobRepo: IJobRepository;
+	let jobRepo: RunServices;
 	let processor: (job: Job) => Promise<void>;
 	let worker: JobWorker;
 

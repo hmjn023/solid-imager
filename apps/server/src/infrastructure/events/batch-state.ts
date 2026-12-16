@@ -1,13 +1,10 @@
-import {
-	jobProgressSchema,
-	type IJobRepository,
-} from "@solid-imager/core/jobs";
+import { jobProgressSchema, type RunControl } from "@solid-imager/core/jobs";
 import { logger } from "~/infrastructure/logger";
 import { listImportWorkProgress } from "~/infrastructure/services/job-batch-targets";
 import { notifyJob } from "./state-notifications";
 
 export async function notifyBatchState(
-	repo: Pick<IJobRepository, "findById">,
+	repo: Pick<RunControl, "findById">,
 	id: string,
 	options: { created?: boolean } = {},
 ) {

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { call } from "@orpc/server";
 import { createRepositories } from "@solid-imager/db";
-import { jobs, mediaSources, medias } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources, medias } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { beforeAll, afterEach, expect, it, vi } from "vitest";
@@ -31,6 +32,7 @@ const neighbor = "20000000-0000-4000-8000-000000000002";
 const third = "20000000-0000-4000-8000-000000000003";
 const repo = createRepositories(() => db, console).job;
 beforeAll(async () => {
+	// Exercise pre-cutover dispatch and unknown types. Dedicated storage rejects unknown partitions.
 	services.registerJobRepository(repo);
 	await db.insert(mediaSources).values(
 		[source, other].map((id) => ({

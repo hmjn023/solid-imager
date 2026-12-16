@@ -20,7 +20,7 @@ import type { IIpRepository } from "@solid-imager/core/ips";
 import {
 	importWorkOwner,
 	type ImportWorkOwner,
-	type IJobRepository,
+	type RunAdmission,
 	type Job,
 	type JobOutput,
 } from "@solid-imager/core/jobs";
@@ -44,7 +44,7 @@ export type MediaProcessingServiceDeps = {
 	characterRepo: CharacterRepository;
 	ipRepo: IIpRepository;
 	projectRepo: IProjectRepository;
-	jobRepo: IJobRepository;
+	jobRepo: RunAdmission;
 	imageProcessor: IImageProcessor;
 	mediaStorage: IMediaStorage;
 	logger?: ILogger;
@@ -74,7 +74,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 	private readonly characterRepo: CharacterRepository;
 	private readonly ipRepo: IIpRepository;
 	private readonly projectRepo: IProjectRepository;
-	private readonly jobRepo: IJobRepository;
+	private readonly jobRepo: RunAdmission;
 	private readonly imageProcessor: IImageProcessor;
 	private readonly mediaStorage: IMediaStorage;
 	private enableAutoTagging: boolean;
@@ -285,7 +285,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		const owner = importWorkOwner(job);
 		if (output || owner) {
 			const enqueue = async (
-				queue: Pick<IJobRepository, "createIfUnique" | "create">,
+				queue: Pick<RunAdmission, "createIfUnique" | "create">,
 			) => {
 				if (!supportsVisualInference) return;
 				const types = [

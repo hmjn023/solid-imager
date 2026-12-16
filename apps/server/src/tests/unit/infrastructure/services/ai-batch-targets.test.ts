@@ -1,3 +1,4 @@
+import { activeRuns } from "@solid-imager/db";
 import { randomUUID } from "node:crypto";
 import {
 	CCIP_EMBEDDING_VERSION,
@@ -69,7 +70,7 @@ describe("AI batch target counts", () => {
 	});
 	afterEach(async () => {
 		await database.delete(schema.mediaSources);
-		await database.delete(schema.jobs);
+		await database.delete(activeRuns);
 		vi.clearAllMocks();
 	});
 	afterAll(async () => client?.close());
@@ -253,8 +254,8 @@ describe("AI batch target counts", () => {
 			await processBulkTaggingDispatchJob(dispatch);
 			const children = await database
 				.select()
-				.from(schema.jobs)
-				.where(eq(schema.jobs.parentId, parent.id));
+				.from(activeRuns)
+				.where(eq(activeRuns.parentId, parent.id));
 			const targets = children.filter((child) => child.type === "auto_tagging");
 			expect(
 				targets
@@ -313,8 +314,8 @@ describe("AI batch target counts", () => {
 			await processBatchCcipDispatchJob(dispatch);
 			const children = await database
 				.select()
-				.from(schema.jobs)
-				.where(eq(schema.jobs.parentId, parent.id));
+				.from(activeRuns)
+				.where(eq(activeRuns.parentId, parent.id));
 			const targets = children.filter(
 				(child) => child.type === "extract_ccip_vector",
 			);
@@ -373,9 +374,9 @@ describe("AI batch target counts", () => {
 			).toMatchObject({ processed: 2, failed: 1, total: 3 });
 		}
 		await database
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({ attemptCount: 1 })
-			.where(eq(schema.jobs.id, child.id));
+			.where(eq(activeRuns.id, child.id));
 		expect(
 			await repository.recordBatchChildOutcome(
 				parent.id,

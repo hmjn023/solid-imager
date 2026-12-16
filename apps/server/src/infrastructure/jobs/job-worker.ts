@@ -9,7 +9,7 @@ import {
 } from "@solid-imager/core/jobs";
 import type { AppConfig } from "@solid-imager/core/config";
 import type {
-	IJobRepository,
+	RunWorker,
 	Job,
 	JobAttemptOutcome,
 	JobOutput,
@@ -64,10 +64,10 @@ const PublicJobFailureMessage = "Job failed";
 // A poll only needs one cheap read to rule out empty pools. Keep all actual
 // claims in the repository so locking, import dependencies and cutoffs apply.
 async function prepareClaims(
-	repo: IJobRepository,
+	repo: RunWorker,
 	general: number,
 	ai: number,
-): Promise<IJobRepository["claimPending"]> {
+): Promise<RunWorker["claimPending"]> {
 	const types = await repo.peekPendingTypes();
 	return async (limit, options) => {
 		if (
@@ -118,7 +118,7 @@ export class JobWorker {
 	private activeThumbnailJobs = 0;
 	private activeExportJobs = 0;
 
-	private readonly jobRepo: IJobRepository;
+	private readonly jobRepo: RunWorker;
 	private readonly processor: (
 		job: Job,
 		signal?: AbortSignal,
@@ -130,7 +130,7 @@ export class JobWorker {
 	private readonly exportJobTypes = new Set(["source_export"]);
 
 	constructor(
-		jobRepo: IJobRepository,
+		jobRepo: RunWorker,
 		processor: (
 			job: Job,
 			signal?: AbortSignal,
@@ -336,7 +336,7 @@ export class JobWorker {
 		}
 	}
 
-	private async pollAiStage(claim: IJobRepository["claimPending"]) {
+	private async pollAiStage(claim: RunWorker["claimPending"]) {
 		const slots = this.aiConcurrency - this.activeAiJobs;
 		if (slots <= 0) return;
 		for (let checked = 0; checked < workerAiStages.length; checked++) {

@@ -1,7 +1,8 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import { createRepositories } from "@solid-imager/db";
+import { activeRuns as jobs } from "@solid-imager/db";
 import {
-	jobs,
 	medias,
 	mediaSources,
 	mediaGenerationInfo,
@@ -25,6 +26,7 @@ const mediaId = "20000000-0000-4000-8000-000000000001";
 const notify = vi.fn();
 let tagName = "fixture";
 beforeAll(async () => {
+	await retireTestJobs(db);
 	await db.insert(mediaSources).values({
 		id: mediaSourceId,
 		type: "local",

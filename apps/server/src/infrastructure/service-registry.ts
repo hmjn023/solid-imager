@@ -10,7 +10,7 @@ import type {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunOperations } from "@solid-imager/core/jobs";
 import type { IMediaRepository } from "@solid-imager/core/media";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import type { SourceRepository } from "@solid-imager/core/sources";
@@ -30,7 +30,7 @@ export class ServiceRegistry {
 	private projectRepository?: IProjectRepository;
 	private characterRepository?: CharacterRepository;
 	private ipRepository?: IIpRepository;
-	private jobRepository?: IJobRepository;
+	private jobRepository?: RunOperations;
 	private jobWorker?: JobWorker;
 	private mediaProcessingService?: IMediaProcessingService;
 	private characterService?: ICharacterService;
@@ -89,7 +89,7 @@ export class ServiceRegistry {
 		this.ipRepository = repo;
 	}
 
-	registerJobRepository(repo: IJobRepository): void {
+	registerJobRepository(repo: RunOperations): void {
 		this.jobRepository = repo;
 	}
 
@@ -174,7 +174,7 @@ export class ServiceRegistry {
 		return this.ipRepository;
 	}
 
-	getJobRepository(): IJobRepository {
+	getJobRepository(): RunOperations {
 		if (!this.jobRepository) {
 			throw new Error("JobRepository has not been registered.");
 		}

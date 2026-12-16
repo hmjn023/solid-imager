@@ -1,10 +1,15 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import { mkdir, writeFile, utimes, rm } from "node:fs/promises";
 import path from "node:path";
 import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
 import { call } from "@orpc/server";
 import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
-import { createRepositories } from "@solid-imager/db";
-import { jobs, mediaSources } from "@solid-imager/db/schema";
+import {
+	createRepositories,
+	retryStandaloneRun,
+	activeRuns as jobs,
+} from "@solid-imager/db";
+import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import fc from "fast-check";
@@ -27,6 +32,7 @@ const MEDIA_IDS = [
 const repo = createRepositories(() => db, console).job;
 const worker = new JobWorker(repo, processJob);
 beforeAll(async () => {
+	await retireTestJobs(db);
 	services.registerJobRepository(repo);
 	await db.insert(mediaSources).values({
 		id: SOURCE,
@@ -402,3 +408,84 @@ it.each(["expired", "missing", "available"])(
 		}
 	},
 );
+
+const manualLaw = "manual-retry-after-retirement";
+oracleProperty({
+	id: manualLaw,
+	law: {
+		statement:
+			"After legacy retirement only the inspected failed attempt can re-enter the queue. A collision leaves both the new active run and the failed attempt unchanged.",
+		authority: "#621",
+		limits:
+			"Real PGlite partitions. PostgreSQL rehearsal covers simultaneous admissions.",
+	},
+	owns: ["src/infrastructure/api/routers/jobs-router.ts"],
+	histories: {
+		arbitrary: fc.record({
+			type: fc.constantFrom(
+				"generate_thumbnail",
+				"processMedia",
+				"auto_tagging",
+				"extract_ccip_vector",
+				"extract_embedding_vector",
+			),
+			mode: fc.constantFrom("retry", "collision", "newer"),
+		}),
+		runs: 10,
+		fixedSeeds: [621],
+		fixed: [
+			{
+				name: "partition index",
+				history: { type: "extract_ccip_vector", mode: "collision" },
+			},
+			{
+				name: "stale request",
+				history: { type: "generate_thumbnail", mode: "newer" },
+			},
+			{ name: "retry", history: { type: "processMedia", mode: "retry" } },
+		],
+	},
+	model: ({ mode }) =>
+		mode === "retry"
+			? ["queued", "pending", 1]
+			: mode === "collision"
+				? ["conflict", "failed", 1]
+				: ["stale", "failed", 2],
+	driver: async ({ type, mode }, observe) => {
+		await db.delete(jobs);
+		const item = {
+			type,
+			mediaSourceId: SOURCE,
+			payload: { mediaId: MEDIA_IDS[0], size: 512 },
+		};
+		const [snapshot] = await db
+			.insert(jobs)
+			.values({ ...item, status: "failed", attemptCount: 1 })
+			.returning();
+		if (mode === "collision") await db.insert(jobs).values(item);
+		if (mode === "newer")
+			await db
+				.update(jobs)
+				.set({ attemptCount: 2 })
+				.where(eq(jobs.id, snapshot.id));
+		const result = await retryStandaloneRun(db, snapshot);
+		const row = await repo.findById(snapshot.id);
+		const pending = await db
+			.select()
+			.from(jobs)
+			.where(eq(jobs.status, "pending"));
+		expect(pending).toHaveLength(mode === "newer" ? 0 : 1);
+		observe("retry", [result.status, row?.status, row?.attemptCount]);
+	},
+	check: (_history, trace, model) =>
+		differs("retry", manualLaw, trace[0]?.value, model) ?? pass,
+	calibrations: [
+		{
+			name: "overwritten failure",
+			law: manualLaw,
+			history: { fixed: "stale request" },
+			corrupt: (trace) =>
+				trace.map((t) => ({ ...t, value: ["queued", "pending", 2] })),
+		},
+	],
+});

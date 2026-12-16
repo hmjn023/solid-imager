@@ -1,3 +1,4 @@
+import { auditRuns } from "~/infrastructure/jobs/run-audit";
 import {
 	activeRuns,
 	authority,
@@ -5,7 +6,7 @@ import {
 	switchRuntime,
 	switchImports,
 } from "@solid-imager/db";
-import { jobs } from "@solid-imager/db/schema";
+import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import fc from "fast-check";
@@ -122,8 +123,24 @@ oracleProperty({
 				await switchRuntime(db, action, epoch++);
 				dedicated = !dedicated;
 			}
-			if (!dedicated)
-				expect((await db.transaction(inspectRuntime)).diff).toEqual(clean);
+			const audit = await db.transaction(auditRuns);
+			expect(audit.runtime.diff).toEqual(dedicated ? null : clean);
+			expect(audit.runtime.storage.retired).toBe(retired);
+			expect(audit.runtime.inventory.map((row) => row.destination)).toEqual([
+				"download_runs",
+				"batch_runs",
+				"batch_items",
+			]);
+			expect(JSON.stringify(audit)).not.toContain("example.org");
+			if (dedicated)
+				expect(audit.archive).toContainEqual(
+					expect.objectContaining({
+						family: "runtime",
+						type: "downloadImage",
+						count: 1,
+						destination: "download_runs",
+					}),
+				);
 			const [run] = await db
 				.select()
 				.from(activeRuns)
@@ -133,7 +150,7 @@ oracleProperty({
 				availableAt: new Date("2030-01-01"),
 			});
 			observe(action, {
-				legacy: (await db.transaction(inspectRuntime)).storage.retired
+				legacy: audit.runtime.storage.retired
 					? null
 					: (await db.select().from(jobs)).length,
 				retries: run.retryCount,

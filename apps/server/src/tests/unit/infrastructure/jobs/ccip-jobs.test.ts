@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import {
 	processBatchCcipDispatchJob,
 	processCcipExtractionJob,
@@ -14,7 +14,7 @@ const incrementProgress = vi.fn();
 const incrementFailedCount = vi.fn();
 const recordOutcome = vi.fn();
 
-const jobRepository: IJobRepository = {
+const jobRepository: RunServices = {
 	create: vi.fn(),
 	enqueueMany: vi.fn(),
 	createBatch: vi.fn(),

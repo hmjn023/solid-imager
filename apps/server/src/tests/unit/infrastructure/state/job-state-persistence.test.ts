@@ -8,7 +8,8 @@ import {
 	createRepositories,
 	type DrizzleExecutor,
 } from "@solid-imager/db";
-import { jobs, mediaSources } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources } from "@solid-imager/db/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { drizzle as drizzlePostgres } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";

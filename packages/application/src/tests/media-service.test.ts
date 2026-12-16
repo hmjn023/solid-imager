@@ -12,7 +12,7 @@ import type {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import type { SourceRepository } from "@solid-imager/core/sources";
 import type { TagRepository } from "@solid-imager/core/tags";
@@ -38,7 +38,7 @@ describe("MediaService Unit Tests", () => {
 	let mockProjectRepository: IProjectRepository;
 	let mockCharacterRepository: CharacterRepository;
 	let mockIpRepository: IIpRepository;
-	let mockJobRepository: IJobRepository;
+	let mockJobRepository: RunServices;
 	const mediaContextProcessor = { addContextMetadataToExistingMedia: vi.fn() };
 
 	beforeEach(() => {

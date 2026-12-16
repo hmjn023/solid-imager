@@ -266,7 +266,7 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 
 ### 業務出力とジョブの確定（#619）
 
-[Worker](../apps/server/src/infrastructure/jobs/job-worker.ts) は推論やファイル読み取りをトランザクションの外で実行し、書き込み処理だけをメモリに保持する。[終了処理](../packages/db/src/repositories/job-repository.ts) は試行番号・claim token・lease・取消を確認して行をロックし、業務出力と親の集計とジョブの確定を一緒にコミットする。書き込み後の再検査で実行権を失っていたら全体をロールバックする。再試行の予約時には出力を破棄する。確定結果が不明な通信断では二重に失敗を報告せず、lease による回収に任せる。
+[Worker](../apps/server/src/infrastructure/jobs/job-worker.ts) は推論やファイル読み取りをトランザクションの外で実行し、書き込み処理だけをメモリに保持する。[終了処理](../packages/db/src/repositories/run-completion.ts) は試行番号・claim token・lease・取消を確認して行をロックし、業務出力と親の集計とジョブの確定を一緒にコミットする。書き込み後の再検査で実行権を失っていたら全体をロールバックする。再試行の予約時には出力を破棄する。確定結果が不明な通信断では二重に失敗を報告せず、lease による回収に任せる。
 
 - [ベクトルのオラクル](../apps/server/src/tests/integration/ai/vector-admission.oracle.test.ts)は CCIP と EmbeddingGemma の保存前後の可視性、保存直後の例外、取消、回収、対象変更、保存中の期限切れを確認する。CCIP の一部失敗が終端になるときは成功分のベクトルと集計を同時に残す。旧形式の EmbeddingGemma 一括処理は 1 件ずつベクトルと再開位置を確定する。
 - [メディア処理のオラクル](../apps/server/src/tests/integration/ai/job-output.oracle.test.ts)は実際のリポジトリを使い、推論・メタデータ抽出・画像生成を模擬する。自動タグ付けでは AI 関連付けの削除と再登録をまとめ、メディア処理ではメタデータ・抽出タグ・後続ジョブをまとめる。処理前後でソース、パス、DB 精度の更新時刻を照合する。取消や回収時には旧ワーカーからの通知も抑止する。

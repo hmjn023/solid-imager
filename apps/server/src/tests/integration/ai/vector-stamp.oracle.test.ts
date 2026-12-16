@@ -1,6 +1,8 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
-import { createJobRepository, lockVectorWrite } from "@solid-imager/db";
-import { jobs, mediaSources, medias } from "@solid-imager/db/schema";
+import { createRunServices, lockVectorWrite } from "@solid-imager/db";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources, medias } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import fc from "fast-check";
@@ -23,13 +25,14 @@ vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
 vi.mock("~/infrastructure/services/embedding-search-service", () => ({
 	getEmbeddingSearchService: () => ({ extract }),
 }));
-const repo = createJobRepository(() => db);
+const repo = createRunServices(() => db);
 const mediaSourceId = crypto.randomUUID();
 const ids = [crypto.randomUUID(), crypto.randomUUID()].sort((a, b) =>
 	a.localeCompare(b),
 );
 const modifiedAt = new Date("2026-01-01T00:00:00.000Z");
 beforeAll(async () => {
+	await retireTestJobs(db);
 	services.registerJobRepository(repo);
 	await db.insert(mediaSources).values({
 		id: mediaSourceId,

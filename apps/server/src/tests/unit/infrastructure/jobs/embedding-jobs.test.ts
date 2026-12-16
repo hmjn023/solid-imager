@@ -1,3 +1,4 @@
+import { activeRuns } from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -5,7 +6,7 @@ import {
 import {
 	type VectorJobAttempt,
 	importWorkOwner,
-	type IJobRepository,
+	type RunServices,
 } from "@solid-imager/core/jobs";
 import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
 import { runImportSubmission } from "~/infrastructure/services/import-submission";
@@ -111,7 +112,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		// Claims change session settings in two tests. Sources own the media
 		// and embedding rows, but standalone jobs can have no source.
 		await client.exec("RESET ALL");
-		await database.delete(schema.jobs);
+		await database.delete(activeRuns);
 		await database.delete(schema.mediaSources);
 		mocks.extract.mockReset();
 		vi.clearAllMocks();
@@ -160,7 +161,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 
 	it("restores connection JIT settings after empty and successful claims", async () => {
 		await database.execute(sql`SET jit = on`);
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const options = { includeTypes: ["auto_tagging"] };
 
 		expect(await repo.claimPending(1, options)).toHaveLength(0);
@@ -189,7 +190,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		).toHaveLength(1);
 	});
 	it("cancels the pending embedding targets and waits for an already-running attempt", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const batch = await queueEmbeddingBatch({
 			mediaSourceId: sourceId,
 			force: false,
@@ -218,7 +219,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("publishes the parent's cancellation when the final upload finishes after cancel", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const id = crypto.randomUUID();
 		const batch = await database.transaction((tx) =>
 			createImportBatch(tx, sourceId, [
@@ -238,7 +239,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		);
 	});
 	it("binds multiple download outputs once even when registration is replayed", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const group = await database.transaction((tx) =>
 			createImportBatch(tx, sourceId, [
 				{ label: "multi", work: { type: "downloadImage" } },
@@ -280,7 +281,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("fails an interrupted scan and settles abandoned reservations without double counting", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const scanId = crypto.randomUUID();
 		await database.transaction((tx) =>
 			createImportBatch(
@@ -290,7 +291,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				scanId,
 			),
 		);
-		await database.update(schema.jobs).set({ updatedAt: new Date(0) });
+		await database.update(activeRuns).set({ updatedAt: new Date(0) });
 		expect(await repo.requeueStaleInProgress()).toBe(1);
 		expect(await repo.requeueStaleInProgress()).toBe(0);
 		expect(await repo.findById(scanId)).toMatchObject({
@@ -299,7 +300,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("drains every preceding stage, accounts for failed targets once, and pages beyond 25", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const items = Array.from({ length: 27 }, (_, i) => ({
 			label: String(i),
 			skipped: i >= 2,
@@ -345,9 +346,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		// The turn began before these preparation jobs created all their tagging work.
 		// A late member of the same batch must still run before switching models.
 		await database
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({ createdAt: sql`now() + interval '1 hour'` })
-			.where(eq(schema.jobs.type, "auto_tagging"));
+			.where(eq(activeRuns.type, "auto_tagging"));
 		const done = { status: "completed" as const, result: null };
 		await repo.finishAttempt(a.id, 1, done, a.claimToken);
 		expect(
@@ -428,7 +429,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("cancels only the selected import, fences late work and leaves a concurrent single import runnable", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const id = crypto.randomUUID();
 		const batch = await database.transaction((tx) =>
 			createImportBatch(
@@ -550,9 +551,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		await processEmbeddingBatchJob(job);
 		expect(mocks.extract).not.toHaveBeenCalled();
 		await database
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({ attemptCount: 1, cancelRequestedAt: null })
-			.where(eq(schema.jobs.id, job.id));
+			.where(eq(activeRuns.id, job.id));
 		await processEmbeddingBatchJob(job);
 		expect(mocks.extract).not.toHaveBeenCalled();
 		await expect(
@@ -644,7 +645,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				output.write = async (tx, queue) => {
 					await write(tx, queue);
 					await requireJobTransaction(tx)
-						.update(schema.jobs)
+						.update(activeRuns)
 						.set({ leaseExpiresAt: new Date(0) });
 				};
 			},

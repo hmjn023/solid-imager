@@ -25,11 +25,20 @@ export {
 export type {
 	BatchProgress,
 	JobOutput,
-	IJobRepository,
+	RunAdmission,
+	BatchRuns,
+	RunControl,
+	RunClaims,
+	RunCompletion,
+	PublicationQueue,
+	MediaRuns,
+	RunWorker,
+	RunOperations,
+	RunServices,
 	VectorJobAttempt,
 	Job,
 	NewJob,
-} from "../domain/repositories/job-repository";
+} from "../domain/jobs/run-ports";
 export {
 	importBatchContextSchema,
 	importAiStages,

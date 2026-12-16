@@ -9,6 +9,7 @@ import {
 	it,
 	vi,
 } from "vitest";
+import { activeRuns as jobs } from "@solid-imager/db";
 import { db } from "~/infrastructure/db";
 import { services } from "~/infrastructure/service-registry";
 import {
@@ -17,7 +18,6 @@ import {
 	characterIps,
 	characters,
 	ips,
-	jobs,
 	mediaAuthors,
 	mediaCharacters,
 	mediaIps,

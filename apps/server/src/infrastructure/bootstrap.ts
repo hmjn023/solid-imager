@@ -97,10 +97,8 @@ export function initServices() {
 
 	const jobWorker = new JobWorker(
 		jobRepo,
-		async (job, signal, output) => {
-			if (output && (await processMediaTicket(job, output, signal))) return;
-			return processJob(job, signal, output);
-		},
+		(job, signal, output) =>
+			processJob(job, signal, output, processMediaTicket),
 		() => rustAiClient.offload(),
 		mediaTasks,
 	);

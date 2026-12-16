@@ -2,7 +2,7 @@ import type { TaggingResponse } from "@solid-imager/core/tagging";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { AppConfig } from "@solid-imager/core/config";
-import type { IJobRepository, JobOutput } from "@solid-imager/core/jobs";
+import type { RunAdmission, JobOutput } from "@solid-imager/core/jobs";
 import { CCIP_MODEL, CCIP_EMBEDDING_VERSION } from "@solid-imager/core/search";
 import {
 	mediaTaskSchema,
@@ -59,7 +59,7 @@ export function mediaTask(kind: MediaTaskKind, config: AppConfig): MediaTask {
 		: { kind, schemaVersion, ...model, model: "pixai", threshold: null };
 }
 export const requestMediaProcessing: NonNullable<
-	IJobRepository["requestMediaProcessing"]
+	RunAdmission["requestMediaProcessing"]
 > = async (sourceId, mediaId, options = {}, transaction) => {
 	const config = services.getConfigService().getConfig();
 	const schedule = async (tx: ReturnType<typeof requireJobTransaction>) => {

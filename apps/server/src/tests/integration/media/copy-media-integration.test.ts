@@ -1,12 +1,12 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db/index";
+import { activeRuns as jobs } from "@solid-imager/db";
 import {
 	authors,
 	characterIps,
 	characters,
 	ips,
-	jobs,
 	mediaAuthors,
 	mediaCharacters,
 	mediaIps,

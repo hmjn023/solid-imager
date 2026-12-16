@@ -1,3 +1,4 @@
+import type { processMediaTicket } from "../jobs/media-tickets";
 import { isRecord } from "@solid-imager/core/utils";
 import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
 import type { DeferredActions } from "@solid-imager/application/media";
@@ -45,6 +46,7 @@ export async function processJob(
 	job: Job,
 	signal?: AbortSignal,
 	output?: JobOutput,
+	runTicket?: typeof processMediaTicket,
 ) {
 	signal?.throwIfAborted();
 	const parsed = workerJobSchema.safeParse(job);
@@ -56,6 +58,14 @@ export async function processJob(
 			throw new Error(`Job ${job.id} missing mediaSourceId or invalid source`);
 		throw parsed.error;
 	}
+	if (
+		output &&
+		runTicket &&
+		"mediaPlan" in parsed.data &&
+		parsed.data.mediaPlan &&
+		(await runTicket(job, output, parsed.data.mediaPlan, signal))
+	)
+		return;
 	return parsed.data.execute({
 		async refreshDictionary() {
 			const { processTagDictionaryRefresh } =

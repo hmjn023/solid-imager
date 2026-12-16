@@ -14,7 +14,8 @@ import {
 } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db";
-import { jobs, mediaSources, medias } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources, medias } from "~/infrastructure/db/schema";
 import { FileWatcherManager } from "~/infrastructure/jobs/file-watcher-manager";
 import { FileWatcherService } from "~/infrastructure/jobs/file-watcher-service";
 import { services } from "~/infrastructure/service-registry";

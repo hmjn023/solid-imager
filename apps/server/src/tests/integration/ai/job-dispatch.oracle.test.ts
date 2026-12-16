@@ -1,5 +1,6 @@
 import { createRepositories } from "@solid-imager/db";
-import { jobs, mediaSources } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";

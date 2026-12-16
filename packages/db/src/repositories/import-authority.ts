@@ -1,7 +1,8 @@
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { downloadItemSchema } from "@solid-imager/core/media";
 import { ResourceConflictError } from "@solid-imager/core/errors";
-import { importRequests as receipts, jobs, runAuthorities } from "../schema";
+import { legacyJobs as jobs } from "../legacy-jobs";
+import { importRequests as receipts, runAuthorities } from "../schema";
 import type { DrizzleExecutor } from "../types";
 import { canonicalJsonHash } from "./canonical-json";
 import { auditImportRequests } from "./import-requests";

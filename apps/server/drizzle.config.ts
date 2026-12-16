@@ -17,7 +17,7 @@ if (host === "pglite") {
 		process.argv[2] ?? "",
 	);
 	config = {
-		schema: "./src/infrastructure/db/schema.ts",
+		schema: "./drizzle-schema.ts",
 		out: "./drizzle",
 		dialect: "postgresql",
 		driver: "pglite",
@@ -42,7 +42,7 @@ if (host === "pglite") {
 			? { rejectUnauthorized: false }
 			: /^(prefer|require|verify-ca|verify-full)$/.test(sslMode);
 	config = {
-		schema: "./src/infrastructure/db/schema.ts",
+		schema: "./drizzle-schema.ts",
 		out: "./drizzle",
 		dialect: "postgresql",
 		schemaFilter: ["public"],

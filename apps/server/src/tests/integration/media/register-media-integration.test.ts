@@ -11,7 +11,10 @@ import {
 	medias,
 } from "~/infrastructure/db/schema";
 import { services } from "~/infrastructure/service-registry";
-import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
+import {
+	JobRepository,
+	MediaProcessingRepository as states,
+} from "~/infrastructure/db/repositories";
 import { vi } from "vitest";
 import { MediaService } from "~/infrastructure/services/media-service";
 
@@ -74,7 +77,7 @@ describe("registerExistingMedia Integration", () => {
 			expect(mediaList[0].width).toBe(ExpectedWidth);
 			expect(mediaList[0].height).toBe(ExpectedHeight);
 
-			expect(await services.getJobRepository().findPending(10)).toEqual([]);
+			expect(await JobRepository.findPending(10)).toEqual([]);
 			const worker = services.getJobWorker();
 			worker.start();
 			try {

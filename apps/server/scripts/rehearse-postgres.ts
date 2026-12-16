@@ -1,3 +1,4 @@
+import { auditRuns } from "../src/infrastructure/jobs/run-audit";
 import { queueFixedBatch } from "../src/infrastructure/services/ai-batch-targets";
 import { importWorkOwner } from "@solid-imager/core/jobs";
 import { and, eq, sql } from "drizzle-orm";
@@ -20,6 +21,7 @@ import {
 	requireJobTransaction,
 	createImportBatch,
 	createFixedMediaBatch,
+	retryStandaloneRun,
 	createRepositories,
 	findLatestCcipJob,
 	relations,
@@ -31,7 +33,8 @@ import {
 } from "@solid-imager/core/search";
 import { PostgresEmbeddingStore } from "../src/infrastructure/ai/postgres-embedding-store";
 import { recordDetections, requestRegionVector,claimRegionVector,completeRegionVector } from "@solid-imager/db";
-import { mediaRegions,regionProcessingStates, jobs, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
+import { legacyJobs as jobs } from "@solid-imager/db/migrations";
+import { mediaRegions, regionProcessingStates, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
 import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
@@ -1323,6 +1326,52 @@ async function crash() {
 	}
 }
 
+async function retryConflict(
+	a: ReturnType<typeof connect>,
+	b: ReturnType<typeof connect>,
+) {
+	const [source] = await a.db
+		.insert(mediaSources)
+		.values({
+			name: randomUUID(),
+			type: "local",
+			connectionInfo: { path: "/unused" },
+		})
+		.returning();
+	try {
+		for (const type of [
+			"generate_thumbnail",
+			"auto_tagging",
+			"processMedia",
+			"extract_ccip_vector",
+			"extract_embedding_vector",
+		]) {
+			const payload = { mediaId: randomUUID(), size: 512, force: false };
+			const rows = await a.db
+				.insert(activeRuns)
+				.values(
+					[0, 1].map(() => ({
+						type,
+						mediaSourceId: source.id,
+						status: "failed" as const,
+						payload,
+					})),
+				)
+				.returning();
+			const results = await Promise.all([
+				retryStandaloneRun(a.db, rows[0]),
+				retryStandaloneRun(b.db, rows[1]),
+			]);
+			assert.deepEqual(
+				new Set(results.map((result) => result.status)),
+				new Set(["queued", "conflict"]),
+			);
+		}
+	} finally {
+		await a.db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+	}
+}
+
 async function fixedBatchRace(
 	a: ReturnType<typeof connect>,
 	b: ReturnType<typeof connect>,
@@ -1460,6 +1509,7 @@ async function runCutover() {
 			await b.client`select operation from source_sync_changes where source_id=${source.id}`;
 		assert.equal(marker.operation, "delete");
 		await a.db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+		await retryConflict(a, b);
 		await switchImports(a.db, "dedicated", 0);
 		const [row] = await a.db
 			.insert(jobs)
@@ -1515,10 +1565,20 @@ async function runCutover() {
 			await assert.rejects(switchRuntime(a.db, "retire", 2));
 		});
 		await switchRuntime(a.db, "retire", 2);
-		assert.equal(
-			(await b.db.transaction(inspectRuntime)).storage.retired,
-			true,
-		);
+		await retryConflict(a, b);
+		console.log("standalone retry conflicts before cutover and after retirement passed");
+		// A scan of retired_jobs would block behind this lock and invalidate the baseline.
+		await a.client.begin(async (locker) => {
+			await locker`lock table retired_jobs in access exclusive mode`;
+			const audit = await b.db.transaction(async (tx) => {
+				await tx.execute(sql`set local lock_timeout = '1s'`);
+				return auditRuns(tx);
+			}, { isolationLevel: "repeatable read" });
+			assert.equal(audit.runtime.storage.retired, true);
+			assert.equal(audit.imports.diff, null);
+			assert.ok(audit.archive.some((item) => item.type === "downloadImage" && item.destination === "download_runs"));
+			assert.ok(!JSON.stringify(audit).includes("example.org"));
+		});
 		await assert.rejects(b.db.select().from(jobs).execute());
 		await assert.rejects(
 			b.db.insert(jobs).values({ type: "downloadImage" }).execute(),

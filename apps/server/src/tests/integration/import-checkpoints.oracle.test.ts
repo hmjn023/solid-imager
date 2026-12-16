@@ -1,3 +1,4 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import { reserveImportFiles } from "~/infrastructure/services/import-submission";
 import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
 import type { IMediaStorage } from "@solid-imager/core/ports";
@@ -11,7 +12,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createMediaService } from "@solid-imager/application/media";
 import { requireJobTransaction, createRepositories } from "@solid-imager/db";
-import { jobs, mediaSources } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { beforeAll, afterAll, expect, vi } from "vitest";
@@ -48,6 +50,7 @@ const repos = createRepositories(getExecutor, console);
 const mediaSourceId = crypto.randomUUID();
 let dir: string;
 beforeAll(async () => {
+	await retireTestJobs(db);
 	dir = await fs.mkdtemp(path.join(tmpdir(), "si-checkpoint-"));
 	await db.insert(mediaSources).values({
 		id: mediaSourceId,

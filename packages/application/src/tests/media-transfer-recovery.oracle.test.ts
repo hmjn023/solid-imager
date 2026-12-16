@@ -15,7 +15,7 @@ import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import { UnreconciledStorageError } from "@solid-imager/core/errors";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import type { Media } from "@solid-imager/core/media";
 import type {
 	IMediaStorage,
@@ -329,7 +329,7 @@ function fixture(sourcePath: string, targetPath: string, collision: boolean) {
 		characters as CharacterRepository,
 		ips as IIpRepository,
 		transactionManager,
-		{} as IJobRepository,
+		{} as RunServices,
 		events,
 		deletion,
 		logger,

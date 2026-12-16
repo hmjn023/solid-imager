@@ -3,7 +3,7 @@ import { batchPayloadSchema } from "~/infrastructure/jobs/job-payloads";
 import {
 	JobOutputError,
 	activeClaim,
-	createJobRepository,
+	createPublicationQueue,
 	createFixedMediaBatch,
 	vectorStamp,
 } from "@solid-imager/db";
@@ -112,10 +112,7 @@ export async function processEmbeddingBatchJob(
 			await db.transaction(async (tx) => {
 				if (output?.write)
 					try {
-						await output.write(
-							tx,
-							createJobRepository(() => tx),
-						);
+						await output.write(tx, createPublicationQueue(tx));
 					} catch (error) {
 						throw new JobOutputError(error);
 					}

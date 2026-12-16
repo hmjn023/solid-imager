@@ -1,6 +1,7 @@
 import { call } from "@orpc/server";
 import { auditImportRequests } from "@solid-imager/db";
-import { jobs, importRequests, mediaSources } from "@solid-imager/db/schema";
+import { legacyJobs as jobs } from "@solid-imager/db/migrations";
+import { importRequests, mediaSources } from "@solid-imager/db/schema";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import fc from "fast-check";

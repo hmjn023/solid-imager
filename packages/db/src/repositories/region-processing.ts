@@ -9,7 +9,7 @@ import {
 } from "@solid-imager/core/processing";
 import { regionProcessingStates as s } from "../schema";
 import type { DrizzleExecutor } from "../types";
-import { lockWorkerPool } from "./job-repository";
+import { lockWorkerPool } from "./run-claims";
 import { leaseDeadline } from "./job-lease";
 
 const releaseLease = {

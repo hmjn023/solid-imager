@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
+		"./migrations": "./src/legacy-jobs.ts",
     "./testing": "./src/tests/test-database.ts"
   },
   "scripts": {
