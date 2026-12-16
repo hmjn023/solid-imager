@@ -1,3 +1,4 @@
+import { countInconsistentBatches } from "./batch-runs";
 import { eq, sql } from "drizzle-orm";
 import { runAuthorities } from "../schema";
 import type { DrizzleExecutor } from "../types";
@@ -14,19 +15,7 @@ export async function inspectRuntime(tx: DrizzleExecutor) {
 		.from(sql`active_runs`)
 		.groupBy(sql`type`)
 		.orderBy(sql`type`);
-	const [health] = await tx.select({
-		broken: sql<number>`count(*)::int`,
-	}).from(sql`active_runs p left join lateral (
- select count(*) as total,count(*) filter(where status='completed') as processed,
- count(*) filter(where status='failed') as failed,count(*) filter(where status='cancelled') as cancelled
- from active_runs i where i.parent_id=p.id and i.type='import_batch_target'
- ) actual on true`).where(sql`p.status='in_progress'
- and (p.type in ('import_batch_parent','batch_embedding_parent') or p.payload->>'itemized'='true')
- and (p.payload->>'collecting'='true' or (p.payload->>'total') is distinct from actual.total::text
- or coalesce(p.payload->>'processed','0')<>actual.processed::text
- or coalesce(p.payload->>'failed','0')<>actual.failed::text
- or coalesce(p.payload->>'cancelled','0')<>actual.cancelled::text)`);
-	const inconsistentBatches = health.broken;
+	const inconsistentBatches = await countInconsistentBatches(tx);
 	if (state.authority === "dedicated")
 		return { state, inventory, diff: null, inconsistentBatches };
 	const [audit] = await tx

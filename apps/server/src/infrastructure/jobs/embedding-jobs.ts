@@ -4,6 +4,7 @@ import {
 	JobOutputError,
 	activeClaim,
 	createJobRepository,
+	createFixedMediaBatch,
 	vectorStamp,
 } from "@solid-imager/db";
 import {
@@ -80,45 +81,17 @@ export async function countEmbeddingTargets(
 export async function queueEmbeddingBatch(
 	input: z.infer<typeof batchCcipExtractionRequestSchema>,
 ) {
-	return db.transaction(async (tx) => {
-		const [parent] = await tx
-			.insert(jobs)
-			.values({
-				type: "batch_embedding_parent",
+	return db.transaction((tx) =>
+		createFixedMediaBatch(
+			tx,
+			{
+				kind: "embedding",
 				mediaSourceId: input.mediaSourceId,
-				status: "in_progress",
-				payload: { total: 0, processed: 0, failed: 0 },
-			})
-			.returning();
-		const matches = targetQuery(input);
-		await tx.execute(sql`
-			WITH target_rows AS (
-				INSERT INTO active_runs (type, parent_id, source_id, status, payload)
-				SELECT 'import_batch_target', ${parent.id}::uuid, m.source_id, 'in_progress',
-					jsonb_build_object('mediaId', m.id, 'label', m.file_name)
-				FROM (${matches}) m RETURNING id, source_id, payload
-			)
-			INSERT INTO active_runs (type, parent_id, source_id, payload)
-			SELECT 'extract_embedding_vector', id, source_id, jsonb_build_object(
-				'mediaId',payload->>'mediaId','force',${input.force}::boolean,
-				'importTargetId',id,'importBatchId',${parent.id}::uuid
-			) FROM target_rows
-		`);
-		const [count] = await tx
-			.select({ total: sql<number>`count(*)::int` })
-			.from(jobs)
-			.where(eq(jobs.parentId, parent.id));
-		const total = count.total;
-		await tx
-			.update(jobs)
-			.set({
-				payload: { total, processed: 0, failed: 0 },
-				status: total ? "in_progress" : "completed",
-				finishedAt: total ? null : new Date(),
-			})
-			.where(eq(jobs.id, parent.id));
-		return { id: parent.id, total };
-	});
+				force: input.force,
+			},
+			targetQuery(input),
+		),
+	);
 }
 
 export async function processEmbeddingBatchJob(

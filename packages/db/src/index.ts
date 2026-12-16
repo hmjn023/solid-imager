@@ -105,3 +105,5 @@ export {
 } from "./repositories/download-runs";
 export * from "./repositories/regions";
 export * from "./repositories/region-processing";
+
+export { createFixedMediaBatch } from "./repositories/batch-runs";

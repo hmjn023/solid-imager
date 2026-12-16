@@ -22,6 +22,8 @@ export async function checkPgliteRuntime(client: PGlite) {
  SELECT 1 FROM pg_class WHERE oid=to_regclass('public.jobs') AND relpersistence='p'
  AND to_regclass('public.active_runs') IS NOT NULL
  AND to_regclass('public.flow_runs') IS NOT NULL
+ AND (SELECT count(*) FROM pg_inherits WHERE inhparent=to_regclass('public.flow_runs')
+ AND inhrelid IN (to_regclass('public.batch_runs'),to_regclass('public.batch_items'),to_regclass('public.batch_dispatch_runs')))=3
  AND to_regclass('public.region_runs') IS NOT NULL
  AND to_regclass('public.region_processing_states') IS NOT NULL
  AND to_regclass('public.source_sync_changes') IS NOT NULL
