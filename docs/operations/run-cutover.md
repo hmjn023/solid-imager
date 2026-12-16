@@ -58,12 +58,32 @@ bun scripts/run-cutover.ts runtime inspect
 
 実行系はダウンロード、対象、後続処理の親子関係と取得枠を保つため同一トランザクションで切り替える。個別の部分昇格はサポートしない。実行ID、親ID、再試行日時、試行回数、結果、成果物を維持する。旧テーブルを空にし、旧クライアントの書き込みを拒否する。中断時は inspect でコミット済み世代を取得してから再開する。
 
+## 旧表の退避と観測
+
+両方の切替が済み、バックアップの復元を検証したら、旧名への依存を検出するために空の旧表を退避できる。まず複製環境で試す。退避中に旧版バイナリを起動したり、`jobs` を参照するマイグレーションやスキーマ同期を実行したりしない。旧名を使う処理はエラーになる。CLIは退避を自動実行しない。
+
+サーバー、CLI、監視、ワーカーを再停止し、同期と取得中の作業を排出する。両系統の authority が dedicated、inconsistentBatches が0であることを確認する。次の例の2は runtime の最新 epoch に置き換える。
+
+```sh
+bun scripts/run-cutover.ts imports inspect
+bun scripts/run-cutover.ts runtime inspect
+bun scripts/run-cutover.ts runtime retire --writers-stopped 2
+bun scripts/run-cutover.ts runtime inspect
+```
+
+退避では旧表が空であること、active_runs の参照先と権限の一致を検査し、排他ロック下で public.jobs を public.retired_jobs に改名して世代を進める。接続競合や中断時は inspect で世代と storage.retired を確認する。退避後は旧表の行を読まずに runtime inspect で統計を取得できる。読み取り失敗を含めて調査するため、クライアント側のエラーとDB監査ログも保管する。
+
+- 退避時の検査による読み取りが統計に反映されてから、時刻、epoch、storage.relationId、scans、writes、startedAt、statsReset、tracking を記録する。scans はシーケンシャルスキャンとインデックススキャンの合計、writes は挿入・更新・削除行数の合計。
+- tracking が off、統計欠落、再起動、統計リセット、表の差し替え、カウンターの増減がある場合はゼロアクセスの根拠にしない。PGlite のプロセス再起動をまたぐ記録には別途監査ログが必要。失敗したSQLや0行の更新は統計だけでは検出できない。
+- 退避後に問題があれば次節の runtime rollback を実行する。旧名を手動で作成しない。退避から戻す場合も表名の復元、現行行の書き戻し、権限の切り戻し、差分照合は同じトランザクションで行う。
+
 ## 切り戻しと廃止条件
 
 再停止し、実行・同期を排出後、切替と逆の順で戻す。切替後の新規行や完了状態も書き戻す。旧アーカイブだけを上書き復元すると新規行を失う。旧形式で再承認されないよう、未承認の重複別名と隔離行は失敗扱いとする。取消済みの受付は旧版の削除仕様に合わせる。
 
 ```sh
-bun scripts/run-cutover.ts runtime rollback --writers-stopped 2
+# 退避後の初回例は3。退避前は2。必ず inspect の現在値を使う。
+bun scripts/run-cutover.ts runtime rollback --writers-stopped 3
 bun scripts/run-cutover.ts imports rollback --writers-stopped 1
 bun scripts/run-cutover.ts runtime inspect
 bun scripts/run-cutover.ts imports inspect

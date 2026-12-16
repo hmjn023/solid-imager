@@ -1,3 +1,4 @@
+import { regionFixture } from "../../rehearsal/region-fixture";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -5,16 +6,14 @@ import { call } from "@orpc/server";
 import { defaultAppConfig } from "@solid-imager/core/config";
 import { regionVectorRevision } from "@solid-imager/db";
 import {
-	mediaRegions,
-	mediaSources,
 	medias,
+	mediaRegions,
 	ccipEmbeddings,
 	regionProcessingStates,
 } from "@solid-imager/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
-import sharp from "sharp";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
@@ -24,76 +23,11 @@ import { regionSource } from "~/infrastructure/services/region-source";
 vi.mock("~/infrastructure/service-registry", () => ({
 	services: { getConfigService: () => ({ getConfig: () => defaultAppConfig }) },
 }));
-const sourceId = crypto.randomUUID();
-const other = crypto.randomUUID();
-const ids = Array.from({ length: 4 }, () => crypto.randomUUID());
-const regions = Array.from({ length: 6 }, () => crypto.randomUUID());
-const anchor = { mediaId: ids[0], id: regions[0], revision: 1, topK: 2 };
+const { ids, regions, anchor, seed } = regionFixture();
 let root: string;
 beforeAll(async () => {
 	root = await mkdtemp(join(tmpdir(), "similar-regions-"));
-	for (const id of [sourceId, other])
-		await db
-			.insert(mediaSources)
-			.values({ id, name: id, type: "local", connectionInfo: { path: root } });
-	for (const [i, id] of ids.entries()) {
-		const filePath = id + ".png";
-		await sharp({
-			create: { width: 80, height: 60, channels: 3, background: "white" },
-		})
-			.png()
-			.toFile(join(root, filePath));
-		await db.insert(medias).values({
-			id,
-			mediaSourceId: i === 3 ? other : sourceId,
-			fileName: filePath,
-			filePath,
-			mediaType: "image",
-			width: 80,
-			height: 60,
-			modifiedAt: new Date(0),
-		});
-	}
-	for (const [i, parent] of [0, 1, 1, 2, 3, 0].entries()) {
-		const mediaId = ids[parent];
-		const source = await regionSource(mediaId);
-		const [region] = await db
-			.insert(mediaRegions)
-			.values({
-				id: regions[i],
-				mediaId,
-				kind: "manual",
-				state: "registered",
-				x: i === 2 ? 0.5 : 0,
-				y: 0,
-				width: 0.5,
-				height: 1,
-				sourceModifiedAt: source.modifiedAt,
-				sourceRevision: source.revision,
-			})
-			.returning();
-		const input = vectorInput(source, region, "ccip");
-		const revision = regionVectorRevision(input);
-		await db.insert(regionProcessingStates).values({
-			input,
-			regionId: region.id,
-			taskKind: "ccip",
-			status: "ready",
-			availableAt: null,
-			requestedRevision: revision,
-			completedRevision: revision,
-		});
-		await db.insert(ccipEmbeddings).values({
-			regionId: region.id,
-			model: input.model,
-			embeddingVersion: input.embeddingVersion,
-			mediaModifiedAt: source.modifiedAt,
-			extractedAt: new Date(),
-			embedding: Array.from({ length: 768 }, (_, j) =>
-				j === 0 ? 1 : j === 1 ? i : 0,
-			),
-		});
-	}
+	await seed(root);
 });
 afterAll(async () => {
 	if (root) await rm(root, { recursive: true, force: true });

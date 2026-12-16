@@ -1,3 +1,4 @@
+import { bindJsonb } from "../jsonb";
 import { activeClaim } from "./job-lease";
 import {
 	canonicalTagName,
@@ -61,7 +62,7 @@ async function matchDictionaryNames(
 	const results = new Map<string, string>();
 	if (!spellings.length) return results;
 
-	const keys = sql`array(select jsonb_array_elements_text(${JSON.stringify(spellings)}::jsonb))`;
+	const keys = sql`array(select jsonb_array_elements_text(${bindJsonb(spellings)}))`;
 	// Filter each dictionary field separately so its index can serve the lookup.
 	const candidates = await db.select({
 		name: sql<string>`name`,

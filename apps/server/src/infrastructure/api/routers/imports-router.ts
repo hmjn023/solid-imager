@@ -13,11 +13,12 @@ import { and, count, eq, inArray, sql, desc, ne } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "~/infrastructure/db";
 import {
+	activeRuns,
 	dedicatedImports,
 	addImportReceipts,
 	decodeImport,
 } from "@solid-imager/db";
-import { jobs, importRequests } from "~/infrastructure/db/schema";
+import { importRequests } from "~/infrastructure/db/schema";
 import { JobRepository } from "~/infrastructure/db/repositories";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
@@ -136,11 +137,11 @@ export const bulkAddHandler = async ({
 			const chunkSize = 100;
 			for (let i = 0; i < jobValues.length; i += chunkSize) {
 				const created = await tx
-					.insert(jobs)
+					.insert(activeRuns)
 					.values(jobValues.slice(i, i + chunkSize))
 					.returning({
-						id: jobs.id,
-						targetUrl: sql<string>`${jobs.payload}->>'targetUrl'`,
+						id: activeRuns.id,
+						targetUrl: sql<string>`${activeRuns.payload}->>'targetUrl'`,
 					});
 				createdRequests.push(...created);
 			}
@@ -188,13 +189,18 @@ export const importsRouter = os.router({
 					.orderBy(desc(importRequests.createdAt), desc(importRequests.id));
 			return tx
 				.select({
-					id: jobs.id,
-					payload: jobs.payload,
-					createdAt: jobs.createdAt,
+					id: activeRuns.id,
+					payload: activeRuns.payload,
+					createdAt: activeRuns.createdAt,
 				})
-				.from(jobs)
-				.where(and(eq(jobs.type, "import_request"), eq(jobs.status, "pending")))
-				.orderBy(desc(jobs.createdAt), desc(jobs.id));
+				.from(activeRuns)
+				.where(
+					and(
+						eq(activeRuns.type, "import_request"),
+						eq(activeRuns.status, "pending"),
+					),
+				)
+				.orderBy(desc(activeRuns.createdAt), desc(activeRuns.id));
 		});
 		return pendingJobs.map((job) =>
 			pendingImportJobSchema.parse({
@@ -217,9 +223,12 @@ export const importsRouter = os.router({
 						.where(eq(importRequests.status, "pending"))
 				: tx
 						.select({ count: count() })
-						.from(jobs)
+						.from(activeRuns)
 						.where(
-							and(eq(jobs.type, "import_request"), eq(jobs.status, "pending")),
+							and(
+								eq(activeRuns.type, "import_request"),
+								eq(activeRuns.status, "pending"),
+							),
 						),
 		);
 		return { count: result?.count ?? 0 };
@@ -240,12 +249,12 @@ export const importsRouter = os.router({
 							),
 						)
 				: tx
-						.select({ id: jobs.id })
-						.from(jobs)
+						.select({ id: activeRuns.id })
+						.from(activeRuns)
 						.where(
 							and(
-								eq(jobs.type, "import_request"),
-								inArray(jobs.id, input.jobIds),
+								eq(activeRuns.type, "import_request"),
+								inArray(activeRuns.id, input.jobIds),
 							),
 						),
 		);

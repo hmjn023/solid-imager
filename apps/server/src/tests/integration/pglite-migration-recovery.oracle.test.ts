@@ -59,7 +59,12 @@ afterAll(async () => {
 function cli(dir: string, args = ["run", "db:migrate"]) {
 	return run("bun", args, {
 		cwd: dirname(MIGRATIONS_DIR),
-		env: { ...process.env, DB_HOST: "pglite", PGLITE_DATA_DIR: dir },
+		env: {
+			...process.env,
+			LOG_LEVEL: "silent",
+			DB_HOST: "pglite",
+			PGLITE_DATA_DIR: dir,
+		},
 		timeout: 20000,
 	});
 }
@@ -545,3 +550,72 @@ it.each(["batch_runs", "batch_items", "batch_dispatch_runs"])(
 		await checkPgliteRuntime(catalog);
 	},
 );
+
+it("reopens an upgraded PGlite after retirement and restores the legacy queue without losing work", async () => {
+	const { dir } = await fixture();
+	await cli(dir);
+	const cutover = (family: string, action: string, epoch: number) =>
+		cli(dir, [
+			"scripts/run-cutover.ts",
+			family,
+			action,
+			"--writers-stopped",
+			String(epoch),
+		]);
+	await cutover("runtime", "prepare", 0);
+	await cutover("imports", "activate", 0);
+	await cutover("runtime", "activate", 1);
+	await cutover("runtime", "retire", 2);
+	const client = createPglite(dir);
+	try {
+		await checkPgliteRuntime(client);
+		await client.exec(
+			"BEGIN; CREATE OR REPLACE VIEW active_runs AS SELECT * FROM retired_jobs",
+		);
+		try {
+			await expect(checkPgliteRuntime(client)).rejects.toThrow(
+				"Inconsistent retired jobs authority",
+			);
+		} finally {
+			await client.exec("ROLLBACK");
+		}
+		const db = drizzle({ client, relations });
+		const repo = createRepositories(() => db, console).job;
+		const [job] = await repo.claimPending(1);
+		expect(job.type).toBe("auto_tagging");
+		await repo.finishAttempt(
+			job.id,
+			job.attemptCount ?? 1,
+			{ status: "completed", result: null },
+			job.claimToken,
+		);
+		await expect(client.query("select id from public.jobs")).rejects.toThrow();
+		expect(
+			(await client.query("select id from public.retired_jobs")).rows,
+		).toHaveLength(0);
+	} finally {
+		await client.close();
+	}
+	await cutover("runtime", "rollback", 3);
+	await cutover("imports", "rollback", 1);
+	const restored = createPglite(dir);
+	try {
+		await checkPgliteRuntime(restored);
+		expect(
+			(
+				await restored.query(
+					"select id from jobs where type='auto_tagging' and status='completed'",
+				)
+			).rows,
+		).toHaveLength(2);
+		expect(
+			(
+				await restored.query(
+					"select id from legacy_run_archive where family='runtime'",
+				)
+			).rows,
+		).toHaveLength(3);
+	} finally {
+		await restored.close();
+	}
+}, 60000);

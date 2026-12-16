@@ -4,8 +4,38 @@ import { runAuthorities } from "../schema";
 import type { DrizzleExecutor } from "../types";
 import { authority } from "./import-authority";
 
+// Consult catalogs only. Inspecting the retired relation itself would pollute
+// the operator's baseline for unexpected reads during the observation period.
+async function legacyStorage(tx: DrizzleExecutor) {
+	const [row] = await tx.select({
+		retired: sql<boolean>`t.relname='retired_jobs'`,
+		relationId: sql<string>`t.oid::text`,
+		scans: sql<string | null>`(s.seq_scan+s.idx_scan)::text`,
+		writes: sql<string | null>`(s.n_tup_ins+s.n_tup_upd+s.n_tup_del)::text`,
+		statsReset: sql<string | null>`d.stats_reset::text`,
+		startedAt: sql<string>`pg_postmaster_start_time()::text`,
+		tracking: sql<string>`current_setting('track_counts')`,
+	}).from(sql`pg_class t join pg_stat_all_tables s on s.relid=t.oid
+ join pg_stat_database d on d.datname=current_database()
+ join public.run_authorities a on a.family='runtime'
+ where t.relnamespace='public'::regnamespace and t.relkind='r'
+ and t.relname in ('jobs','retired_jobs')
+ and num_nonnulls(to_regclass('public.jobs'),to_regclass('public.retired_jobs'))=1
+ and (t.relname='jobs' or a.authority='dedicated')
+ and (select bool_and(dep.refobjid=case when a.authority='dedicated'
+      then 'public.flow_runs'::regclass else t.oid end)
+    from pg_rewrite r join pg_depend dep on dep.objid=r.oid
+    where r.ev_class='public.active_runs'::regclass and dep.classid='pg_rewrite'::regclass
+    and dep.refclassid='pg_class'::regclass and dep.refobjid<>r.ev_class)
+ and exists (select 1 from pg_trigger where tgrelid=t.oid and tgname='mirror_runtime' and tgenabled in ('O','A'))`);
+	if (!row)
+		throw new Error("Verify legacy jobs storage and active_runs authority");
+	return row;
+}
+
 export async function inspectRuntime(tx: DrizzleExecutor) {
 	const state = await authority(tx, "runtime");
+	const storage = await legacyStorage(tx);
 	const inventory = await tx
 		.select({
 			type: sql<string>`type`,
@@ -17,7 +47,7 @@ export async function inspectRuntime(tx: DrizzleExecutor) {
 		.orderBy(sql`type`);
 	const inconsistentBatches = await countInconsistentBatches(tx);
 	if (state.authority === "dedicated")
-		return { state, inventory, diff: null, inconsistentBatches };
+		return { state, storage, inventory, diff: null, inconsistentBatches };
 	const [audit] = await tx
 		.select({
 			missing: sql<number>`count(*) filter(where f.id is null)::int`,
@@ -29,6 +59,7 @@ export async function inspectRuntime(tx: DrizzleExecutor) {
 		);
 	return {
 		state,
+		storage,
 		inventory,
 		diff: audit,
 		inconsistentBatches,
@@ -37,17 +68,28 @@ export async function inspectRuntime(tx: DrizzleExecutor) {
 
 export async function switchRuntime(
 	db: DrizzleExecutor,
-	action: "prepare" | "activate" | "rollback",
+	action: "prepare" | "activate" | "rollback" | "retire",
 	expectedEpoch: number,
 ) {
 	return db.transaction(async (tx) => {
 		// Lock the projection first, so no statement may retain the previous rewrite plan.
 		await tx.execute(
-			sql`lock table active_runs,jobs,flow_runs,source_sync_runs in access exclusive mode nowait`,
+			sql`lock table public.active_runs,public.flow_runs,public.source_sync_runs in access exclusive mode nowait`,
+		);
+		const storage = await legacyStorage(tx);
+		await tx.execute(
+			storage.retired
+				? sql`lock table public.retired_jobs in access exclusive mode nowait`
+				: sql`lock table public.jobs in access exclusive mode nowait`,
 		);
 		const state = await authority(tx, "runtime", true);
 		if (state.epoch !== expectedEpoch) throw new Error("Stale runtime epoch");
-		if ((action === "rollback") !== (state.authority === "dedicated"))
+		if (storage.retired && action !== "rollback")
+			throw new Error("Legacy jobs already retired");
+		if (
+			(action === "rollback" || action === "retire") !==
+			(state.authority === "dedicated")
+		)
 			throw new Error("Invalid authority transition");
 		if (
 			action === "activate" &&
@@ -76,7 +118,28 @@ export async function switchRuntime(
 		const epoch = state.epoch + 1;
 		const moving = () =>
 			tx.update(runAuthorities).set({ authority: "moving" }).where(filter);
-		if (action === "activate") {
+		if (action === "retire") {
+			if ((await authority(tx, "imports")).authority !== "dedicated")
+				throw new Error("Activate imports first");
+			const [remaining] = await tx
+				.select({ id: sql<string>`id` })
+				.from(sql`public.jobs`)
+				.limit(1);
+			if (remaining)
+				throw new Error("Legacy jobs must be empty before retirement");
+			await tx.execute(sql`alter table public.jobs rename to retired_jobs`);
+		} else if (action === "activate") {
+			// The runtime shadow excludes receipts, so its row diff alone cannot
+			// justify clearing jobs if a stale receipt survived the imports cutover.
+			const [receipt] = await tx
+				.select({ id: sql<string>`id` })
+				.from(sql`public.jobs`)
+				.where(sql`type='import_request'`)
+				.limit(1);
+			if (receipt)
+				throw new Error(
+					"Reconcile remaining legacy receipts before activation",
+				);
 			const diff = report?.diff;
 			if (!diff || diff.changed || diff.missing || diff.extra)
 				throw new Error("Run shadow mismatch");
@@ -89,6 +152,8 @@ export async function switchRuntime(
 				sql`create or replace view active_runs as select * from flow_runs`,
 			);
 		} else if (action === "rollback") {
+			if (storage.retired)
+				await tx.execute(sql`alter table public.retired_jobs rename to jobs`);
 			await moving();
 			await tx.execute(sql`insert into jobs select * from flow_runs`);
 			await tx.execute(
@@ -104,13 +169,14 @@ export async function switchRuntime(
 		const [result] = await tx
 			.update(runAuthorities)
 			.set({
-				authority: action === "activate" ? "dedicated" : "legacy",
+				authority:
+					action === "activate" || action === "retire" ? "dedicated" : "legacy",
 				epoch,
 				changedAt: sql`clock_timestamp()`,
 			})
 			.where(filter)
 			.returning();
-		if (action !== "activate") {
+		if (result.authority === "legacy") {
 			const { diff } = await inspectRuntime(tx);
 			if (!diff || diff.changed || diff.missing || diff.extra)
 				throw new Error("Run copy mismatch");

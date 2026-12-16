@@ -1,3 +1,4 @@
+export { bindJsonb } from "./jsonb";
 export { auditImportRequests } from "./repositories/import-requests";
 import { createMediaProcessingStateRepository } from "./repositories/media-processing-state-repository";
 import { createAuthorRepository } from "./repositories/author-repository";

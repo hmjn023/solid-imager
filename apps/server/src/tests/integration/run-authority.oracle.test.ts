@@ -23,16 +23,19 @@ oracleProperty({
 	id: law,
 	law: {
 		statement:
-			"Backfill, single-authority activation and rollback preserve parent membership, IDs, attempts and scheduled retries.",
+			"Backfill, single-authority activation, retirement and rollback preserve parent membership, IDs, attempts and scheduled retries.",
 		authority: "#621",
 		limits: "Isolated PGlite, quiesced writers.",
 	},
 	owns: ["src/infrastructure/jobs/download-jobs.ts"],
 	histories: {
-		arbitrary: fc.array(fc.constantFrom("retry", "activate", "rollback"), {
-			minLength: 1,
-			maxLength: 7,
-		}),
+		arbitrary: fc.array(
+			fc.constantFrom("retry", "activate", "rollback", "retire"),
+			{
+				minLength: 1,
+				maxLength: 7,
+			},
+		),
 		runs: 4,
 		fixedSeeds: [621],
 		fixed: [
@@ -41,6 +44,7 @@ oracleProperty({
 				history: [
 					"retry",
 					"activate",
+					"retire",
 					"retry",
 					"rollback",
 					"activate",
@@ -50,12 +54,17 @@ oracleProperty({
 		],
 	},
 	model: (actions) => {
-		let dedicated = false,
+		let retired = false,
+			dedicated = false,
 			retries = 0;
 		return actions.map((action) => {
 			if (action === "retry") retries++;
-			else dedicated = action === "activate";
-			return { legacy: dedicated ? 0 : 3, retries };
+			else if (action === "retire") retired = dedicated;
+			else if (action === "rollback") {
+				retired = false;
+				dedicated = false;
+			} else dedicated = true;
+			return { legacy: retired ? null : dedicated ? 0 : 3, retries };
 		});
 	},
 	driver: async (actions, observe) => {
@@ -63,6 +72,7 @@ oracleProperty({
 		const { state } = await db.transaction(inspectRuntime);
 		let epoch = state.epoch;
 		let dedicated = state.authority === "dedicated";
+		let retired = false;
 		if (dedicated) {
 			await switchRuntime(db, "rollback", epoch++);
 			dedicated = false;
@@ -99,7 +109,16 @@ oracleProperty({
 					.update(activeRuns)
 					.set({ retryCount: sql`retry_count+1` })
 					.where(eq(activeRuns.id, id));
-			else if ((action === "activate") !== dedicated) {
+			else if (action === "retire") {
+				if (!dedicated || retired)
+					await expect(switchRuntime(db, action, epoch)).rejects.toThrow();
+				else {
+					await switchRuntime(db, action, epoch++);
+					retired = true;
+					await expect(db.select().from(jobs)).rejects.toThrow();
+				}
+			} else if ((action === "activate") !== dedicated) {
+				retired = false;
 				await switchRuntime(db, action, epoch++);
 				dedicated = !dedicated;
 			}
@@ -114,7 +133,9 @@ oracleProperty({
 				availableAt: new Date("2030-01-01"),
 			});
 			observe(action, {
-				legacy: (await db.select().from(jobs)).length,
+				legacy: (await db.transaction(inspectRuntime)).storage.retired
+					? null
+					: (await db.select().from(jobs)).length,
 				retries: run.retryCount,
 			});
 		}
@@ -282,4 +303,36 @@ it("refuses promotion with incorrect parent counts without advancing the epoch",
 	);
 	expect((await db.transaction(inspectRuntime)).state).toEqual(state);
 	await db.delete(activeRuns);
+});
+
+it("does not clear receipts excluded from the runtime shadow or retire a nonempty legacy table", async () => {
+	await db.delete(activeRuns);
+	await prepareImports();
+	let { state } = await db.transaction(inspectRuntime);
+	if (state.authority === "dedicated")
+		state = await switchRuntime(db, "rollback", state.epoch);
+	state = await switchRuntime(db, "prepare", state.epoch);
+	// Simulate residue from an incomplete manual migration without disabling the fences outside this transaction.
+	const inject = async () => {
+		await db.transaction(async (tx) => {
+			await tx.execute(sql`alter table public.jobs disable trigger user`);
+			await tx.insert(jobs).values({ type: "import_request" });
+			await tx.execute(sql`alter table public.jobs enable trigger user`);
+		});
+	};
+	await inject();
+	await expect(switchRuntime(db, "activate", state.epoch)).rejects.toThrow(
+		"remaining legacy receipts",
+	);
+	expect(await db.select().from(jobs)).toHaveLength(1);
+	await db.execute(sql`truncate table public.jobs`);
+	const activated = await switchRuntime(db, "activate", state.epoch);
+	await inject();
+	await expect(switchRuntime(db, "retire", activated.epoch)).rejects.toThrow(
+		"must be empty",
+	);
+	expect((await db.transaction(inspectRuntime)).state).toEqual(activated);
+	expect(await db.select().from(jobs)).toHaveLength(1);
+	await db.execute(sql`truncate table public.jobs`);
+	await switchRuntime(db, "rollback", activated.epoch);
 });

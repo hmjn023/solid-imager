@@ -135,18 +135,17 @@ export async function switchImports(
 	expectedEpoch: number,
 ) {
 	return db.transaction(async (tx) => {
-		await tx.execute(sql`lock table jobs in share row exclusive mode nowait`);
+		// Lock runtime before imports, as switchRuntime does. Only touch jobs
+		// for an actual transition, since retirement removes that name.
+		const runtime = await authority(tx, "runtime");
 		const state = await authority(tx, "imports", true);
 		if (state.epoch !== expectedEpoch)
 			throw new ResourceConflictError("Stale import epoch");
 		if (state.authority === target) return state;
-		if (
-			target === "legacy" &&
-			(await authority(tx, "runtime")).authority !== "legacy"
-		)
+		if (runtime.authority !== "legacy")
 			throw new Error("Roll back runtime first");
 		await tx.execute(
-			sql`lock table import_requests in share row exclusive mode nowait`,
+			sql`lock table public.jobs,public.import_requests in share row exclusive mode nowait`,
 		);
 		const filter = eq(runAuthorities.family, "imports");
 		await tx.update(runAuthorities).set({ authority: "moving" }).where(filter);
