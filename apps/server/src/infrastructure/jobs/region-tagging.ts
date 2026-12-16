@@ -9,7 +9,6 @@ import {
 } from "@solid-imager/db";
 import {
 	mediaRegions,
-	regionProcessingStates,
 	ccipEmbeddings,
 	regionImageEmbeddings,
 } from "@solid-imager/db/schema";
@@ -199,27 +198,6 @@ export async function prepareRegionTags(
 		}
 		if (tags) {
 			await changeRegion(tx, source, { ...ref, action: "tag" }, tags);
-			// Tagging increments the region revision without changing crop pixels. Fence any
-			// concurrent vector computation and carry its request over to the new revision.
-			const active = await tx
-				.select({ kind: regionProcessingStates.taskKind })
-				.from(regionProcessingStates)
-				.where(
-					and(
-						eq(regionProcessingStates.regionId, ref.id),
-						inArray(regionProcessingStates.status, ["pending", "in_progress"]),
-					),
-				)
-				.for("update");
-			for (const row of active)
-				await requestRegionVector(
-					tx,
-					vectorInput(
-						source,
-						{ ...current, revision: ref.revision + 1 },
-						regionVectorKindSchema.parse(row.kind),
-					),
-				);
 		}
 	};
 }

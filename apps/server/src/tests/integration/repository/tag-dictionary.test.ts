@@ -260,6 +260,32 @@ describe("tag dictionary repository", () => {
 			description: "Canonical description",
 		});
 		const old = await library.create({ name: "waved_hair", attribute: "hair" });
+		const [manual, rejected, predicted] = await db
+			.insert(schema.mediaRegions)
+			.values(
+				[0, 0.25, 0.5].map((x) => ({
+					mediaId: image.id,
+					kind: "manual" as const,
+					sourceModifiedAt: new Date(),
+					x,
+					y: 0,
+					width: 0.25,
+					height: 1,
+				})),
+			)
+			.returning();
+		await db.insert(schema.regionLinks).values([
+			{ regionId: manual.id, tagId: old.id, origin: "manual" },
+			{ regionId: rejected.id, tagId: old.id, origin: "rejected" },
+			{
+				regionId: rejected.id,
+				tagId: target.id,
+				origin: "ai",
+				confidence: 0.9,
+			},
+			{ regionId: predicted.id, tagId: old.id, origin: "ai", confidence: 0.9 },
+			{ regionId: predicted.id, tagId: target.id, origin: "manual" },
+		]);
 		const custom = await library.create({ name: "my_brush" });
 		const ambiguous = await library.create({ name: "ambiguous_hair" });
 		const localized = await library.create({ name: "ウェーブヘア" });
@@ -316,6 +342,22 @@ describe("tag dictionary repository", () => {
 		await tagDictionary.reconcileLegacy(attempt);
 		await tagDictionary.reconcileLegacy(attempt);
 		expect(await library.findById(old.id)).toBeNull();
+		const links = await db
+			.select()
+			.from(schema.regionLinks)
+			.where(eq(schema.regionLinks.tagId, target.id));
+		expect(links).toHaveLength(3);
+		expect(links).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ regionId: manual.id, origin: "manual" }),
+				expect.objectContaining({
+					regionId: rejected.id,
+					origin: "rejected",
+					confidence: null,
+				}),
+				expect.objectContaining({ regionId: predicted.id, origin: "manual" }),
+			]),
+		);
 		expect(await library.findById(target.id)).toMatchObject({
 			name: target.name,
 			description: "Canonical description",

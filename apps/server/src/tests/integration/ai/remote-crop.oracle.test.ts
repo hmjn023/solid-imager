@@ -439,10 +439,26 @@ it("preserves edits and exclusions, fences stale writes and materializes only on
 		transparent: false,
 	});
 	expect([crop.width, crop.height]).toEqual([40, 60]);
+	// Simulate the watcher winning registration while materialization waits.
+	const suffix = crypto.randomUUID();
+	const fileName = `crop-${suffix}.${crop.format}`;
+	const [watched] = await db
+		.insert(medias)
+		.values({
+			mediaSourceId,
+			fileName,
+			filePath: fileName,
+			width: 0,
+			height: 0,
+			mediaType: "image",
+		})
+		.returning();
+	const uuid = vi.spyOn(crypto, "randomUUID").mockReturnValueOnce(suffix);
 	const { mediaId: child } = await call(aiRouter.materializeRegion, {
 		...manual,
 		transparent: false,
-	});
+	}).finally(() => uuid.mockRestore());
+	expect(child).toBe(watched.id);
 	expect((await repositories.media.findById(child))?.width).toBe(40);
 	const tasks = await db
 		.select()
@@ -885,6 +901,27 @@ oracleProperty({
 				trace.map((e) => ({ ...e, value: { written: true } })),
 		},
 	],
+});
+
+it("carries running and pending vectors across metadata edits", async () => {
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	await call(aiRouter.queueRegionTags, {
+		targets: [row],
+		extraction: { ccip: true, gemma2: true, pixai: false },
+	});
+	const stale = await claimRegionVector(db, "ccip", 1);
+	if (!stale) throw new Error("Expected running CCIP");
+	const [updated] = await call(aiRouter.changeRegion, {
+		...row,
+		action: "metadata",
+		metadata: { label: "edited", description: "", favorite: true, rating: 4 },
+	});
+	await failRegionVector(db, stale, "Stale region", false);
+	for (const model of ["ccip", "gemma2"] as const) {
+		const claim = await claimRegionVector(db, model, 1);
+		expect(claim?.input.revision).toBe(updated.revision);
+		if (claim) await failRegionVector(db, claim, "fixture", false);
+	}
 });
 
 it("requeues changed model inputs and respects the retry budget for the same revision", async () => {

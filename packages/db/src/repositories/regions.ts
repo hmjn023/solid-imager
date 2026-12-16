@@ -39,6 +39,8 @@ import {
 } from "../schema";
 import type { DrizzleExecutor } from "../types";
 
+import { regionVectorInputSchema } from "@solid-imager/core/processing";
+import { requestRegionVector } from "./region-processing";
 import { resolveTagAssignments } from "./tag-repository";
 import { createCharacterRepository } from "./character-repository";
 import { createIpRepository } from "./ip-repository";
@@ -472,6 +474,34 @@ export async function changeRegion(
 				}
 			}
 			if (input.action !== "delete") await tx.update(r).set(patch).where(match);
+			// Fence old claims whenever a registered crop advances without changing pixels.
+			if (
+				row.state === "registered" &&
+				(patch.state ?? row.state) === "registered" &&
+				input.action !== "edit" &&
+				input.action !== "delete" &&
+				input.action !== "view"
+			) {
+				const active = await tx
+					.select({ input: regionProcessingStates.input })
+					.from(regionProcessingStates)
+					.where(
+						and(
+							eq(regionProcessingStates.regionId, row.id),
+							inArray(regionProcessingStates.status, [
+								"pending",
+								"in_progress",
+							]),
+						),
+					)
+					.for("update");
+				for (const task of active) {
+					await requestRegionVector(tx, {
+						...regionVectorInputSchema.parse(task.input),
+						revision: row.revision + 1,
+					});
+				}
+			}
 		}
 		return listRegions(tx, s);
 	});

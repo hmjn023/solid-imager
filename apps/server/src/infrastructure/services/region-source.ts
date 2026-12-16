@@ -148,6 +148,12 @@ export async function materialize(
 		saved = await db.transaction(async (tx) => {
 			await lockRegionSource(tx, source);
 			await assertRegion(tx, source, input);
+			const attributes = {
+				width: crop.width,
+				height: crop.height,
+				fileSize: file.size,
+				modifiedAt: file.mtime,
+			};
 			const [child] = await tx
 				.insert(medias)
 				.values({
@@ -155,10 +161,12 @@ export async function materialize(
 					filePath: fileName,
 					fileName,
 					mediaType: "image",
-					width: crop.width,
-					height: crop.height,
-					fileSize: file.size,
-					modifiedAt: file.mtime,
+					...attributes,
+				})
+				// The source watcher may have registered this file while we waited for the lock.
+				.onConflictDoUpdate({
+					target: [medias.mediaSourceId, medias.filePath],
+					set: attributes,
 				})
 				.returning({ mediaId: medias.id });
 			await tx.insert(mediaRelationsTable).values({
