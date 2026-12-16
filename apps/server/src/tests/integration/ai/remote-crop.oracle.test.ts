@@ -720,6 +720,171 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 			await db.select().from(table).where(eq(table.mediaId, mediaId)),
 		).toEqual([]);
 	}
+	await db
+		.insert(mediaTags)
+		.values({ mediaId, tagId: canonical.id, source: "AI", confidence: 0.8 });
+	await call(aiRouter.changeRegion, { ...single, action: "promote" });
+	await db.transaction((tx) =>
+		createRepositories(getExecutor, console).media.clearAiAssociations(
+			mediaId,
+			tx,
+		),
+	);
+	expect(
+		await db.select().from(mediaTags).where(eq(mediaTags.mediaId, mediaId)),
+	).toMatchObject([
+		{ tagId: canonical.id, source: "manual", confidence: null },
+	]);
+});
+
+it("rejects PixAI publication if the original changes after preparation", async () => {
+	const { prepareRegionTags } =
+		await import("~/infrastructure/jobs/region-tagging");
+	const [row] = await call(aiRouter.listRegions, { mediaId });
+	const output: JobOutput = {};
+	await prepareRegionTags(row, mediaSourceId, output);
+	const write = output.write;
+	if (!write) throw new Error("Missing PixAI output");
+	const file = join(root, "sample.png");
+	await rename(file, file + ".original");
+	try {
+		await sharp({
+			create: { width: 80, height: 60, channels: 3, background: "black" },
+		})
+			.png()
+			.toFile(file);
+		await expect(
+			db.transaction((tx) => write(tx, repositories.job)),
+		).rejects.toThrow("Image changed");
+	} finally {
+		await rename(file + ".original", file);
+	}
+	expect((await call(aiRouter.listRegions, { mediaId }))[0]).toEqual(row);
+});
+
+const taggingLaw = "region-pixai-crop-identity";
+oracleProperty({
+	id: taggingLaw,
+	law: {
+		statement:
+			"PixAI survives metadata edits but cannot publish across changed crop pixels.",
+		authority: "#966",
+		limits:
+			"PGlite with claimed jobs and fake inference, before preparation or before publication.",
+	},
+	owns: ["src/infrastructure/jobs/region-tagging.ts#prepareRegionTags"],
+	histories: {
+		arbitrary: fc.record({ prepared: fc.boolean(), edit: fc.boolean() }),
+		runs: 2,
+		fixedSeeds: [966],
+		fixed: [
+			{ name: "queued metadata", history: { prepared: false, edit: false } },
+			{ name: "running metadata", history: { prepared: true, edit: false } },
+			{ name: "queued crop", history: { prepared: false, edit: true } },
+			{ name: "running crop", history: { prepared: true, edit: true } },
+		],
+	},
+	model: ({ edit }) => ({ tagged: !edit, favorite: !edit }),
+	driver: async ({ prepared, edit }, observe) => {
+		const { processJob } =
+			await import("~/infrastructure/services/job-dispatch-service");
+		const queue = createRepositories(getExecutor, console).job;
+		const added = await call(aiRouter.changeRegion, {
+			mediaId,
+			action: "add",
+			reason: "pixai",
+			box: { x: 0, y: 0, width: 0.5, height: 0.5 },
+		});
+		const row = added.find((r) => r.manualReason === "pixai");
+		if (!row) throw new Error("Missing region");
+		try {
+			const initial = await call(aiRouter.queueRegionTags, { targets: [row] });
+			const output: JobOutput = {};
+			const prepare = async () => {
+				const [job] = await queue.claimPending(1, {
+					includeTypes: ["region_tagging"],
+				});
+				expect(job.id).toBe(initial.jobIds[0]);
+				await processJob(job, undefined, output);
+				return job;
+			};
+			const running = prepared ? await prepare() : null;
+			const rows = await call(
+				aiRouter.changeRegion,
+				edit
+					? {
+							...row,
+							action: "edit",
+							reason: "crop",
+							box: { x: 0.5, y: 0, width: 0.5, height: 0.5 },
+						}
+					: {
+							...row,
+							action: "metadata",
+							metadata: {
+								label: "edited",
+								description: "",
+								favorite: true,
+								rating: 3,
+							},
+						},
+			);
+			const updated = rows.find((r) => r.id === row.id);
+			if (!updated) throw new Error("Missing updated region");
+			if (!edit)
+				expect(
+					await call(aiRouter.queueRegionTags, { targets: [updated] }),
+				).toEqual(initial);
+			const publish = async () => {
+				const job = running ?? (await prepare());
+				await queue.finishAttempt(
+					job.id,
+					job.attemptCount ?? 0,
+					{ status: "completed", result: null },
+					job.claimToken,
+					output,
+				);
+			};
+			if (edit && prepared)
+				await expect(publish()).rejects.toMatchObject({
+					cause: { message: "Stale region" },
+				});
+			else if (edit) await expect(publish()).rejects.toThrow("Stale region");
+			else await publish();
+			const latest = (await call(aiRouter.listRegions, { mediaId })).find(
+				(r) => r.id === row.id,
+			);
+			observe("published", {
+				tagged: latest?.links.some((link) => link.kind === "tag"),
+				favorite: latest?.favorite,
+			});
+		} finally {
+			await db
+				.delete(jobs)
+				.where(
+					and(
+						eq(jobs.type, "region_tagging"),
+						sql`${jobs.payload}->>'id' = ${row.id}`,
+					),
+				);
+			const current = (await call(aiRouter.listRegions, { mediaId })).find(
+				(r) => r.id === row.id,
+			);
+			if (current)
+				await call(aiRouter.changeRegion, { ...current, action: "delete" });
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("published", taggingLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "drop metadata request",
+			law: taggingLaw,
+			history: { fixed: "running metadata" },
+			corrupt: (trace) =>
+				trace.map((e) => ({ ...e, value: { tagged: false, favorite: true } })),
+		},
+	],
 });
 
 it("saves without inference and retries vector states without replacing tags", async () => {
@@ -1203,4 +1368,17 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 	await expect(
 		call(aiRouter.renderRegion, { ...rows[0], transparent: false }),
 	).rejects.toThrow();
+	// Once the original returns, detection can run before the archived region is replayed.
+	await sharp({
+		create: { width: 80, height: 60, channels: 3, background: "white" },
+	})
+		.png()
+		.toFile(join(root, "sample.png"));
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
+	expect(await call(aiRouter.listRegions, { mediaId })).toHaveLength(2);
+	await BackupService.restoreSource(mediaSourceId, [item]);
+	await call(aiRouter.detectAndCropCharacters, { mediaId });
+	expect(await call(aiRouter.listRegions, { mediaId })).toMatchObject([
+		{ id: restoredId, state: "excluded", stale: false },
+	]);
 });

@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { or, and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
 	archivedRegionKinds,
@@ -15,6 +13,9 @@ import {
 	type DrizzleExecutor,
 } from "@solid-imager/db";
 import {
+	authors,
+	collections,
+	users,
 	mediaRegions as regions,
 	regionLinks as links,
 } from "@solid-imager/db/schema";
@@ -24,15 +25,7 @@ type Executor = Pick<
 	DrizzleExecutor,
 	"select" | "insert" | "delete" | "update"
 >;
-async function digest(path: string) {
-	const hash = createHash("sha256");
-	for await (const chunk of createReadStream(path)) {
-		if (!Buffer.isBuffer(chunk)) throw new Error("Invalid image stream");
-		hash.update(chunk);
-	}
-	return hash.digest("hex");
-}
-function originalBox(key: string | null) {
+export function originalBox(key: string | null) {
 	if (!key?.startsWith("[")) return null;
 	const parsed: unknown = JSON.parse(key);
 	return Array.isArray(parsed) ? regionBoxSchema.parse(parsed[4]) : null;
@@ -60,9 +53,41 @@ export async function exportRegions(mediaIds: string[]) {
 			.innerJoin(table, eq(table.id, links[`${kind}Id`]))
 			.innerJoin(regions, eq(links.regionId, regions.id))
 			.where(inArray(regions.mediaId, mediaIds));
+		if (!entries.length) continue;
+		const ids = [...new Set(entries.map((entry) => entry.id))];
+		const owners = new Map(
+			kind === "collection"
+				? (
+						await db
+							.select({
+								id: collections.id,
+								userId: collections.userId,
+								description: collections.description,
+							})
+							.from(collections)
+							.where(inArray(collections.id, ids))
+					).map(({ id, ...owner }) => [id, owner] as const)
+				: [],
+		);
+		const accounts = new Map(
+			kind === "author"
+				? (
+						await db.query.authors.findMany({
+							where: { id: { in: ids } },
+							columns: { id: true },
+							with: { accounts: { orderBy: { createdAt: "asc", id: "asc" } } },
+						})
+					).map((author) => [author.id, author.accounts] as const)
+				: [],
+		);
 		for (const { regionId, ...item } of entries) {
 			const list = targets.get(regionId) ?? [];
-			list.push({ ...item, kind });
+			list.push({
+				...item,
+				kind,
+				collection: owners.get(item.id),
+				accounts: accounts.get(item.id),
+			});
 			targets.set(regionId, list);
 		}
 	}
@@ -76,7 +101,7 @@ export async function exportRegions(mediaIds: string[]) {
 			const s = await regionBackupSource(row.mediaId);
 			source = {
 				revision: s?.revision ?? null,
-				digest: s ? await digest(s.fullPath).catch(() => null) : null,
+				digest: s?.digest ?? null,
 			};
 			sources.set(row.mediaId, source);
 		}
@@ -100,16 +125,44 @@ export async function exportRegions(mediaIds: string[]) {
 	}
 	return result;
 }
-async function targetId(tx: Executor, item: ArchivedRegion["links"][number]) {
-	const table = regionMasters[item.kind];
-	// Collection ownership and author identities cannot be inferred from display names.
-	if (item.kind === "collection" || item.kind === "author") {
-		const [match] = await tx
-			.select({ id: table.id })
-			.from(table)
-			.where(eq(table.id, item.id));
-		if (!match) throw new Error(`Missing region ${item.kind}: ${item.name}`);
-		return match.id;
+async function targetId(
+	tx: Executor,
+	item: ArchivedRegion["links"][number],
+	authorIds: ReadonlyMap<string, string>,
+) {
+	if (item.kind === "author") {
+		const mapped = authorIds.get(item.id);
+		if (mapped) return mapped;
+		// Without an external identity, two authors with the same name remain distinct.
+		await tx
+			.insert(authors)
+			.values({ id: item.id, name: item.name })
+			.onConflictDoNothing();
+		return item.id;
+	}
+	if (item.kind === "collection") {
+		const [existing] = await tx
+			.select({ userId: collections.userId })
+			.from(collections)
+			.where(eq(collections.id, item.id));
+		const owner = item.collection;
+		if (existing)
+			return !owner || owner.userId === existing.userId ? item.id : null;
+		if (!owner) return null;
+		const [user] = await tx
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.id, owner.userId));
+		if (!user) return null;
+		await tx
+			.insert(collections)
+			.values({ id: item.id, name: item.name, ...owner })
+			.onConflictDoNothing();
+		const [saved] = await tx
+			.select({ userId: collections.userId })
+			.from(collections)
+			.where(eq(collections.id, item.id));
+		return saved?.userId === owner.userId ? item.id : null;
 	}
 	const master = regionMasters[item.kind];
 	await tx.insert(master).values({ name: item.name }).onConflictDoNothing();
@@ -124,10 +177,12 @@ export async function restoreRegions(
 	mediaId: string,
 	items: ArchivedRegion[],
 	tagMap: ReadonlyMap<string, string>,
+	authorIds: ReadonlyMap<string, string>,
+	warnings: Set<string>,
 ) {
 	if (!items.length) return;
 	const source = await regionSource(mediaId, tx);
-	const checksum = await digest(source.fullPath);
+	const checksum = source.digest;
 	for (const item of items) {
 		const current =
 			item.originalDigest === checksum &&
@@ -173,6 +228,25 @@ export async function restoreRegions(
 					ne(regions.kind, "full"),
 				),
 			);
+		if (same && current && item.originalBox) {
+			// Redetection may have recreated the candidate while the archived row was stale.
+			// Only discard an untouched candidate. Retain any independently edited region.
+			const collision = and(
+				eq(regions.mediaId, mediaId),
+				eq(regions.detectionKey, detectionKey),
+				ne(regions.id, same.id),
+			);
+			await tx.delete(regions).where(
+				and(
+					collision,
+					eq(regions.state, "candidate"),
+					eq(regions.revision, 1),
+					sql`${regions.archiveId} is null and ${regions.viewedAt} is null
+					and not exists (select 1 from ${links} where ${links.regionId} = ${regions.id})`,
+				),
+			);
+			await tx.update(regions).set({ detectionKey: null }).where(collision);
+		}
 		const [saved] = same
 			? await tx
 					.update(regions)
@@ -206,7 +280,13 @@ export async function restoreRegions(
 			const id =
 				itemLink.kind === "tag"
 					? tagMap.get(itemLink.name)
-					: await targetId(tx, itemLink);
+					: await targetId(tx, itemLink, authorIds);
+			if (!id && itemLink.kind === "collection") {
+				warnings.add(
+					`Unresolved region collection ${itemLink.id}. Restore its owner or original collection and replay the archive.`,
+				);
+				continue;
+			}
 			if (!id) throw new Error("Missing restored region tag");
 			const key = itemLink.kind + ":" + id;
 			if (seen.has(key)) continue;

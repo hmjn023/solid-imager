@@ -509,6 +509,10 @@ export type MediaMetadataContext = z.infer<typeof mediaMetadataContextSchema>;
  * Extends MediaMetadataContext with file-specific information.
  */
 export const mediaDumpItemSchema = mediaMetadataContextSchema.extend({
+	// Archive-only IDs keep name-only authors linked across media and region records.
+	authors: z
+		.array(newAuthorSchema.safeExtend({ id: z.uuid().optional() }))
+		.optional(),
 	regions: z.array(archivedRegionSchema).optional(),
 	// Basic file info (ignored/generated on import for most fields)
 	id: z.string().optional(),

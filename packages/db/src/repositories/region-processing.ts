@@ -124,7 +124,16 @@ function owns(c: RegionClaim) {
 		eq(s.requestedRevision, c.requestedRevision),
 		eq(s.status, "in_progress"),
 		eq(s.claimToken, c.claimToken),
-		sql`${s.leaseExpiresAt}>clock_timestamp()`,
+		// As in activeClaim, a lock wait can outlast the lease without changing the row.
+		sql`EXISTS (
+			WITH lease AS MATERIALIZED (
+				SELECT locked.lease_expires_at FROM region_processing_states AS locked
+				WHERE locked.region_id = ${s.regionId} AND locked.task_kind = ${s.taskKind}
+					AND locked.claim_token = ${c.claimToken}
+				FOR UPDATE
+			)
+			SELECT 1 FROM lease WHERE lease_expires_at > clock_timestamp()
+		)`,
 	);
 }
 export async function replaceRegionClaim(

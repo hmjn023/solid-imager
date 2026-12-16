@@ -39,6 +39,10 @@ function getMediaService(): IMediaService {
 		mediaDeletionEffects,
 		logger,
 		deferredActionExecutor: { execute: executeDeferredActions },
+		async copyMediaRegions(sourceId, targetId, tx) {
+			const { copyMediaRegions } = await import("./region-transfer");
+			await copyMediaRegions(sourceId, targetId, tx);
+		},
 		mediaContextProcessor: {
 			addContextMetadataToExistingMedia(mediaId, context, tx) {
 				return services

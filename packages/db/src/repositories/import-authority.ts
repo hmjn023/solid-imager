@@ -115,14 +115,18 @@ async function activate(tx: DrizzleExecutor, epoch: number) {
 async function rollback(tx: DrizzleExecutor, epoch: number) {
 	// Restore original fields with database timestamp precision. Never reopen an alias
 	// whose canonical receipt was already approved or cancelled.
+	// Archived claims cannot resume after the authority switch.
+	// A deleted destination survives in the submission result, but cannot be a jobs FK.
 	await tx.execute(sql`insert into jobs
  select (jsonb_populate_record(null::jobs,
  coalesce(a.original,'{"type":"import_request","attempt_count":0,"retry_count":0}'::jsonb)
  || jsonb_build_object('id',r.id,'payload',r.input,'created_at',r.created_at,'updated_at',r.updated_at,
  'status',case when r.status='blocked' or (r.status='alias' and c.status='pending') then 'failed' else coalesce(c.status,r.status) end,
- 'source_id',coalesce(c.target_source_id,r.target_source_id),'result',coalesce(c.result,r.result),
+ 'claim_token',null,'lease_expires_at',null,
+ 'source_id',destination.id,'result',coalesce(c.result,r.result),
  'finished_at',case when coalesce(c.status,r.status)='completed' then coalesce(c.updated_at,r.updated_at) end))).*
  from import_requests r left join import_requests c on c.id=r.canonical_id
+ left join media_sources destination on destination.id=coalesce(c.target_source_id,r.target_source_id)
  left join legacy_run_archive a on a.id=r.id and a.family='imports' and a.epoch=${epoch}
  where coalesce(c.status,r.status)<>'cancelled'`);
 	await tx.delete(receipts);

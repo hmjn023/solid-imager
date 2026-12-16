@@ -23,7 +23,7 @@ import {
 import { services } from "../service-registry";
 import { logger } from "../logger";
 import { notifySource } from "../events/state-notifications";
-import { transient } from "./job-retry";
+import { MediaConfigurationChangedError, transient } from "./job-retry";
 
 export function mediaTask(kind: MediaTaskKind, config: AppConfig): MediaTask {
 	const { storage, ai } = config;
@@ -68,7 +68,9 @@ export const requestMediaProcessing: NonNullable<
 				mediaId,
 				mediaTask(kind, config),
 				tx,
-				options.refresh && (kind === "thumbnail" || kind === "metadata"),
+				options.refresh && !options.repairOnly && !options.thumbnailOnly
+					? "source-change"
+					: options.refresh,
 			);
 			if (state.input.sourceId !== sourceId.toLowerCase())
 				throw new Error("Media not found in source");
@@ -94,7 +96,7 @@ export const requestMediaProcessing: NonNullable<
 				JobRepository.createIfUnique({
 					type: "extract_embedding_vector",
 					mediaSourceId: sourceId,
-					payload: { mediaId },
+					payload: options.refresh ? { mediaId, force: true } : { mediaId },
 				}),
 			);
 	};
@@ -119,9 +121,9 @@ export async function prepare(
 				mediaTaskSchema.parse(mediaTask(task.kind, service.getConfig())),
 			) !== JSON.stringify(task)
 		)
-			throw Object.assign(new Error("Inference configuration changed"), {
-				code: "40001",
-			});
+			throw new MediaConfigurationChangedError(
+				"Inference configuration changed",
+			);
 	};
 	switch (task.kind) {
 		case "metadata": {

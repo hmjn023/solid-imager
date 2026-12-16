@@ -1,3 +1,5 @@
+import { RealtimeEventBus } from "../events/realtime-event-bus";
+import { logger } from "~/infrastructure/logger";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { downloadItemSchema } from "@solid-imager/core/media";
 import { getExecutor } from "~/infrastructure/db/executor";
@@ -119,4 +121,18 @@ export async function cancelImportRequests(
 			.returning();
 		return removed.map((job) => job.id);
 	});
+}
+
+export async function cancelImportRequestsAndNotify(ids: string[]) {
+	const jobIds = await cancelImportRequests(ids);
+	try {
+		if (jobIds.length > 0)
+			RealtimeEventBus.publishImport("import-request:deleted", { jobIds });
+	} catch (error) {
+		logger.error(
+			{ err: error },
+			"Failed to notify committed import cancellation",
+		);
+	}
+	return jobIds;
 }

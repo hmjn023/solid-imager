@@ -7,6 +7,7 @@ import {
 } from "../../services/region-source";
 import {
 	assertRegion,
+	lockRegionSource,
 	listRegions,
 	changeRegion,
 	findRegionTargets,
@@ -23,7 +24,10 @@ import path from "node:path";
 import { implement, ORPCError } from "@orpc/server";
 import { createClient } from "@solid-imager/client";
 import { aiContract, appContract } from "@solid-imager/core/contract";
-import { detectAndCropResponseSchema } from "@solid-imager/core/tagging";
+import {
+	type DetectAndCropResponse,
+	detectAndCropResponseSchema,
+} from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 
 import { findLatestCcipJob } from "@solid-imager/db";
@@ -70,9 +74,24 @@ function getRemoteServerUrl(): string | undefined {
 	return url;
 }
 
-async function readFileBuffer(filePath: string): Promise<Buffer> {
-	const bytes = await Bun.file(filePath).bytes();
-	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+// Native detectors and older peers may ignore EXIF. Give them the same
+// upright pixels as the editor, retaining the original bytes when possible.
+async function withDetectionImage<T>(
+	input: string | Buffer,
+	orientation: number | undefined,
+	detect: (imagePath: string) => Promise<T>,
+) {
+	const orient = orientation !== undefined && orientation > 1;
+	if (!orient && typeof input === "string") return detect(input);
+	const directory = await mkdtemp(path.join(tmpdir(), "crop-"));
+	try {
+		const imagePath = path.join(directory, orient ? "oriented.png" : "upload");
+		if (orient) await sharp(input).autoOrient().png().toFile(imagePath);
+		else await Bun.write(imagePath, input);
+		return await detect(imagePath);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
 }
 
 async function callRemoteCrop(
@@ -610,8 +629,11 @@ export const aiRouter = os.router({
 			const result = await taggingService.getTags(
 				new Uint8Array(Buffer.from(crop.imageBase64, "base64")).buffer,
 			);
-			await verifySource(source);
-			return changeRegion(db, source, input, result);
+			return db.transaction(async (tx) => {
+				await lockRegionSource(tx, source);
+				await verifySource(source, tx);
+				return changeRegion(tx, source, input, result);
+			});
 		}
 		return changeRegion(db, source, input);
 	}),
@@ -646,113 +668,79 @@ export const aiRouter = os.router({
 			try {
 				const transparent = input.transparent ?? false;
 
-				if ("file" in input) {
-					const buffer = Buffer.from(await input.file.arrayBuffer());
-					const inferenceOptions = createNativeInferenceOptions(
-						services.getConfigService().getConfig().ai,
+				const config = services.getConfigService().getConfig();
+				const inferenceOptions = createNativeInferenceOptions(config.ai);
+				async function detectLocal(imagePath: string) {
+					const detections = await inferenceLifecycle.run(
+						"detection",
+						async () =>
+							nativeInferenceProcess.call(
+								"detectPerson",
+								imagePath,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								inferenceOptions,
+							),
 					);
-					const tmpPath = path.join(
-						tmpdir(),
-						`crop-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-					);
-					await Bun.write(tmpPath, buffer);
-					try {
-						const detections = await inferenceLifecycle.run(
-							"detection",
-							async () =>
-								nativeInferenceProcess.call(
-									"detectPerson",
-									tmpPath,
-									undefined,
-									undefined,
-									undefined,
-									undefined,
+					return {
+						detections: await Promise.all(
+							detections.map((det, idx) =>
+								cropDetection(
+									imagePath,
+									det,
+									idx,
+									transparent,
 									inferenceOptions,
 								),
-						);
-
-						const resultDetections = await Promise.all(
-							detections.map(async (det, idx) =>
-								cropDetection(tmpPath, det, idx, transparent, inferenceOptions),
 							),
-						);
-
-						logger.info(
-							{
-								...logContext,
-								detectionCount: resultDetections.length,
-								durationMs: Date.now() - startedAt,
-							},
-							"Character detection and cropping completed",
-						);
-						return { detections: resultDetections };
-					} finally {
-						await Bun.file(tmpPath)
-							.delete()
-							.catch(() => {});
-					}
-				}
-
-				const source = await regionSource(input.mediaId);
-				const { fullPath } = source;
-				const remoteUrl = getRemoteServerUrl();
-				const config = services.getConfigService().getConfig();
-				if (remoteUrl && !isRemoteServerLocal(remoteUrl)) {
-					const fileBuffer = await readFileBuffer(fullPath);
-					const result = detectAndCropResponseSchema.parse(
-						await callRemoteCrop(
-							remoteUrl,
-							fileBuffer,
-							path.basename(fullPath),
-							transparent,
-							config.ai.timeoutMs,
 						),
-					);
-					logger.info(
-						{
-							...logContext,
-							execution: "remote",
-							detectionCount: result.detections.length,
-							durationMs: Date.now() - startedAt,
-						},
-						"Character detection and cropping completed",
-					);
-					return await saveDetections(source, result, true);
+					};
 				}
 
-				const inferenceOptions = createNativeInferenceOptions(config.ai);
-				const detections = await inferenceLifecycle.run("detection", async () =>
-					nativeInferenceProcess.call(
-						"detectPerson",
-						fullPath,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						inferenceOptions,
-					),
-				);
-
-				const resultDetections = await Promise.all(
-					detections.map(async (det, idx) =>
-						cropDetection(fullPath, det, idx, transparent, inferenceOptions),
-					),
-				);
-
+				let source: Awaited<ReturnType<typeof regionSource>> | undefined;
+				let result: DetectAndCropResponse;
+				let remote = false;
+				if ("file" in input) {
+					const buffer = Buffer.from(await input.file.arrayBuffer());
+					result = await withDetectionImage(
+						buffer,
+						(await sharp(buffer).metadata()).orientation,
+						detectLocal,
+					);
+				} else {
+					source = await regionSource(input.mediaId);
+					const remoteUrl = getRemoteServerUrl();
+					result = await withDetectionImage(
+						source.fullPath,
+						source.orientation,
+						async (imagePath) => {
+							if (!remoteUrl || isRemoteServerLocal(remoteUrl))
+								return detectLocal(imagePath);
+							remote = true;
+							return detectAndCropResponseSchema.parse(
+								await callRemoteCrop(
+									remoteUrl,
+									Buffer.from(await Bun.file(imagePath).bytes()),
+									path.basename(imagePath),
+									transparent,
+									config.ai.timeoutMs,
+								),
+							);
+						},
+					);
+				}
 				logger.info(
 					{
 						...logContext,
-						execution: "local",
-						detectionCount: resultDetections.length,
+						execution: remote ? "remote" : "local",
+						detectionCount: result.detections.length,
 						durationMs: Date.now() - startedAt,
 					},
 					"Character detection and cropping completed",
 				);
-				return await saveDetections(
-					source,
-					{ detections: resultDetections },
-					false,
-				);
+				return source ? await saveDetections(source, result, remote) : result;
 			} catch (error) {
 				logger.error(
 					{

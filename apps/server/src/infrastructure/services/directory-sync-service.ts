@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { beginScan, type Scan } from "./source-sync-lease";
+import { refreshChangedMedia } from "./refresh-changed-media";
+import { beginScan, type Scan, type PathChange } from "./source-sync-lease";
 import { reserveImportFiles, runImportSubmission } from "./import-submission";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -383,12 +384,25 @@ export const DirectorySyncService = {
 
 				// Discover and reserve the full batch before metadata processing begins.
 				// Only paths are collected; expensive registration stays concurrency-limited.
+				// Reconcile the filesystem's current state even if a delete was followed by
+				// an offline recreation. Later generations stay dirty for the next scan.
+				const dirty = new Map(
+					(await scan.dirtyPaths()).map((change) => [
+						change.filePath.split(path.sep).join("/"),
+						change,
+					]),
+				);
+				const changes: { id: string; change: PathChange }[] = [];
 				const additions: string[] = [];
 				for await (const relativePath of scanFiles(basePath)) {
-					if (
-						dbPathMap.delete(relativePath) ||
-						!allowedExts.has(path.extname(relativePath).toLowerCase())
-					)
+					const id = dbPathMap.get(relativePath);
+					if (id) {
+						dbPathMap.delete(relativePath);
+						const change = dirty.get(relativePath);
+						if (change) changes.push({ id, change });
+						continue;
+					}
+					if (!allowedExts.has(path.extname(relativePath).toLowerCase()))
 						continue;
 					additions.push(relativePath.split("/").join(path.sep));
 				}
@@ -412,6 +426,25 @@ export const DirectorySyncService = {
 						result,
 						reservations?.slice(offset, offset + concurrency),
 					);
+				}
+
+				for (const { id, change } of changes) {
+					try {
+						await refreshChangedMedia(
+							mediaSourceId,
+							id,
+							basePath,
+							change,
+							scan,
+						);
+					} catch (err) {
+						logger.error(
+							{ err, mediaSourceId, relativePath: change.filePath },
+							"Failed to refresh changed file during sync",
+						);
+						failures++;
+						result.failed++;
+					}
 				}
 
 				// Only delete after the entire scan succeeds. A failed/inaccessible

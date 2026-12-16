@@ -33,7 +33,8 @@ import {
 } from "~/infrastructure/api/job-artifact";
 import { db } from "~/infrastructure/db";
 import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
-import { activeRuns as jobs } from "@solid-imager/db";
+import { activeRuns } from "@solid-imager/db";
+import { listedJobs as jobs, addressableJobs } from "./job-history";
 
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
@@ -184,6 +185,14 @@ function jobWhere(input: Pick<JobListRequest, "status" | "type"> = {}) {
 	);
 }
 
+async function findAddressableJob(id: string) {
+	const [job] = await db
+		.select()
+		.from(addressableJobs)
+		.where(eq(addressableJobs.id, id));
+	return job;
+}
+
 const os =
 	implement(jobsContract).$context<ResponseHeadersHandlerPluginContext>();
 
@@ -206,19 +215,19 @@ export const jobsRouter = os.router({
 	activeBatches: os.activeBatches.handler(async () => {
 		const rows = await db
 			.select()
-			.from(jobs)
+			.from(activeRuns)
 			.where(
 				and(
-					inArray(jobs.type, [
+					inArray(activeRuns.type, [
 						...batchParentJobTypes.filter(
 							(type) => type !== "import_batch_parent",
 						),
 						"extract_embedding_batch",
 					]),
-					inArray(jobs.status, ["pending", "in_progress"]),
+					inArray(activeRuns.status, ["pending", "in_progress"]),
 				),
 			)
-			.orderBy(desc(jobs.createdAt), desc(jobs.id));
+			.orderBy(desc(activeRuns.createdAt), desc(activeRuns.id));
 		return rows.map((job) => toJobDto(job, null));
 	}),
 	badge: os.badge.handler(() =>
@@ -275,7 +284,7 @@ export const jobsRouter = os.router({
 	}),
 
 	get: os.get.handler(async ({ input }) => {
-		const [job] = await db.select().from(jobs).where(eq(jobs.id, input.id));
+		const job = await findAddressableJob(input.id);
 		if (!job) {
 			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
 		}
@@ -361,7 +370,8 @@ export const jobsRouter = os.router({
 	}),
 
 	cancel: os.cancel.handler(async ({ input }) => {
-		const job = await JobRepository.findById(input.id);
+		const run = await JobRepository.findById(input.id);
+		const job = run ?? (await findAddressableJob(input.id));
 		if (!job) {
 			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
 		}
@@ -373,6 +383,29 @@ export const jobsRouter = os.router({
 		if (!canCancelJobType(job.type, job.payload)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Batch parent jobs cannot be cancelled",
+			});
+		}
+
+		if (!run && job.type === "import_request") {
+			// Receipt cancellation serializes with approval on the authoritative store.
+			const { cancelImportRequestsAndNotify } =
+				await import("../../services/import-queue-service");
+			const [receiptId] = await cancelImportRequestsAndNotify([input.id]);
+			if (!receiptId)
+				throw new ORPCError("CONFLICT", {
+					message: "Import request is no longer pending",
+				});
+			const now = new Date();
+			notifyJob("job-cancelled", {
+				jobId: receiptId,
+				message: "Job cancelled",
+			});
+			return toJobDto({
+				...job,
+				status: "cancelled",
+				cancelledAt: now,
+				finishedAt: now,
+				updatedAt: now,
 			});
 		}
 

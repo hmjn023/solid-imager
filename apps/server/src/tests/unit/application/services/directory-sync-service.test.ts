@@ -583,6 +583,7 @@ describe("directory sync final outcomes", () => {
 vi.mock("~/infrastructure/services/source-sync-lease", () => ({
 	markSourcePath: vi.fn(),
 	beginScan: async () => ({
+		dirtyPaths: async () => [],
 		stop: vi.fn(),
 		renew: vi.fn(),
 		guarded: (work: () => Promise<void>) => work(),

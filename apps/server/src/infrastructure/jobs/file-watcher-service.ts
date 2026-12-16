@@ -1,4 +1,8 @@
-import { markSourcePath } from "../services/source-sync-lease";
+import {
+	applySourceChange,
+	markSourcePath,
+	type PathChange,
+} from "../services/source-sync-lease";
 /**
  * FileWatcherService - Manages file system monitoring for media sources
  *
@@ -15,11 +19,11 @@ import {
 	MediaRepository,
 	DrizzleSourceRepository,
 } from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
 import { DirectorySyncService } from "~/infrastructure/services/directory-sync-service";
 import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { refreshChangedMedia } from "../services/refresh-changed-media";
 
 const sourceRepo = DrizzleSourceRepository;
 
@@ -33,40 +37,37 @@ const ALL_MEDIA_EXTENSIONS = [
 	...AUDIO_EXTENSIONS,
 ];
 
-/**
- * Handles file addition events from the file system watcher.
- * Uses MediaProcessingService for unified registration and job queuing.
- */
-async function handleFileAdded(
+// An add can replace a deleted file while its unlink event is still buffered.
+// Both event types must refresh a surviving row under the current path revision.
+async function handleFileUpsert(
 	mediaSourceId: string,
 	relativePath: string,
+	change: PathChange,
 ): Promise<void> {
 	try {
-		// Check if file is a supported media type
-		const ext = path.extname(relativePath).toLowerCase();
-		if (!ALL_MEDIA_EXTENSIONS.includes(ext)) {
+		if (
+			!ALL_MEDIA_EXTENSIONS.includes(path.extname(relativePath).toLowerCase())
+		)
 			return;
-		}
-
-		// Check if media already exists (to avoid duplicates from rapid events)
 		const existing = await MediaRepository.findByPath(
 			mediaSourceId,
 			relativePath,
 		);
-		if (existing) {
+		if (!existing) {
+			await MediaProcessingService.registerAndProcess(
+				mediaSourceId,
+				relativePath,
+			);
 			return;
 		}
-
-		// Use MediaProcessingService for unified registration and processing
-		await MediaProcessingService.registerAndProcess(
-			mediaSourceId,
-			relativePath,
-			// No context metadata for file watcher - metadata is extracted by the job
-		);
+		const source = await sourceRepo.findById(mediaSourceId);
+		if (source?.type !== "local") return;
+		const basePath = localConnectionSchema.parse(source.connectionInfo).path;
+		await refreshChangedMedia(mediaSourceId, existing.id, basePath, change);
 	} catch (error) {
 		logger.error(
 			{ err: error, mediaSourceId, relativePath },
-			"Failed to handle file added",
+			"Failed to process added or changed file",
 		);
 	}
 }
@@ -78,6 +79,7 @@ async function handleFileAdded(
 async function handleFileDeleted(
 	mediaSourceId: string,
 	relativePath: string,
+	change: PathChange,
 ): Promise<void> {
 	try {
 		// Find media by path
@@ -88,7 +90,12 @@ async function handleFileDeleted(
 		}
 
 		// Delete from database
-		await MediaRepository.delete(media.id);
+		if (
+			!(await applySourceChange(change, async () => {
+				await MediaRepository.delete(media.id);
+			}))
+		)
+			return;
 		try {
 			await ccipVectorService.delete(media.id);
 		} catch (error) {
@@ -116,68 +123,6 @@ async function handleFileDeleted(
 }
 
 /**
- * Handles file change events from the file system watcher.
- * Updates the media metadata and queues reprocessing.
- */
-async function handleFileChanged(
-	mediaSourceId: string,
-	relativePath: string,
-): Promise<void> {
-	try {
-		const source = await sourceRepo.findById(mediaSourceId);
-		if (source?.type !== "local") {
-			return;
-		}
-
-		const basePath = (source.connectionInfo as { path: string }).path;
-		const fullPath = path.join(basePath, relativePath);
-
-		// Find media by path
-		const media = await MediaRepository.findByPath(mediaSourceId, relativePath);
-
-		if (!media) {
-			// Treat as new file
-			await handleFileAdded(mediaSourceId, relativePath);
-			return;
-		}
-
-		// Update file metadata (size, dimensions, mtime)
-		const fileMetadata = await ServerMediaStorage.getFileMetadata(fullPath);
-		await MediaRepository.update(media.id, {
-			width: fileMetadata.width,
-			height: fileMetadata.height,
-			fileSize: fileMetadata.size,
-			modifiedAt: fileMetadata.modifiedAt,
-		});
-
-		// Queue processMedia job for thumbnail regeneration and metadata re-extraction
-		const jobRepo = services.getJobRepository();
-		if (jobRepo.requestMediaProcessing)
-			await jobRepo.requestMediaProcessing(mediaSourceId, media.id);
-		else
-			await jobRepo.create({
-				type: "processMedia",
-				mediaSourceId,
-				payload: {
-					mediaId: media.id,
-					sourcePath: basePath,
-				},
-			});
-
-		// Notify
-		RealtimeEventBus.publishSource(mediaSourceId, "media-changed", {
-			mediaId: media.id,
-			filePath: media.filePath,
-		});
-	} catch (error) {
-		logger.error(
-			{ err: error, mediaSourceId, relativePath },
-			"Failed to handle file changed",
-		);
-	}
-}
-
-/**
  * Starts file system monitoring for a media source.
  */
 export async function startMonitoring(mediaSourceId: string): Promise<void> {
@@ -188,18 +133,23 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 	let buffering = true;
 	const pendingEvents: Array<() => Promise<void>> = [];
 	const handle = async (
-		callback: (sourceId: string, filePath: string) => Promise<void>,
+		callback: (
+			sourceId: string,
+			filePath: string,
+			change: PathChange,
+		) => Promise<void>,
 		filePath: string,
 	) => {
 		if (!isCurrent()) return;
-		await markSourcePath(
+		const change = await markSourcePath(
 			mediaSourceId,
 			filePath,
 			callback === handleFileDeleted ? "delete" : "upsert",
 		);
 		if (!isCurrent()) return;
-		if (buffering) pendingEvents.push(() => callback(mediaSourceId, filePath));
-		else await callback(mediaSourceId, filePath);
+		if (buffering)
+			pendingEvents.push(() => callback(mediaSourceId, filePath, change));
+		else await callback(mediaSourceId, filePath, change);
 	};
 	try {
 		await FileWatcherManager.prepareStart(mediaSourceId, generation);
@@ -217,9 +167,9 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 			mediaSourceId,
 			basePath,
 			{
-				onAdd: (filePath) => handle(handleFileAdded, filePath),
+				onAdd: (filePath) => handle(handleFileUpsert, filePath),
 				onDelete: (filePath) => handle(handleFileDeleted, filePath),
-				onChange: (filePath) => handle(handleFileChanged, filePath),
+				onChange: (filePath) => handle(handleFileUpsert, filePath),
 			},
 			generation,
 		);

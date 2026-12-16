@@ -30,6 +30,7 @@ import {
 } from "~/infrastructure/db/backup-media-tags";
 import { getExecutor } from "~/infrastructure/db/executor";
 import {
+	authors,
 	characterIps,
 	characters,
 	ips,
@@ -57,7 +58,7 @@ type JsonValue =
 	| JsonValue[]
 	| { [key: string]: JsonValue };
 
-function authorRestoreKey(author: NewAuthor): string {
+function authorRestoreKey(author: NewAuthor & { id?: string }): string {
 	const primary = author.accounts?.[0];
 	const platform = primary?.platform ?? author.platform;
 	const remoteId = primary?.remoteId ?? author.remoteId;
@@ -66,7 +67,9 @@ function authorRestoreKey(author: NewAuthor): string {
 		? `${platform}:id:${remoteId}`
 		: accountId
 			? `${platform ?? "unknown"}:handle:${platform === "twitter" ? accountId.replace(/^@/, "").toLowerCase() : accountId}`
-			: `name:${author.name}`;
+			: author.id
+				? `archive:${author.id}`
+				: `name:${author.name}`;
 }
 
 interface MediaListQueryItem {
@@ -100,6 +103,7 @@ interface MediaListQueryItem {
 		source: string;
 	}[];
 	authors: {
+		id?: string;
 		name: string;
 		accounts?: {
 			platform: AuthorPlatform | null;
@@ -457,10 +461,11 @@ export const BackupService = {
 			};
 		}
 
+		const warnings = new Set<string>();
 		const restore = async (tx: BackupDbClient, nativeTx?: TransactionSQL) => {
 			if (job) await lockCurrentJob(tx, job);
-			const { tagMap, authorMap, projectMap, ipMap, charMap } =
-				await this._restoreMasterData(validItems, tx);
+			const { tagMap, authorMap, projectMap, ipMap, charMap, regionAuthorIds } =
+				await this._restoreMasterData(validItems, tx, warnings);
 
 			const mediaPathToId = await this._restoreMediaRecords(
 				mediaSourceId,
@@ -484,7 +489,14 @@ export const BackupService = {
 			for (const item of validItems) {
 				const mediaId = mediaPathToId.get(item.filePath ?? "");
 				if (mediaId && item.regions?.length)
-					await restoreRegions(tx, mediaId, item.regions, tagMap);
+					await restoreRegions(
+						tx,
+						mediaId,
+						item.regions,
+						tagMap,
+						regionAuthorIds,
+						warnings,
+					);
 			}
 			if (job) await lockCurrentJob(tx, job);
 		};
@@ -501,6 +513,13 @@ export const BackupService = {
 		sourceMediaCountsCache.clear();
 		libraryStatisticsCache.clear();
 
+		// Bulk imports may only consume the counts, so also report recoverable omissions here.
+		if (warnings.size)
+			logger.warn(
+				{ mediaSourceId, warnings: [...warnings] },
+				"Unresolved region links after restore",
+			);
+
 		// Thumbnail generation is intentionally not part of restore. Restoring a
 		// large dump must not start one processMedia job per item while the import
 		// transaction is still competing for CPU, disk, and the jobs table. Callers
@@ -508,6 +527,7 @@ export const BackupService = {
 
 		return {
 			processed: validItems.length,
+			...(warnings.size ? { warnings: [...warnings] } : {}),
 			skipped: skippedCount,
 			errors: errorMessages,
 		};
@@ -566,9 +586,15 @@ export const BackupService = {
 		return { validItems, skippedCount, errorMessages };
 	},
 
-	async _restoreMasterData(validItems: MediaDumpItem[], _tx: BackupDbClient) {
+	async _restoreMasterData(
+		validItems: MediaDumpItem[],
+		_tx: BackupDbClient,
+		warnings: Set<string>,
+	) {
 		const tagNames = new Set<string>();
 		const authorData = new Map<string, NewAuthor>();
+		const regionAuthorKeys = new Map<string, string>();
+		const archivedAuthors = new Map<string, string>();
 		const projectNames = new Set<string>();
 		const charNames = new Set<string>();
 		const ipNames = new Set<string>();
@@ -577,6 +603,23 @@ export const BackupService = {
 			for (const region of item.regions ?? [])
 				for (const link of region.links) {
 					if (link.kind === "tag") tagNames.add(link.name);
+					if (
+						link.kind === "author" &&
+						!link.accounts?.length &&
+						item.authors?.some(
+							(author) => !author.id && author.name === link.name,
+						)
+					) {
+						warnings.add(
+							`Missing media author identity for legacy region author ${link.id}. Check the restored attribution.`,
+						);
+					}
+					if (link.kind === "author" && link.accounts?.length) {
+						const input = { name: link.name, accounts: link.accounts };
+						const key = authorRestoreKey(input);
+						authorData.set(key, input);
+						regionAuthorKeys.set(link.id, key);
+					}
 				}
 			if (item.tags) {
 				for (const t of item.tags) {
@@ -588,7 +631,10 @@ export const BackupService = {
 			if (item.authors) {
 				for (const a of item.authors) {
 					if (a.name) {
-						authorData.set(authorRestoreKey(a), a);
+						const key = authorRestoreKey(a);
+						if (a.id && key.startsWith("archive:")) {
+							archivedAuthors.set(a.id, a.name);
+						} else authorData.set(key, a);
 					}
 				}
 			}
@@ -638,6 +684,16 @@ export const BackupService = {
 		for (const [oldName, target] of redirects) tagMap.set(oldName, target.id);
 		const authorInputs = [...authorData.values()];
 		const authorMap = new Map<string, string>();
+		// Media and legacy region links share archive UUIDs. Never match an
+		// accountless author to an unrelated identity with the same display name.
+		if (archivedAuthors.size) {
+			await executor
+				.insert(authors)
+				.values([...archivedAuthors].map(([id, name]) => ({ id, name })))
+				.onConflictDoNothing();
+			for (const id of archivedAuthors.keys())
+				authorMap.set(`archive:${id}`, id);
+		}
 		const validAuthorInputs = authorInputs.filter(
 			(input) => input.name.trim().length > 0,
 		);
@@ -654,6 +710,11 @@ export const BackupService = {
 					authorMap.set(`name:${input.name}`, authorId);
 				}
 			}
+		}
+		const regionAuthorIds = new Map<string, string>();
+		for (const [id, key] of regionAuthorKeys) {
+			const restored = authorMap.get(key);
+			if (restored) regionAuthorIds.set(id, restored);
 		}
 		const projectMap = await this._ensureMasterData(
 			projects,
@@ -683,7 +744,7 @@ export const BackupService = {
 			_tx,
 		);
 
-		return { tagMap, authorMap, projectMap, ipMap, charMap };
+		return { tagMap, authorMap, projectMap, ipMap, charMap, regionAuthorIds };
 	},
 
 	async _restoreMediaRecords(
@@ -1034,6 +1095,7 @@ export const BackupService = {
 		let totalProcessed = 0;
 		let totalSkipped = 0;
 		const allErrors: string[] = [];
+		const warnings = new Set<string>();
 
 		const flushBatch = async () => {
 			if (batch.length === 0) return;
@@ -1041,6 +1103,7 @@ export const BackupService = {
 			totalProcessed += result.processed;
 			totalSkipped += result.skipped;
 			allErrors.push(...result.errors);
+			for (const warning of result.warnings ?? []) warnings.add(warning);
 			batch = [];
 		};
 
@@ -1065,6 +1128,7 @@ export const BackupService = {
 			importedCount: totalProcessed,
 			skippedCount: totalSkipped,
 			errors: allErrors,
+			...(warnings.size ? { warnings: [...warnings] } : {}),
 		};
 	},
 
@@ -1142,6 +1206,7 @@ export const BackupService = {
 				importedCount: restoreResult.importedCount,
 				skippedCount: restoreResult.skippedCount,
 				errors: restoreResult.errors,
+				...(restoreResult.warnings ? { warnings: restoreResult.warnings } : {}),
 				message: `Successfully imported ${restoreResult.importedCount} items (Skipped: ${restoreResult.skippedCount})`,
 			};
 		} finally {
@@ -1287,6 +1352,7 @@ export const BackupService = {
 				const accounts = author.accounts ?? [];
 				const account = accounts[0];
 				return {
+					id: author.id,
 					name: author.name,
 					accountId: account?.accountId ?? null,
 					platform: account?.platform ?? undefined,

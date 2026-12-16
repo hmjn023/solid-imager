@@ -7,6 +7,7 @@ import {
 } from "./job-lease";
 import {
 	AUTO_RETRY_TYPES,
+	CONFIG_RETRY_TICKET_TYPES,
 	MAX_JOB_RETRIES,
 	readImportBatch,
 	type RunCompletion,
@@ -122,7 +123,10 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 									isNull(jobs.cancelRequestedAt),
 									outcome.beforeStart
 										? undefined
-										: inArray(jobs.type, [...AUTO_RETRY_TYPES]),
+										: inArray(jobs.type, [
+												...AUTO_RETRY_TYPES,
+												...(output?.media ? CONFIG_RETRY_TICKET_TYPES : []),
+											]),
 									lt(jobs.retryCount, MAX_JOB_RETRIES),
 								),
 							)

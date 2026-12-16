@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { realpath, stat, writeFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { localConnectionSchema } from "@solid-imager/core/sources";
@@ -62,6 +63,15 @@ export async function regionBackupSource(mediaId: string) {
 	return inspectOriginal(media).catch(() => null);
 }
 
+async function originalDigest(path: string) {
+	const hash = createHash("sha256");
+	for await (const chunk of createReadStream(path)) {
+		if (!Buffer.isBuffer(chunk)) throw new Error("Invalid image stream");
+		hash.update(chunk);
+	}
+	return hash.digest("hex");
+}
+
 async function inspectOriginal(
 	media: Awaited<ReturnType<typeof lookupRegionMedia>>,
 ) {
@@ -76,13 +86,20 @@ async function inspectOriginal(
 	)
 		throw new Error("Outside media source");
 	const file = await stat(fullPath);
-	const { width, height } = await sharp(fullPath).metadata();
+	// Match the browser's displayed axes for region coordinates, including mirrored EXIF orientations.
+	const {
+		autoOrient: { width, height },
+		orientation,
+	} = await sharp(fullPath).metadata();
+	// Older, metadata-only revisions intentionally stay stale: their original bytes cannot be verified.
+	const digest = await originalDigest(fullPath);
 	const revision = createHash("sha256")
 		.update(
 			JSON.stringify([
 				media.exactModifiedAt,
 				file.mtimeMs,
 				file.size,
+				digest,
 				width,
 				height,
 			]),
@@ -96,9 +113,11 @@ async function inspectOriginal(
 		exactModifiedAt: media.exactModifiedAt,
 		root,
 		fullPath,
+		orientation,
 		width,
 		height,
 		revision,
+		digest,
 	};
 }
 type Source = Awaited<ReturnType<typeof regionSource>>;

@@ -47,6 +47,7 @@ const faults = [
 	"copy",
 	"insert",
 	"metadata",
+	"regions",
 	"copy-rollback-cleanup",
 	"source-row",
 	"rollback-cleanup",
@@ -109,6 +110,7 @@ const faultOutcomes = {
 	copy: rolledBack,
 	insert: rolledBack,
 	metadata: rolledBack,
+	regions: rolledBack,
 	"copy-rollback-cleanup": unresolved,
 	"source-row": rolledBack,
 	"rollback-cleanup": unresolved,
@@ -344,6 +346,9 @@ function fixture(sourcePath: string, targetPath: string, collision: boolean) {
 			},
 		},
 		{ async addContextMetadataToExistingMedia() {} },
+		async () => {
+			if (fault === "regions") throw failure;
+		},
 	);
 	return async (injectedFault: Fault): Promise<Snapshot> => {
 		fault = injectedFault;
@@ -417,6 +422,10 @@ oracleProperty({
 					collision: true,
 					attempts: ["metadata", "source-row", "none"],
 				},
+			},
+			{
+				name: "roll back region transfer before deleting the source and retry",
+				history: { collision: false, attempts: ["regions", "none"] },
 			},
 			{
 				name: lostAcknowledgement,

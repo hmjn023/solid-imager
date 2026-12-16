@@ -67,7 +67,16 @@ function owner(c: Claim) {
 		eq(runs.sourceId, c.sourceId),
 		eq(runs.claimToken, c.claimToken),
 		eq(runs.target, c.target),
-		sql`${runs.leaseExpiresAt}>clock_timestamp()`,
+		// As in activeClaim, a lock wait can outlast the lease without changing the row.
+		sql`EXISTS (
+			WITH lease AS MATERIALIZED (
+				SELECT locked.lease_expires_at FROM source_sync_runs AS locked
+				WHERE locked.source_id = ${runs.sourceId}
+					AND locked.claim_token = ${c.claimToken}
+				FOR UPDATE
+			)
+			SELECT 1 FROM lease WHERE lease_expires_at > clock_timestamp()
+		)`,
 	);
 }
 export async function renewSourceSync(tx: DrizzleExecutor, c: Claim) {

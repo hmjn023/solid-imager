@@ -19,7 +19,7 @@ import { services } from "../service-registry";
 import { lockCurrentJob } from "./claim-guard";
 import type { MediaTicketPlan } from "./job-payloads";
 import { mediaTask, prepare } from "./media-tasks";
-import { shouldRetryJob } from "./job-retry";
+import { MediaConfigurationChangedError, shouldRetryJob } from "./job-retry";
 
 // A ticket fixes batch membership and carries the existing cancellation/progress contract.
 // Computation, input snapshots and publication are shared with standalone media tasks.
@@ -39,6 +39,7 @@ export async function processMediaTicket(
 	const outputs: { claim: MediaProcessingClaim; result: JobOutput }[] = [];
 	const claims: MediaProcessingClaim[] = [];
 	const errors: unknown[] = [];
+	let metadataError: string | undefined;
 	let thumbnailError: string | undefined;
 	const scope = and(
 		eq(states.ticketId, job.id),
@@ -58,14 +59,16 @@ export async function processMediaTicket(
 				.update(states)
 				.set({
 					status: status === "pending" ? "pending" : "failed",
-					// Completed imports cannot be retried as a whole. Allow a cache repair.
-					...(status === "completed" && thumbnailError
+					// Completed imports cannot be retried as a whole. Allow individual stage repairs.
+					...(status === "completed" &&
+					(metadataError !== undefined || thumbnailError !== undefined)
 						? { ticketId: null }
 						: {}),
 					lastError:
 						status === "cancelled"
 							? "Cancelled"
-							: (error ?? thumbnailError ?? "Media attempt failed"),
+							: (error ??
+								sql`case when ${states.taskKind} = 'metadata' then ${metadataError ?? "Media attempt failed"} else ${thumbnailError ?? "Media attempt failed"} end`),
 					availableAt:
 						status === "pending"
 							? sql`(select available_at from ${jobs} where id=${job.id})`
@@ -130,6 +133,17 @@ export async function processMediaTicket(
 			outputs.push({ claim, result });
 		} catch (error) {
 			const current = claims.at(-1);
+			// Metadata extraction is independent of thumbnail rendering and inference.
+			// Preserve its failure for explicit repair, without masking claim or publication errors.
+			if (
+				ingestion &&
+				target.kind === "metadata" &&
+				current?.input.task.kind === "metadata" &&
+				!signal?.aborted
+			) {
+				metadataError = error instanceof Error ? error.message : String(error);
+				continue;
+			}
 			if (
 				ingestion &&
 				target.kind === "thumbnail" &&
@@ -158,21 +172,26 @@ export async function processMediaTicket(
 			const tx = requireJobTransaction(transaction);
 			for (const { claim, result } of outputs) {
 				const { task } = claim.input;
-				const valid = () =>
-					JSON.stringify(
-						mediaTaskSchema.parse(mediaTask(task.kind, config())),
-					) === JSON.stringify(task);
+				const checkConfiguration = () => {
+					if (
+						JSON.stringify(
+							mediaTaskSchema.parse(mediaTask(task.kind, config())),
+						) !== JSON.stringify(task)
+					)
+						throw new MediaConfigurationChangedError(
+							"Processing configuration changed",
+						);
+				};
 				let done = false;
 				try {
-					done =
-						valid() &&
-						(await withJobExecutor(tx, () =>
-							repo.complete(claim, async (handle) => {
-								await result.write?.(handle, queue);
-								if (!valid())
-									throw new Error("Processing configuration changed");
-							}),
-						));
+					checkConfiguration();
+					done = await withJobExecutor(tx, () =>
+						repo.complete(claim, async (handle) => {
+							checkConfiguration();
+							await result.write?.(handle, queue);
+							checkConfiguration();
+						}),
+					);
 				} catch (error) {
 					// Only a filesystem failure in the thumbnail savepoint is optional.
 					// Claim loss, input changes and database failures must still roll back the job.

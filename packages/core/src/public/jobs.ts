@@ -8,6 +8,7 @@ export type {
 } from "../domain/jobs/schemas";
 export {
 	AUTO_RETRY_TYPES,
+	CONFIG_RETRY_TICKET_TYPES,
 	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	canRetryJob,

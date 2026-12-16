@@ -1,5 +1,6 @@
 import {
 	AUTO_RETRY_TYPES,
+	CONFIG_RETRY_TICKET_TYPES,
 	MAX_JOB_RETRIES,
 	type Job,
 } from "@solid-imager/core/jobs";
@@ -7,6 +8,7 @@ import { isRecord } from "@solid-imager/core/utils";
 
 // Only retry classified transport errors and rolled-back transactions.
 // Do not infer retryability from user-controlled exception text.
+export class MediaConfigurationChangedError extends Error {}
 export class DictionarySnapshotChangedError extends Error {}
 const TRANSIENT_CODES = new Set([
 	"ECONNRESET",
@@ -35,6 +37,7 @@ export function transient(error: unknown, depth = 0): boolean {
 	if (error.name === "AbortError" || error.name === "ZodError") return false;
 	if (
 		error instanceof DictionarySnapshotChangedError ||
+		error instanceof MediaConfigurationChangedError ||
 		error.code === "TIMEOUT"
 	)
 		return true;
@@ -54,7 +57,8 @@ export function shouldRetryJob(
 ) {
 	return (
 		(job.retryCount ?? 0) < MAX_JOB_RETRIES &&
-		AUTO_RETRY_TYPES.some((type) => type === job.type) &&
-		transient(error)
+		((AUTO_RETRY_TYPES.some((type) => type === job.type) && transient(error)) ||
+			(error instanceof MediaConfigurationChangedError &&
+				CONFIG_RETRY_TICKET_TYPES.some((type) => type === job.type)))
 	);
 }

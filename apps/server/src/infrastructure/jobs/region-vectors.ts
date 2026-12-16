@@ -31,7 +31,7 @@ import { db } from "../db";
 import { JobRepository } from "../db/repositories";
 import { services } from "../service-registry";
 import { logger } from "../logger";
-import { regionSource, verifySource } from "../services/region-source";
+import { regionSource } from "../services/region-source";
 import { transient } from "./job-retry";
 import type { JobOutput } from "@solid-imager/core/jobs";
 
@@ -152,7 +152,7 @@ export async function runRegionVector(claim: RegionClaim) {
 		if (!write) throw new Error("Missing region output");
 		await db.transaction(async (tx) => {
 			await lockRegionSource(tx, source);
-			await verifySource(source, tx);
+			// The shared output writer verifies the original under this lock before publishing.
 			const current = await assertRegion(tx, source, ref);
 			if (current.state !== "registered")
 				throw new Error("Region input changed");

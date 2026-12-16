@@ -1,4 +1,7 @@
-import { DictionarySnapshotChangedError } from "~/infrastructure/jobs/job-retry";
+import {
+	DictionarySnapshotChangedError,
+	MediaConfigurationChangedError,
+} from "~/infrastructure/jobs/job-retry";
 import { it, expect } from "vitest";
 import { shouldRetryJob } from "~/infrastructure/jobs/job-retry";
 
@@ -38,4 +41,17 @@ it("excludes unsafe jobs and exhausted budgets", () => {
 		expect(shouldRetryJob({ type }, BUSY)).toBe(false);
 	}
 	expect(shouldRetryJob({ ...JOB, retryCount: 3 }, BUSY)).toBe(false);
+});
+
+it("retries only classified configuration changes for additional media tickets", () => {
+	const changed = new MediaConfigurationChangedError(
+		"Processing configuration changed",
+	);
+	for (const type of ["processMedia", "generate_thumbnail", "auto_tagging"]) {
+		expect(shouldRetryJob({ type }, changed)).toBe(true);
+		expect(shouldRetryJob({ type }, new Error(changed.message))).toBe(false);
+		expect(shouldRetryJob({ type }, BUSY)).toBe(false);
+		expect(shouldRetryJob({ type, retryCount: 3 }, changed)).toBe(false);
+	}
+	expect(shouldRetryJob({ type: "import_upload" }, changed)).toBe(false);
 });

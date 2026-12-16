@@ -14,6 +14,7 @@ import {
 	regionKinds,
 	regionSchema,
 	type RegionRef,
+	type RegionJob,
 	type RegionSearch,
 	type RegionChange,
 	type RegionTarget,
@@ -41,6 +42,7 @@ import type { DrizzleExecutor } from "../types";
 
 import { regionVectorInputSchema } from "@solid-imager/core/processing";
 import { requestRegionVector } from "./region-processing";
+import { lockTagNames } from "./tag-migration";
 import { resolveTagAssignments } from "./tag-repository";
 import { createCharacterRepository } from "./character-repository";
 import { createIpRepository } from "./ip-repository";
@@ -277,10 +279,12 @@ export async function searchRegions(
 			.offset(offset);
 	// Stale rows must not count towards either the requested offset or the page size.
 	const rows: Awaited<ReturnType<typeof page>> = [];
+	const limit = input.limit ?? 24;
+	let groupedId: string | undefined;
 	let skip = input.offset;
 	let lastId: string | undefined;
 	let revision: string | null = null;
-	for (let offset = 0; rows.length < 24; offset += 24) {
+	for (let offset = 0; rows.length < limit; offset += 24) {
 		const batch = await page(offset);
 		for (const entry of batch) {
 			if (entry.region.mediaId !== lastId) {
@@ -288,12 +292,18 @@ export async function searchRegions(
 				revision = await currentRevision(lastId);
 			}
 			if (!revision || revision !== entry.region.sourceRevision) continue;
+			// Rows are ordered by media ID. Count only the first current match, even
+			// when the rest of that image's regions span multiple database batches.
+			if (input.groupByMedia) {
+				if (groupedId === entry.region.mediaId) continue;
+				groupedId = entry.region.mediaId;
+			}
 			if (skip > 0) {
 				skip--;
 				continue;
 			}
 			rows.push(entry);
-			if (rows.length === 24) break;
+			if (rows.length === limit) break;
 		}
 		if (batch.length < 24) break;
 	}
@@ -307,10 +317,20 @@ export async function searchRegions(
 		mediaSourceId: rows[index].mediaSourceId,
 	}));
 }
+// Unlike an editor revision, the input to inference survives non-pixel edits.
+export function regionCropKey(row: Row) {
+	return JSON.stringify([
+		row.sourceRevision,
+		row.x,
+		row.y,
+		row.width,
+		row.height,
+	]);
+}
 export async function assertRegion(
 	tx: DrizzleExecutor,
 	s: RegionSource,
-	ref: RegionRef,
+	ref: RegionRef & Pick<RegionJob, "cropKey">,
 	mode: "current" | "delete" = "current",
 ) {
 	const [row] = await tx
@@ -320,11 +340,16 @@ export async function assertRegion(
 			and(
 				eq(r.mediaId, s.mediaId),
 				eq(r.id, ref.id),
-				eq(r.revision, ref.revision),
+				ref.cropKey === undefined ? eq(r.revision, ref.revision) : undefined,
 				ne(r.kind, "full"),
 			),
 		);
-	if (!row || (mode !== "delete" && row.sourceRevision !== s.revision))
+	if (
+		!row ||
+		(mode !== "delete" && row.sourceRevision !== s.revision) ||
+		(ref.cropKey !== undefined &&
+			(row.state !== "registered" || regionCropKey(row) !== ref.cropKey))
+	)
 		throw new Error("Stale region");
 	return row;
 }
@@ -333,7 +358,6 @@ async function applyTags(
 	regionId: string,
 	result: TaggingResponse,
 ) {
-	await tx.delete(l).where(and(eq(l.regionId, regionId), eq(l.origin, "ai")));
 	const assignments = await resolveTagAssignments(
 		tx,
 		Object.entries(result.general).map(([name, confidence]) => ({
@@ -344,6 +368,7 @@ async function applyTags(
 		})),
 		"AI",
 	);
+	await tx.delete(l).where(and(eq(l.regionId, regionId), eq(l.origin, "ai")));
 	const works = await createIpRepository(() => tx).findOrCreateBulk(
 		result.ips,
 		"AI",
@@ -387,6 +412,8 @@ export async function changeRegion(
 	result?: TaggingResponse,
 ) {
 	return db.transaction(async (tx) => {
+		// Resolve promotions against the same dictionary snapshot as their source links.
+		if (input.action === "promote") await lockTagNames(tx, true);
 		await lockRegionSource(tx, s);
 		if (
 			"box" in input &&
@@ -451,7 +478,15 @@ export async function changeRegion(
 							await tx
 								.insert(mediaTags)
 								.values({ mediaId: s.mediaId, tagId })
-								.onConflictDoNothing();
+								.onConflictDoUpdate({
+									target: [
+										mediaTags.mediaId,
+										mediaTags.tagId,
+										mediaTags.tagType,
+									],
+									set: { source: "manual", confidence: null },
+									setWhere: eq(mediaTags.source, "AI"),
+								});
 					break;
 				}
 				case "link": {

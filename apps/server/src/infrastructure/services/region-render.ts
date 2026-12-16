@@ -29,6 +29,7 @@ export async function cropDetection(
 			`crop-seg-${Date.now()}-${idx}-${Math.random().toString(36).slice(2)}.png`,
 		);
 		await sharp(imagePath)
+			.autoOrient()
 			.extract({
 				left: Math.round(x1),
 				top: Math.round(y1),
@@ -53,6 +54,7 @@ export async function cropDetection(
 		}
 	} else {
 		const cropBuffer = await sharp(imagePath)
+			.autoOrient()
 			.extract({
 				left: Math.round(x1),
 				top: Math.round(y1),
@@ -85,11 +87,14 @@ export async function render(
 	const { x, y, width, height } = row;
 	if (x === null || y === null || !width || !height)
 		throw new Error("Missing region coordinates");
+	// Quantizing normalized edges can round both halves of a one-pixel box to the same pixel.
+	const x1 = Math.min(source.width - 1, Math.round(x * source.width));
+	const y1 = Math.min(source.height - 1, Math.round(y * source.height));
 	const bbox = {
-		x1: Math.round(x * source.width),
-		y1: Math.round(y * source.height),
-		x2: Math.round((x + width) * source.width),
-		y2: Math.round((y + height) * source.height),
+		x1,
+		y1,
+		x2: Math.max(x1 + 1, Math.round((x + width) * source.width)),
+		y2: Math.max(y1 + 1, Math.round((y + height) * source.height)),
 	};
 	const crop = await cropDetection(
 		source.fullPath,

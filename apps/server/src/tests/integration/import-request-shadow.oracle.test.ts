@@ -1,5 +1,9 @@
 import { call } from "@orpc/server";
-import { auditImportRequests } from "@solid-imager/db";
+import {
+	auditImportRequests,
+	authority,
+	switchImports,
+} from "@solid-imager/db";
 import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import { importRequests, mediaSources } from "@solid-imager/db/schema";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
@@ -8,6 +12,7 @@ import fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { importsRouter } from "~/infrastructure/api/routers/imports-router";
 import { db } from "~/infrastructure/db";
+import { withJobExecutor } from "~/infrastructure/db/executor";
 import {
 	processImportRequests,
 	cancelImportRequests,
@@ -148,8 +153,7 @@ it("counts missing, extra and changed receipts without returning inputs", async 
 });
 
 it("cuts over without duplicate approvals, fences legacy writes and rolls back with original IDs", async () => {
-	const { switchImports, switchRuntime, activeRuns } =
-		await import("@solid-imager/db");
+	const { switchRuntime, activeRuns } = await import("@solid-imager/db");
 	await db.delete(jobs);
 	const original = { targetUrl, cookies: [{ name: "secret" }] };
 	const [first, second, invalid] = await db
@@ -160,6 +164,17 @@ it("cuts over without duplicate approvals, fences legacy writes and rolls back w
 				payload,
 			})),
 		)
+		.returning();
+	const [interrupted] = await db
+		.insert(jobs)
+		.values({
+			type: "import_request",
+			payload: original,
+			status: "in_progress",
+			attemptCount: 1,
+			claimToken: crypto.randomUUID(),
+			leaseExpiresAt: new Date(Date.now() + 60_000),
+		})
 		.returning();
 	const before = await db.select().from(importRequests);
 	await expect(
@@ -210,6 +225,118 @@ it("cuts over without duplicate approvals, fences legacy writes and rolls back w
 		.where(eq(jobs.type, "import_request"));
 	for (const old of before)
 		expect(restored.find((r) => r.id === old.id)?.payload).toEqual(old.input);
+	expect(restored.find((row) => row.id === interrupted.id)).toMatchObject({
+		status: "failed",
+		attemptCount: 1,
+		claimToken: null,
+		leaseExpiresAt: null,
+	});
 	expect(restored.filter((row) => row.status === "completed")).toHaveLength(2);
 	expect(restored.filter((row) => row.status === "pending")).toHaveLength(1);
+});
+
+const rollbackLaw = "approved-import-destination-rollback";
+oracleProperty({
+	id: rollbackLaw,
+	law: {
+		statement:
+			"Rollback preserves approved receipts and aliases, linking only destinations that still exist.",
+		authority: "#621",
+		limits: "Isolated PGlite, stopped workers and legacy runtime.",
+	},
+	owns: ["src/infrastructure/services/import-queue-service.ts"],
+	histories: {
+		arbitrary: fc.array(fc.boolean(), { minLength: 1, maxLength: 3 }),
+		runs: 3,
+		fixedSeeds: [621],
+		fixed: [{ name: "deleted and retained", history: [true, false] }],
+	},
+	model: (deletions) =>
+		deletions.map((deleted) => ({
+			receipts: 2,
+			completed: 2,
+			linked: deleted ? 0 : 2,
+			submitted: 2,
+		})),
+	driver: async (deletions, observe) => {
+		// Leave the epoch and archive untouched for the next generated history.
+		const reset = new Error("reset history");
+		await expect(
+			db.transaction(async (tx) => {
+				await tx.delete(jobs);
+				const { epoch } = await authority(tx, "imports");
+				const groups = [];
+				for (const [i, deleted] of deletions.entries()) {
+					const destination = crypto.randomUUID();
+					await tx.insert(mediaSources).values({
+						id: destination,
+						name: destination,
+						type: "local",
+						connectionInfo: { path: "/unused" },
+					});
+					const item = {
+						type: "import_request",
+						payload: { targetUrl: targetUrl + "?item=" + i },
+					};
+					const ids = await tx
+						.insert(jobs)
+						.values([item, item])
+						.returning({ id: jobs.id });
+					groups.push({ deleted, destination, ids: ids.map((row) => row.id) });
+				}
+				await switchImports(tx, "dedicated", epoch);
+				for (const { deleted, destination, ids } of groups) {
+					expect(
+						(
+							await withJobExecutor(tx, () =>
+								processImportRequests(ids, destination),
+							)
+						).processedCount,
+					).toBe(1);
+					if (deleted)
+						await tx
+							.delete(mediaSources)
+							.where(eq(mediaSources.id, destination));
+				}
+				await switchImports(tx, "legacy", epoch + 1);
+				expect(await auditImportRequests(tx)).toEqual(clean);
+				const restored = await tx
+					.select()
+					.from(jobs)
+					.where(eq(jobs.type, "import_request"));
+				for (const { deleted, destination, ids } of groups) {
+					const rows = restored.filter((row) => ids.includes(row.id));
+					observe(deleted ? "delete" : "retain", {
+						receipts: rows.length,
+						completed: rows.filter((row) => row.status === "completed").length,
+						linked: rows.filter((row) => row.mediaSourceId === destination)
+							.length,
+						submitted: rows.filter(
+							(row) =>
+								row.result &&
+								typeof row.result === "object" &&
+								"targetSourceId" in row.result &&
+								row.result.targetSourceId === destination,
+						).length,
+					});
+				}
+				throw reset;
+			}),
+		).rejects.toBe(reset);
+	},
+	check: (actions, trace, expected) =>
+		differs(
+			actions.join(","),
+			rollbackLaw,
+			trace.map((item) => item.value),
+			expected,
+		) ?? pass,
+	calibrations: [
+		{
+			name: "orphaned receipts dropped",
+			law: rollbackLaw,
+			history: { fixed: "deleted and retained" },
+			corrupt: (trace) => trace.slice(1),
+		},
+	],
 });

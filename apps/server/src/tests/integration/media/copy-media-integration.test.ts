@@ -1,3 +1,10 @@
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "sharp";
+import { regionSource } from "~/infrastructure/services/region-source";
+import { regionDetectionKey } from "@solid-imager/db";
+import { mediaRegions, regionLinks } from "@solid-imager/db/schema";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db/index";
@@ -257,6 +264,132 @@ describe("MediaService - Copy Media Integration", () => {
 		expect(linkedCharacters).toHaveLength(1);
 		expect(linkedCharacters[0].characterId).toBe(character.id);
 	});
+
+	it.each(["copyMedia", "moveMedia"] as const)(
+		"preserves region decisions and stale status on %s",
+		async (action) => {
+			const root = await mkdtemp(join(tmpdir(), "transfer-regions-"));
+			try {
+				await db.update(mediaSources).set({ connectionInfo: { path: root } });
+				await sharp({
+					create: { width: 16, height: 16, channels: 3, background: "red" },
+				})
+					.png()
+					.toFile(join(root, "input.png"));
+				await copyFile(join(root, "input.png"), join(root, "output.png"));
+				mockStorageService.copyFile.mockResolvedValueOnce({
+					fileName: "output.png",
+					filePath: "output.png",
+					width: 16,
+					height: 16,
+					size: 1024,
+				});
+				const [image] = await db
+					.insert(medias)
+					.values({
+						mediaSourceId: sourceSourceId,
+						fileName: "input.png",
+						filePath: "input.png",
+						mediaType: "image",
+						width: 16,
+						height: 16,
+					})
+					.returning();
+				const source = await regionSource(image.id);
+				const box = { x: 0, y: 0, width: 0.5, height: 1 };
+				const base = {
+					mediaId: image.id,
+					sourceWidth: 16,
+					sourceHeight: 16,
+					sourceModifiedAt: source.modifiedAt,
+					...box,
+				};
+				const [manual] = await db
+					.insert(mediaRegions)
+					.values([
+						{
+							...base,
+							kind: "manual",
+							state: "registered",
+							label: "keep",
+							favorite: true,
+							rating: 4,
+							sourceRevision: source.revision,
+						},
+						{
+							...base,
+							kind: "manual",
+							label: "stale",
+							sourceRevision: "obsolete",
+						},
+						{
+							...base,
+							kind: "person",
+							state: "excluded",
+							detector: "detector",
+							detectorVersion: "v1",
+							sourceRevision: source.revision,
+							detectionKey: regionDetectionKey(source, "detector", "v1", box),
+						},
+					])
+					.returning();
+				const [first, second] = await db
+					.insert(characters)
+					.values([{ name: "Manual" }, { name: "Rejected" }])
+					.returning();
+				await db.insert(regionLinks).values([
+					{ regionId: manual.id, characterId: first.id, origin: "manual" },
+					{ regionId: manual.id, characterId: second.id, origin: "rejected" },
+				]);
+				const { media } = await MediaService[action](image.id, targetSourceId);
+				const target = await regionSource(media.id);
+				const rows = await db
+					.select()
+					.from(mediaRegions)
+					.where(eq(mediaRegions.mediaId, media.id));
+				const copied = rows.find((r) => r.label === "keep");
+				expect(copied).toMatchObject({
+					...box,
+					state: "registered",
+					favorite: true,
+					rating: 4,
+					sourceRevision: target.revision,
+				});
+				if (!copied) throw new Error("Missing manual region");
+				expect(copied.id).not.toBe(manual.id);
+				expect(
+					rows.find((r) => r.label === "stale")?.sourceRevision,
+				).toBeNull();
+				expect(rows.find((r) => r.state === "excluded")?.detectionKey).toBe(
+					regionDetectionKey(target, "detector", "v1", box),
+				);
+				const links = await db
+					.select()
+					.from(regionLinks)
+					.where(eq(regionLinks.regionId, copied.id));
+				expect(links).toEqual(
+					expect.arrayContaining([
+						expect.objectContaining({
+							characterId: first.id,
+							origin: "manual",
+						}),
+						expect.objectContaining({
+							characterId: second.id,
+							origin: "rejected",
+						}),
+					]),
+				);
+				expect(
+					await db
+						.select()
+						.from(mediaRegions)
+						.where(eq(mediaRegions.mediaId, image.id)),
+				).toHaveLength(action === "moveMedia" ? 0 : 3);
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("should move media along with projects, characters, and ips", async () => {
 		// 1. Prepare Source Data

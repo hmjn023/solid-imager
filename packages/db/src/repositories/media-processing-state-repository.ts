@@ -94,7 +94,7 @@ async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
 async function enqueue(
 	tx: DrizzleExecutor,
 	input: MediaTaskInput,
-	refresh = false,
+	refresh: boolean | "source-change" = false,
 ) {
 	const requestedRevision = revision(input);
 	const next = {
@@ -114,7 +114,7 @@ async function enqueue(
 		.onConflictDoUpdate({
 			target: [states.mediaId, states.taskKind],
 			set: next,
-			setWhere: sql`${states.requestedRevision} <> ${requestedRevision} OR ${states.status}='unverified' OR (${refresh} AND (${states.status}='ready' OR (${states.status}='failed' AND ${states.ticketId} IS NULL)))`,
+			setWhere: sql`${states.requestedRevision} <> ${requestedRevision} OR ${states.status}='unverified' OR (${refresh === "source-change"} AND ${states.status}='in_progress') OR (${Boolean(refresh)} AND (${states.status}='ready' OR (${states.status}='failed' AND ${states.ticketId} IS NULL)))`,
 		})
 		.returning();
 	if (row) return mapState(row);

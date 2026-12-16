@@ -100,6 +100,7 @@ function setup() {
 		{ info: vi.fn(), error: vi.fn(), warn: vi.fn() },
 		{ execute: vi.fn() },
 		{ addContextMetadataToExistingMedia: vi.fn() },
+		async () => {},
 	);
 	return { transfer, mediaRepository, findSource, deleteFile };
 }

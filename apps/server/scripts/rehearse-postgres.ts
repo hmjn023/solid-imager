@@ -12,6 +12,8 @@ import { SQL } from "bun";
 import {
 	auditImportRequests,
 	claimSourceSync,
+	renewSourceSync,
+	heartbeatRegionVector,
 	finishSourceSync,
 	recordSourceChange,
 	switchRuntime,
@@ -797,6 +799,53 @@ async function scaleMigration() {
 	}
 }
 
+async function blockedHeartbeats(
+	a: ReturnType<typeof connect>,
+	b: ReturnType<typeof connect>,
+	claim: import("@solid-imager/core/processing").RegionClaim,
+) {
+	const { sourceId, regionId } = claim.input;
+	const scan = await claimSourceSync(a.db, sourceId);
+	assert.ok(scan);
+	const c = connect();
+	try {
+		const [vector] = await b.client<{ pid: number }[]>`select pg_backend_pid() as pid`;
+		const [source] = await c.client<{ pid: number }[]>`select pg_backend_pid() as pid`;
+		await a.client`update region_processing_states set lease_expires_at=clock_timestamp()+interval '3 seconds' where region_id=${regionId}`;
+		await a.client`update source_sync_runs set lease_expires_at=clock_timestamp()+interval '3 seconds' where source_id=${sourceId}`;
+		let renewals: Promise<unknown> | undefined;
+		await a.client.begin(async (tx) => {
+			await tx`select region_id from region_processing_states where region_id=${regionId} for update`;
+			await tx`select source_id from source_sync_runs where source_id=${sourceId} for update`;
+			renewals = Promise.all([
+				heartbeatRegionVector(b.db, claim),
+				assert.rejects(renewSourceSync(c.db, scan), /Directory sync lease lost/),
+			]);
+			for (;;) {
+				const [state] = await tx<{ blocked: boolean; live: boolean }[]>`
+					select pg_backend_pid()=any(pg_blocking_pids(${vector.pid}::int))
+						and pg_backend_pid()=any(pg_blocking_pids(${source.pid}::int)) as blocked,
+						lease_expires_at>clock_timestamp() as live
+					from region_processing_states where region_id=${regionId}`;
+				assert.ok(state.live, "Both renewals must queue before expiry");
+				if (state.blocked) break;
+				await Bun.sleep(10);
+			}
+			await tx`select pg_sleep(3)`;
+		});
+		await renewals;
+		const [result] = await a.client<{ expired: boolean }[]>`
+			select lease_expires_at<=clock_timestamp() as expired from region_processing_states where region_id=${regionId}`;
+		assert.ok(result.expired);
+		const replacement = await claimSourceSync(a.db, sourceId);
+		assert.ok(replacement);
+		await finishSourceSync(a.db, replacement, false);
+		console.log("blocked source and region heartbeats rejected after expiry");
+	} finally {
+		await c.client.close();
+	}
+}
+
 async function regionVectorRace(){
  const a=connect(), b=connect();
  try{
@@ -808,6 +857,7 @@ async function regionVectorRace(){
  assert.equal(claims.filter(Boolean).length,1);
  const old=claims[0]??claims[1];
  assert.ok(old);
+ await blockedHeartbeats(a, b, old);
  await requestRegionVector(b.db,{...input,modelRevision:"new"});
  const current=await claimRegionVector(b.db,"ccip",100);
  assert.ok(current);

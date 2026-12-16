@@ -26,6 +26,7 @@ import { MediaServiceImpl } from "./services/media-service";
 import {
 	MediaTransferService,
 	type MediaTransferRepository,
+	type CopyMediaRegions,
 } from "./services/media-transfer-service";
 import {
 	MediaUploadService,
@@ -60,6 +61,7 @@ export interface MediaServiceDeps {
 	logger: ILogger;
 	deferredActionExecutor: IDeferredActionExecutor;
 	mediaContextProcessor: IMediaContextProcessor;
+	copyMediaRegions: CopyMediaRegions;
 }
 
 export function createMediaService(deps: MediaServiceDeps): IMediaService {
@@ -93,6 +95,7 @@ export function createMediaService(deps: MediaServiceDeps): IMediaService {
 		deps.logger,
 		deps.deferredActionExecutor,
 		deps.mediaContextProcessor,
+		deps.copyMediaRegions,
 	);
 	return new MediaServiceImpl(query, upload, transfer);
 }

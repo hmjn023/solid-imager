@@ -17,6 +17,12 @@ export const AUTO_RETRY_TYPES = [
 	"extract_embedding_vector",
 	TAG_DICTIONARY_JOB,
 ] as const;
+// These additional handlers may retry only a fenced media ticket invalidated by configuration changes.
+export const CONFIG_RETRY_TICKET_TYPES = [
+	"processMedia",
+	"generate_thumbnail",
+	"auto_tagging",
+] as const;
 export const MAX_JOB_RETRIES = 3;
 
 /** A processor's proposed outcome; cancellation is resolved atomically in storage. */

@@ -3,6 +3,7 @@ import { asyncIteratorObject, oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	downloadItemSchema,
+	mediaDumpItemSchema,
 	pendingImportCountSchema,
 	pendingImportJobSchema,
 } from "../media/schemas";
@@ -20,12 +21,22 @@ export const importsContract = {
 					"ダウンロード情報などの項目をインポート待ちリストへまとめて追加します。",
 			}),
 		)
-		.input(z.object({ items: z.array(downloadItemSchema) }))
+		.input(
+			z.object({
+				items: z.array(
+					downloadItemSchema.extend({
+						authors: mediaDumpItemSchema.shape.authors,
+						regions: mediaDumpItemSchema.shape.regions,
+					}),
+				),
+			}),
+		)
 		.output(
 			z.object({
 				addedCount: z.number().int().nonnegative(),
 				skippedCount: z.number().int().nonnegative(),
 				restoredCount: z.number().int().nonnegative(),
+				warnings: z.array(z.string()).optional(),
 				createdRequests: z
 					.array(
 						z.object({

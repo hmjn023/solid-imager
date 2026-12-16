@@ -232,6 +232,7 @@ function Crop(props: { api: Api; row: MediaRegion }) {
 		</Show>
 	);
 }
+const GALLERY_PAGE_SIZE = 24;
 function Gallery(props: {
 	runtime: MediaRuntimeValue;
 	onClose: () => void;
@@ -255,6 +256,8 @@ function Gallery(props: {
 			const rows = await props.runtime.client.ai.searchRegions({
 				targets: items(),
 				sameRegion: same(),
+				groupByMedia: parents(),
+				limit: GALLERY_PAGE_SIZE + 1,
 				offset: page,
 				favorite: favorite(),
 				rating: 0,
@@ -295,7 +298,14 @@ function Gallery(props: {
 							<CheckboxControl />
 							<CheckboxLabel>{t("regions.same")}</CheckboxLabel>
 						</Checkbox>
-						<Checkbox checked={parents()} onChange={setParents}>
+						<Checkbox
+							checked={parents()}
+							onChange={(value) => {
+								setParents(value);
+								setResults(null);
+								setOffset(0);
+							}}
+						>
 							<CheckboxControl />
 							<CheckboxLabel>{t("regions.parents")}</CheckboxLabel>
 						</Checkbox>
@@ -317,11 +327,7 @@ function Gallery(props: {
 							<>
 								<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 									<For
-										each={rows().filter(
-											(r, i, all) =>
-												!parents() ||
-												all.findIndex((v) => v.mediaId === r.mediaId) === i,
-										)}
+										each={rows().slice(0, GALLERY_PAGE_SIZE)}
 										fallback={<p>{t("regions.noResults")}</p>}
 									>
 										{(row, index) => (
@@ -363,14 +369,14 @@ function Gallery(props: {
 									<Button
 										variant="outline"
 										disabled={!offset()}
-										onClick={() => void search(offset() - 24)}
+										onClick={() => void search(offset() - GALLERY_PAGE_SIZE)}
 									>
 										{t("actions.previous")}
 									</Button>
 									<Button
 										variant="outline"
-										disabled={rows().length < 24}
-										onClick={() => void search(offset() + 24)}
+										disabled={rows().length <= GALLERY_PAGE_SIZE}
+										onClick={() => void search(offset() + GALLERY_PAGE_SIZE)}
 									>
 										{t("actions.next")}
 									</Button>

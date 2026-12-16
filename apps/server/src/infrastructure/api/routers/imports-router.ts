@@ -6,7 +6,7 @@ import {
 } from "@solid-imager/core/contract";
 import {
 	pendingImportJobSchema,
-	type downloadItemSchema,
+	downloadItemSchema,
 } from "@solid-imager/core/media";
 import type { ImportEvent } from "@solid-imager/core/events";
 import { and, count, eq, inArray, sql, desc, ne } from "drizzle-orm";
@@ -24,7 +24,7 @@ import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import {
 	processImportRequests,
-	cancelImportRequests,
+	cancelImportRequestsAndNotify,
 } from "~/infrastructure/services/import-queue-service";
 import { logger } from "~/infrastructure/logger";
 import type { BackupService } from "~/infrastructure/services/backup-service";
@@ -70,7 +70,8 @@ async function classifyBulkAddItems(
 		}
 
 		if (item.targetUrl) {
-			importItems.push(item);
+			// Archive identities only belong to the local restore path.
+			importItems.push(downloadItemSchema.parse(item));
 		} else {
 			skippedCount++;
 		}
@@ -101,6 +102,7 @@ export const bulkAddHandler = async ({
 	let { skippedCount } = classification;
 
 	let restoredCount = 0;
+	const warnings = new Set<string>();
 
 	// 2. Execute Restore
 	for (const [sourceId, group] of restoreGroups) {
@@ -108,9 +110,16 @@ export const bulkAddHandler = async ({
 			const result = await BackupService.restoreSource(sourceId, group);
 			restoredCount += result.processed;
 			skippedCount += result.skipped;
-		} catch (_e) {
-			// If restore fails for a source, count as skipped? Or log error?
-			// Current implementation in BackupService usually handles safe partial restore.
+			for (const warning of result.warnings ?? []) warnings.add(warning);
+		} catch (error) {
+			logger.warn(
+				{ err: error, sourceId },
+				"Failed to restore local import group",
+			);
+			skippedCount += group.length;
+			warnings.add(
+				`Could not restore ${group.length} items in source ${sourceId}.`,
+			);
 		}
 	}
 
@@ -156,6 +165,7 @@ export const bulkAddHandler = async ({
 		addedCount: createdRequests.length,
 		skippedCount,
 		restoredCount,
+		...(warnings.size ? { warnings: [...warnings] } : {}),
 		createdRequests,
 	};
 };
@@ -293,16 +303,7 @@ export const importsRouter = os.router({
 	 * Cancel/Delete import requests.
 	 */
 	cancel: os.cancel.handler(async ({ input }) => {
-		const jobIds = await cancelImportRequests(input.jobIds);
-		try {
-			if (jobIds.length > 0)
-				RealtimeEventBus.publishImport("import-request:deleted", { jobIds });
-		} catch (error) {
-			logger.error(
-				{ err: error },
-				"Failed to notify committed import cancellation",
-			);
-		}
+		await cancelImportRequestsAndNotify(input.jobIds);
 		return { success: true };
 	}),
 

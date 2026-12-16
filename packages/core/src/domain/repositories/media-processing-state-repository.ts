@@ -11,7 +11,7 @@ export interface IMediaProcessingStateRepository {
 		mediaId: string,
 		task: MediaTask,
 		tx?: Transaction,
-		refresh?: boolean,
+		refresh?: boolean | "source-change",
 	): Promise<MediaProcessingState>;
 	backfill(
 		items: { mediaId: string; task: MediaTask }[],

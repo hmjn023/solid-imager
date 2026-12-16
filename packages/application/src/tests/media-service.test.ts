@@ -148,6 +148,7 @@ describe("MediaService Unit Tests", () => {
 			logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
 			deferredActionExecutor: { execute: vi.fn() },
 			mediaContextProcessor,
+			copyMediaRegions: vi.fn(),
 		});
 	});
 

@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { refreshChangedMedia } from "~/infrastructure/services/refresh-changed-media";
+vi.mock("~/infrastructure/services/refresh-changed-media", () => ({
+	refreshChangedMedia: vi.fn(),
+}));
 import { FileWatcherManager } from "~/infrastructure/jobs/file-watcher-manager";
 import { FileWatcherService } from "~/infrastructure/jobs/file-watcher-service";
 import {
@@ -226,6 +230,15 @@ describe("pending monitor requests", () => {
 			expect(
 				MediaProcessingService.registerAndProcess,
 			).toHaveBeenCalledExactlyOnceWith(item.id, "late.png");
+			expect(refreshChangedMedia).toHaveBeenCalledExactlyOnceWith(
+				item.id,
+				"existing",
+				item.connectionInfo.path,
+				expect.objectContaining({
+					filePath: "scan-registered.png",
+					revision: 1n,
+				}),
+			);
 			await callbacks.onAdd("live.png");
 			expect(
 				MediaProcessingService.registerAndProcess,
@@ -368,8 +381,17 @@ describe("pending monitor requests", () => {
 });
 
 vi.mock("~/infrastructure/services/source-sync-lease", () => ({
-	markSourcePath: vi.fn(),
+	markSourcePath: async (id: string, filePath: string) => ({
+		id,
+		filePath,
+		revision: 1n,
+	}),
+	applySourceChange: async (_change: unknown, work: () => Promise<void>) => {
+		await work();
+		return true;
+	},
 	beginScan: async () => ({
+		dirtyPaths: async () => [],
 		stop: vi.fn(),
 		renew: vi.fn(),
 		guarded: (work: () => Promise<void>) => work(),

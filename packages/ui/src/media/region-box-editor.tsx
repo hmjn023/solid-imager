@@ -3,6 +3,7 @@ import type { MediaRegion } from "@solid-imager/core/tagging";
 import { untrack, createSignal, For } from "solid-js";
 import { Input } from "../primitives/input";
 import { Button } from "../primitives/button";
+import { minimumRegionSize, fitRegionBox } from "./region-box-size";
 type Box = MediaRegion["box"];
 export function boxStyle(box: Box) {
 	return `${box.y * 100}% ${(1 - box.x - box.width) * 100}% ${(1 - box.y - box.height) * 100}% ${box.x * 100}%`;
@@ -15,17 +16,11 @@ export function RegionBoxEditor(props: {
 }) {
 	const [box, setBox] = createSignal(props.initial);
 	let frame!: HTMLDivElement;
-	const clamp = (n: number, max: number, min = 0) =>
-		Math.max(min, Math.min(n, max));
+	const [minimum, setMinimum] =
+		createSignal<ReturnType<typeof minimumRegionSize>>();
 	function update(b: Box) {
-		const width = clamp(b.width, 1, 0.001),
-			height = clamp(b.height, 1, 0.001);
-		setBox({
-			width,
-			height,
-			x: clamp(b.x, 1 - width),
-			y: clamp(b.y, 1 - height),
-		});
+		const size = minimum();
+		if (size) setBox(fitRegionBox(b, size));
 	}
 	function handle(resize: boolean) {
 		let start = untrack(box),
@@ -93,6 +88,13 @@ export function RegionBoxEditor(props: {
 			>
 				<img
 					src={props.src}
+					onLoad={({ currentTarget }) => {
+						const { naturalWidth, naturalHeight } = currentTarget;
+						if (!naturalWidth || !naturalHeight) return;
+						setMinimum(minimumRegionSize(naturalWidth, naturalHeight));
+						update(box());
+					}}
+					onError={() => setMinimum(undefined)}
 					class="block region-image max-w-full"
 					alt=""
 					draggable={false}
@@ -112,9 +114,13 @@ export function RegionBoxEditor(props: {
 							{t(`regions.${key}`)}
 							<Input
 								type="number"
-								min={0}
+								min={
+									key === "width" || key === "height"
+										? Number(((minimum()?.[key] ?? 0) * 100).toFixed(2))
+										: 0
+								}
 								max={100}
-								step={0.1}
+								step={0.01}
 								value={Number((box()[key] * 100).toFixed(2))}
 								onChange={(e) => {
 									if (Number.isFinite(e.currentTarget.valueAsNumber))
@@ -129,7 +135,9 @@ export function RegionBoxEditor(props: {
 				</For>
 			</div>
 			<div class="flex gap-2">
-				<Button onClick={() => props.onSave(box())}>{t("actions.save")}</Button>
+				<Button disabled={!minimum()} onClick={() => props.onSave(box())}>
+					{t("actions.save")}
+				</Button>
 				<Button variant="outline" onClick={props.onCancel}>
 					{t("actions.cancel")}
 				</Button>

@@ -305,6 +305,7 @@ import {
 	requestCcip,
 	ensureMediaOutput,
 } from "~/infrastructure/jobs/media-tasks";
+import { shouldRetryJob } from "~/infrastructure/jobs/job-retry";
 import { JobOutputError } from "@solid-imager/db";
 
 const TICKET = "media-ticket-publication";
@@ -482,6 +483,133 @@ it("shares the AI pool between legacy tickets and independent claims", async () 
 	);
 	expect(await states.claim(["ccip"], 1)).not.toBeNull();
 	await db.delete(jobs);
+});
+
+const INGESTION = "ticket-ingestion-recovery";
+oracleProperty({
+	id: INGESTION,
+	law: {
+		statement:
+			"Unreadable metadata can be repaired separately. Superseded thumbnail settings retry inside the ticket before any output commits.",
+		authority: "#966",
+		limits:
+			"PGlite tickets with deterministic metadata and thumbnail processors.",
+	},
+	owns: ["src/infrastructure/jobs/media-tickets.ts"],
+	histories: {
+		arbitrary: fc.record({ unreadable: fc.boolean(), change: fc.boolean() }),
+		fixedSeeds: [966],
+		runs: 4,
+		fixed: [
+			{ name: "metadata", history: { unreadable: true, change: false } },
+			{ name: "config", history: { unreadable: false, change: true } },
+			{ name: "both", history: { unreadable: true, change: true } },
+		],
+	},
+	model: ({ unreadable, change }) => ({
+		retries: Number(change),
+		metadata: unreadable ? "failed" : "ready",
+		thumbnail: "ready",
+		tagging: 1,
+	}),
+	driver: async ({ unreadable, change }, observe) => {
+		await db.delete(jobs);
+		await db.delete(mediaProcessingStates);
+		const quality = config.storage.thumbnailQuality;
+		const tagging = config.jobs.enableAutoTagging;
+		metadataError = unreadable;
+		config.jobs.enableAutoTagging = true;
+		try {
+			await JobRepository.create({
+				type: "processMedia",
+				mediaSourceId: source,
+				payload: { mediaId: id, sourcePath: dir },
+			});
+			for (let i = 0; i <= Number(change); i++) {
+				const [job] = await JobRepository.claimPending(1, {
+					includeTypes: ["processMedia"],
+				});
+				const output: JobOutput = {};
+				try {
+					await processMediaTicket(job, output);
+					const finish = () =>
+						JobRepository.finishAttempt(
+							job.id,
+							job.attemptCount ?? 1,
+							{ status: "completed", result: null },
+							job.claimToken,
+							output,
+						);
+					if (change && i === 0) {
+						config.storage.thumbnailQuality = quality === 90 ? 80 : 90;
+						const failure = await finish().catch((error: unknown) => error);
+						if (!(failure instanceof JobOutputError))
+							throw new Error("Expected a rolled-back output");
+						expect(
+							await JobRepository.finishAttempt(
+								job.id,
+								job.attemptCount ?? 1,
+								{
+									status: "failed",
+									error: "settings",
+									retryable: shouldRetryJob(job, failure.cause),
+								},
+								job.claimToken,
+								{ media: output.media },
+							),
+						).toBe("pending");
+						expect((await states.list(id)).map((row) => row.status)).toEqual([
+							"pending",
+							"pending",
+						]);
+						expect(await states.claim(["metadata", "thumbnail"])).toBeNull();
+						await db
+							.update(jobs)
+							.set({ availableAt: new Date(0) })
+							.where(eq(jobs.id, job.id));
+						continue;
+					}
+					expect(await finish()).toBe("completed");
+					const [metadata, thumbnail] = await states.list(id);
+					if (unreadable)
+						expect(metadata).toMatchObject({
+							ticketId: null,
+							lastError: "Cannot read",
+						});
+					expect(thumbnail.input.task).toMatchObject({
+						quality: config.storage.thumbnailQuality,
+					});
+					observe("ingested", {
+						retries: job.retryCount,
+						metadata: metadata.status,
+						thumbnail: thumbnail.status,
+						tagging: (
+							await db.select().from(jobs).where(eq(jobs.type, "auto_tagging"))
+						).length,
+					});
+				} finally {
+					await output.media?.cleanup();
+				}
+			}
+		} finally {
+			metadataError = false;
+			config.storage.thumbnailQuality = quality;
+			config.jobs.enableAutoTagging = tagging;
+			await db.delete(jobs);
+			await db.delete(mediaProcessingStates);
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("ingested", INGESTION, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "thumbnail blocked by metadata",
+			law: INGESTION,
+			history: { fixed: "metadata" },
+			corrupt: (trace) =>
+				trace.map((e) => ({ ...e, value: { thumbnail: "failed" } })),
+		},
+	],
 });
 
 it.each([

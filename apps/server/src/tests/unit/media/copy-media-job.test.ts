@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateThumbnail } from "~/infrastructure/jobs/thumbnails";
+import { copyMediaRegions } from "~/infrastructure/services/region-transfer";
 import { MediaRepository } from "~/infrastructure/db/repositories";
 import { services } from "~/infrastructure/service-registry";
 import {
@@ -15,6 +16,10 @@ let _capturedProcessor: ((job: any) => Promise<void>) | null = null;
 // Mock Job Manager
 // Mock JobManager (Removed)
 // We mock JobRepository via services in beforeEach
+
+vi.mock("~/infrastructure/services/region-transfer", () => ({
+	copyMediaRegions: vi.fn().mockResolvedValue(undefined),
+}));
 
 // Mock Thumbnails
 vi.mock("~/infrastructure/jobs/thumbnails", () => ({
@@ -248,6 +253,11 @@ describe("Reproduction: Copy Media Job Type", () => {
 
 		// Verify Copy Success
 		expect(result.success).toBe(true);
+		expect(copyMediaRegions).toHaveBeenCalledWith(
+			sourceMedia.id,
+			result.media.id,
+			expect.anything(),
+		);
 
 		// 3. Verify Job creation
 		expect(capturedJobs.length).toBeGreaterThan(0);

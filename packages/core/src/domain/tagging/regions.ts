@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { authorAccountInputSchema } from "../authors/schemas";
 export const regionKinds = [
 	"tag",
 	"character",
@@ -72,6 +73,8 @@ export const queueRegionsSchema = z.object({
 });
 export type QueueRegions = z.infer<typeof queueRegionsSchema>;
 export const regionJobSchema = regionRefSchema.extend({
+	// Legacy jobs only have the optimistic revision and must match it exactly.
+	cropKey: z.string().optional(),
 	extraction: regionExtractionSchema
 		.refine((value) => value.ccip || value.gemma2 || value.pixai)
 		.optional(),
@@ -112,6 +115,8 @@ export const regionChangeSchema = z.discriminatedUnion("action", [
 export const regionSearchSchema = z.object({
 	targets: z.array(regionTargetSchema.omit({ name: true })).max(20),
 	sameRegion: z.boolean(),
+	groupByMedia: z.boolean().optional(),
+	limit: z.int().min(1).max(25).optional(),
 	offset: z.int().min(0),
 	favorite: z.boolean(),
 	rating: z.int().min(0).max(5),
@@ -137,6 +142,11 @@ export const archivedRegionSchema = regionSchema
 		links: z.array(
 			regionTargetSchema.extend({
 				kind: z.enum(archivedRegionKinds),
+				// Absent in legacy archives. Never serialize user credentials.
+				collection: z
+					.object({ userId: z.uuid(), description: z.string().nullable() })
+					.optional(),
+				accounts: z.array(authorAccountInputSchema).max(100).optional(),
 				origin: z.enum(["ai", "manual", "rejected"]),
 				confidence: z.number().nullable(),
 			}),

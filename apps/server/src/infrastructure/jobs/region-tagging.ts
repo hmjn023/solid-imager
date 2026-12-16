@@ -3,6 +3,7 @@ import {
 	bindJsonb,
 	activeRuns as jobs,
 	requestRegionVector,
+	regionCropKey,
 	assertRegion,
 	lockRegionSource,
 	changeRegion,
@@ -63,6 +64,11 @@ export async function queueRegionTags({
 				throw new Error("Only registered regions can be queued");
 			if (!extraction.ccip && !extraction.gemma2 && !extraction.pixai) continue;
 			const ref = { ...target, revision };
+			const crop = {
+				id: target.id,
+				mediaId: target.mediaId,
+				cropKey: regionCropKey(region),
+			};
 			const [existing] = await tx
 				.select({ id: jobs.id, payload: jobs.payload })
 				.from(jobs)
@@ -72,7 +78,7 @@ export async function queueRegionTags({
 						eq(jobs.mediaSourceId, source.mediaSourceId),
 						inArray(jobs.status, ["pending", "in_progress"]),
 						isNull(jobs.cancelRequestedAt),
-						sql`${jobs.payload} @> ${bindJsonb(ref)}`,
+						sql`(${jobs.payload} @> ${bindJsonb(ref)} or ${jobs.payload} @> ${bindJsonb(crop)})`,
 					),
 				)
 				.limit(1);
@@ -111,7 +117,7 @@ export async function queueRegionTags({
 				.values({
 					type: "region_tagging",
 					mediaSourceId: source.mediaSourceId,
-					payload: { ...ref, extraction: legacyExtraction },
+					payload: { ...crop, revision, extraction: legacyExtraction },
 				})
 				.returning({ id: jobs.id });
 			ids.add(job.id);
@@ -145,11 +151,11 @@ export async function prepareRegionTags(
 			)
 		: null;
 	const tags = extraction.pixai ? await taggingService.getTags(bytes) : null;
-	await verifySource(source);
-	// All requested outputs commit under the same lease and region revision.
+	// All requested outputs commit under the same lease and verified crop.
 	output.write = async (transaction) => {
 		const tx = getExecutor(transaction);
 		await lockRegionSource(tx, source);
+		await verifySource(source, tx);
 		const current = await assertRegion(tx, source, ref);
 		if (current.state !== "registered")
 			throw new Error("Region no longer registered");
@@ -197,7 +203,17 @@ export async function prepareRegionTags(
 				});
 		}
 		if (tags) {
-			await changeRegion(tx, source, { ...ref, action: "tag" }, tags);
+			await changeRegion(
+				tx,
+				source,
+				{
+					mediaId: ref.mediaId,
+					id: ref.id,
+					revision: current.revision,
+					action: "tag",
+				},
+				tags,
+			);
 		}
 	};
 }

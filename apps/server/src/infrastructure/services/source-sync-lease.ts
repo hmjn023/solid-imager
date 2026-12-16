@@ -4,6 +4,8 @@ import {
 	finishSourceSync,
 	recordSourceChange,
 } from "@solid-imager/db";
+import { sourceChanges } from "@solid-imager/db/schema";
+import { and, eq, lte } from "drizzle-orm";
 import { db } from "~/infrastructure/db";
 import { withJobExecutor } from "~/infrastructure/db/executor";
 import { logger } from "~/infrastructure/logger";
@@ -15,6 +17,46 @@ export function markSourcePath(
 ) {
 	return recordSourceChange(db, sourceId, path, operation);
 }
+export type PathChange = Pick<
+	typeof sourceChanges.$inferSelect,
+	"id" | "revision" | "filePath"
+>;
+
+// Reading metadata can outlive the event. Fence publication against a newer
+// revision of this path and against a full scan that already consumed it.
+export async function applySourceChange(
+	change: PathChange,
+	work: () => Promise<void>,
+	scan?: Scan,
+) {
+	return db.transaction(async (tx) => {
+		if (scan) await renewSourceSync(tx, scan.claim);
+		const [current] = await tx
+			.select({ id: sourceChanges.id })
+			.from(sourceChanges)
+			.where(
+				and(
+					eq(sourceChanges.id, change.id),
+					eq(sourceChanges.revision, change.revision),
+				),
+			)
+			.for("update");
+		if (!current) return false;
+		await withJobExecutor(tx, work);
+		// A buffered watcher may still be reading this same generation. Acknowledge
+		// the locked row with its writes rather than at the end of a long scan.
+		if (scan)
+			await tx
+				.delete(sourceChanges)
+				.where(
+					and(
+						eq(sourceChanges.id, change.id),
+						eq(sourceChanges.revision, change.revision),
+					),
+				);
+		return true;
+	});
+}
 export async function beginScan(sourceId: string) {
 	const claim = await claimSourceSync(db, sourceId);
 	if (!claim) return null;
@@ -25,7 +67,22 @@ export async function beginScan(sourceId: string) {
 		);
 	}, 30000);
 	return {
+		claim,
 		stop: () => clearInterval(timer),
+		dirtyPaths: () =>
+			db
+				.select({
+					id: sourceChanges.id,
+					revision: sourceChanges.revision,
+					filePath: sourceChanges.filePath,
+				})
+				.from(sourceChanges)
+				.where(
+					and(
+						eq(sourceChanges.sourceId, sourceId),
+						lte(sourceChanges.revision, claim.target),
+					),
+				),
 		renew,
 		persist: (
 			status: "idle" | "syncing" | "error",
