@@ -3,11 +3,12 @@ import { downloadItemSchema } from "@solid-imager/core/media";
 import { getExecutor } from "~/infrastructure/db/executor";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import {
+	activeRuns,
 	dedicatedImports,
 	selectedReceipts,
 	decodeImport,
 } from "@solid-imager/db";
-import { jobs, importRequests } from "~/infrastructure/db/schema";
+import { importRequests } from "~/infrastructure/db/schema";
 import { queueDownloadJobs } from "~/infrastructure/jobs/download-jobs";
 
 /** The receipt owns approval. Its lock covers queue insertion and submission confirmation. */
@@ -23,15 +24,15 @@ export async function processImportRequests(
 			? await selectedReceipts(executor, jobIds)
 			: await executor
 					.select()
-					.from(jobs)
+					.from(activeRuns)
 					.where(
 						and(
-							inArray(jobs.id, jobIds),
-							eq(jobs.type, "import_request"),
-							eq(jobs.status, "pending"),
+							inArray(activeRuns.id, jobIds),
+							eq(activeRuns.type, "import_request"),
+							eq(activeRuns.status, "pending"),
 						),
 					)
-					.orderBy(asc(jobs.id))
+					.orderBy(asc(activeRuns.id))
 					.for("update");
 		if (pending.length === 0) return { processedCount: 0 };
 		const { batchId } = await queueDownloadJobs(
@@ -59,7 +60,7 @@ export async function processImportRequests(
 				);
 		} else
 			await executor
-				.update(jobs)
+				.update(activeRuns)
 				.set({
 					status: "completed",
 					mediaSourceId: targetSourceId,
@@ -74,11 +75,11 @@ export async function processImportRequests(
 				.where(
 					and(
 						inArray(
-							jobs.id,
+							activeRuns.id,
 							pending.map((job) => job.id),
 						),
-						eq(jobs.type, "import_request"),
-						eq(jobs.status, "pending"),
+						eq(activeRuns.type, "import_request"),
+						eq(activeRuns.status, "pending"),
 					),
 				);
 		return { processedCount: pending.length, batchId };
@@ -107,12 +108,12 @@ export async function cancelImportRequests(
 			return cancelled.map((row) => row.id);
 		}
 		const removed = await tx
-			.delete(jobs)
+			.delete(activeRuns)
 			.where(
 				and(
-					inArray(jobs.id, jobIds),
-					eq(jobs.type, "import_request"),
-					eq(jobs.status, "pending"),
+					inArray(activeRuns.id, jobIds),
+					eq(activeRuns.type, "import_request"),
+					eq(activeRuns.status, "pending"),
 				),
 			)
 			.returning();

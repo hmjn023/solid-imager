@@ -1499,7 +1499,51 @@ async function runCutover() {
 			.set({ status: "completed", claimToken: null, leaseExpiresAt: null })
 			.where(eq(activeRuns.id, row.id));
 		await fixedBatchRace(a, b);
-		await switchRuntime(a.db, "rollback", 2);
+		await assert.rejects(
+			a.db.transaction(async (tx) => {
+				await switchRuntime(tx, "retire", 2);
+				throw new Error("interrupt retirement");
+			}),
+			/interrupt retirement/,
+		);
+		assert.equal(
+			(await b.db.transaction(inspectRuntime)).storage.retired,
+			false,
+		);
+		await b.client.begin(async (tx) => {
+			await tx`select id from jobs`;
+			await assert.rejects(switchRuntime(a.db, "retire", 2));
+		});
+		await switchRuntime(a.db, "retire", 2);
+		assert.equal(
+			(await b.db.transaction(inspectRuntime)).storage.retired,
+			true,
+		);
+		await assert.rejects(b.db.select().from(jobs).execute());
+		await assert.rejects(
+			b.db.insert(jobs).values({ type: "downloadImage" }).execute(),
+		);
+		const [created] = await b.db
+			.insert(activeRuns)
+			.values({ type: "downloadImage" })
+			.returning();
+		const [claimed] = await a.job.claimPending(1);
+		assert.equal(claimed.id, created.id);
+		await assert.rejects(switchRuntime(b.db, "rollback", 3), /Drain/);
+		await a.job.finishAttempt(
+			claimed.id,
+			claimed.attemptCount ?? 1,
+			{ status: "completed", result: null },
+			claimed.claimToken,
+		);
+		await switchRuntime(a.db, "rollback", 3);
+		assert.equal(
+			(await b.db.select().from(jobs).where(eq(jobs.id, created.id)))[0].status,
+			"completed",
+		);
+		console.log(
+			"legacy jobs retirement, competing reader, new work and rollback passed",
+		);
 		assert.equal((await b.db.select().from(jobs))[0].status, "completed");
 		await switchImports(a.db, "legacy", 1);
 		await a.db.delete(jobs);

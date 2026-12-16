@@ -14,12 +14,12 @@ import {
 
 const [family, action, flag, rawEpoch] = process.argv.slice(2);
 if (
-	!(family === "runtime" && action === "prepare") &&
+	!(family === "runtime" && (action === "prepare" || action === "retire")) &&
 	(!["imports", "runtime"].includes(family) ||
 		!["inspect", "activate", "rollback"].includes(action))
 )
 	throw new Error(
-		"Specify imports|runtime inspect|prepare(runtime only)|activate|rollback",
+		"Specify imports|runtime inspect|prepare|retire(runtime only)|activate|rollback",
 	);
 try {
 	await ensurePgliteReady();
@@ -53,8 +53,8 @@ try {
 			family === "runtime"
 				? await switchRuntime(
 						db,
-						action === "prepare"
-							? "prepare"
+						action === "prepare" || action === "retire"
+							? action
 							: action === "activate"
 								? "activate"
 								: "rollback",

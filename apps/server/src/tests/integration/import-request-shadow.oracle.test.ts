@@ -147,7 +147,8 @@ it("counts missing, extra and changed receipts without returning inputs", async 
 });
 
 it("cuts over without duplicate approvals, fences legacy writes and rolls back with original IDs", async () => {
-	const { switchImports } = await import("@solid-imager/db");
+	const { switchImports, switchRuntime, activeRuns } =
+		await import("@solid-imager/db");
 	await db.delete(jobs);
 	const original = { targetUrl, cookies: [{ name: "secret" }] };
 	const [first, second, invalid] = await db
@@ -176,6 +177,12 @@ it("cuts over without duplicate approvals, fences legacy writes and rolls back w
 		(await db.select().from(importRequests)).find((r) => r.id === invalid.id)
 			?.status,
 	).toBe("blocked");
+	await switchRuntime(db, "prepare", 0);
+	await switchRuntime(db, "activate", 1);
+	await switchRuntime(db, "retire", 2);
+	await expect(switchImports(db, "legacy", 1)).rejects.toThrow(
+		"Roll back runtime first",
+	);
 	const pending = await call(importsRouter.listPending, undefined);
 	expect(pending).toHaveLength(1);
 	expect(pending[0].item).toEqual({ targetUrl });
@@ -189,9 +196,10 @@ it("cuts over without duplicate approvals, fences legacy writes and rolls back w
 	const result = await call(importsRouter.bulkAdd, { items: [item, item] });
 	expect(result.addedCount).toBe(1);
 	expect((await call(importsRouter.countPending, undefined)).count).toBe(1);
-	expect(await db.select().from(jobs)).toMatchObject([
-		{ type: "downloadImage" },
-	]);
+	const downloads = await db.select().from(activeRuns);
+	expect(downloads).toMatchObject([{ type: "downloadImage" }]);
+	await switchRuntime(db, "rollback", 3);
+	expect(await db.select().from(jobs)).toEqual(downloads);
 	await expect(switchImports(db, "legacy", 0)).rejects.toThrow("Stale");
 	expect(await switchImports(db, "legacy", 1)).toMatchObject({ epoch: 2 });
 	expect(await auditImportRequests(db)).toEqual(clean);
