@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { startCharacterClusteringSchema } from "@solid-imager/core/characters";
-import type { IJobRepository, Job } from "@solid-imager/core/jobs";
+import type { RunAdmission, RunControl, Job } from "@solid-imager/core/jobs";
 import { extract } from "../../../scripts/character-clustering/extract";
 import { fit } from "../../../scripts/character-clustering/fit";
 import { characterClusteringRoot } from "./character-clustering-results-store";
@@ -15,7 +15,7 @@ type ClusteringDependencies = {
 };
 
 export async function enqueueCharacterClustering(
-	repo: Pick<IJobRepository, "create">,
+	repo: Pick<RunAdmission, "create">,
 	request: object,
 ) {
 	const payload = startCharacterClusteringSchema.parse(request);
@@ -26,7 +26,7 @@ export async function enqueueCharacterClustering(
 /** Publish graph and results together, so review never observes a partial run. */
 export async function processCharacterClusteringJob(
 	job: Job,
-	repo: Pick<IJobRepository, "isCancellationRequested">,
+	repo: Pick<RunControl, "isCancellationRequested">,
 	dependencies: ClusteringDependencies = {
 		extract,
 		fit,

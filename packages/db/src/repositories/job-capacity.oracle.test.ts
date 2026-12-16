@@ -6,9 +6,9 @@ import { beforeAll, afterAll, it, expect } from "vitest";
 import { activeRuns as jobs } from "../run-storage";
 import { mediaSources, medias } from "../schema";
 import { createTestDatabase } from "../tests/test-database";
-import { createJobRepository } from "./job-repository";
+import { createRunServices } from "./run-services";
 let fixture: Awaited<ReturnType<typeof createTestDatabase>>;
-const repo = createJobRepository(() => fixture.database);
+const repo = createRunServices(() => fixture.database);
 const sources = [crypto.randomUUID(), crypto.randomUUID()];
 const mediaId = crypto.randomUUID();
 beforeAll(async () => {
@@ -53,7 +53,7 @@ oracleProperty({
 		limits:
 			"Sequential PGlite claims; two connections are exercised by the PostgreSQL rehearsal.",
 	},
-	owns: ["src/repositories/job-repository.ts#claimPending"],
+	owns: ["src/repositories/run-claims.ts#claimPending"],
 	histories: {
 		arbitrary: fc.array(fc.integer({ min: 0, max: 7 }), {
 			minLength: 2,

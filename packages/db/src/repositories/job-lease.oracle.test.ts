@@ -4,10 +4,10 @@ import fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { activeRuns as jobs } from "../run-storage";
 import { createTestDatabase } from "../tests/test-database";
-import { createJobRepository } from "./job-repository";
+import { createRunServices } from "./run-services";
 
 let fixture: Awaited<ReturnType<typeof createTestDatabase>>;
-const repo = createJobRepository(() => fixture.database);
+const repo = createRunServices(() => fixture.database);
 beforeAll(async () => {
 	fixture = await createTestDatabase({ retireJobs: true });
 });
@@ -36,9 +36,9 @@ oracleProperty({
 		limits: "Single PGlite connection, forced database expiry, no waiting.",
 	},
 	owns: [
-		"src/repositories/job-repository.ts#claimPending",
-		"src/repositories/job-repository.ts#finishAttempt",
-		"src/repositories/job-repository.ts#renewLease",
+		"src/repositories/run-claims.ts#claimPending",
+		"src/repositories/run-completion.ts#finishAttempt",
+		"src/repositories/run-claims.ts#renewLease",
 	],
 	histories: {
 		arbitrary: fc.array(actions, { minLength: 1, maxLength: 13 }),

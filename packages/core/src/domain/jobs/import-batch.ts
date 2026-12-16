@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Job } from "../repositories/job-repository";
+import type { Job } from "./run-ports";
 
 export const importBatchContextSchema = z.object({
 	importBatchId: z.uuid(),

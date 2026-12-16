@@ -1,3 +1,4 @@
+import { auditRuns } from "../src/infrastructure/jobs/run-audit";
 import { queueFixedBatch } from "../src/infrastructure/services/ai-batch-targets";
 import { importWorkOwner } from "@solid-imager/core/jobs";
 import { and, eq, sql } from "drizzle-orm";
@@ -1566,10 +1567,18 @@ async function runCutover() {
 		await switchRuntime(a.db, "retire", 2);
 		await retryConflict(a, b);
 		console.log("standalone retry conflicts before cutover and after retirement passed");
-		assert.equal(
-			(await b.db.transaction(inspectRuntime)).storage.retired,
-			true,
-		);
+		// A scan of retired_jobs would block behind this lock and invalidate the baseline.
+		await a.client.begin(async (locker) => {
+			await locker`lock table retired_jobs in access exclusive mode`;
+			const audit = await b.db.transaction(async (tx) => {
+				await tx.execute(sql`set local lock_timeout = '1s'`);
+				return auditRuns(tx);
+			}, { isolationLevel: "repeatable read" });
+			assert.equal(audit.runtime.storage.retired, true);
+			assert.equal(audit.imports.diff, null);
+			assert.ok(audit.archive.some((item) => item.type === "downloadImage" && item.destination === "download_runs"));
+			assert.ok(!JSON.stringify(audit).includes("example.org"));
+		});
 		await assert.rejects(b.db.select().from(jobs).execute());
 		await assert.rejects(
 			b.db.insert(jobs).values({ type: "downloadImage" }).execute(),

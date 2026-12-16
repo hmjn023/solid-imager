@@ -1,4 +1,4 @@
-import { lockWorkerPool } from "./job-repository";
+import { lockWorkerPool } from "./run-claims";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { localConnectionSchema } from "@solid-imager/core/sources";

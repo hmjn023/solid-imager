@@ -9,7 +9,7 @@ import { activeRuns as jobs } from "../run-storage";
 import { mediaSources } from "../schema";
 import { createTestDatabase } from "../tests/test-database";
 import { createImportBatch } from "./import-batch";
-import { createJobRepository } from "./job-repository";
+import { createRunServices } from "./run-services";
 
 const lawId = "import-batch-retry";
 const sourceId = "10000000-0000-4000-8000-000000000000";
@@ -388,7 +388,7 @@ oracleProperty({
 	},
 	owns: [
 		"src/repositories/import-batch.ts#settleImportTarget",
-		"src/repositories/job-repository.ts#retryFailedBatch",
+		"src/repositories/batch-progress.ts#retryFailedBatch",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -510,7 +510,7 @@ oracleProperty({
 	},
 	...jobDrivers<History>(lawId, {
 		jobs: async (history, observe) => {
-			let repository = createJobRepository(() => fixture.database);
+			let repository = createRunServices(() => fixture.database);
 			const batchId = await startBatch(history.targets);
 			const readJobs = () =>
 				fixture.database.select().from(jobs).orderBy(jobs.id);
@@ -520,7 +520,7 @@ oracleProperty({
 				let outcome: unknown;
 				switch (action.kind) {
 					case "reload":
-						repository = createJobRepository(() => fixture.database);
+						repository = createRunServices(() => fixture.database);
 						outcome = null;
 						break;
 					case "cancel":
@@ -622,7 +622,7 @@ oracleProperty({
 });
 
 it("settles the parent once when dispatch fails before item progress", async () => {
-	const repo = createJobRepository(() => fixture.database);
+	const repo = createRunServices(() => fixture.database);
 	await fixture.database.delete(jobs);
 	const parent = await repo.createBatch(
 		{

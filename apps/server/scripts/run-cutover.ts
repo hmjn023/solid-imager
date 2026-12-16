@@ -1,3 +1,4 @@
+import { auditRuns } from "../src/infrastructure/jobs/run-audit";
 import { destinationFor } from "../src/infrastructure/jobs/run-inventory";
 import {
 	auditImportRequests,
@@ -14,16 +15,22 @@ import {
 
 const [family, action, flag, rawEpoch] = process.argv.slice(2);
 if (
-	!(family === "runtime" && (action === "prepare" || action === "retire")) &&
+	!(family === "runtime" && ["prepare", "retire", "audit"].includes(action)) &&
 	(!["imports", "runtime"].includes(family) ||
 		!["inspect", "activate", "rollback"].includes(action))
 )
 	throw new Error(
-		"Specify imports|runtime inspect|prepare|retire(runtime only)|activate|rollback",
+		"Specify imports|runtime inspect|audit|prepare|retire(runtime only)|activate|rollback",
 	);
 try {
 	await ensurePgliteReady();
-	if (action === "inspect") {
+	if (action === "audit") {
+		console.log(
+			JSON.stringify(
+				await db.transaction(auditRuns, { isolationLevel: "repeatable read" }),
+			),
+		);
+	} else if (action === "inspect") {
 		console.log(
 			await db.transaction(async (tx) => {
 				if (family === "runtime") {

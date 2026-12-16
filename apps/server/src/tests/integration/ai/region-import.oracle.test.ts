@@ -20,7 +20,10 @@ import { db } from "~/infrastructure/db";
 import { services } from "~/infrastructure/service-registry";
 import { getThumbnailPath } from "~/infrastructure/jobs/thumbnails";
 import { mediaTasks } from "~/infrastructure/jobs/media-tasks";
-import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
+import {
+	JobRepository,
+	MediaProcessingRepository as states,
+} from "~/infrastructure/db/repositories";
 
 const mediaSourceId = crypto.randomUUID();
 const mediaId = crypto.randomUUID();
@@ -109,7 +112,6 @@ oracleProperty({
 				.from(mediaRelationsTable)
 				.where(eq(mediaRelationsTable.childMediaId, child)),
 		).toMatchObject([{ parentMediaId: mediaId, relationType: "derivative" }]);
-		const queue = services.getJobRepository();
 		for (const kind of ["metadata", "thumbnail"] as const) {
 			const claim = await mediaTasks.claim([kind]);
 			if (!claim) throw new Error("Missing " + kind);
@@ -129,7 +131,7 @@ oracleProperty({
 			).metadata();
 			expect(metadata.format).toBe("webp");
 		}
-		const pending = await queue.findPending(10);
+		const pending = await JobRepository.findPending(10);
 		for (const work of pending) {
 			expect(work.mediaSourceId).toBe(mediaSourceId);
 			expect(work.payload).toMatchObject({ mediaId: child });

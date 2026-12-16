@@ -3,7 +3,7 @@ import type {
 	JobStatus,
 	JobAttemptOutcome,
 	JobTerminalStatus,
-} from "../jobs/schemas";
+} from "./schemas";
 
 /** Persisted job state, including cancellation, retry and optional artifact metadata. */
 export type Job = {
@@ -44,13 +44,7 @@ export type JobOutput = {
 			error?: string,
 		) => Promise<void>;
 	};
-	write?: (
-		tx: Transaction,
-		queue: Pick<
-			IJobRepository,
-			"createIfUnique" | "create" | "setBatchTotal" | "setArtifact"
-		>,
-	) => Promise<void>;
+	write?: (tx: Transaction, queue: PublicationQueue) => Promise<void>;
 	progress?: { processed: number; failed: number };
 	afterCommit?: () => void;
 };
@@ -97,8 +91,7 @@ export type BatchProgress = {
 	total: number;
 };
 
-/** Port for job persistence, claiming, cancellation and batch progress updates. */
-export type IJobRepository = {
+export type RunAdmission = {
 	/** Server admission for standalone media. Parent-owned work retains its cancellation and progress contract. */
 	requestMediaProcessing?: (
 		sourceId: string,
@@ -118,56 +111,22 @@ export type IJobRepository = {
 		jobs: NewJob[],
 		options?: { ignoreConflicts?: boolean },
 	): Promise<number>;
-	/** Creates the non-executable parent and its dispatch request in one transaction. */
-	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
-	/** Resolves cancellation and the outcome atomically. Pending means a scheduled retry, null means lost ownership. */
-	finishAttempt(
-		id: string,
-		attemptCount: number,
-		outcome: JobAttemptOutcome,
-		claimToken: Job["claimToken"],
-		output?: JobOutput,
-	): Promise<JobTerminalStatus | "pending" | null>;
-	/** Finalizes an open aggregate only after its known item count is accounted for. */
-	finishBatch(id: string): Promise<JobTerminalStatus | null>;
 	createIfUnique(
 		job: NewJob,
-		owner?: import("../jobs/import-batch").ImportWorkOwner,
+		owner?: import("./import-batch").ImportWorkOwner,
 	): Promise<Job | null>;
-	findById(id: string): Promise<Job | null>;
-	/** Candidate types before dependency checks. Null means the scan was capped, so try all pools. */
-	peekPendingTypes(): Promise<string[] | null>;
-	findPending(
-		limit: number,
-		options?: {
-			excludeTypes?: string[];
-			includeTypes?: string[];
-		},
-	): Promise<Job[]>;
+};
+
+export type BatchRuns = {
+	/** Creates the non-executable parent and its dispatch request in one transaction. */
+	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
+	/** Finalizes an open aggregate only after its known item count is accounted for. */
+	finishBatch(id: string): Promise<JobTerminalStatus | null>;
 	/** Reopens failed work and its existing targets in one transaction. */
 	retryFailedBatch(
 		id: string,
 		replacementUploadId?: string,
 	): Promise<Job | null>;
-	requestCancellation(id: string): Promise<void>;
-	isCancellationRequested(id: string): Promise<boolean>;
-	setArtifact(
-		id: string,
-		artifact: {
-			path: string;
-			fileName: string;
-			contentType: string;
-			size: number;
-			expiresAt: Date;
-		},
-		claimToken: Job["claimToken"],
-	): Promise<void>;
-	update(
-		id: string,
-		data: Partial<Job>,
-		attempt?: number,
-		claimToken?: string | null,
-	): Promise<void>;
 	setBatchTotal(parentId: string, total: number): Promise<BatchProgress>;
 	recordBatchChildOutcome(
 		parentId: string,
@@ -187,6 +146,41 @@ export type IJobRepository = {
 		progressKey?: string,
 		amount?: number,
 	): Promise<BatchProgress | null>;
+};
+
+export type RunControl = {
+	findById(id: string): Promise<Job | null>;
+	requestCancellation(id: string): Promise<void>;
+	isCancellationRequested(id: string): Promise<boolean>;
+	setArtifact(
+		id: string,
+		artifact: {
+			path: string;
+			fileName: string;
+			contentType: string;
+			size: number;
+			expiresAt: Date;
+		},
+		claimToken: Job["claimToken"],
+	): Promise<void>;
+	update(
+		id: string,
+		data: Partial<Job>,
+		attempt?: number,
+		claimToken?: string | null,
+	): Promise<void>;
+};
+
+export type RunClaims = {
+	/** Candidate types before dependency checks. Null means the scan was capped, so try all pools. */
+	peekPendingTypes(): Promise<string[] | null>;
+	findPending(
+		limit: number,
+		options?: {
+			excludeTypes?: string[];
+			includeTypes?: string[];
+		},
+	): Promise<Job[]>;
 	claimPending(
 		limit: number,
 		options?: {
@@ -205,3 +199,25 @@ export type IJobRepository = {
 	): Promise<boolean>;
 	requeueStaleInProgress(): Promise<number>;
 };
+
+export type RunCompletion = {
+	/** Resolves cancellation and the outcome atomically. Pending means a scheduled retry, null means lost ownership. */
+	finishAttempt(
+		id: string,
+		attemptCount: number,
+		outcome: JobAttemptOutcome,
+		claimToken: Job["claimToken"],
+		output?: JobOutput,
+	): Promise<JobTerminalStatus | "pending" | null>;
+};
+
+export type PublicationQueue = Pick<RunAdmission, "create" | "createIfUnique"> &
+	Pick<BatchRuns, "setBatchTotal"> &
+	Pick<RunControl, "setArtifact">;
+export type MediaRuns = RunAdmission & Pick<RunControl, "findById" | "update">;
+export type RunWorker = RunClaims &
+	RunCompletion &
+	Pick<RunControl, "findById" | "isCancellationRequested">;
+/** Handlers can submit work and inspect progress but cannot claim or settle attempts. */
+export type RunOperations = RunAdmission & RunControl & BatchRuns;
+export type RunServices = RunOperations & RunClaims & RunCompletion;

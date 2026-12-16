@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { MediaMaintenanceRepository } from "@solid-imager/core/media";
 import type { SourceRepository } from "@solid-imager/core/sources";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunAdmission } from "@solid-imager/core/jobs";
 import { getSourceCacheDir } from "~/infrastructure/jobs/thumbnails";
 import { logger } from "~/infrastructure/logger";
 
@@ -29,7 +29,7 @@ function isForeignKeyViolation(error: unknown): boolean {
 export class MaintenanceService {
 	constructor(
 		private readonly mediaRepo: MaintenanceMediaIndex,
-		private readonly jobRepo: IJobRepository,
+		private readonly jobRepo: RunAdmission,
 		private readonly sourceRepo: SourceRepository,
 	) {}
 

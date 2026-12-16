@@ -22,7 +22,7 @@ import {
 } from "@solid-imager/core/media";
 import { getMediaTypeFromExtension } from "@solid-imager/core/media/files";
 import { isRecord } from "@solid-imager/core/utils";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { MediaRuns } from "@solid-imager/core/jobs";
 import {
 	type SourceRepository,
 	localConnectionSchema,
@@ -81,7 +81,7 @@ export class MediaUploadService {
 		private readonly mediaRepository: MediaUploadRepository,
 		private readonly sourceRepository: SourceRepository,
 		private readonly storageService: IMediaStorage,
-		private readonly jobRepo: IJobRepository,
+		private readonly jobRepo: MediaRuns,
 	) {}
 
 	async uploadMedia(

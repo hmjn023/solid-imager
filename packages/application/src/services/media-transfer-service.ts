@@ -23,7 +23,7 @@ import {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunAdmission } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import {
 	type SourceRepository,
@@ -55,7 +55,7 @@ export class MediaTransferService {
 		private readonly characterRepository: CharacterRepository,
 		private readonly ipRepository: IIpRepository,
 		private readonly transactionManager: TransactionManager,
-		private readonly jobRepo: IJobRepository,
+		private readonly jobRepo: RunAdmission,
 		private readonly eventPublisher: ISourceEventPublisher,
 		private readonly mediaDeletionEffects: MediaDeletionEffects,
 		private readonly logger: ILogger,

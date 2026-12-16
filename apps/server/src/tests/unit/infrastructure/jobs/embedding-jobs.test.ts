@@ -6,7 +6,7 @@ import {
 import {
 	type VectorJobAttempt,
 	importWorkOwner,
-	type IJobRepository,
+	type RunServices,
 } from "@solid-imager/core/jobs";
 import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
 import { runImportSubmission } from "~/infrastructure/services/import-submission";
@@ -161,7 +161,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 
 	it("restores connection JIT settings after empty and successful claims", async () => {
 		await database.execute(sql`SET jit = on`);
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const options = { includeTypes: ["auto_tagging"] };
 
 		expect(await repo.claimPending(1, options)).toHaveLength(0);
@@ -190,7 +190,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		).toHaveLength(1);
 	});
 	it("cancels the pending embedding targets and waits for an already-running attempt", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const batch = await queueEmbeddingBatch({
 			mediaSourceId: sourceId,
 			force: false,
@@ -219,7 +219,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("publishes the parent's cancellation when the final upload finishes after cancel", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const id = crypto.randomUUID();
 		const batch = await database.transaction((tx) =>
 			createImportBatch(tx, sourceId, [
@@ -239,7 +239,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		);
 	});
 	it("binds multiple download outputs once even when registration is replayed", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const group = await database.transaction((tx) =>
 			createImportBatch(tx, sourceId, [
 				{ label: "multi", work: { type: "downloadImage" } },
@@ -281,7 +281,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("fails an interrupted scan and settles abandoned reservations without double counting", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const scanId = crypto.randomUUID();
 		await database.transaction((tx) =>
 			createImportBatch(
@@ -300,7 +300,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("drains every preceding stage, accounts for failed targets once, and pages beyond 25", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const items = Array.from({ length: 27 }, (_, i) => ({
 			label: String(i),
 			skipped: i >= 2,
@@ -429,7 +429,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 	});
 	it("cancels only the selected import, fences late work and leaves a concurrent single import runnable", async () => {
-		const repo: IJobRepository = mocks.repository;
+		const repo: RunServices = mocks.repository;
 		const id = crypto.randomUUID();
 		const batch = await database.transaction((tx) =>
 			createImportBatch(

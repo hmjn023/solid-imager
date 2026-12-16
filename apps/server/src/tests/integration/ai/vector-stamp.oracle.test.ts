@@ -1,6 +1,6 @@
 import { retireTestJobs } from "@solid-imager/db/testing";
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
-import { createJobRepository, lockVectorWrite } from "@solid-imager/db";
+import { createRunServices, lockVectorWrite } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import { mediaSources, medias } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
@@ -25,7 +25,7 @@ vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
 vi.mock("~/infrastructure/services/embedding-search-service", () => ({
 	getEmbeddingSearchService: () => ({ extract }),
 }));
-const repo = createJobRepository(() => db);
+const repo = createRunServices(() => db);
 const mediaSourceId = crypto.randomUUID();
 const ids = [crypto.randomUUID(), crypto.randomUUID()].sort((a, b) =>
 	a.localeCompare(b),

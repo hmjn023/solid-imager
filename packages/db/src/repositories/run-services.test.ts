@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DrizzleExecutor } from "../types";
-import { createJobRepository } from "./job-repository";
+import { createRunServices } from "./run-services";
 
-describe("JobRepository", () => {
+describe("Run services", () => {
 	let mockExecutor: any;
 	let repository: any;
 
@@ -53,7 +53,7 @@ describe("JobRepository", () => {
 				.mockResolvedValue([{ id: "11111111-1111-4111-8111-111111111111" }]),
 		};
 
-		repository = createJobRepository(() => mockExecutor as DrizzleExecutor);
+		repository = createRunServices(() => mockExecutor as DrizzleExecutor);
 		mockExecutor.transaction = vi.fn(async (operation) =>
 			operation(mockExecutor),
 		);

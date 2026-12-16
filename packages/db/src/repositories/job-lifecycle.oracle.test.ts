@@ -6,7 +6,7 @@ import { afterAll, beforeAll } from "vitest";
 import { jobDrivers } from "../tests/job-drivers";
 import { activeRuns as jobs } from "../run-storage";
 import { createTestDatabase } from "../tests/test-database";
-import { createJobRepository } from "./job-repository";
+import { createRunServices } from "./run-services";
 
 const expiredAt = new Date("2000-01-01T00:00:00.000Z");
 
@@ -236,7 +236,7 @@ afterAll(async () => {
 	await fixture?.client.close();
 });
 
-const repository = createJobRepository(() => fixture.database);
+const repository = createRunServices(() => fixture.database);
 const staleAttempt = "old attempt after a reclaim";
 const requestedCancellation = "cancel request before finishing";
 const reclaimedHistory = "recovery gives the job to a new attempt";
@@ -247,18 +247,18 @@ oracleProperty({
 		statement:
 			"Only a running job's current attempt can finish it. Cancellation wins when requested before finishing; recovery makes expired work claimable again or finalizes its pending cancellation. Claims take the oldest pending jobs up to the requested limit.",
 		authority:
-			"The IJobRepository finishAttempt contract, the JobRepository recovery policy, and the server's job-state-persistence regressions.",
+			"The RunCompletion finishAttempt contract, the RunClaims recovery policy, and the server's job-state-persistence regressions.",
 		limits:
 			"Standalone processMedia and singleton tag dictionary refresh jobs on one database connection. Batch jobs, notification, and multi-connection locking are outside this law.",
 	},
 	owns: [
-		"src/repositories/job-repository.ts#create",
-		"src/repositories/job-repository.ts#createIfUnique",
-		"src/repositories/job-repository.ts#claimPending",
-		"src/repositories/job-repository.ts#buildSimpleClaimQuery",
-		"src/repositories/job-repository.ts#requestCancellation",
-		"src/repositories/job-repository.ts#finishAttempt",
-		"src/repositories/job-repository.ts#requeueStaleInProgress",
+		"src/repositories/run-admission.ts#create",
+		"src/repositories/run-admission.ts#createIfUnique",
+		"src/repositories/run-claims.ts#claimPending",
+		"src/repositories/run-claims.ts#buildSimpleClaimQuery",
+		"src/repositories/run-control.ts#requestCancellation",
+		"src/repositories/run-completion.ts#finishAttempt",
+		"src/repositories/run-claims.ts#requeueStaleInProgress",
 	],
 	histories: {
 		arbitrary: fc.array(actions, { minLength: 1, maxLength: 14 }),
@@ -515,7 +515,7 @@ oracleProperty({
 		authority: "enqueueMany ignoreConflicts and jobs primary key",
 		limits: "Client-assigned IDs, one connection, no mutable payload merge.",
 	},
-	owns: ["src/repositories/job-repository.ts#enqueueMany"],
+	owns: ["src/repositories/run-admission.ts#enqueueMany"],
 	histories: {
 		arbitrary: fc.array(
 			fc.array(fc.integer({ min: 0, max: 5 }), { minLength: 1, maxLength: 8 }),
