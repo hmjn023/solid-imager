@@ -1,3 +1,4 @@
+import { bindJsonb } from "../jsonb";
 import { mediaProcessingStates as states } from "../schema";
 import {
 	activeClaim,
@@ -185,7 +186,7 @@ function stampedWork(
 	const { sourceId, mediaId, payload } = request;
 	return {
 		...job,
-		payload: sql`${JSON.stringify({ ...payload, mediaId })}::text::jsonb || jsonb_build_object('workRevision',
+		payload: sql`${bindJsonb({ ...payload, mediaId })} || jsonb_build_object('workRevision',
  coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${mediaId} and ${medias.mediaSourceId}=${sourceId}),'missing'))`,
 	};
 }
@@ -274,7 +275,7 @@ function stampedVector(
 	const { mediaId, force, payload } = request;
 	return {
 		...job,
-		payload: sql`${JSON.stringify({ ...payload, mediaId, force })}::text::jsonb || jsonb_build_object('vectorRevision',${vectorRevisionSql(request)})`,
+		payload: sql`${bindJsonb({ ...payload, mediaId, force })} || jsonb_build_object('vectorRevision',${vectorRevisionSql(request)})`,
 	};
 }
 
@@ -583,7 +584,7 @@ export function createJobRepository(
 							// Bind text first so Bun.SQL does not encode serialized JSON again.
 							result:
 								outcome.status === "completed"
-									? sql`CASE WHEN ${cancel} THEN NULL ELSE ${JSON.stringify(outcome.result ?? null)}::text::jsonb END`
+									? sql`CASE WHEN ${cancel} THEN NULL ELSE ${bindJsonb(outcome.result ?? null)} END`
 									: null,
 							error:
 								outcome.status === "failed"
@@ -674,7 +675,7 @@ export function createJobRepository(
 								await tx
 									.update(jobs)
 									.set({
-										payload: sql`${normalizedPayloadExpression()} || ${JSON.stringify(progress)}::text::jsonb`,
+										payload: sql`${normalizedPayloadExpression()} || ${bindJsonb(progress)}`,
 										updatedAt: jobClock,
 									})
 									.where(
@@ -869,13 +870,17 @@ export function createJobRepository(
 				// attempt_count, so a late outcome from the old attempt cannot win.
 				const payload = normalizedPayloadExpression();
 				const workPayload = normalizedPayloadExpression(sql`w.payload`);
+				// The upload checkpoint itself may have been double-encoded by Bun.SQL.
+				const upload = normalizedPayloadExpression(
+					sql`(${workPayload}->'uploadInput')`,
+				);
 				await tx.execute(sql`
 					WITH reopened_work AS (
 						UPDATE active_runs w SET status='pending',available_at=NULL,retry_count=0,claim_token=NULL,lease_expires_at=NULL,error=NULL,result=NULL,started_at=NULL,finished_at=NULL,
 							cancel_requested_at=NULL,cancelled_at=NULL,updated_at=now(),
 							payload=CASE WHEN w.type IN ('import_upload','import_register')
 								THEN ${workPayload} || jsonb_build_object('retrySubmission',true,'awaitingFile',
-									w.type='import_upload' AND (w.id IS NOT DISTINCT FROM ${replacementUploadId ?? null}::uuid OR coalesce((${workPayload}#>>'{uploadInput,expiresAt}')::bigint,0) <= extract(epoch from now())*1000))
+									w.type='import_upload' AND (w.id IS NOT DISTINCT FROM ${replacementUploadId ?? null}::uuid OR coalesce((${upload}->>'expiresAt')::bigint,0) <= extract(epoch from now())*1000))
 								ELSE w.payload END
 						FROM active_runs target WHERE target.parent_id=${id}::uuid AND target.type='import_batch_target'
 						  AND w.parent_id=target.id AND ((target.status='failed' AND w.status='failed')

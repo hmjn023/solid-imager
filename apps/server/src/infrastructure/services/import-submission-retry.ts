@@ -1,6 +1,6 @@
 import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
 import { retryPayload } from "~/infrastructure/jobs/job-payloads";
-import { activeClaim, jobClock } from "@solid-imager/db";
+import { bindJsonb, activeClaim, jobClock } from "@solid-imager/db";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -80,7 +80,7 @@ export async function submitBatchUpload(
 			const [saved] = await db
 				.update(jobs)
 				.set({
-					payload: sql`payload || jsonb_build_object('uploadInput',${JSON.stringify(input)}::jsonb)`,
+					payload: sql`payload || jsonb_build_object('uploadInput',${bindJsonb(input)})`,
 				})
 				.where(
 					and(

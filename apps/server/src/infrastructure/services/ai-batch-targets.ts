@@ -1,4 +1,4 @@
-import { createFixedMediaBatch, authority } from "@solid-imager/db";
+import { bindJsonb, createFixedMediaBatch, authority } from "@solid-imager/db";
 import type { ThumbnailSize } from "@solid-imager/core/thumbnails";
 import {
 	CCIP_EMBEDDING_VERSION,
@@ -140,7 +140,7 @@ export async function queueFixedBatch(
 						.where(
 							and(
 								eq(medias.mediaSourceId, input.mediaSourceId),
-								sql`${medias.id} in (select jsonb_array_elements_text(${JSON.stringify(input.ids)}::text::jsonb)::uuid)`,
+								sql`${medias.id} in (select jsonb_array_elements_text(${bindJsonb(input.ids)})::uuid)`,
 							),
 						)
 				: input.kind === "ccip"

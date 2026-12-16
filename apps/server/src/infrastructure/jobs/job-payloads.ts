@@ -57,13 +57,26 @@ export const batchPayloadSchema = batchCcipExtractionRequestSchema.extend({
 	total: z.number().int().nonnegative().default(0),
 });
 
-const uploadInputSchema = z.object({
-	attempt: z.number().int().positive(),
-	expiresAt: z.number(),
-	name: z.string(),
-	mime: z.string(),
-	options: uploadMediaRequestSchema,
-});
+// Older Bun.SQL writers stored this one nested object as JSON text.
+// Decode one layer only, then validate exactly like a new checkpoint.
+const uploadInputSchema = z.preprocess(
+	(value) => {
+		if (typeof value !== "string") return value;
+		try {
+			const decoded: unknown = JSON.parse(value);
+			return decoded;
+		} catch {
+			return value;
+		}
+	},
+	z.object({
+		attempt: z.number().int().positive(),
+		expiresAt: z.number(),
+		name: z.string(),
+		mime: z.string(),
+		options: uploadMediaRequestSchema,
+	}),
+);
 export const retryPayload = z.object({
 	relativePath: z.string().optional(),
 	uploadInput: uploadInputSchema.optional(),

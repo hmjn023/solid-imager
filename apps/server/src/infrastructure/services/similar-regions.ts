@@ -5,7 +5,7 @@ import type {
 	SimilarRegionsResult,
 } from "@solid-imager/core/tagging";
 import { regionVectorInputSchema } from "@solid-imager/core/processing";
-import { regionVectorRevision } from "@solid-imager/db";
+import { bindJsonb, regionVectorRevision } from "@solid-imager/db";
 import {
 	mediaRegions as r,
 	medias as m,
@@ -132,7 +132,7 @@ export async function similarRegions(
 			sourceId,
 			and(
 				ne(r.mediaId, input.mediaId),
-				sql`${s.input} @> ${JSON.stringify(profile)}::jsonb`,
+				sql`${s.input} @> ${bindJsonb(profile)}`,
 			),
 			anchor.vector,
 		)

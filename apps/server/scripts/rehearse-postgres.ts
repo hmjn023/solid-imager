@@ -1605,6 +1605,18 @@ dynamic_library_path='${extensions}/lib/postgresql:$libdir'`
 	await interruptWorker("after");
 	await crash();
 	await runCutover();
+	// Route the application DB singleton and upload staging to this disposable cluster only.
+	Object.assign(process.env, {
+		DB_POSTGRES_DRIVER: "bun-sql",
+		DB_HOST: env.PGHOST,
+		PGPORT: port,
+		POSTGRES_DB: "postgres",
+		POSTGRES_USER: env.PGUSER,
+		POSTGRES_PASSWORD: password,
+		SOLID_IMAGER_JOB_TRANSFER_DIR: join(root, "transfers"),
+	});
+	const { checkJsonbBindings } = await import("../src/tests/rehearsal/jsonb-bindings");
+	await checkJsonbBindings(root);
 	console.log("durable recovery and stale attempt rejection passed");
 } finally {
 	if (await Bun.file(join(data, "postmaster.pid")).exists())
