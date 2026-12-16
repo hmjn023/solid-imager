@@ -94,7 +94,12 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 			<div class="flex flex-wrap gap-1">
 				<Button
 					size="sm"
-					variant={regions() ? "secondary" : "outline"}
+					variant="outline"
+					class={
+						regions()
+							? "border-primary bg-accent text-primary hover:bg-accent hover:text-primary"
+							: ""
+					}
 					aria-pressed={regions()}
 					onClick={() => {
 						setRegions(!regions());
@@ -107,7 +112,12 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 					{(filter) => (
 						<Button
 							size="sm"
-							variant={filter === status() ? "secondary" : "ghost"}
+							variant="outline"
+							class={
+								filter === status()
+									? "border-primary bg-accent text-primary hover:bg-accent hover:text-primary"
+									: ""
+							}
 							aria-pressed={filter === status()}
 							onClick={() => {
 								setOffset(0);
@@ -150,7 +160,10 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 											<p class="truncate font-medium" title={item.fileName}>
 												{item.fileName}
 											</p>
-											<p class="break-all text-xs text-muted-foreground">
+											<p
+												class="truncate text-xs text-muted-foreground"
+												title={item.regionId ?? item.mediaId}
+											>
 												{item.regionId ?? item.mediaId}
 											</p>
 										</div>
@@ -159,7 +172,15 @@ function ProcessingRows(props: { client: ProcessingClient }) {
 												{item.regionId && item.kind === "ccip"
 													? t("processing.regionCcip")
 													: taskLabel(item.kind)}{" "}
-												· {statusLabel(item.status)}
+												<span
+													class={
+														item.status === "failed"
+															? "rounded-md bg-destructive/10 px-2 text-xs text-destructive"
+															: "rounded-md bg-muted px-2 text-xs"
+													}
+												>
+													{statusLabel(item.status)}
+												</span>
 											</p>
 											<p class="text-xs text-muted-foreground">
 												{t("processing.attempts", { count: item.attemptCount })}

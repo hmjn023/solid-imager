@@ -321,6 +321,12 @@ export const ja = defineLocale({
 	"characterClusteringStart.stableGroupsEOM": "安定したグループ（EOM）",
 	"characterClusteringStart.startClustering": "クラスタリングを開始",
 	"regions.discard": "人物領域の未保存の変更を破棄して移動しますか？",
+	"regions.title": "人物領域",
+	"regions.targetType": "関連付けの種類",
+	"regions.searchHint":
+		"条件を指定して「領域を検索」を押してください。条件なしで登録済みの全領域を検索できます。",
+	"regions.saveFirst": "変更を保存すると、関連付けとタグ操作ができます。",
+	"regions.settings": "抽出設定",
 	"regions.whole": "画像全体",
 	"regions.manage": "人物領域を管理",
 	"regions.gallery": "領域を検索",

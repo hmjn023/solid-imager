@@ -19,6 +19,7 @@ import {
 	untrack,
 	createEffect,
 	createMemo,
+	createUniqueId,
 	createSignal,
 	For,
 	onCleanup,
@@ -53,6 +54,7 @@ export function regionRef({ id, mediaId, revision }: MediaRegion): RegionRef {
 }
 export const regionChanged = new EventTarget();
 export function CharacterCropModal(props: CharacterCropModalProps) {
+	const settingsId = createUniqueId();
 	const [rows, setRows] = createSignal<MediaRegion[]>([]);
 	const [selected, setSelected] = createSignal<string[]>([]);
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
@@ -86,6 +88,9 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 		transparent,
 		(input) => props.api.renderRegion(input),
 	);
+	const selectable = () => visible().filter((row) => !row.stale);
+	const allSelected = () =>
+		checked().length > 0 && checked().length === selectable().length;
 	const checked = () =>
 		visible().filter((r) => !r.stale && selected().includes(r.id));
 	function toggle(id: string) {
@@ -185,8 +190,19 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	return (
 		<Dialog
 			open={props.isOpen}
-			onOpenChange={(open) => {
-				if (!open && !busy()) props.onClose();
+			onOpenChange={(open, details) => {
+				if (open) return;
+				if (busy()) {
+					details.cancel();
+					return;
+				}
+				const settingsPanel = document.getElementById(settingsId);
+				if (settingsPanel?.popover && settingsPanel.matches(":popover-open")) {
+					details.cancel();
+					settingsPanel.hidePopover();
+					return;
+				}
+				props.onClose();
 			}}
 		>
 			<DialogContent
@@ -253,25 +269,6 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 										</Checkbox>
 									</div>
 								</div>
-								<fieldset class="min-w-0 shrink-0 rounded-lg border px-2">
-									<legend class="px-1 text-sm font-medium">
-										{t("regions.extractOnSave")}
-									</legend>
-									<div class="flex flex-wrap gap-x-3 gap-y-1">
-										<For each={["ccip", "gemma2", "pixai"] as const}>
-											{(model) => (
-												<Checkbox
-													class="flex min-h-11 items-center gap-2 text-sm"
-													checked={settings()[model]}
-													onChange={(value) => update(model, value)}
-												>
-													<CheckboxControl />
-													<CheckboxLabel>{t(`regions.${model}`)}</CheckboxLabel>
-												</Checkbox>
-											)}
-										</For>
-									</div>
-								</fieldset>
 								<div class="crop-workspace grid min-h-0 min-w-0 flex-1 gap-2 md:grid-cols-2">
 									<div class="crop-original grid min-h-0 min-w-0 place-items-center">
 										<div class="relative h-fit w-fit max-w-full">
@@ -288,15 +285,21 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 															style={{ "--region-box": boxStyle(row.box) }}
 															class={
 																selected().includes(row.id)
-																	? "region-box absolute border-2 border-primary bg-primary/20"
-																	: "region-box absolute border-2 border-background"
+																	? "region-box absolute border-2 border-primary bg-primary/20 ring-1 ring-foreground/60"
+																	: "region-box absolute border-2 border-background ring-1 ring-foreground/60"
 															}
 															aria-pressed={
 																selected().includes(row.id) ? "true" : "false"
 															}
 															onClick={() => toggle(row.id)}
 														>
-															<span class="absolute top-0 left-0 rounded-sm bg-background px-1 text-sm">
+															<span
+																class={
+																	selected().includes(row.id)
+																		? "absolute top-0 left-0 rounded-sm bg-primary px-1 text-sm text-primary-foreground"
+																		: "absolute top-0 left-0 rounded-sm bg-background px-1 text-sm"
+																}
+															>
 																{index() + 1}
 															</span>
 														</button>
@@ -305,10 +308,9 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											</For>
 										</div>
 									</div>
-									<div
-										role="region"
+									<section
 										aria-label={t("regions.previews")}
-										tabindex="0"
+
 										class="relative scrollbar-stable min-h-0 min-w-0 space-y-2 overflow-y-auto overscroll-contain p-1"
 									>
 										<For
@@ -320,19 +322,22 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											}
 										>
 											{(row, index) => (
-												<div class="flex flex-wrap items-center gap-2 rounded-lg border p-2">
+												<article class="grid min-w-0 grid-cols-content-action items-center gap-2 rounded-lg border p-2">
 													<Checkbox
 														checked={selected().includes(row.id)}
 														disabled={row.stale}
 														onChange={() => toggle(row.id)}
-														class="flex min-h-11 items-center gap-2"
+														class="flex min-h-11 min-w-0 items-center gap-2 break-all"
 													>
 														<CheckboxControl />
 														<CheckboxLabel>
 															{t("regions.region", {
 																number: String(index() + 1),
 															})}{" "}
-															{row.label} · {t(`regions.${row.state}`)}{" "}
+															{row.label}{" "}
+															<span class="rounded-md bg-muted px-1 text-xs">
+																{t(`regions.${row.state}`)}
+															</span>{" "}
 															{row.score !== null
 																? Math.round(row.score * 100) + "%"
 																: ""}
@@ -391,80 +396,143 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 														>
 															{t("actions.edit")}
 														</Button>
-														<Show when={row.state === "excluded"}>
-															<Button
-																variant="outline"
-																onClick={() =>
-																	void run(() =>
-																		props.api.changeRegion({
-																			...regionRef(row),
-																			action: "state",
-																			state: "candidate",
-																		}),
-																	)
+
+														<div class="col-span-2 flex flex-wrap items-center gap-2">
+															<Show
+																when={preview(row.id)}
+																fallback={
+																	<p class="w-full text-sm text-muted-foreground">
+																		{preview(row.id) === null ? (
+																			<>
+																				{t("regions.previewFailed")}{" "}
+																				<Button
+																					variant="outline"
+																					size="sm"
+																					onClick={() => preview.retry(row.id)}
+																				>
+																					{t("actions.retry")}
+																				</Button>
+																			</>
+																		) : (
+																			t("regions.working")
+																		)}
+																	</p>
 																}
+																keyed
 															>
-																{t("regions.restore")}
-															</Button>
-														</Show>
-														<Show
-															when={preview(row.id)}
-															fallback={
-																<p class="w-full text-sm text-muted-foreground">
-																	{preview(row.id) === null
-																		? t("regions.previewFailed")
-																		: t("regions.working")}
-																</p>
-															}
-															keyed
-														>
-															{(crop) => (
-																<>
-																	<img
-																		class="max-h-64 w-full object-contain bg-checkerboard"
-																		src={`data:image/${crop.format};base64,${crop.imageBase64}`}
-																		alt={row.label}
-																	/>
-																	<a
-																		class={buttonVariants({
-																			variant: "outline",
-																			size: "sm",
-																		})}
-																		href={`data:image/${crop.format};base64,${crop.imageBase64}`}
-																		download={`${props.media.fileName}-${index() + 1}.${crop.format}`}
-																	>
-																		{t("characterCropModal.downloadCrop")}
-																	</a>
-																	<Button
-																		size="sm"
-																		variant="secondary"
-																		onClick={() =>
-																			void run(async () => {
-																				await props.api.materializeRegion({
-																					...regionRef(row),
-																					transparent: transparent(),
-																				});
-																				setNotice(t("regions.created"));
-																			})
-																		}
-																	>
-																		{t("regions.materialize")}
-																	</Button>
-																</>
-															)}
-														</Show>
+																{(crop) => (
+																	<>
+																		<img
+																			class="max-h-64 w-full object-contain bg-checkerboard"
+																			src={`data:image/${crop.format};base64,${crop.imageBase64}`}
+																			alt={row.label}
+																		/>
+																		<a
+																			class={buttonVariants({
+																				variant: "outline",
+																				size: "sm",
+																			})}
+																			href={`data:image/${crop.format};base64,${crop.imageBase64}`}
+																			download={`${props.media.fileName}-${index() + 1}.${crop.format}`}
+																		>
+																			{t("characterCropModal.downloadCrop")}
+																		</a>
+																		<Button
+																			size="sm"
+																			variant="secondary"
+																			onClick={() =>
+																				void run(async () => {
+																					await props.api.materializeRegion({
+																						...regionRef(row),
+																						transparent: transparent(),
+																					});
+																					setNotice(t("regions.created"));
+																				})
+																			}
+																		>
+																			{t("regions.materialize")}
+																		</Button>
+																	</>
+																)}
+															</Show>
+															<Show when={row.state === "excluded"}>
+																<Button
+																	variant="outline"
+																	onClick={() =>
+																		void run(() =>
+																			props.api.changeRegion({
+																				...regionRef(row),
+																				action: "state",
+																				state: "candidate",
+																			}),
+																		)
+																	}
+																>
+																	{t("regions.restore")}
+																</Button>
+															</Show>
+														</div>
 													</Show>
-												</div>
+												</article>
 											)}
 										</For>
-									</div>
+									</section>
 								</div>
 								<div class="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2 text-sm">
-									<span class="text-sm">
+									<Button
+										size="sm"
+										variant="ghost"
+										disabled={!selectable().length}
+										onClick={() =>
+											setSelected(
+												allSelected() ? [] : selectable().map((row) => row.id),
+											)
+										}
+									>
+										{allSelected()
+											? t("searchToolbar.clearAll")
+											: t("importReviewModal.selectAll")}
+									</Button>
+									<span class="mr-auto text-sm">
 										{t("regions.selected", {
 											count: String(checked().length),
 										})}
 									</span>
+									<Button
+										type="button"
+										size="sm"
+										variant="outline"
+										popovertarget={settingsId}
+									>
+										{t("regions.settings")}
+									</Button>
+									<div
+										id={settingsId}
+										popover="auto"
+										class="m-auto max-w-full rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg"
+									>
+										<fieldset class="min-w-0 shrink-0 rounded-lg border px-2">
+											<legend class="px-1 text-sm font-medium">
+												{t("regions.extractOnSave")}
+											</legend>
+											<div class="flex flex-wrap gap-x-3 gap-y-1">
+												<For each={["ccip", "gemma2", "pixai"] as const}>
+													{(model) => (
+														<Checkbox
+															class="flex min-h-11 items-center gap-2 text-sm"
+															checked={settings()[model]}
+															onChange={(value) => update(model, value)}
+														>
+															<CheckboxControl />
+															<CheckboxLabel>
+																{t(`regions.${model}`)}
+															</CheckboxLabel>
+														</Checkbox>
+													)}
+												</For>
+											</div>
+										</fieldset>
+									</div>
 									<Button
 										disabled={!checked().length}
 										onClick={() => batch("registered")}
