@@ -1,3 +1,4 @@
+import { activeRuns } from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
@@ -111,7 +112,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		// Claims change session settings in two tests. Sources own the media
 		// and embedding rows, but standalone jobs can have no source.
 		await client.exec("RESET ALL");
-		await database.delete(schema.jobs);
+		await database.delete(activeRuns);
 		await database.delete(schema.mediaSources);
 		mocks.extract.mockReset();
 		vi.clearAllMocks();
@@ -290,7 +291,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				scanId,
 			),
 		);
-		await database.update(schema.jobs).set({ updatedAt: new Date(0) });
+		await database.update(activeRuns).set({ updatedAt: new Date(0) });
 		expect(await repo.requeueStaleInProgress()).toBe(1);
 		expect(await repo.requeueStaleInProgress()).toBe(0);
 		expect(await repo.findById(scanId)).toMatchObject({
@@ -345,9 +346,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		// The turn began before these preparation jobs created all their tagging work.
 		// A late member of the same batch must still run before switching models.
 		await database
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({ createdAt: sql`now() + interval '1 hour'` })
-			.where(eq(schema.jobs.type, "auto_tagging"));
+			.where(eq(activeRuns.type, "auto_tagging"));
 		const done = { status: "completed" as const, result: null };
 		await repo.finishAttempt(a.id, 1, done, a.claimToken);
 		expect(
@@ -550,9 +551,9 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		await processEmbeddingBatchJob(job);
 		expect(mocks.extract).not.toHaveBeenCalled();
 		await database
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({ attemptCount: 1, cancelRequestedAt: null })
-			.where(eq(schema.jobs.id, job.id));
+			.where(eq(activeRuns.id, job.id));
 		await processEmbeddingBatchJob(job);
 		expect(mocks.extract).not.toHaveBeenCalled();
 		await expect(
@@ -644,7 +645,7 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 				output.write = async (tx, queue) => {
 					await write(tx, queue);
 					await requireJobTransaction(tx)
-						.update(schema.jobs)
+						.update(activeRuns)
 						.set({ leaseExpiresAt: new Date(0) });
 				};
 			},

@@ -1,5 +1,5 @@
 import { createRepositories } from "@solid-imager/db";
-import { jobs } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import {

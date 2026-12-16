@@ -48,6 +48,21 @@ const boundary = {
 			}
 			if (typeof specifier !== "string") return;
 			const [source] = specifier.split(/[?#]/);
+			if (source === "@solid-imager/db/migrations") {
+				const file = path.relative(root, filename).split(path.sep).join("/");
+				if (
+					file !== "apps/server/drizzle-schema.ts" &&
+					!file.startsWith("apps/server/scripts/") &&
+					!file.startsWith("apps/server/src/tests/")
+				) {
+					context.report({
+						node,
+						message:
+							"Legacy jobs storage is reserved for migration tooling and recovery tests. Use activeRuns at runtime.",
+					});
+					return;
+				}
+			}
 			if (source.startsWith(".") || path.isAbsolute(source)) {
 				const target = ownerOf(path.resolve(path.dirname(filename), source));
 				if (target !== owner) {

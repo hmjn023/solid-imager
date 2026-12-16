@@ -1,5 +1,6 @@
 import { eq, sql } from "drizzle-orm";
-import { importRequests, jobs } from "../schema";
+import { legacyJobs as jobs } from "../legacy-jobs";
+import { importRequests } from "../schema";
 import type { DrizzleExecutor } from "../types";
 
 // Use one statement snapshot. Never return raw input, URLs or session credentials.

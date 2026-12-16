@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { copyFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { DrizzleExecutor } from "@solid-imager/db";
+import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import {
 	authors,
 	characters,
@@ -12,7 +13,6 @@ import {
 	mediaSources,
 	mediaTags,
 	tags,
-	jobs,
 	ccipEmbeddings,
 } from "@solid-imager/db/schema";
 import { inArray, sql } from "drizzle-orm";

@@ -1,3 +1,4 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -6,13 +7,13 @@ import { oracleProperty, pass, differs } from "@tanstack/oracles";
 import fc from "fast-check";
 import { eq } from "drizzle-orm";
 import { defaultAppConfig } from "@solid-imager/core/config";
-import type { JobOutput } from "@solid-imager/core/jobs";
+import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { CCIP_MODEL, CCIP_EMBEDDING_VERSION } from "@solid-imager/core/search";
 import { requireJobTransaction } from "@solid-imager/db";
+import { activeRuns as jobs } from "@solid-imager/db";
 import {
 	mediaSources,
 	medias,
-	jobs,
 	mediaGenerationInfo,
 	mediaProcessingStates,
 	ccipEmbeddings,
@@ -110,6 +111,7 @@ vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
 	},
 }));
 beforeAll(async () => {
+	await retireTestJobs(db);
 	dir = await fs.mkdtemp(path.join(tmpdir(), "media-tasks-"));
 	config.storage.thumbnailDir = path.join(dir, "cache");
 	config.jobs.enableAutoEmbeddingExtraction = false;
@@ -285,7 +287,14 @@ it("keeps EmbeddingGemma separate and shares the caller transaction", async () =
 	}
 });
 
-import { processMediaTicket } from "~/infrastructure/jobs/media-tickets";
+import { processMediaTicket as runTicket } from "~/infrastructure/jobs/media-tickets";
+import { processJob } from "~/infrastructure/services/job-dispatch-service";
+function processMediaTicket(job: Job, output: JobOutput) {
+	return processJob(job, undefined, output, runTicket).then((result) => {
+		expect(result).toBeUndefined();
+		return !!output.media;
+	});
+}
 import {
 	backfillMediaPage,
 	listProcessing,

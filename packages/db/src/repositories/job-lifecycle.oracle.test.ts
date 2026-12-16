@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
 import { jobDrivers } from "../tests/job-drivers";
-import { jobs } from "../schema";
+import { activeRuns as jobs } from "../run-storage";
 import { createTestDatabase } from "../tests/test-database";
 import { createJobRepository } from "./job-repository";
 
@@ -229,7 +229,7 @@ function checkpoint(index: number, action: Action) {
 let fixture: Awaited<ReturnType<typeof createTestDatabase>>;
 
 beforeAll(async () => {
-	fixture = await createTestDatabase();
+	fixture = await createTestDatabase({ retireJobs: true });
 }, 60_000);
 
 afterAll(async () => {

@@ -1,4 +1,4 @@
-import { currentJobRevision } from "@solid-imager/db";
+import { retryStandaloneRun } from "@solid-imager/db";
 import { stat } from "node:fs/promises";
 import {
 	isJobTransferPath,
@@ -335,64 +335,24 @@ export const jobsRouter = os.router({
 					message: "Restore input expired or missing. Submit a new restore.",
 				});
 		}
-		const revision = current ? currentJobRevision(current) : undefined;
-		const [requeued] = await db
-			.update(jobs)
-			.set({
-				status: "pending",
-				claimToken: null,
-				leaseExpiresAt: null,
-				availableAt: null,
-				retryCount: 0,
-				error: null,
-				result: null,
-				cancelRequestedAt: null,
-				cancelledAt: null,
-				startedAt: null,
-				finishedAt: null,
-				artifactPath: null,
-				artifactFileName: null,
-				artifactContentType: null,
-				artifactSize: null,
-				artifactExpiresAt: null,
-				updatedAt: new Date(),
-			})
-			.where(and(eq(jobs.id, input.id), eq(jobs.status, "failed"), revision))
-			.returning()
-			.catch((error: unknown) => {
-				const cause = error instanceof Error ? error.cause : undefined;
-				if (
-					isRecord(cause) &&
-					(cause.code === "23505" || cause.errno === "23505") &&
-					(cause.constraint === "uq_jobs_active_thumbnail" ||
-						cause.constraint_name === "uq_jobs_active_thumbnail" ||
-						cause.constraint === "uq_jobs_active_media_work" ||
-						cause.constraint_name === "uq_jobs_active_media_work" ||
-						cause.constraint === "uq_jobs_active_vector" ||
-						cause.constraint_name === "uq_jobs_active_vector")
-				) {
-					throw new ORPCError("CONFLICT", {
-						message: "Equivalent media work is already active",
-					});
-				}
-				throw error;
+		if (!current)
+			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
+		const retry = await retryStandaloneRun(db, current);
+		if (retry.status === "conflict")
+			throw new ORPCError("CONFLICT", {
+				message: "Equivalent media work is already active",
 			});
-		if (!requeued) {
-			if (revision)
-				throw new ORPCError("CONFLICT", {
-					message: "Job or media changed. Start a new request.",
-				});
-			const [current] = await db
-				.select({ id: jobs.id })
-				.from(jobs)
-				.where(eq(jobs.id, input.id));
-			if (!current) {
-				throw new ORPCError("NOT_FOUND", { message: "Job not found" });
-			}
+		if (retry.status === "stale")
+			throw new ORPCError("CONFLICT", {
+				message: "Job or media changed. Start a new request.",
+			});
+		if (retry.status === "missing")
+			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
+		if (retry.status === "invalid")
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only failed jobs can be retried",
 			});
-		}
+		const requeued = retry.job;
 		notifyJob("job-retried", {
 			jobId: requeued.id,
 			message: "Job queued for retry",

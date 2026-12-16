@@ -1,3 +1,4 @@
+import type { MediaTaskKind } from "@solid-imager/core/processing";
 import { z } from "zod";
 import { startCharacterClusteringSchema } from "@solid-imager/core/characters";
 import {
@@ -104,21 +105,32 @@ type Operations = {
 	exportSource(): Promise<unknown>;
 	restoreSource(): Promise<unknown>;
 };
-function workerJob<T extends string, P extends z.ZodType>(
+export type MediaTicketPlan = {
+	targets: { mediaId: string; kind: MediaTaskKind }[];
+	force: boolean;
+	grouped?: boolean;
+	ingestion?: { skipMetadataExtraction: boolean };
+};
+
+function workerJob<T extends string, P extends object>(
 	type: T,
-	payload: P,
-	execute: (operations: Operations) => Promise<unknown>,
-	scope: "global" | "source" = "source",
+	payload: z.ZodType<P>,
+	execute: (operations: Operations, payload: P) => Promise<unknown>,
+	options: {
+		global?: boolean;
+		mediaPlan?: (payload: P) => MediaTicketPlan;
+	} = {},
 ) {
 	return z
 		.object({
 			type: z.literal(type),
 			payload,
-			mediaSourceId: scope === "source" ? z.uuid() : z.uuid().nullable(),
+			mediaSourceId: options.global ? z.uuid().nullable() : z.uuid(),
 		})
 		.transform((data) => ({
 			...data,
-			execute,
+			execute: (ops: Operations) => execute(ops, data.payload),
+			mediaPlan: options.mediaPlan?.(data.payload),
 		}));
 }
 
@@ -129,28 +141,32 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 		"tag_dictionary_refresh",
 		tagDictionaryJobPayloadSchema,
 		(ops) => ops.refreshDictionary(),
-		"global",
+		{ global: true },
 	),
 	workerJob(
 		"character_clustering",
 		startCharacterClusteringSchema,
 		(ops) => ops.clusterCharacters(),
-		"global",
+		{ global: true },
 	),
-	z
-		.object({
-			type: z.literal("processMedia"),
-			mediaSourceId: z.uuid(),
-			payload: z.object({
-				mediaId: z.uuid(),
-				sourcePath: z.string().min(1),
-				skipMetadataExtraction: z.boolean().optional(),
-			}),
-		})
-		.transform((data) => ({
-			...data,
-			execute: (ops: Operations) => ops.prepareMedia(data.payload.mediaId),
-		})),
+	workerJob(
+		"processMedia",
+		z.object({
+			mediaId: z.uuid(),
+			sourcePath: z.string().min(1),
+			skipMetadataExtraction: z.boolean().optional(),
+		}),
+		(ops, payload) => ops.prepareMedia(payload.mediaId),
+		{
+			mediaPlan: ({ mediaId, skipMetadataExtraction = false }) => {
+				const targets: MediaTicketPlan["targets"] = [];
+				if (!skipMetadataExtraction)
+					targets.push({ mediaId, kind: "metadata" });
+				targets.push({ mediaId, kind: "thumbnail" });
+				return { targets, force: true, ingestion: { skipMetadataExtraction } };
+			},
+		},
+	),
 	workerJob(
 		"import_upload",
 		retryPayload.extend({
@@ -169,7 +185,12 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 		downloadItemSchema.required({ targetUrl: true }),
 		(ops) => ops.download(),
 	),
-	workerJob("auto_tagging", autoTaggingPayloadSchema, (ops) => ops.tag()),
+	workerJob("auto_tagging", autoTaggingPayloadSchema, (ops) => ops.tag(), {
+		mediaPlan: ({ mediaId, force = false }) => ({
+			targets: [{ mediaId, kind: "tagging" }],
+			force,
+		}),
+	}),
 	workerJob(
 		"extract_embedding_vector",
 		embeddingExtractionPayloadSchema,
@@ -179,10 +200,25 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 		"extract_embedding_batch",
 		batchPayloadSchema,
 		(ops) => ops.embedBatch(),
-		"global",
+		{ global: true },
 	),
-	workerJob("extract_ccip_vector", extractionPayloadSchema, (ops) =>
-		ops.extractCcip(),
+	workerJob(
+		"extract_ccip_vector",
+		extractionPayloadSchema,
+		(ops) => ops.extractCcip(),
+		{
+			mediaPlan: (payload) => {
+				const ids = new Set(payload.mediaIds ?? [payload.mediaId]);
+				return {
+					targets: Array.from(ids, (mediaId) => ({
+						mediaId,
+						kind: "ccip" as const,
+					})),
+					force: payload.force,
+					grouped: ids.size > 1,
+				};
+			},
+		},
 	),
 	z
 		.object({
@@ -199,16 +235,24 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 		"bulk_tagging_dispatch",
 		bulkTaggingDispatchPayloadSchema,
 		(ops) => ops.dispatchTags(),
-		"global",
+		{ global: true },
 	),
 	workerJob(
 		"batch_ccip_dispatch",
 		batchCcipDispatchPayloadSchema,
 		(ops) => ops.dispatchCcip(),
-		"global",
+		{ global: true },
 	),
-	workerJob("generate_thumbnail", generateThumbnailJobPayloadSchema, (ops) =>
-		ops.thumbnail(),
+	workerJob(
+		"generate_thumbnail",
+		generateThumbnailJobPayloadSchema,
+		(ops) => ops.thumbnail(),
+		{
+			mediaPlan: ({ mediaId }) => ({
+				targets: [{ mediaId, kind: "thumbnail" }],
+				force: true,
+			}),
+		},
 	),
 	workerJob("source_export", sourceExportJobPayloadSchema, (ops) =>
 		ops.exportSource(),

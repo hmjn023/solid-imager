@@ -8,7 +8,6 @@ import {
 import {
 	mediaTaskSchema,
 	type MediaProcessingClaim,
-	type MediaTaskKind,
 } from "@solid-imager/core/processing";
 import { isRecord } from "@solid-imager/core/utils";
 import { requireJobTransaction } from "@solid-imager/db";
@@ -18,7 +17,7 @@ import { getExecutor, withJobExecutor } from "../db/executor";
 import { MediaProcessingRepository as repo } from "../db/repositories";
 import { services } from "../service-registry";
 import { lockCurrentJob } from "./claim-guard";
-import { workerJobSchema } from "./job-payloads";
+import type { MediaTicketPlan } from "./job-payloads";
 import { mediaTask, prepare } from "./media-tasks";
 import { shouldRetryJob } from "./job-retry";
 
@@ -27,33 +26,11 @@ import { shouldRetryJob } from "./job-retry";
 export async function processMediaTicket(
 	job: Job,
 	output: JobOutput,
+	plan: MediaTicketPlan,
 	signal?: AbortSignal,
 ) {
-	const parsed = workerJobSchema.safeParse(job);
-	if (!parsed.success || !job.claimToken || !job.mediaSourceId) return false;
-	const ticket = parsed.data;
-	const targets: { mediaId: string; kind: MediaTaskKind }[] = [];
-	switch (ticket.type) {
-		case "processMedia":
-			if (!ticket.payload.skipMetadataExtraction)
-				targets.push({ mediaId: ticket.payload.mediaId, kind: "metadata" });
-			targets.push({ mediaId: ticket.payload.mediaId, kind: "thumbnail" });
-			break;
-		case "generate_thumbnail":
-			targets.push({ mediaId: ticket.payload.mediaId, kind: "thumbnail" });
-			break;
-		case "auto_tagging":
-			targets.push({ mediaId: ticket.payload.mediaId, kind: "tagging" });
-			break;
-		case "extract_ccip_vector":
-			for (const mediaId of new Set(
-				ticket.payload.mediaIds ?? [ticket.payload.mediaId],
-			))
-				targets.push({ mediaId, kind: "ccip" });
-			break;
-		default:
-			return false;
-	}
+	if (!job.claimToken || !job.mediaSourceId) return false;
+	const { targets, force, grouped = false, ingestion } = plan;
 	const config = () => services.getConfigService().getConfig();
 	const token = job.claimToken;
 	const sourceId = job.mediaSourceId;
@@ -102,7 +79,7 @@ export async function processMediaTicket(
 				.where(scope);
 		},
 	};
-	const grouped = ticket.type === "extract_ccip_vector" && targets.length > 1;
+
 	const progress = !!job.parentId && !owner;
 	for (const target of targets.sort((a, b) =>
 		a.mediaId.localeCompare(b.mediaId),
@@ -147,10 +124,6 @@ export async function processMediaTicket(
 			}
 			claims.push(claim);
 			const result: JobOutput = {};
-			const force =
-				ticket.type === "auto_tagging" || ticket.type === "extract_ccip_vector"
-					? (ticket.payload.force ?? false)
-					: true;
 			const cleanup = await prepare(claim, result, undefined, force);
 			if (cleanup) cleanups.push(cleanup);
 			if (!result.write) throw new Error("Media processing produced no output");
@@ -158,7 +131,7 @@ export async function processMediaTicket(
 		} catch (error) {
 			const current = claims.at(-1);
 			if (
-				ticket.type === "processMedia" &&
+				ingestion &&
 				target.kind === "thumbnail" &&
 				current?.input.task.kind === "thumbnail" &&
 				current.input.mediaType !== "video" &&
@@ -204,7 +177,7 @@ export async function processMediaTicket(
 					// Only a filesystem failure in the thumbnail savepoint is optional.
 					// Claim loss, input changes and database failures must still roll back the job.
 					if (
-						ticket.type !== "processMedia" ||
+						!ingestion ||
 						task.kind !== "thumbnail" ||
 						claim.input.mediaType === "video" ||
 						!isRecord(error) ||
@@ -232,13 +205,12 @@ export async function processMediaTicket(
 					output.progress.failed++;
 				}
 			}
-			if (ticket.type === "processMedia") {
+			if (ingestion) {
 				const input = claims[0].input;
 				if (input.mediaType !== "image" && input.mediaType !== "video") return;
 				const settings = config().jobs;
 				const types = [
-					...(settings.enableAutoTagging &&
-					!ticket.payload.skipMetadataExtraction
+					...(settings.enableAutoTagging && !ingestion.skipMetadataExtraction
 						? ["auto_tagging"]
 						: []),
 					...(settings.enableAutoEmbeddingExtraction

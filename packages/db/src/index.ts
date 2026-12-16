@@ -36,7 +36,7 @@ export {
 export {
 	createJobRepository,
 	findLatestCcipJob,
-	currentJobRevision,
+	retryStandaloneRun,
 } from "./repositories/job-repository";
 export { relations } from "./relations";
 export {

@@ -280,7 +280,7 @@ function stampedVector(
 }
 
 /** Include in the failed → pending UPDATE, so an obsolete job keeps its failure history. */
-export function currentJobRevision(job: Job) {
+function currentJobRevision(job: Job) {
 	if (!isRecord(job.payload)) return;
 	const pending = { ...job, status: "pending" as const };
 	const vector =
@@ -292,6 +292,76 @@ export function currentJobRevision(job: Job) {
 	const media = mediaWork(pending);
 	if (media && job.payload.workRevision !== undefined)
 		return sql`${jobs.payload}->>'workRevision' = coalesce((select ${vectorStamp} from ${medias} where ${medias.id}=${media.mediaId} and ${medias.mediaSourceId}=${media.sourceId}),'missing')`;
+}
+
+/** Only the failed standalone attempt that the caller inspected may be reopened.
+ * The partition's unique index is the arbiter if another producer wins the race. */
+export async function retryStandaloneRun(db: DrizzleExecutor, current: Job) {
+	if (current.status !== "failed" || current.parentId)
+		return { status: "invalid" } as const;
+	const revision = currentJobRevision(current);
+	try {
+		const [row] = await db
+			.update(jobs)
+			.set({
+				status: "pending",
+				claimToken: null,
+				leaseExpiresAt: null,
+				availableAt: null,
+				retryCount: 0,
+				error: null,
+				result: null,
+				cancelRequestedAt: null,
+				cancelledAt: null,
+				startedAt: null,
+				finishedAt: null,
+				artifactPath: null,
+				artifactFileName: null,
+				artifactContentType: null,
+				artifactSize: null,
+				artifactExpiresAt: null,
+				updatedAt: jobClock,
+			})
+			.where(
+				and(
+					eq(jobs.id, current.id),
+					eq(jobs.type, current.type),
+					isNull(jobs.parentId),
+					eq(jobs.status, "failed"),
+					eq(jobs.attemptCount, current.attemptCount ?? 0),
+					revision,
+				),
+			)
+			.returning();
+		if (row) return { status: "queued", job: mapJob(row) } as const;
+	} catch (error) {
+		// SQLSTATE is stable across Bun.SQL and pg. Partition index names are generated
+		// by PostgreSQL, and differ from the legacy names. This statement only changes
+		// admission into active work, never a primary key or the media identity.
+		const cause = error instanceof Error ? error.cause : undefined;
+		if (
+			isRecord(cause) &&
+			(cause.code === "23505" || cause.errno === "23505") &&
+			[
+				"generate_thumbnail",
+				"processMedia",
+				"auto_tagging",
+				"extract_ccip_vector",
+				"extract_embedding_vector",
+			].includes(current.type)
+		)
+			return { status: "conflict" } as const;
+		throw error;
+	}
+	if (revision) return { status: "stale" } as const;
+	const [existing] = await db
+		.select({ attemptCount: jobs.attemptCount })
+		.from(jobs)
+		.where(eq(jobs.id, current.id));
+	if (!existing) return { status: "missing" } as const;
+	if (existing.attemptCount !== (current.attemptCount ?? 0))
+		return { status: "stale" } as const;
+	return { status: "invalid" } as const;
 }
 
 async function admitVector(

@@ -1,3 +1,4 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import { prepareVectorAttempt } from "~/infrastructure/jobs/vector-attempt";
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { JobOutputError, requireJobTransaction } from "@solid-imager/db";
@@ -18,7 +19,8 @@ import {
 } from "@solid-imager/db/schema";
 import { call } from "@orpc/server";
 import { createRepositories } from "@solid-imager/db";
-import { jobs, medias, mediaSources } from "@solid-imager/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import fc from "fast-check";
 import { beforeAll, expect, it } from "vitest";
@@ -35,6 +37,7 @@ const ccip = "extract_ccip_vector";
 const embedding = "extract_embedding_vector";
 const date = (revision: number) => new Date(1700000000000 + revision);
 beforeAll(async () => {
+	await retireTestJobs(db);
 	services.registerJobRepository(repo);
 	services.registerMediaRepository(repositories.media);
 	services.registerSourceRepository(repositories.source);

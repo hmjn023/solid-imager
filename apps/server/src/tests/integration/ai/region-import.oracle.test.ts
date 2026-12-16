@@ -1,10 +1,11 @@
+import { retireTestJobs } from "@solid-imager/db/testing";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call } from "@orpc/server";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { activeRuns as jobs } from "@solid-imager/db";
 import {
-	jobs,
 	medias,
 	mediaSources,
 	mediaRelationsTable,
@@ -25,6 +26,7 @@ const mediaSourceId = crypto.randomUUID();
 const mediaId = crypto.randomUUID();
 let root: string;
 beforeAll(async () => {
+	await retireTestJobs(db);
 	initServices();
 	root = await mkdtemp(join(tmpdir(), "region-import-"));
 	const service = services.getConfigService();

@@ -5,7 +5,7 @@ import {
 	switchRuntime,
 	switchImports,
 } from "@solid-imager/db";
-import { jobs } from "@solid-imager/db/schema";
+import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import fc from "fast-check";

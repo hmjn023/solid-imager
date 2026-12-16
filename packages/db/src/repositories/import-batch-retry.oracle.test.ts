@@ -5,7 +5,8 @@ import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import { afterAll, beforeAll, it, expect } from "vitest";
 import { jobDrivers } from "../tests/job-drivers";
-import { jobs, mediaSources } from "../schema";
+import { activeRuns as jobs } from "../run-storage";
+import { mediaSources } from "../schema";
 import { createTestDatabase } from "../tests/test-database";
 import { createImportBatch } from "./import-batch";
 import { createJobRepository } from "./job-repository";
@@ -222,7 +223,7 @@ type StoredJob = typeof jobs.$inferSelect;
 let fixture: Fixture;
 
 beforeAll(async () => {
-	fixture = await createTestDatabase();
+	fixture = await createTestDatabase({ retireJobs: true });
 	await fixture.database.insert(mediaSources).values({
 		id: sourceId,
 		name: "Import batch oracle",

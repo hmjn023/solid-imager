@@ -16,6 +16,10 @@ new RuleTester().run(
 	{
 		valid: [
 			{
+				filename: path.join(apps, "server", "drizzle-schema.ts"),
+				code: 'export { legacyJobs } from "@solid-imager/db/migrations";',
+			},
+			{
 				filename: config,
 				code: 'import preset from "@solid-imager/ui/tailwind-preset";',
 			},
@@ -26,6 +30,18 @@ new RuleTester().run(
 			{ filename: cli, code: 'import { client } from "./orpc-client";' },
 		],
 		invalid: [
+			{
+				filename: path.join(
+					apps,
+					"server",
+					"src",
+					"infrastructure",
+					"db",
+					"schema.ts",
+				),
+				code: 'export * from "@solid-imager/db/migrations";',
+				errors: [/Legacy jobs storage/],
+			},
 			{
 				filename: cli,
 				code: 'import "../../../tools/workspace-imports.mjs";',

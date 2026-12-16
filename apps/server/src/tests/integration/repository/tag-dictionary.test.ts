@@ -1,3 +1,4 @@
+import { activeRuns } from "@solid-imager/db";
 import { createRepositories } from "@solid-imager/db";
 import * as schema from "@solid-imager/db/schema";
 import {
@@ -33,7 +34,7 @@ async function* batch<T>(data: T[]) {
 beforeAll(initServices);
 
 afterEach(async () => {
-	await db.delete(schema.jobs);
+	await db.delete(activeRuns);
 	await db.delete(schema.mediaSources);
 	await db.delete(schema.tags);
 	await db.delete(schema.tagDictionaryTags);
@@ -103,13 +104,13 @@ describe("tag dictionary repository", () => {
 		const cancelledId = await tagDictionary.queueRefresh({ trigger: "manual" });
 		expect(cancelledId).not.toBeNull();
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({
 				status: "cancelled",
 				finishedAt: new Date(0),
 				updatedAt: new Date(0),
 			})
-			.where(eq(schema.jobs.id, cancelledId ?? ""));
+			.where(eq(activeRuns.id, cancelledId ?? ""));
 		const automatic = {
 			trigger: "automatic" as const,
 			completedBefore: new Date(),
@@ -197,9 +198,9 @@ describe("tag dictionary repository", () => {
 		);
 
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({ leaseExpiresAt: new Date(0) })
-			.where(eq(schema.jobs.id, running.id));
+			.where(eq(activeRuns.id, running.id));
 		expect(await job.requeueStaleInProgress()).toBe(1);
 		const [redelivered] = await job.claimPending(1, { includeTypes: [type] });
 		expect(redelivered.attemptCount).toBe(attempt.number + 1);
@@ -666,19 +667,19 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 		).toBe("wavy_hair");
 
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({
 				finishedAt: sql`now() - interval '2 days'`,
 				updatedAt: sql`now() - interval '2 days'`,
 			})
-			.where(eq(schema.jobs.id, failed.jobId ?? ""));
+			.where(eq(activeRuns.id, failed.jobId ?? ""));
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({
 				finishedAt: sql`now() - interval '3 days'`,
 				updatedAt: sql`now() - interval '3 days'`,
 			})
-			.where(inArray(schema.jobs.id, [first.jobId ?? "", latest.jobId ?? ""]));
+			.where(inArray(activeRuns.id, [first.jobId ?? "", latest.jobId ?? ""]));
 		upstreamCount = 1;
 		stopSchedule = startTagDictionarySchedule();
 		await vi.waitFor(

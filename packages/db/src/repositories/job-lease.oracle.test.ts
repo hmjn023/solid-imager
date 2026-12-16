@@ -2,14 +2,14 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
-import { jobs } from "../schema";
+import { activeRuns as jobs } from "../run-storage";
 import { createTestDatabase } from "../tests/test-database";
 import { createJobRepository } from "./job-repository";
 
 let fixture: Awaited<ReturnType<typeof createTestDatabase>>;
 const repo = createJobRepository(() => fixture.database);
 beforeAll(async () => {
-	fixture = await createTestDatabase();
+	fixture = await createTestDatabase({ retireJobs: true });
 });
 afterAll(async () => {
 	await fixture.client.close();
