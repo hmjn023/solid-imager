@@ -9,7 +9,13 @@ import type {
 import { getErrorMessage } from "@solid-imager/core/utils";
 import Copy from "@lucide/solid/icons/copy";
 import ExternalLink from "@lucide/solid/icons/external-link";
-import { type Accessor, createEffect, createSignal, untrack } from "solid-js";
+import {
+	type Accessor,
+	createEffect,
+	createSignal,
+	createUniqueId,
+	untrack,
+} from "solid-js";
 import { Button } from "../primitives/button";
 import {
 	DropdownMenu,
@@ -320,10 +326,23 @@ export function MediaActions(props: MediaActionsProps) {
 			return t("mediaActions.extractingCCIPVector");
 		return t("mediaActions.extractCCIPVector");
 	};
+	const ccipStatusId = createUniqueId();
+	const ccipStatusText = () =>
+		t("mediaActions.cCIPStatusValue", {
+			value0: ccipStatusLabel(ccipStatus()),
+		});
 	const hasCcipActions = () =>
 		supportsVisualAnalysis() &&
 		props.getCcipVectorStatus &&
 		props.startCcipExtraction;
+	const hasAnalysisActions = () =>
+		(supportsVisualAnalysis() &&
+			(props.oppaiOracleModal ||
+				props.startEmbeddingExtraction ||
+				props.onFindSimilar)) ||
+		(isImage() && props.characterCropModal) ||
+		hasCcipActions();
+	const hasFileActions = () => isImage() || props.onDownload || props.onDelete;
 
 	return (
 		<>
@@ -358,18 +377,7 @@ export function MediaActions(props: MediaActionsProps) {
 						<span class="truncate">{t("mediaActions.findSimilar")}</span>
 					</Button>
 				</ShowAction>
-				<ShowAction
-					when={
-						(supportsVisualAnalysis() &&
-							(props.oppaiOracleModal ||
-								props.startEmbeddingExtraction ||
-								props.onFindSimilar)) ||
-						hasCcipActions() ||
-						isImage() ||
-						props.onDownload ||
-						props.onDelete
-					}
-				>
+				<ShowAction when={hasAnalysisActions() || hasFileActions()}>
 					<DropdownMenu
 						onOpenChange={setMoreActionsOpen}
 						open={moreActionsOpen()}
@@ -394,7 +402,7 @@ export function MediaActions(props: MediaActionsProps) {
 								when={props.onFindSimilar && supportsVisualAnalysis()}
 							>
 								<DropdownMenuItem
-									class="min-h-9 whitespace-normal"
+									class="min-h-11 md:min-h-9 whitespace-normal"
 									onSelect={() => {
 										setMoreActionsOpen(false);
 										props.onFindSimilar?.("embeddinggemma2");
@@ -410,7 +418,7 @@ export function MediaActions(props: MediaActionsProps) {
 								}
 							>
 								<DropdownMenuItem
-									class="min-h-9 whitespace-normal"
+									class="min-h-11 md:min-h-9 whitespace-normal"
 									disabled={isExtractingEmbedding()}
 									onSelect={() => void handleEmbeddingExtraction()}
 								>
@@ -422,7 +430,7 @@ export function MediaActions(props: MediaActionsProps) {
 								when={supportsVisualAnalysis() && props.oppaiOracleModal}
 							>
 								<DropdownMenuItem
-									class="min-h-9"
+									class="min-h-11 md:min-h-9"
 									onSelect={() =>
 										openModalFromMoreActions(() =>
 											setIsOppaiOracleModalOpen(true),
@@ -435,7 +443,7 @@ export function MediaActions(props: MediaActionsProps) {
 							</ShowAction>
 							<ShowAction when={isImage() && props.characterCropModal}>
 								<DropdownMenuItem
-									class="min-h-9"
+									class="min-h-11 md:min-h-9"
 									onSelect={() =>
 										openModalFromMoreActions(() =>
 											setIsCharacterCropModalOpen(true),
@@ -448,30 +456,29 @@ export function MediaActions(props: MediaActionsProps) {
 							</ShowAction>
 							<ShowAction when={hasCcipActions()}>
 								<DropdownMenuItem
-									class="min-h-9"
+									class="min-h-11 md:min-h-9"
+									aria-describedby={ccipStatusId}
 									disabled={isExtractingCcip() || isCcipJobPending()}
 									onSelect={() => void handleCcipExtraction()}
 								>
 									<Binary aria-hidden="true" size={14} />
-									{ccipActionLabel()}
+									<span class="flex flex-col">
+										{ccipActionLabel()}
+										<span
+											aria-hidden="true"
+											class="text-label-sm text-muted-foreground"
+										>
+											{ccipStatusText()}
+										</span>
+									</span>
 								</DropdownMenuItem>
-								<p
-									aria-live="polite"
-									class="px-2 py-1 text-label-sm text-muted-foreground"
-								>
-									{t("mediaActions.cCIPStatusValue", {
-										value0: ccipStatusLabel(ccipStatus()),
-									})}
-								</p>
 							</ShowAction>
-							<ShowAction
-								when={isImage() || props.onDownload || props.onDelete}
-							>
+							<ShowAction when={hasAnalysisActions() && hasFileActions()}>
 								<DropdownMenuSeparator />
 							</ShowAction>
 							<ShowAction when={isImage()}>
 								<DropdownMenuItem
-									class="min-h-9"
+									class="min-h-11 md:min-h-9"
 									onSelect={() => void copyMediaImage(props.media)}
 								>
 									<Copy aria-hidden="true" size={14} />
@@ -480,14 +487,14 @@ export function MediaActions(props: MediaActionsProps) {
 							</ShowAction>
 							<ShowAction when={props.onDownload}>
 								<DropdownMenuItem
-									class="min-h-9"
+									class="min-h-11 md:min-h-9"
 									onSelect={() => openOriginalMedia(props.media)}
 								>
 									<ExternalLink aria-hidden="true" size={14} />
 									{t("actions.openOriginalInNewTab")}
 								</DropdownMenuItem>
 								<DropdownMenuItem
-									class="min-h-9"
+									class="min-h-11 md:min-h-9"
 									onSelect={() => void handleDownload()}
 								>
 									<Download aria-hidden="true" size={14} />
@@ -510,16 +517,17 @@ export function MediaActions(props: MediaActionsProps) {
 							</ShowAction>
 						</DropdownMenuContent>
 					</DropdownMenu>
+					<ShowAction when={hasCcipActions()}>
+						<p id={ccipStatusId} class="sr-only" aria-live="polite">
+							{ccipStatusText()}
+						</p>
+					</ShowAction>
 				</ShowAction>
 			</div>
 			<ShowAction
 				when={
 					props.media.mediaType === "video" &&
-					(props.aiTaggingModal ||
-						props.oppaiOracleModal ||
-						props.onFindSimilar ||
-						props.startEmbeddingExtraction ||
-						hasCcipActions())
+					(props.aiTaggingModal || hasAnalysisActions())
 				}
 			>
 				<p class="mt-1 text-xs text-muted-foreground">

@@ -315,14 +315,14 @@ export function ManagerScreen(props: {
 													props.manager.queryStates().ips.phase === "offline")
 											}
 										>
-											<div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-foreground/30 bg-warning/40 p-3">
-												<p class="text-xs text-muted-foreground">
+											<div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-foreground/30 bg-warning text-warning-foreground p-3">
+												<p class="text-xs">
 													{t(
 														"managerScreen.couldNotLoadIPOptionsYouCanStillUse",
 													)}
 												</p>
 												<RetryButton
-													class="h-8 px-3 text-xs"
+													class="h-11 sm:h-8 px-3 text-xs"
 													label={t("managerScreen.reloadIPOptions")}
 													onRetry={props.manager.retryQueries}
 												/>

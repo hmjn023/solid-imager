@@ -23,7 +23,6 @@ type ComposerOption = {
 type ComposerInputProps = {
 	draft: string;
 	id: string;
-	label: string;
 	placeholder: string;
 	describedBy?: string;
 	inputRef?: (element: HTMLInputElement) => void;
@@ -41,7 +40,6 @@ function ComposerInput(props: ComposerInputProps) {
 
 	return (
 		<ComboboxInput
-			aria-label={props.label}
 			aria-describedby={props.describedBy}
 			class="h-7 min-h-7 min-w-0 flex-1 basis-32 border-0 bg-transparent px-1 py-0 text-sm shadow-none focus-visible:ring-0 focus-visible:ring-offset-0"
 			enterkeyhint="search"
@@ -175,10 +173,7 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 						triggerMode="input"
 						value={null}
 					>
-						<ComboboxControl
-							aria-label={props.label}
-							class="flex h-auto min-h-11 items-center gap-2 rounded-md border border-input bg-card px-3 py-1 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 sm:min-h-9"
-						>
+						<ComboboxControl class="flex h-auto min-h-11 items-center gap-2 rounded-md border border-input bg-card px-3 py-1 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 sm:min-h-9">
 							<Search
 								aria-hidden="true"
 								class="shrink-0 text-muted-foreground"
@@ -189,7 +184,6 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 								<ComposerInput
 									draft={props.draft}
 									id={props.id}
-									label={props.label}
 									describedBy={props.hint ? props.id + "-hint" : undefined}
 									inputRef={(el) => {
 										input = el;

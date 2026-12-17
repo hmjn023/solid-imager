@@ -225,7 +225,7 @@ export function EntityTablePanel(props: {
 							aria-label={t("relationsEditor.searchValue", {
 								value0: String(categoryLabel(active())),
 							})}
-							class="h-9 bg-card pl-9 shadow-none"
+							class="bg-card pl-9 shadow-none"
 							onInput={(event) =>
 								props.onQueryChange(event.currentTarget.value)
 							}

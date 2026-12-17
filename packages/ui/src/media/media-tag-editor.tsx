@@ -1,3 +1,4 @@
+import { FormError } from "../primitives/form-message";
 import type { UpdatePositiveMediaTags } from "@solid-imager/core/media";
 import { TAG_DICTIONARY_PAGE_SIZE } from "@solid-imager/core/tags";
 import { getErrorMessage } from "@solid-imager/core/utils";
@@ -433,7 +434,10 @@ export function MediaTagEditor(props: {
 				<DialogTrigger as={Button} size="sm" variant="outline">
 					{t("actions.edit")}
 				</DialogTrigger>
-				<DialogContent class="workspace-theme flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-144 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center">
+				<DialogContent
+					closeDisabled={saving()}
+					class="workspace-theme flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-144 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
+				>
 					<DialogHeader class="border-b border-border bg-card p-4 pr-14 text-start sm:px-5 sm:pr-14">
 						<DialogTitle>{t("mediaTagEditor.title")}</DialogTitle>
 						<DialogDescription>
@@ -460,7 +464,7 @@ export function MediaTagEditor(props: {
 									</p>
 								}
 							>
-								<ul class="mt-2 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto overscroll-contain p-1 md:max-h-80">
+								<ul class="mt-2 flex sm:max-h-32 flex-wrap gap-1.5 sm:overflow-y-auto sm:overscroll-contain p-1 md:max-h-80">
 									<For each={names()}>
 										{(name) => (
 											<li class="min-w-0 max-w-full">
@@ -484,14 +488,10 @@ export function MediaTagEditor(props: {
 						</section>
 						<div class="min-w-0 md:col-span-2">{renderInput()}</div>
 					</div>
-					<Show when={error()}>
-						<p
-							role="alert"
-							class="shrink-0 border-t bg-error px-4 py-2 text-sm text-error-foreground wrap-anywhere"
-						>
-							{error()}
-						</p>
-					</Show>
+					<FormError
+						class="shrink-0 px-4 py-2 wrap-anywhere"
+						message={error()}
+					/>
 					<DialogFooter class="flex-row justify-end border-t border-border bg-card px-3 py-3 sm:px-5 [&>button]:w-auto">
 						<Button
 							type="button"
@@ -527,6 +527,7 @@ export function MediaTagEditor(props: {
 							{t("configScreen.keepEditing")}
 						</AlertDialogCancel>
 						<AlertDialogAction
+							variant="destructive"
 							onClick={() => {
 								setConfirm(false);
 								props.onOpenChange(false);

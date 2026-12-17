@@ -257,7 +257,7 @@ export function MediaDetailToolbar(props: {
 							aria-label={
 								props.previousLabel ?? t("mediaDetailLayout.previousMedia")
 							}
-							class="size-10 p-0 md:size-8"
+							class="size-11 p-0 md:size-8"
 							disabled={!props.onPrevious}
 							onClick={() => props.onPrevious?.()}
 							size="icon"
@@ -267,7 +267,7 @@ export function MediaDetailToolbar(props: {
 						</Button>
 						<Button
 							aria-label={props.nextLabel ?? t("mediaDetailLayout.nextMedia")}
-							class="size-10 p-0 md:size-8"
+							class="size-11 p-0 md:size-8"
 							disabled={!props.onNext}
 							onClick={() => props.onNext?.()}
 							size="icon"

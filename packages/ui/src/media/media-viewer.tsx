@@ -1,3 +1,4 @@
+import Minimize2 from "@lucide/solid/icons/minimize-2";
 import { RegionOverlay } from "./region-overlay";
 import { cn } from "../utils/cn";
 import { t } from "@solid-imager/i18n";
@@ -662,9 +663,15 @@ export function MediaViewer(props: MediaViewerProps) {
 											: t("mediaViewer.enterFullscreen")
 									}
 									class={ZOOM_ICON_BUTTON_CLASS}
+									aria-pressed={isFullscreen() ? "true" : "false"}
 									onClick={() => void toggleFullscreen()}
 								>
-									<Maximize2 aria-hidden="true" size={15} />
+									<Show
+										when={isFullscreen()}
+										fallback={<Maximize2 aria-hidden="true" size={15} />}
+									>
+										<Minimize2 aria-hidden="true" size={15} />
+									</Show>
 								</ToolbarButton>
 							</Toolbar>
 						</fieldset>
