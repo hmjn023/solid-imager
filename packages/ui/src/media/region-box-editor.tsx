@@ -20,7 +20,10 @@ export function RegionBoxEditor(props: {
 		createSignal<ReturnType<typeof minimumRegionSize>>();
 	function update(b: Box) {
 		const size = minimum();
-		if (size) setBox(fitRegionBox(b, size));
+		if (!size) return box();
+		const next = fitRegionBox(b, size);
+		setBox(next);
+		return next;
 	}
 	function handle(resize: boolean) {
 		let start = untrack(box),
@@ -44,8 +47,8 @@ export function RegionBoxEditor(props: {
 				aria-label={resize ? t("regions.resize") : t("regions.move")}
 				class={
 					resize
-						? "absolute right-0 bottom-0 size-11 touch-none cursor-nwse-resize select-none"
-						: "absolute top-0 left-0 size-11 touch-none cursor-move select-none"
+						? "absolute -right-2 -bottom-2 size-6 p-0 touch-none cursor-nwse-resize select-none after:absolute after:-inset-2"
+						: "absolute inset-0 h-full w-full bg-transparent p-0 shadow-none touch-none cursor-move select-none hover:bg-primary/10"
 				}
 				onPointerDown={(e) => {
 					if (e.button !== 0 || !e.isPrimary) return;
@@ -74,7 +77,7 @@ export function RegionBoxEditor(props: {
 					);
 				}}
 			>
-				{resize ? "↘" : "✥"}
+				{resize && "↘"}
 			</Button>
 		);
 	}
@@ -109,29 +112,38 @@ export function RegionBoxEditor(props: {
 			</div>
 			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
 				<For each={["x", "y", "width", "height"] as const}>
-					{(key) => (
-						<label class="text-sm">
-							{t(`regions.${key}`)}
-							<Input
-								type="number"
-								min={
-									key === "width" || key === "height"
-										? Number(((minimum()?.[key] ?? 0) * 100).toFixed(2))
-										: 0
-								}
-								max={100}
-								step={0.01}
-								value={Number((box()[key] * 100).toFixed(2))}
-								onChange={(e) => {
-									if (Number.isFinite(e.currentTarget.valueAsNumber))
-										update({
-											...box(),
-											[key]: e.currentTarget.valueAsNumber / 100,
-										});
-								}}
-							/>
-						</label>
-					)}
+					{(key) => {
+						const [draft, setDraft] = createSignal<string>();
+						return (
+							<label class="text-sm">
+								{t(`regions.${key}`)}
+								<Input
+									type="number"
+									min={
+										key === "width" || key === "height"
+											? Number(((minimum()?.[key] ?? 0) * 100).toFixed(2))
+											: 0
+									}
+									max={100}
+									step={0.01}
+									disabled={!minimum()}
+									value={
+										draft() ?? String(Number((box()[key] * 100).toFixed(2)))
+									}
+									onInput={(e) => setDraft(e.currentTarget.value)}
+									onBlur={() => setDraft(undefined)}
+									onChange={(e) => {
+										const input = e.currentTarget;
+										const next = Number.isFinite(input.valueAsNumber)
+											? update({ ...box(), [key]: input.valueAsNumber / 100 })
+											: box();
+										input.value = String(Number((next[key] * 100).toFixed(2)));
+										setDraft(undefined);
+									}}
+								/>
+							</label>
+						);
+					}}
 				</For>
 			</div>
 			<div class="flex gap-2">

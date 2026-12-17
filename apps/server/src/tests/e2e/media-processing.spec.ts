@@ -12,14 +12,15 @@ test("loads persisted media states on demand and filters without job events", as
 	await panel.click();
 	expect((await load).ok()).toBe(true);
 	const section = panel.locator("..");
-	await expect(section.getByRole("button", { name: "未検証" })).toBeVisible();
+	await expect(
+		section.getByRole("button", { name: "未検証", exact: true }),
+	).toBeVisible();
 	const filtered = page.waitForResponse(endpoint);
-	await section.getByRole("button", { name: "未検証" }).click();
+	await section.getByRole("button", { name: "未検証", exact: true }).click();
 	expect((await filtered).ok()).toBe(true);
-	await expect(section.getByRole("button", { name: "未検証" })).toHaveAttribute(
-		"aria-pressed",
-		"true",
-	);
+	await expect(
+		section.getByRole("button", { name: "未検証", exact: true }),
+	).toHaveAttribute("aria-pressed", "true");
 	await panel.click();
 	await expect(panel).toHaveAttribute("aria-expanded", "false");
 });
@@ -109,4 +110,37 @@ test("region processing retry identifies the region and model", async ({
 		kind: "ccip",
 		revision,
 	});
+});
+
+test("opens the matching scope and filter from collapsed processing counts", async ({
+	page,
+}) => {
+	await routeApi(page, "jobs/processingSummary", (route) =>
+		route.fulfill({
+			json: {
+				media: { failed: 0, unverified: 31 },
+				regions: { failed: 2, unverified: 0 },
+			},
+		}),
+	);
+	// Enter through client navigation so the summary fixture also applies to the first request.
+	await page.goto("/about");
+	await waitForAppHydration(page);
+	const menu = page.getByRole("button", {
+		name: "メニューを開く",
+		exact: true,
+	});
+	if (await menu.isVisible()) await menu.click();
+	await page.getByRole("link", { name: /^ジョブ(?:（|$)/ }).click();
+	const panel = page.getByRole("button", { name: "メディアの処理状況" });
+	await expect(panel).toHaveAttribute("aria-expanded", "false");
+	await expect(
+		page.getByRole("button", { name: "メディア · 未検証 31" }),
+	).toBeVisible();
+	const request = page.waitForRequest(apiPathPattern("jobs/processing"));
+	await page.getByRole("button", { name: "領域 · 失敗 2" }).click();
+	const params = new URL((await request).url()).searchParams;
+	expect(params.get("regions")).toBe("true");
+	expect(params.get("status")).toBe("failed");
+	await expect(panel).toHaveAttribute("aria-expanded", "true");
 });

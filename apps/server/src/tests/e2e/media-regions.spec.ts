@@ -4,8 +4,16 @@ import { expect, test, waitForAppHydration } from "./support/test";
 test("manual region persists without running detection and can be rendered", async ({
 	page,
 }) => {
+	let views = 0;
+	let renders = 0;
 	const requests: string[] = [];
 	page.on("request", (req) => {
+		if (
+			req.url().endsWith("/regions/changeRegion") &&
+			req.postDataJSON()?.action === "view"
+		)
+			views++;
+		if (req.url().endsWith("/regions/renderRegion")) renders++;
 		if (req.url().includes("/character-crops")) requests.push(req.url());
 	});
 	await page.goto(mediaPath());
@@ -52,10 +60,12 @@ test("manual region persists without running detection and can be rendered", asy
 	await modal.getByRole("button", { name: "手動で追加" }).click();
 	await modal.getByRole("button", { name: "保存", exact: true }).click();
 	await expect(modal.getByText(/登録済み/).first()).toBeVisible();
+	await modal.getByRole("button", { name: "抽出設定" }).click();
 	await modal.getByText("Gemma2抽出", { exact: true }).click();
 	await expect(
 		modal.getByRole("checkbox", { name: "Gemma2抽出" }),
 	).toBeChecked();
+	await page.keyboard.press("Escape");
 	await page.keyboard.press("Escape");
 	await page.reload();
 	await waitForAppHydration(page);
@@ -63,38 +73,93 @@ test("manual region persists without running detection and can be rendered", asy
 	await expect(modal.getByRole("button", { name: "プレビュー" })).toHaveCount(
 		0,
 	);
+	await modal.getByRole("button", { name: "抽出設定" }).click();
 	await expect(
 		modal.getByRole("checkbox", { name: "Gemma2抽出" }),
 	).toBeChecked();
 	await expect(
 		modal.getByRole("checkbox", { name: "CCIP抽出" }),
 	).not.toBeChecked();
+	await page.keyboard.press("Escape");
 	await expect(
 		modal.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
 	await page.keyboard.press("Escape");
+	const viewer = page.locator("[data-media-viewer]");
+	const outlines = viewer.getByRole("button", { name: "領域枠を表示" });
+	await outlines.click();
+	const box = viewer.locator("[data-viewer-region]").first();
+	const bounds = await box.boundingBox();
+	const image = await viewer
+		.locator("img")
+		.first()
+		.evaluate((img: HTMLImageElement) => {
+			const rect = img.getBoundingClientRect();
+			return Math.min(
+				rect.width,
+				(rect.height * img.naturalWidth) / img.naturalHeight,
+			);
+		});
+	expect(bounds?.width).toBeCloseTo(image * 0.6, 0);
+	await box.getByRole("button").click();
+	await expect(page).toHaveURL(/#region-/);
+	await expect(box.getByRole("button")).toHaveAttribute("aria-pressed", "true");
+	await viewer.getByRole("button", { name: /画像ビューアーを開く/ }).click();
+	const zoomedBox = modal.locator("[data-viewer-region]").first();
+	await expect(zoomedBox).toBeVisible();
+	await modal.evaluate(async (el) => {
+		await Promise.allSettled(
+			el.getAnimations().map((animation) => animation.finished),
+		);
+	});
+	const initialBox = await zoomedBox.boundingBox();
+	if (!initialBox) throw new Error("Missing enlarged region");
+	await modal.getByRole("button", { name: "拡大", exact: true }).click();
+	await expect
+		.poll(async () => (await zoomedBox.boundingBox())?.width)
+		.toBeCloseTo(initialBox.width * 1.25, 0);
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "画像全体", exact: true }).click();
+	await expect(outlines).toHaveAttribute("aria-pressed", "false");
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page
 		.getByRole("button", { name: /1 · 登録済み/ })
 		.first()
 		.click();
 	const name = page.getByRole("textbox", { name: "名前", exact: true });
+	await expect(page).toHaveURL(/#region-/);
+	await expect(page.locator("img[src^='data:image/']").first()).toBeVisible();
+	const beforeSave = renders;
 	await name.fill("Mina");
 	await page.getByRole("button", { name: "画像全体", exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
 	await dialog.getByRole("button", { name: "この画面に留まる" }).click();
 	await expect(name).toHaveValue("Mina");
 	await page.getByRole("button", { name: "保存", exact: true }).click();
-	await expect(page.getByRole("button", { name: "1 · Mina" })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "1 · Mina", exact: true }),
+	).toBeVisible();
+	expect(renders).toBe(beforeSave);
 	await page.getByRole("button", { name: "画像全体", exact: true }).click();
 	await page.getByRole("button", { name: "領域を検索" }).click();
 	await modal.getByRole("button", { name: "領域を検索" }).click();
 	await expect(modal.getByRole("link", { name: /Mina/ })).toBeVisible();
+	await modal.getByText("同じ人物にすべて一致").click();
+	await expect(modal.getByRole("link", { name: /Mina/ })).toHaveCount(0);
+	await modal.getByRole("button", { name: "領域を検索" }).click();
+	const previousViews = views;
 	await modal.getByRole("link", { name: /Mina/ }).click();
 	await expect(name).toHaveValue("Mina");
+	await expect.poll(() => views).toBe(previousViews + 1);
+	await page.goBack();
+	await expect(name).toHaveCount(0);
+	await page.goForward();
+	await expect(name).toHaveValue("Mina");
+	await expect.poll(() => views).toBe(previousViews + 2);
 	await page.reload();
 	await waitForAppHydration(page);
 	await expect(name).toHaveValue("Mina");
+	await expect.poll(() => views).toBe(previousViews + 3);
 	// The selected editor stays mounted when the management modal changes its box.
 	const inspectorCrop = page.getByRole("img", { name: "Mina", exact: true });
 	await expect(inspectorCrop).toBeVisible();
@@ -108,6 +173,11 @@ test("manual region persists without running detection and can be rendered", asy
 		.first()
 		.click();
 	const width = modal.getByRole("spinbutton", { name: "幅 (%)" });
+	for (const value of ["150", "150", ""]) {
+		await width.fill(value);
+		await width.blur();
+		await expect(width).toHaveValue("100");
+	}
 	await width.fill("30");
 	await width.blur();
 	await modal.getByRole("button", { name: "保存", exact: true }).click();
@@ -125,7 +195,7 @@ test("manual region persists without running detection and can be rendered", asy
 	await page.getByRole("button", { name: "画像全体", exact: true }).click();
 	await dialog.getByRole("button", { name: "移動", exact: true }).click();
 	await expect(name).toHaveCount(0);
-	await page.getByRole("button", { name: "1 · Mina" }).click();
+	await page.getByRole("button", { name: "1 · Mina", exact: true }).click();
 	await expect(name).toHaveValue("Mina");
 	expect(requests).toEqual([]);
 });
@@ -188,6 +258,8 @@ test("keeps committed revisions after a failed batch item", async ({
 		expect(await modal.evaluate((el) => el.scrollTop)).toBe(0);
 	}
 	if (originalSize) await page.setViewportSize(originalSize);
+	await modal.getByRole("button", { name: "すべて選択" }).click();
+	await modal.getByRole("button", { name: "すべて解除" }).click();
 	for (const number of [1, 2])
 		await modal
 			.getByText(new RegExp("領域 " + number + " "))
@@ -204,7 +276,7 @@ test("keeps committed revisions after a failed batch item", async ({
 	await expect(modal.getByText(/選択中 1 件/)).toBeVisible();
 	await modal.getByText("除外を表示").click();
 	await modal.getByRole("button", { name: "候補に戻す" }).first().click();
-	await expect(modal.getByText(/· 候補/).first()).toBeVisible();
+	await expect(list.getByText("候補", { exact: true }).first()).toBeVisible();
 });
 
 test("a delayed job refreshes both the open modal and the inspector without another detection", async ({
@@ -273,8 +345,10 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 		await modal.getByRole("button", { name: "編集", exact: true }).count(),
 	);
 	await modal.getByText(/Before job/).click();
+	await modal.getByRole("button", { name: "抽出設定" }).click();
 	await modal.getByText("CCIP抽出", { exact: true }).click();
 	await modal.getByText("PixAIでタグ抽出", { exact: true }).click();
+	await page.keyboard.press("Escape");
 	const queued = page.waitForRequest((req) =>
 		req.url().endsWith("/ai/regions/queue-tags"),
 	);
@@ -288,8 +362,8 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	await expect(modal.getByText(/After job/)).toBeVisible({ timeout: 12000 });
 	await expect(
 		modal
-			.getByText(/After job/)
-			.locator("../..")
+			.getByRole("article")
+			.filter({ hasText: "After job" })
 			.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
 	await page.keyboard.press("Escape");

@@ -1,3 +1,4 @@
+import { RegionOverlay } from "./region-overlay";
 import { cn } from "../utils/cn";
 import { t } from "@solid-imager/i18n";
 import {
@@ -490,6 +491,9 @@ export function MediaViewer(props: MediaViewerProps) {
 						</Show>
 					</Match>
 				</Switch>
+				<Show when={currentMedia()?.source.type === "image"}>
+					<RegionOverlay />
+				</Show>
 			</section>
 			<Dialog
 				onOpenChange={(open) => {
@@ -551,6 +555,10 @@ export function MediaViewer(props: MediaViewerProps) {
 						}}
 
 						style={{
+							"--media-pan-x": `${pan().x}px`,
+							"--media-pan-y": `${pan().y}px`,
+							"--media-zoom": zoom(),
+							"--media-transition-duration": isPanning() ? "0ms" : "150ms",
 							"--media-touch-action": zoom() > 1 ? "none" : "pan-y pinch-zoom",
 						}}
 					>
@@ -586,18 +594,11 @@ export function MediaViewer(props: MediaViewerProps) {
 										("url" in media.source && media.source.originalUrl) ||
 										media.url
 									}
-									style={{
-										"--media-pan-x": `${pan().x}px`,
-										"--media-pan-y": `${pan().y}px`,
-										"--media-zoom": zoom(),
-										"--media-transition-duration": isPanning()
-											? "0ms"
-											: "150ms",
-									}}
 									width={props.width}
 								/>
 							)}
 						</Show>
+						<RegionOverlay enlarged />
 						<fieldset
 							aria-label={t("mediaViewer.imageControls")}
 							class="absolute right-3 bottom-3 z-20 m-0 flex min-w-0 max-w-full flex-col items-end gap-2 border-0 p-0"

@@ -298,6 +298,7 @@ function processMediaTicket(job: Job, output: JobOutput) {
 import {
 	backfillMediaPage,
 	listProcessing,
+	processingSummary,
 	retryProcessing,
 } from "~/infrastructure/services/media-state-service";
 import {
@@ -433,7 +434,12 @@ it("inventories old outputs without scheduling them, and redacts inputs", async 
 	expect(JSON.stringify(first)).not.toContain(dir);
 	expect(await states.claim(["metadata", "thumbnail"])).toBeNull();
 	const item = first.items[0];
+	const before = await processingSummary();
+	expect(before.media.unverified).toBe(first.items.length);
 	expect(await retryProcessing(item)).toBe(true);
+	expect((await processingSummary()).media.unverified).toBe(
+		before.media.unverified - 1,
+	);
 	expect(await retryProcessing(item)).toBe(false);
 	await backfillMediaPage([id], () => true);
 	expect(

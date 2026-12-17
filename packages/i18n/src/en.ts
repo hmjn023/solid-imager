@@ -325,6 +325,12 @@ export const en = defineMessages({
 	"characterClusteringStart.stableGroupsEOM": "Stable groups (EOM)",
 	"characterClusteringStart.startClustering": "Start clustering",
 	"regions.discard": "Discard unsaved changes to this region and continue?",
+	"regions.title": "People regions",
+	"regions.targetType": "Relation type",
+	"regions.searchHint":
+		"Choose filters and select Search regions, or search without filters to see all registered regions.",
+	"regions.saveFirst": "Save your changes to edit relations and tags.",
+	"regions.settings": "Extraction settings",
 	"regions.whole": "Whole image",
 	"regions.manage": "Manage people",
 	"regions.gallery": "Search regions",
@@ -845,6 +851,10 @@ export const en = defineMessages({
 	"jobs.valueJobsQueuedForRetry": "{value0} jobs queued for retry",
 	"jobs.valueOfValueJobsFailedToQueueForRetry":
 		"{value0} of {value1} jobs failed to queue for retry",
+	"regions.namedOutline": "{region} · {name}",
+	"regions.outlines": "Show region outlines",
+	"processing.mediaCount": "Media · {status} {count}",
+	"processing.regionCount": "Regions · {status} {count}",
 	"processing.regions": "Show region tasks",
 	"processing.regionCcip": "Region CCIP",
 	"processing.gemma2": "Gemma2",

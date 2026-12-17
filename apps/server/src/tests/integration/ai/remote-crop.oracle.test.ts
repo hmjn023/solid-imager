@@ -890,7 +890,7 @@ oracleProperty({
 it("saves without inference and retries vector states without replacing tags", async () => {
 	const { ccipEmbeddings, regionImageEmbeddings } =
 		await import("@solid-imager/db/schema");
-	const { listProcessing, retryProcessing } =
+	const { listProcessing, retryProcessing, processingSummary } =
 		await import("~/infrastructure/services/media-state-service");
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	const extraction = { ccip: false, gemma2: false, pixai: false };
@@ -926,7 +926,12 @@ it("saves without inference and retries vector states without replacing tags", a
 			kind: model,
 			failure: "processing",
 		});
+		const before = await processingSummary();
+		expect(before.regions.failed).toBeGreaterThan(0);
 		expect(await retryProcessing(item)).toBe(true);
+		expect((await processingSummary()).regions.failed).toBe(
+			before.regions.failed - 1,
+		);
 		expect(await retryProcessing(item)).toBe(false);
 		const run = await nextRegionVector(model, 1);
 		if (!run) throw new Error("Missing vector retry");

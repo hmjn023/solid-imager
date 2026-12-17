@@ -18,9 +18,22 @@ import { omitFromMcp } from "./publication";
 import {
 	processingListSchema,
 	processingPageSchema,
+	processingSummarySchema,
 	processingTargetSchema,
 } from "../processing/schemas";
 export const jobsContract = {
+	processingSummary: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "GET",
+				path: "/jobs/media/processing/summary",
+				tags: ["Jobs"],
+				summary: "メディアと領域の失敗・未検証の処理件数",
+			}),
+		)
+		.input(z.object({}))
+		.output(processingSummarySchema),
 	processing: oc
 		.meta(omitFromMcp)
 		.meta(

@@ -1,3 +1,4 @@
+import { useRegionOverlay } from "./region-overlay";
 import { SimilarRegionsDialog } from "./similar-regions-dialog";
 import { createRegionTargetSearch } from "./region-target-search";
 import { watchRegionTags } from "./region-job-events";
@@ -6,10 +7,12 @@ import {
 	createSignal,
 	For,
 	onCleanup,
+	onSettled,
 	Show,
 	untrack,
 } from "solid-js";
-import { Link, useLocation } from "@tanstack/solid-router";
+import { createRegionPreviews } from "./region-previews";
+import { Link, useNavigate, useLocation } from "@tanstack/solid-router";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
 import {
@@ -64,6 +67,8 @@ const groupOrder = [
 		(kind) => kind !== "character" && kind !== "ip" && kind !== "tag",
 	),
 ] as const;
+const selectedStyle =
+	"border-primary bg-accent text-primary hover:bg-accent hover:text-primary";
 function Targets(
 	props: {
 		api: Api;
@@ -75,6 +80,21 @@ function Targets(
 ) {
 	const { kind, query, matches, failed, search, selectKind, editQuery } =
 		createRegionTargetSearch((input) => props.api.regionTargets(input));
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	onCleanup(() => clearTimeout(timer));
+	function removeButton(item: RegionTarget) {
+		return (
+			<Button
+				type="button"
+				variant="ghost"
+				class="size-8 shrink-0 p-0"
+				aria-label={t("relationsEditor.removeSelection", { name: item.name })}
+				onClick={() => props.toggle(item, true)}
+			>
+				×
+			</Button>
+		);
+	}
 	return (
 		<div class="space-y-2">
 			<Show
@@ -83,14 +103,9 @@ function Targets(
 					<div class="flex flex-wrap gap-1">
 						<For each={props.items}>
 							{(item) => (
-								<Button
-									size="sm"
-									variant="secondary"
-									class="max-w-full whitespace-normal break-all"
-									onClick={() => props.toggle(item, true)}
-								>
-									{t(names[item.kind])} · {item.name} ×
-								</Button>
+								<span class="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary pl-2 text-sm break-all">
+									{t(names[item.kind])} · {item.name} {removeButton(item)}
+								</span>
 							)}
 						</For>
 					</div>
@@ -111,12 +126,7 @@ function Targets(
 									<div class="flex flex-wrap gap-1">
 										<For each={items()}>
 											{(item) => (
-												<Button
-													size="sm"
-													variant="secondary"
-													class="max-w-full whitespace-normal break-all"
-													onClick={() => props.toggle(item, true)}
-												>
+												<span class="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary pl-2 text-sm break-all">
 													{item.name}
 													{item.confidence !== null &&
 														item.origin === "ai" &&
@@ -125,8 +135,8 @@ function Targets(
 																({(item.confidence * 100).toFixed(1)}%)
 															</span>
 														)}{" "}
-													×
-												</Button>
+													{removeButton(item)}
+												</span>
 											)}
 										</For>
 									</div>
@@ -136,34 +146,47 @@ function Targets(
 					</For>
 				)}
 			</Show>
-			<div class="flex flex-wrap gap-1">
-				<For each={regionKinds}>
-					{(value) => (
-						<Button
-							size="sm"
-							variant={kind() === value ? "default" : "outline"}
-							aria-pressed={kind() === value}
-							onClick={() => void selectKind(value)}
-						>
-							{t(names[value])}
-						</Button>
-					)}
-				</For>
-			</div>
-			<div class="flex gap-1">
+			<div class="flex flex-wrap items-center gap-1">
+				<select
+					class="h-11 max-w-full rounded-md border border-input bg-card px-2 text-sm sm:h-9"
+					aria-label={t("regions.targetType")}
+					value={kind()}
+					onChange={(e) => {
+						clearTimeout(timer);
+						const value = regionKinds.find((k) => k === e.currentTarget.value);
+						if (value) void selectKind(value);
+					}}
+				>
+					<For each={regionKinds}>
+						{(value) => <option value={value}>{t(names[value])}</option>}
+					</For>
+				</select>
 				<Input
+					class="flex-1 basis-28"
 					placeholder={t("regions.targets")}
 					aria-label={t("regions.targets")}
 					value={query()}
-					onInput={(e) => editQuery(e.currentTarget.value)}
+					onInput={(e) => {
+						clearTimeout(timer);
+						const text = e.currentTarget.value;
+						editQuery(text);
+						if (text.trim()) timer = setTimeout(() => void search(), 300);
+					}}
 					onKeyDown={(e) => {
 						if (e.key === "Enter") {
 							e.preventDefault();
+							clearTimeout(timer);
 							void search();
 						}
 					}}
 				/>
-				<Button variant="outline" onClick={() => void search()}>
+				<Button
+					variant="outline"
+					onClick={() => {
+						clearTimeout(timer);
+						void search();
+					}}
+				>
 					{t("actions.search")}
 				</Button>
 			</div>
@@ -193,38 +216,23 @@ function Targets(
 		</div>
 	);
 }
-function Crop(props: { api: Api; row: MediaRegion }) {
-	const [src, setSrc] = createSignal("");
-	const [failed, setFailed] = createSignal(false);
-	let run = 0;
-	createEffect(
-		() => regionRef(props.row),
-		(ref) => {
-			const token = ++run;
-			setSrc("");
-			setFailed(false);
-			const api = untrack(() => props.api);
-			void api
-				.renderRegion({ ...ref, transparent: false })
-				.then((crop) => {
-					if (token === run)
-						setSrc(`data:image/${crop.format};base64,${crop.imageBase64}`);
-				})
-				.catch(() => {
-					if (token === run) setFailed(true);
-				});
-		},
-	);
+function Crop(props: {
+	preview: ReturnType<typeof createRegionPreviews>;
+	row: MediaRegion;
+}) {
+	const crop = () => props.preview(props.row.id);
 	return (
 		<Show
-			when={src()}
+			when={crop()}
 			fallback={
-				<span>{failed() ? t("regions.stale") : t("regions.working")}</span>
+				<span>
+					{crop() === null ? t("regions.previewFailed") : t("regions.working")}
+				</span>
 			}
 		>
-			{(url) => (
+			{(image) => (
 				<img
-					src={url()}
+					src={`data:image/${image().format};base64,${image().imageBase64}`}
 					class="max-h-60 w-full rounded-lg bg-muted object-contain"
 					alt={props.row.label}
 				/>
@@ -233,12 +241,7 @@ function Crop(props: { api: Api; row: MediaRegion }) {
 	);
 }
 const GALLERY_PAGE_SIZE = 24;
-function Gallery(props: {
-	runtime: MediaRuntimeValue;
-	onClose: () => void;
-	select: (row: MediaRegion) => void;
-	mediaId: string;
-}) {
+function Gallery(props: { runtime: MediaRuntimeValue; onClose: () => void }) {
 	const [items, setItems] = createSignal<RegionTarget[]>([]);
 	const [same, setSame] = createSignal(true),
 		[parents, setParents] = createSignal(false),
@@ -249,6 +252,16 @@ function Gallery(props: {
 	const [offset, setOffset] = createSignal(0),
 		[error, setError] = createSignal(false),
 		[busy, setBusy] = createSignal(false);
+	const preview = createRegionPreviews(
+		() => (parents() ? [] : (results()?.slice(0, GALLERY_PAGE_SIZE) ?? [])),
+		() => false,
+		(input) => props.runtime.client.ai.renderRegion(input),
+	);
+	function resetResults() {
+		setResults(null);
+		setOffset(0);
+		setError(false);
+	}
 	async function search(page: number) {
 		setBusy(true);
 		setError(false);
@@ -287,29 +300,46 @@ function Gallery(props: {
 					<Targets
 						api={props.runtime.client.ai}
 						items={items()}
-						toggle={(item, remove) =>
+						toggle={(item, remove) => {
+							resetResults();
 							setItems((old) =>
-								remove ? old.filter((v) => v !== item) : [...old, item],
-							)
-						}
+								remove
+									? old.filter((v) => v.kind !== item.kind || v.id !== item.id)
+									: [...old, item],
+							);
+						}}
 					/>
 					<div class="flex flex-wrap items-center gap-2">
-						<Checkbox checked={same()} onChange={setSame}>
+						<Checkbox
+							class="flex min-h-11 items-center gap-2"
+							checked={same()}
+							onChange={(value) => {
+								setSame(value);
+								resetResults();
+							}}
+						>
 							<CheckboxControl />
 							<CheckboxLabel>{t("regions.same")}</CheckboxLabel>
 						</Checkbox>
 						<Checkbox
+							class="flex min-h-11 items-center gap-2"
 							checked={parents()}
 							onChange={(value) => {
 								setParents(value);
-								setResults(null);
-								setOffset(0);
+								resetResults();
 							}}
 						>
 							<CheckboxControl />
 							<CheckboxLabel>{t("regions.parents")}</CheckboxLabel>
 						</Checkbox>
-						<Checkbox checked={favorite()} onChange={setFavorite}>
+						<Checkbox
+							class="flex min-h-11 items-center gap-2"
+							checked={favorite()}
+							onChange={(value) => {
+								setFavorite(value);
+								resetResults();
+							}}
+						>
 							<CheckboxControl />
 							<CheckboxLabel>
 								{t("mediaActivityControls.favorite")}
@@ -322,6 +352,11 @@ function Gallery(props: {
 					<Show when={error()}>
 						<p role="alert">{t("regions.error")}</p>
 					</Show>
+					<Show when={!results() && !error()}>
+						<p class="text-sm text-muted-foreground" aria-live="polite">
+							{busy() ? t("regions.working") : t("regions.searchHint")}
+						</p>
+					</Show>
 					<Show when={results()}>
 						{(rows) => (
 							<>
@@ -331,37 +366,44 @@ function Gallery(props: {
 										fallback={<p>{t("regions.noResults")}</p>}
 									>
 										{(row, index) => (
-											<Link
-												class="min-w-0 rounded-lg border p-2 text-sm"
-												to="/sources/$mediaSourceId/$mediaId"
-												params={{
-													mediaSourceId: row.mediaSourceId,
-													mediaId: row.mediaId,
-												}}
-												hash={`region-${row.id}`}
-												onClick={() => {
-													if (props.mediaId === row.mediaId) props.select(row);
-													props.onClose();
-												}}
-											>
-												<Show
-													when={parents()}
-													fallback={
-														<Crop api={props.runtime.client.ai} row={row} />
-													}
+											<div class="flex min-w-0 flex-col gap-1">
+												<Link
+													class="flex min-w-0 flex-col gap-1 rounded-lg border p-2 text-sm break-all hover:bg-muted"
+													to="/sources/$mediaSourceId/$mediaId"
+													params={{
+														mediaSourceId: row.mediaSourceId,
+														mediaId: row.mediaId,
+													}}
+													hash={`region-${row.id}`}
+													onClick={props.onClose}
 												>
-													<img
-														class="max-h-60 w-full object-contain"
-														src={props.runtime.contentUrl(
-															row.mediaSourceId,
-															row.mediaId,
-														)}
-														alt={row.label}
-													/>
+													<Show
+														when={parents()}
+														fallback={<Crop preview={preview} row={row} />}
+													>
+														<img
+															class="max-h-60 w-full object-contain"
+															src={props.runtime.contentUrl(
+																row.mediaSourceId,
+																row.mediaId,
+															)}
+															alt={row.label}
+														/>
+													</Show>
+													{row.label ||
+														t("regions.region", {
+															number: String(index() + 1),
+														})}
+												</Link>
+												<Show when={!parents() && preview(row.id) === null}>
+													<Button
+														variant="outline"
+														onClick={() => preview.retry(row.id)}
+													>
+														{t("actions.retry")}
+													</Button>
 												</Show>
-												{row.label ||
-													t("regions.region", { number: String(index() + 1) })}
-											</Link>
+											</div>
 										)}
 									</For>
 								</div>
@@ -395,6 +437,11 @@ function Editor(props: {
 	api: Api;
 	change: (input: RegionChange) => void;
 }) {
+	const preview = createRegionPreviews(
+		() => [props.row],
+		() => false,
+		(input) => props.api.renderRegion(input),
+	);
 	const initial = untrack(() => props.row);
 	const ref = () => regionRef(props.row);
 	const [label, setLabel] = createSignal(initial.label),
@@ -422,7 +469,12 @@ function Editor(props: {
 	onCleanup(() => reportDirty(false));
 	return (
 		<div class="space-y-3 text-sm">
-			<Crop api={props.api} row={props.row} />
+			<Crop preview={preview} row={props.row} />
+			<Show when={preview(props.row.id) === null}>
+				<Button variant="outline" onClick={() => preview.retry(props.row.id)}>
+					{t("actions.retry")}
+				</Button>
+			</Show>
 			<label class="block">
 				{t("labels.name")}
 				<Input
@@ -437,34 +489,40 @@ function Editor(props: {
 					onInput={(e) => setDescription(e.currentTarget.value)}
 				/>
 			</label>
-			<div class="flex flex-wrap items-center gap-2">
-				<Checkbox checked={favorite()} onChange={setFavorite}>
+			<fieldset class="grid min-w-0 grid-cols-6 gap-1">
+				<legend class="mb-1 text-sm">{t("sortOptions.rating")}</legend>
+				<For each={[0, 1, 2, 3, 4, 5]}>
+					{(value) => (
+						<Button
+							type="button"
+							variant="outline"
+							class={rating() === value ? selectedStyle : ""}
+							aria-pressed={rating() === value}
+							onClick={() => setRating(value)}
+						>
+							{value}
+						</Button>
+					)}
+				</For>
+			</fieldset>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<Checkbox
+					class="flex min-h-11 items-center gap-2"
+					checked={favorite()}
+					onChange={setFavorite}
+				>
 					<CheckboxControl />
 					<CheckboxLabel>{t("mediaActivityControls.favorite")}</CheckboxLabel>
 				</Checkbox>
-				<label class="flex items-center gap-1">
-					{t("sortOptions.rating")}
-					<Input
-						type="number"
-						class="w-20"
-						min={0}
-						max={5}
-						value={rating()}
-						onInput={(e) => setRating(e.currentTarget.valueAsNumber)}
-					/>
-				</label>
-				<Button
-					onClick={save}
-					disabled={
-						!dirty() ||
-						!Number.isInteger(rating()) ||
-						rating() < 0 ||
-						rating() > 5
-					}
-				>
+				<Button onClick={save} disabled={!dirty()}>
 					{t("actions.save")}
 				</Button>
 			</div>
+			<Show when={dirty()}>
+				<output class="block text-xs text-muted-foreground">
+					{t("regions.saveFirst")}
+				</output>
+			</Show>
 			<fieldset disabled={dirty()} class="min-w-0 space-y-3">
 				<Targets
 					api={props.api}
@@ -514,6 +572,8 @@ export function RegionInspector(props: {
 	onSelect: (mediaId: string | null) => void;
 	onUpdate?: () => void;
 }) {
+	const overlay = useRegionOverlay();
+	const navigate = useNavigate();
 	const hash = useLocation({ select: (location) => location.hash });
 	const [dirty, setDirty] = createSignal(false);
 	const [active, setActive] = createSignal(""),
@@ -538,11 +598,27 @@ export function RegionInspector(props: {
 		setBusy(true);
 		setError("");
 		try {
-			const data = input
+			let data = input
 				? await api().changeRegion(input)
 				: await api().listRegions({ mediaId: id });
 			if (token !== epoch) return;
 
+			if (!input && requestedId) {
+				const target = data.find(
+					(r) => r.id === requestedId && !r.stale && r.state === "registered",
+				);
+				if (target) {
+					try {
+						data = await api().changeRegion({
+							...regionRef(target),
+							action: "view",
+						});
+					} catch {
+						if (token === epoch) setError(t("regions.error"));
+					}
+					if (token !== epoch) return;
+				}
+			}
 			const registered = data.filter(
 				(r) => !r.stale && r.state === "registered",
 			);
@@ -569,7 +645,7 @@ export function RegionInspector(props: {
 			props.onSelect(found ? id : null);
 			if (input?.action === "promote") props.onUpdate?.();
 		} catch (e) {
-			if (token === epoch && input)
+			if (token === epoch)
 				setError(e instanceof Error ? e.message : t("regions.error"));
 		} finally {
 			if (token === epoch) {
@@ -583,12 +659,16 @@ export function RegionInspector(props: {
 	}
 	function select(row?: MediaRegion) {
 		if ((row?.id ?? "") === active()) return;
-		props.confirmSelection(() => activate(row));
-	}
-	function activate(row?: MediaRegion) {
-		setActive(row?.id ?? "");
-		props.onSelect(row?.mediaId ?? null);
-		if (row) void refresh({ ...regionRef(row), action: "view" });
+		props.confirmSelection(
+			() =>
+				void navigate({
+					hash: row ? `region-${row.id}` : "",
+					search: true,
+					state: true,
+					resetScroll: false,
+					ignoreBlocker: true,
+				}),
+		);
 	}
 	const reload = () => {
 		if (busy()) {
@@ -597,18 +677,34 @@ export function RegionInspector(props: {
 		}
 		void refresh();
 	};
+	if (overlay) {
+		onSettled(() => overlay.connect({ rows, active, busy, select }));
+		createEffect(active, (id) => {
+			overlay.setVisible(Boolean(id));
+		});
+	}
+	let loadedMedia = "";
 	createEffect(
 		() => [props.media.id, hash()] as const,
-		([, fragment]) =>
+		([id, fragment]) =>
 			untrack(() => {
-				const requestedId = fragment.replace(/^#?region-/, "");
-				setActive("");
-				setRows([]);
+				const requestedId = fragment.match(/^#?region-(.+)$/)?.[1] ?? "";
 				setSimilar(false);
-				props.onSelect(null);
 				setModal(false);
 				setGallery(false);
-				void refresh(undefined, requestedId);
+				if (loadedMedia !== id) {
+					loadedMedia = id;
+					setActive("");
+					setRows([]);
+					props.onSelect(null);
+					void refresh(undefined, requestedId);
+					return;
+				}
+				const target = rows().find((row) => row.id === requestedId);
+				setActive(target?.id ?? "");
+				props.onSelect(target ? id : null);
+				if (target) void refresh({ ...regionRef(target), action: "view" });
+				else if (requestedId || busy()) void refresh(undefined, requestedId);
 			}),
 	);
 	regionChanged.addEventListener("change", reload);
@@ -619,30 +715,8 @@ export function RegionInspector(props: {
 	return (
 		<div class="space-y-3">
 			<fieldset disabled={busy()} class="min-w-0 space-y-3">
-				<div class="flex flex-wrap gap-1">
-					<Show when={rows().length}>
-						<Button
-							size="sm"
-							variant={!current() ? "default" : "outline"}
-							onClick={() => select()}
-						>
-							{t("regions.whole")}
-						</Button>
-						<For each={rows()}>
-							{(row, index) => (
-								<Button
-									size="sm"
-									variant={active() === row.id ? "default" : "outline"}
-									onClick={() => select(row)}
-								>
-									{index() + 1} ·{" "}
-									{row.label ||
-										row.links.find((item) => item.kind === "character")?.name ||
-										t("regions.registered")}
-								</Button>
-							)}
-						</For>
-					</Show>
+				<div class="flex flex-wrap items-center gap-1">
+					<h2 class="mr-auto text-sm font-semibold">{t("regions.title")}</h2>
 					<Button
 						size="sm"
 						variant="outline"
@@ -659,6 +733,35 @@ export function RegionInspector(props: {
 					>
 						{t("regions.gallery")}
 					</Button>
+				</div>
+				<div class="flex flex-wrap gap-1">
+					<Show when={rows().length}>
+						<Button
+							size="sm"
+							variant="outline"
+							aria-pressed={!current()}
+							class={!current() ? selectedStyle : ""}
+							onClick={() => select()}
+						>
+							{t("regions.whole")}
+						</Button>
+						<For each={rows()}>
+							{(row, index) => (
+								<Button
+									size="sm"
+									variant="outline"
+									aria-pressed={active() === row.id}
+									class={active() === row.id ? selectedStyle : ""}
+									onClick={() => select(row)}
+								>
+									{index() + 1} ·{" "}
+									{row.label ||
+										row.links.find((item) => item.kind === "character")?.name ||
+										t("regions.registered")}
+								</Button>
+							)}
+						</For>
+					</Show>
 				</div>
 				<Show when={current()}>
 					{(row) => (
@@ -706,8 +809,7 @@ export function RegionInspector(props: {
 			<Show when={gallery()}>
 				<Gallery
 					runtime={props.runtime}
-					mediaId={props.media.id}
-					select={select}
+
 					onClose={() => setGallery(false)}
 				/>
 			</Show>
