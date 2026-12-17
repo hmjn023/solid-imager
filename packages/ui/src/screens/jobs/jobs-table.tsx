@@ -57,9 +57,7 @@ export function JobsTable(props: {
 	selectedJobId: string | null;
 	selectedJobIds: ReadonlySet<string>;
 }) {
-	// Own the row objects so reconciliation never mutates query-cache data.
-	const copyJobs = () => structuredClone(snapshot(props.jobs));
-	const rows = createProjection(() => ({ jobs: copyJobs() }), {
+	const rows = createProjection(() => ({ jobs: snapshot(props.jobs) }), {
 		jobs: [] as JobDto[],
 	});
 	return (

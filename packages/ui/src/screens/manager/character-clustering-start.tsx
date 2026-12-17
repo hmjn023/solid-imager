@@ -1,3 +1,4 @@
+import { FormError } from "../../primitives/form-message";
 import { t } from "@solid-imager/i18n";
 import {
 	startCharacterClusteringSchema,
@@ -155,13 +156,15 @@ export function CharacterClusteringStart(props: {
 					</Button>
 				</Show>
 			</div>
-			<Show when={mutation.isError}>
-				<p role="alert" class="text-sm text-destructive">
-					{t("characterClusteringStart.couldNotStartAnalysisValue", {
-						value0: String(mutation.error?.message),
-					})}
-				</p>
-			</Show>
+			<FormError
+				message={
+					mutation.isError
+						? t("characterClusteringStart.couldNotStartAnalysisValue", {
+								value0: String(mutation.error?.message),
+							})
+						: undefined
+				}
+			/>
 		</form>
 	);
 }

@@ -1,3 +1,4 @@
+import { ConnectedMoveCopyMediaDialog as MoveCopyMediaDialog } from "@solid-imager/ui/connected-media";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
 import {
@@ -23,7 +24,6 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { BulkActionDialog } from "~/components/media/bulk-action-dialog";
-import { MoveCopyMediaDialog } from "~/components/media/move-copy-media-dialog";
 import { createServerTransport } from "~/hooks/use-media-source-events";
 import { PresetClient as rawPresetClient } from "~/infrastructure/api/clients/preset-client";
 import { startDownloadJobs } from "~/infrastructure/api-clients/downloads-api";

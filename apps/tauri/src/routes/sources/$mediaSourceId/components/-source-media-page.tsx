@@ -1,3 +1,8 @@
+import {
+	ConnectedMediaGridItem as MediaGridItem,
+	ConnectedMoveCopyMediaDialog as MoveCopyMediaDialog,
+	ConnectedUploadMediaModal as UploadMediaModal,
+} from "@solid-imager/ui/connected-media";
 import type { Media } from "@solid-imager/core/media";
 import { BulkActionDialog } from "@solid-imager/ui/bulk-action-dialog";
 import {
@@ -23,10 +28,7 @@ import {
 	useRouter,
 } from "@tanstack/solid-router";
 import { createEffect, createSignal } from "solid-js";
-import { MediaGridItem } from "~/components/media/media-grid-item";
-import { MoveCopyMediaDialog } from "~/components/media/move-copy-media-dialog";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
-import { UploadMediaModal } from "~/components/upload-media-modal";
 import { createTauriTransport } from "~/hooks/use-media-source-events";
 import { PresetClient as rawPresetClient } from "~/infrastructure/api/clients/preset-client";
 import { SearchHistoryClient as rawSearchHistoryClient } from "~/infrastructure/api/clients/search-history-client";

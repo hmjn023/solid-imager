@@ -1,3 +1,4 @@
+import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media";
 import { searchSnapshotStateSchema } from "@solid-imager/core/search";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
 import {
@@ -10,7 +11,6 @@ import { searchState } from "@solid-imager/ui/search/state";
 import { toast } from "@solid-imager/ui/toast";
 import { useLocation } from "@tanstack/solid-router";
 import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
-import { MediaGridItem } from "~/components/media/media-grid-item";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { useMediaSourceEvents } from "~/hooks/use-media-source-events";
 import { useWorkspaceView } from "~/presentation/workspace-view";

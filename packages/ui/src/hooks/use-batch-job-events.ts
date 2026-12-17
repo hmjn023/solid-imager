@@ -4,7 +4,7 @@ import type {
 	JobFailedEvent,
 	JobProgressEvent,
 } from "@solid-imager/core/events";
-import type { Accessor } from "solid-js";
+import { type Accessor, createEffect, createMemo, untrack } from "solid-js";
 
 import { isServer } from "@solidjs/web";
 import { subscribeToEventStream } from "../shared/event-stream";
@@ -122,42 +122,29 @@ export function useBatchJobEvents(
 		untrack(() => dispatchJobEvent(jobId, bufferedEvent, handlers));
 	});
 
-	createEffect(
-		() =>
-			!isServer && shouldSubscribeToJobEvents(activeJobId, options)
-				? {
-						onConnected: options.onConnected,
-						jobId: options.subscribeImmediately ? null : activeJobId(),
-					}
-				: undefined,
-		(subscription) => {
-			if (!subscription) {
-				return;
-			}
-
-			const cleanup = subscribeToEventStream(
-				openStream,
-				(event) => {
-					options.onEvent?.(event);
-					const jobId = activeJobId();
-					if (event.data.jobId === jobId) {
-						dispatchJobEvent(jobId, event, handlers);
-						return;
-					}
-					if (options.subscribeImmediately) {
-						rememberJobEvent(bufferedEvents, event);
-					}
-				},
-				() => options.onDisconnected?.(),
-				subscription.onConnected,
-				() => options.onDisconnected?.(),
-			);
-
-			return cleanup;
-		},
+	const shouldConnect = createMemo(
+		() => !isServer && shouldSubscribeToJobEvents(activeJobId, options),
 	);
+	createEffect(shouldConnect, (connect) => {
+		if (!connect) return;
+		return subscribeToEventStream(
+			openStream,
+			(event) => {
+				options.onEvent?.(event);
+				const jobId = activeJobId();
+				if (event.data.jobId === jobId) {
+					dispatchJobEvent(jobId, event, handlers);
+					return;
+				}
+				if (options.subscribeImmediately) {
+					rememberJobEvent(bufferedEvents, event);
+				}
+			},
+			() => options.onDisconnected?.(),
+			options.onConnected,
+			() => options.onDisconnected?.(),
+		);
+	});
 }
 
 export type { JobFailedEvent, JobProgressEvent };
-
-import { createEffect, untrack } from "solid-js";

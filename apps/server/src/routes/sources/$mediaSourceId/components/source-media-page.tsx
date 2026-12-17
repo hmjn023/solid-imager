@@ -1,11 +1,13 @@
+import {
+	ConnectedMediaGridItem as MediaGridItem,
+	ConnectedUploadMediaModal as UploadMediaModal,
+} from "@solid-imager/ui/connected-media";
 import { createSearchHistoryClient } from "@solid-imager/ui/search/history";
 import { activateSimilaritySearch } from "@solid-imager/ui/search/state";
 import { useNavigate } from "@tanstack/solid-router";
 import type { Accessor } from "solid-js";
 import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
-import { MediaGridItem } from "~/components/media/media-grid-item";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
-import { UploadMediaModal } from "~/components/upload-media-modal";
 import { SearchHistoryClient as rawSearchHistoryClient } from "~/infrastructure/api/clients/search-history-client";
 import {
 	SourceMediaPageController,

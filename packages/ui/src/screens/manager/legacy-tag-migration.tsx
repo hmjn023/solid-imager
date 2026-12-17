@@ -1,3 +1,4 @@
+import { FormError } from "../../primitives/form-message";
 import {
 	TAG_DICTIONARY_PAGE_SIZE,
 	type TagDictionaryLegacyResult,
@@ -262,11 +263,13 @@ export function LegacyTagMigration(props: {
 										/>
 									}
 								>
-									<Show when={migrate.isError}>
-										<p role="alert" class="text-sm text-destructive">
-											{t("tagDictionary.migrationError")}
-										</p>
-									</Show>
+									<FormError
+										message={
+											migrate.isError
+												? t("tagDictionary.migrationError")
+												: undefined
+										}
+									/>
 									<DialogFooter>
 										<Button
 											type="button"
