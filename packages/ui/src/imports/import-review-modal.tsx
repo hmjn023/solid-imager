@@ -24,6 +24,7 @@ import {
 	AlertDialogTitle,
 } from "../primitives/alert-dialog";
 import { EmptyState, ErrorState } from "../primitives/async-state";
+import { FormError } from "../primitives/form-message";
 import { Button } from "../primitives/button";
 import {
 	Checkbox,
@@ -574,14 +575,15 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 										portalMount={sourceField()}
 									/>
 								</Select>
-								<Show when={sourcesFailed()}>
-									<div
-										class="flex flex-wrap items-center gap-2 text-destructive text-xs"
-										role="alert"
-									>
-										<span>{t("importReviewModal.failedToLoadSources")}</span>
+								<FormError
+									message={
+										sourcesFailed()
+											? t("importReviewModal.failedToLoadSources")
+											: undefined
+									}
+									action={
 										<Button
-											class="min-h-11 px-2 text-xs sm:min-h-8"
+											class="mt-2 min-h-11 px-2 text-xs sm:min-h-8"
 											onClick={() =>
 												void sources.refetch().catch(() => undefined)
 											}
@@ -591,8 +593,8 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 										>
 											{t("actions.retry")}
 										</Button>
-									</div>
-								</Show>
+									}
+								/>
 								<Show
 									when={
 										!sources.loading() &&

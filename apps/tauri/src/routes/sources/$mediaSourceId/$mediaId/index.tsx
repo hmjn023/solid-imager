@@ -1,3 +1,7 @@
+import {
+	ConnectedMediaActions as MediaActions,
+	ConnectedMediaSidebar as MediaSidebar,
+} from "@solid-imager/ui/connected-media";
 import { t } from "@solid-imager/i18n";
 import { useSourceRootPath } from "@solid-imager/ui/sources";
 import { MediaDetailHeader } from "@solid-imager/ui/media-detail-header";
@@ -9,8 +13,6 @@ import {
 } from "@solid-imager/ui/screens/media-detail";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute, useRouterState } from "@tanstack/solid-router";
-import { MediaActions } from "~/components/media/media-actions";
-import { MediaSidebar } from "~/components/media/media-sidebar";
 import { MediaViewer } from "~/components/media/media-viewer";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { createTauriTransport } from "~/hooks/use-media-source-events";
