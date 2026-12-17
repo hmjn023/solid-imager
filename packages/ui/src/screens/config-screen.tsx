@@ -255,6 +255,7 @@ export function ConfigScreen(props: ConfigScreenProps) {
 							{t("configScreen.keepEditing")}
 						</AlertDialogCancel>
 						<AlertDialogAction
+							variant="destructive"
 							onClick={() => {
 								const resolver = navigationBlocker();
 								if (resolver.status !== "blocked") return;

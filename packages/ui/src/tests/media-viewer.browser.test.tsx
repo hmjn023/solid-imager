@@ -65,3 +65,34 @@ test("keeps the sample available when the full-size image fails to decode", asyn
 		})
 		.toBe(1);
 });
+
+test("reflects fullscreen changes in the viewer button", async ({
+	onTestFinished,
+}) => {
+	onTestFinished(
+		renderComponent(() => (
+			<MediaViewer
+				fileName="sample.gif"
+				source={{ type: "image", url: onePixelImage }}
+			/>
+		)),
+	);
+	await page
+		.getByRole("button", {
+			name: t("mediaViewer.openValueImageViewer", { value0: "sample.gif" }),
+		})
+		.click();
+	const enter = page.getByRole("button", {
+		name: t("mediaViewer.enterFullscreen"),
+	});
+	await expect.element(enter).toHaveAttribute("aria-pressed", "false");
+	const icon = enter.element().querySelector("svg")?.innerHTML;
+	await enter.click();
+	const exit = page.getByRole("button", {
+		name: t("mediaViewer.exitFullscreen"),
+	});
+	await expect.element(exit).toHaveAttribute("aria-pressed", "true");
+	expect(exit.element().querySelector("svg")?.innerHTML).not.toBe(icon);
+	await exit.click();
+	await expect.element(enter).toHaveAttribute("aria-pressed", "false");
+});

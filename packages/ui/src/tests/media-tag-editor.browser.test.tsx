@@ -140,3 +140,31 @@ test("retries a dictionary page while retaining focus and deduplicating options"
 		{ query: TAG_NAME, offset: TAG_DICTIONARY_PAGE_SIZE },
 	]);
 });
+
+test("keeps the editor open while saving and announces a failed save", async ({
+	onTestFinished,
+}) => {
+	const { dialog, input, options, onSave } = await openTagEditor(
+		onTestFinished,
+		DICTIONARY,
+	);
+	const save = Promise.withResolvers<void>();
+	onSave.mockImplementationOnce(() => save.promise);
+	await input.fill(TAG_NAME);
+	await options.nth(0).click();
+	const list = dialog.getByRole("list").element();
+	expect(getComputedStyle(list).overflowY).toBe("visible");
+	await dialog.getByRole("button", { name: t("actions.save") }).click();
+	const close = dialog.getByRole("button", {
+		name: t("actions.close"),
+		exact: true,
+	});
+	await expect.element(close).toBeDisabled();
+	save.reject(new Error("offline"));
+	await expect
+		.element(dialog.getByRole("alert"))
+		.toHaveTextContent(
+			t("mediaSidebar.failedToUpdateTagsValue", { value0: "offline" }),
+		);
+	await expect.element(close).toBeEnabled();
+});

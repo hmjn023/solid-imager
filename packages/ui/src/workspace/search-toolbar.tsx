@@ -30,7 +30,12 @@ import {
 	BreadcrumbSeparator,
 } from "../primitives/breadcrumb";
 import { Button } from "../primitives/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../primitives/popover";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTitle,
+	PopoverTrigger,
+} from "../primitives/popover";
 import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
 import {
 	SearchControlPanel,
@@ -444,12 +449,12 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						</BreadcrumbItem>
 						<BreadcrumbSeparator />
 						<BreadcrumbItem class="min-w-0">
-							<span
+							<h1
 								aria-current="page"
 								class="min-w-0 truncate font-semibold text-foreground"
 							>
 								{props.sourceName}
-							</span>
+							</h1>
 						</BreadcrumbItem>
 					</BreadcrumbList>
 				</Breadcrumb>
@@ -647,6 +652,9 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							<ChevronDown aria-hidden="true" size={13} />
 						</PopoverTrigger>
 						<PopoverContent class="workspace-theme w-72 p-4 shadow-xl">
+							<PopoverTitle class="sr-only">
+								{t("sortControls.sort")}
+							</PopoverTitle>
 							<SortControls
 								onClearSimilarity={() => clearSimilaritySearch()}
 								onSortByChange={(value) =>
@@ -674,6 +682,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						</PopoverContent>
 					</Popover>
 					<ToggleGroup
+						aria-label={t("shortcuts.group.view")}
 						class="gap-0 rounded-md border border-input bg-card p-0.5"
 						onChange={(next) => {
 							if (next === "grid" || next === "list") {

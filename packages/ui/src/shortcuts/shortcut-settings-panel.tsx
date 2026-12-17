@@ -345,7 +345,7 @@ export function ShortcutSettingsPanel(
 																: undefined
 														}
 														class={cn(
-															"h-9 min-h-9 w-40 cursor-pointer select-none text-center font-mono text-xs",
+															"w-40 cursor-pointer select-none text-center font-mono text-xs",
 															isActive() &&
 																"border-primary ring-1 ring-primary",
 														)}
