@@ -209,10 +209,8 @@ export function SourceMediaPage() {
 				mediaSourceId={mediaSourceId()}
 				onOpenChange={setIsBulkActionOpen}
 				onSuccess={(partial, succeededMediaIds) => {
-					for (const id of succeededMediaIds) {
-						if (selection.isSelected(id)) selection.select(id, "toggle");
-					}
-					if (!partial && selection.selectedIds().size === 0) {
+					const remaining = selection.removeMany(succeededMediaIds);
+					if (!partial && remaining === 0) {
 						setIsBulkSelectMode(false);
 					}
 					void queryClient.invalidateQueries({

@@ -70,8 +70,11 @@ export function ClusteringVirtualGrid<T>(props: {
 		},
 		get getItemKey() {
 			const columnsPerRow = columns();
-			const rowKeys = props.items.map((item) => props.itemKey(item));
-			return (index: number) => rowKeys[index * columnsPerRow] ?? index;
+			const { items, itemKey } = props;
+			return (index: number) => {
+				const item = items[index * columnsPerRow];
+				return item === undefined ? index : itemKey(item);
+			};
 		},
 		gap: 12,
 		overscan: 2,
@@ -127,18 +130,19 @@ export function ClusteringVirtualGrid<T>(props: {
 	};
 	createEffect(scroller, (owner) => {
 		if (!owner || !root) return;
-		const measure = () => updateMetrics(owner);
-		measure();
+		updateMetrics(owner);
 		const observer = new ResizeObserver(scheduleMetrics);
 		observer.observe(root);
 		observer.observe(owner);
 		if (root.parentElement) observer.observe(root.parentElement);
-		owner.addEventListener("scroll", measure, { passive: true });
+		owner.addEventListener("scroll", scheduleMetrics, { passive: true });
 		return () => {
 			if (metricsFrame !== undefined) cancelAnimationFrame(metricsFrame);
 			if (measureFrame !== undefined) cancelAnimationFrame(measureFrame);
+			metricsFrame = undefined;
+			measureFrame = undefined;
 			observer.disconnect();
-			owner.removeEventListener("scroll", measure);
+			owner.removeEventListener("scroll", scheduleMetrics);
 		};
 	});
 	createEffect(

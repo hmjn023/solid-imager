@@ -4,7 +4,7 @@ import {
 	type MediaSource,
 	MediaViewer as SharedMediaViewer,
 } from "@solid-imager/ui/media-viewer";
-import { createMemo, onCleanup } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 import { buildMediaContentUrl } from "~/infrastructure/media/thumbnail-runtime";
 import { getApiFetch } from "~/infrastructure/tauri-fetch-helpers";
 
@@ -97,11 +97,10 @@ export function MediaViewer(props: { media: MediaDetails }) {
 		const { id, mediaSourceId, mediaType, fileName } = props.media;
 		const identity = { id, mediaSourceId, mediaType, fileName };
 		if (prev?.matches(identity)) return prev;
-		prev?.cleanup();
 		return new ApiMediaSource(identity);
 	});
 
-	onCleanup(() => source().cleanup());
+	createEffect(source, (current) => () => current.cleanup());
 
 	return (
 		<SharedMediaViewer

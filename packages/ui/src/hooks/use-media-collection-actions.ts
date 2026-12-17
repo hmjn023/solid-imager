@@ -230,14 +230,7 @@ export function useMediaCollectionActions(
 		selection.clear();
 	};
 	const forgetSelectedMedia = (ids: string[]) => {
-		const selectedIds = selection.selectedIds();
-		let remaining = selectedIds.size;
-		for (const id of new Set(ids)) {
-			if (!selectedIds.has(id)) continue;
-			selection.select(id, "toggle");
-			remaining--;
-		}
-		if (remaining === 0) setIsBulkSelectMode(false);
+		if (selection.removeMany(ids) === 0) setIsBulkSelectMode(false);
 	};
 	const itemActions = useMediaItemActions({
 		findMedia: (id) => options.media().find((item) => item.id === id),
