@@ -1,6 +1,16 @@
 import { QueryClient } from "@tanstack/solid-query";
 import { createRoot, flush } from "solid-js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	assert,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { getScrollPosition } from "../stores/source-scroll-store";
+import { useScrollRestoration } from "./scroll-container";
 import { getRestoreImportStrategies } from "./restore-import";
 import {
 	useSourceMediaPage,
@@ -53,7 +63,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function setupSourceMediaPage() {
+function setupSourceMediaPage(historyEntryKey?: () => string) {
 	return createRoot((dispose) => {
 		disposers.push(dispose);
 		const actions: SourceMediaPageActions = {
@@ -86,6 +96,7 @@ function setupSourceMediaPage() {
 		};
 		const page = useSourceMediaPage({
 			mediaSourceId: () => "source-1",
+			historyEntryKey,
 			queries: {
 				tags: () => [],
 				projects: () => [],
@@ -212,4 +223,20 @@ describe("useSourceMediaPage delete confirmation", () => {
 		);
 		expect(page.deleteDialogOpen()).toBe(false);
 	});
+});
+
+it("saves the outgoing source position under the key captured before navigation", () => {
+	let entry = "old";
+	setupSourceMediaPage(() => entry);
+	const options = vi.mocked(useScrollRestoration).mock.calls[0][0];
+	const previous = options.restoreKey();
+	assert.isDefined(previous);
+	entry = "new";
+	const current = options.restoreKey();
+	assert.isDefined(current);
+	options.setPosition(current, 12);
+	options.setPosition(previous, 345);
+	flush();
+	expect(getScrollPosition("source-1", "old")).toBe(345);
+	expect(options.getPosition(current)).toBe(12);
 });

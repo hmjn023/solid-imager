@@ -1,5 +1,6 @@
-import { createStore, untrack } from "solid-js";
+import { createStore } from "solid-js";
 import { z } from "zod";
+import { getSessionStorage, readUiStorageValue } from "../shared/ui-storage";
 
 // Shared browser scroll state for the web and Tauri source pages.
 export type SourcesState = {
@@ -16,34 +17,52 @@ const sourcesStateSchema = z.object({
 });
 
 const STORAGE_KEY = "solid-imager-scroll-positions";
-const canUseSessionStorage = typeof sessionStorage !== "undefined";
+const HISTORY_MARKER = "::history:";
+const MAX_HISTORY_POSITIONS = 150;
 
-// Initialize state from sessionStorage if available
-const getInitialState = (): SourcesState => {
-	if (!canUseSessionStorage) {
-		return defaultState;
+function trimHistory(positions: SourcesState["scrollPositions"]) {
+	const keys = Object.keys(positions).filter((key) =>
+		key.includes(HISTORY_MARKER),
+	);
+	const excess = keys.length - MAX_HISTORY_POSITIONS;
+	for (const key of keys.slice(0, Math.max(0, excess))) {
+		delete positions[key];
 	}
+	return excess > 0;
+}
+
+function persistToStorage(scrollPositions: SourcesState["scrollPositions"]) {
 	try {
-		const stored = sessionStorage.getItem(STORAGE_KEY);
-		return stored ? sourcesStateSchema.parse(JSON.parse(stored)) : defaultState;
+		getSessionStorage()?.setItem(
+			STORAGE_KEY,
+			JSON.stringify({ scrollPositions }),
+		);
+	} catch {
+		// Keep the in-memory positions even when storage is blocked or full.
+	}
+}
+
+function getInitialState(): SourcesState {
+	const storage = getSessionStorage();
+	const stored = storage && readUiStorageValue(storage, STORAGE_KEY);
+	if (!stored) return defaultState;
+	try {
+		const state = sourcesStateSchema.parse(JSON.parse(stored));
+		if (trimHistory(state.scrollPositions))
+			persistToStorage(state.scrollPositions);
+		return state;
 	} catch {
 		return defaultState;
 	}
-};
+}
 
 export const [sourcesState, setSourcesState] =
 	createStore<SourcesState>(getInitialState());
 
-// Helper to persist to sessionStorage
-const persistToStorage = (scrollPositions: SourcesState["scrollPositions"]) => {
-	if (!canUseSessionStorage) {
-		return;
-	}
-	const data = JSON.stringify({ scrollPositions });
-	sessionStorage.setItem(STORAGE_KEY, data);
-};
-
-function getScrollKey(mediaSourceId: string, historyEntryKey?: string): string {
+export function getScrollKey(
+	mediaSourceId: string,
+	historyEntryKey?: string,
+): string {
 	return historyEntryKey
 		? `${mediaSourceId}::history:${historyEntryKey}`
 		: mediaSourceId;
@@ -68,12 +87,13 @@ export const setScrollPosition = (
 	historyEntryKey?: string,
 ) => {
 	const key = getScrollKey(mediaSourceId, historyEntryKey);
-	const scrollPositions = untrack(() => ({
-		...sourcesState.scrollPositions,
-		[key]: scrollY,
-	}));
 	setSourcesState((draft) => {
-		draft.scrollPositions[key] = scrollY;
+		const scrollPositions = { ...draft.scrollPositions };
+		// JSON preserves insertion order for history keys. Refresh recency on write.
+		delete scrollPositions[key];
+		scrollPositions[key] = scrollY;
+		trimHistory(scrollPositions);
+		draft.scrollPositions = scrollPositions;
+		persistToStorage(scrollPositions);
 	});
-	persistToStorage(scrollPositions);
 };
