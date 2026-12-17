@@ -114,7 +114,7 @@ export function RegionOverlay(props: { enlarged?: boolean }) {
 												}
 												class="group/outline pointer-events-auto absolute inset-0 flex min-h-6 min-w-6 cursor-pointer items-start justify-start hover:bg-primary/10 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring aria-pressed:pointer-events-none"
 											>
-												<span class="pointer-events-auto grid min-h-8 min-w-8 place-items-center rounded-sm bg-background px-1 text-sm font-semibold shadow-sm ring-1 ring-foreground/40 group-aria-pressed/outline:bg-primary group-aria-pressed/outline:text-primary-foreground">
+												<span class="grid min-h-8 min-w-8 place-items-center rounded-sm bg-background px-1 text-sm font-semibold shadow-sm ring-1 ring-foreground/40 group-aria-pressed/outline:bg-primary group-aria-pressed/outline:text-primary-foreground">
 													{index() + 1}
 												</span>
 											</button>
