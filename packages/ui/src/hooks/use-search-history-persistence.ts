@@ -126,19 +126,10 @@ function readHistoryEntryKey(state: unknown, href: string): string {
 	return typeof key === "string" && key.length > 0 ? key : href;
 }
 
-function mergeHistoryEntry(
-	state: unknown,
-	entry: HistorySnapshotEntry,
-): Record<string, unknown> {
-	return {
-		...getRecord(state),
-		searchSnapshot: entry,
-	};
-}
-
 function removeSearchSnapshot(state: unknown): Record<string, unknown> {
 	const nextState = { ...getRecord(state) };
 	delete nextState.searchSnapshot;
+	delete nextState.searchScrollKey;
 	return nextState;
 }
 
@@ -176,14 +167,24 @@ export function useSearchHistoryPersistence(
 	const currentEntryKey = () =>
 		readHistoryEntryKey(currentHistoryState(), currentHref());
 
-	const replaceWithLocalEntry = (entry: HistorySnapshotEntry): string => {
+	// Snapshot-only replacements regenerate __TSR_key. Preserve the original
+	// scroll owner, while still checking the router key for stale captures.
+	const scrollEntryKey = () => {
+		location();
+		const key = getRecord(currentHistoryState()).searchScrollKey;
+		return typeof key === "string" && key ? key : currentEntryKey();
+	};
+	const replaceSnapshot = (path: string, entry?: HistorySnapshotEntry) => {
 		history.replace(
-			createPathWithoutSnapshot(currentHref()),
-			mergeHistoryEntry(currentHistoryState(), entry),
+			path,
+			{
+				...getRecord(currentHistoryState()),
+				...(entry ? { searchSnapshot: entry } : {}),
+				searchScrollKey: scrollEntryKey(),
+			},
 			{ ignoreBlocker: true },
 		);
 		history.flush();
-		return currentEntryKey();
 	};
 
 	const captureForCurrentEntry = async (
@@ -206,12 +207,7 @@ export function useSearchHistoryPersistence(
 				state: currentEntry?.state ?? state,
 			};
 			const path = createPathWithSnapshot(currentHref(), response.id);
-			history.replace(
-				path,
-				mergeHistoryEntry(currentHistoryState(), nextEntry),
-				{ ignoreBlocker: true },
-			);
-			history.flush();
+			replaceSnapshot(path, nextEntry);
 		} catch {
 			// The local history entry remains usable when the server is unavailable.
 		}
@@ -224,7 +220,7 @@ export function useSearchHistoryPersistence(
 			return {
 				sessionReady: sessionRestored(),
 				href: currentHref(),
-				entryKey: currentEntryKey(),
+				entryKey: scrollEntryKey(),
 				initialSnapshot: initialSearch?.initial()?.snapshot,
 				source: typeof sourceId === "function" ? sourceId() : sourceId,
 			};
@@ -256,25 +252,15 @@ export function useSearchHistoryPersistence(
 						// Keep a server-restored snapshot in the local history entry too.
 						// Otherwise leaving this view captures an identical new entry with
 						// no URL id, whose async capture may finish after navigation.
-						history.replace(
-							href,
-							mergeHistoryEntry(currentHistoryState(), {
-								version: HISTORY_VERSION,
-								id: queryId,
-								state: snapshotState,
-							}),
-							{ ignoreBlocker: true },
-						);
-						history.flush();
+						replaceSnapshot(href, {
+							version: HISTORY_VERSION,
+							id: queryId,
+							state: snapshotState,
+						});
 					} catch {
 						if (generation !== restoreGeneration) return;
 						// A deleted/invalid shared snapshot falls back to the current session.
-						history.replace(
-							createPathWithoutSnapshot(href),
-							getRecord(currentHistoryState()),
-							{ ignoreBlocker: true },
-						);
-						history.flush();
+						replaceSnapshot(createPathWithoutSnapshot(href));
 					}
 				} else if (localEntry) {
 					snapshotState = localEntry.state;
@@ -307,7 +293,8 @@ export function useSearchHistoryPersistence(
 					version: HISTORY_VERSION,
 					state,
 				};
-				const localEntryKey = replaceWithLocalEntry(entry);
+				replaceSnapshot(createPathWithoutSnapshot(currentHref()), entry);
+				const localEntryKey = currentEntryKey();
 				finishRestore();
 				void captureForCurrentEntry(localEntryKey, state);
 			};
@@ -337,7 +324,7 @@ export function useSearchHistoryPersistence(
 		const entry: HistorySnapshotEntry = { version: HISTORY_VERSION, state };
 		history.push(
 			createPathWithoutSnapshot(currentHref()),
-			mergeHistoryEntry(currentHistoryState(), entry),
+			{ ...removeSearchSnapshot(currentHistoryState()), searchSnapshot: entry },
 			{ ignoreBlocker: true },
 		);
 		history.flush();
@@ -410,6 +397,6 @@ export function useSearchHistoryPersistence(
 	return {
 		isRestored,
 		commitNow: commitCurrentState,
-		historyEntryKey: currentEntryKey,
+		historyEntryKey: scrollEntryKey,
 	};
 }

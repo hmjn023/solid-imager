@@ -48,12 +48,11 @@ export function useSearchWorkspace(options: SearchWorkspaceOptions) {
 		// Fetch complete rows for up to eight columns without tiny scroll pages.
 		limit: () => Math.max(state().limit, SEARCH_COLLECTION_PAGE_SIZE),
 		scrollY: () => state().scrollY,
-		setScrollY: (value) => {
+		setScrollY: (value, historyEntryKey) => {
+			persistSearchScrollPosition("all", value, { historyEntryKey });
+			if (historyEntryKey !== history.historyEntryKey()) return;
 			setSearchState((draft) => {
 				draft.scrollY = value;
-			});
-			persistSearchScrollPosition("all", value, {
-				historyEntryKey: history.historyEntryKey,
 			});
 		},
 		setOffset: (value) =>
