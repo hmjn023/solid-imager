@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import {
 	createEffect,
+	createMemo,
 	createSignal,
 	isHydrating,
 	onCleanup,
@@ -186,201 +187,187 @@ export function StaticThumbnailImage(
 
 export function ThumbnailImage(props: ThumbnailImageProps) {
 	const hydrating = isHydrating();
-	const [url, setUrl] = createSignal<string | null>(null);
-	const [srcSet, setSrcSet] = createSignal<string | undefined>();
-	const [error, setError] = createSignal(false);
-	const [failedStaticSource, setFailedStaticSource] = createSignal<{
-		source: StaticThumbnailSource;
-		retry: boolean;
-	}>();
-	let previousSource: ThumbnailSource | undefined;
-	let loadGeneration = 0;
-	let image: HTMLImageElement | undefined;
-
-	const staticSource = () => {
+	const request = createMemo(() => {
 		const source = props.source;
-		return source && "url" in source ? source : undefined;
+		if (!source || props.enabled === false) return;
+		if (!("url" in source)) source.getRevision?.();
+		return { source };
+	});
+	type Request = NonNullable<ReturnType<typeof request>>;
+	type Load = {
+		request: Request;
+		url: string;
+		fallback?: boolean;
+		token?: number;
+		settle: () => void;
 	};
-	const staticFailure = () => {
-		const failure = failedStaticSource();
-		return failure?.source === staticSource() ? failure : undefined;
-	};
-	const imageUrl = () => {
-		if (props.enabled === false) return;
-		const source = staticSource();
-		if (!source) return error() || !props.source ? undefined : url();
-		const failure = staticFailure();
-		return failure
-			? failure.retry
-				? source.fallbackUrl
-				: undefined
-			: source.url;
-	};
-	const imageSrcSet = () => {
-		const source = staticSource();
-		return source ? (staticFailure() ? undefined : source.srcSet) : srcSet();
-	};
+	const [dynamic, setDynamic] = createSignal<Load>();
+	const [srcSet, setSrcSet] = createSignal<string>();
+	const [failure, setFailure] = createSignal<{
+		request: Request;
+		fallback?: Load;
+	}>();
+	let image: HTMLImageElement | undefined;
+	let generation = 0;
 
-	createEffect(
-		() => {
-			const source = props.source;
-			return source && !("url" in source)
-				? {
-						source,
-						enabled: props.enabled !== false,
-						revision: source.getRevision?.(),
-					}
-				: undefined;
-		},
-		(request) => {
-			if (!request) return;
-			const { source, enabled } = request;
-			++loadGeneration;
-			if (source !== previousSource) {
-				previousSource = source;
-				setUrl(null);
-				setSrcSet(undefined);
-				setError(false);
-			}
-			if (!enabled) {
+	const createSettlement = (current: Request, token?: number) => {
+		let settled = false;
+		return () => {
+			if (
+				settled ||
+				(token !== undefined && token !== generation) ||
+				current !== untrack(request)
+			)
+				return;
+			settled = true;
+			props.onSettled?.();
+		};
+	};
+	const active = createMemo<Load | undefined>(() => {
+		const current = request();
+		if (!current) return;
+		const { source } = current;
+		if ("url" in source) {
+			const failed = failure();
+			if (failed?.request === current) return failed.fallback;
+			if (!source.url) return;
+			return {
+				request: current,
+				url: source.url,
+				settle: createSettlement(current),
+			};
+		}
+		const load = dynamic();
+		return load?.request === current && load.url ? load : undefined;
+	});
+	createEffect(request, (current) => {
+		if (!current || "url" in current.source) return;
+		const { source } = current;
+		let cancelled = false;
+		const load = () => {
+			if (cancelled) return;
+			const token = ++generation;
+			const isCurrent = () =>
+				!cancelled && generation === token && current === untrack(request);
+			const settle = createSettlement(current, token);
+			setDynamic(undefined);
+			setSrcSet(undefined);
+			const applyUrl = (url: string) => {
+				if (isCurrent()) setDynamic({ request: current, url, settle, token });
+			};
+			const failUrl = () => {
+				if (!isCurrent()) return;
+				setDynamic(undefined);
+				settle();
+				untrack(() => source.onError?.());
+			};
+			try {
+				const url = untrack(() => source.getUrl());
+				if (typeof url === "string") applyUrl(url);
+				else void url.then(applyUrl, failUrl);
+			} catch {
+				failUrl();
 				return;
 			}
-			setError(false);
-			let cancelled = false;
-			const isCurrent = (generation: number) =>
-				!cancelled && generation === loadGeneration;
-
-			const applyResolvedUrl = (resolved: string, generation: number) => {
-				if (isCurrent(generation)) {
-					setUrl(resolved);
-				}
+			// A failed responsive candidate must not discard a usable primary URL.
+			const applySrcSet = (value?: string) => {
+				if (isCurrent()) setSrcSet(value);
 			};
+			try {
+				const value = untrack(() => source.getSrcSet?.());
+				if (typeof value === "string" || value === undefined)
+					applySrcSet(value);
+				else void value.then(applySrcSet, settle);
+			} catch {
+				settle();
+			}
+		};
+		load();
+		const unsubscribe = untrack(() => source.subscribe?.(load));
+		return () => {
+			cancelled = true;
+			++generation;
+			unsubscribe?.();
+		};
+	});
 
-			const load = () => {
-				if (cancelled) return;
-				const generation = ++loadGeneration;
-				try {
-					const resolved = untrack(() => source.getUrl());
-					if (typeof resolved === "string") {
-						applyResolvedUrl(resolved, generation);
-						return;
-					}
-					void resolved
-						.then((value) => applyResolvedUrl(value, generation))
-						.catch(() => {
-							if (isCurrent(generation)) {
-								setError(true);
-								untrack(() => source.onError?.());
-							}
-						});
-				} catch {
-					if (isCurrent(generation)) {
-						setError(true);
-						untrack(() => source.onError?.());
-					}
-				}
-			};
-			const loadSrcSet = () => {
-				const generation = loadGeneration;
-				try {
-					const resolved = untrack(() => source.getSrcSet?.());
-					if (typeof resolved === "string" || resolved === undefined) {
-						if (isCurrent(generation)) setSrcSet(resolved);
-						return;
-					}
-					void resolved.then((value) => {
-						if (isCurrent(generation)) setSrcSet(value);
-					});
-				} catch {
-					if (isCurrent(generation)) setSrcSet(undefined);
-				}
-			};
-
-			load();
-			loadSrcSet();
-
-			const unsubscribe = untrack(() =>
-				source.subscribe?.(() => {
-					if (cancelled) return;
-					setError(false);
-					load();
-					loadSrcSet();
-				}),
-			);
-
-			return () => {
-				cancelled = true;
-				unsubscribe?.();
-			};
-		},
-	);
-
-	const handleLoad = () => {
-		const source = props.source;
-		if (source && !("url" in source)) source.onLoad?.();
-		props.onSettled?.();
-	};
-
-	const handleError = (element: HTMLImageElement) => {
-		const source = props.source;
-		if (!source) return;
+	const isActive = (element: HTMLImageElement, load: Load) =>
+		element === image &&
+		load === active() &&
+		(load.token === undefined || load.token === generation);
+	const handleError = (element: HTMLImageElement, load: Load) => {
+		if (!isActive(element, load)) return;
+		const { source } = load.request;
 		if ("url" in source) {
 			const failedUrl = element.currentSrc || element.src;
-			setFailedStaticSource({
-				source,
-				retry:
-					!!source.fallbackUrl &&
-					!staticFailure() &&
-					failedUrl !== source.fallbackUrl,
-			});
+			if (
+				!load.fallback &&
+				source.fallbackUrl &&
+				source.fallbackUrl !== load.url &&
+				failedUrl !== URL.parse(source.fallbackUrl, element.baseURI)?.href
+			) {
+				setFailure({
+					request: load.request,
+					fallback: { ...load, url: source.fallbackUrl, fallback: true },
+				});
+				return;
+			}
+			setFailure({ request: load.request });
+			load.settle();
 			return;
 		}
-		const generation = ++loadGeneration;
-		setError(true);
-		props.onSettled?.();
+		setDynamic(undefined);
+		load.settle();
+		const token = ++generation;
 		untrack(() => source.onError?.());
-		const currentUrl = url();
 		void (async () => {
 			try {
-				const resolved = await source.getUrl();
+				const url = await source.getUrl();
 				if (
-					generation !== loadGeneration ||
-					source !== props.source ||
-					resolved === currentUrl
+					token === generation &&
+					request() === load.request &&
+					url !== load.url
 				) {
-					return;
+					setDynamic({ ...load, url, token });
 				}
-				setUrl(resolved);
-				setError(false);
 			} catch {
-				// keep error state
+				// The image error already settled this load.
 			}
 		})();
 	};
 
 	onSettled(() => {
-		// Recover failures that happened before listeners were attached. A newly
-		// mounted image can report complete before it has selected a source.
+		const load = active();
 		if (
 			hydrating &&
-			staticSource() &&
+			load &&
+			"url" in load.request.source &&
 			image?.currentSrc &&
-			image.complete &&
-			!image.naturalWidth
+			image.complete
 		) {
-			handleError(image);
+			if (image.naturalWidth) load.settle();
+			else handleError(image, load);
 		}
 	});
 
 	return (
 		<Show
 			fallback={<ThumbnailFallback alt={props.alt} fallback={props.fallback} />}
-			when={imageUrl()}
+			keyed
+			when={active()}
 		>
-			{(resolvedUrl) => {
+			{(load) => {
+				const { source } = load.request;
+				const imageSrcSet = () =>
+					"url" in source
+						? load.fallback
+							? undefined
+							: source.srcSet
+						: srcSet();
+				let elementForLoad: HTMLImageElement | undefined;
 				onCleanup(() => {
-					if (props.cancelOnUnmount) cancelPendingImage(image);
-					image = undefined;
+					if (props.cancelOnUnmount) cancelPendingImage(elementForLoad);
+					if (image === elementForLoad) image = undefined;
 				});
 				return (
 					<img
@@ -392,15 +379,20 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 						height={props.height ?? undefined}
 						loading={props.loading}
 						onDragStart={(event) => event.preventDefault()}
-						onError={(event) => handleError(event.currentTarget)}
-						onLoad={handleLoad}
+						onError={(event) => handleError(event.currentTarget, load)}
+						onLoad={(event) => {
+							if (!isActive(event.currentTarget, load)) return;
+							load.settle();
+							if (!("url" in source)) source.onLoad?.();
+						}}
 						ref={(element) => {
+							elementForLoad = element;
 							image = element;
 						}}
 						referrerpolicy={props.referrerPolicy}
-						sizes={!staticSource() && srcSet() ? props.sizes : undefined}
+						sizes={!("url" in source) && srcSet() ? props.sizes : undefined}
 						srcset={imageSrcSet()}
-						src={resolvedUrl()}
+						src={load.url}
 						width={props.width ?? undefined}
 					/>
 				);

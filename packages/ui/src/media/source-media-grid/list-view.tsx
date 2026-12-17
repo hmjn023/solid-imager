@@ -125,6 +125,10 @@ export function SourceMediaListView(props: {
 			Boolean(props.gridProps.enableVirtualization) &&
 			props.gridProps.mediaResults().length > LIST_VIRTUALIZATION_THRESHOLD,
 	);
+	const listItemKey = createMemo(() => {
+		const items = props.gridProps.mediaResults();
+		return (index: number) => items[index]?.id ?? index;
+	});
 	const elementListVirtualizer = createVirtualizer<
 		HTMLElement,
 		HTMLTableRowElement
@@ -142,8 +146,7 @@ export function SourceMediaListView(props: {
 		getScrollElement: () => props.scrollElement() ?? null,
 		estimateSize: () => LIST_ROW_ESTIMATE_PX,
 		get getItemKey() {
-			const keys = props.gridProps.mediaResults().map((media) => media.id);
-			return (index: number) => keys[index] ?? index;
+			return listItemKey();
 		},
 		overscan: LIST_VIRTUAL_OVERSCAN,
 	});
@@ -156,8 +159,7 @@ export function SourceMediaListView(props: {
 		},
 		estimateSize: () => LIST_ROW_ESTIMATE_PX,
 		get getItemKey() {
-			const keys = props.gridProps.mediaResults().map((media) => media.id);
-			return (index: number) => keys[index] ?? index;
+			return listItemKey();
 		},
 		overscan: LIST_VIRTUAL_OVERSCAN,
 	});
