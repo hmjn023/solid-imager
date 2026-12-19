@@ -94,7 +94,8 @@ export function MediaSidebar(props: MediaSidebarProps) {
 		run: () => void;
 		onCancel?: () => void;
 	} | null>(null);
-	const regionDirty = () => workspace?.dirty() ?? false;
+	const regionDirty = () =>
+		Boolean(workspace?.dirty() || workspace?.boxDirty());
 	const hasUnsavedChanges = () =>
 		regionDirty() || descriptionDirty() || tagsDirty() || relationsDirty();
 	if (workspace) {

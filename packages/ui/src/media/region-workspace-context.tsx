@@ -46,6 +46,8 @@ export type RegionWorkspaceValue = {
 	notice: Accessor<string>;
 	dirty: Accessor<boolean>;
 	setDirty: (value: boolean) => void;
+	boxDirty: Accessor<boolean>;
+	setBoxDirty: (value: boolean) => void;
 	preferences: ReturnType<typeof createRegionPreferences>;
 	previews: ReturnType<typeof createRegionPreviews>;
 	switchTab: (tab: DetailTab) => void;
@@ -107,6 +109,7 @@ export function RegionWorkspaceProvider(
 	const [error, setError] = createSignal("");
 	const [notice, setNotice] = createSignal("");
 	const [dirty, setDirty] = createSignal(false);
+	const [boxDirty, setBoxDirty] = createSignal(false);
 
 	let confirmHandler:
 		| ((run: () => void, onCancel?: () => void) => void)
@@ -116,7 +119,7 @@ export function RegionWorkspaceProvider(
 			confirmHandler(run, onCancel);
 			return;
 		}
-		if (dirty()) {
+		if (dirty() || boxDirty()) {
 			onCancel?.();
 			return;
 		}
@@ -418,6 +421,7 @@ export function RegionWorkspaceProvider(
 					loadedMedia = id;
 					applyRows([]);
 					setDirty(false);
+					setBoxDirty(false);
 					void runRead(regionMatch);
 					return;
 				}
@@ -594,6 +598,8 @@ export function RegionWorkspaceProvider(
 		notice,
 		dirty,
 		setDirty,
+		boxDirty,
+		setBoxDirty,
 		preferences,
 		previews,
 		switchTab,

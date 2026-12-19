@@ -798,3 +798,42 @@ test("applies pending metadata save before running a queued box edit and batch e
 		});
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
+
+test("protects unsaved box-editor adjustments from tab switch and clears state on cancel", async ({
+	onTestFinished,
+}) => {
+	await mountRegionInspectorHarness(onTestFinished);
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const mediaTab = page.getByRole("tab", { name: t("configScreen.media") });
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+
+	await page
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const widthInput = page.getByRole("spinbutton", { name: t("regions.width") });
+	await expect.element(widthInput).toBeEnabled();
+	await widthInput.fill("50");
+	await userEvent.tab();
+	await expect.element(widthInput).toHaveValue(50);
+
+	// Switching to Media tab prompts before discarding the adjusted box draft
+	await mediaTab.click();
+	const confirmDialog = page.getByRole("alertdialog");
+	await expect.element(confirmDialog).toBeVisible();
+	await confirmDialog
+		.getByRole("button", { name: t("mediaSidebar.stay") })
+		.click();
+	await expect.element(confirmDialog).not.toBeInTheDocument();
+	await expect.element(widthInput).toHaveValue(50);
+
+	// Explicit cancel clears box dirty state so tab switching proceeds immediately
+	await page
+		.getByRole("button", { name: t("actions.cancel"), exact: true })
+		.click();
+	await mediaTab.click();
+	await expect.element(confirmDialog).not.toBeInTheDocument();
+	await expect.element(mediaTab).toHaveAttribute("aria-selected", "true");
+});

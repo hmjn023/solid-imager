@@ -90,6 +90,7 @@ export function RegionWorkspace() {
 		() => {
 			clearSelected();
 			setEditing(null);
+			workspace.setBoxDirty(false);
 			setLightboxOpen(false);
 			setLightboxTarget(null);
 		},
@@ -672,7 +673,11 @@ export function RegionWorkspace() {
 										? { x: 0.2, y: 0.1, width: 0.6, height: 0.8 }
 										: row.box
 								}
-								onCancel={() => setEditing(null)}
+								onDirty={workspace.setBoxDirty}
+								onCancel={() => {
+									workspace.setBoxDirty(false);
+									setEditing(null);
+								}}
 								onSave={(box) => {
 									const reason = t("regions.manualReason");
 									void (
@@ -680,7 +685,10 @@ export function RegionWorkspace() {
 											? workspace.addBox(box, reason)
 											: workspace.editBox(row, box, reason)
 									).then((ok) => {
-										if (ok) setEditing(null);
+										if (ok) {
+											workspace.setBoxDirty(false);
+											setEditing(null);
+										}
 									});
 								}}
 							/>
