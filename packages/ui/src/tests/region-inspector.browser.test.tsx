@@ -2,6 +2,7 @@ import type { MediaDetails } from "@solid-imager/core/media";
 import type {
 	MediaRegion,
 	RegionChange,
+	RegionSimilarityStatus,
 	RegionTarget,
 } from "@solid-imager/core/tagging";
 import { t } from "@solid-imager/i18n";
@@ -92,6 +93,7 @@ async function mountRegionInspectorHarness(
 	options?: {
 		initialHash?: string;
 		initialRegions?: MediaRegion[];
+		similarityStatus?: () => Promise<RegionSimilarityStatus>;
 		onChangeRegion?: (
 			input: RegionChange,
 			defaultImpl: (input: RegionChange) => Promise<MediaRegion[]>,
@@ -332,6 +334,9 @@ async function mountRegionInspectorHarness(
 				})),
 			},
 			ai: {
+				regionSimilarityStatus:
+					options?.similarityStatus ??
+					(async () => ({ status: "ready", model: "ccip" })),
 				listRegions,
 				regionTargets,
 				renderRegion,
@@ -765,6 +770,80 @@ test("protects unsaved drafts during batch exclude, preserves failed box edits, 
 	await page
 		.getByRole("button", { name: t("actions.cancel"), exact: true })
 		.click();
+});
+
+test("waits for extraction after saving and searches with the available model", async ({
+	onTestFinished,
+}) => {
+	let status: RegionSimilarityStatus = { status: "missing" };
+	const { router } = await mountRegionInspectorHarness(onTestFinished, {
+		similarityStatus: async () => status,
+		onQueueRegionTags: async () => {
+			status = { status: "pending" };
+			return { jobIds: [] };
+		},
+	});
+	const button = page.getByRole("button", { name: t("regions.similar") });
+	await expect
+		.element(page.getByText(t("regions.similarityMissing")))
+		.toBeVisible();
+	await expect.element(button).toBeDisabled();
+	await page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("article")
+		.first()
+		.getByRole("checkbox")
+		.click();
+	await page.getByRole("button", { name: t("regions.register") }).click();
+	await expect
+		.element(page.getByText(t("regions.similarityPending")))
+		.toBeVisible();
+	await expect.element(button).toBeDisabled();
+	status = { status: "ready", model: "embeddinggemma2" };
+	await expect.element(button, { timeout: 5000 }).toBeEnabled();
+	await button.click();
+	await expect.element(page.getByTestId("search-route")).toBeVisible();
+	expect(router.state.location.pathname).toBe("/search");
+	const { searchState } = await import("../stores/search-store");
+	expect(searchState.similarityModel).toBe("embeddinggemma2");
+});
+
+test("can retry a failed similarity status request without navigating", async ({
+	onTestFinished,
+}) => {
+	const check = vi
+		.fn(async (): Promise<RegionSimilarityStatus> => ({
+			status: "ready",
+			model: "ccip",
+		}))
+		.mockRejectedValueOnce(new Error("offline"));
+	await mountRegionInspectorHarness(onTestFinished, {
+		similarityStatus: check,
+	});
+	const button = page.getByRole("button", { name: t("regions.similar") });
+	await expect
+		.element(page.getByText(t("regions.similarityCheckFailed")))
+		.toBeVisible();
+	await expect.element(button).toBeDisabled();
+	await page.getByRole("button", { name: t("actions.retry") }).click();
+	await expect.element(button).toBeEnabled();
+	await expect
+		.element(page.getByText(t("regions.similarityReadyCcip")))
+		.toBeVisible();
+});
+
+test("keeps similarity disabled when extraction failed", async ({
+	onTestFinished,
+}) => {
+	await mountRegionInspectorHarness(onTestFinished, {
+		similarityStatus: async () => ({ status: "failed" }),
+	});
+	await expect
+		.element(page.getByText(t("regions.similarityFailed")))
+		.toBeVisible();
+	await expect
+		.element(page.getByRole("button", { name: t("regions.similar") }))
+		.toBeDisabled();
 });
 
 test("navigates to /search with region similarity state and preserves sibling DOM & preview cache", async ({

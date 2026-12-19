@@ -1,5 +1,8 @@
 import { resolveRemoteAiUrl } from "@solid-imager/core/config";
-import { similarRegions } from "../../services/similar-regions";
+import {
+	regionSimilarityStatus,
+	similarRegions,
+} from "../../services/similar-regions";
 import {
 	regionSource,
 	verifySource,
@@ -593,6 +596,9 @@ export const aiRouter = os.router({
 		for (const id of jobIds) notifyBatchQueued(id);
 		return { jobIds };
 	}),
+	regionSimilarityStatus: os.regionSimilarityStatus.handler(({ input }) =>
+		regionSimilarityStatus(input),
+	),
 	similarRegions: os.similarRegions.handler(({ input }) =>
 		similarRegions(input),
 	),

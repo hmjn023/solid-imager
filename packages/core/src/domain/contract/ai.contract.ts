@@ -1,5 +1,6 @@
 import {
 	regionSchema,
+	regionSimilarityStatusSchema,
 	queueRegionsSchema,
 	regionChangeSchema,
 	regionKindSchema,
@@ -49,6 +50,17 @@ export const aiContract = {
 		)
 		.input(queueRegionsSchema)
 		.output(z.object({ jobIds: z.array(z.uuid()) })),
+	regionSimilarityStatus: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/similarity-status",
+				tags: ["AI"],
+				summary: "領域の類似検索に使用できるモデルと抽出状況を確認",
+			}),
+		)
+		.input(regionRefSchema.pick({ mediaId: true, id: true }))
+		.output(regionSimilarityStatusSchema),
 	similarRegions: oc
 		.meta(
 			openapi({
