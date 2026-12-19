@@ -752,3 +752,49 @@ test("navigates to /search with region similarity state and preserves sibling DO
 	expect(searchState.similarityAnchorMediaId).toBe(MEDIA_ID);
 	expect(searchState.similarityAnchorRegionId).toBe(REGION_ID);
 });
+
+test("applies pending metadata save before running a queued box edit and batch exclude", async ({
+	onTestFinished,
+}) => {
+	const metadataStarted = Promise.withResolvers<void>();
+	const releaseMetadata = Promise.withResolvers<void>();
+	let holdFirstMetadata = true;
+	const { calls } = await mountRegionInspectorHarness(onTestFinished, {
+		onChangeRegion: async (input, defaultImpl) => {
+			if (input.action === "metadata" && holdFirstMetadata) {
+				holdFirstMetadata = false;
+				metadataStarted.resolve();
+				await releaseMetadata.promise;
+			}
+			return defaultImpl(input);
+		},
+	});
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	const sidebar = page.getByRole("complementary");
+
+	// Start a favorite save and hold it in flight
+	await sidebar
+		.getByRole("button", { name: t("mediaActivityControls.favorite") })
+		.click();
+	await metadataStarted.promise;
+
+	// While metadata save is pending (mutating=true, busy=false), queue an exclude on the same region
+	await page.getByRole("checkbox", { name: /Rurino/ }).click();
+	await page.getByRole("button", { name: t("regions.exclude") }).click();
+
+	// Release the metadata save; the queued exclude must see revision 2 (not stale revision 1)
+	releaseMetadata.resolve();
+	await expect
+		.poll(() => calls.find((c) => c.action === "state"))
+		.toMatchObject({
+			action: "state",
+			id: REGION_ID,
+			revision: 2,
+			state: "excluded",
+		});
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});

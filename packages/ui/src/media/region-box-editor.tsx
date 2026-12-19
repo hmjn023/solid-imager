@@ -14,7 +14,7 @@ export function RegionBoxEditor(props: {
 	onSave: (box: Box) => void;
 	onCancel: () => void;
 }) {
-	const [box, setBox] = createSignal(props.initial);
+	const [box, setBox] = createSignal(untrack(() => ({ ...props.initial })));
 	let frame!: HTMLDivElement;
 	const [minimum, setMinimum] =
 		createSignal<ReturnType<typeof minimumRegionSize>>();

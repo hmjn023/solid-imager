@@ -94,10 +94,14 @@ export function RegionWorkspaceProvider(
 	const [activeTab, setActiveTab] = createSignal<DetailTab>("media");
 	const [requestedId, setRequestedId] = createSignal("");
 	const [rowsStore, setRowsStore] = createStore<MediaRegion[]>([]);
+	let latestRows: MediaRegion[] = [];
 	const rows = () => rowsStore;
 	const applyRows = (next: MediaRegion[]) => {
+		latestRows = next;
 		setRowsStore(reconcile(next, (item: MediaRegion) => item.id));
 	};
+	const latestRow = (row: MediaRegion) =>
+		latestRows.find((item) => item.id === row.id) ?? row;
 	const [busy, setBusy] = createSignal(false);
 	const [mutating, setMutating] = createSignal(false);
 	const [error, setError] = createSignal("");
@@ -311,9 +315,23 @@ export function RegionWorkspaceProvider(
 			setNotice("");
 		}
 		try {
-			const data = await enqueueMutation(() => api().changeRegion(input), mode);
-			if (props.media().id !== id) return;
-			applyRows(data);
+			const data = await enqueueMutation(async () => {
+				let resolvedInput = input;
+				if (input.action === "view") {
+					const target = latestRows.find(
+						(item) =>
+							item.id === input.id &&
+							!item.stale &&
+							item.state === "registered",
+					);
+					if (!target) return null;
+					resolvedInput = { ...input, ...regionRef(target) };
+				}
+				const next = await api().changeRegion(resolvedInput);
+				if (props.media().id === id) applyRows(next);
+				return next;
+			}, mode);
+			if (!data || props.media().id !== id) return;
 			if (input.action === "promote") props.onUpdate?.();
 		} catch (e) {
 			if (props.media().id === id && !dirty() && mode !== "silent") {
@@ -427,11 +445,14 @@ export function RegionWorkspaceProvider(
 		setError("");
 		setNotice("");
 		try {
-			const next = await enqueueMutation(task);
+			const next = await enqueueMutation(async (mediaId) => {
+				const result = await task(mediaId);
+				if (props.media().id === mediaId && result) applyRows(result);
+				return result;
+			});
 			if (props.media().id !== id) return false;
-			if (next) {
-				applyRows(next);
-				if (notify) regionChanged.dispatchEvent(new Event("change"));
+			if (next && notify) {
+				regionChanged.dispatchEvent(new Event("change"));
 			}
 			return true;
 		} catch (e) {
@@ -460,15 +481,21 @@ export function RegionWorkspaceProvider(
 			api().changeRegion({ action: "add", mediaId, box, reason }),
 		);
 
-	const editBox = (row: MediaRegion, box: MediaRegion["box"], reason: string) =>
-		runTask(() => {
+	const editBox = (
+		row: MediaRegion,
+		box: MediaRegion["box"],
+		reason: string,
+	) => {
+		const expectedReason = row.manualReason;
+		const expectedBox = JSON.stringify(row.box);
+		return runTask(() => {
 			const latest =
-				rows().find(
+				latestRows.find(
 					(item) =>
 						item.id === row.id &&
-						item.manualReason === row.manualReason &&
-						JSON.stringify(item.box) === JSON.stringify(row.box),
-				) ?? row;
+						item.manualReason === expectedReason &&
+						JSON.stringify(item.box) === expectedBox,
+				) ?? latestRow(row);
 			return api().changeRegion({
 				action: "edit",
 				...regionRef(latest),
@@ -476,12 +503,13 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 		});
+	};
 
 	const batchRegister = (targets: MediaRegion[]) =>
 		runTask(async (mediaId) => {
 			const { ccip, gemma2, pixai } = preferences.settings();
 			const { jobIds } = await api().queueRegionTags({
-				targets: targets.map(regionRef),
+				targets: targets.map((row) => regionRef(latestRow(row))),
 				register: true,
 				extraction: { ccip, gemma2, pixai },
 			});
@@ -506,7 +534,7 @@ export function RegionWorkspaceProvider(
 		return runTask(async (mediaId) => {
 			for (const row of targets) {
 				const updated = await api().changeRegion({
-					...regionRef(row),
+					...regionRef(latestRow(row)),
 					action: "state",
 					state: "excluded",
 				});
@@ -524,7 +552,7 @@ export function RegionWorkspaceProvider(
 		if (!confirmed) return false;
 		return runTask(() =>
 			api().changeRegion({
-				...regionRef(row),
+				...regionRef(latestRow(row)),
 				action: "state",
 				state: "candidate",
 			}),
@@ -536,7 +564,7 @@ export function RegionWorkspaceProvider(
 		if (!confirmed) return false;
 		return runTask(() =>
 			api().changeRegion({
-				...regionRef(row),
+				...regionRef(latestRow(row)),
 				action: "delete",
 			}),
 		);
@@ -545,7 +573,7 @@ export function RegionWorkspaceProvider(
 	const materialize = (row: MediaRegion, transparent: boolean) =>
 		runTask(async () => {
 			await api().materializeRegion({
-				...regionRef(row),
+				...regionRef(latestRow(row)),
 				transparent,
 			});
 			setNotice(t("regions.created"));
