@@ -1,3 +1,4 @@
+import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import { similarRegions } from "../../services/similar-regions";
 import {
 	regionSource,
@@ -16,7 +17,6 @@ import {
 import {
 	cropDetection,
 	render,
-	remoteCropUrl,
 	segmentLocal,
 } from "../../services/region-render";
 import { queueRegionTags } from "../../jobs/region-tagging";
@@ -709,7 +709,7 @@ export const aiRouter = os.router({
 					);
 				} else {
 					source = await regionSource(input.mediaId);
-					const remoteUrl = remoteCropUrl(config.ai.baseUrl);
+					const remoteUrl = resolveRemoteAiUrl(config.ai.baseUrl);
 					result = await withDetectionImage(
 						source.fullPath,
 						source.orientation,

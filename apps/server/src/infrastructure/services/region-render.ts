@@ -1,3 +1,4 @@
+import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import { createClient, type ClientOptions } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
 import path from "node:path";
@@ -12,21 +13,6 @@ import { createNativeInferenceOptions } from "../ai/inference-options";
 import { services } from "../service-registry";
 import { db } from "../db";
 import { type regionSource, verifySource } from "./region-source";
-export function remoteCropUrl(baseUrl: string) {
-	const url = baseUrl.trim();
-	if (!url) return undefined;
-	try {
-		const host = new URL(url).hostname;
-		return host === "localhost" ||
-			host === "127.0.0.1" ||
-			host === "[::1]" ||
-			host === "0.0.0.0"
-			? undefined
-			: url;
-	} catch {
-		return undefined;
-	}
-}
 
 export function segmentLocal(imagePath: string, options: NapiInferenceOptions) {
 	return inferenceLifecycle.run("segmentation", async () =>
@@ -125,7 +111,7 @@ export async function render(
 		y2: Math.max(y1 + 1, Math.round((y + height) * source.height)),
 	};
 	const { ai } = services.getConfigService().getConfig();
-	const url = transparent ? remoteCropUrl(ai.baseUrl) : undefined;
+	const url = transparent ? resolveRemoteAiUrl(ai.baseUrl) : undefined;
 	const crop = await cropDetection(
 		source.fullPath,
 		{ bbox, label: row.label ?? "", score: row.score ?? 0 },
