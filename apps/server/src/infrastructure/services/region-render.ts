@@ -1,3 +1,5 @@
+import { createClient, type ClientOptions } from "@solid-imager/client";
+import { appContract } from "@solid-imager/core/contract";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import type { NapiInferenceOptions } from "dghs-imgutils-rs";
@@ -10,12 +12,40 @@ import { createNativeInferenceOptions } from "../ai/inference-options";
 import { services } from "../service-registry";
 import { db } from "../db";
 import { type regionSource, verifySource } from "./region-source";
+export function remoteCropUrl(baseUrl: string) {
+	const url = baseUrl.trim();
+	if (!url) return undefined;
+	try {
+		const host = new URL(url).hostname;
+		return host === "localhost" ||
+			host === "127.0.0.1" ||
+			host === "[::1]" ||
+			host === "0.0.0.0"
+			? undefined
+			: url;
+	} catch {
+		return undefined;
+	}
+}
+
+export function segmentLocal(imagePath: string, options: NapiInferenceOptions) {
+	return inferenceLifecycle.run("segmentation", async () =>
+		nativeInferenceProcess.call(
+			"segmentPngBase64",
+			imagePath,
+			undefined,
+			options,
+		),
+	);
+}
+
 export async function cropDetection(
 	imagePath: string,
 	det: { bbox: NapiBBox; label: string; score: number },
 	idx: number,
 	transparent: boolean,
 	inferenceOptions: NapiInferenceOptions,
+	remote?: ClientOptions,
 ) {
 	const { x1, y1, x2, y2 } = det.bbox;
 	const w = Math.round(x2 - x1);
@@ -23,47 +53,45 @@ export async function cropDetection(
 
 	let imageBase64: string;
 
-	if (transparent) {
-		const cropPath = path.join(
-			tmpdir(),
-			`crop-seg-${Date.now()}-${idx}-${Math.random().toString(36).slice(2)}.png`,
+	const crop = sharp(imagePath)
+		.autoOrient()
+		.extract({
+			left: Math.round(x1),
+			top: Math.round(y1),
+			width: w,
+			height: h,
+		});
+	if (!transparent) {
+		imageBase64 = (await crop.webp().toBuffer()).toString("base64");
+	} else if (remote) {
+		const file = new File(
+			[new Uint8Array(await crop.png().toBuffer())],
+			"region.png",
+			{ type: "image/png" },
 		);
-		await sharp(imagePath)
-			.autoOrient()
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.png()
-			.toFile(cropPath);
+		const client = createClient(appContract, remote);
+		const result = await client.ai.segmentRegion({ file });
+		const metadata = await sharp(
+			Buffer.from(result.imageBase64, "base64"),
+		).metadata();
+		if (
+			metadata.format !== "png" ||
+			!metadata.hasAlpha ||
+			metadata.width !== w ||
+			metadata.height !== h
+		)
+			throw new Error("Invalid remote segmentation PNG");
+		imageBase64 = result.imageBase64;
+	} else {
+		const cropPath = path.join(tmpdir(), `crop-seg-${crypto.randomUUID()}.png`);
 		try {
-			imageBase64 = await inferenceLifecycle.run("segmentation", async () =>
-				nativeInferenceProcess.call(
-					"segmentPngBase64",
-					cropPath,
-					undefined,
-					inferenceOptions,
-				),
-			);
+			await crop.png().toFile(cropPath);
+			imageBase64 = await segmentLocal(cropPath, inferenceOptions);
 		} finally {
 			await Bun.file(cropPath)
 				.delete()
 				.catch(() => {});
 		}
-	} else {
-		const cropBuffer = await sharp(imagePath)
-			.autoOrient()
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.webp()
-			.toBuffer();
-		imageBase64 = cropBuffer.toString("base64");
 	}
 
 	return {
@@ -96,12 +124,15 @@ export async function render(
 		x2: Math.max(x1 + 1, Math.round((x + width) * source.width)),
 		y2: Math.max(y1 + 1, Math.round((y + height) * source.height)),
 	};
+	const { ai } = services.getConfigService().getConfig();
+	const url = transparent ? remoteCropUrl(ai.baseUrl) : undefined;
 	const crop = await cropDetection(
 		source.fullPath,
 		{ bbox, label: row.label ?? "", score: row.score ?? 0 },
 		0,
 		transparent,
-		createNativeInferenceOptions(services.getConfigService().getConfig().ai),
+		createNativeInferenceOptions(ai),
+		url ? { url, timeoutMs: ai.timeoutMs } : undefined,
 	);
 	await verifySource(source);
 	return { ...crop, regionId: row.id };

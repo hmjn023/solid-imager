@@ -47,8 +47,14 @@ const remote = vi.fn(async (_input: { file: File; transparent: boolean }) => ({
 		},
 	],
 }));
+const segment = vi.fn((input: { file: File }) =>
+	call(aiRouter.segmentRegion, input),
+);
 const handler = new OpenAPIHandler(
 	{
+		segmentRegion: implement(aiContract).segmentRegion.handler(({ input }) =>
+			segment(input),
+		),
 		detectAndCropCharacters: implement(
 			aiContract,
 		).detectAndCropCharacters.handler(({ input }) => {
@@ -1386,4 +1392,62 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 	expect(await call(aiRouter.listRegions, { mediaId })).toMatchObject([
 		{ id: restoredId, state: "excluded", stale: false },
 	]);
+});
+
+it("segments only the selected pixels on the peer for preview and saving", async () => {
+	const rows = await call(aiRouter.changeRegion, {
+		action: "add",
+		mediaId,
+		reason: "segment",
+		box: { x: 0.25, y: 0.5, width: 0.5, height: 0.5 },
+	});
+	const manual = rows.find((row) => row.manualReason === "segment");
+	if (!manual) throw new Error("Missing manual region");
+	const input = { ...manual, transparent: true };
+	const { nativeInferenceProcess } =
+		await import("~/infrastructure/ai/native-inference-process");
+	const png = await sharp({
+		create: { width: 40, height: 30, channels: 4, background: "transparent" },
+	})
+		.png()
+		.toBuffer();
+	const spy = vi
+		.spyOn(nativeInferenceProcess, "call")
+		.mockResolvedValue(png.toString("base64"));
+	remote.mockClear();
+	try {
+		await call(aiRouter.renderRegion, { ...input, transparent: false });
+		expect(segment).not.toHaveBeenCalled();
+		const preview = await call(aiRouter.renderRegion, input);
+		expect(preview).toMatchObject({
+			format: "png",
+			imageBase64: png.toString("base64"),
+			bbox: { x1: 20, y1: 30, x2: 60, y2: 60 },
+		});
+		const saved = await call(aiRouter.materializeRegion, input);
+		const [child] = await db
+			.select()
+			.from(medias)
+			.where(eq(medias.id, saved.mediaId));
+		expect(
+			Buffer.from(await Bun.file(join(root, child.filePath)).arrayBuffer()),
+		).toEqual(png);
+		expect(remote).not.toHaveBeenCalled();
+		expect(segment).toHaveBeenCalledTimes(2);
+		for (const [{ file }] of segment.mock.calls) {
+			expect(file.name).toBe("region.png");
+			expect(await sharp(await file.arrayBuffer()).metadata()).toMatchObject({
+				width: 40,
+				height: 30,
+				format: "png",
+			});
+		}
+		expect(spy).toHaveBeenCalledTimes(2);
+		expect(spy.mock.calls[0][0]).toBe("segmentPngBase64");
+		segment.mockRejectedValueOnce(new Error("unavailable"));
+		await expect(call(aiRouter.renderRegion, input)).rejects.toThrow();
+		expect(spy).toHaveBeenCalledTimes(2);
+	} finally {
+		spy.mockRestore();
+	}
 });
