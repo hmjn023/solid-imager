@@ -105,6 +105,9 @@ export const startCcipExtractionResponseSchema = z.object({
 	jobId: z.uuid(),
 });
 
+export const mediaCcipResponseSchema =
+	startCcipExtractionResponseSchema.partial({ jobId: true });
+export type MediaCcipResponse = z.infer<typeof mediaCcipResponseSchema>;
 export type StartCcipExtractionResponse = z.infer<
 	typeof startCcipExtractionResponseSchema
 >;
@@ -147,6 +150,7 @@ export type NapiBBox = z.infer<typeof napiBBoxSchema>;
 
 /** Detected character crop, its bounding box, score and encoded image. */
 export const characterCropSchema = z.object({
+	regionId: z.uuid().optional(),
 	index: z.number(),
 	bbox: napiBBoxSchema,
 	label: z.string(),

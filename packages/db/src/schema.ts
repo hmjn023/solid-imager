@@ -261,6 +261,22 @@ export const mediaRegions = pgTable(
 			.notNull()
 			.references(() => medias.id, { onDelete: "cascade" }),
 		kind: mediaRegionKindEnum("kind").notNull(),
+		state: text("state", { enum: ["candidate", "registered", "excluded"] })
+			.notNull()
+			.default("candidate"),
+		revision: integer("revision").notNull().default(1),
+		detectionKey: text("detection_key").unique(),
+		archiveId: uuid("archive_id"),
+		sourceRevision: text("source_revision"),
+		sourceWidth: integer("source_width"),
+		sourceHeight: integer("source_height"),
+		label: text("label"),
+		manualReason: text("manual_reason"),
+		description: text("description").notNull().default(""),
+		favorite: boolean("favorite").notNull().default(false),
+		rating: integer("rating").notNull().default(0),
+		viewedAt: timestamp("viewed_at"),
+
 		x: real("x"),
 		y: real("y"),
 		width: real("width"),
@@ -273,6 +289,12 @@ export const mediaRegions = pgTable(
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 	},
 	(table) => [
+		check("media_regions_rating", sql`${table.rating} BETWEEN 0 AND 5`),
+		check(
+			"media_regions_state",
+			sql`${table.state} IN ('candidate','registered','excluded')`,
+		),
+		unique().on(table.mediaId, table.archiveId),
 		index("idx_media_regions_media_id").on(table.mediaId),
 		uniqueIndex("uq_media_regions_full_media_id")
 			.on(table.mediaId)
@@ -325,6 +347,24 @@ export const ccipEmbeddings = pgTable(
 		index("idx_ccip_embeddings_embedding_cosine")
 			.using("hnsw", table.embedding.op("vector_cosine_ops"))
 			.with({ m: 16, ef_construction: 64 }),
+	],
+);
+
+/** Crop embeddings must never replace the full image's EmbeddingGemma vector. */
+export const regionImageEmbeddings = pgTable(
+	"region_image_embeddings",
+	{
+		regionId: uuid("region_id")
+			.notNull()
+			.references(() => mediaRegions.id, { onDelete: "cascade" }),
+		embedding: ccipVector("embedding").notNull(),
+		model: text("model").notNull(),
+		version: integer("version").notNull(),
+		mediaModifiedAt: timestamp("media_modified_at").notNull(),
+		extractedAt: timestamp("extracted_at").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.regionId, table.model, table.version] }),
 	],
 );
 
@@ -1140,14 +1180,71 @@ export const mediaCollections = pgTable(
 	],
 );
 
-/**
- * Schema for the jobs table.
- * Manages background jobs such as thumbnail generation, metadata extraction, and bulk tagging.
- * It tracks their progress and results.
- */
-export const jobs = pgTable(
-	"jobs",
+export const runAuthorities = pgTable(
+	"run_authorities",
 	{
+		family: text("family").primaryKey(),
+		epoch: integer("epoch").notNull().default(0),
+		authority: text("authority").notNull().default("legacy"),
+		changedAt: timestamp("changed_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		check(
+			"valid_run_authority",
+			sql`${t.authority} in ('legacy','moving','dedicated') and ${t.epoch}>=0`,
+		),
+	],
+);
+
+// Private snapshots are kept across rollback cycles. Never use them for UI responses.
+export const runArchive = pgTable(
+	"legacy_run_archive",
+	{
+		family: text("family").notNull(),
+		epoch: integer("epoch").notNull(),
+		id: uuid("id").notNull(),
+		original: jsonb("original").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.family, t.epoch, t.id] })],
+);
+
+// Mirrors receipts before cutover, then owns approval independently of the worker queue.
+// Keep the original ID and JSON values, including malformed or duplicate requests.
+export const importRequests = pgTable(
+	"import_requests",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		targetSourceId: uuid("target_source_id"),
+		requestKey: text("request_key"),
+		canonicalId: uuid("canonical_id"),
+		blockedReason: text("blocked_reason"),
+		status: text("status").notNull(),
+		input: jsonb("input"),
+		result: jsonb("result"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	},
+	(table) => [
+		uniqueIndex("uq_pending_import_key")
+			.on(table.requestKey)
+			.where(sql`${table.status}='pending'`),
+		check(
+			"valid_import_state",
+			sql`${table.status} in ('pending','in_progress','completed','failed','cancelled','blocked','alias') and (${table.status}='alias')=(${table.canonicalId} is not null) and (${table.status}='blocked')=(${table.blockedReason} is not null)`,
+		),
+		index("idx_import_requests_pending")
+			.on(table.createdAt, table.id)
+			.where(sql`${table.status}='pending'`),
+	],
+);
+
+/** Shared columns for the active projection and rollback storage. */
+export function runColumns() {
+	return {
 		id: uuid("id")
 			.primaryKey()
 			.default(sql`uuidv7()`),
@@ -1170,15 +1267,17 @@ export const jobs = pgTable(
 		/** 最終更新日時 */
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 		/** 親ジョブID (バッチ処理用) */
-		parentId: uuid("parent_id").references((): AnyPgColumn => jobs.id, {
-			onDelete: "cascade",
-		}),
+		parentId: uuid("parent_id"),
 		/** キャンセル要求日時。実行中ジョブは協調的に停止する。 */
 		cancelRequestedAt: timestamp("cancel_requested_at"),
 		/** キャンセル確定日時 */
 		cancelledAt: timestamp("cancelled_at"),
 		/** 実行回数（Retryを含む） */
 		attemptCount: integer("attempt_count").notNull().default(0),
+		claimToken: uuid("claim_token"),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		availableAt: timestamp("available_at", { withTimezone: true }),
+		retryCount: integer("retry_count").notNull().default(0),
 		/** 最後にworkerが実行を開始した日時 */
 		startedAt: timestamp("started_at"),
 		/** 最後の実行が終了した日時 */
@@ -1193,60 +1292,8 @@ export const jobs = pgTable(
 		artifactSize: bigint("artifact_size", { mode: "number" }),
 		/** 成果物の有効期限 */
 		artifactExpiresAt: timestamp("artifact_expires_at"),
-	},
-	(table) => [
-		index("idx_jobs_pending_import_request")
-			.on(table.id)
-			.where(
-				sql`${table.status} = 'pending' AND ${table.type} = 'import_request'`,
-			),
-		index("idx_jobs_pending_created")
-			.on(table.createdAt, table.id)
-			.where(
-				sql`${table.status} = 'pending' AND ${table.type} <> 'import_request'`,
-			),
-		index("idx_jobs_pending_type_created")
-			.on(table.type, table.createdAt, table.id)
-			.where(
-				sql`${table.status} = 'pending' AND ${table.type} <> 'import_request'`,
-			),
-		uniqueIndex("uq_jobs_active_thumbnail")
-			.on(
-				table.mediaSourceId,
-				sql`(${table.payload}->>'mediaId')`,
-				sql`(${table.payload}->>'size')`,
-			)
-			.where(
-				sql`${table.type} = 'generate_thumbnail'
-					AND ${table.status} IN ('pending', 'in_progress')
-					AND ${table.mediaSourceId} IS NOT NULL`,
-			),
-		uniqueIndex("uq_jobs_active_tag_dictionary_refresh")
-			.on(table.type)
-			.where(
-				sql`${table.type} = 'tag_dictionary_refresh' AND ${table.status} IN ('pending', 'in_progress')`,
-			),
-		index("idx_jobs_cancelable")
-			.on(table.status, table.updatedAt)
-			.where(sql`${table.status} IN ('pending', 'in_progress')`),
-		index("idx_jobs_artifact_expiry")
-			.on(table.artifactExpiresAt)
-			.where(sql`${table.artifactPath} IS NOT NULL`),
-		index("idx_jobs_import_stage")
-			.on(sql`(${table.payload}->>'importBatchId')`, table.type)
-			.where(
-				sql`${table.status} IN ('pending','in_progress') AND ${table.payload}->>'importBatchId' IS NOT NULL`,
-			),
-		uniqueIndex("uq_jobs_import_media_step")
-			.on(table.parentId, table.type, sql`(${table.payload}->>'mediaId')`)
-			.where(
-				sql`${table.parentId} IS NOT NULL AND ${table.payload}->>'importBatchId' IS NOT NULL AND ${table.payload}->>'mediaId' IS NOT NULL`,
-			),
-		index("idx_jobs_parent_type")
-			.on(table.parentId, table.type)
-			.where(sql`${table.parentId} IS NOT NULL`),
-	],
-);
+	};
+}
 
 /**
  * Schema for the presets table.
@@ -1323,4 +1370,197 @@ export const uuidv7MigrationMap = pgTable(
 export type MediaSource = InferSelectModel<typeof mediaSources>;
 export type Media = InferSelectModel<typeof medias>;
 export type NewMedia = InferInsertModel<typeof medias>;
-export type NewJob = InferInsertModel<typeof jobs>;
+export type NewJob = typeof import("./run-storage").activeRuns.$inferInsert;
+
+/** Current desired output per task. Batch membership and historical attempts live separately. */
+export const mediaProcessingStates = pgTable(
+	"media_processing_states",
+	{
+		mediaId: uuid("media_id")
+			.notNull()
+			.references(() => medias.id, { onDelete: "cascade" }),
+		taskKind: text("task_kind").notNull(),
+		ticketId: uuid("ticket_id"),
+		thumbnailToken: uuid("thumbnail_token"),
+		input: jsonb("input").notNull(),
+		status: text("status").notNull().default("pending"),
+		requestedRevision: text("requested_revision").notNull(),
+		completedRevision: text("completed_revision"),
+		claimToken: uuid("claim_token"),
+		claimedAt: timestamp("claimed_at", { withTimezone: true }),
+		heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		attemptCount: integer("attempt_count").notNull().default(0),
+		availableAt: timestamp("available_at", { withTimezone: true }).defaultNow(),
+		lastError: text("last_error"),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.mediaId, t.taskKind] }),
+		check(
+			"media_processing_task",
+			sql`${t.taskKind} in ('metadata','thumbnail','tagging','ccip') AND (${t.input}->'task'->>'kind') IS NOT DISTINCT FROM ${t.taskKind} AND (${t.input}->>'mediaId') IS NOT DISTINCT FROM ${t.mediaId}::text`,
+		),
+		check(
+			"media_processing_status",
+			sql`${t.status} in ('pending','in_progress','ready','failed','unverified') AND ${t.attemptCount}>=0 AND length(${t.requestedRevision})>0 AND ((${t.status}='pending')=(${t.availableAt} IS NOT NULL)) AND (${t.status}<>'ready' OR ${t.completedRevision} IS NOT DISTINCT FROM ${t.requestedRevision}) AND (${t.status}<>'failed' OR ${t.lastError} IS NOT NULL)`,
+		),
+		check(
+			"media_processing_claim",
+			sql`CASE WHEN ${t.status}='in_progress' THEN ${t.attemptCount}>0 AND ${t.claimToken} IS NOT NULL AND ${t.claimedAt} IS NOT NULL AND ${t.heartbeatAt} IS NOT NULL AND ${t.leaseExpiresAt} IS NOT NULL ELSE ${t.claimToken} IS NULL AND ${t.claimedAt} IS NULL AND ${t.heartbeatAt} IS NULL AND ${t.leaseExpiresAt} IS NULL END`,
+		),
+		index("idx_media_processing_ticket")
+			.on(t.ticketId)
+			.where(sql`${t.ticketId} is not null`),
+		index("idx_media_processing_updated").on(
+			t.updatedAt,
+			t.mediaId,
+			t.taskKind,
+		),
+		index("idx_media_processing_due")
+			.on(t.availableAt, t.mediaId, t.taskKind)
+			.where(sql`${t.status}='pending'`),
+		index("idx_media_processing_stale")
+			.on(t.leaseExpiresAt)
+			.where(sql`${t.status}='in_progress'`),
+	],
+);
+
+// A full directory scan owns one source until its database-clock lease expires.
+export const sourceSyncRuns = pgTable(
+	"source_sync_runs",
+	{
+		sourceId: uuid("source_id")
+			.primaryKey()
+			.references(() => mediaSources.id, { onDelete: "cascade" }),
+		generation: bigint("generation", { mode: "bigint" }).notNull().default(0n),
+		target: bigint("target", { mode: "bigint" }).notNull().default(0n),
+		completed: bigint("completed", { mode: "bigint" }).notNull().default(0n),
+		claimToken: uuid("claim_token"),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+	},
+	(t) => [
+		check(
+			"sync_watermarks",
+			sql`${t.completed}<=${t.target} and ${t.target}<=${t.generation} and (${t.claimToken} is null)=(${t.leaseExpiresAt} is null)`,
+		),
+	],
+);
+
+export const sourceChanges = pgTable(
+	"source_sync_changes",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		sourceId: uuid("source_id")
+			.notNull()
+			.references(() => sourceSyncRuns.sourceId, { onDelete: "cascade" }),
+		filePath: text("file_path").notNull(),
+		revision: bigint("revision", { mode: "bigint" }).notNull(),
+		operation: text("operation", { enum: ["upsert", "delete"] }).notNull(),
+	},
+	(t) => [
+		uniqueIndex("source_dirty_path").on(t.sourceId, t.filePath),
+		check("source_operation", sql`${t.operation} in ('upsert','delete')`),
+	],
+);
+
+export const regionLinks = pgTable(
+	"media_region_links",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		regionId: uuid("region_id")
+			.notNull()
+			.references(() => mediaRegions.id, { onDelete: "cascade" }),
+		tagId: uuid("tag_id").references(() => tags.id, { onDelete: "cascade" }),
+		characterId: uuid("character_id").references(() => characters.id, {
+			onDelete: "cascade",
+		}),
+		ipId: uuid("ip_id").references(() => ips.id, { onDelete: "cascade" }),
+		authorId: uuid("author_id").references(() => authors.id, {
+			onDelete: "cascade",
+		}),
+		categoryId: uuid("category_id").references(() => categories.id, {
+			onDelete: "cascade",
+		}),
+		projectId: uuid("project_id").references(() => projects.id, {
+			onDelete: "cascade",
+		}),
+		collectionId: uuid("collection_id").references(() => collections.id, {
+			onDelete: "cascade",
+		}),
+
+		origin: text("origin", { enum: ["manual", "ai", "rejected"] })
+			.notNull()
+			.default("manual"),
+		confidence: real("confidence"),
+	},
+	(t) => [
+		check(
+			"one_region_target",
+			sql`num_nonnulls(${t.tagId},${t.characterId},${t.ipId},${t.authorId},${t.categoryId},${t.projectId},${t.collectionId}) = 1`,
+		),
+		unique().on(t.regionId, t.tagId),
+		unique().on(t.regionId, t.characterId),
+		unique().on(t.regionId, t.ipId),
+		unique().on(t.regionId, t.authorId),
+		unique().on(t.regionId, t.categoryId),
+		unique().on(t.regionId, t.projectId),
+		unique().on(t.regionId, t.collectionId),
+	],
+);
+
+export const regionProcessingStates = pgTable(
+	"region_processing_states",
+	{
+		regionId: uuid("region_id")
+			.notNull()
+			.references(() => mediaRegions.id, { onDelete: "cascade" }),
+		taskKind: text("task_kind").notNull(),
+		input: jsonb("input").notNull(),
+		status: text("status").notNull().default("pending"),
+		requestedRevision: text("requested_revision").notNull(),
+		completedRevision: text("completed_revision"),
+		claimToken: uuid("claim_token"),
+		claimedAt: timestamp("claimed_at", { withTimezone: true }),
+		heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+		leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+		attemptCount: integer("attempt_count").notNull().default(0),
+		availableAt: timestamp("available_at", { withTimezone: true }).defaultNow(),
+		lastError: text("last_error"),
+		updatedAt: timestamp("updated_at", { withTimezone: true })
+			.notNull()
+			.defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.regionId, t.taskKind] }),
+		check(
+			"region_processing_task",
+			sql`${t.taskKind} in ('ccip','gemma2') AND (${t.input}->>'kind') IS NOT DISTINCT FROM ${t.taskKind} AND (${t.input}->>'regionId') IS NOT DISTINCT FROM ${t.regionId}::text`,
+		),
+		check(
+			"region_processing_status",
+			sql`${t.status} in ('pending','in_progress','ready','failed','unverified') AND ${t.attemptCount}>=0 AND length(${t.requestedRevision})>0 AND ((${t.status}='pending')=(${t.availableAt} IS NOT NULL)) AND (${t.status}<>'ready' OR ${t.completedRevision} IS NOT DISTINCT FROM ${t.requestedRevision}) AND (${t.status}<>'failed' OR ${t.lastError} IS NOT NULL)`,
+		),
+		check(
+			"region_processing_claim",
+			sql`CASE WHEN ${t.status}='in_progress' THEN ${t.attemptCount}>0 AND ${t.claimToken} IS NOT NULL AND ${t.claimedAt} IS NOT NULL AND ${t.heartbeatAt} IS NOT NULL AND ${t.leaseExpiresAt} IS NOT NULL ELSE ${t.claimToken} IS NULL AND ${t.claimedAt} IS NULL AND ${t.heartbeatAt} IS NULL AND ${t.leaseExpiresAt} IS NULL END`,
+		),
+		index("idx_region_processing_updated").on(
+			t.updatedAt,
+			t.regionId,
+			t.taskKind,
+		),
+		index("idx_region_processing_due")
+			.on(t.availableAt, t.regionId, t.taskKind)
+			.where(sql`${t.status}='pending'`),
+		index("idx_region_processing_stale")
+			.on(t.leaseExpiresAt)
+			.where(sql`${t.status}='in_progress'`),
+	],
+);

@@ -1,3 +1,4 @@
+import { createProcessMediaJob } from "./process-media-job";
 import path from "node:path";
 import type {
 	Character,
@@ -19,8 +20,9 @@ import type { IIpRepository } from "@solid-imager/core/ips";
 import {
 	importWorkOwner,
 	type ImportWorkOwner,
-	type IJobRepository,
+	type RunAdmission,
 	type Job,
+	type JobOutput,
 } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import {
@@ -42,7 +44,7 @@ export type MediaProcessingServiceDeps = {
 	characterRepo: CharacterRepository;
 	ipRepo: IIpRepository;
 	projectRepo: IProjectRepository;
-	jobRepo: IJobRepository;
+	jobRepo: RunAdmission;
 	imageProcessor: IImageProcessor;
 	mediaStorage: IMediaStorage;
 	logger?: ILogger;
@@ -58,6 +60,7 @@ export type MediaProcessingServiceDeps = {
 		media: { id: string; filePath: string },
 		sourcePath: string,
 		mediaSourceId: string,
+		job?: Job,
 	) => Promise<void>;
 	publishSourceEvent: SourceEventPublisher;
 };
@@ -71,7 +74,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 	private readonly characterRepo: CharacterRepository;
 	private readonly ipRepo: IIpRepository;
 	private readonly projectRepo: IProjectRepository;
-	private readonly jobRepo: IJobRepository;
+	private readonly jobRepo: RunAdmission;
 	private readonly imageProcessor: IImageProcessor;
 	private readonly mediaStorage: IMediaStorage;
 	private enableAutoTagging: boolean;
@@ -171,16 +174,10 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		}
 
 		// Step 3: Queue processMedia job
-		const prepareJob = {
-			type: "processMedia",
-			mediaSourceId,
-			payload: {
-				mediaId: media.id,
-				sourcePath: basePath,
-				type: "processMedia",
-			},
-		};
+		const prepareJob = createProcessMediaJob(mediaSourceId, media.id, basePath);
 		if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
+		else if (this.jobRepo.requestMediaProcessing)
+			await this.jobRepo.requestMediaProcessing(mediaSourceId, media.id);
 		else await this.jobRepo.create(prepareJob);
 
 		// Notify clients
@@ -192,7 +189,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		return media;
 	}
 
-	async executeProcessMediaJob(job: Job): Promise<void> {
+	async executeProcessMediaJob(job: Job, output?: JobOutput): Promise<void> {
 		if (job.type !== "processMedia") {
 			return;
 		}
@@ -208,7 +205,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 
 		const media = await this.mediaRepo.findById(mediaId);
 		if (!media) {
-			if (importWorkOwner(job))
+			if (output || importWorkOwner(job))
 				throw new Error("Import target media no longer exists");
 			this.logger?.warn({ mediaId }, "Media not found for processMedia job");
 			return;
@@ -225,28 +222,36 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 			throw new Error(`Missing mediaSourceId in job ${job.id}`);
 		}
 
+		if (media.mediaSourceId !== mediaSourceId)
+			throw new Error("Media not found in source");
+		let saveMetadata: ((tx?: Transaction) => Promise<void>) | undefined;
 		// Step 1: Metadata extraction
 		if (payload.skipMetadataExtraction !== true) {
 			try {
 				const metadata = await this.imageProcessor.extractMetadata(mediaPath);
 
-				await this.mediaRepo.upsertGenerationInfo(
-					media.id,
-					typeof metadata.prompt === "object" && metadata.prompt !== null
-						? JSON.stringify(metadata.prompt)
-						: typeof metadata.prompt === "string"
-							? metadata.prompt
-							: null,
-					isRecord(metadata.workflow) ? metadata.workflow : null,
-				);
-
-				if (metadata.tags.length > 0) {
-					await this.tagRepo.addTagsToMedia(
+				saveMetadata = async (tx?: Transaction) => {
+					await this.mediaRepo.upsertGenerationInfo(
 						media.id,
-						metadata.tags,
-						"comfyui_workflow",
+						typeof metadata.prompt === "object" && metadata.prompt !== null
+							? JSON.stringify(metadata.prompt)
+							: typeof metadata.prompt === "string"
+								? metadata.prompt
+								: null,
+						isRecord(metadata.workflow) ? metadata.workflow : null,
+						...(tx ? [tx] : []),
 					);
-				}
+
+					if (metadata.tags.length > 0) {
+						await this.tagRepo.addTagsToMedia(
+							media.id,
+							metadata.tags,
+							"comfyui_workflow",
+							...(tx ? [tx] : []),
+						);
+					}
+				};
+				if (!output) await saveMetadata();
 			} catch (e) {
 				this.logger?.warn(
 					{ err: e, mediaId },
@@ -257,14 +262,19 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 
 		// Step 2: Thumbnail generation
 		try {
-			await this.generateThumbnail(media, sourcePath, mediaSourceId);
-			this.publishSourceEvent(mediaSourceId, "thumbnail-generated", {
-				mediaId: media.id,
-			});
+			if (output)
+				await this.generateThumbnail(media, sourcePath, mediaSourceId, job);
+			else await this.generateThumbnail(media, sourcePath, mediaSourceId);
+			const notify = () =>
+				this.publishSourceEvent(mediaSourceId, "thumbnail-generated", {
+					mediaId: media.id,
+				});
+			if (output) output.afterCommit = notify;
+			else notify();
 		} catch (e) {
 			this.logger?.error({ err: e, mediaId }, "Thumbnail generation failed");
 			if (media.mediaType === "video") {
-				if (importWorkOwner(job)) throw e;
+				if (output || importWorkOwner(job)) throw e;
 				return;
 			}
 		}
@@ -273,23 +283,32 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		const supportsVisualInference =
 			media.mediaType === "image" || media.mediaType === "video";
 		const owner = importWorkOwner(job);
-		if (owner) {
-			if (!supportsVisualInference) return;
-			const types = [
-				...(this.enableAutoTagging && !payload.skipMetadataExtraction
-					? ["auto_tagging"]
-					: []),
-				...(this.enableAutoEmbeddingExtraction
-					? ["extract_embedding_vector"]
-					: []),
-				...(this.enableAutoCcipExtraction ? ["extract_ccip_vector"] : []),
-			];
-			for (const type of types) {
-				await this.jobRepo.createIfUnique(
-					{ type, mediaSourceId, payload: { mediaId } },
-					owner,
-				);
-			}
+		if (output || owner) {
+			const enqueue = async (
+				queue: Pick<RunAdmission, "createIfUnique" | "create">,
+			) => {
+				if (!supportsVisualInference) return;
+				const types = [
+					...(this.enableAutoTagging && !payload.skipMetadataExtraction
+						? ["auto_tagging"]
+						: []),
+					...(this.enableAutoEmbeddingExtraction
+						? ["extract_embedding_vector"]
+						: []),
+					...(this.enableAutoCcipExtraction ? ["extract_ccip_vector"] : []),
+				];
+				for (const type of types) {
+					const work = { type, mediaSourceId, payload: { mediaId } };
+					if (!owner && type === "auto_tagging") await queue.create(work);
+					else await queue.createIfUnique(work, owner);
+				}
+			};
+			if (output)
+				output.write = async (tx, queue) => {
+					await saveMetadata?.(tx);
+					await enqueue(queue);
+				};
+			else await enqueue(this.jobRepo);
 			return;
 		}
 

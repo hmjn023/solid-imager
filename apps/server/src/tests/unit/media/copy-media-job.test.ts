@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateThumbnail } from "~/infrastructure/jobs/thumbnails";
+import { copyMediaRegions } from "~/infrastructure/services/region-transfer";
 import { MediaRepository } from "~/infrastructure/db/repositories";
 import { services } from "~/infrastructure/service-registry";
 import {
@@ -9,11 +10,16 @@ import {
 
 // Helper to capture jobs and processor
 let capturedJobs: any[] = [];
+const findCopy = vi.fn();
 let _capturedProcessor: ((job: any) => Promise<void>) | null = null;
 
 // Mock Job Manager
 // Mock JobManager (Removed)
 // We mock JobRepository via services in beforeEach
+
+vi.mock("~/infrastructure/services/region-transfer", () => ({
+	copyMediaRegions: vi.fn().mockResolvedValue(undefined),
+}));
 
 // Mock Thumbnails
 vi.mock("~/infrastructure/jobs/thumbnails", () => ({
@@ -188,7 +194,7 @@ describe("Reproduction: Copy Media Job Type", () => {
 			await import("@solid-imager/application/media-processing");
 		const mediaProcessingService = createMediaProcessingService({
 			sourceRepo: mockSourceRepository as any,
-			mediaRepo: MediaRepository as any,
+			mediaRepo: { ...MediaRepository, findById: findCopy },
 			tagRepo: mockTagRepo,
 			authorRepo: mockAuthorRepo,
 			characterRepo: mockCharRepo,
@@ -247,6 +253,11 @@ describe("Reproduction: Copy Media Job Type", () => {
 
 		// Verify Copy Success
 		expect(result.success).toBe(true);
+		expect(copyMediaRegions).toHaveBeenCalledWith(
+			sourceMedia.id,
+			result.media.id,
+			expect.anything(),
+		);
 
 		// 3. Verify Job creation
 		expect(capturedJobs.length).toBeGreaterThan(0);
@@ -265,7 +276,9 @@ describe("Reproduction: Copy Media Job Type", () => {
 		// MediaService.copyMedia calls jobRepo.create.
 		const { MediaProcessingService } =
 			await import("~/infrastructure/services/media-processing-service");
+		findCopy.mockResolvedValueOnce(result.media);
 		await MediaProcessingService.executeProcessMediaJob(job);
+		expect(findCopy).toHaveBeenCalledWith(result.media?.id);
 
 		// 5. Assert generateThumbnail was called
 		// If job type is "thumbnail", executeProcessMediaJob will return early and this will FAIL.

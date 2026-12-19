@@ -16,6 +16,7 @@ import {
 } from "../search/search-initial-state";
 import { getGlobalSimilarityActivation } from "../stores/search-store";
 import {
+	getScrollKey,
 	getScrollPosition,
 	setScrollPosition,
 } from "../stores/source-scroll-store";
@@ -136,24 +137,23 @@ export function useSourceMediaPage(
 	const mediaResults = results.results;
 
 	const handleSearch = () => {
+		const previous = historyEntryKey?.();
 		commitSearchHistory?.();
+		const current = historyEntryKey?.();
 		const sourceId = id();
-		if (sourceId) setScrollPosition(sourceId, 0, historyEntryKey?.());
-		scrollToPosition(options.scrollContainerSelector, 0);
+		if (sourceId) setScrollPosition(sourceId, 0, current);
+		// On push, restoration saves the outgoing offset before scrolling to zero.
+		if (previous === current)
+			scrollToPosition(options.scrollContainerSelector, 0);
 	};
 
 	useScrollRestoration({
-		restoreKey: () => historyEntryKey?.() ?? id(),
-		getPosition: () => {
+		restoreKey: () => {
 			const sourceId = id();
-			return sourceId ? getScrollPosition(sourceId, historyEntryKey?.()) : 0;
+			return sourceId ? getScrollKey(sourceId, historyEntryKey?.()) : undefined;
 		},
-		setPosition: (_key, position) => {
-			const sourceId = id();
-			if (sourceId) {
-				setScrollPosition(sourceId, position, historyEntryKey?.());
-			}
-		},
+		getPosition: (key) => getScrollPosition(key),
+		setPosition: (key, position) => setScrollPosition(key, position),
 		isReady: () => isSearchStateRestored() && results.current(),
 		hasNextPage: () => mediaQuery.hasNextPage,
 		isFetchingNextPage: results.isFetchingNextPage,

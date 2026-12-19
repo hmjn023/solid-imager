@@ -7,7 +7,7 @@ import type {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { MediaRuns } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import type { SourceRepository } from "@solid-imager/core/sources";
 import type { TagRepository } from "@solid-imager/core/tags";
@@ -26,6 +26,7 @@ import { MediaServiceImpl } from "./services/media-service";
 import {
 	MediaTransferService,
 	type MediaTransferRepository,
+	type CopyMediaRegions,
 } from "./services/media-transfer-service";
 import {
 	MediaUploadService,
@@ -42,7 +43,12 @@ export interface MediaServiceDeps {
 		MediaTransferRepository;
 	sourceRepository: SourceRepository;
 	tagRepository: TagRepository;
-	jobRepository: IJobRepository;
+	jobRepository: MediaRuns;
+	ensureMetadata?: (
+		sourceId: string,
+		mediaId: string,
+		explicit: boolean,
+	) => Promise<void>;
 	authorRepository: IAuthorRepository;
 	projectRepository: IProjectRepository;
 	characterRepository: CharacterRepository;
@@ -55,6 +61,7 @@ export interface MediaServiceDeps {
 	logger: ILogger;
 	deferredActionExecutor: IDeferredActionExecutor;
 	mediaContextProcessor: IMediaContextProcessor;
+	copyMediaRegions: CopyMediaRegions;
 }
 
 export function createMediaService(deps: MediaServiceDeps): IMediaService {
@@ -65,6 +72,7 @@ export function createMediaService(deps: MediaServiceDeps): IMediaService {
 		deps.tagRepository,
 		deps.imageProcessor,
 		deps.logger,
+		deps.ensureMetadata,
 	);
 	const upload = new MediaUploadService(
 		deps.mediaRepository,
@@ -87,6 +95,7 @@ export function createMediaService(deps: MediaServiceDeps): IMediaService {
 		deps.logger,
 		deps.deferredActionExecutor,
 		deps.mediaContextProcessor,
+		deps.copyMediaRegions,
 	);
 	return new MediaServiceImpl(query, upload, transfer);
 }

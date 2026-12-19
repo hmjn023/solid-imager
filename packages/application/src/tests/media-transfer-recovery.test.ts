@@ -12,7 +12,7 @@ import path from "node:path";
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import type { Media } from "@solid-imager/core/media";
 import type { IMediaStorage } from "@solid-imager/core/ports";
 import type { IProjectRepository } from "@solid-imager/core/projects";
@@ -94,12 +94,13 @@ function setup() {
 		{ findByMediaId: vi.fn(async () => []) } as unknown as CharacterRepository,
 		{ findByMediaId: vi.fn(async () => []) } as unknown as IIpRepository,
 		{ transaction: async (callback) => callback({}) },
-		{} as IJobRepository,
+		{} as RunServices,
 		{ publishSource: vi.fn(), notifyMediaCopied: vi.fn() },
 		{ execute: vi.fn() },
 		{ info: vi.fn(), error: vi.fn(), warn: vi.fn() },
 		{ execute: vi.fn() },
 		{ addContextMetadataToExistingMedia: vi.fn() },
+		async () => {},
 	);
 	return { transfer, mediaRepository, findSource, deleteFile };
 }

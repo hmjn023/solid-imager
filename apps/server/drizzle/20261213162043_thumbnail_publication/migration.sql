@@ -1,0 +1,1 @@
+ALTER TABLE "media_processing_states" ADD COLUMN "thumbnail_token" uuid;

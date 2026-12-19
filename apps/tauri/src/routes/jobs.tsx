@@ -44,6 +44,7 @@ function JobsRoute() {
 
 	return (
 		<JobsScreen
+			processingClient={orpc.jobs}
 			{...jobsList.screen}
 			{...actions}
 			inspection={inspection}

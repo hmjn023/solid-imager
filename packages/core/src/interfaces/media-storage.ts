@@ -37,6 +37,11 @@ export type IMediaStorage = {
 			filename?: string;
 			overwrite?: boolean;
 			autoIncrement?: boolean;
+			/** Runs only the atomic publication and path checkpoint under a short claim lock. */
+			publish?: (
+				info: MediaStorageResult,
+				commit: () => Promise<void>,
+			) => Promise<void>;
 		},
 	): Promise<MediaStorageResult>;
 

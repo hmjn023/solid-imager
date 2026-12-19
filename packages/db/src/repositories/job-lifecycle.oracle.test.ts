@@ -1,18 +1,20 @@
 import type { Job, JobAttemptOutcome } from "@solid-imager/core/jobs";
-import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { oracleProperty } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
-import { jobs } from "../schema";
+import { jobDrivers } from "../tests/job-drivers";
+import { activeRuns as jobs } from "../run-storage";
 import { createTestDatabase } from "../tests/test-database";
-import { createJobRepository } from "./job-repository";
+import { createRunServices } from "./run-services";
 
 const expiredAt = new Date("2000-01-01T00:00:00.000Z");
-const recoveryCutoff = new Date("2001-01-01T00:00:00.000Z");
+
 const lawId = "standalone-job-lifecycle";
 
 type Action =
 	| { kind: "create" }
+	| { kind: "refresh" }
 	| { kind: "claim"; limit: number }
 	| { kind: "cancel"; index: number }
 	| { kind: "expire"; index: number }
@@ -41,6 +43,7 @@ function finishAttemptNumber(
 }
 
 const create = { kind: "create" } as const;
+const refresh = { kind: "refresh" } as const;
 const claim = { kind: "claim", limit: 1 } as const;
 const expireFirst = { kind: "expire", index: 0 } as const;
 const requeue = { kind: "requeue" } as const;
@@ -68,6 +71,7 @@ const outcomes: fc.Arbitrary<JobAttemptOutcome> = fc.oneof(
 );
 const actions: fc.Arbitrary<Action> = fc.oneof(
 	fc.record({ kind: fc.constant("create") }),
+	fc.constant(refresh),
 	fc.record({
 		kind: fc.constant("claim"),
 		limit: fc.integer({ min: 0, max: 3 }),
@@ -104,7 +108,7 @@ const pending: JobState = {
 	error: null,
 };
 
-type ExpectedJob = JobState & { expired: boolean };
+type ExpectedJob = JobState & { expired: boolean; refresh: boolean };
 
 function cancel(job: ExpectedJob) {
 	job.status = "cancelled";
@@ -115,8 +119,26 @@ function cancel(job: ExpectedJob) {
 
 function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 	switch (action.kind) {
+		case "refresh":
+			if (
+				[...queue.values()].some(
+					(job) =>
+						job.refresh && ["pending", "in_progress"].includes(job.status),
+				)
+			)
+				return false;
+			queue.set(jobId(queue.size), {
+				...pending,
+				expired: false,
+				refresh: true,
+			});
+			return true;
 		case "create":
-			queue.set(jobId(queue.size), { ...pending, expired: false });
+			queue.set(jobId(queue.size), {
+				...pending,
+				expired: false,
+				refresh: false,
+			});
 			return null;
 		case "claim": {
 			const claimed = [...queue]
@@ -126,6 +148,7 @@ function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 				const attempt = (job.attempt ?? 0) + 1;
 				queue.set(id, {
 					...pending,
+					refresh: job.refresh,
 					status: "in_progress",
 					attempt,
 					started: true,
@@ -140,7 +163,6 @@ function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 			if (job?.status === "pending") cancel(job);
 			if (job?.status === "in_progress") {
 				job.cancelRequested = true;
-				job.expired = false;
 			}
 			return null;
 		}
@@ -156,7 +178,12 @@ function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 			for (const [id, job] of expired) {
 				if (job.cancelRequested) cancel(job);
 				else
-					queue.set(id, { ...pending, attempt: job.attempt, expired: false });
+					queue.set(id, {
+						...pending,
+						refresh: job.refresh,
+						attempt: job.attempt,
+						expired: false,
+					});
 			}
 			return expired.length;
 		}
@@ -164,6 +191,7 @@ function stepModel(queue: Map<string, ExpectedJob>, action: Action) {
 			const job = queue.get(jobId(action.index));
 			if (
 				job?.status !== "in_progress" ||
+				job.expired ||
 				finishAttemptNumber(action, job.attempt) !== job.attempt
 			)
 				return null;
@@ -201,14 +229,14 @@ function checkpoint(index: number, action: Action) {
 let fixture: Awaited<ReturnType<typeof createTestDatabase>>;
 
 beforeAll(async () => {
-	fixture = await createTestDatabase();
+	fixture = await createTestDatabase({ retireJobs: true });
 }, 60_000);
 
 afterAll(async () => {
 	await fixture?.client.close();
 });
 
-const repository = createJobRepository(() => fixture.database);
+const repository = createRunServices(() => fixture.database);
 const staleAttempt = "old attempt after a reclaim";
 const requestedCancellation = "cancel request before finishing";
 const reclaimedHistory = "recovery gives the job to a new attempt";
@@ -219,17 +247,18 @@ oracleProperty({
 		statement:
 			"Only a running job's current attempt can finish it. Cancellation wins when requested before finishing; recovery makes expired work claimable again or finalizes its pending cancellation. Claims take the oldest pending jobs up to the requested limit.",
 		authority:
-			"The IJobRepository finishAttempt contract, the JobRepository recovery policy, and the server's job-state-persistence regressions.",
+			"The RunCompletion finishAttempt contract, the RunClaims recovery policy, and the server's job-state-persistence regressions.",
 		limits:
-			"Standalone processMedia jobs on one database connection. Batch jobs, notification, and multi-connection locking are outside this law.",
+			"Standalone processMedia and singleton tag dictionary refresh jobs on one database connection. Batch jobs, notification, and multi-connection locking are outside this law.",
 	},
 	owns: [
-		"src/repositories/job-repository.ts#create",
-		"src/repositories/job-repository.ts#claimPending",
-		"src/repositories/job-repository.ts#buildSimpleClaimQuery",
-		"src/repositories/job-repository.ts#requestCancellation",
-		"src/repositories/job-repository.ts#finishAttempt",
-		"src/repositories/job-repository.ts#requeueStaleInProgress",
+		"src/repositories/run-admission.ts#create",
+		"src/repositories/run-admission.ts#createIfUnique",
+		"src/repositories/run-claims.ts#claimPending",
+		"src/repositories/run-claims.ts#buildSimpleClaimQuery",
+		"src/repositories/run-control.ts#requestCancellation",
+		"src/repositories/run-completion.ts#finishAttempt",
+		"src/repositories/run-claims.ts#requeueStaleInProgress",
 	],
 	histories: {
 		arbitrary: fc.array(actions, { minLength: 1, maxLength: 14 }),
@@ -265,6 +294,35 @@ oracleProperty({
 			},
 		],
 		fixed: [
+			{
+				name: "deduplicate while active and admit again after settlement",
+				history: [
+					refresh,
+					refresh,
+					claim,
+					refresh,
+					expireFirst,
+					requeue,
+					claim,
+					{ ...finishOld, outcome: { status: "failed", error: "late" } },
+					refresh,
+					completeFirst,
+					refresh,
+				],
+			},
+			{
+				name: "expired cancellation is terminal",
+				history: [
+					refresh,
+					claim,
+					cancelFirst,
+					expireFirst,
+					requeue,
+					claim,
+					completeFirst,
+					refresh,
+				],
+			},
 			{
 				name: reclaimedHistory,
 				history: [
@@ -343,97 +401,202 @@ oracleProperty({
 			};
 		});
 	},
-	driver: async (history, observe) => {
-		const { database } = fixture;
-		await database.delete(jobs);
-		let stored = new Map<string, Job>();
-		for (const [index, action] of history.entries()) {
-			let outcome: unknown = null;
-			switch (action.kind) {
-				case "create":
-					await repository.create({
-						id: jobId(stored.size),
-						type: "processMedia",
-						createdAt: new Date(Date.UTC(2020, 0, 1, 0, 0, stored.size)),
-					});
-					break;
-				case "claim": {
-					const claimed = await repository.claimPending(action.limit);
-					outcome = Array.isArray(claimed)
-						? sortById(
-								claimed.map(({ id, attemptCount: attempt, status }) => ({
-									id,
-									attempt,
-									status,
-								})),
-							)
-						: claimed;
-					break;
-				}
-				case "cancel":
-					await repository.requestCancellation(jobId(action.index));
-					break;
-				case "expire":
-					// Set the timestamp directly so a history can age one job without waiting.
-					await database
-						.update(jobs)
-						.set({ updatedAt: expiredAt })
-						.where(eq(jobs.id, jobId(action.index)));
-					break;
-				case "requeue":
-					outcome = await repository.requeueStaleInProgress(recoveryCutoff);
-					break;
-				case "finish": {
-					const id = jobId(action.index);
-					const job = stored.get(id);
-					if (job?.status === "in_progress") {
-						if (action.attempt === "previous" && (job.attemptCount ?? 0) > 1)
-							observe("reach", staleAttempt);
-						if (action.attempt === "current" && job.cancelRequestedAt)
-							observe("reach", requestedCancellation);
+	...jobDrivers<Action[]>(lawId, {
+		jobs: async (history, observe) => {
+			const { database } = fixture;
+			await database.delete(jobs);
+			let stored = new Map<string, Job>();
+			for (const [index, action] of history.entries()) {
+				let outcome: unknown = null;
+				switch (action.kind) {
+					case "refresh":
+						outcome =
+							(await repository.createIfUnique({
+								id: jobId(stored.size),
+								type: "tag_dictionary_refresh",
+								createdAt: new Date(Date.UTC(2020, 0, 1, 0, 0, stored.size)),
+							})) !== null;
+						break;
+					case "create":
+						await repository.create({
+							id: jobId(stored.size),
+							type: "processMedia",
+							createdAt: new Date(Date.UTC(2020, 0, 1, 0, 0, stored.size)),
+						});
+						break;
+					case "claim": {
+						const claimed = await repository.claimPending(action.limit);
+						outcome = Array.isArray(claimed)
+							? sortById(
+									claimed.map(({ id, attemptCount: attempt, status }) => ({
+										id,
+										attempt,
+										status,
+									})),
+								)
+							: claimed;
+						break;
 					}
-					outcome = await repository.finishAttempt(
-						id,
-						finishAttemptNumber(action, job?.attemptCount),
-						action.outcome,
-					);
-					break;
+					case "cancel":
+						await repository.requestCancellation(jobId(action.index));
+						break;
+					case "expire":
+						// Set the timestamp directly so a history can age one job without waiting.
+						await database
+							.update(jobs)
+							.set({ leaseExpiresAt: expiredAt })
+							.where(eq(jobs.id, jobId(action.index)));
+						break;
+					case "requeue":
+						outcome = await repository.requeueStaleInProgress();
+						break;
+					case "finish": {
+						const id = jobId(action.index);
+						const job = stored.get(id);
+						if (job?.status === "in_progress") {
+							if (action.attempt === "previous" && (job.attemptCount ?? 0) > 1)
+								observe("reach", staleAttempt);
+							if (action.attempt === "current" && job.cancelRequestedAt)
+								observe("reach", requestedCancellation);
+						}
+						outcome = await repository.finishAttempt(
+							id,
+							finishAttemptNumber(action, job?.attemptCount),
+							action.outcome,
+							job?.claimToken,
+						);
+						break;
+					}
 				}
+				const rows = await database.select().from(jobs).orderBy(jobs.id);
+				stored = new Map(rows.map((job) => [job.id, job]));
+				observe(checkpoint(index, action), {
+					outcome,
+					rows: rows.map((job) => ({
+						id: job.id,
+						refresh: job.type === "tag_dictionary_refresh",
+						...observeJob(job),
+					})),
+				});
 			}
-			const rows = await database.select().from(jobs).orderBy(jobs.id);
-			stored = new Map(rows.map((job) => [job.id, job]));
-			observe(checkpoint(index, action), {
-				outcome,
-				rows: rows.map((job) => ({ id: job.id, ...observeJob(job) })),
-			});
-		}
+		},
+	}),
+	calibrations: (["duplicate", "missing", "stale"] as const).map((fault) => ({
+		name: "reject " + fault + " work",
+		law: lawId,
+		history: { fixed: reclaimedHistory },
+		corrupt: (trace: readonly import("@tanstack/oracles").Observation[]) =>
+			trace.map((entry) => {
+				if (entry.checkpoint !== "step 6 finish") return entry;
+				const sample = entry.value as {
+					name: string;
+					value: { rows: JobState[] };
+				};
+				const [row] = sample.value.rows;
+				const rows =
+					fault === "duplicate"
+						? [row, row]
+						: fault === "missing"
+							? []
+							: [{ ...row, status: "completed", result: "stale output" }];
+				return {
+					...entry,
+					value: { ...sample, value: { ...sample.value, rows } },
+				};
+			}),
+	})),
+});
+
+oracleProperty({
+	id: "overlapping-admissions",
+	law: {
+		statement:
+			"Replaying overlapping sets of stable request IDs admits every input exactly once without dropping new work.",
+		authority: "enqueueMany ignoreConflicts and jobs primary key",
+		limits: "Client-assigned IDs, one connection, no mutable payload merge.",
 	},
-	check: (_history, trace, expected) => {
-		const steps = trace.filter(({ checkpoint }) => checkpoint !== "reach");
-		for (const [index, observation] of expected.entries()) {
-			const violation = differs(
-				observation.checkpoint,
-				lawId,
-				steps[index],
-				observation,
-			);
-			if (violation) return violation;
-		}
-		return pass;
+	owns: ["src/repositories/run-admission.ts#enqueueMany"],
+	histories: {
+		arbitrary: fc.array(
+			fc.array(fc.integer({ min: 0, max: 5 }), { minLength: 1, maxLength: 8 }),
+			{ minLength: 1, maxLength: 6 },
+		),
+		runs: 12,
+		fixedSeeds: [952],
+		fixed: [
+			{
+				name: "repeat old work with a fresh tail",
+				history: [
+					[1, 2],
+					[2, 3, 3],
+					[1, 2, 3],
+				],
+			},
+		],
 	},
+	model: (history) => {
+		const seen = new Set<number>();
+		return history.map((batch, index) => {
+			const previous = seen.size;
+			for (const id of batch) seen.add(id);
+			return {
+				checkpoint: "admit " + index,
+				value: {
+					inserted: seen.size - previous,
+					inputs: sortById(
+						[...seen].map((input) => ({ id: jobId(input), input })),
+					),
+				},
+			};
+		});
+	},
+	...jobDrivers<number[][]>("overlapping-admissions", {
+		jobs: async (history, observe) => {
+			await fixture.database.delete(jobs);
+			for (const [index, batch] of history.entries()) {
+				const inserted = await repository.enqueueMany(
+					batch.map((input) => ({
+						id: jobId(input),
+						type: "processMedia",
+						payload: { input },
+					})),
+					{ ignoreConflicts: true },
+				);
+				const rows = await fixture.database.select().from(jobs);
+				const inputs = sortById(
+					rows.map(({ id, payload }) => ({
+						id,
+						input:
+							payload && typeof payload === "object" && "input" in payload
+								? payload.input
+								: null,
+					})),
+				);
+				observe("admit " + index, { inserted, inputs });
+			}
+		},
+	}),
 	calibrations: [
 		{
-			name: "reject a stale worker's successful completion",
-			law: lawId,
-			history: { fixed: reclaimedHistory },
+			name: "detect missing input",
+			law: "overlapping-admissions",
+			history: { fixed: "repeat old work with a fresh tail" },
 			corrupt: (trace) =>
-				trace.map((entry) =>
-					entry.checkpoint === "step 6 finish" &&
-					entry.value &&
-					typeof entry.value === "object"
-						? { ...entry, value: { ...entry.value, outcome: "completed" } }
-						: entry,
-				),
+				trace.map((entry, index) => {
+					if (index !== trace.length - 1) return entry;
+					const sample = entry.value as {
+						name: string;
+						value: {
+							inserted: number;
+							inputs: { id: string; input: number }[];
+						};
+					};
+					const inputs = sample.value.inputs.filter(({ input }) => input !== 3);
+					return {
+						...entry,
+						value: { ...sample, value: { ...sample.value, inputs } },
+					};
+				}),
 		},
 	],
 });

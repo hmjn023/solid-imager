@@ -43,6 +43,23 @@ test("commits a queued filename when closing filters and preserves external upda
 		resetSearchState();
 	});
 
+	await expect
+		.element(page.getByRole("heading", { level: 1, name: "Test library" }))
+		.toHaveAttribute("aria-current", "page");
+	await expect
+		.element(page.getByRole("group", { name: t("shortcuts.group.view") }))
+		.toBeVisible();
+	await page
+		.getByRole("button", {
+			name: new RegExp(
+				"^" + t("searchToolbar.sortCurrentlyValue", { value0: "" }),
+			),
+		})
+		.click();
+	await expect
+		.element(page.getByRole("dialog", { name: t("sortControls.sort") }))
+		.toBeVisible();
+	await userEvent.keyboard("{Escape}");
 	const openFilters = page.getByRole("button", {
 		name: new RegExp(`^${t("searchToolbar.searchFilters")}`),
 	});
@@ -134,6 +151,7 @@ test("clearing filters cancels a queued search suggestion", async ({
 	const input = page.getByRole("combobox", {
 		name: t("searchComposer.searchMedia"),
 	});
+	await expect.element(input).not.toHaveAttribute("aria-label");
 	await input.fill("tag:night");
 	const suggestion = page.getByRole("option", { name: TAG_NAME, exact: true });
 	await expect.element(suggestion).toBeVisible();
@@ -149,6 +167,9 @@ test("clearing filters cancels a queued search suggestion", async ({
 		}),
 	});
 	expect(chip.element()).toBeVisible();
+	expect(chip.element().closest('[data-slot="search-token-chip"]')).toHaveClass(
+		"rounded-full",
+	);
 	expect(searches).toEqual([]);
 
 	// Locator actions advance the fake clock while waiting on the browser driver.

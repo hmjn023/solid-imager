@@ -1,3 +1,7 @@
+import {
+	ConnectedMediaActions as MediaActions,
+	ConnectedMediaSidebar as MediaSidebar,
+} from "@solid-imager/ui/connected-media";
 import { mediaContentPath } from "@solid-imager/core/http";
 import { readMediaContext } from "@solid-imager/ui/media-context";
 import { t } from "@solid-imager/i18n";
@@ -17,8 +21,6 @@ import {
 	onCleanup,
 	onSettled,
 } from "solid-js";
-import { MediaActions } from "~/components/media/media-actions";
-import { MediaSidebar } from "~/components/media/media-sidebar";
 import { MediaViewer } from "~/components/media/media-viewer";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { createServerTransport } from "~/hooks/use-media-source-events";

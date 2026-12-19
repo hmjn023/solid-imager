@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import {
 	processBatchCcipDispatchJob,
 	processCcipExtractionJob,
@@ -14,7 +14,7 @@ const incrementProgress = vi.fn();
 const incrementFailedCount = vi.fn();
 const recordOutcome = vi.fn();
 
-const jobRepository: IJobRepository = {
+const jobRepository: RunServices = {
 	create: vi.fn(),
 	enqueueMany: vi.fn(),
 	createBatch: vi.fn(),
@@ -24,12 +24,8 @@ const jobRepository: IJobRepository = {
 	findById: vi.fn(),
 	findPending: vi.fn(),
 	peekPendingTypes: vi.fn(),
-	markAsInProgress: vi.fn(),
-	markAsCompleted: vi.fn(),
-	markAsFailed: vi.fn(),
 	retryFailedBatch: vi.fn(),
 	requestCancellation: vi.fn(),
-	markAsCancelled: vi.fn(),
 	isCancellationRequested: vi.fn(),
 	setArtifact: vi.fn(),
 	update: (...args: Parameters<typeof update>) => update(...args),
@@ -40,6 +36,7 @@ const jobRepository: IJobRepository = {
 	incrementFailedCount: (...args: Parameters<typeof incrementFailedCount>) =>
 		incrementFailedCount(...args),
 	claimPending: vi.fn(),
+	renewLease: vi.fn().mockResolvedValue(true),
 	requeueStaleInProgress: vi.fn(),
 };
 
@@ -113,6 +110,7 @@ describe("processCcipExtractionJob", () => {
 			0,
 			1,
 			0,
+			undefined,
 		);
 		expect(publishJob).not.toHaveBeenCalledWith(
 			"job-completed",
@@ -190,6 +188,7 @@ describe("processCcipExtractionJob", () => {
 			0,
 			0,
 			1,
+			undefined,
 		);
 		expect(jobRepository.finishBatch).toHaveBeenCalledWith(
 			"00000000-0000-4000-8000-000000000010",
@@ -239,6 +238,11 @@ describe("processCcipExtractionJob", () => {
 			mediaIds,
 			false,
 			1,
+			{
+				id: "00000000-0000-4000-8000-000000000022",
+				attemptCount: 0,
+				mediaSourceId: "00000000-0000-4000-8000-000000000001",
+			},
 		);
 		expect(recordOutcome).toHaveBeenCalledWith(
 			"00000000-0000-4000-8000-000000000012",
@@ -246,6 +250,7 @@ describe("processCcipExtractionJob", () => {
 			0,
 			2,
 			0,
+			undefined,
 		);
 		expect(jobRepository.finishBatch).toHaveBeenCalledWith(
 			"00000000-0000-4000-8000-000000000012",

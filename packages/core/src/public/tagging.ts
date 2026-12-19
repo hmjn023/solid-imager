@@ -8,6 +8,7 @@ export type {
 	NapiBBox,
 	OppaiOracleResponse,
 	SimilarMediaScore,
+	MediaCcipResponse,
 	StartCcipExtractionResponse,
 	TaggingResponse,
 } from "../domain/tagging/schemas";
@@ -16,10 +17,14 @@ export {
 	batchParentPayloadSchema,
 	ccipDifferenceResponseSchema,
 	ccipExtractionRequestSchema,
+	ccipVectorStatusSchema,
 	ccipFeatureResponseSchema,
 	detectAndCropResponseSchema,
 	oppaiOracleResponseSchema,
+	mediaCcipResponseSchema,
 	startCcipExtractionResponseSchema,
 	tagImageRequestSchema,
 	taggingResponseSchema,
 } from "../domain/tagging/schemas";
+export * from "../domain/tagging/regions";
+export { bestParents } from "../domain/tagging/crop-ranking";

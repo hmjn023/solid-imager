@@ -1,8 +1,12 @@
+import { activeRuns as jobs } from "@solid-imager/db";
+
+import { and, inArray, sql } from "drizzle-orm";
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { MediaMaintenanceRepository } from "@solid-imager/core/media";
 import type { SourceRepository } from "@solid-imager/core/sources";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunAdmission } from "@solid-imager/core/jobs";
 import { getSourceCacheDir } from "~/infrastructure/jobs/thumbnails";
 import { logger } from "~/infrastructure/logger";
 
@@ -25,7 +29,7 @@ function isForeignKeyViolation(error: unknown): boolean {
 export class MaintenanceService {
 	constructor(
 		private readonly mediaRepo: MaintenanceMediaIndex,
-		private readonly jobRepo: IJobRepository,
+		private readonly jobRepo: RunAdmission,
 		private readonly sourceRepo: SourceRepository,
 	) {}
 
@@ -96,6 +100,27 @@ export class MaintenanceService {
 					timings,
 				);
 
+				if (this.jobRepo.requestMediaProcessing) {
+					const { backfillMediaPage } = await import("./media-state-service");
+					const cached = new Set(
+						batch
+							.filter((item) =>
+								thumbnailsBySource.get(item.mediaSourceId)?.has(item.id),
+							)
+							.map((item) => item.id),
+					);
+					try {
+						await backfillMediaPage(
+							batch.map((item) => item.id),
+							(id) => cached.has(id),
+						);
+					} catch (err) {
+						logger.error(
+							{ err, afterId: lastId },
+							"Unable to inventory existing media outputs",
+						);
+					}
+				}
 				if (missingInBatch.length > 0) {
 					logger.info(
 						{ count: missingInBatch.length, afterId: lastId },
@@ -170,7 +195,15 @@ export class MaintenanceService {
 	private async getExistingThumbnails(sourceId: string) {
 		const cacheDir = getSourceCacheDir(sourceId);
 		try {
-			const files = await fs.readdir(cacheDir);
+			let files = await fs.readdir(cacheDir);
+			const journals = files.filter((file) => file.startsWith(".processing-"));
+			if (journals.length) {
+				const { recoverThumbnailPublication } =
+					await import("../jobs/thumbnails");
+				for (const journal of journals)
+					await recoverThumbnailPublication(cacheDir, journal, true);
+				files = await fs.readdir(cacheDir);
+			}
 			return new Set(files.map((f) => path.basename(f, path.extname(f))));
 		} catch (error) {
 			if ((error as { code?: string }).code === "ENOENT") {
@@ -229,6 +262,50 @@ export class MaintenanceService {
 						},
 					];
 				});
+			if (this.jobRepo.requestMediaProcessing) {
+				// A pre-upgrade job or an import parent can already own this recovery.
+				const { db } = await import("../db");
+				const target = sql<string>`${jobs.payload}->>'mediaId'`;
+				const active = await db
+					.select({ id: target })
+					.from(jobs)
+					.where(
+						and(
+							inArray(
+								jobs.type,
+								options.skipMetadataExtraction
+									? ["processMedia", "generate_thumbnail"]
+									: ["processMedia"],
+							),
+							inArray(jobs.status, ["pending", "in_progress"]),
+							options.skipMetadataExtraction
+								? undefined
+								: sql`(${jobs.payload}->>'skipMetadataExtraction') IS DISTINCT FROM 'true'`,
+							inArray(
+								target,
+								pending.map((item) => item.payload.mediaId),
+							),
+						),
+					);
+				const owned = new Set(active.map((item) => item.id));
+				for (const job of pending) {
+					if (owned.has(job.payload.mediaId)) continue;
+					try {
+						await this.jobRepo.requestMediaProcessing(
+							job.mediaSourceId,
+							job.payload.mediaId,
+							{ ...options, refresh: true, repairOnly: true },
+						);
+						queuedCount++;
+					} catch (err) {
+						logger.error(
+							{ err, mediaId: job.payload.mediaId },
+							"Unable to schedule media recovery",
+						);
+					}
+				}
+				continue;
+			}
 			if (pending.length > 1) {
 				try {
 					queuedCount += await this.jobRepo.enqueueMany(pending, {
@@ -238,7 +315,10 @@ export class MaintenanceService {
 				} catch (err) {
 					// Retry only a rejected statement. A dropped connection may have
 					// committed the entire batch, and standalone jobs need not be unique.
-					if (!isForeignKeyViolation(err)) {
+					if (
+						!(err instanceof ResourceConflictError) &&
+						!isForeignKeyViolation(err)
+					) {
 						logger.error(
 							{ err, count: pending.length },
 							"Unable to confirm recovery job batch",

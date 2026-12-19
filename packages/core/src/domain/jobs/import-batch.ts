@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Job } from "../repositories/job-repository";
+import type { Job } from "./run-ports";
 
 export const importBatchContextSchema = z.object({
 	importBatchId: z.uuid(),
@@ -45,12 +45,25 @@ export const importAiStages = [
 
 export type ImportWorkOwner = ImportBatchContext & {
 	workId: string;
+	claimToken?: string | null;
 	attempt: number;
 };
 
 export function importWorkOwner(job: Job): ImportWorkOwner | undefined {
 	const context = readImportBatch(job);
 	return context
-		? { ...context, workId: job.id, attempt: job.attemptCount ?? 0 }
+		? {
+				...context,
+				workId: job.id,
+				claimToken: job.claimToken,
+				attempt: job.attemptCount ?? 0,
+			}
 		: undefined;
 }
+
+// Region tagging shares inference capacity but is never an import dependency.
+export const workerAiStages = [
+	["auto_tagging", "region_tagging"],
+	importAiStages[1],
+	importAiStages[2],
+] as const;

@@ -1,3 +1,13 @@
+import type {
+	RegionChange,
+	SimilarRegionsInput,
+	SimilarRegionsResult,
+	QueueRegions,
+	MediaRegion,
+	RegionRef,
+	RegionTarget,
+	RegionSearch,
+} from "@solid-imager/core/tagging";
 import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type {
@@ -11,6 +21,7 @@ import type {
 	CcipVectorStatus,
 	DetectAndCropResponse,
 	OppaiOracleResponse,
+	MediaCcipResponse,
 	StartCcipExtractionResponse,
 	TaggingResponse,
 } from "@solid-imager/core/tagging";
@@ -30,7 +41,32 @@ type QueryOptions<TData> = {
 export type MediaRuntimeThumbnailProps = MediaGridThumbnailProps<MediaSafe>;
 
 export type MediaRuntimeClient = {
+	jobs: {
+		get: (input: {
+			id: string;
+		}) => Promise<import("@solid-imager/core/jobs").JobDto>;
+	};
 	ai: {
+		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
+		similarRegions: (
+			input: SimilarRegionsInput,
+		) => Promise<SimilarRegionsResult>;
+		changeRegion: (input: RegionChange) => Promise<MediaRegion[]>;
+		regionTargets: (input: {
+			kind: RegionTarget["kind"];
+			query: string;
+		}) => Promise<RegionTarget[]>;
+		queueRegionTags: (input: QueueRegions) => Promise<{ jobIds: string[] }>;
+		searchRegions: (
+			input: RegionSearch,
+		) => Promise<(MediaRegion & { mediaSourceId: string })[]>;
+		renderRegion: (
+			input: RegionRef & { transparent: boolean },
+		) => Promise<DetectAndCropResponse["detections"][number]>;
+		materializeRegion: (
+			input: RegionRef & { transparent: boolean },
+		) => Promise<{ mediaId: string }>;
+
 		tag: (input: {
 			mediaSourceId: string;
 			mediaId: string;
@@ -39,10 +75,14 @@ export type MediaRuntimeClient = {
 			mediaSourceId: string;
 			mediaId: string;
 		}) => Promise<OppaiOracleResponse>;
-		detectAndCropCharacters: (input: {
-			mediaId: string;
-			transparent?: boolean;
-		}) => Promise<DetectAndCropResponse>;
+		detectAndCropCharacters: (
+			input:
+				| { file: File; transparent?: boolean }
+				| {
+						mediaId: string;
+						transparent?: boolean;
+				  },
+		) => Promise<DetectAndCropResponse>;
 		ccipVectorStatus: (input: {
 			mediaSourceId: string;
 			mediaId: string;
@@ -51,7 +91,7 @@ export type MediaRuntimeClient = {
 			mediaSourceId: string;
 			mediaId: string;
 			force?: boolean;
-		}) => Promise<StartCcipExtractionResponse>;
+		}) => Promise<MediaCcipResponse>;
 		startEmbeddingExtraction: (input: {
 			mediaSourceId: string;
 			mediaId: string;
@@ -122,6 +162,7 @@ export type DeletedMediaIdentity = Pick<MediaDetails, "id" | "mediaSourceId">;
 
 export type MediaRuntimeValue = {
 	client: MediaRuntimeClient;
+	contentUrl: (sourceId: string, id: string, modifiedAt?: Date) => string;
 	renderThumbnail: (props: MediaRuntimeThumbnailProps) => JSX.Element;
 	downloadMedia: (media: MediaDetails) => void | Promise<void>;
 	fetchUploadBlob: (url: string) => Promise<Blob>;

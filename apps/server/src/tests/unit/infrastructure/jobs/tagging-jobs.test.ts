@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import {
 	processAutoTaggingJob,
 	processBulkTaggingDispatchJob,
@@ -13,7 +13,7 @@ const update = vi.fn();
 const publishJob = vi.fn();
 const getTagsForMedia = vi.fn();
 
-const jobRepository: IJobRepository = {
+const jobRepository: RunServices = {
 	create: vi.fn(),
 	enqueueMany: vi.fn(),
 	createBatch: vi.fn(),
@@ -24,12 +24,8 @@ const jobRepository: IJobRepository = {
 	findById: (...args: Parameters<typeof findById>) => findById(...args),
 	findPending: vi.fn(),
 	peekPendingTypes: vi.fn(),
-	markAsInProgress: vi.fn(),
-	markAsCompleted: vi.fn(),
-	markAsFailed: vi.fn(),
 	retryFailedBatch: vi.fn(),
 	requestCancellation: vi.fn(),
-	markAsCancelled: vi.fn(),
 	isCancellationRequested: vi.fn(),
 	setArtifact: vi.fn(),
 	update: (...args: Parameters<typeof update>) => update(...args),
@@ -40,6 +36,7 @@ const jobRepository: IJobRepository = {
 	incrementFailedCount: (...args: Parameters<typeof incrementFailedCount>) =>
 		incrementFailedCount(...args),
 	claimPending: vi.fn(),
+	renewLease: vi.fn().mockResolvedValue(true),
 	requeueStaleInProgress: vi.fn(),
 };
 
@@ -119,6 +116,7 @@ describe("processAutoTaggingJob", () => {
 			0,
 			1,
 			0,
+			undefined,
 		);
 	});
 
@@ -145,6 +143,7 @@ describe("processAutoTaggingJob", () => {
 			0,
 			1,
 			0,
+			undefined,
 		);
 		expect(findById).not.toHaveBeenCalled();
 		expect(createIfUnique).not.toHaveBeenCalled();
@@ -180,6 +179,7 @@ describe("processAutoTaggingJob", () => {
 			0,
 			1,
 			0,
+			undefined,
 		);
 		expect(publishJob).toHaveBeenCalledWith("job-progress", {
 			jobId: "00000000-0000-4000-8000-000000000010",
@@ -229,6 +229,7 @@ describe("processAutoTaggingJob", () => {
 			0,
 			0,
 			1,
+			undefined,
 		);
 		expect(jobRepository.finishBatch).toHaveBeenCalledWith(
 			"00000000-0000-4000-8000-000000000010",

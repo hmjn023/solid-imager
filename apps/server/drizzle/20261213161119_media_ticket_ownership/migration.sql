@@ -1,0 +1,4 @@
+ALTER TABLE "media_processing_states" ADD COLUMN "ticket_id" uuid;--> statement-breakpoint
+CREATE INDEX "idx_media_processing_ticket" ON "media_processing_states" ("ticket_id") WHERE "ticket_id" is not null;--> statement-breakpoint
+CREATE INDEX "idx_media_processing_updated" ON "media_processing_states" ("updated_at","media_id","task_kind");--> statement-breakpoint
+ALTER TABLE "media_processing_states" DROP CONSTRAINT "media_processing_status", ADD CONSTRAINT "media_processing_status" CHECK ("status" in ('pending','in_progress','ready','failed','unverified') AND "attempt_count">=0 AND length("requested_revision")>0 AND (("status"='pending')=("available_at" IS NOT NULL)) AND ("status"<>'ready' OR "completed_revision" IS NOT DISTINCT FROM "requested_revision") AND ("status"<>'failed' OR "last_error" IS NOT NULL));

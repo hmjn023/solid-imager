@@ -12,7 +12,7 @@ import type {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunServices } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import type { SourceRepository } from "@solid-imager/core/sources";
 import type { TagRepository } from "@solid-imager/core/tags";
@@ -38,7 +38,7 @@ describe("MediaService Unit Tests", () => {
 	let mockProjectRepository: IProjectRepository;
 	let mockCharacterRepository: CharacterRepository;
 	let mockIpRepository: IIpRepository;
-	let mockJobRepository: IJobRepository;
+	let mockJobRepository: RunServices;
 	const mediaContextProcessor = { addContextMetadataToExistingMedia: vi.fn() };
 
 	beforeEach(() => {
@@ -55,12 +55,9 @@ describe("MediaService Unit Tests", () => {
 			findPending: vi.fn(),
 			peekPendingTypes: vi.fn(),
 			claimPending: vi.fn(),
+			renewLease: vi.fn().mockResolvedValue(true),
 			requeueStaleInProgress: vi.fn(),
-			markAsInProgress: vi.fn(),
-			markAsCompleted: vi.fn(),
-			markAsFailed: vi.fn(),
 			requestCancellation: vi.fn(),
-			markAsCancelled: vi.fn(),
 			isCancellationRequested: vi.fn(),
 			setArtifact: vi.fn(),
 			update: vi.fn(),
@@ -151,6 +148,7 @@ describe("MediaService Unit Tests", () => {
 			logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
 			deferredActionExecutor: { execute: vi.fn() },
 			mediaContextProcessor,
+			copyMediaRegions: vi.fn(),
 		});
 	});
 
@@ -289,6 +287,23 @@ describe("MediaService Unit Tests", () => {
 			expect(mockMediaRepository.upsert).toHaveBeenCalled();
 			expect(mockJobRepository.createIfUnique).not.toHaveBeenCalled();
 		});
+		it("rejects a batch upload before saving when the claim guard is missing", async () => {
+			const owner = {
+				workId: crypto.randomUUID(),
+				importBatchId: crypto.randomUUID(),
+				importTargetId: crypto.randomUUID(),
+				attempt: 1,
+			};
+			await expect(
+				mediaService.uploadMedia(
+					crypto.randomUUID(),
+					new File(["content"], "input.txt"),
+					{ overwrite: true },
+					owner,
+				),
+			).rejects.toThrow("claim guard");
+			expect(mockStorageService.saveFile).not.toHaveBeenCalled();
+		});
 		it("resumes a saved batch upload after a database failure without another numbered file", async () => {
 			const sourceId = crypto.randomUUID();
 			const owner = {
@@ -330,14 +345,22 @@ describe("MediaService Unit Tests", () => {
 				},
 			);
 			await expect(
-				mediaService.uploadMedia(sourceId, file, options, owner),
+				mediaService.uploadMedia(sourceId, file, options, owner, (work) =>
+					work(),
+				),
 			).rejects.toThrow("DB unavailable");
 			work.attemptCount = 2;
 			await expect(
-				mediaService.uploadMedia(sourceId, file, options, {
-					...owner,
-					attempt: 2,
-				}),
+				mediaService.uploadMedia(
+					sourceId,
+					file,
+					options,
+					{
+						...owner,
+						attempt: 2,
+					},
+					(work) => work(),
+				),
 			).resolves.toMatchObject({ success: true, filePath: info.filePath });
 			expect(mockStorageService.saveFile).toHaveBeenCalledTimes(1);
 			expect(mockStorageService.deleteFile).not.toHaveBeenCalled();

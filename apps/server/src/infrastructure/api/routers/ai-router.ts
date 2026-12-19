@@ -1,3 +1,21 @@
+import { similarRegions } from "../../services/similar-regions";
+import {
+	regionSource,
+	verifySource,
+	saveDetections,
+	materialize,
+} from "../../services/region-source";
+import {
+	assertRegion,
+	lockRegionSource,
+	listRegions,
+	changeRegion,
+	findRegionTargets,
+	searchRegions,
+} from "@solid-imager/db";
+import { cropDetection, render } from "../../services/region-render";
+import { queueRegionTags } from "../../jobs/region-tagging";
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { tmpdir } from "node:os";
@@ -7,17 +25,18 @@ import { implement, ORPCError } from "@orpc/server";
 import { createClient } from "@solid-imager/client";
 import { aiContract, appContract } from "@solid-imager/core/contract";
 import {
+	type DetectAndCropResponse,
 	detectAndCropResponseSchema,
-	type NapiBBox,
 } from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
-import type { NapiInferenceOptions } from "dghs-imgutils-rs";
-import { sql } from "drizzle-orm";
+
+import { findLatestCcipJob } from "@solid-imager/db";
 import sharp from "sharp";
 import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
 import { nativeInferenceProcess } from "~/infrastructure/ai/native-inference-process";
 import { createNativeInferenceOptions } from "~/infrastructure/ai/inference-options";
 import { db } from "~/infrastructure/db";
+import { MediaProcessingRepository } from "~/infrastructure/db/repositories";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
@@ -26,6 +45,7 @@ import { resolveVideoThumbnail } from "~/infrastructure/services/video-thumbnail
 import { embeddingGemmaWorker } from "~/infrastructure/ai/embedding-gemma-worker";
 import {
 	countCcipTargets,
+	queueFixedBatch,
 	countTaggingTargets,
 } from "~/infrastructure/services/ai-batch-targets";
 import {
@@ -54,86 +74,39 @@ function getRemoteServerUrl(): string | undefined {
 	return url;
 }
 
-async function readFileBuffer(filePath: string): Promise<Buffer> {
-	const bytes = await Bun.file(filePath).bytes();
-	return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+// Native detectors and older peers may ignore EXIF. Give them the same
+// upright pixels as the editor, retaining the original bytes when possible.
+async function withDetectionImage<T>(
+	input: string | Buffer,
+	orientation: number | undefined,
+	detect: (imagePath: string) => Promise<T>,
+) {
+	const orient = orientation !== undefined && orientation > 1;
+	if (!orient && typeof input === "string") return detect(input);
+	const directory = await mkdtemp(path.join(tmpdir(), "crop-"));
+	try {
+		const imagePath = path.join(directory, orient ? "oriented.png" : "upload");
+		if (orient) await sharp(input).autoOrient().png().toFile(imagePath);
+		else await Bun.write(imagePath, input);
+		return await detect(imagePath);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
 }
 
 async function callRemoteCrop(
 	remoteUrl: string,
 	fileBuffer: Buffer,
 	fileName: string,
+	transparent: boolean,
 	timeoutMs: number,
 ): Promise<unknown> {
 	const file = new File([new Uint8Array(fileBuffer)], fileName);
 	const remoteOrpc = createClient(appContract, { url: remoteUrl, timeoutMs });
-	return remoteOrpc.ai.detectAndCropCharacters({ file });
-}
-
-async function cropDetection(
-	imagePath: string,
-	det: { bbox: NapiBBox; label: string; score: number },
-	idx: number,
-	transparent: boolean,
-	inferenceOptions: NapiInferenceOptions,
-) {
-	const { x1, y1, x2, y2 } = det.bbox;
-	const w = Math.round(x2 - x1);
-	const h = Math.round(y2 - y1);
-
-	let imageBase64: string;
-
-	if (transparent) {
-		const cropPath = path.join(
-			tmpdir(),
-			`crop-seg-${Date.now()}-${idx}-${Math.random().toString(36).slice(2)}.png`,
-		);
-		await sharp(imagePath)
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.png()
-			.toFile(cropPath);
-		try {
-			imageBase64 = await inferenceLifecycle.run("segmentation", async () =>
-				nativeInferenceProcess.call(
-					"segmentPngBase64",
-					cropPath,
-					undefined,
-					inferenceOptions,
-				),
-			);
-		} finally {
-			await Bun.file(cropPath)
-				.delete()
-				.catch(() => {});
-		}
-	} else {
-		const cropBuffer = await sharp(imagePath)
-			.extract({
-				left: Math.round(x1),
-				top: Math.round(y1),
-				width: w,
-				height: h,
-			})
-			.webp()
-			.toBuffer();
-		imageBase64 = cropBuffer.toString("base64");
-	}
-
-	return {
-		index: idx,
-		bbox: { x1, y1, x2, y2 },
-		label: det.label,
-		score: det.score,
-		imageBase64,
-		width: w,
-		height: h,
-		format: transparent ? ("png" as const) : ("webp" as const),
-	};
+	// Older peers reject multipart boolean fields. Their default is already opaque.
+	return remoteOrpc.ai.detectAndCropCharacters(
+		transparent ? { file, transparent } : { file },
+	);
 }
 
 const os = implement(aiContract);
@@ -155,6 +128,23 @@ function notifyBatchQueued(jobId: string): void {
 	}
 }
 
+async function queueVector(
+	type: "extract_ccip_vector" | "extract_embedding_vector",
+	input: { mediaSourceId: string; mediaId: string; force?: boolean },
+) {
+	try {
+		return await services.getJobRepository().create({
+			type,
+			mediaSourceId: input.mediaSourceId,
+			payload: { mediaId: input.mediaId, force: input.force },
+		});
+	} catch (error) {
+		if (error instanceof ResourceConflictError)
+			throw new ORPCError("CONFLICT", { message: error.message });
+		throw error;
+	}
+}
+
 export const aiRouter = os.router({
 	offload: os.offload.handler(async () => {
 		await inferenceLifecycle.offload();
@@ -162,11 +152,7 @@ export const aiRouter = os.router({
 	}),
 	startEmbeddingExtraction: os.startEmbeddingExtraction.handler(
 		async ({ input }) => {
-			const job = await services.getJobRepository().create({
-				type: "extract_embedding_vector",
-				mediaSourceId: input.mediaSourceId,
-				payload: { mediaId: input.mediaId, force: input.force },
-			});
+			const job = await queueVector("extract_embedding_vector", input);
 			return {
 				success: true,
 				message: "EmbeddingGemma 2 extraction queued",
@@ -275,10 +261,19 @@ export const aiRouter = os.router({
 				throw new Error("mediaSourceId and mediaId are required");
 			}
 
-			const result = await taggingService.getTagsForMedia(
-				mediaSourceId,
-				mediaId,
-			);
+			const managed = services.getJobRepository().requestMediaProcessing;
+			const cached = () =>
+				taggingService.getTagsForMedia(
+					mediaSourceId.toLowerCase(),
+					mediaId.toLowerCase(),
+					{ cacheOnly: "completed" },
+				);
+			const result = managed
+				? ((await (
+						await import("../../jobs/media-tasks")
+					).ensureMediaOutput(mediaSourceId, mediaId, "tagging")) ??
+					(await cached()))
+				: await taggingService.getTagsForMedia(mediaSourceId, mediaId);
 			if (!result) {
 				throw new Error("AI tagging is unavailable for this media source");
 			}
@@ -421,29 +416,31 @@ export const aiRouter = os.router({
 		const { mediaSourceId, force, batchSize } = input;
 		const jobRepo = services.getJobRepository();
 
-		const parentJob = await jobRepo.createBatch(
-			{
-				type: "bulk_tagging_parent",
-				status: "in_progress",
-				mediaSourceId,
-				payload: {
-					total: 0,
-					processed: 0,
-					failed: 0,
+		const parentJob =
+			(await queueFixedBatch(db, { kind: "tagging", mediaSourceId, force })) ??
+			(await jobRepo.createBatch(
+				{
+					type: "bulk_tagging_parent",
+					status: "in_progress",
 					mediaSourceId,
-					force,
+					payload: {
+						total: 0,
+						processed: 0,
+						failed: 0,
+						mediaSourceId,
+						force,
+					},
 				},
-			},
-			{
-				type: "bulk_tagging_dispatch",
-				mediaSourceId,
-				payload: {
+				{
+					type: "bulk_tagging_dispatch",
 					mediaSourceId,
-					force,
-					...(batchSize !== undefined ? { batchSize } : {}),
+					payload: {
+						mediaSourceId,
+						force,
+						...(batchSize !== undefined ? { batchSize } : {}),
+					},
 				},
-			},
-		);
+			));
 		notifyBatchQueued(parentJob.id);
 
 		logger.info(
@@ -468,23 +465,40 @@ export const aiRouter = os.router({
 				input.mediaSourceId,
 				input.mediaId,
 			);
-			const latestJob = await db.query.jobs.findFirst({
-				where: {
-					type: "extract_ccip_vector",
-					mediaSourceId: input.mediaSourceId,
-					RAW: (job) => sql`${job.payload}->>'mediaId' = ${input.mediaId}`,
-				},
-				orderBy: { createdAt: "desc" },
-			});
-			if (status.status === "ready" || status.status === "stale") {
+			const state = (await MediaProcessingRepository.list(input.mediaId)).find(
+				(row) =>
+					row.input.sourceId === input.mediaSourceId.toLowerCase() &&
+					row.input.task.kind === "ccip",
+			);
+			if (state?.status === "pending" || state?.status === "in_progress")
+				return { status: "processing" as const };
+			if (
+				state?.status !== "failed" &&
+				(status.status === "ready" || status.status === "stale")
+			) {
 				return status;
 			}
+			const latestJob = await findLatestCcipJob(
+				db,
+				input.mediaSourceId,
+				input.mediaId,
+			);
 			if (
 				latestJob?.status === "pending" ||
 				latestJob?.status === "in_progress"
 			) {
 				return { status: "processing" as const, jobId: latestJob.id };
 			}
+			if (
+				state?.status === "failed" &&
+				(!latestJob ||
+					latestJob.status !== "failed" ||
+					state.updatedAt >= latestJob.updatedAt)
+			)
+				return {
+					status: "failed" as const,
+					error: "CCIP vector extraction failed",
+				};
 			if (latestJob?.status === "failed") {
 				return {
 					status: "failed" as const,
@@ -510,11 +524,12 @@ export const aiRouter = os.router({
 	}),
 
 	startCcipExtraction: os.startCcipExtraction.handler(async ({ input }) => {
-		const job = await services.getJobRepository().create({
-			type: "extract_ccip_vector",
-			mediaSourceId: input.mediaSourceId,
-			payload: { mediaId: input.mediaId, force: input.force },
-		});
+		if (!input.trackJob) {
+			const { requestCcip } = await import("../../jobs/media-tasks");
+			await requestCcip(input.mediaSourceId, input.mediaId, input.force);
+			return { success: true, message: "CCIP vector extraction queued" };
+		}
+		const job = await queueVector("extract_ccip_vector", input);
 		logger.info(
 			{
 				jobId: job.id,
@@ -539,25 +554,27 @@ export const aiRouter = os.router({
 		async ({ input }) => {
 			const { mediaSourceId, force } = input;
 			const jobRepo = services.getJobRepository();
-			const parent = await jobRepo.createBatch(
-				{
-					type: "batch_ccip_parent",
-					status: "in_progress",
-					mediaSourceId,
-					payload: {
-						total: 0,
-						processed: 0,
-						failed: 0,
+			const parent =
+				(await queueFixedBatch(db, { kind: "ccip", mediaSourceId, force })) ??
+				(await jobRepo.createBatch(
+					{
+						type: "batch_ccip_parent",
+						status: "in_progress",
 						mediaSourceId,
-						force,
+						payload: {
+							total: 0,
+							processed: 0,
+							failed: 0,
+							mediaSourceId,
+							force,
+						},
 					},
-				},
-				{
-					type: "batch_ccip_dispatch",
-					mediaSourceId,
-					payload: { mediaSourceId, force },
-				},
-			);
+					{
+						type: "batch_ccip_dispatch",
+						mediaSourceId,
+						payload: { mediaSourceId, force },
+					},
+				));
 			notifyBatchQueued(parent.id);
 			logger.info(
 				{
@@ -575,6 +592,62 @@ export const aiRouter = os.router({
 		},
 	),
 
+	queueRegionTags: os.queueRegionTags.handler(async ({ input }) => {
+		const jobIds = await queueRegionTags(input);
+		for (const id of jobIds) notifyBatchQueued(id);
+		return { jobIds };
+	}),
+	similarRegions: os.similarRegions.handler(({ input }) =>
+		similarRegions(input),
+	),
+	listRegions: os.listRegions.handler(async ({ input }) => {
+		return listRegions(db, await regionSource(input.mediaId));
+	}),
+	regionTargets: os.regionTargets.handler(({ input }) =>
+		findRegionTargets(db, input.kind, input.query),
+	),
+	searchRegions: os.searchRegions.handler(({ input }) =>
+		searchRegions(db, input, async (mediaId) => {
+			try {
+				return (await regionSource(mediaId)).revision;
+			} catch (error) {
+				logger.warn(
+					{ err: error, mediaId },
+					"Skipping unavailable region source",
+				);
+				return null;
+			}
+		}),
+	),
+	changeRegion: os.changeRegion.handler(async ({ input }) => {
+		const source = await regionSource(input.mediaId);
+		if (input.action === "tag") {
+			const region = await assertRegion(db, source, input);
+			if (region.state !== "registered")
+				throw new Error("Register before tagging");
+			const crop = await render(source, input, false);
+			const result = await taggingService.getTags(
+				new Uint8Array(Buffer.from(crop.imageBase64, "base64")).buffer,
+			);
+			return db.transaction(async (tx) => {
+				await lockRegionSource(tx, source);
+				await verifySource(source, tx);
+				return changeRegion(tx, source, input, result);
+			});
+		}
+		return changeRegion(db, source, input);
+	}),
+	renderRegion: os.renderRegion.handler(async ({ input }) =>
+		render(await regionSource(input.mediaId), input, input.transparent),
+	),
+	materializeRegion: os.materializeRegion.handler(async ({ input }) => {
+		const source = await regionSource(input.mediaId);
+		return materialize(
+			source,
+			input,
+			await render(source, input, input.transparent),
+		);
+	}),
 	detectAndCropCharacters: os.detectAndCropCharacters.handler(
 		async ({ input }) => {
 			const startedAt = Date.now();
@@ -595,132 +668,79 @@ export const aiRouter = os.router({
 			try {
 				const transparent = input.transparent ?? false;
 
-				if ("file" in input) {
-					const buffer = Buffer.from(await input.file.arrayBuffer());
-					const inferenceOptions = createNativeInferenceOptions(
-						services.getConfigService().getConfig().ai,
+				const config = services.getConfigService().getConfig();
+				const inferenceOptions = createNativeInferenceOptions(config.ai);
+				async function detectLocal(imagePath: string) {
+					const detections = await inferenceLifecycle.run(
+						"detection",
+						async () =>
+							nativeInferenceProcess.call(
+								"detectPerson",
+								imagePath,
+								undefined,
+								undefined,
+								undefined,
+								undefined,
+								inferenceOptions,
+							),
 					);
-					const tmpPath = path.join(
-						tmpdir(),
-						`crop-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-					);
-					await Bun.write(tmpPath, buffer);
-					try {
-						const detections = await inferenceLifecycle.run(
-							"detection",
-							async () =>
-								nativeInferenceProcess.call(
-									"detectPerson",
-									tmpPath,
-									undefined,
-									undefined,
-									undefined,
-									undefined,
+					return {
+						detections: await Promise.all(
+							detections.map((det, idx) =>
+								cropDetection(
+									imagePath,
+									det,
+									idx,
+									transparent,
 									inferenceOptions,
 								),
-						);
-
-						const resultDetections = await Promise.all(
-							detections.map(async (det, idx) =>
-								cropDetection(tmpPath, det, idx, transparent, inferenceOptions),
 							),
-						);
-
-						logger.info(
-							{
-								...logContext,
-								detectionCount: resultDetections.length,
-								durationMs: Date.now() - startedAt,
-							},
-							"Character detection and cropping completed",
-						);
-						return { detections: resultDetections };
-					} finally {
-						await Bun.file(tmpPath)
-							.delete()
-							.catch(() => {});
-					}
-				}
-
-				const { mediaId } = input;
-				const media = await services.getMediaRepository().findById(mediaId);
-				if (!media) {
-					throw new Error("Media not found");
-				}
-				const mediaSource = await services
-					.getSourceRepository()
-					.findById(media.mediaSourceId);
-				if (!mediaSource) {
-					throw new Error("Media source not found");
-				}
-				if (mediaSource.type !== "local") {
-					throw new Error(
-						"Only local media sources are supported for character detection",
-					);
-				}
-
-				const connectionInfo = mediaSource.connectionInfo as
-					| Record<string, unknown>
-					| null
-					| undefined;
-				if (!connectionInfo || typeof connectionInfo.path !== "string") {
-					throw new Error("Media source connection path is missing or invalid");
-				}
-				const fullPath = path.join(connectionInfo.path, media.filePath);
-
-				const remoteUrl = getRemoteServerUrl();
-				const config = services.getConfigService().getConfig();
-				if (remoteUrl && !isRemoteServerLocal(remoteUrl)) {
-					const fileBuffer = await readFileBuffer(fullPath);
-					const result = detectAndCropResponseSchema.parse(
-						await callRemoteCrop(
-							remoteUrl,
-							fileBuffer,
-							path.basename(fullPath),
-							config.ai.timeoutMs,
 						),
-					);
-					logger.info(
-						{
-							...logContext,
-							execution: "remote",
-							detectionCount: result.detections.length,
-							durationMs: Date.now() - startedAt,
-						},
-						"Character detection and cropping completed",
-					);
-					return result;
+					};
 				}
 
-				const inferenceOptions = createNativeInferenceOptions(config.ai);
-				const detections = await inferenceLifecycle.run("detection", async () =>
-					nativeInferenceProcess.call(
-						"detectPerson",
-						fullPath,
-						undefined,
-						undefined,
-						undefined,
-						undefined,
-						inferenceOptions,
-					),
-				);
-
-				const resultDetections = await Promise.all(
-					detections.map(async (det, idx) =>
-						cropDetection(fullPath, det, idx, transparent, inferenceOptions),
-					),
-				);
-
+				let source: Awaited<ReturnType<typeof regionSource>> | undefined;
+				let result: DetectAndCropResponse;
+				let remote = false;
+				if ("file" in input) {
+					const buffer = Buffer.from(await input.file.arrayBuffer());
+					result = await withDetectionImage(
+						buffer,
+						(await sharp(buffer).metadata()).orientation,
+						detectLocal,
+					);
+				} else {
+					source = await regionSource(input.mediaId);
+					const remoteUrl = getRemoteServerUrl();
+					result = await withDetectionImage(
+						source.fullPath,
+						source.orientation,
+						async (imagePath) => {
+							if (!remoteUrl || isRemoteServerLocal(remoteUrl))
+								return detectLocal(imagePath);
+							remote = true;
+							return detectAndCropResponseSchema.parse(
+								await callRemoteCrop(
+									remoteUrl,
+									Buffer.from(await Bun.file(imagePath).bytes()),
+									path.basename(imagePath),
+									transparent,
+									config.ai.timeoutMs,
+								),
+							);
+						},
+					);
+				}
 				logger.info(
 					{
 						...logContext,
-						execution: "local",
-						detectionCount: resultDetections.length,
+						execution: remote ? "remote" : "local",
+						detectionCount: result.detections.length,
 						durationMs: Date.now() - startedAt,
 					},
 					"Character detection and cropping completed",
 				);
-				return { detections: resultDetections };
+				return source ? await saveDetections(source, result, remote) : result;
 			} catch (error) {
 				logger.error(
 					{

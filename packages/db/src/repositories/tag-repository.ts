@@ -75,6 +75,65 @@ async function assertAvailableTagName(db: DrizzleExecutor, name: string) {
 		);
 }
 
+export async function resolveTagAssignments(
+	exec: DrizzleExecutor,
+	tagsToInsert: Parameters<TagRepositoryDef["addTagsToMedia"]>[1],
+	source: string,
+) {
+	if (!tagsToInsert.length) return [];
+	await lockTagNames(exec, true);
+	const redirects = await resolveTagNameRedirects(
+		exec,
+		tagsToInsert.map(({ name }) => name),
+	);
+	const assignments = new Map<string, (typeof tagsToInsert)[number]>();
+	for (const tag of tagsToInsert) {
+		const name = redirects.get(tag.name)?.name ?? tag.name;
+		const key = `${tag.type}:${name}`;
+		if (name === tag.name || !assignments.has(key)) {
+			assignments.set(key, { ...tag, name });
+		}
+	}
+	const resolvedTags = [...assignments.values()];
+	const tagAttributes = new Map(
+		resolvedTags.map((tag) => [tag.name, tag.attribute ?? null]),
+	);
+	const uniqueTagNames = [...tagAttributes.keys()].sort(compareTagNames);
+
+	await exec
+		.insert(tags)
+		.values(
+			uniqueTagNames.map((name) => ({
+				name,
+				source,
+				attribute: tagAttributes.get(name) ?? null,
+			})),
+		)
+		.onConflictDoUpdate({
+			target: tags.name,
+			set: {
+				attribute: sql`COALESCE(${tags.attribute}, excluded.attribute)`,
+			},
+		});
+
+	const allTags = await exec
+		.select()
+		.from(tags)
+		.where(inArray(tags.name, uniqueTagNames));
+
+	const allTagsMap = new Map(allTags.map((t) => [t.name, t]));
+	return resolvedTags.map((tagToInsert) => {
+		const foundTag = allTagsMap.get(tagToInsert.name);
+		if (!foundTag)
+			throw new Error(`Tag ${tagToInsert.name} not found after insertion`);
+		return {
+			tagId: foundTag.id,
+			tagType: tagToInsert.type,
+			confidence: tagToInsert.confidence ?? null,
+		};
+	});
+}
+
 export function createTagRepository(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
 ): TagRepositoryDef {
@@ -245,65 +304,13 @@ export function createTagRepository(
 			try {
 				const execute = async (exec: DrizzleExecutor) => {
 					if (tagsToInsert.length === 0) return;
-					await lockTagNames(exec, true);
-					const redirects = await resolveTagNameRedirects(
+					const assignments = await resolveTagAssignments(
 						exec,
-						tagsToInsert.map(({ name }) => name),
+						tagsToInsert,
+						source,
 					);
-					const assignments = new Map<string, (typeof tagsToInsert)[number]>();
-					for (const tag of tagsToInsert) {
-						const name = redirects.get(tag.name)?.name ?? tag.name;
-						const key = `${tag.type}:${name}`;
-						if (name === tag.name || !assignments.has(key)) {
-							assignments.set(key, { ...tag, name });
-						}
-					}
-					const resolvedTags = [...assignments.values()];
-					const tagAttributes = new Map(
-						resolvedTags.map((tag) => [tag.name, tag.attribute ?? null]),
-					);
-					const uniqueTagNames = [...tagAttributes.keys()].sort(
-						compareTagNames,
-					);
-
-					await exec
-						.insert(tags)
-						.values(
-							uniqueTagNames.map((name) => ({
-								name,
-								source,
-								attribute: tagAttributes.get(name) ?? null,
-							})),
-						)
-						.onConflictDoUpdate({
-							target: tags.name,
-							set: {
-								attribute: sql`COALESCE(${tags.attribute}, excluded.attribute)`,
-							},
-						});
-
-					const allTags = await exec
-						.select()
-						.from(tags)
-						.where(inArray(tags.name, uniqueTagNames));
-
-					const allTagsMap = new Map(allTags.map((t) => [t.name, t]));
-					const mediaTagsToInsert = resolvedTags
-						.map((tagToInsert) => {
-							const foundTag = allTagsMap.get(tagToInsert.name);
-							if (!foundTag) {
-								throw new Error(
-									`Tag ${tagToInsert.name} not found after insertion`,
-								);
-							}
-							return {
-								mediaId,
-								tagId: foundTag.id,
-								tagType: tagToInsert.type,
-								confidence: tagToInsert.confidence ?? null,
-								source,
-							};
-						})
+					const mediaTagsToInsert = assignments
+						.map((item) => ({ ...item, mediaId, source }))
 						.sort((left, right) => compareTagNames(left.tagId, right.tagId));
 
 					if (mediaTagsToInsert.length > 0) {

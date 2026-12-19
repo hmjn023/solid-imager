@@ -1,3 +1,5 @@
+import { processMediaTicket } from "./jobs/media-tickets";
+import { requestMediaProcessing, mediaTasks } from "./jobs/media-tasks";
 import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
 import { closePgliteDatabase } from "~/infrastructure/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
@@ -33,6 +35,8 @@ import { createMediaProcessingService } from "@solid-imager/application/media-pr
 import { ServerConfigService } from "~/infrastructure/services/server-config-service";
 import { startTagDictionarySchedule } from "~/infrastructure/services/tag-dictionary-service";
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+
+export { ensurePgliteReady } from "~/infrastructure/db";
 
 export let isBootstrapped = false;
 export let isWorkerStarted = false;
@@ -73,7 +77,7 @@ export function initServices() {
 	services.registerCharacterRepository(DrizzleCharacterRepository);
 	services.registerIpRepository(IpRepository);
 
-	const jobRepo = JobRepository;
+	const jobRepo = { ...JobRepository, requestMediaProcessing };
 	services.registerJobRepository(jobRepo);
 	configureThumbnailJobHandlers({
 		processThumbnailGenerationJob,
@@ -91,8 +95,12 @@ export function initServices() {
 		rustAiClient.updateConfig(newConfig.ai),
 	);
 
-	const jobWorker = new JobWorker(jobRepo, processJob, () =>
-		rustAiClient.offload(),
+	const jobWorker = new JobWorker(
+		jobRepo,
+		(job, signal, output) =>
+			processJob(job, signal, output, processMediaTicket),
+		() => rustAiClient.offload(),
+		mediaTasks,
 	);
 	// Initialize worker with current config and subscribe to changes
 	jobWorker.updateConfig(configService.getConfig());
@@ -125,11 +133,7 @@ export function initServices() {
 		enableAutoCcipExtraction: config.jobs.enableAutoCcipExtraction,
 		enableAutoEmbeddingExtraction: config.jobs.enableAutoEmbeddingExtraction,
 		supportedExtensions: config.media.supportedExtensions,
-		generateThumbnail: (
-			media: { id: string; filePath: string },
-			sourcePath: string,
-			mediaSourceId: string,
-		) => generateThumbnail(media, sourcePath, mediaSourceId),
+		generateThumbnail,
 		publishSourceEvent: (mediaSourceId, event, data) =>
 			RealtimeEventBus.publishSource(mediaSourceId, event, data),
 	});
@@ -193,14 +197,10 @@ export function startBackgroundWorker() {
 			stopping = true;
 			globalAny.__STOP_TAG_DICTIONARY_SCHEDULE__?.();
 			globalAny.__JOB_WORKER__?.stop();
-			if (process.env.NODE_ENV !== "development") process.exit(0);
 			void closePgliteDatabase().then(
 				() => process.exit(0),
 				(err: unknown) => {
-					logger.error(
-						{ err },
-						"Failed to close the development PGlite database",
-					);
+					logger.error({ err }, "Failed to close the PGlite database");
 					process.exit(1);
 				},
 			);

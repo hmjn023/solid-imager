@@ -4,18 +4,27 @@ import {
 	importsContract,
 	type AppContractClient,
 } from "@solid-imager/core/contract";
-import type { downloadItemSchema } from "@solid-imager/core/media";
+import {
+	pendingImportJobSchema,
+	downloadItemSchema,
+} from "@solid-imager/core/media";
 import type { ImportEvent } from "@solid-imager/core/events";
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, sql, desc, ne } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "~/infrastructure/db";
-import { jobs } from "~/infrastructure/db/schema";
+import {
+	activeRuns,
+	dedicatedImports,
+	addImportReceipts,
+	decodeImport,
+} from "@solid-imager/db";
+import { importRequests } from "~/infrastructure/db/schema";
 import { JobRepository } from "~/infrastructure/db/repositories";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import {
 	processImportRequests,
-	cancelImportRequests,
+	cancelImportRequestsAndNotify,
 } from "~/infrastructure/services/import-queue-service";
 import { logger } from "~/infrastructure/logger";
 import type { BackupService } from "~/infrastructure/services/backup-service";
@@ -61,7 +70,8 @@ async function classifyBulkAddItems(
 		}
 
 		if (item.targetUrl) {
-			importItems.push(item);
+			// Archive identities only belong to the local restore path.
+			importItems.push(downloadItemSchema.parse(item));
 		} else {
 			skippedCount++;
 		}
@@ -92,6 +102,7 @@ export const bulkAddHandler = async ({
 	let { skippedCount } = classification;
 
 	let restoredCount = 0;
+	const warnings = new Set<string>();
 
 	// 2. Execute Restore
 	for (const [sourceId, group] of restoreGroups) {
@@ -99,9 +110,16 @@ export const bulkAddHandler = async ({
 			const result = await BackupService.restoreSource(sourceId, group);
 			restoredCount += result.processed;
 			skippedCount += result.skipped;
-		} catch (_e) {
-			// If restore fails for a source, count as skipped? Or log error?
-			// Current implementation in BackupService usually handles safe partial restore.
+			for (const warning of result.warnings ?? []) warnings.add(warning);
+		} catch (error) {
+			logger.warn(
+				{ err: error, sourceId },
+				"Failed to restore local import group",
+			);
+			skippedCount += group.length;
+			warnings.add(
+				`Could not restore ${group.length} items in source ${sourceId}.`,
+			);
 		}
 	}
 
@@ -116,14 +134,23 @@ export const bulkAddHandler = async ({
 		}));
 
 		await db.transaction(async (tx) => {
+			if (await dedicatedImports(tx)) {
+				const added = await addImportReceipts(
+					tx,
+					jobValues.map((row) => row.payload),
+				);
+				createdRequests.push(...added);
+				skippedCount += jobValues.length - added.length;
+				return;
+			}
 			const chunkSize = 100;
 			for (let i = 0; i < jobValues.length; i += chunkSize) {
 				const created = await tx
-					.insert(jobs)
+					.insert(activeRuns)
 					.values(jobValues.slice(i, i + chunkSize))
 					.returning({
-						id: jobs.id,
-						targetUrl: sql<string>`${jobs.payload}->>'targetUrl'`,
+						id: activeRuns.id,
+						targetUrl: sql<string>`${activeRuns.payload}->>'targetUrl'`,
 					});
 				createdRequests.push(...created);
 			}
@@ -138,6 +165,7 @@ export const bulkAddHandler = async ({
 		addedCount: createdRequests.length,
 		skippedCount,
 		restoredCount,
+		...(warnings.size ? { warnings: [...warnings] } : {}),
 		createdRequests,
 	};
 };
@@ -158,38 +186,88 @@ export const importsRouter = os.router({
 	 * List pending import requests.
 	 */
 	listPending: os.listPending.handler(async () => {
-		const pendingJobs = await db.query.jobs.findMany({
-			where: { type: "import_request", status: "pending" },
-			orderBy: { createdAt: "desc" },
+		const pendingJobs = await db.transaction(async (tx) => {
+			if (await dedicatedImports(tx))
+				return tx
+					.select({
+						id: importRequests.id,
+						payload: importRequests.input,
+						createdAt: importRequests.createdAt,
+					})
+					.from(importRequests)
+					.where(eq(importRequests.status, "pending"))
+					.orderBy(desc(importRequests.createdAt), desc(importRequests.id));
+			return tx
+				.select({
+					id: activeRuns.id,
+					payload: activeRuns.payload,
+					createdAt: activeRuns.createdAt,
+				})
+				.from(activeRuns)
+				.where(
+					and(
+						eq(activeRuns.type, "import_request"),
+						eq(activeRuns.status, "pending"),
+					),
+				)
+				.orderBy(desc(activeRuns.createdAt), desc(activeRuns.id));
 		});
-
-		return pendingJobs.map((job) => ({
-			id: job.id,
-			item: job.payload as z.infer<typeof downloadItemSchema>,
-			createdAt: job.createdAt,
-		}));
+		return pendingJobs.map((job) =>
+			pendingImportJobSchema.parse({
+				id: job.id,
+				item: decodeImport(job.payload),
+				createdAt: job.createdAt,
+			}),
+		);
 	}),
 
 	/**
 	 * Count pending import requests without loading their payloads.
 	 */
 	countPending: os.countPending.handler(async () => {
-		const [result] = await db
-			.select({ count: count() })
-			.from(jobs)
-			.where(and(eq(jobs.type, "import_request"), eq(jobs.status, "pending")));
-
+		const [result] = await db.transaction(async (tx) =>
+			(await dedicatedImports(tx))
+				? tx
+						.select({ count: count() })
+						.from(importRequests)
+						.where(eq(importRequests.status, "pending"))
+				: tx
+						.select({ count: count() })
+						.from(activeRuns)
+						.where(
+							and(
+								eq(activeRuns.type, "import_request"),
+								eq(activeRuns.status, "pending"),
+							),
+						),
+		);
 		return { count: result?.count ?? 0 };
 	}),
 
 	existingRequestIds: os.existingRequestIds.handler(async ({ input }) => {
 		if (!input.jobIds.length) return [];
-		const rows = await db
-			.select({ id: jobs.id })
-			.from(jobs)
-			.where(
-				and(eq(jobs.type, "import_request"), inArray(jobs.id, input.jobIds)),
-			);
+		const rows = await db.transaction(async (tx) =>
+			(await dedicatedImports(tx))
+				? tx
+						.select({ id: importRequests.id })
+						.from(importRequests)
+						.where(
+							and(
+								inArray(importRequests.id, input.jobIds),
+								ne(importRequests.status, "cancelled"),
+								sql`(${importRequests.canonicalId} is null or exists(select 1 from import_requests c where c.id=${importRequests.canonicalId} and c.status<>'cancelled'))`,
+							),
+						)
+				: tx
+						.select({ id: activeRuns.id })
+						.from(activeRuns)
+						.where(
+							and(
+								eq(activeRuns.type, "import_request"),
+								inArray(activeRuns.id, input.jobIds),
+							),
+						),
+		);
 		return rows.map(({ id }) => id);
 	}),
 
@@ -225,16 +303,7 @@ export const importsRouter = os.router({
 	 * Cancel/Delete import requests.
 	 */
 	cancel: os.cancel.handler(async ({ input }) => {
-		const jobIds = await cancelImportRequests(input.jobIds);
-		try {
-			if (jobIds.length > 0)
-				RealtimeEventBus.publishImport("import-request:deleted", { jobIds });
-		} catch (error) {
-			logger.error(
-				{ err: error },
-				"Failed to notify committed import cancellation",
-			);
-		}
+		await cancelImportRequestsAndNotify(input.jobIds);
 		return { success: true };
 	}),
 

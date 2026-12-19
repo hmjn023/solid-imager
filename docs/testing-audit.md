@@ -234,11 +234,12 @@ dev、Tauri 単独、単一のデスクトップ用 spec は既定で1ワーカ�
 | --- | --- | --- |
 | [検索条件の正規化](../packages/core/src/domain/search/logic.oracle.test.ts) | 入れ子から未入力の数値条件を除き、`0` と明示的な空判定を保持する | SQL 実行での検索結果 |
 | [検索モード変換とプリセットの復元](../packages/core/src/domain/search/conversion.oracle.test.ts) | 変換後の簡易検索を再構築して条件の意味を照合する。否定付きグループと複数キーワードの AND は既定のフォールバックで処理し、[旧形式セッションの回帰テスト](../packages/core/src/domain/search/session.test.ts)でも保持を確認する | 画面操作と DB 上の全文検索 |
-| [ジョブの状態遷移](../packages/db/src/repositories/job-lifecycle.oracle.test.ts) | マイグレーションを適用した PGlite で、取得順、キャンセル、期限切れ、再取得、古い試行からの完了を照合する | バッチ集計と複数接続のロック競合 |
+| [CCIP の状態照会と親バッチ](../apps/server/src/tests/integration/ai/ccip-jobs.oracle.test.ts) | 同一ソースの単体・配列・旧形式のジョブ履歴を生成し、各投入後の API 応答を照合する。固定ケースで対象ゼロ、複数ソースの部分失敗、途中再開、未知の種別と不正入力も検証する | ベクトル取得と推論は模擬。2 接続での集計と確定は専用 PostgreSQL 試験で検証する |
+| [ジョブの状態遷移](../packages/db/src/repositories/job-lifecycle.oracle.test.ts) | マイグレーションを適用した PGlite で、取得順、キャンセル、期限切れ、再取得、古い試行からの完了を照合する | 複数接続のロック競合は下記の専用試験で扱う |
 | [ローカルメディア移動の障害復旧](../packages/application/src/tests/media-transfer-recovery.oracle.test.ts) | 一時ディレクトリの内容とリポジトリ境界の確定済みデータを照合する。ロールバック後の再試行、同名ファイル、コミット結果が不明な場合を含む | 一括・同時移動、リモートストレージ、HTTP エラーの表現 |
 | [DB 検索とページング](../packages/db/src/repositories/media-search.oracle.test.ts) | 入れ子の条件、タグ、欠損値、ソース指定、同値を ID で並べたページと総件数を PGlite と参照モデルで照合する | ページ取得の間のデータ更新、タグ名のリダイレクト、照合順序 |
 | [インポートバッチの再試行](../packages/db/src/repositories/import-batch-retry.oracle.test.ts) | 子工程の進行や再試行に対して、対象単位の親バッチ集計と成功済み工程の保持を PGlite で照合する | スキャン・アップロードの中断や、複数の DB 接続からの同時更新 |
-| [TAR バックアップの再復元](../apps/server/src/tests/integration/backup-tar-replay.oracle.test.ts) | 同じ TAR を繰り返し復元し、パスごとの原本、メディア種別、タグ、復元先の ID と無関係な既存データを一時ディレクトリと PGlite で照合する | リモートストレージ、Bun.SQL の COPY 経路、復元を中断した場合の復旧 |
+| [TAR バックアップの再復元](../apps/server/src/tests/integration/backup-tar-replay.oracle.test.ts) | 同じ TAR を繰り返し復元し、パスごとの原本、メディア種別、タグ、復元先の ID と無関係な既存データを一時ディレクトリと PGlite で照合する | リモートストレージ。COPY と中断後の再実行は下記を参照 |
 
 オラクルだけを実行する場合は `bun run test oracle.test` を使う。`oracle-gaps` は対象パッケージから実行できる。
 
@@ -258,6 +259,145 @@ bun run --cwd packages/application oracle-gaps --package . --source src/services
 - DB 検索では変更行に対する自動変異7件と、第2ソートキーを外した変異1件をすべて検出した。データが一定のとき、主ソート値が同じ行は ID を同じ昇降順で並べる。
 - インポートバッチでは選んだ自動変異3件と、失敗件数を工程単位で減らす変更、成功済みの工程を再開する変更の2件をすべて検出した。
 - TAR 再復元では変更行の変異13件中9件を検出した。残り3件は種別が明記されたレコードと旧形式レコードが同じチャンクにある分岐で、混在時の種別保持は[統合テスト](../apps/server/src/tests/integration/backup/backup-service.test.ts)で検証する。残り1件は全レコードで種別が省略された場合に、既存の種別を維持する代入を余分に実行する変更だった。
+
+### #619 の完了条件と移行記録
+
+[要求の重複排除、複数ワーカー、転送・復元、移行の実測と再実行手順](jobs-619.md)を参照。
+
+### 業務出力とジョブの確定（#619）
+
+[Worker](../apps/server/src/infrastructure/jobs/job-worker.ts) は推論やファイル読み取りをトランザクションの外で実行し、書き込み処理だけをメモリに保持する。[終了処理](../packages/db/src/repositories/run-completion.ts) は試行番号・claim token・lease・取消を確認して行をロックし、業務出力と親の集計とジョブの確定を一緒にコミットする。書き込み後の再検査で実行権を失っていたら全体をロールバックする。再試行の予約時には出力を破棄する。確定結果が不明な通信断では二重に失敗を報告せず、lease による回収に任せる。
+
+- [ベクトルのオラクル](../apps/server/src/tests/integration/ai/vector-admission.oracle.test.ts)は CCIP と EmbeddingGemma の保存前後の可視性、保存直後の例外、取消、回収、対象変更、保存中の期限切れを確認する。CCIP の一部失敗が終端になるときは成功分のベクトルと集計を同時に残す。旧形式の EmbeddingGemma 一括処理は 1 件ずつベクトルと再開位置を確定する。
+- [メディア処理のオラクル](../apps/server/src/tests/integration/ai/job-output.oracle.test.ts)は実際のリポジトリを使い、推論・メタデータ抽出・画像生成を模擬する。自動タグ付けでは AI 関連付けの削除と再登録をまとめ、メディア処理ではメタデータ・抽出タグ・後続ジョブをまとめる。処理前後でソース、パス、DB 精度の更新時刻を照合する。取消や回収時には旧ワーカーからの通知も抑止する。
+- CCIP とタグの一括投入では再開できるようページごとに実行権を検査して保存し、最終件数は投入ジョブの完了と一緒に保存する。
+- サムネイルは試行ごとに描画を分け、公開直前に実行権と入力の変更を検査する。行ロックを保持して一時ファイルを rename する。rename 後に停止した場合はファイルが残り得る。DB とファイルシステムをまたぐ一括ロールバック、外部推論の実行回数、ほかの転送・復元処理での副作用の防止はこの試験の保証範囲に含めない。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-output.oracle media-processing-service tagging-service job-dispatch job-retry.oracle tagging-jobs thumbnail-generation download-jobs job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+### 不正ジョブの終端処理と dispatch の網羅性（#619）
+
+[Worker の入力スキーマ](../apps/server/src/infrastructure/jobs/job-payloads.ts)は `type` を識別子とする union で実行対象を定義する。[dispatch](../apps/server/src/infrastructure/services/job-dispatch-service.ts) の switch は残りの型が `never` になることを検査する。実行対象を追加するときは、分岐と[正常入力の例](../apps/server/src/tests/unit/application/services/job-dispatch-service.test.ts)を両方追加する。集計用の親、インポートの対象行、外部からの投入待ちの予約は Worker の実行対象から除外する。
+
+- [不正入力のオラクル](../apps/server/src/tests/integration/ai/job-dispatch.oracle.test.ts)は未知の型、壊れた JSON 文字列、必須項目の欠落、不正な CCIP 配列、単体と配列の混在を組み合わせる。再試行の予約がなく、実行権が解放され、失敗の再報告で親の件数が増えないことを検証する。
+- 子の処理開始前に失敗した場合は、単体は 1 件、CCIP 配列は要素数を親の合計の範囲で失敗に算入する。ほかの子が残っている間は親を閉じない。投入処理に失敗した場合は、全子の終了後に未処理分を失敗に含める。インポートでは DB の親子関係から対象を特定する。
+- 一度に取得した正常なジョブが不正な文字列に巻き込まれないことを PGlite で確認する。[PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)では別接続から 2 件を同時に失敗させ、親の件数と状態を確認する。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-dispatch job-retry.oracle tagging-jobs thumbnail-generation download-jobs job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+### ジョブの自動再試行（#619）
+
+[再試行のオラクル](../apps/server/src/tests/integration/ai/job-retry.oracle.test.ts)は CCIP の一部失敗、再取得、旧試行の再報告、取消、上限到達を組み合わせ、子の状態・取得可否・親の件数を操作ごとに照合する。推論だけを模擬し、待機は試験 DB 内の期限を変更して再現する。
+
+- CCIP と EmbeddingGemma のベクトル抽出、タグ辞書更新が対象。通信の一時障害、一部の HTTP ステータス、DB の直列化失敗・デッドロック・ロック取得失敗を[分類する](../apps/server/src/infrastructure/jobs/job-retry.ts)。複数の失敗は全件が一時障害のときだけ再試行する。対象消失、入力不正、未分類の例外、ファイル操作など対象外のジョブは自動再試行しない。
+- 初回に加えて最大 3 回。DB 時刻から 5〜10 秒、10〜20 秒、20〜40 秒の範囲でランダムに待つ。予約と同時に実行権を解放し、`pending` のまま `available_at` まで取得対象から外す。この間も重複投入を防ぎ、親の失敗数には加算しない。手動再試行では `retry_count` をリセットし、累積の `attempt_count` は維持する。
+- [移行](../apps/server/drizzle/20261213102101_job_retry_schedule/migration.sql)では既存行の期限は NULL、再試行回数は 0 になる。旧 Worker は期限を無視するため移行前に停止し、新版のみ再開する。[PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)では乱数のシードを固定し、待ち時間、二重予約、同時取得、取消を検証する。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-retry.oracle job-retry.test job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-repository.test job-state-persistence embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+### ジョブの実行権と期限（#619）
+
+[実行権のオラクル](../packages/db/src/repositories/job-lease.oracle.test.ts)は、取得、延長、期限切れ、取消、回収、再取得、成功・失敗の確定を生成する。別のジョブの token や古い token を現在の試行番号と組み合わせた場合も拒否し、各操作の戻り値と永続化された状態を照合する。期限切れは試験用 DB の期限を変更して再現する。
+
+- 取得時に DB が行ごとに UUID の `claim_token` を発行し、`lease_expires_at` を DB 時刻の 1 時間後に設定する。Worker は 5 分ごとに延長する。進捗更新や取消要求による `updated_at` の変更は実行権を延長しない。
+- 延長と終了確定は、実行中の行の ID・試行番号・token が一致し、行ロック取得後も期限内の場合だけ受け付ける。取消要求後の延長は拒否し、有効な所有者の終了報告または期限切れ回収で取消を確定する。回収・終了時には token と期限を消す。再取得時は新しい token が必要になる。
+- [専用 PostgreSQL 試験](../apps/server/scripts/rehearse-postgres.ts)は東京とロサンゼルスのセッションで、同一行の競合回収、ロック待ち中の期限切れ、古い token の拒否を検証する。Worker の強制停止と DB 異常終了後も、新しい所有者だけが確定できることを確認する。
+- [移行](../apps/server/drizzle/20261213100812_job_leases/migration.sql)では旧 Worker と新規投入を停止し、旧版と新版を混在させない。既存の実行中ジョブで両列とも NULL の行は、従来の更新時刻から 1 時間後に回収対象になる。進捗用の親行は除外する。手動での token 発行や一括再投入は不要。
+- 延長を拒否された Worker は中断シグナルを送る。CCIP の一括投入と EmbeddingGemma の一括処理は途中で確認する。開始済みの外部推論やファイル操作の強制停止は保証しない。DB 出力の確定範囲は「業務出力とジョブの確定」を参照。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lease.oracle job-lifecycle.oracle import-batch-retry.oracle ccip-jobs vector-admission.oracle job-worker.test job-dispatch-service.test job-repository.test ai-batch-targets job-state-persistence tagging-jobs embedding-jobs tag-dictionary.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+### 単体ベクトル抽出の投入と書き込み（#619）
+
+[Oracles の回帰試験](../apps/server/src/tests/integration/ai/vector-admission.oracle.test.ts)は、同一 CCIP 要求の連続投入と、メディア変更後の旧結果の書き込みを修正前に検出した。手動・自動の投入、取得、取消、完了、回収、メディア更新の履歴を生成する。推論は実行せず、保存されたベクトルの値まで照合する。
+
+- CCIP と EmbeddingGemma の単体要求では、種別、ソース、メディア、強制実行の有無、モデル名・バージョン・DB のメディア更新日時をキーにする。強制実行の省略は false と同じ。自動投入は重複時に追加件数を増やさず、API は既存 ID を返す。取消処理中の同一要求と実行中の同一要求にぶつかる手動再試行は競合を返す。
+- 子ジョブは親ごとに集計する。別バッチの要求や異なる revision は統合しない。旧形式の revision 不明な行は legacy として分離する。旧 JSON 文字列形式は索引の対象外なので、移行前に処理を終える。複数メディアの配列、ソース単位のジョブ、任意の payload の統合はこの制約の対象外。
+- ジョブからのベクトル保存は、同じトランザクションでジョブとメディアをロックし、試行番号、token、有効期限、実行状態、取消、ソース、対象と更新時点を確認する。新規の単体要求はマイクロ秒単位の revision も照合する。子ジョブでは推論前の日時をミリ秒単位で照合する。ジョブの終了確定は別トランザクション。タグやファイルの保護は別途検証する。
+
+#### 移行前の確認
+
+新規投入を止めて既存の処理を終え、worker 停止後に件数・容量・空きディスク・復元可能なバックアップを確認する。次の照会で旧形式と重複を確認する。重複時は要求元と処理結果を照合し、旧環境で処理を完了するか、不要と確認した要求を取消して履歴を残す。解消前に移行すると一意索引の作成で停止する。自動削除は行わない。
+
+```sql
+SELECT type, source_id, payload->>'mediaId' AS media_id,
+       coalesce(payload->>'force','false') AS force,
+       coalesce(payload->>'vectorRevision','legacy') AS revision,
+       array_agg(id ORDER BY created_at, id) AS job_ids
+FROM jobs
+WHERE type IN ('extract_ccip_vector','extract_embedding_vector')
+  AND parent_id IS NULL AND source_id IS NOT NULL
+  AND status IN ('pending','in_progress')
+  AND payload->>'mediaId' IS NOT NULL
+GROUP BY 1,2,3,4,5
+HAVING count(*) > 1;
+
+-- 単体索引の対象外。配列は正常なチャンクになり得る。旧形式の文字列と区別する。
+SELECT id, type, jsonb_typeof(payload) AS payload_type,
+       jsonb_typeof(payload->'mediaIds') AS members_type
+FROM jobs WHERE type IN ('extract_ccip_vector','extract_embedding_vector')
+  AND parent_id IS NULL AND source_id IS NOT NULL
+  AND status IN ('pending','in_progress') AND payload->>'mediaId' IS NULL;
+```
+
+移行セッションで `lock_timeout` を設定し、ロックを取得できなければ中断する。隔離 PostgreSQL 試験では別接続で jobs の読み取りロックを保持し、250 ms で SET LOGGED が失敗した後に行と永続性が元の状態であることを確認する。重複時のロールバック後は試験用の重複だけを除去して移行を再実行する。2 接続の同時投入、再取得後の新旧の出力競合、1 マイクロ秒の更新も検証する。
+
+```sh
+ORACLE_SEED=619 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run vector-admission.oracle ccip-jobs.oracle job-lifecycle.oracle import-batch-retry.oracle migration-recovery job-state-persistence ccip-jobs.test embedding-jobs.test --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+### DB・ジョブ刷新の移行前検証（#949、2026-12-13）
+
+Bun 1.4.5、TanStack Oracles 0.0.1、PostgreSQL 18.7、pgvector 0.8.6 で実施した。修正前のコミット `68495d3a` で検出した4件は、修正後の同じ試験で解消を確認した。専用テーブルへの切替は別途検証する。
+
+| Issue | 実行した操作と判定 |
+| --- | --- |
+| [#952](https://github.com/hmjn023/solid-imager/issues/952) | 辞書更新を pending・実行中・再取得後に再送し、終端後だけ次を受け付けた。重なる ID 群の一括登録で入力集合と追加件数が一致した。旧試行の失敗・完了、取消後の期限切れを照合した。可変 payload の統合、外部ファイルや推論出力の書き込み防止は別途検証が必要。 |
+| [#951](https://github.com/hmjn023/solid-imager/issues/951) | 順不同の完了、取消、重複通知、失敗工程の再実行とリポジトリ再生成後の集計が一致した。進捗記録前の dispatch 失敗でも親が終端になった。不正要求はリポジトリへ失敗を渡す地点からの検証。 |
+| [#950](https://github.com/hmjn023/solid-imager/issues/950) | [専用試験](../apps/server/scripts/rehearse-postgres.ts)で、並行登録・排他取得、行ロック中の取得除外、子の作成失敗時の親のロールバック、取消と完了の競合を確認した。worker停止後の再取得は成功。DB異常終了と結果の型も修正後に再検証した。 |
+| [#953](https://github.com/hmjn023/solid-imager/issues/953) | [移行前後の比較](../apps/server/src/tests/rehearsal/migration.ts)で11テーブルの全行と重複数を照合した。PostgreSQLの別DBへの復元、COPY中断後の再実行、移行後のPGliteバックアップ復元は成功。TARでは2件目の原本書き込みを失敗させ、再実行後に全バイト・タグ・無関係な既存行とIDを照合した。破損TARを拒否し、原本欠落も検出した。 |
+| [#954](https://github.com/hmjn023/solid-imager/issues/954) | [共通driver](../packages/db/src/tests/job-drivers.ts)で参照モデルと現行実装を比較した。[誤りを含む比較対象](../packages/db/src/tests/job-drivers.test.ts)では重複・消失・旧結果を最初の不一致で検出した。#620・#621 の実装との比較は未実施。 |
+
+#### 再実行
+
+```sh
+bun run check
+bun run test
+ORACLE_SEED=949 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run job-lifecycle.oracle import-batch-retry.oracle backup-tar-replay.oracle job-drivers.test migration-recovery --testTimeout=60000
+bun run --cwd apps/server test:postgres-recovery
+```
+
+修正後の全体は183ファイルで1,369件成功。上記の拡張試験は74件成功し、専用PostgreSQL試験も終了コード0。固定seedは14113、952、17103、27279。生成ケースの失敗時はOraclesが出力するseed、path、property、unitと縮小後の操作列を保存し、表示された再実行コマンドで確認する。
+
+専用試験は通常のVitestから独立している。非rootユーザーでPostgreSQL 18のサーバー・クライアントツール、pg_trgm、pgvectorとループバックの待受が必要。pgvectorを別prefixに配置した場合は `TEST_PGVECTOR_PREFIX` で指定する。配下の `share/postgresql/extension/vector.control` の module_pathname は `vector` とし、`lib/postgresql/vector.so` を検索可能にする。試験環境がなければコマンドは失敗する。通常の接続URLは使わない。毎回新しい一時クラスタをSCRAM認証で起動し、data_directoryを照合する。終了時にそのクラスタを停止し、作成した一時領域を片付ける。
+
+- 独立した2接続（各プール上限1）で同じ要求を登録。一方が行をロックしている間に他方の取得が空で返ることを確認し、解放後の同時取得が合計1件であることを確認する。
+- 別の Bun プロセスを claim 直後、終了トランザクション内での出力直後、独立した試験用出力のコミット直後の 3 地点で強制停止する。終了トランザクションの途中なら未確定の出力が消え、再取得後に同じ主キーで 1 件だけ保存できることを確認する。期限切れを模擬し、試行2が取得でき、試行1の遅延確定が拒否されることを確認する。実GPU処理や実ストレージへの副作用は含まない。
+- 20261122085957までのスキーマにデータを投入し、次の移行の途中でインデックス名を衝突させ、再実行と切り戻しを確認する。物理IDを含むDB比較と、復元先で新しいIDを採番するソースTARの比較は分ける。TARの検証範囲にjobs・CCIP・作者・キャラクターの完全復元は含めない。
+
+#### 修正前の再現手順と修正後の確認
+
+1. [#619](https://github.com/hmjn023/solid-imager/issues/619) のPostgreSQL異常終了。1件を登録・取得し、出力行のcommit後に専用DBを immediate 停止して再起動すると、旧UNLOGGEDテーブルではジョブだけが消えた。[永続化の移行](../apps/server/drizzle/20261213085729_durable_jobs/migration.sql)後は `relpersistence=p` を確認し、試行2で取得して旧試行の更新を拒否できた。
+2. [PGliteのデータディレクトリ復元](../apps/server/src/tests/integration/migration-recovery.test.ts)では、旧版で親・完了済み・未完了の3行が0行になった。旧スキーマに投入後に実際の移行を適用してから取得したバックアップでは、別インスタンスに3行とも復元できた。
+3. Bun.SQLで `finishAttempt` にオブジェクトを渡すとJSON文字列が保存されていた。シリアライズした値をtextとして渡し、DB側でjsonbに変換する。オブジェクトの型と配列・数値・真偽値・文字列・nullの往復を確認した。
+4. [#775](https://github.com/hmjn023/solid-imager/issues/775) のTARでは、2件中1件を削除した状態で画像付きエクスポートが失敗することを確認した。不完全な旧TARは書き込み前に拒否する。`images/` がないTARはメタデータのみとして扱い、復元先に全原本がある場合だけ受け付ける。内容のチェックサム照合や、書き込み途中でのファイルシステム全体のロールバックは含まない。
+
+運用時はジョブの受付・処理を止め、既存行を論理バックアップしてから移行する。`SET LOGGED` はテーブルの書き換えを伴うため、メンテナンス時間と空き容量を確保する。移行前に失われた行や旧バックアップに含まれない原本は復元できない。既存の文字列型の結果には正当な文字列も含まれるため、一律の変換は行わない。
+
+移行PRでは各 `jobDrivers` の `jobs` と並べて移行先のdriverを登録し、別DBで同じ履歴を実行する。物理IDは論理入力に、時刻は開始・終了の有無に変換し、試行番号・結果・集計を維持する。仕様差は根拠となるIssue、変更前後の期待値、固定回帰ケースを記録する。上記の再現ケースが解消し、未説明の差分がゼロになり、移行先の復元・切り戻しが通るまで該当範囲の切替を保留する。
 
 ## 2026-12-13 の計測
 

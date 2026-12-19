@@ -125,6 +125,7 @@ function RootRouteComponent() {
 	});
 
 	const mediaRuntime = {
+		contentUrl: buildMediaContentUrl,
 		client: orpc,
 		renderThumbnail: (thumbnailProps: Parameters<typeof ThumbnailImage>[0]) => (
 			<ThumbnailImage {...thumbnailProps} />

@@ -1,0 +1,85 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "88881057-2cae-4855-b6e9-d6e1f0675694",
+  "prevIds": [
+    "02634867-d0f4-4f4d-8290-66a351bc398e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "jobs",
+        "uq_jobs_active_vector"
+      ],
+      "writes": [
+        "s|idx|public.uq_jobs_active_vector",
+        "n|idx|public.uq_jobs_active_vector",
+        "e|idx|public.uq_jobs_active_vector",
+        "n|rel|public.uq_jobs_active_vector"
+      ],
+      "reads": [
+        "n|tbl|public.jobs",
+        "n|sch|public",
+        "n|col|public.jobs.type",
+        "n|col|public.jobs.source_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "jobs",
+        "name": "uq_jobs_active_vector",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "type",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "source_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(\"payload\"->>'mediaId')",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(COALESCE(\"payload\"->>'force','false'))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "(COALESCE(\"payload\"->>'vectorRevision','legacy'))",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"type\" IN ('extract_ccip_vector','extract_embedding_vector')\n\t\t\t\tAND \"parent_id\" IS NULL AND \"source_id\" IS NOT NULL\n\t\t\t\tAND \"status\" IN ('pending','in_progress')\n\t\t\t\tAND \"payload\"->>'mediaId' IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

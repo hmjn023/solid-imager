@@ -1,3 +1,4 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import type {
 	CcipVectorCandidate,
 	CcipVectorMetadata,
@@ -13,7 +14,11 @@ import {
 	mediaRegions,
 	medias,
 } from "@solid-imager/db/schema";
-import type { DrizzleExecutor } from "@solid-imager/db";
+import {
+	requireJobTransaction,
+	lockVectorWrite,
+	type DrizzleExecutor,
+} from "@solid-imager/db";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -160,11 +165,17 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		);
 	}
 
-	async upsert(record: CcipVectorRecord): Promise<void> {
-		await this.upsertMany([record]);
+	async upsert(
+		record: CcipVectorRecord,
+		owner?: VectorJobAttempt,
+	): Promise<void> {
+		await this.upsertMany([record], owner);
 	}
 
-	async upsertMany(records: CcipVectorRecord[]): Promise<void> {
+	async upsertMany(
+		records: CcipVectorRecord[],
+		owner?: VectorJobAttempt,
+	): Promise<void> {
 		if (records.length === 0) {
 			return;
 		}
@@ -190,11 +201,36 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 			}
 		}
 		const now = new Date();
-		await this.database.transaction(async (transaction) => {
+		const save = async (transaction: DrizzleExecutor) => {
+			const verify = () =>
+				owner
+					? lockVectorWrite(
+							transaction,
+							owner,
+							"extract_ccip_vector",
+							records.map((record) => ({
+								mediaId: record.mediaId,
+								mediaModifiedAt: record.mediaModifiedAt,
+								model: record.model,
+								version: record.embeddingVersion,
+							})),
+							!!owner.output?.progress,
+						)
+					: new Set<string>();
+			const stale = await verify();
+			if (stale.size && owner?.output?.progress) {
+				const progress = owner.output.progress;
+				progress.processed -= stale.size;
+				progress.failed += stale.size;
+			}
+			const fresh = [...regionsByMediaId.values()].filter(
+				(row) => !stale.has(row.mediaId),
+			);
+			if (!fresh.length) return;
 			const regions = await transaction
 				.insert(mediaRegions)
 				.values(
-					[...regionsByMediaId.values()].map((record) => ({
+					fresh.map((record) => ({
 						mediaId: record.mediaId,
 						kind: "full" as const,
 						sourceModifiedAt: record.mediaModifiedAt,
@@ -225,23 +261,25 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 			const regionIdByMediaId = new Map(
 				regions.map((region) => [region.mediaId, region.id]),
 			);
-			const embeddings = [...embeddingsByKey.values()].map((record) => {
-				const regionId = regionIdByMediaId.get(record.mediaId);
-				if (!regionId) {
-					throw new Error(
-						`Unable to create full region for media ${record.mediaId}`,
-					);
-				}
-				return {
-					regionId,
-					embedding: record.vector,
-					model: record.model,
-					embeddingVersion: record.embeddingVersion,
-					mediaModifiedAt: record.mediaModifiedAt,
-					extractedAt: record.extractedAt,
-					updatedAt: now,
-				};
-			});
+			const embeddings = [...embeddingsByKey.values()]
+				.filter((row) => !stale.has(row.mediaId))
+				.map((record) => {
+					const regionId = regionIdByMediaId.get(record.mediaId);
+					if (!regionId) {
+						throw new Error(
+							`Unable to create full region for media ${record.mediaId}`,
+						);
+					}
+					return {
+						regionId,
+						embedding: record.vector,
+						model: record.model,
+						embeddingVersion: record.embeddingVersion,
+						mediaModifiedAt: record.mediaModifiedAt,
+						extractedAt: record.extractedAt,
+						updatedAt: now,
+					};
+				});
 			await transaction
 				.insert(ccipEmbeddings)
 				.values(embeddings)
@@ -282,7 +320,11 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 						`,
 					},
 				});
-		});
+			if (owner && !owner.output) await verify();
+		};
+		if (owner?.output)
+			owner.output.write = (tx) => save(requireJobTransaction(tx));
+		else await this.database.transaction(save);
 	}
 
 	async delete(mediaId: string): Promise<void> {

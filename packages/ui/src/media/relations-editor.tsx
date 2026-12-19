@@ -497,6 +497,7 @@ export function RelationsEditor(props: Props) {
 							{t("configScreen.keepEditing")}
 						</AlertDialogCancel>
 						<AlertDialogAction
+							variant="destructive"
 							onClick={() => {
 								setConfirm(false);
 								setOpen(false);

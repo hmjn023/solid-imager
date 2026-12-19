@@ -1,3 +1,5 @@
+import { bindJsonb } from "../jsonb";
+import { activeClaim } from "./job-lease";
 import {
 	canonicalTagName,
 	normalizeTagDictionaryQuery,
@@ -15,8 +17,8 @@ import {
 	notExists,
 	sql,
 } from "drizzle-orm";
+import { activeRuns as jobs } from "../run-storage";
 import {
-	jobs,
 	tagDictionaryAttributes as attributes,
 	tagDictionarySnapshots as snapshots,
 	tagDictionaryTags as tags,
@@ -60,7 +62,7 @@ async function matchDictionaryNames(
 	const results = new Map<string, string>();
 	if (!spellings.length) return results;
 
-	const keys = sql`array(select jsonb_array_elements_text(${JSON.stringify(spellings)}::jsonb))`;
+	const keys = sql`array(select jsonb_array_elements_text(${bindJsonb(spellings)}))`;
 	// Filter each dictionary field separately so its index can serve the lookup.
 	const candidates = await db.select({
 		name: sql<string>`name`,
@@ -112,7 +114,7 @@ async function matchDictionaryNames(
 
 async function assertRefreshAttempt(
 	db: DrizzleExecutor,
-	attempt: { id: string; number: number },
+	attempt: { id: string; number: number; claimToken?: string | null },
 ) {
 	const [owner] = await db
 		.select({ id: jobs.id })
@@ -121,6 +123,7 @@ async function assertRefreshAttempt(
 			and(
 				eq(jobs.id, attempt.id),
 				eq(jobs.attemptCount, attempt.number),
+				activeClaim(attempt.claimToken),
 				eq(jobs.status, "in_progress"),
 				isNull(jobs.cancelRequestedAt),
 			),
@@ -136,9 +139,9 @@ async function readDictionaryJob(db: DrizzleExecutor) {
 			status: jobs.status,
 			error: jobs.error,
 			updatedAt: jobs.updatedAt,
-			// Job completion uses database-local NOW() on a timestamp without a time zone.
+			// jobClock already stores UTC in this timestamp without a time zone.
 			finishedAtUtc: sql<string | null>`to_char(
-	${jobs.finishedAt} AT TIME ZONE current_setting('TimeZone') AT TIME ZONE 'UTC',
+	${jobs.finishedAt},
 	'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'
 )`,
 		})
@@ -387,6 +390,7 @@ export function createTagDictionaryRepository(
 					)) {
 						await mergeTag(tx, candidate, candidate.target);
 					}
+					await assertRefreshAttempt(tx, attempt);
 				});
 			}
 		},

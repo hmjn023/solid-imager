@@ -120,6 +120,36 @@ describe("job transfer storage cleanup", () => {
 		expect(await fs.stat(targetPath).catch(() => null)).toBeNull();
 	});
 
+	it("keeps retry inputs and only the live attempt's partial file across both cleanup passes", async () => {
+		const claimToken = randomUUID(),
+			id = randomUUID(),
+			restoreId = randomUUID();
+		const input = storage.getInputPath(restoreId, "ndjson");
+		const active = storage.getArtifactPartialPath(id + "." + claimToken, "tar");
+		const obsolete = storage.getArtifactPartialPath(
+			id + "." + randomUUID(),
+			"tar",
+		);
+		for (const file of [input, active, obsolete]) await writeOldFile(file);
+		const findJob = async (key: string) =>
+			key === id
+				? createJob({ id, claimToken })
+				: createJob({
+						id: restoreId,
+						type: "source_restore",
+						status: "pending",
+						payload: { inputPath: input },
+					});
+		const now = Date.now() + storage.JobArtifactTtlMs;
+		expect(
+			(await storage.cleanupOrphanedJobTransferFiles(findJob, now))
+				.removedFiles,
+		).toBe(1);
+		await storage.cleanupExpiredJobTransferFiles(now, findJob);
+		for (const file of [input, active])
+			expect(await fs.readFile(file, "utf8")).toBe("stale transfer");
+		await expect(fs.stat(obsolete)).rejects.toMatchObject({ code: "ENOENT" });
+	});
 	it("keeps staging for an active export job", async () => {
 		const jobId = randomUUID();
 		const stagingDirectory = path.join(
@@ -138,5 +168,25 @@ describe("job transfer storage cleanup", () => {
 		expect(
 			(await fs.stat(path.join(stagingDirectory, "dump.ndjson"))).isFile(),
 		).toBe(true);
+	});
+
+	it("retains failed restore input until its retry window expires", async () => {
+		const id = randomUUID();
+		const input = storage.getInputPath(id, "ndjson");
+		const job = createJob({
+			id,
+			type: "source_restore",
+			status: "failed",
+			payload: { mode: "ndjson", inputPath: input },
+		});
+		await writeOldFile(input);
+		const findJob = async () => job;
+		await storage.cleanupOrphanedJobTransferFiles(findJob);
+		await expect(fs.readFile(input, "utf8")).resolves.toBe("stale transfer");
+		await storage.cleanupExpiredJobTransferFiles(
+			Date.now() + storage.JobArtifactTtlMs,
+			findJob,
+		);
+		await expect(fs.stat(input)).rejects.toMatchObject({ code: "ENOENT" });
 	});
 });

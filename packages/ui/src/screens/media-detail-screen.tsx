@@ -1,3 +1,4 @@
+import { RegionOverlayProvider } from "../media/region-overlay";
 import { t } from "@solid-imager/i18n";
 import { Loading, Show } from "solid-js";
 import { MediaDetailLayout } from "../media/media-detail-layout";
@@ -30,41 +31,43 @@ export function MediaDetailScreen(props: MediaDetailScreenProps) {
 	return (
 		<div class="flex h-full min-h-0 w-full flex-col bg-background">
 			<Loading fallback={renderPending()}>
-				<MediaDetailScreenController
-					{...props}
-					renderData={(data) => (
-						<MediaDetailLayout
-							switchDetailsOnMobile
-							inert={data.isTransitioning()}
-							header={props.renderHeader?.(
-								data.details,
-								data.isUpdating,
-								() => void data.onUpdate(),
-								data.sourceRootPath,
-								data.isTransitioning,
-							)}
-							viewer={props.renderMediaViewer(
-								data.details,
-								data.sourceRootPath,
-							)}
-							related={props.renderRelatedMedia?.(data.details)}
-							sidebar={
-								<Show
-									keyed
-									when={`${data.details.mediaSourceId}/${data.details.id}`}
-								>
-									{props.renderMediaSidebar(
-										data.details,
-										data.isUpdating,
-										() => void data.onUpdate(),
-										data.sourceRootPath,
-									)}
-								</Show>
-							}
-						/>
-					)}
-					renderPending={renderPending}
-				/>
+				<RegionOverlayProvider>
+					<MediaDetailScreenController
+						{...props}
+						renderData={(data) => (
+							<MediaDetailLayout
+								switchDetailsOnMobile
+								inert={data.isTransitioning()}
+								header={props.renderHeader?.(
+									data.details,
+									data.isUpdating,
+									() => void data.onUpdate(),
+									data.sourceRootPath,
+									data.isTransitioning,
+								)}
+								viewer={props.renderMediaViewer(
+									data.details,
+									data.sourceRootPath,
+								)}
+								related={props.renderRelatedMedia?.(data.details)}
+								sidebar={
+									<Show
+										keyed
+										when={`${data.details.mediaSourceId}/${data.details.id}`}
+									>
+										{props.renderMediaSidebar(
+											data.details,
+											data.isUpdating,
+											() => void data.onUpdate(),
+											data.sourceRootPath,
+										)}
+									</Show>
+								}
+							/>
+						)}
+						renderPending={renderPending}
+					/>
+				</RegionOverlayProvider>
 			</Loading>
 		</div>
 	);

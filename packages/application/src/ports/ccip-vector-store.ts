@@ -1,3 +1,4 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 /** An extracted CCIP vector and the model and media timestamps needed to assess freshness. */
 export type CcipVectorRecord = {
 	mediaId: string;
@@ -46,8 +47,11 @@ export interface ICcipVectorStore {
 		mediaIds: string[],
 		query: CcipVectorReadQuery,
 	): Promise<Map<string, CcipVectorMetadata>>;
-	upsert(record: CcipVectorRecord): Promise<void>;
-	upsertMany(records: CcipVectorRecord[]): Promise<void>;
+	upsert(record: CcipVectorRecord, owner?: VectorJobAttempt): Promise<void>;
+	upsertMany(
+		records: CcipVectorRecord[],
+		owner?: VectorJobAttempt,
+	): Promise<void>;
 	delete(mediaId: string): Promise<void>;
 	deleteBySource(mediaSourceId: string): Promise<void>;
 	listMediaIds(query?: CcipVectorQuery): Promise<string[]>;

@@ -1,3 +1,4 @@
+import { activeRuns } from "@solid-imager/db";
 import { createRepositories } from "@solid-imager/db";
 import * as schema from "@solid-imager/db/schema";
 import {
@@ -33,7 +34,7 @@ async function* batch<T>(data: T[]) {
 beforeAll(initServices);
 
 afterEach(async () => {
-	await db.delete(schema.jobs);
+	await db.delete(activeRuns);
 	await db.delete(schema.mediaSources);
 	await db.delete(schema.tags);
 	await db.delete(schema.tagDictionaryTags);
@@ -103,13 +104,13 @@ describe("tag dictionary repository", () => {
 		const cancelledId = await tagDictionary.queueRefresh({ trigger: "manual" });
 		expect(cancelledId).not.toBeNull();
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({
 				status: "cancelled",
 				finishedAt: new Date(0),
 				updatedAt: new Date(0),
 			})
-			.where(eq(schema.jobs.id, cancelledId ?? ""));
+			.where(eq(activeRuns.id, cancelledId ?? ""));
 		const automatic = {
 			trigger: "automatic" as const,
 			completedBefore: new Date(),
@@ -120,7 +121,11 @@ describe("tag dictionary repository", () => {
 		expect(queued).not.toBeNull();
 		expect(await job.createIfUnique({ type, payload })).toBeNull();
 		const [running] = await job.claimPending(1, { includeTypes: [type] });
-		const attempt = { id: running.id, number: running.attemptCount ?? 0 };
+		const attempt = {
+			id: running.id,
+			number: running.attemptCount ?? 0,
+			claimToken: running.claimToken,
+		};
 		expect(running.id).toBe(queued?.id);
 		expect(await job.createIfUnique({ type, payload })).toBeNull();
 		await tagDictionary.replace(
@@ -193,10 +198,10 @@ describe("tag dictionary repository", () => {
 		);
 
 		await db
-			.update(schema.jobs)
-			.set({ updatedAt: new Date(0) })
-			.where(eq(schema.jobs.id, running.id));
-		expect(await job.requeueStaleInProgress(new Date())).toBe(1);
+			.update(activeRuns)
+			.set({ leaseExpiresAt: new Date(0) })
+			.where(eq(activeRuns.id, running.id));
+		expect(await job.requeueStaleInProgress()).toBe(1);
 		const [redelivered] = await job.claimPending(1, { includeTypes: [type] });
 		expect(redelivered.attemptCount).toBe(attempt.number + 1);
 		await expect(
@@ -208,10 +213,15 @@ describe("tag dictionary repository", () => {
 		).rejects.toThrow("attempt ended");
 		expect(await tagDictionary.detail(tag.name)).not.toBeNull();
 
-		await job.finishAttempt(redelivered.id, redelivered.attemptCount ?? 0, {
-			status: "completed",
-			result: {},
-		});
+		await job.finishAttempt(
+			redelivered.id,
+			redelivered.attemptCount ?? 0,
+			{
+				status: "completed",
+				result: {},
+			},
+			redelivered.claimToken,
+		);
 		expect((await tagDictionary.status()).job?.status).toBe("completed");
 		expect(await job.createIfUnique({ type, payload })).not.toBeNull();
 	});
@@ -250,6 +260,32 @@ describe("tag dictionary repository", () => {
 			description: "Canonical description",
 		});
 		const old = await library.create({ name: "waved_hair", attribute: "hair" });
+		const [manual, rejected, predicted] = await db
+			.insert(schema.mediaRegions)
+			.values(
+				[0, 0.25, 0.5].map((x) => ({
+					mediaId: image.id,
+					kind: "manual" as const,
+					sourceModifiedAt: new Date(),
+					x,
+					y: 0,
+					width: 0.25,
+					height: 1,
+				})),
+			)
+			.returning();
+		await db.insert(schema.regionLinks).values([
+			{ regionId: manual.id, tagId: old.id, origin: "manual" },
+			{ regionId: rejected.id, tagId: old.id, origin: "rejected" },
+			{
+				regionId: rejected.id,
+				tagId: target.id,
+				origin: "ai",
+				confidence: 0.9,
+			},
+			{ regionId: predicted.id, tagId: old.id, origin: "ai", confidence: 0.9 },
+			{ regionId: predicted.id, tagId: target.id, origin: "manual" },
+		]);
 		const custom = await library.create({ name: "my_brush" });
 		const ambiguous = await library.create({ name: "ambiguous_hair" });
 		const localized = await library.create({ name: "ウェーブヘア" });
@@ -276,7 +312,11 @@ describe("tag dictionary repository", () => {
 		const [running] = await job.claimPending(1, {
 			includeTypes: [TAG_DICTIONARY_JOB],
 		});
-		const attempt = { id: running.id, number: running.attemptCount ?? 0 };
+		const attempt = {
+			id: running.id,
+			number: running.attemptCount ?? 0,
+			claimToken: running.claimToken,
+		};
 		await tagDictionary.replace(
 			{
 				source: "tags",
@@ -302,6 +342,22 @@ describe("tag dictionary repository", () => {
 		await tagDictionary.reconcileLegacy(attempt);
 		await tagDictionary.reconcileLegacy(attempt);
 		expect(await library.findById(old.id)).toBeNull();
+		const links = await db
+			.select()
+			.from(schema.regionLinks)
+			.where(eq(schema.regionLinks.tagId, target.id));
+		expect(links).toHaveLength(3);
+		expect(links).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ regionId: manual.id, origin: "manual" }),
+				expect.objectContaining({
+					regionId: rejected.id,
+					origin: "rejected",
+					confidence: null,
+				}),
+				expect.objectContaining({ regionId: predicted.id, origin: "manual" }),
+			]),
+		);
 		expect(await library.findById(target.id)).toMatchObject({
 			name: target.name,
 			description: "Canonical description",
@@ -653,19 +709,19 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 		).toBe("wavy_hair");
 
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({
 				finishedAt: sql`now() - interval '2 days'`,
 				updatedAt: sql`now() - interval '2 days'`,
 			})
-			.where(eq(schema.jobs.id, failed.jobId ?? ""));
+			.where(eq(activeRuns.id, failed.jobId ?? ""));
 		await db
-			.update(schema.jobs)
+			.update(activeRuns)
 			.set({
 				finishedAt: sql`now() - interval '3 days'`,
 				updatedAt: sql`now() - interval '3 days'`,
 			})
-			.where(inArray(schema.jobs.id, [first.jobId ?? "", latest.jobId ?? ""]));
+			.where(inArray(activeRuns.id, [first.jobId ?? "", latest.jobId ?? ""]));
 		upstreamCount = 1;
 		stopSchedule = startTagDictionarySchedule();
 		await vi.waitFor(

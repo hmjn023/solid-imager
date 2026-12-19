@@ -1,3 +1,4 @@
+import { DictionarySnapshotChangedError } from "../jobs/job-retry";
 import type { Job } from "@solid-imager/core/jobs";
 import {
 	canonicalTagName,
@@ -66,16 +67,22 @@ export async function processTagDictionaryRefresh(job: Job) {
 	tagDictionaryJobPayloadSchema.parse(job.payload);
 	notifyJob("job-progress", { jobId: job.id, processed: 0, total: 3 });
 	const { snapshots } = await TagDictionaryRepository.status();
-	const attempt = { id: job.id, number: job.attemptCount ?? 0 };
+	const attempt = {
+		id: job.id,
+		number: job.attemptCount ?? 0,
+		claimToken: job.claimToken,
+	};
 	const isCurrentAttempt = async () => {
 		const current = await JobRepository.findById(job.id);
 		return (
 			current?.status === "in_progress" &&
 			current.attemptCount === attempt.number &&
+			current.claimToken === attempt.claimToken &&
 			!current.cancelRequestedAt
 		);
 	};
 	const failures: TagDictionarySource[] = [];
+	const causes: unknown[] = [];
 	const installed = new Map(
 		snapshots.map(({ source, version }) => [source, version]),
 	);
@@ -94,6 +101,7 @@ export async function processTagDictionaryRefresh(job: Job) {
 				"Tag dictionary source refresh failed",
 			);
 			failures.push(source);
+			causes.push(err);
 		}
 		processed++;
 		notifyJob("job-progress", {
@@ -113,7 +121,9 @@ export async function processTagDictionaryRefresh(job: Job) {
 				if (!(await isCurrentAttempt())) return;
 				const verified = await fetchTagDictionaryVersion();
 				if (verified.version !== version || verified.count !== count) {
-					throw new Error("Tag snapshot changed during download");
+					throw new DictionarySnapshotChangedError(
+						"Tag snapshot changed during download",
+					);
 				}
 				await TagDictionaryRepository.replace(
 					{ source: "tags", rows },
@@ -157,7 +167,10 @@ export async function processTagDictionaryRefresh(job: Job) {
 	)
 		return;
 	if (failures.length)
-		throw new Error(`Tag dictionary refresh failed: ${failures.join(", ")}`);
+		throw new AggregateError(
+			causes,
+			`Tag dictionary refresh failed: ${failures.join(", ")}`,
+		);
 }
 
 export async function getTagDictionaryDetail(input: string) {

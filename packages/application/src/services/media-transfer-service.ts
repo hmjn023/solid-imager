@@ -23,7 +23,7 @@ import {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { CharacterRepository } from "@solid-imager/core/characters";
 import type { IIpRepository } from "@solid-imager/core/ips";
-import type { IJobRepository } from "@solid-imager/core/jobs";
+import type { RunAdmission } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import {
 	type SourceRepository,
@@ -44,6 +44,12 @@ export type MediaTransferRepository = Pick<MediaReader, "findById"> &
 	Pick<MediaDetailsReader, "getAuthors" | "getUrls"> &
 	Pick<MediaWriter, "create" | "update" | "delete" | "addUrls">;
 
+export type CopyMediaRegions = (
+	sourceId: string,
+	targetId: string,
+	tx: Transaction,
+) => Promise<void>;
+
 /** Coordinates media updates, copying, moving and deletion across repositories and storage. */
 export class MediaTransferService {
 	constructor(
@@ -55,12 +61,13 @@ export class MediaTransferService {
 		private readonly characterRepository: CharacterRepository,
 		private readonly ipRepository: IIpRepository,
 		private readonly transactionManager: TransactionManager,
-		private readonly jobRepo: IJobRepository,
+		private readonly jobRepo: RunAdmission,
 		private readonly eventPublisher: ISourceEventPublisher,
 		private readonly mediaDeletionEffects: MediaDeletionEffects,
 		private readonly logger: ILogger,
 		private readonly deferredActionExecutor: IDeferredActionExecutor,
 		private readonly mediaContextProcessor: IMediaContextProcessor,
+		private readonly copyMediaRegions: CopyMediaRegions,
 	) {}
 
 	async updateMedia(
@@ -171,15 +178,25 @@ export class MediaTransferService {
 			modifiedAt: sourceMedia.modifiedAt,
 		};
 
+		const persist = async (t: Transaction) => {
+			const media = await this.mediaRepository.create(newMedia, t);
+			await this.copyMediaMetadata(validatedSourceMediaId, media.id, t);
+			await this.copyMediaRegions(validatedSourceMediaId, media.id, t);
+			return media;
+		};
 		let newMediaEntry: Media;
+		let persisted = false;
 		try {
-			newMediaEntry = await this.mediaRepository.create(newMedia, tx);
-			await this.copyMediaMetadata(
-				validatedSourceMediaId,
-				newMediaEntry.id,
-				tx,
-			);
+			newMediaEntry = tx
+				? await persist(tx)
+				: await this.transactionManager.transaction(async (t) => {
+						const created = await persist(t);
+						persisted = true;
+						return created;
+					});
 		} catch (error) {
+			// A lost commit acknowledgement may still leave the destination committed.
+			if (persisted) throw new UnreconciledStorageError([error]);
 			try {
 				await this.storageService.deleteFile(
 					targetConnection.path,
@@ -235,15 +252,21 @@ export class MediaTransferService {
 			};
 		}
 
-		await this.jobRepo.create({
-			type: "processMedia",
-			mediaSourceId: validatedTargetSourceId,
-			payload: {
-				mediaId: newMediaEntry.id,
-				sourcePath,
+		if (this.jobRepo.requestMediaProcessing)
+			await this.jobRepo.requestMediaProcessing(
+				validatedTargetSourceId,
+				newMediaEntry.id,
+			);
+		else
+			await this.jobRepo.create({
 				type: "processMedia",
-			},
-		});
+				mediaSourceId: validatedTargetSourceId,
+				payload: {
+					mediaId: newMediaEntry.id,
+					sourcePath,
+					type: "processMedia",
+				},
+			});
 
 		this.eventPublisher.notifyMediaCopied(
 			sourceMediaId,

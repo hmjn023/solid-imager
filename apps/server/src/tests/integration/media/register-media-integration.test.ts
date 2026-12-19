@@ -11,7 +11,11 @@ import {
 	medias,
 } from "~/infrastructure/db/schema";
 import { services } from "~/infrastructure/service-registry";
-import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
+import {
+	JobRepository,
+	MediaProcessingRepository as states,
+} from "~/infrastructure/db/repositories";
+import { vi } from "vitest";
 import { MediaService } from "~/infrastructure/services/media-service";
 
 const TEST_TIMEOUT = 15_000;
@@ -73,12 +77,26 @@ describe("registerExistingMedia Integration", () => {
 			expect(mediaList[0].width).toBe(ExpectedWidth);
 			expect(mediaList[0].height).toBe(ExpectedHeight);
 
-			// Manually trigger background processing instead of waiting for worker
-			const jobRepo = services.getJobRepository();
-			const jobs = await jobRepo.findPending(10);
-			const processJob = jobs.find((j) => j.type === "processMedia");
-			if (processJob) {
-				await MediaProcessingService.executeProcessMediaJob(processJob);
+			expect(await JobRepository.findPending(10)).toEqual([]);
+			const worker = services.getJobWorker();
+			worker.start();
+			try {
+				await vi.waitFor(
+					async () => {
+						expect(
+							(await states.list(mediaList[0].id)).map((row) => [
+								row.input.task.kind,
+								row.status,
+							]),
+						).toEqual([
+							["metadata", "ready"],
+							["thumbnail", "ready"],
+						]);
+					},
+					{ timeout: 8000 },
+				);
+			} finally {
+				worker.stop();
 			}
 
 			// Verify thumbnail generation
@@ -89,8 +107,16 @@ describe("registerExistingMedia Integration", () => {
 				`${mediaList[0].id}.webp`,
 			);
 
-			// Should exist immediately after manual processing
+			// Both sizes must exist before the worker reports ready.
 			await fs.access(thumbnailPath);
+			await fs.access(
+				path.join(
+					storageConfig.thumbnailDir,
+					mediaSource.id,
+					"256",
+					`${mediaList[0].id}.webp`,
+				),
+			);
 		},
 		TEST_TIMEOUT,
 	);

@@ -10,6 +10,8 @@ import {
 } from "@solid-imager/core/media";
 import {
 	startCcipExtractionResponseSchema,
+	mediaCcipResponseSchema,
+	ccipVectorStatusSchema,
 	taggingResponseSchema,
 } from "@solid-imager/core/tagging";
 import ffmpegPath from "ffmpeg-static";
@@ -198,13 +200,30 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 			// fails, finish observing its sibling before removing the source.
 			const results = await Promise.allSettled(
 				[imageId, videoId].map(async (mediaId) => {
-					const queued = startCcipExtractionResponseSchema.parse(
-						await callApi(endpoint, {
-							mediaSourceId: sourceId,
-							mediaId,
-							force: true,
-						}),
-					);
+					const response = await callApi(endpoint, {
+						mediaSourceId: sourceId,
+						mediaId,
+						force: true,
+					});
+					if (jobType === "extract_ccip_vector") {
+						expect(
+							mediaCcipResponseSchema.parse(response).jobId,
+						).toBeUndefined();
+						await expect
+							.poll(
+								async () =>
+									ccipVectorStatusSchema.parse(
+										await callApi("ai/ccipVectorStatus", {
+											mediaSourceId: sourceId,
+											mediaId,
+										}),
+									).status,
+								{ timeout: 120000 },
+							)
+							.toBe("ready");
+						return;
+					}
+					const queued = startCcipExtractionResponseSchema.parse(response);
 					await waitForJob(queued.jobId, jobType);
 				}),
 			);

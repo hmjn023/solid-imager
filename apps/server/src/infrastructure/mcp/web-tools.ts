@@ -293,13 +293,17 @@ export async function registerWebTools(
 				if (showJob) views.beforeNavigation(execution, origin);
 				const result = startCcipExtractionResponseSchema.parse(
 					await orpc.config.callWebTool(
-						{ name: "ai_startCcipExtraction", arguments: input },
+						{
+							name: "ai_startCcipExtraction",
+							arguments: { ...input, trackJob: true },
+						},
 						{ signal: execution },
 					),
 				);
-				if (!showJob || !result.success) return result;
+				const jobId = result.jobId;
+				if (!showJob || !result.success || !jobId) return result;
 				return afterCommit(result, () =>
-					views.show({ kind: "job", jobId: result.jobId }, execution, origin),
+					views.show({ kind: "job", jobId }, execution, origin),
 				);
 			},
 		),

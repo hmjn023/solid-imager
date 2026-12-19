@@ -9,7 +9,8 @@ import {
 	updateMediaRequestSchema,
 } from "@solid-imager/core/media";
 import { db } from "~/infrastructure/db";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns as jobs } from "@solid-imager/db";
+
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { mediaDeletionEffects } from "./media-deletion-effects";
 import { logger } from "~/infrastructure/logger";
@@ -107,6 +108,11 @@ async function commitTransfer(
 			copiedPath = transferred.media.filePath;
 			for (const group of transferred.deferred?.jobs ?? []) {
 				for (const job of group.jobs) {
+					const request = services.getJobRepository?.().requestMediaProcessing;
+					if (job.type === "processMedia" && job.mediaId && request) {
+						await request(group.mediaSourceId, job.mediaId, {}, tx);
+						continue;
+					}
 					await tx.insert(jobs).values({
 						type: job.type,
 						mediaSourceId: group.mediaSourceId,

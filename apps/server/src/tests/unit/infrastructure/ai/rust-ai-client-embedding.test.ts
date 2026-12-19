@@ -46,6 +46,33 @@ describe("RustAiClient shared embedding configuration", () => {
 		});
 	});
 
+	it("uses the whole-image PixAI defaults and categories for region buffers", async () => {
+		const client = new RustAiClient({ provider: "cpu" });
+		mocks.tag.mockResolvedValue({
+			general: { solo: 0.3 },
+			character: { person: 0.85 },
+			ips: ["work"],
+			ipsMapping: { person: ["work"] },
+		});
+		vi.stubGlobal("Bun", {
+			write: vi.fn().mockResolvedValue(4),
+			file: () => ({ delete: vi.fn().mockResolvedValue(undefined) }),
+		});
+		try {
+			const whole = await client.tagImageByPath("/image.png");
+			const crop = await client.tagImage(
+				new Uint8Array([82, 73, 70, 70]).buffer,
+			);
+			expect(crop).toEqual(whole);
+			expect(mocks.tag).toHaveBeenCalledTimes(2);
+			expect(mocks.tag.mock.calls[1].slice(1)).toEqual(
+				mocks.tag.mock.calls[0].slice(1),
+			);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("uses the same GPU/device settings as tagging, and applies runtime configuration changes", async () => {
 		const client = new RustAiClient({ provider: "cuda", device: " 1 " });
 		await client.extractImageEmbeddingByPath("/image.png");

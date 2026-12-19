@@ -108,3 +108,23 @@ test("rejects a conflicting shortcut and applies the replacement across mounts",
 	pressNonConvert(heading.element());
 	expect(onGrid).toHaveBeenCalledTimes(2);
 });
+
+test("sizes shortcut recording inputs for narrow and desktop viewports", async ({
+	onTestFinished,
+}) => {
+	await page.viewport(390, 844);
+	onTestFinished(
+		renderComponent(() => (
+			<ShortcutPreferencesProvider>
+				<ShortcutSettingsPanel />
+			</ShortcutPreferencesProvider>
+		)),
+	);
+	const input = page.getByRole("textbox", {
+		name: t("actions.gridView"),
+		exact: true,
+	});
+	await expect.element(input).toHaveStyle({ height: "44px" });
+	await page.viewport(1024, 768);
+	await expect.element(input).toHaveStyle({ height: "36px" });
+});

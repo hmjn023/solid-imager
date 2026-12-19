@@ -1,0 +1,411 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fa757b04-f777-48cd-9990-130f40299f2a",
+  "prevIds": [
+    "1e606aee-c493-4fc1-bc3d-f1568c55c3b2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "legacy_run_archive"
+      ],
+      "writes": [
+        "s|tbl|public.legacy_run_archive",
+        "n|tbl|public.legacy_run_archive",
+        "e|tbl|public.legacy_run_archive",
+        "n|rel|public.legacy_run_archive",
+        "n|type|public.legacy_run_archive",
+        "n|rel|public.legacy_run_archive_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "run_authorities"
+      ],
+      "writes": [
+        "s|tbl|public.run_authorities",
+        "n|tbl|public.run_authorities",
+        "e|tbl|public.run_authorities",
+        "n|rel|public.run_authorities",
+        "n|type|public.run_authorities",
+        "n|rel|public.run_authorities_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "import_requests",
+        "request_key"
+      ],
+      "writes": [
+        "s|col|public.import_requests.request_key",
+        "n|col|public.import_requests.request_key",
+        "e|col|public.import_requests.request_key"
+      ],
+      "reads": [
+        "n|tbl|public.import_requests",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "import_requests",
+        "canonical_id"
+      ],
+      "writes": [
+        "s|col|public.import_requests.canonical_id",
+        "n|col|public.import_requests.canonical_id",
+        "e|col|public.import_requests.canonical_id"
+      ],
+      "reads": [
+        "n|tbl|public.import_requests",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "import_requests",
+        "blocked_reason"
+      ],
+      "writes": [
+        "s|col|public.import_requests.blocked_reason",
+        "n|col|public.import_requests.blocked_reason",
+        "e|col|public.import_requests.blocked_reason"
+      ],
+      "reads": [
+        "n|tbl|public.import_requests",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "import_requests",
+        "uq_pending_import_key"
+      ],
+      "writes": [
+        "s|idx|public.uq_pending_import_key",
+        "n|idx|public.uq_pending_import_key",
+        "e|idx|public.uq_pending_import_key",
+        "n|rel|public.uq_pending_import_key"
+      ],
+      "reads": [
+        "n|tbl|public.import_requests",
+        "n|sch|public",
+        "n|col|public.import_requests.request_key"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "import_requests"
+      ],
+      "writes": [
+        "s|ck|public.import_requests.valid_import_state",
+        "n|ck|public.import_requests.valid_import_state",
+        "e|ck|public.import_requests.valid_import_state",
+        "n|con|public.import_requests.valid_import_state"
+      ],
+      "reads": [
+        "n|tbl|public.import_requests",
+        "n|sch|public",
+        "n|col|public.import_requests.status",
+        "n|col|public.import_requests.canonical_id",
+        "n|col|public.import_requests.blocked_reason"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "legacy_run_archive",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "run_authorities",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "import_requests",
+        "name": "request_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "import_requests",
+        "name": "canonical_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "import_requests",
+        "name": "blocked_reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legacy_run_archive",
+        "name": "family",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legacy_run_archive",
+        "name": "epoch",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legacy_run_archive",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legacy_run_archive",
+        "name": "original",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_authorities",
+        "name": "family",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_authorities",
+        "name": "epoch",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_authorities",
+        "name": "authority",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'legacy'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_authorities",
+        "name": "changed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "import_requests",
+        "name": "uq_pending_import_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "request_key",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\"='pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "legacy_run_archive",
+        "name": "legacy_run_archive_pkey",
+        "columns": [
+          "family",
+          "epoch",
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_authorities",
+        "name": "run_authorities_pkey",
+        "columns": [
+          "family"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "import_requests",
+        "name": "valid_import_state",
+        "value": "\"status\" in ('pending','in_progress','completed','failed','cancelled','blocked','alias') and (\"status\"='alias')=(\"canonical_id\" is not null) and (\"status\"='blocked')=(\"blocked_reason\" is not null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "run_authorities",
+        "name": "valid_run_authority",
+        "value": "\"authority\" in ('legacy','moving','dedicated') and \"epoch\">=0",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

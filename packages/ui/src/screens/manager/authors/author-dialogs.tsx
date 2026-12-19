@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
-import { Show } from "solid-js";
-import { Alert, AlertDescription } from "../../../primitives/alert";
+
+import { FormError } from "../../../primitives/form-message";
 import { Button } from "../../../primitives/button";
 import {
 	Dialog,
@@ -56,11 +56,7 @@ export function AuthorConfirmationDialog(props: {
 								})}
 					</DialogDescription>
 				</DialogHeader>
-				<Show when={props.error}>
-					<Alert variant="destructive">
-						<AlertDescription>{props.error}</AlertDescription>
-					</Alert>
-				</Show>
+				<FormError message={props.error} />
 				<DialogFooter>
 					<Button
 						variant="outline"

@@ -4,6 +4,7 @@
  */
 
 import { z } from "zod";
+import { archivedRegionSchema } from "../tagging/regions";
 import { authorSchema, newAuthorSchema } from "../authors/schemas";
 import { mediaSortSchema } from "../search/sort";
 import { searchGroupSchema } from "../search/criteria";
@@ -508,6 +509,11 @@ export type MediaMetadataContext = z.infer<typeof mediaMetadataContextSchema>;
  * Extends MediaMetadataContext with file-specific information.
  */
 export const mediaDumpItemSchema = mediaMetadataContextSchema.extend({
+	// Archive-only IDs keep name-only authors linked across media and region records.
+	authors: z
+		.array(newAuthorSchema.safeExtend({ id: z.uuid().optional() }))
+		.optional(),
+	regions: z.array(archivedRegionSchema).optional(),
 	// Basic file info (ignored/generated on import for most fields)
 	id: z.string().optional(),
 	filePath: z.string().optional(),
@@ -549,7 +555,21 @@ export type DownloadItem = z.infer<typeof downloadItemSchema>;
 /** A queued import item, its creation time and optional target source. */
 export const pendingImportJobSchema = z.object({
 	id: z.string(),
-	item: downloadItemSchema,
+	// Only expose fields used by the review screen. Download credentials stay server-side.
+	item: downloadItemSchema.pick({
+		createdAt: true,
+		tags: true,
+		characters: true,
+		ips: true,
+		projects: true,
+		targetUrl: true,
+		previewUrl: true,
+		description: true,
+		fileName: true,
+		authors: true,
+		sourceUrls: true,
+		ugoira: true,
+	}),
 	createdAt: z.coerce.date(),
 	targetSourceId: z.string().optional(),
 });

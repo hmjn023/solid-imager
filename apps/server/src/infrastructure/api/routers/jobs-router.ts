@@ -1,3 +1,9 @@
+import { retryStandaloneRun } from "@solid-imager/db";
+import { stat } from "node:fs/promises";
+import {
+	isJobTransferPath,
+	JobArtifactTtlMs,
+} from "~/infrastructure/services/job-transfer-storage";
 import { jobListOrder } from "./job-list-order";
 import {
 	listBatchTargets,
@@ -8,6 +14,7 @@ import type { ResponseHeadersHandlerPluginContext } from "@orpc/server/plugins";
 import { jobsContract } from "@solid-imager/core/contract";
 import {
 	canCancelJobType,
+	sourceRestoreJobPayloadSchema,
 	hasBatchTargetHistory,
 	canRetryJob,
 	batchParentJobTypes,
@@ -26,7 +33,9 @@ import {
 } from "~/infrastructure/api/job-artifact";
 import { db } from "~/infrastructure/db";
 import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
-import { jobs } from "~/infrastructure/db/schema";
+import { activeRuns } from "@solid-imager/db";
+import { listedJobs as jobs, addressableJobs } from "./job-history";
+
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
@@ -74,6 +83,7 @@ function readProgress(payload: unknown) {
 	}
 	return {
 		processed,
+		...(payload.itemized === true && { itemized: true }),
 		failed: readNonNegativeInteger(payload.failed) ?? 0,
 		...(payload.cancelled !== undefined && {
 			cancelled: readNonNegativeInteger(payload.cancelled) ?? 0,
@@ -175,10 +185,27 @@ function jobWhere(input: Pick<JobListRequest, "status" | "type"> = {}) {
 	);
 }
 
+async function findAddressableJob(id: string) {
+	const [job] = await db
+		.select()
+		.from(addressableJobs)
+		.where(eq(addressableJobs.id, id));
+	return job;
+}
+
 const os =
 	implement(jobsContract).$context<ResponseHeadersHandlerPluginContext>();
 
 export const jobsRouter = os.router({
+	processingSummary: os.processingSummary.handler(async () =>
+		(await import("../../services/media-state-service")).processingSummary(),
+	),
+	processing: os.processing.handler(async ({ input }) =>
+		(await import("../../services/media-state-service")).listProcessing(input),
+	),
+	retryProcessing: os.retryProcessing.handler(async ({ input }) =>
+		(await import("../../services/media-state-service")).retryProcessing(input),
+	),
 	types: os.types.handler(async () => {
 		const rows = await db
 			.selectDistinct({ type: jobs.type })
@@ -191,19 +218,19 @@ export const jobsRouter = os.router({
 	activeBatches: os.activeBatches.handler(async () => {
 		const rows = await db
 			.select()
-			.from(jobs)
+			.from(activeRuns)
 			.where(
 				and(
-					inArray(jobs.type, [
+					inArray(activeRuns.type, [
 						...batchParentJobTypes.filter(
 							(type) => type !== "import_batch_parent",
 						),
 						"extract_embedding_batch",
 					]),
-					inArray(jobs.status, ["pending", "in_progress"]),
+					inArray(activeRuns.status, ["pending", "in_progress"]),
 				),
 			)
-			.orderBy(desc(jobs.createdAt), desc(jobs.id));
+			.orderBy(desc(activeRuns.createdAt), desc(activeRuns.id));
 		return rows.map((job) => toJobDto(job, null));
 	}),
 	badge: os.badge.handler(() =>
@@ -260,7 +287,7 @@ export const jobsRouter = os.router({
 	}),
 
 	get: os.get.handler(async ({ input }) => {
-		const [job] = await db.select().from(jobs).where(eq(jobs.id, input.id));
+		const job = await findAddressableJob(input.id);
 		if (!job) {
 			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
 		}
@@ -289,7 +316,7 @@ export const jobsRouter = os.router({
 
 	retry: os.retry.handler(async ({ input }) => {
 		const current = await JobRepository.findById(input.id);
-		if (current && hasBatchTargetHistory(current.type)) {
+		if (current && hasBatchTargetHistory(current.type, current.payload)) {
 			const parent = await JobRepository.retryFailedBatch(
 				input.id,
 				input.replacementUploadId,
@@ -309,37 +336,35 @@ export const jobsRouter = os.router({
 				message: "No independently retryable work for this job",
 			});
 		}
-		const [requeued] = await db
-			.update(jobs)
-			.set({
-				status: "pending",
-				error: null,
-				result: null,
-				cancelRequestedAt: null,
-				cancelledAt: null,
-				startedAt: null,
-				finishedAt: null,
-				artifactPath: null,
-				artifactFileName: null,
-				artifactContentType: null,
-				artifactSize: null,
-				artifactExpiresAt: null,
-				updatedAt: new Date(),
-			})
-			.where(and(eq(jobs.id, input.id), eq(jobs.status, "failed")))
-			.returning();
-		if (!requeued) {
-			const [current] = await db
-				.select({ id: jobs.id })
-				.from(jobs)
-				.where(eq(jobs.id, input.id));
-			if (!current) {
-				throw new ORPCError("NOT_FOUND", { message: "Job not found" });
-			}
+		if (current?.type === "source_restore") {
+			const data = sourceRestoreJobPayloadSchema.safeParse(current.payload);
+			const file =
+				data.success && isJobTransferPath(current.id, data.data.inputPath)
+					? await stat(data.data.inputPath).catch(() => null)
+					: null;
+			if (!file?.isFile() || file.mtimeMs + JobArtifactTtlMs <= Date.now())
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Restore input expired or missing. Submit a new restore.",
+				});
+		}
+		if (!current)
+			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
+		const retry = await retryStandaloneRun(db, current);
+		if (retry.status === "conflict")
+			throw new ORPCError("CONFLICT", {
+				message: "Equivalent media work is already active",
+			});
+		if (retry.status === "stale")
+			throw new ORPCError("CONFLICT", {
+				message: "Job or media changed. Start a new request.",
+			});
+		if (retry.status === "missing")
+			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
+		if (retry.status === "invalid")
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Only failed jobs can be retried",
 			});
-		}
+		const requeued = retry.job;
 		notifyJob("job-retried", {
 			jobId: requeued.id,
 			message: "Job queued for retry",
@@ -348,7 +373,8 @@ export const jobsRouter = os.router({
 	}),
 
 	cancel: os.cancel.handler(async ({ input }) => {
-		const job = await JobRepository.findById(input.id);
+		const run = await JobRepository.findById(input.id);
+		const job = run ?? (await findAddressableJob(input.id));
 		if (!job) {
 			throw new ORPCError("NOT_FOUND", { message: "Job not found" });
 		}
@@ -357,9 +383,32 @@ export const jobsRouter = os.router({
 				message: "Only pending or in-progress jobs can be cancelled",
 			});
 		}
-		if (!canCancelJobType(job.type)) {
+		if (!canCancelJobType(job.type, job.payload)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Batch parent jobs cannot be cancelled",
+			});
+		}
+
+		if (!run && job.type === "import_request") {
+			// Receipt cancellation serializes with approval on the authoritative store.
+			const { cancelImportRequestsAndNotify } =
+				await import("../../services/import-queue-service");
+			const [receiptId] = await cancelImportRequestsAndNotify([input.id]);
+			if (!receiptId)
+				throw new ORPCError("CONFLICT", {
+					message: "Import request is no longer pending",
+				});
+			const now = new Date();
+			notifyJob("job-cancelled", {
+				jobId: receiptId,
+				message: "Job cancelled",
+			});
+			return toJobDto({
+				...job,
+				status: "cancelled",
+				cancelledAt: now,
+				finishedAt: now,
+				updatedAt: now,
 			});
 		}
 

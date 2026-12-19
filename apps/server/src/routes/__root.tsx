@@ -12,7 +12,7 @@ import {
 } from "@tanstack/solid-router";
 import { createSignal, onSettled, type ParentProps, Show } from "solid-js";
 import { isServer } from "@solidjs/web";
-import styleCss from "~/app.css?url";
+import "~/app.css";
 import { AppLayout, jobsBadgeQueryOptions } from "~/components/layout/layout";
 import { mediaSourcesQueryOptions } from "~/infrastructure/api-clients/queries";
 import type { RouteLoaderContext } from "~/infrastructure/router/route-types";
@@ -49,7 +49,6 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				title: t("sidebar.solidImager"),
 			},
 		],
-		links: [{ rel: "stylesheet", href: styleCss }],
 	}),
 	shellComponent: RootDocument,
 	component: RootComponent,

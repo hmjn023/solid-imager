@@ -1,12 +1,13 @@
+export { createPublicationQueue } from "./repositories/run-completion";
+export { bindJsonb } from "./jsonb";
+export { auditImportRequests } from "./repositories/import-requests";
+import { createMediaProcessingStateRepository } from "./repositories/media-processing-state-repository";
 import { createAuthorRepository } from "./repositories/author-repository";
 import { createCategoryRepository } from "./repositories/category-repository";
 import { createCharacterRepository } from "./repositories/character-repository";
 import { createCollectionRepository } from "./repositories/collection-repository";
 import { createIpRepository } from "./repositories/ip-repository";
-import {
-	allocateJobId,
-	createJobRepository,
-} from "./repositories/job-repository";
+import { allocateJobId, createRunServices } from "./repositories/run-services";
 import { createMediaRepository } from "./repositories/media-repository";
 import { createPresetRepository } from "./repositories/preset-repository";
 import { createProjectRepository } from "./repositories/project-repository";
@@ -18,6 +19,23 @@ import { createUserRepository } from "./repositories/user-repository";
 import type { DrizzleExecutor } from "./types";
 
 export type { DrizzleExecutor } from "./types";
+export {
+	JobOutputError,
+	requireJobTransaction,
+	activeClaim,
+	jobClock,
+	newLease,
+} from "./repositories/job-lease";
+export {
+	captureVectorStamps,
+	lockVectorWrite,
+	vectorStamp,
+} from "./repositories/vector-write";
+export {
+	createRunServices,
+	findLatestCcipJob,
+	retryStandaloneRun,
+} from "./repositories/run-services";
 export { relations } from "./relations";
 export {
 	lockTagNames,
@@ -41,7 +59,8 @@ export function createRepositories(
 		character: createCharacterRepository(getExecutor),
 		collection: createCollectionRepository(getExecutor),
 		ip: createIpRepository(getExecutor),
-		job: createJobRepository(getExecutor),
+		job: createRunServices(getExecutor),
+		mediaProcessing: createMediaProcessingStateRepository(getExecutor),
 		media: createMediaRepository(getExecutor, {
 			authorRepository: author,
 			tagRepository: tag,
@@ -60,6 +79,30 @@ export function createRepositories(
 export {
 	ClosedImportScanError,
 	createImportBatch,
-	lockActiveDownloadUrls,
+	lockBatchAdmissions,
 	sealImportScan,
 } from "./repositories/import-batch";
+export {
+	authority,
+	dedicatedImports,
+	switchImports,
+	selectedReceipts,
+	addImportReceipts,
+	decodeImport,
+} from "./repositories/import-authority";
+export { activeRuns } from "./run-storage";
+export { inspectRuntime, switchRuntime } from "./repositories/run-authority";
+export {
+	recordSourceChange,
+	claimSourceSync,
+	renewSourceSync,
+	finishSourceSync,
+} from "./repositories/source-sync";
+export {
+	lockActiveDownloadUrls,
+	reserveDownload,
+} from "./repositories/download-runs";
+export * from "./repositories/regions";
+export * from "./repositories/region-processing";
+
+export { createFixedMediaBatch } from "./repositories/batch-runs";

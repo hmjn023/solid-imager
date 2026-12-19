@@ -1,3 +1,6 @@
+import { exportRegions, restoreRegions } from "./region-backup";
+import type { Job } from "@solid-imager/core/jobs";
+import { lockCurrentJob } from "../jobs/claim-guard";
 import {
 	libraryStatisticsCache,
 	sourceMediaCountsCache,
@@ -6,6 +9,7 @@ import type { NewAuthor, AuthorPlatform } from "@solid-imager/core/authors";
 import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
 import {
@@ -26,6 +30,7 @@ import {
 } from "~/infrastructure/db/backup-media-tags";
 import { getExecutor } from "~/infrastructure/db/executor";
 import {
+	authors,
 	characterIps,
 	characters,
 	ips,
@@ -53,7 +58,7 @@ type JsonValue =
 	| JsonValue[]
 	| { [key: string]: JsonValue };
 
-function authorRestoreKey(author: NewAuthor): string {
+function authorRestoreKey(author: NewAuthor & { id?: string }): string {
 	const primary = author.accounts?.[0];
 	const platform = primary?.platform ?? author.platform;
 	const remoteId = primary?.remoteId ?? author.remoteId;
@@ -62,7 +67,9 @@ function authorRestoreKey(author: NewAuthor): string {
 		? `${platform}:id:${remoteId}`
 		: accountId
 			? `${platform ?? "unknown"}:handle:${platform === "twitter" ? accountId.replace(/^@/, "").toLowerCase() : accountId}`
-			: `name:${author.name}`;
+			: author.id
+				? `archive:${author.id}`
+				: `name:${author.name}`;
 }
 
 interface MediaListQueryItem {
@@ -96,6 +103,7 @@ interface MediaListQueryItem {
 		source: string;
 	}[];
 	authors: {
+		id?: string;
 		name: string;
 		accounts?: {
 			platform: AuthorPlatform | null;
@@ -223,7 +231,11 @@ async function* iterateMediaDumpItems(
 		lastId = mediaList.at(-1)?.id ?? lastId;
 
 		if (mediaList.length > 0) {
-			yield* transform(mediaList);
+			const archived = await exportRegions(mediaList.map((item) => item.id));
+			for (const item of transform(mediaList)) {
+				const regions = item.id ? archived.get(item.id) : undefined;
+				yield regions ? { ...item, regions } : item;
+			}
 		}
 	}
 }
@@ -350,6 +362,41 @@ async function extractBackupTar(tarFilePath: string, directory: string) {
 	}
 }
 
+// Validate the whole manifest before replacing even one destination file.
+// A metadata-only archive needs its originals to exist at the destination.
+async function verifyTarOriginals(
+	manifest: string,
+	directory: string,
+	includesOriginals: boolean,
+) {
+	const input = createReadStream(manifest);
+	const lines = createInterface({ input, crlfDelay: Infinity });
+	try {
+		for await (const line of lines) {
+			if (!line.trim()) continue;
+			const { filePath, fileName } = mediaDumpItemSchema.parse(
+				JSON.parse(line),
+			);
+			if (!filePath || !fileName)
+				throw new Error("Missing media path or filename in TAR manifest");
+			const relative = includesOriginals
+				? normalizeArchiveEntryName(filePath)
+				: filePath;
+			validateRelativePath(relative);
+			if (path.win32.parse(relative).root || relative.split("/").includes(".."))
+				throw new Error("Invalid TAR media path");
+			const file = await fs.stat(path.join(directory, relative), {
+				throwIfNoEntry: false,
+			});
+			if (!file?.isFile())
+				throw new Error(`Missing original in TAR restore: ${relative}`);
+		}
+	} finally {
+		lines.close();
+		input.destroy();
+	}
+}
+
 /**
  * Service for handling media source backups, restoration, and imports.
  */
@@ -393,7 +440,7 @@ export const BackupService = {
 	 * Restores media metadata from a JSON dump.
 	 * Optimized with Bulk Operations.
 	 */
-	async restoreSource(mediaSourceId: string, items: unknown[]) {
+	async restoreSource(mediaSourceId: string, items: unknown[], job?: Job) {
 		const mediaSource = await db.query.mediaSources.findFirst({
 			where: { id: mediaSourceId },
 		});
@@ -414,9 +461,11 @@ export const BackupService = {
 			};
 		}
 
+		const warnings = new Set<string>();
 		const restore = async (tx: BackupDbClient, nativeTx?: TransactionSQL) => {
-			const { tagMap, authorMap, projectMap, ipMap, charMap } =
-				await this._restoreMasterData(validItems, tx);
+			if (job) await lockCurrentJob(tx, job);
+			const { tagMap, authorMap, projectMap, ipMap, charMap, regionAuthorIds } =
+				await this._restoreMasterData(validItems, tx, warnings);
 
 			const mediaPathToId = await this._restoreMediaRecords(
 				mediaSourceId,
@@ -437,6 +486,19 @@ export const BackupService = {
 				tx,
 				nativeTx,
 			);
+			for (const item of validItems) {
+				const mediaId = mediaPathToId.get(item.filePath ?? "");
+				if (mediaId && item.regions?.length)
+					await restoreRegions(
+						tx,
+						mediaId,
+						item.regions,
+						tagMap,
+						regionAuthorIds,
+						warnings,
+					);
+			}
+			if (job) await lockCurrentJob(tx, job);
 		};
 
 		const client = db.$client;
@@ -451,6 +513,13 @@ export const BackupService = {
 		sourceMediaCountsCache.clear();
 		libraryStatisticsCache.clear();
 
+		// Bulk imports may only consume the counts, so also report recoverable omissions here.
+		if (warnings.size)
+			logger.warn(
+				{ mediaSourceId, warnings: [...warnings] },
+				"Unresolved region links after restore",
+			);
+
 		// Thumbnail generation is intentionally not part of restore. Restoring a
 		// large dump must not start one processMedia job per item while the import
 		// transaction is still competing for CPU, disk, and the jobs table. Callers
@@ -458,6 +527,7 @@ export const BackupService = {
 
 		return {
 			processed: validItems.length,
+			...(warnings.size ? { warnings: [...warnings] } : {}),
 			skipped: skippedCount,
 			errors: errorMessages,
 		};
@@ -516,14 +586,41 @@ export const BackupService = {
 		return { validItems, skippedCount, errorMessages };
 	},
 
-	async _restoreMasterData(validItems: MediaDumpItem[], _tx: BackupDbClient) {
+	async _restoreMasterData(
+		validItems: MediaDumpItem[],
+		_tx: BackupDbClient,
+		warnings: Set<string>,
+	) {
 		const tagNames = new Set<string>();
 		const authorData = new Map<string, NewAuthor>();
+		const regionAuthorKeys = new Map<string, string>();
+		const archivedAuthors = new Map<string, string>();
 		const projectNames = new Set<string>();
 		const charNames = new Set<string>();
 		const ipNames = new Set<string>();
 
 		for (const item of validItems) {
+			for (const region of item.regions ?? [])
+				for (const link of region.links) {
+					if (link.kind === "tag") tagNames.add(link.name);
+					if (
+						link.kind === "author" &&
+						!link.accounts?.length &&
+						item.authors?.some(
+							(author) => !author.id && author.name === link.name,
+						)
+					) {
+						warnings.add(
+							`Missing media author identity for legacy region author ${link.id}. Check the restored attribution.`,
+						);
+					}
+					if (link.kind === "author" && link.accounts?.length) {
+						const input = { name: link.name, accounts: link.accounts };
+						const key = authorRestoreKey(input);
+						authorData.set(key, input);
+						regionAuthorKeys.set(link.id, key);
+					}
+				}
 			if (item.tags) {
 				for (const t of item.tags) {
 					if (t.name) {
@@ -534,7 +631,10 @@ export const BackupService = {
 			if (item.authors) {
 				for (const a of item.authors) {
 					if (a.name) {
-						authorData.set(authorRestoreKey(a), a);
+						const key = authorRestoreKey(a);
+						if (a.id && key.startsWith("archive:")) {
+							archivedAuthors.set(a.id, a.name);
+						} else authorData.set(key, a);
 					}
 				}
 			}
@@ -584,6 +684,16 @@ export const BackupService = {
 		for (const [oldName, target] of redirects) tagMap.set(oldName, target.id);
 		const authorInputs = [...authorData.values()];
 		const authorMap = new Map<string, string>();
+		// Media and legacy region links share archive UUIDs. Never match an
+		// accountless author to an unrelated identity with the same display name.
+		if (archivedAuthors.size) {
+			await executor
+				.insert(authors)
+				.values([...archivedAuthors].map(([id, name]) => ({ id, name })))
+				.onConflictDoNothing();
+			for (const id of archivedAuthors.keys())
+				authorMap.set(`archive:${id}`, id);
+		}
 		const validAuthorInputs = authorInputs.filter(
 			(input) => input.name.trim().length > 0,
 		);
@@ -600,6 +710,11 @@ export const BackupService = {
 					authorMap.set(`name:${input.name}`, authorId);
 				}
 			}
+		}
+		const regionAuthorIds = new Map<string, string>();
+		for (const [id, key] of regionAuthorKeys) {
+			const restored = authorMap.get(key);
+			if (restored) regionAuthorIds.set(id, restored);
 		}
 		const projectMap = await this._ensureMasterData(
 			projects,
@@ -629,7 +744,7 @@ export const BackupService = {
 			_tx,
 		);
 
-		return { tagMap, authorMap, projectMap, ipMap, charMap };
+		return { tagMap, authorMap, projectMap, ipMap, charMap, regionAuthorIds };
 	},
 
 	async _restoreMediaRecords(
@@ -953,10 +1068,13 @@ export const BackupService = {
 	},
 
 	/**
-	 * Imports media data from a ZIP file path.
+	 * Imports media data from an NDJSON file.
 	 */
-	async importSourceNdjson(mediaSourceId: string, ndjsonFilePath: string) {
-		const readline = await import("node:readline");
+	async importSourceNdjson(
+		mediaSourceId: string,
+		ndjsonFilePath: string,
+		job?: Job,
+	) {
 		const fsSync = await import("node:fs");
 
 		if (!fsSync.existsSync(ndjsonFilePath)) {
@@ -968,7 +1086,7 @@ export const BackupService = {
 		}
 
 		const fileStream = fsSync.createReadStream(ndjsonFilePath);
-		const rl = readline.createInterface({
+		const rl = createInterface({
 			input: fileStream,
 			crlfDelay: Infinity,
 		});
@@ -977,38 +1095,44 @@ export const BackupService = {
 		let totalProcessed = 0;
 		let totalSkipped = 0;
 		const allErrors: string[] = [];
+		const warnings = new Set<string>();
 
 		const flushBatch = async () => {
 			if (batch.length === 0) return;
-			const result = await this.restoreSource(mediaSourceId, batch);
+			const result = await this.restoreSource(mediaSourceId, batch, job);
 			totalProcessed += result.processed;
 			totalSkipped += result.skipped;
 			allErrors.push(...result.errors);
+			for (const warning of result.warnings ?? []) warnings.add(warning);
 			batch = [];
 		};
 
-		for await (const line of rl) {
-			if (!line.trim()) continue;
-			try {
-				const item: unknown = JSON.parse(line);
-				batch.push(item);
-				if (batch.length >= 2000) {
-					await flushBatch();
+		try {
+			for await (const line of rl) {
+				if (!line.trim()) continue;
+				try {
+					const item: unknown = JSON.parse(line);
+					batch.push(item);
+				} catch (e) {
+					allErrors.push(`Failed to parse line: ${getErrorMessage(e)}`);
 				}
-			} catch (e) {
-				allErrors.push(`Failed to parse line: ${getErrorMessage(e)}`);
+				if (batch.length >= 2000) await flushBatch();
 			}
+			await flushBatch();
+		} finally {
+			rl.close();
+			fileStream.destroy();
 		}
-		await flushBatch();
 
 		return {
 			importedCount: totalProcessed,
 			skippedCount: totalSkipped,
 			errors: allErrors,
+			...(warnings.size ? { warnings: [...warnings] } : {}),
 		};
 	},
 
-	async importSourceTar(mediaSourceId: string, tarFilePath: string) {
+	async importSourceTar(mediaSourceId: string, tarFilePath: string, job?: Job) {
 		const mediaSource = await db.query.mediaSources.findFirst({
 			where: { id: mediaSourceId },
 		});
@@ -1023,7 +1147,6 @@ export const BackupService = {
 
 		try {
 			const imagesDir = path.join(extractDir, "images");
-			await fs.mkdir(imagesDir);
 			await extractBackupTar(tarFilePath, extractDir);
 			const ndjsonPath = path.join(extractDir, "dump.ndjson");
 			if (!(await fs.stat(ndjsonPath)).isFile()) {
@@ -1031,6 +1154,16 @@ export const BackupService = {
 			}
 
 			const driver = getDriver(mediaSource);
+			const includesOriginals =
+				(await fs.stat(imagesDir, { throwIfNoEntry: false }))?.isDirectory() ??
+				false;
+			await verifyTarOriginals(
+				ndjsonPath,
+				includesOriginals
+					? imagesDir
+					: localConnectionSchema.parse(mediaSource.connectionInfo).path,
+				includesOriginals,
+			);
 
 			const restoreImagesRecursive = async (
 				dir: string,
@@ -1042,23 +1175,38 @@ export const BackupService = {
 					if (entry.isDirectory()) {
 						await restoreImagesRecursive(fullPath, relPath);
 					} else {
-						await driver.put(relPath, await fs.readFile(fullPath));
+						const bytes = await fs.readFile(fullPath);
+						if (job)
+							await driver.put(relPath, bytes, (rename) =>
+								db.transaction(async (tx) => {
+									await lockCurrentJob(tx, job);
+									await rename();
+								}),
+							);
+						else await driver.put(relPath, bytes);
 					}
 				}
 			};
 
-			await restoreImagesRecursive(imagesDir);
+			if (includesOriginals) await restoreImagesRecursive(imagesDir);
 
 			const restoreResult = await this.importSourceNdjson(
 				mediaSourceId,
 				ndjsonPath,
+				job,
 			);
 
+			if (restoreResult.skippedCount || restoreResult.errors.length)
+				throw new Error(
+					`Incomplete TAR restore: ${restoreResult.skippedCount} skipped, ${restoreResult.errors.length} errors`,
+				);
 			return {
 				success: true,
+				includesOriginals,
 				importedCount: restoreResult.importedCount,
 				skippedCount: restoreResult.skippedCount,
 				errors: restoreResult.errors,
+				...(restoreResult.warnings ? { warnings: restoreResult.warnings } : {}),
 				message: `Successfully imported ${restoreResult.importedCount} items (Skipped: ${restoreResult.skippedCount})`,
 			};
 		} finally {
@@ -1148,15 +1296,10 @@ export const BackupService = {
 
 					const includeImages = options?.includeImages ?? true;
 					if (includeImages) {
+						// Keep the mode explicit even for an empty source.
+						archive.entry({ name: "images/", type: "directory" });
 						for await (const filePath of iterateImagePaths(imagePathsPath)) {
-							let file: Awaited<ReturnType<typeof driver.getStream>>;
-							try {
-								file = await driver.getStream(filePath);
-							} catch {
-								// Ignore missing files, matching the previous export behavior.
-								continue;
-							}
-
+							const file = await driver.getStream(filePath);
 							await appendTarEntry(
 								archive,
 								`images/${filePath}`,
@@ -1209,6 +1352,7 @@ export const BackupService = {
 				const accounts = author.accounts ?? [];
 				const account = accounts[0];
 				return {
+					id: author.id,
 					name: author.name,
 					accountId: account?.accountId ?? null,
 					platform: account?.platform ?? undefined,

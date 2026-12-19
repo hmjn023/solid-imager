@@ -1,3 +1,5 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
+import { CCIP_MODEL, CCIP_EMBEDDING_VERSION } from "@solid-imager/core/search";
 import type {
 	Media,
 	SimilarMediaSearchResponse,
@@ -13,10 +15,7 @@ import type {
 import type { ILogger } from "../ports/logger";
 import type { ITaggingService } from "../ports/tagging-service";
 
-/** Model identifier used to partition current CCIP vectors. */
-export const CCIP_MODEL = "ccip-caformer-24-randaug-pruned";
-/** Version of the current CCIP embedding space. */
-export const CCIP_EMBEDDING_VERSION = 1;
+export { CCIP_MODEL, CCIP_EMBEDDING_VERSION };
 
 /** Storage, inference and media dependencies used for CCIP extraction and search. */
 export type CcipVectorServiceDeps = {
@@ -43,6 +42,7 @@ export class CcipVectorService {
 		mediaSourceId: string,
 		mediaId: string,
 		force = false,
+		owner?: VectorJobAttempt,
 	): Promise<{ record: CcipVectorRecord; skipped: boolean }> {
 		const existing = force
 			? null
@@ -53,7 +53,8 @@ export class CcipVectorService {
 			existing,
 		);
 		if (!result.skipped) {
-			await this.deps.vectorStore.upsert(result.record);
+			if (owner) await this.deps.vectorStore.upsert(result.record, owner);
+			else await this.deps.vectorStore.upsert(result.record);
 		}
 		return result;
 	}
@@ -72,6 +73,7 @@ export class CcipVectorService {
 		mediaIds: string[],
 		force = false,
 		concurrency = 1,
+		owner?: VectorJobAttempt,
 	): Promise<
 		PromiseSettledResult<{
 			mediaId: string;
@@ -101,8 +103,18 @@ export class CcipVectorService {
 				? [result.value.record]
 				: [],
 		);
-		await this.deps.vectorStore.upsertMany(records);
+		if (owner) await this.deps.vectorStore.upsertMany(records, owner);
+		else await this.deps.vectorStore.upsertMany(records);
 		return results;
+	}
+
+	/** Null means the current record already satisfies the request. */
+	async computeRecord(sourceId: string, mediaId: string, force = true) {
+		const existing = force
+			? null
+			: await this.deps.vectorStore.get(mediaId, this.currentVectorQuery());
+		const result = await this.prepareExtraction(sourceId, mediaId, existing);
+		return result.skipped ? null : result.record;
 	}
 
 	private async prepareExtraction(

@@ -97,7 +97,7 @@ export interface UseSearchPageOptions {
 	sortOrder: () => "asc" | "desc";
 	limit: () => number;
 	scrollY: () => number;
-	setScrollY: (y: number) => void;
+	setScrollY: (y: number, historyEntryKey?: string) => void;
 	setOffset: (o: number) => void;
 	mode?: () => "simple" | "pro";
 	similarityAnchorMediaId?: () => string | null;
@@ -376,8 +376,8 @@ export function useSearchPage(
 	const isRestored = useScrollRestoration({
 		restoreKey: () => historyEntryKey?.() ?? "search",
 		getPosition: () => scrollY(),
-		setPosition: (_key, position) => {
-			setScrollY(position);
+		setPosition: (key, position) => {
+			setScrollY(position, historyEntryKey ? key : undefined);
 		},
 		isReady: () => isSearchStateRestored() && results.current(),
 		hasNextPage: () => searchResultQuery().hasNextPage,
@@ -394,10 +394,14 @@ export function useSearchPage(
 	});
 
 	const handleSearch = () => {
+		const previous = historyEntryKey?.();
 		setOffset(0);
-		setScrollY(0);
-		scrollToPosition(options.scrollContainerSelector, 0);
 		commitSearchHistory?.();
+		const current = historyEntryKey?.();
+		setScrollY(0, current);
+		// On push, restoration saves the outgoing offset before scrolling to zero.
+		if (previous === current)
+			scrollToPosition(options.scrollContainerSelector, 0);
 	};
 
 	const [loadMoreRef, setLoadMoreRef] = createSignal<

@@ -1,0 +1,428 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "45508d4c-ca0a-47be-8af9-07a04ee5be94",
+  "prevIds": [
+    "72472180-b136-4072-b161-5c9bd1aaaa2e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "source_sync_changes"
+      ],
+      "writes": [
+        "s|tbl|public.source_sync_changes",
+        "n|tbl|public.source_sync_changes",
+        "e|tbl|public.source_sync_changes",
+        "n|rel|public.source_sync_changes",
+        "n|type|public.source_sync_changes",
+        "n|rel|public.source_sync_changes_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "source_sync_runs"
+      ],
+      "writes": [
+        "s|tbl|public.source_sync_runs",
+        "n|tbl|public.source_sync_runs",
+        "e|tbl|public.source_sync_runs",
+        "n|rel|public.source_sync_runs",
+        "n|type|public.source_sync_runs",
+        "n|rel|public.source_sync_runs_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "source_sync_changes",
+        "source_dirty_path"
+      ],
+      "writes": [
+        "s|idx|public.source_dirty_path",
+        "n|idx|public.source_dirty_path",
+        "e|idx|public.source_dirty_path",
+        "n|rel|public.source_dirty_path"
+      ],
+      "reads": [
+        "n|tbl|public.source_sync_changes",
+        "n|sch|public",
+        "n|col|public.source_sync_changes.source_id",
+        "n|col|public.source_sync_changes.file_path"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "source_sync_changes"
+      ],
+      "writes": [
+        "s|fk|public.source_sync_changes.source_sync_changes_source_id_source_sync_runs_source_id_fkey",
+        "n|fk|public.source_sync_changes.source_sync_changes_source_id_source_sync_runs_source_id_fkey",
+        "e|fk|public.source_sync_changes.source_sync_changes_source_id_source_sync_runs_source_id_fkey",
+        "n|con|public.source_sync_changes.source_sync_changes_source_id_source_sync_runs_source_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.source_sync_changes",
+        "n|sch|public",
+        "n|tbl|public.source_sync_runs",
+        "n|sch|public",
+        "n|col|public.source_sync_changes.source_id",
+        "n|col|public.source_sync_runs.source_id",
+        "e|uniqueness|public.source_sync_runs.source_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "source_sync_runs"
+      ],
+      "writes": [
+        "s|fk|public.source_sync_runs.source_sync_runs_source_id_media_sources_id_fkey",
+        "n|fk|public.source_sync_runs.source_sync_runs_source_id_media_sources_id_fkey",
+        "e|fk|public.source_sync_runs.source_sync_runs_source_id_media_sources_id_fkey",
+        "n|con|public.source_sync_runs.source_sync_runs_source_id_media_sources_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.source_sync_runs",
+        "n|sch|public",
+        "n|tbl|public.media_sources",
+        "n|sch|public",
+        "n|col|public.source_sync_runs.source_id",
+        "n|col|public.media_sources.id",
+        "e|uniqueness|public.media_sources.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "source_sync_changes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "source_sync_runs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "source_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "file_path",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "revision",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "operation",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "source_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "generation",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "target",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "completed",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "claim_token",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "lease_expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "source_dirty_path",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "source_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "file_path",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "source_sync_changes_source_id_source_sync_runs_source_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "source_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "source_sync_runs",
+        "columnsTo": [
+          "source_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "source_sync_runs_source_id_media_sources_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "source_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media_sources",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "source_sync_changes_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "source_sync_runs_pkey",
+        "columns": [
+          "source_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_changes",
+        "name": "source_operation",
+        "value": "\"operation\" in ('upsert','delete')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "source_sync_runs",
+        "name": "sync_watermarks",
+        "value": "\"completed\"<=\"target\" and \"target\"<=\"generation\" and (\"claim_token\" is null)=(\"lease_expires_at\" is null)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

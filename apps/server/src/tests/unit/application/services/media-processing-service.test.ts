@@ -135,6 +135,7 @@ describe("MediaProcessingService", () => {
 				});
 				mockMediaRepo.findById.mockResolvedValue({
 					id: mediaId,
+					mediaSourceId,
 					filePath: "clip.mp4",
 					mediaType,
 				});
@@ -165,6 +166,7 @@ describe("MediaProcessingService", () => {
 			});
 			mockMediaRepo.findById.mockResolvedValue({
 				id: mediaId,
+				mediaSourceId,
 				filePath: "clip.mp4",
 				mediaType: "video",
 			});
@@ -177,6 +179,7 @@ describe("MediaProcessingService", () => {
 		it("does not enqueue visual inference for audio or when automatic flags are disabled", async () => {
 			mockMediaRepo.findById.mockResolvedValue({
 				id: mediaId,
+				mediaSourceId,
 				filePath: "clip.mp4",
 				mediaType: "video",
 			});
@@ -188,6 +191,7 @@ describe("MediaProcessingService", () => {
 			});
 			mockMediaRepo.findById.mockResolvedValue({
 				id: mediaId,
+				mediaSourceId,
 				filePath: "audio.mp3",
 				mediaType: "audio",
 			});
@@ -204,6 +208,7 @@ describe("MediaProcessingService", () => {
 			});
 			mockMediaRepo.findById.mockResolvedValue({
 				id: mediaId,
+				mediaSourceId,
 				filePath: "clip.mp4",
 				mediaType: "video",
 			});

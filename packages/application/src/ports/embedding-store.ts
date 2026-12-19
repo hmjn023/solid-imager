@@ -1,3 +1,4 @@
+import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import type { SimilarMediaScore } from "@solid-imager/core/tagging";
 
 /** An image embedding with its model, version and source media modification time. */
@@ -18,7 +19,7 @@ export interface IEmbeddingEncoder {
 /** Persist image embeddings and retrieve paginated similarity candidates. */
 export interface IEmbeddingStore {
 	get(mediaId: string): Promise<ImageEmbedding | null>;
-	upsert(record: ImageEmbedding): Promise<void>;
+	upsert(record: ImageEmbedding, owner?: VectorJobAttempt): Promise<void>;
 	search(
 		vector: number[],
 		options: {

@@ -7,7 +7,10 @@ export type IImageProcessor = {
 		quality: number,
 	): Promise<void>;
 
-	extractMetadata(mediaPath: string): Promise<{
+	extractMetadata(
+		mediaPath: string,
+		strict?: boolean,
+	): Promise<{
 		tags: { name: string; type: "positive" | "negative" }[];
 		prompt: unknown;
 		workflow: unknown;

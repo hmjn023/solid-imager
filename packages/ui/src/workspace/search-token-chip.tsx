@@ -12,10 +12,12 @@ export type SearchTokenChipProps = {
 };
 
 export function SearchTokenChip(props: SearchTokenChipProps) {
+	const removable = () => props.removable !== false && props.onRemove;
 	return (
 		<span
 			class={cn(
-				"inline-flex min-h-11 max-w-52 items-center gap-1 rounded px-1.5 font-medium text-label-sm sm:h-6 sm:min-h-6",
+				"inline-flex min-h-11 max-w-52 items-center gap-1 px-1.5 font-medium text-label-sm sm:h-6 sm:min-h-6",
+				removable() ? "rounded-full" : "rounded",
 				props.destructive
 					? "bg-error text-error-foreground"
 					: "bg-accent text-primary",
@@ -24,10 +26,10 @@ export function SearchTokenChip(props: SearchTokenChipProps) {
 			data-slot="search-token-chip"
 		>
 			<span class="truncate">{props.label}</span>
-			<Show when={props.removable !== false && props.onRemove}>
+			<Show when={removable()}>
 				<button
 					aria-label={props.removeLabel}
-					class="flex size-11 shrink-0 items-center justify-center rounded hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-4"
+					class="flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-foreground/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-4"
 					onClick={() => props.onRemove?.()}
 					type="button"
 				>

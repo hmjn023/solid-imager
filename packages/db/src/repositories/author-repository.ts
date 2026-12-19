@@ -1,3 +1,4 @@
+import { bindJsonb } from "../jsonb";
 import type {
 	Author,
 	AuthorAccount,
@@ -129,7 +130,7 @@ async function lockIdentities(client: DrizzleExecutor, keys: string[]) {
 	}
 	await client.execute(sql`
 		SELECT pg_advisory_xact_lock(hashtextextended(identity_key, 0))
-		FROM jsonb_array_elements_text(${JSON.stringify(ordered)}::jsonb)
+		FROM jsonb_array_elements_text(${bindJsonb(ordered)})
 			WITH ORDINALITY AS identities(identity_key, position)
 		ORDER BY position
 	`);

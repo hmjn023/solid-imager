@@ -2,6 +2,7 @@ import { ResourceConflictError } from "@solid-imager/core/errors";
 import { eq, inArray, or, sql } from "drizzle-orm";
 import {
 	mediaTags,
+	regionLinks,
 	relatedTagFrequencies,
 	tagNameRedirects,
 	tags,
@@ -93,6 +94,19 @@ export async function mergeTag(
 			where (excluded.source = 'manual' and ${mediaTags.source} <> 'manual')
 				or ((excluded.source = 'manual') = (${mediaTags.source} = 'manual')
 					and coalesce(excluded.confidence, 1) > coalesce(${mediaTags.confidence}, 1))
+		`);
+		// Explicit choices beat predictions. Keep the canonical choice if both are explicit.
+		await db.execute(sql`
+			insert into ${regionLinks} (region_id, tag_id, origin, confidence)
+			select region_id, ${target.id}, origin, confidence
+			from ${regionLinks} where tag_id = ${source.id}
+			order by region_id
+			on conflict (region_id, tag_id) do update
+			set origin = excluded.origin, confidence = excluded.confidence
+			where ${regionLinks.origin} = 'ai' and (
+				excluded.origin <> 'ai'
+				or coalesce(excluded.confidence, -1) > coalesce(${regionLinks.confidence}, -1)
+			)
 		`);
 		await db
 			.update(tagNameRedirects)

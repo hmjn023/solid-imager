@@ -31,6 +31,7 @@ export type MediaSourceEntry = z.infer<typeof mediaSourceEntrySchema>;
 /**
  * Defines the interface for media source drivers.
  */
+export type PublishFile = (rename: () => Promise<void>) => Promise<void>;
 export type MediaSourceDriver = {
 	/**
 	 * Tests the connection to the media source.
@@ -56,7 +57,7 @@ export type MediaSourceDriver = {
 	/**
 	 * Writes content to a file within the media source.
 	 */
-	put(path: string, content: Buffer): Promise<void>;
+	put(path: string, content: Buffer, publish?: PublishFile): Promise<void>;
 
 	/**
 	 * Creates a new directory within the media source.

@@ -1,4 +1,3 @@
-import { mkdirSync } from "node:fs";
 import { config as dotenvConfig } from "dotenv";
 import type { Config } from "drizzle-kit";
 import { createPglite } from "./src/infrastructure/db/pglite";
@@ -17,11 +16,8 @@ if (host === "pglite") {
 	const needsConnection = ["migrate", "push", "pull", "studio", "mcp"].includes(
 		process.argv[2] ?? "",
 	);
-	if (needsConnection) {
-		mkdirSync(dataDir, { recursive: true });
-	}
 	config = {
-		schema: "./src/infrastructure/db/schema.ts",
+		schema: "./drizzle-schema.ts",
 		out: "./drizzle",
 		dialect: "postgresql",
 		driver: "pglite",
@@ -46,7 +42,7 @@ if (host === "pglite") {
 			? { rejectUnauthorized: false }
 			: /^(prefer|require|verify-ca|verify-full)$/.test(sslMode);
 	config = {
-		schema: "./src/infrastructure/db/schema.ts",
+		schema: "./drizzle-schema.ts",
 		out: "./drizzle",
 		dialect: "postgresql",
 		schemaFilter: ["public"],

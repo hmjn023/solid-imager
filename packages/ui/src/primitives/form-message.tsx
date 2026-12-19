@@ -51,6 +51,7 @@ export function FormFieldMessage(props: FormFieldMessageProps): JSX.Element {
 
 export type FormErrorProps = {
 	message?: string | null;
+	action?: JSX.Element;
 	class?: string;
 };
 
@@ -59,6 +60,7 @@ export function FormError(props: FormErrorProps): JSX.Element {
 	const renderAlert = (message: string) => (
 		<Alert class="bg-destructive/10 p-3" variant="destructive">
 			<AlertDescription>{message}</AlertDescription>
+			{props.action}
 		</Alert>
 	);
 

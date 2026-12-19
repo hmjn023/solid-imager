@@ -4,7 +4,7 @@
 
 import type { Transaction } from "@solid-imager/core/ports";
 import type { MediaMetadataContext } from "@solid-imager/core/media";
-import type { ImportWorkOwner, Job } from "@solid-imager/core/jobs";
+import type { ImportWorkOwner, Job, JobOutput } from "@solid-imager/core/jobs";
 import { services } from "~/infrastructure/service-registry";
 
 export const MediaProcessingService = {
@@ -19,8 +19,10 @@ export const MediaProcessingService = {
 			.registerAndProcess(mediaSourceId, relativePath, contextMetadata, owner);
 	},
 
-	executeProcessMediaJob: async (job: Job) => {
-		return services.getMediaProcessingService().executeProcessMediaJob(job);
+	executeProcessMediaJob: async (job: Job, output?: JobOutput) => {
+		return services
+			.getMediaProcessingService()
+			.executeProcessMediaJob(job, output);
 	},
 
 	addContextMetadataToExistingMedia: async (

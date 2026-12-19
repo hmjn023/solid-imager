@@ -1,5 +1,8 @@
+import type { processMediaTicket } from "../jobs/media-tickets";
+import { isRecord } from "@solid-imager/core/utils";
+import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
 import type { DeferredActions } from "@solid-imager/application/media";
-import type { Job } from "@solid-imager/core/jobs";
+import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import {
 	processAutoTaggingJob,
@@ -16,7 +19,10 @@ import { mediaDeletionEffects } from "./media-deletion-effects";
 
 /** Thumbnail operations injected into job dispatch to avoid a direct module dependency. */
 export type ThumbnailJobHandlers = {
-	processThumbnailGenerationJob: (job: Job) => Promise<void>;
+	processThumbnailGenerationJob: (
+		job: Job,
+		output?: JobOutput,
+	) => Promise<void>;
 };
 
 let thumbnailJobHandlers: ThumbnailJobHandlers | undefined;
@@ -36,68 +42,126 @@ function getThumbnailJobHandlers(): ThumbnailJobHandlers {
 }
 
 /** Dispatches a job to its type-specific handler; most types require a media source ID. */
-export async function processJob(job: Job) {
-	if (job.type === "tag_dictionary_refresh") {
-		const { processTagDictionaryRefresh } =
-			await import("./tag-dictionary-service");
-		return processTagDictionaryRefresh(job);
+export async function processJob(
+	job: Job,
+	signal?: AbortSignal,
+	output?: JobOutput,
+	runTicket?: typeof processMediaTicket,
+) {
+	signal?.throwIfAborted();
+	const parsed = workerJobSchema.safeParse(job);
+	if (!parsed.success) {
+		const issues = parsed.error.issues;
+		if (issues.some((issue) => issue.path[0] === "type"))
+			throw new Error("Unsupported job type");
+		if (issues.some((issue) => issue.path[0] === "mediaSourceId"))
+			throw new Error(`Job ${job.id} missing mediaSourceId or invalid source`);
+		throw parsed.error;
 	}
-	const mediaSourceId = job.mediaSourceId;
 	if (
-		!mediaSourceId &&
-		job.type !== "bulk_tagging_dispatch" &&
-		job.type !== "batch_ccip_dispatch" &&
-		job.type !== "character_clustering" &&
-		job.type !== "extract_embedding_batch"
-	) {
-		throw new Error(`Job ${job.id} missing mediaSourceId`);
-	}
-
-	if (job.type === "character_clustering") {
-		const { processCharacterClusteringJob } =
-			await import("./character-clustering-job-service");
-		return processCharacterClusteringJob(job, services.getJobRepository());
-	} else if (job.type === "processMedia") {
-		const { MediaProcessingService } =
-			await import("~/infrastructure/services/media-processing-service");
-		await MediaProcessingService.executeProcessMediaJob(job);
-	} else if (job.type === "import_upload" || job.type === "import_register") {
-		const { replayImportSubmission } =
-			await import("./import-submission-retry");
-		return replayImportSubmission(job);
-	} else if (job.type === "downloadImage") {
-		const { processDownloadJob } =
-			await import("~/infrastructure/jobs/download-jobs");
-		await processDownloadJob(job);
-	} else if (job.type === "auto_tagging") {
-		await processAutoTaggingJob(job);
-	} else if (job.type === "extract_embedding_vector") {
-		const { processEmbeddingExtractionJob } =
-			await import("~/infrastructure/jobs/embedding-jobs");
-		await processEmbeddingExtractionJob(job);
-	} else if (job.type === "extract_embedding_batch") {
-		const { processEmbeddingBatchJob } =
-			await import("~/infrastructure/jobs/embedding-jobs");
-		await processEmbeddingBatchJob(job);
-	} else if (job.type === "extract_ccip_vector") {
-		const { processCcipExtractionJob } =
-			await import("~/infrastructure/jobs/ccip-jobs");
-		await processCcipExtractionJob(job);
-	} else if (job.type === "bulk_tagging_dispatch") {
-		await processBulkTaggingDispatchJob(job);
-	} else if (job.type === "batch_ccip_dispatch") {
-		const { processBatchCcipDispatchJob } =
-			await import("~/infrastructure/jobs/ccip-jobs");
-		await processBatchCcipDispatchJob(job);
-	} else if (job.type === "generate_thumbnail") {
-		await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
-	} else if (job.type === "source_export") {
-		await processSourceExportJob(job);
-	} else if (job.type === "source_restore") {
-		return processSourceRestoreJob(job);
-	} else {
-		throw new Error("Unsupported job type");
-	}
+		output &&
+		runTicket &&
+		"mediaPlan" in parsed.data &&
+		parsed.data.mediaPlan &&
+		(await runTicket(job, output, parsed.data.mediaPlan, signal))
+	)
+		return;
+	return parsed.data.execute({
+		async refreshDictionary() {
+			const { processTagDictionaryRefresh } =
+				await import("./tag-dictionary-service");
+			return processTagDictionaryRefresh(job);
+		},
+		async clusterCharacters() {
+			const { processCharacterClusteringJob } =
+				await import("./character-clustering-job-service");
+			return processCharacterClusteringJob(job, services.getJobRepository());
+		},
+		async prepareMedia(mediaId: string) {
+			const { MediaProcessingService } =
+				await import("~/infrastructure/services/media-processing-service");
+			if (output && job.mediaSourceId) {
+				const { prepareMediaGuard } = await import("../jobs/media-guard");
+				const guard = await prepareMediaGuard(
+					job.mediaSourceId,
+					mediaId,
+					undefined,
+					isRecord(job.payload) ? job.payload.workRevision : undefined,
+				);
+				await MediaProcessingService.executeProcessMediaJob(job, output);
+				const save = output.write;
+				output.write = async (tx, queue) => {
+					await guard(tx);
+					await save?.(tx, queue);
+				};
+			} else await MediaProcessingService.executeProcessMediaJob(job);
+			return;
+		},
+		async submitImport() {
+			const { replayImportSubmission } =
+				await import("./import-submission-retry");
+			return replayImportSubmission(job);
+		},
+		async download() {
+			const { processDownloadJob } =
+				await import("~/infrastructure/jobs/download-jobs");
+			await processDownloadJob(job);
+			return;
+		},
+		async tagRegion(payload, sourceId) {
+			if (!output) throw new Error("Claimed output required");
+			const { prepareRegionTags } = await import("../jobs/region-tagging");
+			await prepareRegionTags(payload, sourceId, output);
+		},
+		async tag() {
+			await processAutoTaggingJob(job, output);
+			return;
+		},
+		async embed() {
+			const { processEmbeddingExtractionJob } =
+				await import("~/infrastructure/jobs/embedding-jobs");
+			await processEmbeddingExtractionJob(job, output);
+			return;
+		},
+		async embedBatch() {
+			const { processEmbeddingBatchJob } =
+				await import("~/infrastructure/jobs/embedding-jobs");
+			await processEmbeddingBatchJob(job, signal);
+			return;
+		},
+		async extractCcip() {
+			const { processCcipExtractionJob } =
+				await import("~/infrastructure/jobs/ccip-jobs");
+			await processCcipExtractionJob(job, output);
+			return;
+		},
+		async dispatchTags() {
+			await processBulkTaggingDispatchJob(job, output);
+			return;
+		},
+		async dispatchCcip() {
+			const { processBatchCcipDispatchJob } =
+				await import("~/infrastructure/jobs/ccip-jobs");
+			await processBatchCcipDispatchJob(job, signal, output);
+			return;
+		},
+		async thumbnail() {
+			if (output)
+				await getThumbnailJobHandlers().processThumbnailGenerationJob(
+					job,
+					output,
+				);
+			else await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
+			return;
+		},
+		async exportSource() {
+			await processSourceExportJob(job, output);
+			return;
+		},
+		async restoreSource() {
+			return processSourceRestoreJob(job);
+		},
+	});
 }
 
 async function dispatchDeferredJobs(groups: DeferredActions["jobs"]) {
@@ -113,7 +177,19 @@ async function dispatchDeferredJobs(groups: DeferredActions["jobs"]) {
 			},
 		})),
 	);
-	if (pending.length) await services.getJobRepository().enqueueMany(pending);
+	if (!pending.length) return;
+	const repo = services.getJobRepository();
+	const remaining = [];
+	for (const job of pending) {
+		if (
+			job.type === "processMedia" &&
+			job.payload.mediaId &&
+			repo.requestMediaProcessing
+		)
+			await repo.requestMediaProcessing(job.mediaSourceId, job.payload.mediaId);
+		else remaining.push(job);
+	}
+	if (remaining.length) await repo.enqueueMany(remaining);
 }
 
 /** Runs post-commit work so job or cleanup errors cannot suppress notifications. */

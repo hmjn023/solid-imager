@@ -1,3 +1,4 @@
+import { activeRuns } from "@solid-imager/db";
 import { randomUUID } from "node:crypto";
 import {
 	CCIP_EMBEDDING_VERSION,
@@ -69,7 +70,7 @@ describe("AI batch target counts", () => {
 	});
 	afterEach(async () => {
 		await database.delete(schema.mediaSources);
-		await database.delete(schema.jobs);
+		await database.delete(activeRuns);
 		vi.clearAllMocks();
 	});
 	afterAll(async () => client?.close());
@@ -241,17 +242,20 @@ describe("AI batch target counts", () => {
 				status: "in_progress",
 				payload: { total: expected.length, processed: 0, failed: 0 },
 			});
-			const dispatch = await repository.create({
+			await repository.create({
 				type: "bulk_tagging_dispatch",
 				parentId: parent.id,
 				payload: { mediaSourceId: local, force, batchSize: 1 },
+			});
+			const [dispatch] = await repository.claimPending(1, {
+				includeTypes: ["bulk_tagging_dispatch"],
 			});
 			await processBulkTaggingDispatchJob(dispatch);
 			await processBulkTaggingDispatchJob(dispatch);
 			const children = await database
 				.select()
-				.from(schema.jobs)
-				.where(eq(schema.jobs.parentId, parent.id));
+				.from(activeRuns)
+				.where(eq(activeRuns.parentId, parent.id));
 			const targets = children.filter((child) => child.type === "auto_tagging");
 			expect(
 				targets
@@ -298,17 +302,20 @@ describe("AI batch target counts", () => {
 				status: "in_progress",
 				payload: { total: expected.length, processed: 0, failed: 0 },
 			});
-			const dispatch = await repository.create({
+			await repository.create({
 				type: "batch_ccip_dispatch",
 				parentId: parent.id,
 				payload: { mediaSourceId: local, force, batchSize: 1 },
+			});
+			const [dispatch] = await repository.claimPending(1, {
+				includeTypes: ["batch_ccip_dispatch"],
 			});
 			await processBatchCcipDispatchJob(dispatch);
 			await processBatchCcipDispatchJob(dispatch);
 			const children = await database
 				.select()
-				.from(schema.jobs)
-				.where(eq(schema.jobs.parentId, parent.id));
+				.from(activeRuns)
+				.where(eq(activeRuns.parentId, parent.id));
 			const targets = children.filter(
 				(child) => child.type === "extract_ccip_vector",
 			);
@@ -342,10 +349,13 @@ describe("AI batch target counts", () => {
 			parentId: parent.id,
 			payload: JSON.stringify({ mediaIds: ids, force: true }),
 		});
-		const dispatch = await repository.create({
+		await repository.create({
 			type: "batch_ccip_dispatch",
 			parentId: parent.id,
 			payload: { mediaSourceId: sourceId, force: true },
+		});
+		const [dispatch] = await repository.claimPending(1, {
+			includeTypes: ["batch_ccip_dispatch"],
 		});
 		await processBatchCcipDispatchJob(dispatch);
 		expect((await repository.findById(parent.id))?.payload).toMatchObject({
@@ -353,20 +363,51 @@ describe("AI batch target counts", () => {
 		});
 		for (let i = 0; i < 2; i++) {
 			expect(
-				await repository.recordBatchChildOutcome(parent.id, child.id, 0, 2, 1),
+				await repository.recordBatchChildOutcome(
+					parent.id,
+					child.id,
+					0,
+					2,
+					1,
+					child.claimToken,
+				),
 			).toMatchObject({ processed: 2, failed: 1, total: 3 });
 		}
-		await repository.update(child.id, { attemptCount: 1 });
+		await database
+			.update(activeRuns)
+			.set({ attemptCount: 1 })
+			.where(eq(activeRuns.id, child.id));
 		expect(
-			await repository.recordBatchChildOutcome(parent.id, child.id, 0, 0, 3),
+			await repository.recordBatchChildOutcome(
+				parent.id,
+				child.id,
+				0,
+				0,
+				3,
+				child.claimToken,
+			),
 		).toBeNull();
 		expect(
-			await repository.recordBatchChildOutcome(parent.id, child.id, 1, 3, 0),
+			await repository.recordBatchChildOutcome(
+				parent.id,
+				child.id,
+				1,
+				3,
+				0,
+				child.claimToken,
+			),
 		).toMatchObject({ processed: 3, failed: 0, total: 3 });
 		// Retrying a child of a closed historical batch cannot add another item to it.
 		await repository.update(parent.id, { status: "completed" });
 		expect(
-			await repository.recordBatchChildOutcome(parent.id, child.id, 1, 1, 2),
+			await repository.recordBatchChildOutcome(
+				parent.id,
+				child.id,
+				1,
+				1,
+				2,
+				child.claimToken,
+			),
 		).toBeNull();
 		expect((await repository.findById(parent.id))?.payload).toMatchObject({
 			processed: 3,

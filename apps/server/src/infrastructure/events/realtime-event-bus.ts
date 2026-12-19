@@ -1,3 +1,4 @@
+import { afterJobCommit } from "../db/job-effects";
 import {
 	jobBadgeCache,
 	libraryStatisticsCache,
@@ -106,7 +107,9 @@ export const RealtimeEventBus = {
 		data: SourceEventData<TName>,
 	): void {
 		const event = sourceEventSchema.parse({ event: eventType, data });
-		publishSourceEvent(mediaSourceId, event);
+		if (event.event === "media-added")
+			afterJobCommit(() => publishSourceEvent(mediaSourceId, event));
+		else publishSourceEvent(mediaSourceId, event);
 	},
 
 	publishSourceCommand(
@@ -117,7 +120,9 @@ export const RealtimeEventBus = {
 			event: command.event,
 			data: command.payload,
 		});
-		publishSourceEvent(mediaSourceId, event);
+		if (event.event === "media-added")
+			afterJobCommit(() => publishSourceEvent(mediaSourceId, event));
+		else publishSourceEvent(mediaSourceId, event);
 	},
 
 	publishJob<TName extends JobEventName>(

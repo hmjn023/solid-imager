@@ -58,6 +58,7 @@ for (const [name, path] of [
 				name: "選択中のメディア",
 			});
 			await document.goto(path);
+			await expect(document.locator("body")).toHaveCSS("color-scheme", "light");
 			await expect(document.locator(primary)).toBeVisible();
 			await expect(document.locator(other)).toBeVisible();
 			await expect(inspector).toBeVisible();

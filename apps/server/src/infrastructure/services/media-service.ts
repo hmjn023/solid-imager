@@ -22,6 +22,12 @@ function getMediaService(): IMediaService {
 		sourceRepository: services.getSourceRepository(),
 		tagRepository: services.getTagRepository(),
 		jobRepository: services.getJobRepository(),
+		ensureMetadata: services.getJobRepository().requestMediaProcessing
+			? async (sourceId, mediaId, explicit) => {
+					const { ensureMediaOutput } = await import("../jobs/media-tasks");
+					await ensureMediaOutput(sourceId, mediaId, "metadata", explicit);
+				}
+			: undefined,
 		authorRepository: services.getAuthorRepository(),
 		projectRepository: services.getProjectRepository(),
 		characterRepository: services.getCharacterRepository(),
@@ -33,6 +39,10 @@ function getMediaService(): IMediaService {
 		mediaDeletionEffects,
 		logger,
 		deferredActionExecutor: { execute: executeDeferredActions },
+		async copyMediaRegions(sourceId, targetId, tx) {
+			const { copyMediaRegions } = await import("./region-transfer");
+			await copyMediaRegions(sourceId, targetId, tx);
+		},
 		mediaContextProcessor: {
 			addContextMetadataToExistingMedia(mediaId, context, tx) {
 				return services

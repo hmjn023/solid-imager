@@ -141,3 +141,61 @@ describe("media collection selection", () => {
 		expect(state.focusedId).toBe("three");
 	});
 });
+
+describe("remove-many", () => {
+	it("retains failed selections and unaffected cursors, replacing removed cursors in visible order", () => {
+		const state = {
+			selectedIds: new Set(["four", "three", "one", "two"]),
+			activeId: "three",
+			anchorId: "four",
+			focusedId: "two",
+		};
+		const next = reduceMediaCollectionSelection(
+			state,
+			{ type: "remove-many", ids: ["two", "three", "three", "missing"] },
+			visibleIds,
+		);
+		expectSelection(next, ["four", "one"]);
+		expect(next).toMatchObject({
+			activeId: "one",
+			anchorId: "four",
+			focusedId: "one",
+		});
+		expectSelection(select(next, "five", "range"), ["four", "five"]);
+		expectSelection(state, ["four", "three", "one", "two"]);
+		expect(
+			reduceMediaCollectionSelection(
+				next,
+				{ type: "remove-many", ids: ["missing"] },
+				visibleIds,
+			),
+		).toBe(next);
+		expect(
+			reduceMediaCollectionSelection(
+				next,
+				{ type: "remove-many", ids: ["one", "four"] },
+				visibleIds,
+			),
+		).toEqual(createEmptyMediaCollectionSelectionState());
+	});
+	it("removes explicit hidden IDs while preserving other hidden selections", () => {
+		const state = {
+			selectedIds: new Set(["one", "hidden", "removed"]),
+			activeId: "one",
+			anchorId: "removed",
+			focusedId: "five",
+		};
+		const next = reduceMediaCollectionSelection(
+			state,
+			{ type: "remove-many", ids: ["removed"] },
+			visibleIds,
+			{ hiddenSelectionPolicy: "preserve" },
+		);
+		expectSelection(next, ["one", "hidden"]);
+		expect(next).toMatchObject({
+			activeId: "one",
+			anchorId: "one",
+			focusedId: "five",
+		});
+	});
+});

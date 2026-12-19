@@ -18,6 +18,7 @@
     "./http": "./src/domain/contract/http-paths.ts",
     "./ips": "./src/public/ips.ts",
     "./jobs": "./src/public/jobs.ts",
+    "./processing": "./src/public/processing.ts",
     "./media": "./src/public/media.ts",
     "./media-tools": "./src/public/media-tools.ts",
     "./media/files": "./src/public/media-files.ts",

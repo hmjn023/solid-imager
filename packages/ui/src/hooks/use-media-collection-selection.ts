@@ -29,6 +29,7 @@ export type MediaCollectionSelectionAction<Id extends string = string> =
 			mode?: MediaCollectionSelectionMode;
 	  }
 	| { type: "select-all" }
+	| { type: "remove-many"; ids: readonly Id[] }
 	| { type: "clear" }
 	| { type: "focus"; id: Id | null }
 	| { type: "reconcile" };
@@ -52,6 +53,8 @@ export type MediaCollectionSelectionController<Id extends string = string> = {
 	readonly isSelected: (id: Id) => boolean;
 	readonly select: (id: Id, mode?: MediaCollectionSelectionMode) => void;
 	readonly selectAll: () => void;
+	/** Returns the remaining count before reactive reads catch up. */
+	readonly removeMany: (ids: readonly Id[]) => number;
 	readonly clear: () => void;
 	readonly setFocusedId: (id: Id | null) => void;
 	readonly reconcile: () => void;
@@ -201,6 +204,24 @@ export function reduceMediaCollectionSelection<Id extends string>(
 	const hiddenSelectionPolicy = options.hiddenSelectionPolicy ?? "remove";
 
 	switch (action.type) {
+		case "remove-many": {
+			const removed = new Set(action.ids);
+			const retained = (id: Id | null) =>
+				id !== null &&
+				!removed.has(id) &&
+				(hiddenSelectionPolicy === "preserve" || visibleIdSet.has(id));
+			const selectedIds = new Set([...state.selectedIds].filter(retained));
+			const activeId =
+				state.activeId !== null && selectedIds.has(state.activeId)
+					? state.activeId
+					: getFirstSelectedId(orderedIds, selectedIds);
+			return createNextState(state, {
+				selectedIds,
+				activeId,
+				anchorId: retained(state.anchorId) ? state.anchorId : activeId,
+				focusedId: retained(state.focusedId) ? state.focusedId : activeId,
+			});
+		}
 		case "clear":
 			return createNextState(state, createEmptyMediaCollectionSelectionState());
 		case "reconcile":
@@ -331,10 +352,10 @@ export function useMediaCollectionSelection<Id extends string>(
 	const selectedIds = () => state().selectedIds;
 	const isSelected = (id: Id) => selectedIds().has(id);
 
-	const dispatch = (action: MediaCollectionSelectionAction<Id>): void => {
+	const dispatch = (action: MediaCollectionSelectionAction<Id>) => {
 		const visible = visibleIds();
 		const committed = resolved();
-		setRequested((current) =>
+		return setRequested((current) =>
 			reduceMediaCollectionSelection(
 				current === committed.requested ? committed.state : current,
 				action,
@@ -353,6 +374,8 @@ export function useMediaCollectionSelection<Id extends string>(
 		isSelected,
 		select: (id, mode = "replace") => dispatch({ type: "select", id, mode }),
 		selectAll: () => dispatch({ type: "select-all" }),
+		removeMany: (ids) =>
+			dispatch({ type: "remove-many", ids }).selectedIds.size,
 		clear: () => dispatch({ type: "clear" }),
 		setFocusedId: (id) => dispatch({ type: "focus", id }),
 		reconcile: () => dispatch({ type: "reconcile" }),

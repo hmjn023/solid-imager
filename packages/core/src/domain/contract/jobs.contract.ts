@@ -15,7 +15,49 @@ import { binaryResponseBody } from "./binary-response";
 import { JOB_ARTIFACT_ROUTE } from "./http-paths";
 import { omitFromMcp } from "./publication";
 
+import {
+	processingListSchema,
+	processingPageSchema,
+	processingSummarySchema,
+	processingTargetSchema,
+} from "../processing/schemas";
 export const jobsContract = {
+	processingSummary: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "GET",
+				path: "/jobs/media/processing/summary",
+				tags: ["Jobs"],
+				summary: "メディアと領域の失敗・未検証の処理件数",
+			}),
+		)
+		.input(z.object({}))
+		.output(processingSummarySchema),
+	processing: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "GET",
+				path: "/jobs/media/processing",
+				tags: ["Jobs"],
+				summary: "メディア処理状態の一覧",
+			}),
+		)
+		.input(processingListSchema)
+		.output(processingPageSchema),
+	retryProcessing: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/jobs/media/retry",
+				tags: ["Jobs"],
+				summary: "メディアの指定工程を再処理",
+			}),
+		)
+		.input(processingTargetSchema)
+		.output(z.boolean()),
 	types: oc
 		.meta(
 			openapi({

@@ -1,3 +1,4 @@
+import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media";
 import type { Media } from "@solid-imager/core/media";
 import { saveMediaContext } from "@solid-imager/ui/media-context";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
@@ -14,7 +15,6 @@ import {
 	useNavigate,
 	useRouter,
 } from "@tanstack/solid-router";
-import { MediaGridItem } from "~/components/media/media-grid-item";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { useMediaSourceEvents } from "~/hooks/use-media-source-events";
 import { PresetClient as rawPresetClient } from "~/infrastructure/api/clients/preset-client";

@@ -1,3 +1,10 @@
+import { prepareVectorAttempt } from "./vector-attempt";
+import { insertDispatchPage } from "./claim-guard";
+import {
+	extractionPayloadSchema,
+	batchCcipDispatchPayloadSchema,
+} from "~/infrastructure/jobs/job-payloads";
+import { shouldRetryJob } from "./job-retry";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import {
 	type CcipVectorMetadata,
@@ -7,38 +14,17 @@ import {
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "~/infrastructure/db";
-import { readImportBatch, type Job } from "@solid-imager/core/jobs";
 import {
-	jobs,
-	mediaSources,
-	medias,
-	type NewJob,
-} from "~/infrastructure/db/schema";
+	readImportBatch,
+	type JobOutput,
+	type Job,
+} from "@solid-imager/core/jobs";
+import { activeRuns as jobs } from "@solid-imager/db";
+import { mediaSources, medias, type NewJob } from "~/infrastructure/db/schema";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
-
-const singleExtractionPayloadSchema = z.object({
-	mediaId: z.uuid(),
-	force: z.boolean().default(false),
-});
-
-const batchExtractionPayloadSchema = z.object({
-	mediaIds: z.array(z.uuid()).min(1).max(25),
-	force: z.boolean().default(false),
-});
-
-const extractionPayloadSchema = z.union([
-	singleExtractionPayloadSchema,
-	batchExtractionPayloadSchema,
-]);
-
-const batchCcipDispatchPayloadSchema = z.object({
-	force: z.boolean().default(false),
-	batchSize: z.number().int().min(1).max(5000).optional(),
-	mediaSourceId: z.uuid().optional(),
-});
 
 const dispatchedChildPayloadSchema = z.union([
 	z.object({ mediaId: z.uuid() }),
@@ -90,7 +76,11 @@ async function finalizeBatchParent(
 }
 
 /** Queues CCIP extraction in chunks and sets the parent total to the number of distinct media IDs, including previously dispatched items on resume. */
-export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
+export async function processBatchCcipDispatchJob(
+	job: Job,
+	signal?: AbortSignal,
+	output?: JobOutput,
+): Promise<void> {
 	const payload = batchCcipDispatchPayloadSchema.parse(job.payload);
 	const force = payload.force ?? false;
 	const batchSize = payload.batchSize ?? 1000;
@@ -130,6 +120,7 @@ export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
 	let dispatchedCount = 0;
 
 	while (true) {
+		signal?.throwIfAborted();
 		const rows = await db
 			.select({
 				id: medias.id,
@@ -197,7 +188,8 @@ export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
 		}
 		for (let i = 0; i < jobRows.length; i += CHILD_INSERT_CHUNK) {
 			const chunk = jobRows.slice(i, i + CHILD_INSERT_CHUNK);
-			await db.insert(jobs).values(chunk);
+			signal?.throwIfAborted();
+			await insertDispatchPage(job, chunk);
 		}
 		for (const row of targetRows) {
 			dispatchedMediaIds.add(row.id);
@@ -219,6 +211,18 @@ export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
 	const jobRepo = services.getJobRepository();
 	// Includes children from earlier dispatch attempts as well as newly inserted pages.
 	const total = dispatchedMediaIds.size;
+	if (output) {
+		output.write = async (_tx, queue) => {
+			const progress = await queue.setBatchTotal(parentId, total);
+			output.afterCommit = () =>
+				notifyJob("job-progress", {
+					jobId: parentId,
+					processed: progress.processed,
+					total: progress.total,
+				});
+		};
+		return;
+	}
 	const parentPayload = await jobRepo.setBatchTotal(parentId, total);
 
 	if (total === 0) {
@@ -244,14 +248,17 @@ export async function processBatchCcipDispatchJob(job: Job): Promise<void> {
 	);
 }
 
-export async function processCcipExtractionJob(job: Job): Promise<void> {
+export async function processCcipExtractionJob(
+	job: Job,
+	output?: JobOutput,
+): Promise<void> {
 	const payload = extractionPayloadSchema.parse(job.payload);
 	if (!job.mediaSourceId) {
 		throw new Error("CCIP extraction job is missing mediaSourceId");
 	}
-	const mediaIds = "mediaIds" in payload ? payload.mediaIds : [payload.mediaId];
+	const mediaIds = payload.mediaIds ?? [payload.mediaId];
 	if (mediaIds.length > 1) {
-		await processCcipExtractionBatch(job, mediaIds, payload.force);
+		await processCcipExtractionBatch(job, mediaIds, payload.force, output);
 		return;
 	}
 	try {
@@ -260,6 +267,7 @@ export async function processCcipExtractionJob(job: Job): Promise<void> {
 			job.mediaSourceId,
 			mediaId,
 			payload.force,
+			await prepareVectorAttempt(job, job.mediaSourceId, [mediaId], output),
 		);
 		logger.info(
 			{
@@ -273,10 +281,11 @@ export async function processCcipExtractionJob(job: Job): Promise<void> {
 			"CCIP vector extraction completed",
 		);
 
-		await updateParentProgress(job, 1, 0);
+		await updateParentProgress(job, 1, 0, output);
 	} catch (error) {
 		logger.error({ err: error, mediaIds }, "CCIP vector extraction failed");
-		await updateParentProgress(job, 0, mediaIds.length);
+		if (!shouldRetryJob(job, error))
+			await updateParentProgress(job, 0, mediaIds.length, output);
 		throw error;
 	}
 }
@@ -285,6 +294,7 @@ async function processCcipExtractionBatch(
 	job: Job,
 	mediaIds: string[],
 	force: boolean,
+	output?: JobOutput,
 ): Promise<void> {
 	if (!job.mediaSourceId) {
 		throw new Error("CCIP extraction job is missing mediaSourceId");
@@ -296,13 +306,15 @@ async function processCcipExtractionBatch(
 			mediaIds,
 			force,
 			1,
+			await prepareVectorAttempt(job, job.mediaSourceId, mediaIds, output),
 		);
 	} catch (error) {
 		logger.error(
 			{ err: error, mediaIds },
 			"CCIP vector extraction batch failed",
 		);
-		await updateParentProgress(job, 0, mediaIds.length);
+		if (!shouldRetryJob(job, error))
+			await updateParentProgress(job, 0, mediaIds.length, output);
 		throw error;
 	}
 	const processed = results.filter(
@@ -311,12 +323,14 @@ async function processCcipExtractionBatch(
 	const failures = results.filter(
 		(result): result is PromiseRejectedResult => result.status === "rejected",
 	);
-	await updateParentProgress(job, processed, failures.length);
 
 	if (failures.length > 0) {
-		const error = new Error(
+		const error = new AggregateError(
+			failures.map((failure): unknown => failure.reason),
 			`${failures.length} of ${mediaIds.length} CCIP extraction(s) failed: ${getErrorMessage(failures[0].reason)}`,
 		);
+		if (!shouldRetryJob(job, error))
+			await updateParentProgress(job, processed, failures.length, output);
 		logger.error(
 			{ err: error, mediaIds },
 			"CCIP vector extraction batch failed",
@@ -324,6 +338,7 @@ async function processCcipExtractionBatch(
 		throw error;
 	}
 
+	await updateParentProgress(job, processed, 0, output);
 	logger.info(
 		{
 			jobId: job.id,
@@ -341,7 +356,12 @@ async function updateParentProgress(
 	job: Job,
 	processed: number,
 	failed: number,
+	output?: JobOutput,
 ): Promise<void> {
+	if (output) {
+		if (!readImportBatch(job)) output.progress = { processed, failed };
+		return;
+	}
 	if (!job.parentId || readImportBatch(job)) {
 		return;
 	}
@@ -352,6 +372,7 @@ async function updateParentProgress(
 		job.attemptCount ?? 0,
 		processed,
 		failed,
+		job.claimToken,
 	);
 	if (!progress || progress.total <= 0) {
 		return;

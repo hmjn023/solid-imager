@@ -11,10 +11,30 @@ export const jobStatusSchema = z.enum([
 ]);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 
+/** Retry only work with repeatable, claim-guarded writes. */
+export const AUTO_RETRY_TYPES = [
+	"extract_ccip_vector",
+	"extract_embedding_vector",
+	TAG_DICTIONARY_JOB,
+] as const;
+// These additional handlers may retry only a fenced media ticket invalidated by configuration changes.
+export const CONFIG_RETRY_TICKET_TYPES = [
+	"processMedia",
+	"generate_thumbnail",
+	"auto_tagging",
+] as const;
+export const MAX_JOB_RETRIES = 3;
+
 /** A processor's proposed outcome; cancellation is resolved atomically in storage. */
 export const jobAttemptOutcomeSchema = z.discriminatedUnion("status", [
 	z.object({ status: z.literal("completed"), result: z.unknown() }),
-	z.object({ status: z.literal("failed"), error: z.string() }),
+	z.object({
+		status: z.literal("failed"),
+		error: z.string(),
+		retryable: z.boolean().optional(),
+		// Only the worker preflight may retry a non-idempotent handler that never ran.
+		beforeStart: z.literal(true).optional(),
+	}),
 	z.object({ status: z.literal("cancelled") }),
 ]);
 export type JobAttemptOutcome = z.infer<typeof jobAttemptOutcomeSchema>;
@@ -39,14 +59,28 @@ export function isBatchParentJobType(type: string): boolean {
 	return batchParentJobTypes.some((parentType) => parentType === type);
 }
 
-/** These parents keep one target record per input and durable work for each stage. */
-export function hasBatchTargetHistory(type: string) {
-	return type === "import_batch_parent" || type === "batch_embedding_parent";
+/** Embedding batches already had fixed items before the itemized marker existed. */
+export function canResumeCancelledItems(type: string, progress: unknown) {
+	return (
+		type === "batch_embedding_parent" ||
+		(isBatchParentJobType(type) &&
+			typeof progress === "object" &&
+			progress !== null &&
+			"itemized" in progress &&
+			progress.itemized === true)
+	);
 }
 
-export function canCancelJobType(type: string) {
+/** These parents keep one target record per input and durable work for each stage. */
+export function hasBatchTargetHistory(type: string, progress?: unknown) {
 	return (
-		hasBatchTargetHistory(type) ||
+		type === "import_batch_parent" || canResumeCancelledItems(type, progress)
+	);
+}
+
+export function canCancelJobType(type: string, progress?: unknown) {
+	return (
+		hasBatchTargetHistory(type, progress) ||
 		(!isBatchParentJobType(type) && type !== "import_batch_target")
 	);
 }
@@ -56,13 +90,15 @@ export function canRetryJob(job: {
 	status: string;
 	type?: string;
 	parentId?: string | null;
-	progress?: { failed: number } | null;
+	progress?: { failed: number; itemized?: boolean; cancelled?: number } | null;
 }): boolean {
-	if (job.type && hasBatchTargetHistory(job.type))
+	if (job.type && hasBatchTargetHistory(job.type, job.progress))
 		return (
 			(job.status === "failed" || job.status === "cancelled") &&
 			!job.parentId &&
-			(job.progress?.failed ?? 1) > 0
+			((job.progress?.failed ?? 1) > 0 ||
+				(canResumeCancelledItems(job.type, job.progress) &&
+					(job.progress?.cancelled ?? 0) > 0))
 		);
 	return (
 		job.status === "failed" &&
@@ -85,6 +121,7 @@ const jobProgressCountsSchema = z.object({
 
 export const jobProgressSchema = jobProgressCountsSchema
 	.extend({
+		itemized: z.boolean().optional(),
 		importWork: importWorkProgressSchema
 			.optional()
 			.describe("Work counts and overall progress for an active import."),

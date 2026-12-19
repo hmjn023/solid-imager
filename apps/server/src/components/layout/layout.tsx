@@ -98,6 +98,7 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 		},
 	);
 	const mediaRuntime = {
+		contentUrl: mediaContentPath,
 		client: orpc,
 		renderThumbnail: (thumbnailProps: Parameters<typeof ThumbnailImage>[0]) => (
 			<ThumbnailImage {...thumbnailProps} />

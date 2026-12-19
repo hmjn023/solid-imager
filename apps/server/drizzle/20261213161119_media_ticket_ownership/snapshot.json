@@ -1,0 +1,184 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9c53cba5-1171-455b-8c98-2ccfc0633c11",
+  "prevIds": [
+    "549cc39a-d8bb-4a99-b3af-b3186e00cffc"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media_processing_states",
+        "ticket_id"
+      ],
+      "writes": [
+        "s|col|public.media_processing_states.ticket_id",
+        "n|col|public.media_processing_states.ticket_id",
+        "e|col|public.media_processing_states.ticket_id"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media_processing_states",
+        "idx_media_processing_ticket"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_processing_ticket",
+        "n|idx|public.idx_media_processing_ticket",
+        "e|idx|public.idx_media_processing_ticket",
+        "n|rel|public.idx_media_processing_ticket"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public",
+        "n|col|public.media_processing_states.ticket_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media_processing_states",
+        "idx_media_processing_updated"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_processing_updated",
+        "n|idx|public.idx_media_processing_updated",
+        "e|idx|public.idx_media_processing_updated",
+        "n|rel|public.idx_media_processing_updated"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public",
+        "n|col|public.media_processing_states.updated_at",
+        "n|col|public.media_processing_states.media_id",
+        "n|col|public.media_processing_states.task_kind"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_processing_states"
+      ],
+      "writes": [
+        "s|ck|public.media_processing_states.media_processing_status"
+      ],
+      "reads": [
+        "n|tbl|public.media_processing_states",
+        "n|sch|public",
+        "n|col|public.media_processing_states.status",
+        "n|col|public.media_processing_states.attempt_count",
+        "n|col|public.media_processing_states.requested_revision",
+        "n|col|public.media_processing_states.available_at",
+        "n|col|public.media_processing_states.completed_revision",
+        "n|col|public.media_processing_states.last_error",
+        "e|col|public.media_processing_states.status",
+        "e|col|public.media_processing_states.attempt_count",
+        "e|col|public.media_processing_states.requested_revision",
+        "e|col|public.media_processing_states.available_at",
+        "e|col|public.media_processing_states.completed_revision",
+        "e|col|public.media_processing_states.last_error"
+      ],
+      "sqlHash": "02cc60812fd34ae1"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "ticket_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "idx_media_processing_ticket",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ticket_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"ticket_id\" is not null",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_processing_states",
+        "name": "idx_media_processing_updated",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "updated_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "media_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "task_kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"media_processing_states\",\"media_processing_status\"]",
+      "set": {
+        "value": "\"status\" in ('pending','in_progress','ready','failed','unverified') AND \"attempt_count\">=0 AND length(\"requested_revision\")>0 AND ((\"status\"='pending')=(\"available_at\" IS NOT NULL)) AND (\"status\"<>'ready' OR \"completed_revision\" IS NOT DISTINCT FROM \"requested_revision\") AND (\"status\"<>'failed' OR \"last_error\" IS NOT NULL)"
+      }
+    }
+  ]
+}

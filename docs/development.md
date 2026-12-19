@@ -18,13 +18,20 @@ cp apps/server/.env.example apps/server/.env
 docker compose --env-file apps/server/.env --project-directory . up -d
 ```
 
-PGlite と PostgreSQL のどちらも、同じコマンドでマイグレーションを適用します。
+PGlite と PostgreSQL のどちらも、次のコマンドでマイグレーションを適用します。既存の PGlite では、先に開発サーバー、配信サーバー、Studio など同じディレクトリを使うプロセスをすべて停止し、停止後のディレクトリ全体を別の場所へバックアップします。初回は旧版のプロセスが新しいロックに対応していないため、手動で停止を確認してください。
 
 ```bash
 bun run --cwd apps/server db:migrate
 ```
 
 Drizzle 0.x から更新する既存環境では、DBをバックアップしてから `db:migrate` を実行する。初回実行時にDrizzleが適用履歴をv1形式に更新し、未適用のマイグレーションを実行する。リポジトリの履歴は `bun run --cwd apps/server db:check` で検証できる。schemaやrepositoryの変更は `database-schema` を参照する。
+
+### 既存の PGlite を更新するとき
+
+- `DB_HOST=pglite` の `db:migrate` はサーバーと同じファイルロックを取り、索引を検査し、Drizzle の移行を実行して DB を閉じる。更新後は同じ `PGLITE_DATA_DIR` を指定して起動する。PostgreSQL は従来どおり Drizzle Kit を使う。
+- `already in use` が出た場合は、表示された所有プロセスを調べる。稼働中のロックは削除しない。同じローカル環境で所有プロセスの終了を確認できた場合は次の接続時に回収する。別コンテナや外部ツールとの共有は対象外。
+- `missing or empty indexes` または `XX001` が出た場合はそのまま停止し、元ディレクトリを保全する。復旧は独立したコピーで行い、元データとの件数・内容の照合後に切り替える。索引の再構築だけでは消失したテーブル本体の行は戻らない。
+- `schema is out of date` の場合はサーバーを停止し、上記のバックアップと移行を行ってから再起動する。[再現試験と適用範囲](jobs-619.md#既存-pglite-の移行)も参照。
 
 ## mise でサービスを起動
 
