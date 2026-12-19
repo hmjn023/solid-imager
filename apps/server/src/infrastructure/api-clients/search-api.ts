@@ -9,6 +9,7 @@ import type { MediaSearchRequest } from "@solid-imager/core/media";
 import type {
 	SemanticSearchRequest,
 	SimilarityModel,
+	SimilarityScope,
 } from "@solid-imager/core/search";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
@@ -35,7 +36,9 @@ export function searchMedia(
 export function searchSimilar(
 	input: {
 		model?: SimilarityModel;
-		anchorMediaId: string;
+		scope?: SimilarityScope;
+		anchorMediaId?: string;
+		anchorRegionId?: string;
 		mediaSourceId?: string;
 		topK: number;
 		limit: number;

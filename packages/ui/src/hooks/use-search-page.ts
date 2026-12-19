@@ -10,6 +10,7 @@ import type { Project } from "@solid-imager/core/projects";
 import {
 	DEFAULT_SIMILARITY_TOP_K,
 	type SimilarityModel,
+	type SimilarityScope,
 	type SemanticSearchRequest,
 } from "@solid-imager/core/search";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
@@ -69,6 +70,7 @@ export type SearchPageQueryOptions = {
 
 export interface UseSearchPageOptions {
 	similarityModel?: () => SimilarityModel;
+	similarityScope?: () => SimilarityScope;
 	semanticQuery?: () => string;
 	searchSemantic?: (
 		input: SemanticSearchRequest,
@@ -82,7 +84,9 @@ export interface UseSearchPageOptions {
 	searchSimilar?: (
 		input: {
 			model?: SimilarityModel;
-			anchorMediaId: string;
+			scope?: SimilarityScope;
+			anchorMediaId?: string;
+			anchorRegionId?: string;
 			mediaSourceId?: string;
 			topK: number;
 			limit: number;
@@ -101,6 +105,7 @@ export interface UseSearchPageOptions {
 	setOffset: (o: number) => void;
 	mode?: () => "simple" | "pro";
 	similarityAnchorMediaId?: () => string | null;
+	similarityAnchorRegionId?: () => string | null;
 	similarityTopK?: () => number;
 	gcTime?: number;
 	refreshDebounceMs?: number;
@@ -136,6 +141,7 @@ export interface UseSearchPageResult {
 	filterData: SearchPageFilterData;
 	sources: () => SafeMediaSource[] | undefined;
 	getSourceRootPath: (mediaSourceId: string) => string | undefined;
+	getMatchedRegionId: (mediaId: string) => string | undefined;
 	isRestored: () => boolean;
 	handleSearch: () => void;
 	retryFilters: () => Promise<void>;
@@ -161,6 +167,7 @@ export function useSearchPage(
 		setOffset,
 		mode = () => "simple",
 		similarityAnchorMediaId = () => null,
+		similarityAnchorRegionId = () => null,
 		similarityTopK = () => DEFAULT_SIMILARITY_TOP_K,
 		gcTime = DEFAULT_GC_TIME,
 		refreshDebounceMs = DEFAULT_REFRESH_DEBOUNCE_MS,
@@ -273,8 +280,10 @@ export function useSearchPage(
 				order: sortOrder(),
 				limit: limit(),
 				similarityAnchorMediaId: similarityAnchorMediaId(),
+				similarityAnchorRegionId: similarityAnchorRegionId(),
 				similarityTopK: similarityTopK(),
 				similarityModel: options.similarityModel?.(),
+				similarityScope: options.similarityScope?.(),
 				semanticQuery: options.semanticQuery?.(),
 				searchSemantic: options.searchSemantic,
 				searchMedia,
@@ -339,6 +348,20 @@ export function useSearchPage(
 			allAuthors.refetch(),
 		]);
 	};
+
+	const matchedRegionByMediaId = createMemo(() => {
+		const map = new Map<string, string>();
+		const pages = searchResultData()?.pages ?? [];
+		for (const page of pages) {
+			if (!("scores" in page) || !Array.isArray(page.scores)) continue;
+			for (const score of page.scores as SimilarMediaSearchResponse["scores"]) {
+				if (score.matchedRegionId) {
+					map.set(score.mediaId, score.matchedRegionId);
+				}
+			}
+		}
+		return map;
+	});
 
 	const getSourceRootPath = (mediaSourceId: string) => {
 		const source = sourcesData()?.find((item) => item.id === mediaSourceId);
@@ -459,6 +482,8 @@ export function useSearchPage(
 		},
 		sources: sourcesData,
 		getSourceRootPath,
+		getMatchedRegionId: (mediaId: string) =>
+			matchedRegionByMediaId().get(mediaId),
 		isRestored,
 		handleSearch,
 		retryFilters,

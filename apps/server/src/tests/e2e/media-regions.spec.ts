@@ -18,6 +18,8 @@ test("manual region persists without running detection and can be rendered", asy
 	});
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
+	const regionsTab = page.getByRole("tab", { name: /人物領域/ });
+	const mediaTab = page.getByRole("tab", { name: "メディア", exact: true });
 	const open = async () => {
 		await page
 			.getByRole("button", { name: "その他の操作", exact: true })
@@ -28,63 +30,46 @@ test("manual region persists without running detection and can be rendered", asy
 			.click();
 	};
 	await open();
-	const modal = page.getByRole("dialog");
+	await expect(regionsTab).toHaveAttribute("aria-selected", "true");
 	const initialSize = page.viewportSize();
 	for (const width of [390, 768, 1280]) {
 		await page.setViewportSize({ width, height: 844 });
-		const detect = modal.getByRole("button", {
+		const detect = page.getByRole("button", {
 			name: "人物を検出",
 			exact: true,
 		});
 		await expect(detect).toBeVisible();
-		await expect
-			.poll(async () => modal.evaluate((el) => el.scrollWidth - el.clientWidth))
-			.toBeLessThanOrEqual(1);
-		const header = await modal
-			.locator('[data-slot="dialog-header"]')
-			.boundingBox();
-		const button = await detect.boundingBox();
-		if (!header || !button) throw new Error("Missing crop controls");
-		expect(button.y).toBeGreaterThanOrEqual(header.y + header.height + 4);
 		for (const name of ["背景を透過", "除外を表示"]) {
-			const checkbox = modal.getByRole("checkbox", { name });
-			await expect(checkbox).toBeInViewport();
+			const checkbox = page.getByRole("checkbox", { name });
+			await expect(checkbox).toBeVisible();
 			const control = await checkbox.boundingBox();
-			const label = await modal.getByText(name, { exact: true }).boundingBox();
+			const label = await page.getByText(name, { exact: true }).boundingBox();
 			if (!control || !label) throw new Error("Missing checkbox");
-			expect(control.y).toBeGreaterThanOrEqual(header.y + header.height);
 			expect(label.x).toBeGreaterThanOrEqual(control.x + control.width + 4);
 		}
 	}
 	if (initialSize) await page.setViewportSize(initialSize);
-	await modal.getByRole("button", { name: "手動で追加" }).click();
-	await modal.getByRole("button", { name: "保存", exact: true }).click();
-	await expect(modal.getByText(/登録済み/).first()).toBeVisible();
-	await modal.getByRole("button", { name: "抽出設定" }).click();
-	await modal.getByText("Gemma2抽出", { exact: true }).click();
+	await page.getByRole("button", { name: "手動で追加" }).click();
+	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await expect(page.getByText(/登録済み/).first()).toBeVisible();
+	await page.getByText("Gemma2抽出", { exact: true }).click();
 	await expect(
-		modal.getByRole("checkbox", { name: "Gemma2抽出" }),
+		page.getByRole("checkbox", { name: "Gemma2抽出" }),
 	).toBeChecked();
-	await page.keyboard.press("Escape");
-	await page.keyboard.press("Escape");
 	await page.reload();
 	await waitForAppHydration(page);
 	await open();
-	await expect(modal.getByRole("button", { name: "プレビュー" })).toHaveCount(
-		0,
-	);
-	await modal.getByRole("button", { name: "抽出設定" }).click();
+	await expect(page.getByRole("button", { name: "プレビュー" })).toHaveCount(0);
 	await expect(
-		modal.getByRole("checkbox", { name: "Gemma2抽出" }),
+		page.getByRole("checkbox", { name: "Gemma2抽出" }),
 	).toBeChecked();
 	await expect(
-		modal.getByRole("checkbox", { name: "CCIP抽出" }),
+		page.getByRole("checkbox", { name: "CCIP抽出" }),
 	).not.toBeChecked();
-	await page.keyboard.press("Escape");
 	await expect(
-		modal.getByRole("link", { name: "切り抜きをダウンロード" }),
+		page.getByRole("link", { name: "切り抜きをダウンロード" }).first(),
 	).toBeVisible();
-	await page.keyboard.press("Escape");
+	await mediaTab.click();
 	const viewer = page.locator("[data-media-viewer]");
 	const outlines = viewer.getByRole("button", { name: "領域枠を表示" });
 	await outlines.click();
@@ -101,78 +86,77 @@ test("manual region persists without running detection and can be rendered", asy
 			);
 		});
 	expect(bounds?.width).toBeCloseTo(image * 0.6, 0);
-	await box.getByRole("button").click();
-	await expect(page).toHaveURL(/#region-/);
-	await expect(box.getByRole("button")).toHaveAttribute("aria-pressed", "true");
 	await viewer.getByRole("button", { name: /画像ビューアーを開く/ }).click();
-	const zoomedBox = modal.locator("[data-viewer-region]").first();
+	const zoomDialog = page.getByRole("dialog");
+	const zoomedBox = zoomDialog.locator("[data-viewer-region]").first();
 	await expect(zoomedBox).toBeVisible();
-	await modal.evaluate(async (el) => {
+	await zoomDialog.evaluate(async (el) => {
 		await Promise.allSettled(
 			el.getAnimations().map((animation) => animation.finished),
 		);
 	});
 	const initialBox = await zoomedBox.boundingBox();
 	if (!initialBox) throw new Error("Missing enlarged region");
-	await modal.getByRole("button", { name: "拡大", exact: true }).click();
+	await zoomDialog.getByRole("button", { name: "拡大", exact: true }).click();
 	await expect
 		.poll(async () => (await zoomedBox.boundingBox())?.width)
 		.toBeCloseTo(initialBox.width * 1.25, 0);
 	await page.keyboard.press("Escape");
-	await page.getByRole("button", { name: "画像全体", exact: true }).click();
+	await box.getByRole("button").click();
+	await expect(page).toHaveURL(/#region-/);
+	await expect(regionsTab).toHaveAttribute("aria-selected", "true");
+	await mediaTab.click();
 	await expect(outlines).toHaveAttribute("aria-pressed", "false");
 	await page.setViewportSize({ width: 390, height: 844 });
+	await regionsTab.click();
 	await page
 		.getByRole("button", { name: /1 · 登録済み/ })
 		.first()
 		.click();
-	const name = page.getByRole("textbox", { name: "名前", exact: true });
+	const nameHeading = page.getByRole("heading", { name: "名前", exact: true });
+	const sidebar = page.getByRole("complementary");
+	const editName = () =>
+		sidebar.getByRole("button", { name: "編集", exact: true }).first();
+	const name = sidebar.getByRole("textbox", { name: "名前", exact: true });
 	await expect(page).toHaveURL(/#region-/);
 	await expect(page.locator("img[src^='data:image/']").first()).toBeVisible();
 	const beforeSave = renders;
+	await editName().click();
 	await name.fill("Mina");
-	await page.getByRole("button", { name: "画像全体", exact: true }).click();
+	await mediaTab.click();
 	const dialog = page.getByRole("alertdialog");
 	await dialog.getByRole("button", { name: "この画面に留まる" }).click();
 	await expect(name).toHaveValue("Mina");
-	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await sidebar.getByRole("button", { name: "保存", exact: true }).click();
 	await expect(
 		page.getByRole("button", { name: "1 · Mina", exact: true }),
 	).toBeVisible();
 	expect(renders).toBe(beforeSave);
-	await page.getByRole("button", { name: "画像全体", exact: true }).click();
-	await page.getByRole("button", { name: "領域を検索" }).click();
-	await modal.getByRole("button", { name: "領域を検索" }).click();
-	await expect(modal.getByRole("link", { name: /Mina/ })).toBeVisible();
-	await modal.getByText("同じ人物にすべて一致").click();
-	await expect(modal.getByRole("link", { name: /Mina/ })).toHaveCount(0);
-	await modal.getByRole("button", { name: "領域を検索" }).click();
 	const previousViews = views;
-	await modal.getByRole("link", { name: /Mina/ }).click();
-	await expect(name).toHaveValue("Mina");
+	await page.goto(mediaPath() + "#region-" + page.url().split("#region-")[1]);
+	await waitForAppHydration(page);
+	await expect(nameHeading).toBeVisible();
+	await expect(sidebar.getByText("Mina", { exact: true })).toBeVisible();
 	await expect.poll(() => views).toBe(previousViews + 1);
-	await page.goBack();
-	await expect(name).toHaveCount(0);
-	await page.goForward();
-	await expect(name).toHaveValue("Mina");
-	await expect.poll(() => views).toBe(previousViews + 2);
 	await page.reload();
 	await waitForAppHydration(page);
-	await expect(name).toHaveValue("Mina");
-	await expect.poll(() => views).toBe(previousViews + 3);
-	// The selected editor stays mounted when the management modal changes its box.
-	const inspectorCrop = page.getByRole("img", { name: "Mina", exact: true });
+	await expect(nameHeading).toBeVisible();
+	await expect(sidebar.getByText("Mina", { exact: true })).toBeVisible();
+	await expect.poll(() => views).toBe(previousViews + 2);
+	const inspectorCrop = page
+		.getByRole("img", { name: "Mina", exact: true })
+		.first();
 	await expect(inspectorCrop).toBeVisible();
 	const originalWidth = await inspectorCrop.evaluate(
 		(el: HTMLImageElement) => el.naturalWidth,
 	);
 	expect(originalWidth).toBeGreaterThan(0);
-	await page.getByRole("button", { name: "人物領域を管理" }).click();
-	await modal
+	await page
+		.getByRole("region", { name: "領域とプレビュー" })
 		.getByRole("button", { name: "編集", exact: true })
 		.first()
 		.click();
-	const width = modal.getByRole("spinbutton", { name: "幅 (%)" });
+	const width = page.getByRole("spinbutton", { name: "幅 (%)" });
 	for (const value of ["150", "150", ""]) {
 		await width.fill(value);
 		await width.blur();
@@ -180,23 +164,27 @@ test("manual region persists without running detection and can be rendered", asy
 	}
 	await width.fill("30");
 	await width.blur();
-	await modal.getByRole("button", { name: "保存", exact: true }).click();
+	await page.getByRole("button", { name: "保存", exact: true }).click();
 	await expect(
-		modal.getByRole("button", { name: "編集", exact: true }).first(),
+		page
+			.getByRole("region", { name: "領域とプレビュー" })
+			.getByRole("button", { name: "編集", exact: true })
+			.first(),
 	).toBeVisible();
-	await page.keyboard.press("Escape");
 	await expect
 		.poll(() =>
 			inspectorCrop.evaluate((el: HTMLImageElement) => el.naturalWidth),
 		)
 		.toBe(Math.round(originalWidth / 2));
-	await expect(name).toHaveValue("Mina");
+	await expect(sidebar.getByText("Mina", { exact: true })).toBeVisible();
+	await editName().click();
 	await name.fill("Mina draft");
-	await page.getByRole("button", { name: "画像全体", exact: true }).click();
+	await mediaTab.click();
 	await dialog.getByRole("button", { name: "移動", exact: true }).click();
-	await expect(name).toHaveCount(0);
+	await expect(nameHeading).toHaveCount(0);
+	await regionsTab.click();
 	await page.getByRole("button", { name: "1 · Mina", exact: true }).click();
-	await expect(name).toHaveValue("Mina");
+	await expect(sidebar.getByText("Mina", { exact: true })).toBeVisible();
 	expect(requests).toEqual([]);
 });
 
@@ -215,53 +203,18 @@ test("keeps committed revisions after a failed batch item", async ({
 	await page
 		.getByRole("menuitem", { name: "キャラクターを検出・切り抜き" })
 		.click();
-	const modal = page.getByRole("dialog");
 	for (let i = 0; i < 2; i++) {
-		await modal.getByRole("button", { name: "手動で追加" }).click();
-		await modal.getByRole("button", { name: "保存", exact: true }).click();
+		await page.getByRole("button", { name: "手動で追加" }).click();
+		await page.getByRole("button", { name: "保存", exact: true }).click();
 	}
-	const list = modal.getByRole("region", { name: "領域とプレビュー" });
+	const list = page.getByRole("region", { name: "領域とプレビュー" });
 	await expect(
 		list.getByRole("link", { name: "切り抜きをダウンロード" }).nth(1),
 	).toBeVisible();
-	const originalSize = page.viewportSize();
-	for (const [width, height] of [
-		[390, 844],
-		[1280, 720],
-		[844, 390],
-	] as const) {
-		await page.setViewportSize({ width, height });
-		await modal.evaluate(async (el) => {
-			await Promise.allSettled(
-				el.getAnimations().map((animation) => animation.finished),
-			);
-		});
-		const original = modal.locator(".crop-original img");
-		const save = modal.getByRole("button", { name: "選択した領域を保存" });
-		await expect(save).toBeInViewport({ ratio: 1 });
-		await expect(original).toBeInViewport();
-		await expect
-			.poll(() => modal.evaluate((el) => el.scrollHeight - el.clientHeight))
-			.toBeLessThanOrEqual(1);
-		await list.evaluate((el) => {
-			el.scrollTop = 0;
-		});
-		const before = await original.boundingBox();
-		const footer = await save.boundingBox();
-		await list.hover();
-		await page.mouse.wheel(0, 1000);
-		await expect
-			.poll(() => list.evaluate((el) => el.scrollTop))
-			.toBeGreaterThan(0);
-		expect(await original.boundingBox()).toEqual(before);
-		expect(await save.boundingBox()).toEqual(footer);
-		expect(await modal.evaluate((el) => el.scrollTop)).toBe(0);
-	}
-	if (originalSize) await page.setViewportSize(originalSize);
-	await modal.getByRole("button", { name: "すべて選択" }).click();
-	await modal.getByRole("button", { name: "すべて解除" }).click();
+	await page.getByRole("button", { name: "すべて選択" }).click();
+	await page.getByRole("button", { name: "すべて解除" }).click();
 	for (const number of [1, 2])
-		await modal
+		await list
 			.getByText(new RegExp("領域 " + number + " "))
 			.first()
 			.click();
@@ -271,11 +224,11 @@ test("keeps committed revisions after a failed batch item", async ({
 			? route.fulfill({ status: 409, body: "conflict" })
 			: route.continue(),
 	);
-	await modal.getByRole("button", { name: "選択を除外" }).click();
-	await expect(modal.getByRole("alert")).toBeVisible();
-	await expect(modal.getByText(/選択中 1 件/)).toBeVisible();
-	await modal.getByText("除外を表示").click();
-	await modal.getByRole("button", { name: "候補に戻す" }).first().click();
+	await page.getByRole("button", { name: "選択を除外" }).click();
+	await expect(page.getByRole("alert")).toBeVisible();
+	await expect(page.getByText(/選択中 1 件/)).toBeVisible();
+	await page.getByText("除外を表示").click();
+	await page.getByRole("button", { name: "候補に戻す" }).first().click();
 	await expect(list.getByText("候補", { exact: true }).first()).toBeVisible();
 });
 
@@ -335,38 +288,34 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 			},
 		}),
 	);
-	await page.goto(mediaPath());
+	await page.goto(mediaPath() + "#regions");
 	await waitForAppHydration(page);
-	await page.getByRole("button", { name: "人物領域を管理" }).click();
-	const modal = page.getByRole("dialog");
-	await expect(modal.getByText(/Before job/)).toBeVisible();
-	const downloads = modal.getByRole("link", { name: "切り抜きをダウンロード" });
+	const list = page.getByRole("region", { name: "領域とプレビュー" });
+	await expect(list.getByText(/Before job/)).toBeVisible();
+	const downloads = list.getByRole("link", { name: "切り抜きをダウンロード" });
 	await expect(downloads).toHaveCount(
-		await modal.getByRole("button", { name: "編集", exact: true }).count(),
+		await list.getByRole("button", { name: "編集", exact: true }).count(),
 	);
-	await modal.getByText(/Before job/).click();
-	await modal.getByRole("button", { name: "抽出設定" }).click();
-	await modal.getByText("CCIP抽出", { exact: true }).click();
-	await modal.getByText("PixAIでタグ抽出", { exact: true }).click();
-	await page.keyboard.press("Escape");
+	await list.getByText(/Before job/).click();
+	await page.getByText("CCIP抽出", { exact: true }).click();
+	await page.getByText("PixAIでタグ抽出", { exact: true }).click();
 	const queued = page.waitForRequest((req) =>
 		req.url().endsWith("/ai/regions/queue-tags"),
 	);
-	await modal.getByRole("button", { name: "選択した領域を保存" }).click();
+	await page.getByRole("button", { name: "選択した領域を保存" }).click();
 	expect((await queued).postDataJSON()).toMatchObject({
 		register: true,
 		extraction: { ccip: true, gemma2: false, pixai: true },
 	});
-	await expect(modal.getByText(/件の領域の処理を受け付けました/)).toBeVisible();
+	await expect(page.getByText(/件の領域の処理を受け付けました/)).toBeVisible();
 	await rename(row.revision + 1, "After job");
-	await expect(modal.getByText(/After job/)).toBeVisible({ timeout: 12000 });
+	await expect(list.getByText(/After job/)).toBeVisible({ timeout: 12000 });
 	await expect(
-		modal
+		list
 			.getByRole("article")
 			.filter({ hasText: "After job" })
 			.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
-	await page.keyboard.press("Escape");
 	await expect(page.getByRole("button", { name: /After job/ })).toBeVisible();
 });
 
@@ -397,13 +346,6 @@ test("region similarity opens the winning crop on a different parent with real C
 	const match = await add(E2E_SIMILAR_MEDIA_ID);
 	test.setTimeout(180000);
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto(mediaPath() + "#region-" + anchor.id);
-	await waitForAppHydration(page);
-	await page.getByRole("button", { name: "似た領域を探す" }).click();
-	const modal = page.getByRole("dialog");
-	await expect(modal.getByText(/CCIPが未抽出/)).toBeVisible();
-	await page.keyboard.press("Escape");
-
 	const { similarRegionsResultSchema } =
 		await import("@solid-imager/core/tagging");
 	for (const { id, revision, mediaId } of [anchor, match]) {
@@ -429,17 +371,19 @@ test("region similarity opens the winning crop on a different parent with real C
 			{ timeout: 90000, intervals: [500, 1000, 2000] },
 		)
 		.toContain(match.id);
+	await page.goto(mediaPath() + "#region-" + anchor.id);
+	await waitForAppHydration(page);
 	await page.getByRole("button", { name: "似た領域を探す" }).click();
-	const result = modal
-		.getByRole("link", { name: /コサイン距離/ })
-		.and(modal.locator('a[href$="' + match.id + '"]'));
-	await expect(result.locator(".region-box")).toBeVisible();
-	await expect(result).toBeInViewport();
+	await expect(page).toHaveURL(/\/search/);
+	const result = page.locator(
+		'a[href$="' + match.mediaId + "#region-" + match.id + '"]',
+	);
+	await expect(result).toBeVisible();
 	await result.click();
 	await expect(page).toHaveURL(
 		new RegExp(match.mediaId + "#region-" + match.id + "$"),
 	);
 	await expect(
-		page.getByRole("textbox", { name: "名前", exact: true }),
+		page.getByRole("heading", { name: "名前", exact: true }),
 	).toBeVisible();
 });

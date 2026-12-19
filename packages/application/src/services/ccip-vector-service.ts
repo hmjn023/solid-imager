@@ -1,5 +1,9 @@
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
-import { CCIP_MODEL, CCIP_EMBEDDING_VERSION } from "@solid-imager/core/search";
+import {
+	CCIP_MODEL,
+	CCIP_EMBEDDING_VERSION,
+	type SimilarityScope,
+} from "@solid-imager/core/search";
 import type {
 	Media,
 	SimilarMediaSearchResponse,
@@ -218,6 +222,7 @@ export class CcipVectorService {
 		mediaSourceId?: string,
 		limit = 20,
 		offset = 0,
+		scope?: SimilarityScope,
 	): Promise<SimilarMediaSearchResponse> {
 		const anchorMedia = await this.deps.mediaRepository.findById(anchorMediaId);
 		if (!anchorMedia) throw new Error(`Media not found: ${anchorMediaId}`);
@@ -233,12 +238,34 @@ export class CcipVectorService {
 		}
 
 		if (offset >= topK) return { media: [], total: 0, scores: [] };
-		const { candidates, total } = await this.deps.vectorStore.search(
+		return this.searchSimilarByVector(
 			anchor.vector,
+			anchorMediaId,
+			topK,
+			mediaSourceId,
+			limit,
+			offset,
+			scope,
+		);
+	}
+
+	async searchSimilarByVector(
+		vector: number[],
+		anchorMediaId: string,
+		topK: number,
+		mediaSourceId?: string,
+		limit = 20,
+		offset = 0,
+		scope?: SimilarityScope,
+	): Promise<SimilarMediaSearchResponse> {
+		if (offset >= topK) return { media: [], total: 0, scores: [] };
+		const { candidates, total } = await this.deps.vectorStore.search(
+			vector,
 			Math.min(limit, topK - offset),
 			{
 				...this.currentVectorQuery(),
 				mediaSourceId,
+				...(scope ? { scope } : {}),
 			},
 			offset,
 			anchorMediaId,

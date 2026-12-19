@@ -101,7 +101,9 @@ export function useSourceMediaPage(
 				: getSearchCondition();
 			return buildSourceMediaResultsQueryOptions({
 				similarityAnchorMediaId: state().similarityAnchorMediaId,
+				similarityAnchorRegionId: state().similarityAnchorRegionId,
 				similarityModel: state().similarityModel,
+				similarityScope: state().similarityScope,
 				searchSimilar: actions.searchSimilar,
 				semanticQuery: state().semanticQuery,
 				similarityTopK: state().similarityTopK,

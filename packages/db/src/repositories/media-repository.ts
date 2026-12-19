@@ -56,6 +56,7 @@ import {
 	isNull,
 	lt,
 	lte,
+	ne,
 	not,
 	notInArray,
 	or,
@@ -73,11 +74,13 @@ import {
 	mediaGenerationInfo,
 	mediaIps,
 	mediaProjects,
+	mediaRegions,
 	medias,
 	mediaTags,
 	mediaUrls,
 	type NewMedia,
 	projects,
+	regionLinks,
 	tagNameRedirects,
 	tags,
 	viewHistory,
@@ -445,6 +448,14 @@ function makeBuildRelationQuery(
 		negate: boolean,
 	): SQL | undefined => {
 		let subquery: SQL | undefined;
+		const registeredRegionLink = () =>
+			and(
+				eq(mediaRegions.mediaId, medias.id),
+				ne(mediaRegions.kind, "full"),
+				eq(mediaRegions.state, "registered"),
+				eq(mediaRegions.sourceModifiedAt, medias.modifiedAt),
+				ne(regionLinks.origin, "rejected"),
+			);
 
 		switch (target) {
 			case "tag":
@@ -473,52 +484,75 @@ function makeBuildRelationQuery(
 									.where(oldNameMatch),
 							)
 						: undefined;
-					subquery = exists(
+					const tagPredicate =
+						operator === "notIn" && renamed
+							? and(match, not(renamed))
+							: or(match, renamed);
+					const mediaMatch = exists(
 						getExecutor()
 							.select({ id: mediaTags.mediaId })
 							.from(mediaTags)
 							.innerJoin(tags, eq(mediaTags.tagId, tags.id))
-							.where(
-								and(
-									eq(mediaTags.mediaId, medias.id),
-									operator === "notIn" && renamed
-										? and(match, not(renamed))
-										: or(match, renamed),
-								),
-							),
+							.where(and(eq(mediaTags.mediaId, medias.id), tagPredicate)),
 					);
+					const regionMatch = exists(
+						getExecutor()
+							.select({ id: mediaRegions.mediaId })
+							.from(mediaRegions)
+							.innerJoin(regionLinks, eq(regionLinks.regionId, mediaRegions.id))
+							.innerJoin(tags, eq(regionLinks.tagId, tags.id))
+							.where(and(registeredRegionLink(), tagPredicate)),
+					);
+					subquery = or(mediaMatch, regionMatch);
 				}
 				break;
-			case "project":
-				subquery = exists(
+			case "project": {
+				const valueMatch = buildValueCondition(projects.name, operator, value);
+				const mediaMatch = exists(
 					getExecutor()
 						.select({ id: mediaProjects.mediaId })
 						.from(mediaProjects)
 						.innerJoin(projects, eq(mediaProjects.projectId, projects.id))
-						.where(
-							and(
-								eq(mediaProjects.mediaId, medias.id),
-								buildValueCondition(projects.name, operator, value),
-							),
-						),
+						.where(and(eq(mediaProjects.mediaId, medias.id), valueMatch)),
 				);
+				const regionMatch = exists(
+					getExecutor()
+						.select({ id: mediaRegions.mediaId })
+						.from(mediaRegions)
+						.innerJoin(regionLinks, eq(regionLinks.regionId, mediaRegions.id))
+						.innerJoin(projects, eq(regionLinks.projectId, projects.id))
+						.where(and(registeredRegionLink(), valueMatch)),
+				);
+				subquery = or(mediaMatch, regionMatch);
 				break;
-			case "ip":
-				subquery = exists(
+			}
+			case "ip": {
+				const valueMatch = buildValueCondition(ips.name, operator, value);
+				const mediaMatch = exists(
 					getExecutor()
 						.select({ id: mediaIps.mediaId })
 						.from(mediaIps)
 						.innerJoin(ips, eq(mediaIps.ipId, ips.id))
-						.where(
-							and(
-								eq(mediaIps.mediaId, medias.id),
-								buildValueCondition(ips.name, operator, value),
-							),
-						),
+						.where(and(eq(mediaIps.mediaId, medias.id), valueMatch)),
 				);
+				const regionMatch = exists(
+					getExecutor()
+						.select({ id: mediaRegions.mediaId })
+						.from(mediaRegions)
+						.innerJoin(regionLinks, eq(regionLinks.regionId, mediaRegions.id))
+						.innerJoin(ips, eq(regionLinks.ipId, ips.id))
+						.where(and(registeredRegionLink(), valueMatch)),
+				);
+				subquery = or(mediaMatch, regionMatch);
 				break;
-			case "character":
-				subquery = exists(
+			}
+			case "character": {
+				const valueMatch = buildValueCondition(
+					characters.name,
+					operator,
+					value,
+				);
+				const mediaMatch = exists(
 					getExecutor()
 						.select({ id: mediaCharacters.mediaId })
 						.from(mediaCharacters)
@@ -526,28 +560,39 @@ function makeBuildRelationQuery(
 							characters,
 							eq(mediaCharacters.characterId, characters.id),
 						)
-						.where(
-							and(
-								eq(mediaCharacters.mediaId, medias.id),
-								buildValueCondition(characters.name, operator, value),
-							),
-						),
+						.where(and(eq(mediaCharacters.mediaId, medias.id), valueMatch)),
 				);
+				const regionMatch = exists(
+					getExecutor()
+						.select({ id: mediaRegions.mediaId })
+						.from(mediaRegions)
+						.innerJoin(regionLinks, eq(regionLinks.regionId, mediaRegions.id))
+						.innerJoin(characters, eq(regionLinks.characterId, characters.id))
+						.where(and(registeredRegionLink(), valueMatch)),
+				);
+				subquery = or(mediaMatch, regionMatch);
 				break;
-			case "author":
-				subquery = exists(
+			}
+			case "author": {
+				const valueMatch = buildValueCondition(authors.name, operator, value);
+				const mediaMatch = exists(
 					getExecutor()
 						.select({ id: mediaAuthors.mediaId })
 						.from(mediaAuthors)
 						.innerJoin(authors, eq(mediaAuthors.authorId, authors.id))
-						.where(
-							and(
-								eq(mediaAuthors.mediaId, medias.id),
-								buildValueCondition(authors.name, operator, value),
-							),
-						),
+						.where(and(eq(mediaAuthors.mediaId, medias.id), valueMatch)),
 				);
+				const regionMatch = exists(
+					getExecutor()
+						.select({ id: mediaRegions.mediaId })
+						.from(mediaRegions)
+						.innerJoin(regionLinks, eq(regionLinks.regionId, mediaRegions.id))
+						.innerJoin(authors, eq(regionLinks.authorId, authors.id))
+						.where(and(registeredRegionLink(), valueMatch)),
+				);
+				subquery = or(mediaMatch, regionMatch);
 				break;
+			}
 			default:
 				return;
 		}

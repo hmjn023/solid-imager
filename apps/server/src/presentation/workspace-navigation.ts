@@ -5,7 +5,7 @@ import {
 import { useLocation, useRouter } from "@tanstack/solid-router";
 
 export type WorkspaceTarget =
-	| { kind: "media"; sourceId: string; mediaId: string }
+	| { kind: "media"; sourceId: string; mediaId: string; hash?: string }
 	| { kind: "search"; snapshotId: string }
 	| { kind: "job"; jobId: string };
 
@@ -15,6 +15,7 @@ function destination(target: WorkspaceTarget) {
 			return {
 				to: "/sources/$mediaSourceId/$mediaId",
 				params: { mediaSourceId: target.sourceId, mediaId: target.mediaId },
+				...(target.hash ? { hash: target.hash } : {}),
 			} as const;
 		case "job":
 			return { to: "/jobs", search: { jobId: target.jobId } } as const;
@@ -41,6 +42,7 @@ export type WorkspaceNavigation = {
 	openMediaDetail: (
 		media: MediaContextItem,
 		items?: readonly MediaContextItem[],
+		hash?: string,
 	) => void;
 };
 export function useWorkspaceNavigation(): WorkspaceNavigation {
@@ -80,9 +82,15 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
 		openMediaDetail: (
 			media: MediaContextItem,
 			items?: readonly MediaContextItem[],
+			hash?: string,
 		) => {
 			void open(
-				{ kind: "media", sourceId: media.mediaSourceId, mediaId: media.id },
+				{
+					kind: "media",
+					sourceId: media.mediaSourceId,
+					mediaId: media.id,
+					...(hash ? { hash } : {}),
+				},
 				items ?? [media],
 			);
 		},

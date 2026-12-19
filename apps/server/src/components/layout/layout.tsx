@@ -1,4 +1,4 @@
-import { mediaContentPath } from "@solid-imager/core/http";
+import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
 import { JobsBadgeContext } from "@solid-imager/ui/app-shell";
 import { useJobsQueryEvents } from "@solid-imager/ui/jobs";
 import {
@@ -99,6 +99,7 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 	);
 	const mediaRuntime = {
 		contentUrl: mediaContentPath,
+		thumbnailUrl: mediaThumbnailPath,
 		client: orpc,
 		renderThumbnail: (thumbnailProps: Parameters<typeof ThumbnailImage>[0]) => (
 			<ThumbnailImage {...thumbnailProps} />

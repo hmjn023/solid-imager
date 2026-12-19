@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 import { archivedRegionSchema } from "../tagging/regions";
+import { similarMediaScoreSchema } from "../tagging/schemas";
 import { authorSchema, newAuthorSchema } from "../authors/schemas";
 import { mediaSortSchema } from "../search/sort";
 import { searchGroupSchema } from "../search/criteria";
@@ -362,12 +363,7 @@ export type MediaSearchResponse = z.infer<typeof mediaSearchResponseSchema>;
 export const similarMediaSearchResponseSchema = z.object({
 	media: z.array(mediaSchema),
 	total: z.number(),
-	scores: z.array(
-		z.object({
-			mediaId: z.uuid(),
-			cosineDistance: z.number(),
-		}),
-	),
+	scores: z.array(similarMediaScoreSchema),
 });
 
 export type SimilarMediaSearchResponse = z.infer<

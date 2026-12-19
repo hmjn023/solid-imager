@@ -14,6 +14,7 @@ import {
 	embeddingVectorSchema,
 	semanticSearchRequestSchema,
 	type SemanticSearchRequest,
+	type SimilarityScope,
 } from "@solid-imager/core/search";
 import type {
 	IEmbeddingEncoder,
@@ -82,14 +83,36 @@ export class EmbeddingSearchService {
 		mediaSourceId?: string,
 		limit = 20,
 		offset = 0,
+		scope?: SimilarityScope,
 	): Promise<SimilarMediaSearchResponse> {
 		const media = await this.deps.mediaRepository.findById(anchorMediaId);
 		if (!media) throw new Error("Anchor media not found");
 		const record = await this.extract(media.mediaSourceId, anchorMediaId);
-		return this.search(
+		return this.searchSimilarByVector(
 			record.vector,
+			anchorMediaId,
+			topK,
+			mediaSourceId,
+			limit,
+			offset,
+			scope,
+		);
+	}
+
+	async searchSimilarByVector(
+		vector: number[],
+		anchorMediaId: string,
+		topK: number,
+		mediaSourceId?: string,
+		limit = 20,
+		offset = 0,
+		scope?: SimilarityScope,
+	): Promise<SimilarMediaSearchResponse> {
+		return this.search(
+			vector,
 			{ topK, mediaSourceId, limit, offset },
 			anchorMediaId,
+			scope ?? "all",
 		);
 	}
 
@@ -110,11 +133,13 @@ export class EmbeddingSearchService {
 			"topK" | "mediaSourceId" | "limit" | "offset"
 		>,
 		excludeMediaId?: string,
+		scope?: SimilarityScope,
 	): Promise<SimilarMediaSearchResponse> {
 		if (input.offset >= input.topK) return { media: [], scores: [], total: 0 };
 		const result = await this.deps.store.search(vector, {
 			mediaSourceId: input.mediaSourceId,
 			excludeMediaId,
+			...(scope ? { scope } : {}),
 			limit: Math.min(input.limit, input.topK - input.offset),
 			offset: input.offset,
 		});

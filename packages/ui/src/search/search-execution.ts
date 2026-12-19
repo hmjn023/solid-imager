@@ -8,9 +8,11 @@ import {
 export function getSearchExecutionKind(input: {
 	semanticQuery?: string;
 	similarityAnchorMediaId?: string | null;
+	similarityAnchorRegionId?: string | null;
 }) {
 	if (input.semanticQuery?.trim()) return "semantic";
-	if (input.similarityAnchorMediaId) return "similarity";
+	if (input.similarityAnchorMediaId || input.similarityAnchorRegionId)
+		return "similarity";
 	return "ordinary";
 }
 

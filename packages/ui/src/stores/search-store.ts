@@ -1,6 +1,7 @@
 import type { Preset } from "@solid-imager/core/presets";
 import {
 	type SimilarityModel,
+	type SimilarityScope,
 	calculateNextModeState,
 	encodeSearchSession,
 	getSearchConditionFromState,
@@ -76,11 +77,45 @@ function persistSearchState(state: SearchState): void {
 export const activateSimilaritySearch = (
 	mediaId: string,
 	model: SimilarityModel = "ccip",
+	scope: SimilarityScope = "all",
 ) => {
 	const nextState: SearchState = {
 		...searchState,
 		similarityAnchorMediaId: mediaId,
+		similarityAnchorRegionId: null,
 		similarityModel: model,
+		similarityScope: scope,
+		semanticQuery: "",
+		similarityTopK: DEFAULT_SIMILARITY_TOP_K,
+		selectedSource: "",
+		offset: 0,
+		scrollY: 0,
+	};
+	{
+		setGlobalSimilarityActivation((current) => current + 1);
+		setSearchState((draft) => {
+			Object.assign(draft, nextState);
+		});
+	}
+	try {
+		persistSearchState(nextState);
+	} catch {
+		// Persistence errors must not disrupt opening similarity ordering.
+	}
+};
+
+/** Opens similarity ordering anchored on a registered region and resets the viewport. */
+export const activateRegionSimilaritySearch = (
+	anchor: { id: string; mediaId: string },
+	model: SimilarityModel = "ccip",
+	scope: SimilarityScope = "all",
+) => {
+	const nextState: SearchState = {
+		...searchState,
+		similarityAnchorMediaId: anchor.mediaId,
+		similarityAnchorRegionId: anchor.id,
+		similarityModel: model,
+		similarityScope: scope,
 		semanticQuery: "",
 		similarityTopK: DEFAULT_SIMILARITY_TOP_K,
 		selectedSource: "",
@@ -104,6 +139,7 @@ export const clearSimilaritySearch = () => {
 	const nextState: SearchState = {
 		...searchState,
 		similarityAnchorMediaId: null,
+		similarityAnchorRegionId: null,
 		semanticQuery: "",
 		offset: 0,
 		scrollY: 0,
@@ -149,5 +185,6 @@ export const hasSearchConditions = (state = searchState) =>
 	Boolean(
 		getSearchConditionFromState(state)?.children.length ||
 		state.similarityAnchorMediaId ||
+		state.similarityAnchorRegionId ||
 		state.semanticQuery.trim(),
 	);

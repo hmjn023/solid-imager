@@ -19,6 +19,7 @@ export type SearchToken = {
 		| "searchQuery"
 		| "semanticQuery"
 		| "similarityAnchorMediaId"
+		| "similarityAnchorRegionId"
 		| "similarityTopK";
 	prefix: string;
 	value: string;
@@ -66,12 +67,12 @@ export function getSearchComposerTokens(state: SearchState): SearchToken[] {
 				value: state.semanticQuery.trim(),
 			},
 		];
-	const similarityTokens: SearchToken[] = state.similarityAnchorMediaId
+	const similarityTokens: SearchToken[] = state.similarityAnchorRegionId
 		? [
 				{
-					key: "similarityAnchorMediaId",
-					prefix: "similar",
-					value: state.similarityAnchorMediaId,
+					key: "similarityAnchorRegionId",
+					prefix: "similar-region",
+					value: state.similarityAnchorRegionId,
 				},
 				{
 					key: "similarityTopK",
@@ -80,7 +81,21 @@ export function getSearchComposerTokens(state: SearchState): SearchToken[] {
 					removable: false,
 				},
 			]
-		: [];
+		: state.similarityAnchorMediaId
+			? [
+					{
+						key: "similarityAnchorMediaId",
+						prefix: "similar",
+						value: state.similarityAnchorMediaId,
+					},
+					{
+						key: "similarityTopK",
+						prefix: "limit",
+						value: String(state.similarityTopK),
+						removable: false,
+					},
+				]
+			: [];
 	if (getSearchExecutionKind(state) === "similarity") return similarityTokens;
 	// Pro conditions are edited in their expression tree; stale simple fields are not applied.
 	if (state.mode === "pro") return [];

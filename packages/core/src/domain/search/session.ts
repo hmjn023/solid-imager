@@ -15,11 +15,15 @@ const searchSessionSchema = z.object({
 	order: searchStateSchema.shape.sortOrder.optional(),
 	selectedSource: z.string().optional().catch(undefined),
 	similarityAnchorMediaId: z.string().nullable().catch(null),
+	similarityAnchorRegionId: z.uuid().nullable().catch(null),
 	similarityTopK: searchStateSchema.shape.similarityTopK.catch(
 		defaultState.similarityTopK,
 	),
 	similarityModel: searchStateSchema.shape.similarityModel.catch(
 		defaultState.similarityModel,
+	),
+	similarityScope: searchStateSchema.shape.similarityScope.catch(
+		defaultState.similarityScope,
 	),
 	semanticQuery: z
 		.string()
@@ -39,8 +43,10 @@ export function encodeSearchSession(state: SearchState): string {
 		order: state.sortOrder,
 		selectedSource: state.selectedSource,
 		similarityAnchorMediaId: state.similarityAnchorMediaId,
+		similarityAnchorRegionId: state.similarityAnchorRegionId,
 		similarityTopK: state.similarityTopK,
 		similarityModel: state.similarityModel,
+		similarityScope: state.similarityScope,
 		semanticQuery: state.semanticQuery,
 	};
 	return JSON.stringify(data);
@@ -66,8 +72,10 @@ export function decodeSearchSession(
 		...prepareSearchConditionState(session, defaultState.mode),
 		selectedSource: session.selectedSource ?? fallbackSource,
 		similarityAnchorMediaId: session.similarityAnchorMediaId,
+		similarityAnchorRegionId: session.similarityAnchorRegionId,
 		similarityTopK: session.similarityTopK,
 		similarityModel: session.similarityModel,
+		similarityScope: session.similarityScope,
 		semanticQuery: session.semanticQuery,
 	};
 }

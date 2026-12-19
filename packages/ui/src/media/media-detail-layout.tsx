@@ -31,6 +31,7 @@ type DetailPanel = "metadata" | "related";
 
 export function MediaDetailLayout(props: {
 	header?: JSX.Element;
+	tabs?: JSX.Element;
 	inert?: boolean;
 	viewer: JSX.Element;
 	related?: JSX.Element;
@@ -98,6 +99,7 @@ export function MediaDetailLayout(props: {
 		<MediaDetailNavigationContext value={showMetadata}>
 			<div inert={props.inert} class="flex min-h-0 flex-1 flex-col">
 				{props.header}
+				{props.tabs}
 				<div
 					class="min-h-0 flex-1 overflow-y-auto overscroll-contain @container-size lg:grid lg:grid-cols-detail-sidebar lg:overflow-hidden scrollbar-stable"
 					data-media-scroll={isDesktop() ? undefined : "detail"}

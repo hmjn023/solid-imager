@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { authorAccountInputSchema } from "../authors/schemas";
+import {
+	similarityModelSchema,
+	similarityScopeSchema,
+} from "../search/embedding";
 export const regionKinds = [
 	"tag",
 	"character",
@@ -107,6 +111,13 @@ export const regionChangeSchema = z.discriminatedUnion("action", [
 		targetId: z.uuid(),
 		remove: z.boolean(),
 	}),
+	regionRefSchema.extend({
+		action: z.literal("tags"),
+		expected: z.array(z.object({ id: z.uuid(), name: z.string() })),
+		entries: z.array(
+			z.object({ name: z.string().trim().min(1), fromDictionary: z.boolean() }),
+		),
+	}),
 	regionRefSchema.extend({ action: z.literal("promote") }),
 	regionRefSchema.extend({ action: z.literal("view") }),
 	regionRefSchema.extend({ action: z.literal("delete") }),
@@ -154,15 +165,28 @@ export const archivedRegionSchema = regionSchema
 	});
 export type ArchivedRegion = z.infer<typeof archivedRegionSchema>;
 
+export const similarRegionsPolicyVersionSchema = z.enum([
+	"crop-ccip-v1",
+	"media-ccip-v1",
+	"all-ccip-v1",
+	"crop-gemma2-v1",
+	"media-gemma2-v1",
+	"all-gemma2-v1",
+]);
+
 export const similarRegionsInputSchema = regionRefSchema.extend({
 	topK: z.int().min(1).max(48),
+	model: similarityModelSchema.optional(),
+	scope: similarityScopeSchema.optional(),
+	allSources: z.boolean().optional(),
 });
 export const similarRegionsResultSchema = z.object({
 	status: z.enum(["ready", "unavailable"]),
-	scope: z.literal("crop"),
+	scope: similarityScopeSchema,
+	model: similarityModelSchema,
 	policy: z
 		.object({
-			version: z.literal("crop-ccip-v1"),
+			version: similarRegionsPolicyVersionSchema,
 			model: z.string(),
 			embeddingVersion: z.int(),
 			modelRevision: z.string(),
@@ -174,8 +198,9 @@ export const similarRegionsResultSchema = z.object({
 	matches: z.array(
 		regionRefSchema.extend({
 			mediaSourceId: z.uuid(),
-			kind: z.enum(["manual", "person"]),
-			box: regionBoxSchema,
+			mediaType: z.enum(["image", "video"]).optional(),
+			kind: z.enum(["full", "manual", "person"]),
+			box: regionBoxSchema.nullable(),
 			label: z.string(),
 			cosineDistance: z.number(),
 		}),

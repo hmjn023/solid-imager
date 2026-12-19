@@ -321,6 +321,10 @@ export const ja = defineLocale({
 	"characterClusteringStart.stableGroupsEOM": "安定したグループ（EOM）",
 	"characterClusteringStart.startClustering": "クラスタリングを開始",
 	"regions.discard": "人物領域の未保存の変更を破棄して移動しますか？",
+	"regions.listTitle": "領域一覧",
+	"regions.preview": "切り抜きプレビュー",
+	"regions.selectToInspect":
+		"登録済みの領域を選択すると、メタデータやタグを編集できます。",
 	"regions.title": "人物領域",
 	"regions.targetType": "関連付けの種類",
 	"regions.searchHint":
@@ -347,8 +351,11 @@ export const ja = defineLocale({
 	"regions.registeredOnly": "登録済みの領域を検索します。",
 	"regions.parents": "元画像ごとに表示",
 	"regions.similar": "似た領域を探す",
+	"regions.similarAllSources": "すべてのソースを対象",
+	"regions.similarGemmaUnavailable":
+		"この領域のEmbeddingGemma 2ベクトルが未抽出か古くなっています。領域タブでGemma2抽出を選び、保存してください。",
 	"regions.similarInfo":
-		"同じソースの登録済み領域をCCIPで比較し、画像ごとに最も近い領域を表示します。距離が小さいほど似ています。",
+		"登録済み領域とメディアをCCIPやEmbeddingGemma 2で比較し、画像ごとに最も近い結果を表示します。距離が小さいほど似ています。",
 	"regions.similarUnavailable":
 		"この領域のCCIPが未抽出か古くなっています。人物領域の管理でCCIP抽出を選び、保存してください。",
 	"regions.distance": "コサイン距離 {distance}",
@@ -696,6 +703,10 @@ export const ja = defineLocale({
 	"embeddingSearchControls.searchImagesAndVideoWithText":
 		"文章で画像・動画を検索",
 	"embeddingSearchControls.similaritySearchModel": "類似検索モデル",
+	"embeddingSearchControls.similarityScope": "比較対象",
+	"embeddingSearchControls.similarityScopeAll": "すべて（メディア・領域）",
+	"embeddingSearchControls.similarityScopeCrop": "領域のみ",
+	"embeddingSearchControls.similarityScopeMedia": "メディアのみ",
 	"entityPanel.actions": "操作",
 	"entityPanel.changeYourSearchConditionsOrCreateANewItem":
 		"検索条件を変更するか、新しい項目を作成してください。",
@@ -1908,6 +1919,7 @@ export const ja = defineLocale({
 	"sortControls.field": "項目",
 	"sortControls.order": "順序",
 	"sortControls.referenceMediaValue": "類似元: {value0}",
+	"sortControls.referenceRegionValue": "類似元の領域: {value0}",
 	"sortControls.searchTextValue": "検索文: {value0}",
 	"sortControls.similarity": "類似度順",
 	"sortControls.sort": "ソート",

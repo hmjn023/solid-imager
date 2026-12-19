@@ -99,6 +99,7 @@ export default function SearchContent() {
 			}}
 			renderMediaItem={(media, options) => (
 				<MediaGridItem
+					detailHash={options?.detailHash}
 					imageLoadPolicy={options?.imageLoadPolicy}
 					isBulkSelectMode={options?.isBulkSelectMode}
 					isSelected={options?.isSelected}

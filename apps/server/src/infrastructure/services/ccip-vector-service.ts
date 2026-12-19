@@ -2,6 +2,7 @@ import type { ILogger } from "@solid-imager/application/logging";
 import { CcipVectorService } from "@solid-imager/application/ccip";
 import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
 import { db } from "~/infrastructure/db";
+import { tryCurrentRegionVectorProfile } from "~/infrastructure/jobs/region-vectors";
 import { services } from "~/infrastructure/service-registry";
 import { taggingService } from "~/infrastructure/services/tagging-service";
 
@@ -18,7 +19,9 @@ export function getCcipVectorService(): CcipVectorService {
 			mediaRepository: services.getMediaRepository(),
 			sourceRepository: services.getSourceRepository(),
 			taggingService,
-			vectorStore: new PostgresCcipVectorStore(db, configuredLogger),
+			vectorStore: new PostgresCcipVectorStore(db, configuredLogger, () =>
+				tryCurrentRegionVectorProfile("ccip"),
+			),
 			logger: configuredLogger,
 		});
 	}

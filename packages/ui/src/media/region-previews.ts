@@ -3,15 +3,24 @@ import type {
 	DetectAndCropResponse,
 } from "@solid-imager/core/tagging";
 import type { MediaRuntimeClient } from "./media-runtime-context";
-import { createSignal, createEffect, onCleanup } from "solid-js";
+import { createEffect, createSignal, createStore, onCleanup } from "solid-js";
 
 type Crop = DetectAndCropResponse["detections"][number];
 export function createRegionPreviews(
 	rows: () => MediaRegion[],
 	transparent: () => boolean,
 	render: MediaRuntimeClient["ai"]["renderRegion"],
+	enabled: () => boolean = () => true,
 ) {
-	const [images, setImages] = createSignal(new Map<string, Crop | null>());
+	const [versions, setVersions] = createStore<Record<string, number>>({});
+	const bump = (ids: readonly string[]) => {
+		if (ids.length === 0) return;
+		setVersions((draft) => {
+			for (const id of ids) {
+				draft[id] = (draft[id] ?? 0) + 1;
+			}
+		});
+	};
 	type Entry = { key: string; revision: number; crop?: Crop | null };
 	const cache = new Map<string, Entry>();
 	const [attempt, setAttempt] = createSignal(0);
@@ -35,23 +44,39 @@ export function createRegionPreviews(
 	createEffect(
 		() => ({
 			attempt: attempt(),
-			rows: rows().filter((row) => !row.stale),
+			enabled: enabled(),
+			rows: rows()
+				.filter((row) => !row.stale)
+				.map((row) => ({
+					id: row.id,
+					mediaId: row.mediaId,
+					revision: row.revision,
+					box: [row.box.x, row.box.y, row.box.width, row.box.height] as const,
+				})),
 			transparent: transparent(),
 		}),
 		(input) => {
 			const visible = new Set(input.rows.map((row) => row.id));
-			for (const id of cache.keys()) if (!visible.has(id)) cache.delete(id);
-			const keep = new Map<string, Crop | null>();
+			const removed: string[] = [];
+			for (const id of cache.keys()) {
+				if (!visible.has(id)) {
+					cache.delete(id);
+					removed.push(id);
+				}
+			}
+			if (removed.length > 0) bump(removed);
+			if (!input.enabled) return;
+			const reset: string[] = [];
 			for (const { id, mediaId, revision, box } of input.rows) {
 				const key = JSON.stringify([mediaId, box, input.transparent]);
 				const cached = cache.get(id);
 				if (cached?.key === key) {
 					cached.revision = revision;
-					if (cached.crop !== undefined) keep.set(id, cached.crop);
 					continue;
 				}
 				const entry: Entry = { key, revision };
 				cache.set(id, entry);
+				if (cached?.crop !== undefined) reset.push(id);
 				pending.push(async () => {
 					// A metadata change can invalidate an in-flight revision without changing pixels.
 					while (cache.get(id) === entry) {
@@ -65,20 +90,26 @@ export function createRegionPreviews(
 						if (cache.get(id) !== entry) return;
 						if (!crop && requested !== entry.revision) continue;
 						entry.crop = crop;
-						setImages((previous) => new Map(previous).set(id, crop));
+						bump([id]);
 						return;
 					}
 				});
 			}
-			setImages(keep);
+			if (reset.length > 0) bump(reset);
 			pump();
 		},
 	);
-	return Object.assign((id: string) => images().get(id), {
-		retry(id: string) {
-			if (cache.get(id)?.crop !== null) return;
-			cache.delete(id);
-			setAttempt((n) => n + 1);
+	return Object.assign(
+		(id: string) => {
+			versions[id];
+			return cache.get(id)?.crop;
 		},
-	});
+		{
+			retry(id: string) {
+				if (cache.get(id)?.crop !== null) return;
+				cache.delete(id);
+				setAttempt((n) => n + 1);
+			},
+		},
+	);
 }

@@ -55,7 +55,9 @@ export const aiContract = {
 				method: "POST",
 				path: "/ai/regions/similar",
 				tags: ["AI"],
-				summary: "Find similar registered regions in the same source",
+				summary: "Find similar regions or media with CCIP or EmbeddingGemma 2",
+				description:
+					"Compare a registered region against registered regions and full media using CCIP or EmbeddingGemma 2, optionally across all sources.",
 			}),
 		)
 		.input(similarRegionsInputSchema)

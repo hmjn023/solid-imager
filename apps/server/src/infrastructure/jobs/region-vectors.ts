@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
+import { defaultAppConfig, type AppConfig } from "@solid-imager/core/config";
 import {
 	regionVectorInputSchema,
 	type RegionClaim,
@@ -35,19 +36,11 @@ import { regionSource } from "../services/region-source";
 import { transient } from "./job-retry";
 import type { JobOutput } from "@solid-imager/core/jobs";
 
-export function vectorInput(
-	source: RegionSource,
-	row: typeof mediaRegions.$inferSelect,
+export function regionVectorProfile(
 	kind: RegionVectorKind,
+	ai: AppConfig["ai"],
 ) {
-	const { ai } = services.getConfigService().getConfig();
-	return regionVectorInputSchema.parse({
-		regionId: row.id,
-		mediaId: source.mediaId,
-		sourceId: source.mediaSourceId,
-		sourceRevision: source.revision,
-		revision: row.revision,
-		box: [row.x, row.y, row.width, row.height],
+	return {
 		kind,
 		model: kind === "ccip" ? CCIP_MODEL : EMBEDDING_GEMMA_MODEL,
 		embeddingVersion:
@@ -57,8 +50,45 @@ export function vectorInput(
 			.digest("hex"),
 		provider: ai.provider,
 		device: ai.device ?? null,
-		rendererVersion: 1,
-		transparent: false,
+		rendererVersion: 1 as const,
+		transparent: false as const,
+	};
+}
+
+export function currentRegionVectorProfile(kind: RegionVectorKind) {
+	return regionVectorProfile(kind, services.getConfigService().getConfig().ai);
+}
+
+export function tryCurrentRegionVectorProfile(kind: RegionVectorKind) {
+	if (typeof services?.getConfigService !== "function") {
+		return regionVectorProfile(kind, defaultAppConfig.ai);
+	}
+	try {
+		return currentRegionVectorProfile(kind);
+	} catch (error) {
+		if (
+			error instanceof Error &&
+			error.message.includes("ConfigService has not been registered")
+		) {
+			return regionVectorProfile(kind, defaultAppConfig.ai);
+		}
+		throw error;
+	}
+}
+
+export function vectorInput(
+	source: RegionSource,
+	row: typeof mediaRegions.$inferSelect,
+	kind: RegionVectorKind,
+) {
+	return regionVectorInputSchema.parse({
+		...currentRegionVectorProfile(kind),
+		regionId: row.id,
+		mediaId: source.mediaId,
+		sourceId: source.mediaSourceId,
+		sourceRevision: source.revision,
+		revision: row.revision,
+		box: [row.x, row.y, row.width, row.height],
 	});
 }
 export async function retryRegionVector(

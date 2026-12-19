@@ -4,8 +4,9 @@ import type { MediaRuntimeClient } from "./media-runtime-context";
 
 export function createRegionTargetSearch(
 	request: MediaRuntimeClient["ai"]["regionTargets"],
+	initialKind: RegionTarget["kind"] = "tag",
 ) {
-	const [kind, setKind] = createSignal<RegionTarget["kind"]>("tag");
+	const [kind, setKind] = createSignal<RegionTarget["kind"]>(initialKind);
 	const [query, setQuery] = createSignal("");
 	const [matches, setMatches] = createSignal<RegionTarget[]>([]);
 	const [failed, setFailed] = createSignal(false);

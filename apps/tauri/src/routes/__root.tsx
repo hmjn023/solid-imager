@@ -34,7 +34,10 @@ import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import { getApiDocsUrl } from "~/infrastructure/settings/server-settings";
-import { buildMediaContentUrl } from "~/infrastructure/media/thumbnail-runtime";
+import {
+	buildMediaContentUrl,
+	getThumbnailResource,
+} from "~/infrastructure/media/thumbnail-runtime";
 import { getApiFetch } from "~/infrastructure/tauri-fetch-helpers";
 import {
 	createMediaSource,
@@ -126,6 +129,7 @@ function RootRouteComponent() {
 
 	const mediaRuntime = {
 		contentUrl: buildMediaContentUrl,
+		thumbnailUrl: getThumbnailResource,
 		client: orpc,
 		renderThumbnail: (thumbnailProps: Parameters<typeof ThumbnailImage>[0]) => (
 			<ThumbnailImage {...thumbnailProps} />

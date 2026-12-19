@@ -28,6 +28,7 @@ import type { ManagerJobHandlers } from "../hooks/batch-job-events.types";
 import { useOpenOriginalMedia } from "./media-content-access";
 import { MediaDeleteDialog } from "./media-delete-dialog";
 import { useCopyMediaImage } from "./media-image-clipboard";
+import { useRegionWorkspace } from "./region-workspace-context";
 import { toast } from "../primitives/toast";
 import {
 	Binary,
@@ -79,6 +80,7 @@ const CCIP_STATUS_REFRESH_INTERVAL_MS = 1_000;
 const CCIP_MISSING_STATUS_LIMIT = 5;
 
 export function MediaActions(props: MediaActionsProps) {
+	const regionWorkspace = useRegionWorkspace();
 	const copyMediaImage = useCopyMediaImage();
 	const openOriginalMedia = useOpenOriginalMedia();
 	const [isAiTaggingModalOpen, setIsAiTaggingModalOpen] = createSignal(false);
@@ -441,14 +443,23 @@ export function MediaActions(props: MediaActionsProps) {
 									{t("mediaActions.extractTagsOppaiOracle")}
 								</DropdownMenuItem>
 							</ShowAction>
-							<ShowAction when={isImage() && props.characterCropModal}>
+							<ShowAction
+								when={
+									isImage() && (regionWorkspace || props.characterCropModal)
+								}
+							>
 								<DropdownMenuItem
 									class="min-h-11 md:min-h-9"
-									onSelect={() =>
+									onSelect={() => {
+										if (regionWorkspace) {
+											setMoreActionsOpen(false);
+											regionWorkspace.switchTab("regions");
+											return;
+										}
 										openModalFromMoreActions(() =>
 											setIsCharacterCropModalOpen(true),
-										)
-									}
+										);
+									}}
 								>
 									<Scan aria-hidden="true" size={14} />
 									{t("mediaActions.detectCropCharacters")}

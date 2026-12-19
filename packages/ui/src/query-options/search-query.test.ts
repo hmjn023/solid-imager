@@ -624,6 +624,7 @@ describe("applied search mechanism", () => {
 		for (const change of [
 			{ similarityAnchorMediaId: "another-anchor" },
 			{ similarityModel: "embeddinggemma2" as const },
+			{ similarityScope: "crop" as const },
 			{ similarityTopK: 50 },
 			{ sourceId: "other-source" },
 		])
