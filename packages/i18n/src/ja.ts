@@ -351,6 +351,16 @@ export const ja = defineLocale({
 	"regions.registeredOnly": "登録済みの領域を検索します。",
 	"regions.parents": "元画像ごとに表示",
 	"regions.similar": "似た領域を探す",
+	"regions.similarityChecking": "類似検索の準備状況を確認中…",
+	"regions.similarityPending":
+		"類似検索用のベクトルを抽出中です。完了すると検索できます。",
+	"regions.similarityMissing":
+		"類似検索には、この領域と「CCIP抽出」または「Gemma2抽出」を選択して保存してください。",
+	"regions.similarityFailed":
+		"ベクトル抽出に失敗しました。この領域と抽出方法を選択して、もう一度保存してください。",
+	"regions.similarityCheckFailed": "類似検索の準備状況を確認できませんでした。",
+	"regions.similarityReadyCcip": "CCIPで類似検索できます。",
+	"regions.similarityReadyGemma": "Gemma2で類似検索できます。",
 	"regions.similarAllSources": "すべてのソースを対象",
 	"regions.similarGemmaUnavailable":
 		"この領域のEmbeddingGemma 2ベクトルが未抽出か古くなっています。領域タブでGemma2抽出を選び、保存してください。",

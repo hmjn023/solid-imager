@@ -174,6 +174,14 @@ export const similarRegionsPolicyVersionSchema = z.enum([
 	"all-gemma2-v1",
 ]);
 
+export const regionSimilarityStatusSchema = z.discriminatedUnion("status", [
+	z.object({ status: z.literal("ready"), model: similarityModelSchema }),
+	z.object({ status: z.enum(["pending", "missing", "failed"]) }),
+]);
+export type RegionSimilarityStatus = z.infer<
+	typeof regionSimilarityStatusSchema
+>;
+
 export const similarRegionsInputSchema = regionRefSchema.extend({
 	topK: z.int().min(1).max(48),
 	model: similarityModelSchema.optional(),

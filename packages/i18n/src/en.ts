@@ -355,6 +355,17 @@ export const en = defineMessages({
 	"regions.registeredOnly": "Search registered regions.",
 	"regions.parents": "Group by original image",
 	"regions.similar": "Find similar regions",
+	"regions.similarityChecking": "Checking similarity search availability…",
+	"regions.similarityPending":
+		"Extracting vectors. Similarity search will be available when extraction finishes.",
+	"regions.similarityMissing":
+		"To search for similar regions, select this region, enable CCIP or Gemma2 extraction, and save.",
+	"regions.similarityFailed":
+		"Vector extraction failed. Select this region and an extraction method, then save again.",
+	"regions.similarityCheckFailed":
+		"Could not check similarity search availability.",
+	"regions.similarityReadyCcip": "Similarity search is available with CCIP.",
+	"regions.similarityReadyGemma": "Similarity search is available with Gemma2.",
 	"regions.similarAllSources": "Search all sources",
 	"regions.similarGemmaUnavailable":
 		"The EmbeddingGemma 2 vector is missing or outdated. Select Gemma2 vectors in the Regions tab and save this region.",
