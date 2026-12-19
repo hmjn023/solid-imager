@@ -971,3 +971,120 @@ it("renders an inference frame while an unrelated repair holds the background sl
 		await db.delete(medias).where(eq(medias.id, other));
 	}
 });
+
+const INTERRUPTED = "interrupted-ingestion-ticket";
+oracleProperty({
+	id: INTERRUPTED,
+	law: {
+		statement:
+			"Reclaiming an interrupted import resets its attached stages with the ticket, rejects stale output and admits inference once.",
+		authority: "#771",
+		limits:
+			"PGlite with deterministic processors. Drop the prepared output before finishAttempt and expire either the job alone or both leases.",
+	},
+	owns: [
+		"src/infrastructure/jobs/media-tickets.ts#processMediaTicket",
+		"src/infrastructure/jobs/job-worker.ts#recoverStaleJobs",
+	],
+	histories: {
+		arbitrary: fc.record({ cancel: fc.boolean(), expireBoth: fc.boolean() }),
+		fixedSeeds: [771],
+		runs: 4,
+		fixed: [
+			{ name: "both leases", history: { cancel: false, expireBoth: true } },
+			{ name: "ticket first", history: { cancel: false, expireBoth: false } },
+			{ name: "cancel", history: { cancel: true, expireBoth: false } },
+		],
+	},
+	model: ({ cancel }) =>
+		cancel ? ["failed", "failed", 0] : ["ready", "ready", 1],
+	driver: async ({ cancel, expireBoth }, observe) => {
+		await db.delete(jobs);
+		await db.delete(mediaProcessingStates);
+		await db.delete(mediaGenerationInfo);
+		const original = config.jobs.enableAutoTagging;
+		config.jobs.enableAutoTagging = true;
+		const work: JobOutput = {},
+			retry: JobOutput = {};
+		const claim = async () =>
+			(
+				await JobRepository.claimPending(1, { includeTypes: ["processMedia"] })
+			)[0];
+		const finish = (job: Job, output: JobOutput) =>
+			JobRepository.finishAttempt(
+				job.id,
+				job.attemptCount ?? 1,
+				{ status: "completed", result: null },
+				job.claimToken,
+				output,
+			);
+		try {
+			await JobRepository.create({
+				type: "processMedia",
+				mediaSourceId: source,
+				payload: { mediaId: id, sourcePath: dir },
+			});
+			const old = await claim();
+			expect(await processMediaTicket(old, work)).toBe(true);
+			if (cancel) await JobRepository.requestCancellation(old.id);
+			await db
+				.update(jobs)
+				.set({ leaseExpiresAt: new Date(0) })
+				.where(eq(jobs.id, old.id));
+			if (expireBoth)
+				await db
+					.update(mediaProcessingStates)
+					.set({ leaseExpiresAt: new Date(0) });
+			if (expireBoth) expect(await states.recoverExpired(100)).toBe(0);
+			for (let passIndex = 0; passIndex < 2; passIndex++) {
+				await JobRepository.requeueStaleInProgress();
+				await states.recoverExpired(100);
+			}
+			const recovered = await states.list(id);
+			expect(recovered).toHaveLength(2);
+			for (const state of recovered)
+				expect(state).toMatchObject({
+					ticketId: old.id,
+					status: cancel ? "failed" : "pending",
+					claimToken: null,
+				});
+			expect(await states.claim(["metadata", "thumbnail"])).toBeNull();
+			expect(await finish(old, work)).toBeNull();
+			expect(await db.select().from(mediaGenerationInfo)).toHaveLength(0);
+			if (!cancel) {
+				const next = await claim();
+				expect(next.id).toBe(old.id);
+				expect(next.claimToken).not.toBe(old.claimToken);
+				expect(await processMediaTicket(next, retry)).toBe(true);
+				expect(await finish(next, retry)).toBe("completed");
+				expect(await finish(old, work)).toBeNull();
+				expect(await db.select().from(mediaGenerationInfo)).toHaveLength(1);
+				expect(await fs.readFile(getThumbnailPath(source, id), "utf8")).toBe(
+					"content",
+				);
+			}
+			const [metadata, thumbnail] = await states.list(id);
+			observe("resume", [
+				metadata.status,
+				thumbnail.status,
+				(await db.select().from(jobs).where(eq(jobs.type, "auto_tagging")))
+					.length,
+			]);
+		} finally {
+			config.jobs.enableAutoTagging = original;
+			await work.media?.cleanup();
+			await retry.media?.cleanup();
+		}
+	},
+	check: (_, trace, expected) =>
+		differs("resume", INTERRUPTED, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "missing inference",
+			law: INTERRUPTED,
+			history: { fixed: "both leases" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({ ...entry, value: ["ready", "ready", 0] })),
+		},
+	],
+});

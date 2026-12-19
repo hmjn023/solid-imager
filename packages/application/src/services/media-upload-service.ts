@@ -5,6 +5,7 @@ import path from "node:path";
 import type {
 	IMediaStorage,
 	MediaStorageResult,
+	Transaction,
 	TransactionManager,
 } from "@solid-imager/core/ports";
 import {
@@ -17,12 +18,13 @@ import {
 	type UploadMediaRequest,
 	type UploadResponse,
 	uploadMediaRequestSchema,
+	uploadCheckpoint,
 	type MediaReader,
 	type MediaWriter,
 } from "@solid-imager/core/media";
 import { getMediaTypeFromExtension } from "@solid-imager/core/media/files";
 import { isRecord } from "@solid-imager/core/utils";
-import type { MediaRuns } from "@solid-imager/core/jobs";
+import type { MediaRuns, RunAdmission } from "@solid-imager/core/jobs";
 import {
 	type SourceRepository,
 	localConnectionSchema,
@@ -75,6 +77,49 @@ export async function validateFileSignature(
 export type MediaUploadRepository = Pick<MediaReader, "findByPath"> &
 	Pick<MediaWriter, "upsert" | "addUrls">;
 
+/** Normal publication and crash recovery must admit the same downstream work. */
+export async function registerUploadedMedia(
+	mediaRepository: Pick<MediaUploadRepository, "upsert" | "addUrls">,
+	jobRepo: RunAdmission,
+	tx: Transaction,
+	validatedSourceId: string,
+	basePath: string,
+	fileInfo: MediaStorageResult,
+	uploadRequest: UploadMediaRequest,
+	owner?: ImportWorkOwner,
+) {
+	const mediaType = getMediaTypeFromExtension(fileInfo.fileName);
+
+	const newMedia: AddMediaRequest = {
+		mediaSourceId: validatedSourceId,
+		filePath: fileInfo.filePath,
+		fileName: fileInfo.fileName,
+		mediaType,
+		description: uploadRequest.description || null,
+		width: fileInfo.width,
+		height: fileInfo.height,
+		fileSize: fileInfo.size,
+		createdAt: fileInfo.createdAt,
+		modifiedAt: fileInfo.modifiedAt,
+	};
+
+	const insertedMedia = await mediaRepository.upsert(newMedia, tx);
+	if (uploadRequest.sourceUrl)
+		await mediaRepository.addUrls(
+			insertedMedia.id,
+			[uploadRequest.sourceUrl],
+			tx,
+		);
+	await admitRegisteredMedia(
+		jobRepo,
+		tx,
+		validatedSourceId,
+		insertedMedia.id,
+		basePath,
+		owner,
+	);
+}
+
 /** Uploads to local sources, registers media and queues processing. Keep published files available for recovery if the database commit is uncertain. */
 export class MediaUploadService {
 	constructor(
@@ -121,40 +166,20 @@ export class MediaUploadService {
 		let registered = false;
 		const register = async (
 			fileInfo: MediaStorageResult,
-			publish?: () => Promise<void>,
+			publish?: (tx: Transaction) => Promise<void>,
 		) => {
-			const mediaType = getMediaTypeFromExtension(fileInfo.fileName);
-
-			const newMedia: AddMediaRequest = {
-				mediaSourceId: validatedSourceId,
-				filePath: fileInfo.filePath,
-				fileName: fileInfo.fileName,
-				mediaType,
-				description: uploadRequest.description || null,
-				width: fileInfo.width,
-				height: fileInfo.height,
-				fileSize: fileInfo.size,
-				createdAt: fileInfo.createdAt,
-				modifiedAt: fileInfo.modifiedAt,
-			};
-
 			await this.transactionManager.transaction(async (tx) => {
-				const insertedMedia = await this.mediaRepository.upsert(newMedia, tx);
-				if (uploadRequest.sourceUrl)
-					await this.mediaRepository.addUrls(
-						insertedMedia.id,
-						[uploadRequest.sourceUrl],
-						tx,
-					);
-				await admitRegisteredMedia(
+				await registerUploadedMedia(
+					this.mediaRepository,
 					this.jobRepo,
 					tx,
 					validatedSourceId,
-					insertedMedia.id,
 					basePath,
+					fileInfo,
+					uploadRequest,
 					owner,
 				);
-				await publish?.();
+				await publish?.(tx);
 			});
 			registered = true;
 		};
@@ -197,7 +222,7 @@ export class MediaUploadService {
 					if (owner && !savedPath)
 						await this.jobRepo.update(
 							owner.workId,
-							{ payload: { ...payload, savedUploadPath: stored.filePath } },
+							{ payload: { ...payload, ...uploadCheckpoint(stored.filePath) } },
 							owner.attempt,
 							owner.claimToken,
 						);
@@ -211,6 +236,25 @@ export class MediaUploadService {
 								overwrite: uploadRequest.overwrite,
 								autoIncrement: uploadRequest.autoIncrement,
 							}),
+					recovery: {
+						sourceId: validatedSourceId,
+						intent: () => {
+							if (!owner)
+								return {
+									kind: "upload",
+									description: uploadRequest.description,
+									sourceUrl: uploadRequest.sourceUrl,
+								};
+							if (!owner.claimToken)
+								throw new Error("Batch upload requires a claim token");
+							return {
+								kind: "import_upload",
+								workId: owner.workId,
+								claimToken: owner.claimToken,
+								attempt: owner.attempt,
+							};
+						},
+					},
 					publish: async (info, commit) => {
 						if (owner) {
 							await phase(async () => {

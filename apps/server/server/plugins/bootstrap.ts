@@ -1,5 +1,5 @@
 import {
-	ensurePgliteReady,
+	prepareServer,
 	startBackgroundWorker,
 } from "../../src/infrastructure/bootstrap";
 
@@ -8,6 +8,6 @@ export default async function () {
 	console.log(
 		"[Nitro Plugin] Initializing services and starting background worker...",
 	);
-	await ensurePgliteReady();
+	await prepareServer();
 	startBackgroundWorker();
 }

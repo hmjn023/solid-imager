@@ -33,6 +33,26 @@ Drizzle 0.x から更新する既存環境では、DBをバックアップして
 - `missing or empty indexes` または `XX001` が出た場合はそのまま停止し、元ディレクトリを保全する。復旧は独立したコピーで行い、元データとの件数・内容の照合後に切り替える。索引の再構築だけでは消失したテーブル本体の行は戻らない。
 - `schema is out of date` の場合はサーバーを停止し、上記のバックアップと移行を行ってから再起動する。[再現試験と適用範囲](jobs-619.md#既存-pglite-の移行)も参照。
 
+### ファイル公開や後続処理の途中で取り込みが中断したとき
+
+単独・バッチのアップロードと直接 URL からのダウンロードでは、ファイルを公開する前に `media_publications` に保存先と復旧情報を記録します。起動時にワーカーとフォルダ監視を開始する前に、同じソースの同じファイルかをデバイス番号、inode、サイズ、更新時刻、作成時刻で確認します。
+
+- 単独アップロードは出典・説明と必要な処理要求をまとめて登録します。DB 確定済みなら一時ファイルの片付けだけを行います。
+- バッチアップロードと直接ダウンロードは、取消のない同じ試行に保存先を戻します。ワーカーはリース失効後にその保存先から再開します。入力の一時保管期限が切れたアップロードでは再送が必要になることがあります。
+- 公開先が別ファイルに置き換わっていた場合、そのファイルには手を加えません。`Media publication recovery deferred` が出た場合は、ソースの接続先や権限、DB のエラーを確認し、原因を解消して再起動します。
+
+X の複数動画とうごイラの MP4 は、取得・変換が完了したファイルごとにジョブに保存先とファイルの識別情報を記録します。各動画の登録、後続処理の要求、次に登録する位置を同時に確定します。X の一部だけ取得済みなら、再取得した投稿の添付一覧を照合して残りを取得します。変換中だったうごイラは取得からやり直します。公開後のファイルが消失・置換された場合や、旧形式の記録から所有を確認できない場合は、別の動画を誤登録しないよう停止します。
+
+メタデータ抽出やサムネイル生成中にジョブのリースが切れると、ワーカーがジョブと処理中の工程を一緒に再試行待ちに戻します。取り消されたジョブは再開しません。処理工程は元のジョブに紐付いたままなので、単独のワーカーが二重に実行することはありません。
+
+回帰試験は次のコマンドで実行します。一時 PostgreSQL 18 と Bun.SQL の試験では、アップロードのファイル公開直後、DB 確定直後、サムネイル公開から DB 確定までの間に子プロセスを SIGKILL します。
+
+```bash
+ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run publication.oracle registration.oracle import-checkpoints.oracle pglite-migration-recovery.oracle
+ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle media-tasks.oracle media-processing-state.oracle import-checkpoints.oracle download-jobs.test --maxWorkers=2
+bun run --cwd apps/server test:postgres-recovery
+```
+
 ## mise でサービスを起動
 
 Linux で mise 2026.11.10 以降、Docker または Podman、`curl` を用意します。ルートの `.env` に `DB_HOST=127.0.0.1`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` を設定します。作成済みの DB には初期化時の認証情報を指定します。従来の `DB_DATABASE`、`DB_USER`、`DB_PASSWORD` を使っていた場合は、mise の PostgreSQL 用に同じ値を `POSTGRES_*` に移します。初回とアプリのコード変更後は、リポジトリルートでサーバーをビルドします。

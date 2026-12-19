@@ -36,7 +36,14 @@ import { ServerConfigService } from "~/infrastructure/services/server-config-ser
 import { startTagDictionarySchedule } from "~/infrastructure/services/tag-dictionary-service";
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
-export { ensurePgliteReady } from "~/infrastructure/db";
+import { ensurePgliteReady } from "~/infrastructure/db";
+import { recoverMediaPublications } from "./services/recover-media-publications";
+
+export async function prepareServer() {
+	await ensurePgliteReady();
+	initServices();
+	await recoverMediaPublications();
+}
 
 export let isBootstrapped = false;
 export let isWorkerStarted = false;

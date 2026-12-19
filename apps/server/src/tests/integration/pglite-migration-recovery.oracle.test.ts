@@ -490,7 +490,9 @@ it("inventories existing crop vectors once without scheduling inference or impor
 	const previous = join(folder, "before-region-processing");
 	await cp(MIGRATIONS_DIR, previous, {
 		recursive: true,
-		filter: (path) => !path.endsWith("_region_processing_states"),
+		filter: (path) =>
+			!path.endsWith("_region_processing_states") &&
+			!path.endsWith("_media_publications"),
 	});
 	const client = createPglite(dir);
 	const id = crypto.randomUUID();

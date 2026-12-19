@@ -1,3 +1,5 @@
+import type { Transaction } from "../domain/interfaces/transaction-manager";
+import type { PublicationIntent } from "../domain/media/publication";
 import type { z } from "zod";
 import type { conflictSchema } from "../domain/media/upload-schemas";
 
@@ -37,10 +39,14 @@ export type IMediaStorage = {
 			filename?: string;
 			overwrite?: boolean;
 			autoIncrement?: boolean;
+			recovery?: {
+				sourceId: string;
+				intent: (info: MediaStorageResult) => PublicationIntent;
+			};
 			/** Runs only the atomic publication and path checkpoint under a short claim lock. */
 			publish?: (
 				info: MediaStorageResult,
-				commit: () => Promise<void>,
+				commit: (tx?: Transaction) => Promise<void>,
 			) => Promise<void>;
 		},
 	): Promise<MediaStorageResult>;

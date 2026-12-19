@@ -355,7 +355,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 						updatedAt: jobClock,
 					})
 					.where(and(staleBaseCondition, isNotNull(jobs.cancelRequestedAt)))
-					.returning(PARENT_CONTEXT);
+					.returning({ ...PARENT_CONTEXT, id: jobs.id });
 				// A crashed worker will never call finishAttempt. Recovery owns both
 				// this terminal cancellation and the aggregate's early-failure policy.
 				for (const child of cancelledRows) {
@@ -426,6 +426,34 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					.where(and(staleBaseCondition, isNull(jobs.cancelRequestedAt)))
 					.returning({ id: jobs.id });
 
+				// The job owns these stages even when their own heartbeat expires later.
+				// Release them under the same job locks, keeping retries attached to the ticket.
+				for (const [tickets, cancelled] of [
+					[rows, false],
+					[cancelledRows, true],
+				] as const) {
+					if (!tickets.length) continue;
+					await tx
+						.update(states)
+						.set({
+							...releaseLease,
+							claimedAt: null,
+							heartbeatAt: null,
+							status: cancelled ? "failed" : "pending",
+							lastError: cancelled ? "Cancelled" : null,
+							availableAt: cancelled ? null : sql`clock_timestamp()`,
+							updatedAt: sql`clock_timestamp()`,
+						})
+						.where(
+							and(
+								inArray(
+									states.ticketId,
+									tickets.map((ticket) => ticket.id),
+								),
+								eq(states.status, "in_progress"),
+							),
+						);
+				}
 				return rows.length + cancelledRows.length + expired.length;
 			});
 			await reconcileStaleImportBatches(db(), olderThan);

@@ -1,3 +1,4 @@
+import { publishWithJournal, STAGE_DIRECTORY } from "./media-publication";
 import { trackPublishedLink } from "./publication";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -37,29 +38,38 @@ async function publishMediaFile(
 	publish: (
 		metadata: MediaMetadata,
 		commit: () => Promise<void>,
-	) => Promise<void>,
+		stagedPath: string,
+	) => Promise<void | (() => Promise<void>)>,
 ): Promise<MediaMetadata> {
 	const parent = path.dirname(targetPath);
 	const staging = await fs.mkdtemp(path.join(parent, ".solid-imager-"));
 	const stagedPath = path.join(staging, path.basename(targetPath));
+	let forget: void | (() => Promise<void>) = undefined;
 
 	try {
 		await Bun.write(stagedPath, contents);
 		const metadata = await ServerMediaStorage.getFileMetadata(stagedPath);
 		// Existing readers keep the previous inode while new readers get the entire replacement.
-		await publish(metadata, async () => {
-			if (overwrite) {
-				await fs.rename(stagedPath, targetPath);
-			} else {
-				await fs.link(stagedPath, targetPath);
-				trackPublishedLink(stagedPath, targetPath);
-			}
-		});
+		forget = await publish(
+			metadata,
+			async () => {
+				if (overwrite) {
+					await fs.rename(stagedPath, targetPath);
+				} else {
+					await fs.link(stagedPath, targetPath);
+					trackPublishedLink(stagedPath, targetPath);
+				}
+			},
+			stagedPath,
+		);
 		return metadata;
 	} finally {
-		await fs.rm(staging, { force: true, recursive: true }).catch((err) => {
-			logger.warn({ err, staging }, "Failed to remove staged media");
-		});
+		await fs
+			.rm(staging, { force: true, recursive: true })
+			.then(() => forget?.())
+			.catch((err) => {
+				logger.warn({ err, staging }, "Failed to remove staged media");
+			});
 	}
 }
 
@@ -111,18 +121,19 @@ export const ServerMediaStorage: IMediaStorage = {
 			targetFilePath,
 			await file.arrayBuffer(),
 			uploadRequest.overwrite,
-			(metadata, commit) =>
-				options.publish
-					? options.publish(
-							{
-								...metadata,
-								filePath: relativeFilePath,
-								fileName: targetFileName,
-								conflict,
-							},
-							commit,
-						)
-					: commit(),
+			(metadata, commit, stagedPath) =>
+				publishWithJournal(
+					basePath,
+					stagedPath,
+					{
+						...metadata,
+						filePath: relativeFilePath,
+						fileName: targetFileName,
+						conflict,
+					},
+					options,
+					commit,
+				),
 		).catch((error: NodeJS.ErrnoException) => {
 			if (error.code === "EEXIST")
 				throw new MediaFileConflictError(relativeFilePath);
@@ -179,9 +190,19 @@ export const ServerMediaStorage: IMediaStorage = {
 				for (const dirent of dirents) {
 					const res = path.resolve(dir, dirent.name);
 					if (dirent.isDirectory()) {
-						queue.push(res);
+						if (
+							!STAGE_DIRECTORY.test(dirent.name) &&
+							!/^\.xtracter-ugoira-[a-zA-Z0-9]{6}$/.test(dirent.name)
+						)
+							queue.push(res);
 					} else {
-						files.push(res);
+						// Video checkpoints live beside published files so hard links stay on one filesystem.
+						if (
+							!/^\.[a-f0-9-]{36}-(?:vx-\d+-\d+|ugoira-[a-f0-9-]{36})\.mp4$/i.test(
+								dirent.name,
+							)
+						)
+							files.push(res);
 					}
 				}
 			} catch (_e) {

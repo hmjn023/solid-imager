@@ -100,3 +100,4 @@ export function createMediaService(deps: MediaServiceDeps): IMediaService {
 	);
 	return new MediaServiceImpl(query, upload, transfer);
 }
+export { registerUploadedMedia } from "./services/media-upload-service";

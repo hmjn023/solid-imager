@@ -71,3 +71,9 @@ export type {
 	MediaBulkRepository,
 	MediaRelatedReader,
 } from "../domain/repositories/media-repository";
+export {
+	uploadCheckpoint,
+	publicationIntentSchema,
+	savedDownloadRegistration,
+	type PublicationIntent,
+} from "../domain/media/publication";
