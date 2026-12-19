@@ -1443,7 +1443,10 @@ it("segments only the selected pixels on the peer for preview and saving", async
 			});
 		}
 		expect(spy).toHaveBeenCalledTimes(2);
-		expect(spy.mock.calls[0][0]).toBe("segmentPngBase64");
+		for (const [method, imagePath] of spy.mock.calls) {
+			expect(method).toBe("segmentPngBase64");
+			expect(imagePath).toMatch(/\.png$/);
+		}
 		segment.mockRejectedValueOnce(new Error("unavailable"));
 		await expect(call(aiRouter.renderRegion, input)).rejects.toThrow();
 		expect(spy).toHaveBeenCalledTimes(2);
