@@ -105,7 +105,7 @@ export type SearchScreenProps = SearchWorkspaceProps & {
 	onCopyMove?: (mediaId: string, mode: "copy" | "move") => void;
 	onDelete?: (mediaId: string) => void;
 	onEnterBulkSelectMode?: () => void;
-	onOpenMediaDetail?: (media: Media, context?: Media[]) => void;
+	onOpenMediaDetail?: (media: Media, context?: Media[], hash?: string) => void;
 	onPrepareMediaDetail?: (media: Media, context?: Media[]) => void;
 	onSelectAll?: () => void;
 	onSelectMedia?: (mediaId: string, mode: MediaCollectionSelectionMode) => void;
@@ -165,8 +165,16 @@ export function SearchScreen(props: SearchScreenProps) {
 		props.sources?.find(
 			(source) => source.id === inspector.media()?.mediaSourceId,
 		)?.name;
+	const matchedRegionHash = (mediaId: string) => {
+		const regionId = page().getMatchedRegionId(mediaId);
+		return regionId ? `region-${regionId}` : undefined;
+	};
 	const openMediaDetail = (media: Media) =>
-		props.onOpenMediaDetail?.(media, page().searchResults());
+		props.onOpenMediaDetail?.(
+			media,
+			page().searchResults(),
+			matchedRegionHash(media.id),
+		);
 	const updateViewMode = (mode: SourceMediaViewMode) => {
 		setViewMode(mode);
 		try {
@@ -329,6 +337,7 @@ export function SearchScreen(props: SearchScreenProps) {
 							onCopyMove={props.onCopyMove}
 							onDelete={props.onDelete}
 							onFindSimilar={props.onFindSimilar}
+							getDetailHash={matchedRegionHash}
 							onOpenMediaDetail={
 								props.onOpenMediaDetail ? openMediaDetail : undefined
 							}

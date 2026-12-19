@@ -86,7 +86,7 @@ export async function writePositiveMediaTags(
 	}
 }
 
-async function resolveTagNames(
+export async function resolveTagNames(
 	db: DrizzleExecutor,
 	entries: UpdatePositiveMediaTags["entries"],
 ) {

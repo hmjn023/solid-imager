@@ -55,7 +55,9 @@ export const aiContract = {
 				method: "POST",
 				path: "/ai/regions/similar",
 				tags: ["AI"],
-				summary: "Find similar registered regions in the same source",
+				summary: "Find similar regions or media with CCIP or EmbeddingGemma 2",
+				description:
+					"Compare a registered region against registered regions and full media using CCIP or EmbeddingGemma 2, optionally across all sources.",
 			}),
 		)
 		.input(similarRegionsInputSchema)
@@ -377,6 +379,20 @@ export const aiContract = {
 
 		.input(batchTaggingRequestSchema)
 		.output(startBatchTaggingResponseSchema),
+
+	segmentRegion: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/segment",
+				tags: ["AI"],
+				summary: "切り抜き画像の背景透過",
+				description:
+					"アップロードされた領域を再検出せず、このサーバーで背景を透過して同じサイズのPNGを返します。",
+			}),
+		)
+		.input(z.object({ file: z.file() }))
+		.output(z.object({ imageBase64: z.base64().min(1) })),
 
 	detectAndCropCharacters: oc
 		.meta(

@@ -1,4 +1,6 @@
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
+import type { SimilarityScope } from "@solid-imager/core/search";
+import type { SimilarMediaScore } from "@solid-imager/core/tagging";
 /** An extracted CCIP vector and the model and media timestamps needed to assess freshness. */
 export type CcipVectorRecord = {
 	mediaId: string;
@@ -22,16 +24,14 @@ export type CcipVectorReadQuery = {
 	mediaSourceId?: string;
 	model: string;
 	embeddingVersion: number;
+	scope?: SimilarityScope;
 };
 
 /** Stored vector metadata without the vector payload. */
 export type CcipVectorMetadata = Omit<CcipVectorRecord, "vector">;
 
-/** A candidate media ID and its cosine distance from the query vector. */
-export type CcipVectorCandidate = {
-	mediaId: string;
-	cosineDistance: number;
-};
+/** A candidate media ID, optional matched region details, and cosine distance from the query vector. */
+export type CcipVectorCandidate = SimilarMediaScore;
 
 /** Persistence and similarity search for CCIP vectors, partitioned by model and version on reads. */
 export interface ICcipVectorStore {

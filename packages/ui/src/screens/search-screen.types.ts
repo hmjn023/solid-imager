@@ -9,6 +9,7 @@ import type { SourceMediaPagePresetClient } from "../hooks/use-source-media-page
 import type { MediaGridImageLoadPolicy } from "../media/media-grid-item";
 
 export type SearchMediaItemOptions = {
+	detailHash?: string;
 	imageLoadPolicy?: MediaGridImageLoadPolicy;
 	isBulkSelectMode?: boolean;
 	isSelected?: boolean;

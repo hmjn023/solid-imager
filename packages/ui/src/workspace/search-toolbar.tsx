@@ -131,8 +131,12 @@ function removeToken(state: SearchState, token: SearchToken) {
 		state.searchQuery = "";
 		return;
 	}
-	if (token.key === "similarityAnchorMediaId") {
+	if (
+		token.key === "similarityAnchorMediaId" ||
+		token.key === "similarityAnchorRegionId"
+	) {
 		state.similarityAnchorMediaId = null;
+		state.similarityAnchorRegionId = null;
 		state.semanticQuery = "";
 		state.offset = 0;
 		state.scrollY = 0;
@@ -155,6 +159,7 @@ function submitComposerDraft(state: SearchState, rawDraft: string): boolean {
 		Object.assign(state, {
 			semanticQuery: semanticDraft,
 			similarityAnchorMediaId: null,
+			similarityAnchorRegionId: null,
 			similarityModel: "embeddinggemma2",
 			offset: 0,
 			scrollY: 0,
@@ -190,6 +195,31 @@ function submitComposerDraft(state: SearchState, rawDraft: string): boolean {
 				sawSimilarityAnchor = true;
 				if (state.similarityAnchorMediaId !== anchorMediaId) {
 					state.similarityAnchorMediaId = anchorMediaId;
+					changed = true;
+				}
+				if (state.similarityAnchorRegionId !== null) {
+					state.similarityAnchorRegionId = null;
+					changed = true;
+				}
+				if (state.semanticQuery) {
+					state.semanticQuery = "";
+					changed = true;
+				}
+				break;
+			}
+			case "similar-region": {
+				const anchorRegionId = parseSimilarityAnchor(value);
+				if (!anchorRegionId) {
+					freeText.push(part);
+					break;
+				}
+				sawSimilarityAnchor = true;
+				if (state.similarityAnchorRegionId !== anchorRegionId) {
+					state.similarityAnchorRegionId = anchorRegionId;
+					changed = true;
+				}
+				if (state.similarityAnchorMediaId !== null) {
+					state.similarityAnchorMediaId = null;
 					changed = true;
 				}
 				if (state.semanticQuery) {
@@ -235,7 +265,10 @@ function submitComposerDraft(state: SearchState, rawDraft: string): boolean {
 				break;
 			case "limit": {
 				const topK = parseSimilarityTopK(value);
-				if (state.similarityAnchorMediaId && topK !== undefined) {
+				if (
+					(state.similarityAnchorMediaId || state.similarityAnchorRegionId) &&
+					topK !== undefined
+				) {
 					if (state.similarityTopK !== topK) {
 						state.similarityTopK = topK;
 						changed = true;
@@ -265,8 +298,12 @@ function submitComposerDraft(state: SearchState, rawDraft: string): boolean {
 			state.semanticQuery = "";
 			changed = true;
 		}
-		if (!sawSimilarityAnchor && state.similarityAnchorMediaId) {
+		if (
+			!sawSimilarityAnchor &&
+			(state.similarityAnchorMediaId || state.similarityAnchorRegionId)
+		) {
 			state.similarityAnchorMediaId = null;
+			state.similarityAnchorRegionId = null;
 			changed = true;
 		}
 	}
@@ -351,6 +388,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 		nextState.mode = "simple";
 		nextState.semanticQuery = "";
 		nextState.similarityAnchorMediaId = null;
+		nextState.similarityAnchorRegionId = null;
 		for (const suggestion of additions) {
 			nextState[suggestion.key] = [
 				...new Set([...nextState[suggestion.key], suggestion.value]),
@@ -673,6 +711,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 									})
 								}
 								similarityAnchorMediaId={state().similarityAnchorMediaId}
+								similarityAnchorRegionId={state().similarityAnchorRegionId}
 								similarityLimitId="sort-similarity-limit"
 								similarityTopK={state().similarityTopK}
 								semanticQuery={state().semanticQuery}

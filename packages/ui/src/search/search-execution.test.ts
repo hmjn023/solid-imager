@@ -41,6 +41,12 @@ describe("applied search display", () => {
 			}),
 		).toBe("similarity");
 		expect(
+			getSearchExecutionKind({
+				semanticQuery: "  ",
+				similarityAnchorRegionId: "region-anchor",
+			}),
+		).toBe("similarity");
+		expect(
 			getSearchComposerTokens({
 				...retained,
 				semanticQuery: "  a cat  ",

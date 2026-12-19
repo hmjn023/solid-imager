@@ -26,12 +26,119 @@ export type MediaActivityApi = {
 	): Promise<MediaActivity>;
 };
 
+export function ActivityControlsSection(props: {
+	favorite: boolean;
+	rating: number;
+	pending?: boolean;
+	viewCount?: number;
+	lastViewed?: Date | null;
+	onFavoriteChange: (favorite: boolean) => void;
+	onRatingChange: (rating: number) => void;
+	visitError?: { onRetry: () => void };
+}) {
+	const ratingLabelId = createUniqueId();
+	const saveRating = (score: number | null) => {
+		const nextRating = score ?? 0;
+		if (nextRating !== props.rating) props.onRatingChange(nextRating);
+	};
+
+	return (
+		<div class="space-y-2">
+			<h2 class="font-semibold text-sm">
+				{t("mediaActivityControls.activity")}
+			</h2>
+			<div>
+				<Toggle
+					class="min-h-11 gap-2 hover:bg-muted hover:text-foreground data-[pressed]:border-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary-hover data-[pressed]:hover:text-primary-foreground sm:min-h-9"
+					disabled={props.pending}
+					onChange={props.onFavoriteChange}
+					pressed={props.favorite}
+					variant="outline"
+				>
+					<span aria-hidden="true">{props.favorite ? "♥" : "♡"}</span>{" "}
+					{t("mediaActivityControls.favorite")}
+				</Toggle>
+			</div>
+			<div class="flex flex-wrap items-center gap-x-1">
+				<span class="w-full text-muted-foreground text-xs" id={ratingLabelId}>
+					{t("sortOptions.rating")}
+				</span>
+				<Rating
+					aria-disabled={props.pending ? "true" : undefined}
+					aria-labelledby={ratingLabelId}
+					class="flex shrink-0"
+					getValueLabel={(value) =>
+						value === 1
+							? t("mediaActivityControls.oneStar")
+							: t("mediaActivityControls.stars", { count: value })
+					}
+					onValueChange={(value, details) => {
+						// Keep the confirmed rating and the tab stop active during the save.
+						details.cancel();
+						saveRating(value);
+					}}
+					value={props.rating || null}
+				>
+					<RatingItem class="grid size-11 place-items-center rounded-md text-muted-foreground data-[filled]:text-primary has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring sm:size-9">
+						{(state) => (
+							<Star
+								aria-hidden="true"
+								class="pointer-events-none size-5"
+								fill={state.fill === 1 ? "currentColor" : "none"}
+							/>
+						)}
+					</RatingItem>
+				</Rating>
+				<Button
+					aria-disabled={props.pending ? "true" : undefined}
+					aria-pressed={props.rating === 0}
+					class="min-w-11 px-1.5 aria-pressed:bg-muted"
+					onClick={() => saveRating(null)}
+					size="sm"
+					variant="ghost"
+				>
+					{t("mediaActivityControls.unrated")}
+				</Button>
+			</div>
+			<Show when={props.viewCount !== undefined}>
+				<p class="text-xs text-muted-foreground">
+					{t("mediaActivityControls.viewsValue", {
+						value0: String(props.viewCount ?? 0),
+					})}
+				</p>
+			</Show>
+			<p class="text-xs text-muted-foreground">
+				{t("mediaActivityControls.lastViewed")}{" "}
+				<Show
+					when={props.lastViewed}
+					fallback={t("mediaActivityControls.neverViewed")}
+				>
+					{(date) => (
+						<time datetime={date().toISOString()}>
+							{date().toLocaleString(getLocale())}
+						</time>
+					)}
+				</Show>
+			</p>
+			<Show when={props.visitError}>
+				{(error) => (
+					<div class="text-xs">
+						<output>{t("mediaActivityControls.couldNotRecordThisView")}</output>{" "}
+						<Button size="sm" variant="link" onClick={() => error().onRetry()}>
+							{t("actions.retry")}
+						</Button>
+					</div>
+				)}
+			</Show>
+		</div>
+	);
+}
+
 export function MediaActivityControls(props: {
 	media: MediaDetails;
 	api: MediaActivityApi;
 }) {
 	const client = useQueryClient();
-	const ratingLabelId = createUniqueId();
 	const location = () => ({
 		sourceId: props.media.mediaSourceId,
 		mediaId: props.media.id,
@@ -97,107 +204,31 @@ export function MediaActivityControls(props: {
 		}
 	};
 	const rating = () => props.media.activity?.rating ?? 0;
-	const saveRating = (score: number | null) => {
-		const nextRating = score ?? 0;
-		if (nextRating !== rating()) void savePreferences({ rating: nextRating });
-	};
 	const lastViewed = () => props.media.activity?.lastViewedAt;
 
 	return (
-		<div class="space-y-2">
-			<h2 class="font-semibold text-sm">
-				{t("mediaActivityControls.activity")}
-			</h2>
-			<div>
-				<Toggle
-					class="min-h-11 gap-2 hover:bg-muted hover:text-foreground data-[pressed]:border-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary-hover data-[pressed]:hover:text-primary-foreground sm:min-h-9"
-					disabled={save.isPending}
-					onChange={(favorite) => void savePreferences({ favorite })}
-					pressed={props.media.activity?.favorite ?? false}
-					variant="outline"
-				>
-					<span aria-hidden="true">
-						{props.media.activity?.favorite ? "♥" : "♡"}
-					</span>{" "}
-					{t("mediaActivityControls.favorite")}
-				</Toggle>
-			</div>
-			<div class="flex flex-wrap items-center gap-x-1">
-				<span class="w-full text-muted-foreground text-xs" id={ratingLabelId}>
-					{t("sortOptions.rating")}
-				</span>
-				<Rating
-					aria-disabled={save.isPending ? "true" : undefined}
-					aria-labelledby={ratingLabelId}
-					class="flex shrink-0"
-					getValueLabel={(value) =>
-						value === 1
-							? t("mediaActivityControls.oneStar")
-							: t("mediaActivityControls.stars", { count: value })
-					}
-					onValueChange={(value, details) => {
-						// Keep the confirmed rating and the tab stop active during the save.
-						details.cancel();
-						saveRating(value);
-					}}
-					value={rating() || null}
-				>
-					<RatingItem class="grid size-11 place-items-center rounded-md text-muted-foreground data-[filled]:text-primary has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring sm:size-9">
-						{(state) => (
-							<Star
-								aria-hidden="true"
-								class="pointer-events-none size-5"
-								fill={state.fill === 1 ? "currentColor" : "none"}
-							/>
-						)}
-					</RatingItem>
-				</Rating>
-				<Button
-					aria-disabled={save.isPending ? "true" : undefined}
-					aria-pressed={rating() === 0}
-					class="min-w-11 px-1.5 aria-pressed:bg-muted"
-					onClick={() => saveRating(null)}
-					size="sm"
-					variant="ghost"
-				>
-					{t("mediaActivityControls.unrated")}
-				</Button>
-			</div>
-			<p class="text-xs text-muted-foreground">
-				{t("mediaActivityControls.viewsValue", {
-					value0: String(props.media.activity?.viewCount ?? 0),
-				})}
-			</p>
-			<p class="text-xs text-muted-foreground">
-				{t("mediaActivityControls.lastViewed")}{" "}
-				<Show
-					when={lastViewed()}
-					fallback={t("mediaActivityControls.neverViewed")}
-				>
-					{(date) => (
-						<time datetime={date().toISOString()}>
-							{date().toLocaleString(getLocale())}
-						</time>
-					)}
-				</Show>
-			</p>
-			<Show when={visit.isError}>
-				<div class="text-xs">
-					<output>{t("mediaActivityControls.couldNotRecordThisView")}</output>{" "}
-					<Button
-						size="sm"
-						variant="link"
-						onClick={() => {
-							if (visit.variables)
-								void visit.mutate(visit.variables).catch(() => {
-									/* The mutation reports the error in the UI. */
-								});
-						}}
-					>
-						{t("actions.retry")}
-					</Button>
-				</div>
-			</Show>
-		</div>
+		<ActivityControlsSection
+			favorite={props.media.activity?.favorite ?? false}
+			rating={rating()}
+			pending={save.isPending}
+			viewCount={props.media.activity?.viewCount ?? 0}
+			lastViewed={lastViewed()}
+			onFavoriteChange={(favorite) => void savePreferences({ favorite })}
+			onRatingChange={(nextRating) =>
+				void savePreferences({ rating: nextRating })
+			}
+			visitError={
+				visit.isError
+					? {
+							onRetry: () => {
+								if (visit.variables)
+									void visit.mutate(visit.variables).catch(() => {
+										/* The mutation reports the error in the UI. */
+									});
+							},
+						}
+					: undefined
+			}
+		/>
 	);
 }

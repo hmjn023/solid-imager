@@ -1,3 +1,4 @@
+import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import { similarRegions } from "../../services/similar-regions";
 import {
 	regionSource,
@@ -13,7 +14,11 @@ import {
 	findRegionTargets,
 	searchRegions,
 } from "@solid-imager/db";
-import { cropDetection, render } from "../../services/region-render";
+import {
+	cropDetection,
+	render,
+	segmentLocal,
+} from "../../services/region-render";
 import { queueRegionTags } from "../../jobs/region-tagging";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
@@ -52,27 +57,6 @@ import {
 	countEmbeddingTargets,
 	queueEmbeddingBatch,
 } from "~/infrastructure/jobs/embedding-jobs";
-
-function isRemoteServerLocal(url: string): boolean {
-	try {
-		const host = new URL(url).hostname;
-		return (
-			host === "localhost" ||
-			host === "127.0.0.1" ||
-			host === "::1" ||
-			host === "0.0.0.0"
-		);
-	} catch {
-		return true;
-	}
-}
-
-function getRemoteServerUrl(): string | undefined {
-	const config = services.getConfigService().getConfig();
-	const url = config.ai.baseUrl;
-	if (!url || url.trim() === "") return undefined;
-	return url;
-}
 
 // Native detectors and older peers may ignore EXIF. Give them the same
 // upright pixels as the editor, retaining the original bytes when possible.
@@ -648,6 +632,20 @@ export const aiRouter = os.router({
 			await render(source, input, input.transparent),
 		);
 	}),
+	segmentRegion: os.segmentRegion.handler(async ({ input }) => {
+		// Uploaded crops are terminal requests even when this peer has its own remote configured.
+		const buffer = Buffer.from(await input.file.arrayBuffer());
+		const options = createNativeInferenceOptions(
+			services.getConfigService().getConfig().ai,
+		);
+		return withDetectionImage(
+			buffer,
+			(await sharp(buffer).metadata()).orientation,
+			async (imagePath) => ({
+				imageBase64: await segmentLocal(imagePath, options),
+			}),
+		);
+	}),
 	detectAndCropCharacters: os.detectAndCropCharacters.handler(
 		async ({ input }) => {
 			const startedAt = Date.now();
@@ -711,13 +709,12 @@ export const aiRouter = os.router({
 					);
 				} else {
 					source = await regionSource(input.mediaId);
-					const remoteUrl = getRemoteServerUrl();
+					const remoteUrl = resolveRemoteAiUrl(config.ai.baseUrl);
 					result = await withDetectionImage(
 						source.fullPath,
 						source.orientation,
 						async (imagePath) => {
-							if (!remoteUrl || isRemoteServerLocal(remoteUrl))
-								return detectLocal(imagePath);
+							if (!remoteUrl) return detectLocal(imagePath);
 							remote = true;
 							return detectAndCropResponseSchema.parse(
 								await callRemoteCrop(

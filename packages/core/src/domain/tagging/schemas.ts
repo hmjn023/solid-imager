@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { similarityModelSchema } from "../search/embedding";
+import {
+	similarityModelSchema,
+	similarityScopeSchema,
+} from "../search/embedding";
 
 /** AI service availability, connection mode, latency and check time. */
 export const aiHealthResponseSchema = z.object({
@@ -116,19 +119,27 @@ export type StartCcipExtractionResponse = z.infer<
  * Similarity search options. The model defaults to CCIP, `topK` to 1000,
  * `limit` to 20 (maximum 200), and `offset` to zero.
  */
-export const similarMediaRequestSchema = z.object({
-	model: similarityModelSchema.default("ccip"),
-	anchorMediaId: z.uuid(),
-	mediaSourceId: z.uuid().optional(),
-	topK: z.number().int().min(1).default(1000),
-	limit: z.number().int().min(1).max(200).default(20),
-	offset: z.number().int().nonnegative().default(0),
-});
+export const similarMediaRequestSchema = z
+	.object({
+		model: similarityModelSchema.default("ccip"),
+		scope: similarityScopeSchema.optional(),
+		anchorMediaId: z.uuid().optional(),
+		anchorRegionId: z.uuid().optional(),
+		mediaSourceId: z.uuid().optional(),
+		topK: z.number().int().min(1).default(1000),
+		limit: z.number().int().min(1).max(200).default(20),
+		offset: z.number().int().nonnegative().default(0),
+	})
+	.refine((input) => Boolean(input.anchorMediaId || input.anchorRegionId), {
+		error: "Either anchorMediaId or anchorRegionId is required",
+	});
 
-/** Cosine distance for a media item in similarity search results. */
+/** Cosine distance and optional region match details for a media item in similarity search results. */
 export const similarMediaScoreSchema = z.object({
 	mediaId: z.uuid(),
 	cosineDistance: z.number(),
+	matchedRegionId: z.uuid().nullable().optional(),
+	matchedKind: z.enum(["full", "manual", "person"]).optional(),
 });
 
 export type SimilarMediaScore = z.infer<typeof similarMediaScoreSchema>;

@@ -110,48 +110,30 @@ const ZOOM_ICON_BUTTON_CLASS = cn(
 	"size-11 p-0 data-disabled:pointer-events-none data-disabled:opacity-50 sm:size-8",
 );
 
-export function MediaViewer(props: MediaViewerProps) {
-	const mediaSource = createMemo(() => props.source);
-	const [resolvedMedia, setResolvedMedia] = createSignal<ResolvedMedia>();
-	const [failure, setFailure] = createSignal<{
-		source: MediaViewerProps["source"];
-		url?: string;
-	}>();
-	const [retryCount, setRetryCount] = createSignal(0);
-	const currentMedia = createMemo<ResolvedMedia | undefined>(() => {
-		const source = mediaSource();
-		const failed = failure();
-		if (failed?.source === source) {
-			if (
-				"url" in source &&
-				failed.url === source.url &&
-				source.originalUrl &&
-				source.originalUrl !== source.url
-			)
-				return { source, url: source.originalUrl };
-			return;
-		}
-		if ("url" in source) return { source, url: source.url };
-		const resolved = resolvedMedia();
-		return resolved?.source === source ? resolved : undefined;
-	});
+export type ImageLightboxDialogProps = {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	src: string;
+	fallbackSrc?: string;
+	fileName: string;
+	width?: number;
+	height?: number;
+	stageClass?: string;
+	showRegionOverlay?: boolean;
+	returnFocusTo?: () => HTMLElement | undefined;
+	onError?: () => void;
+};
+
+export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 	const [zoom, setZoom] = createSignal(1);
 	const [pan, setPan] = createSignal({ x: 0, y: 0 });
 	const [isPanning, setIsPanning] = createSignal(false);
 	const [isFullscreen, setIsFullscreen] = createSignal(false);
-	const [isViewerOpen, setIsViewerOpen] = createSignal(false);
-	const handleMediaError = (media: ResolvedMedia) => {
-		if (media !== currentMedia()) return;
-		setFailure(media);
-		setIsViewerOpen(false);
-	};
 	const [panAnnouncement, setPanAnnouncement] = createSignal("");
 	const pointers = new Map<number, { x: number; y: number }>();
 	let viewer: HTMLElement | undefined;
-	let previewImage: HTMLImageElement | undefined;
 	let viewerImage: HTMLImageElement | undefined;
 	let panHandle: HTMLButtonElement | undefined;
-	let openButton: HTMLButtonElement | undefined;
 	let lastPointer: { x: number; y: number } | undefined;
 	let pinchStart:
 		| { distance: number; pan: { x: number; y: number }; zoom: number }
@@ -182,39 +164,6 @@ export function MediaViewer(props: MediaViewerProps) {
 		setPanAnnouncement(
 			t("mediaViewer.imageMovedValue", { value0: String(direction.label()) }),
 		);
-	};
-	const handleViewerKeyDown = (event: KeyboardEvent) => {
-		if (
-			event.defaultPrevented ||
-			event.isComposing ||
-			event.altKey ||
-			event.ctrlKey ||
-			event.metaKey
-		) {
-			return;
-		}
-		if (event.key === "+" || event.key === "=") {
-			event.preventDefault();
-			setZoomAroundPoint(zoom() * 1.25);
-			return;
-		}
-		if (event.key === "-" || event.key === "_") {
-			event.preventDefault();
-			setZoomAroundPoint(zoom() / 1.25);
-			return;
-		}
-		if (event.key === "0") {
-			event.preventDefault();
-			resetView();
-			return;
-		}
-		if (event.target !== panHandle || zoom() <= 1 || event.shiftKey) return;
-		const direction = PAN_DIRECTIONS.find(
-			(item) => event.key.toLowerCase() === `arrow${item.name}`,
-		);
-		if (!direction) return;
-		event.preventDefault();
-		panImage(direction);
 	};
 	const resetView = () => {
 		setZoom(1);
@@ -252,13 +201,46 @@ export function MediaViewer(props: MediaViewerProps) {
 		setZoom(nextZoom);
 		setPan(clampPan(nextPan, nextZoom));
 	};
+	const handleViewerKeyDown = (event: KeyboardEvent) => {
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.altKey ||
+			event.ctrlKey ||
+			event.metaKey
+		) {
+			return;
+		}
+		if (event.key === "+" || event.key === "=") {
+			event.preventDefault();
+			setZoomAroundPoint(zoom() * 1.25);
+			return;
+		}
+		if (event.key === "-" || event.key === "_") {
+			event.preventDefault();
+			setZoomAroundPoint(zoom() / 1.25);
+			return;
+		}
+		if (event.key === "0") {
+			event.preventDefault();
+			resetView();
+			return;
+		}
+		if (event.target !== panHandle || zoom() <= 1 || event.shiftKey) return;
+		const direction = PAN_DIRECTIONS.find(
+			(item) => event.key.toLowerCase() === `arrow${item.name}`,
+		);
+		if (!direction) return;
+		event.preventDefault();
+		panImage(direction);
+	};
 	const pointerDistance = () => {
 		const points = [...pointers.values()];
 		if (points.length < 2) return 0;
 		return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
 	};
 	const handlePointerDown = (event: PointerEvent) => {
-		if (mediaSource().type !== "image" || event.button !== 0) return;
+		if (event.button !== 0) return;
 		if (
 			event.target instanceof Element &&
 			event.target.closest("[data-media-viewer-controls]")
@@ -314,9 +296,7 @@ export function MediaViewer(props: MediaViewerProps) {
 		setIsPanning(false);
 	};
 	const handleDragStart = (event: DragEvent) => {
-		if (mediaSource().type === "image") {
-			event.preventDefault();
-		}
+		event.preventDefault();
 	};
 	const toggleFullscreen = async () => {
 		if (!viewer) return;
@@ -332,10 +312,251 @@ export function MediaViewer(props: MediaViewerProps) {
 	};
 
 	createEffect(
+		() => props.src,
+		() => {
+			resetView();
+		},
+	);
+	onSettled(() => {
+		const handleFullscreenChange = () => {
+			setIsFullscreen(document.fullscreenElement === viewer);
+		};
+		document.addEventListener("fullscreenchange", handleFullscreenChange);
+		const handleResize = () => setPan((current) => clampPan(current));
+		window.addEventListener("resize", handleResize);
+		return () => {
+			document.removeEventListener("fullscreenchange", handleFullscreenChange);
+			window.removeEventListener("resize", handleResize);
+		};
+	});
+
+	return (
+		<Dialog
+			onOpenChange={(open) => {
+				props.onOpenChange(open);
+				if (!open) resetView();
+			}}
+			open={props.open}
+		>
+			<DialogContent
+				class="h-dialog-screen max-h-dialog-screen w-viewport-gutter max-w-none overflow-hidden border-border bg-card p-0 sm:max-h-dialog-screen-sm sm:w-viewport-gutter-sm [&>button]:z-20"
+				onCloseAutoFocus={(event) => {
+					const target = props.returnFocusTo?.();
+					if (props.open || !target?.isConnected) return;
+					event.preventDefault();
+					target.focus({ preventScroll: true });
+				}}
+				onKeyDown={handleViewerKeyDown}
+			>
+				<DialogTitle class="sr-only">{props.fileName}</DialogTitle>
+				<DialogDescription class="sr-only">
+					{t("mediaViewer.useTheZoomControlsToZoomUseTheArrow")}
+				</DialogDescription>
+				<section
+					aria-label={t("mediaViewer.valueViewerUseArrowKeysToPanTheEnlarged", {
+						value0: String(props.fileName),
+					})}
+					class={cn(
+						"relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-card outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring media-viewer-stage",
+						props.stageClass,
+						{
+							"cursor-grabbing": isPanning(),
+							"cursor-grab": !isPanning() && zoom() > 1,
+							"cursor-zoom-in": !isPanning() && zoom() <= 1,
+						},
+					)}
+					data-media-viewer-interactive
+					onDblClick={() => {
+						if (zoom() > 1) resetView();
+						else setZoomAroundPoint(2);
+					}}
+					onDragStart={handleDragStart}
+					onLostPointerCapture={handlePointerEnd}
+					onPointerCancel={handlePointerEnd}
+					onPointerDown={handlePointerDown}
+					onPointerMove={handlePointerMove}
+					onPointerUp={handlePointerEnd}
+					onWheel={(event) => {
+						if (event.deltaY >= 0 && zoom() <= 1) return;
+						event.preventDefault();
+						setZoomAroundPoint(zoom() * (event.deltaY < 0 ? 1.12 : 1 / 1.12), {
+							x: event.clientX,
+							y: event.clientY,
+						});
+					}}
+					ref={(element) => {
+						viewer = element;
+					}}
+					style={{
+						"--media-pan-x": `${pan().x}px`,
+						"--media-pan-y": `${pan().y}px`,
+						"--media-zoom": zoom(),
+						"--media-transition-duration": isPanning() ? "0ms" : "150ms",
+						"--media-touch-action": zoom() > 1 ? "none" : "pan-y pinch-zoom",
+					}}
+				>
+					<button
+						aria-label={t("mediaViewer.panValueUseArrowKeysToMoveTheEnlarged", {
+							value0: String(props.fileName),
+						})}
+						class="absolute inset-0 z-10 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+						data-media-viewer-pan-handle
+						ref={(element) => {
+							panHandle = element;
+						}}
+						type="button"
+					/>
+					<img
+						alt={props.fileName}
+						class="media-viewer-transform pointer-events-none h-full w-full select-none object-contain motion-safe:transition-transform"
+						draggable="false"
+						height={props.height}
+						onError={(event) => {
+							if (
+								props.fallbackSrc &&
+								event.currentTarget.getAttribute("src") !== props.fallbackSrc
+							) {
+								event.currentTarget.src = props.fallbackSrc;
+							} else {
+								props.onError?.();
+							}
+						}}
+						onLoad={() => setPan((current) => clampPan(current))}
+						ref={(element) => {
+							viewerImage = element;
+						}}
+						src={props.src}
+						width={props.width}
+					/>
+					<Show when={props.showRegionOverlay !== false}>
+						<RegionOverlay enlarged />
+					</Show>
+					<fieldset
+						aria-label={t("mediaViewer.imageControls")}
+						class="absolute right-3 bottom-3 z-20 m-0 flex min-w-0 max-w-full flex-col items-end gap-2 border-0 p-0"
+						data-media-viewer-controls
+					>
+						<fieldset
+							aria-label={t("mediaViewer.imagePanControls")}
+							class="m-0 flex min-w-0 items-center gap-0.5 rounded-lg border border-border bg-background/95 p-1 shadow-lg backdrop-blur"
+						>
+							<For each={PAN_DIRECTIONS}>
+								{(direction) => (
+									<Button
+										aria-label={t("mediaViewer.panImageValue", {
+											value0: String(direction.label()),
+										})}
+										class="size-11 p-0 sm:size-8"
+										disabled={zoom() <= 1}
+										onClick={() => panImage(direction)}
+										size="icon"
+										type="button"
+										variant="ghost"
+									>
+										<span aria-hidden="true">{direction.symbol}</span>
+									</Button>
+								)}
+							</For>
+						</fieldset>
+						<Toolbar
+							aria-label={t("mediaViewer.imageZoomControls")}
+							class="flex items-center gap-0.5 rounded-lg border border-border bg-background/95 p-1 shadow-lg backdrop-blur"
+						>
+							<ToolbarButton
+								aria-label={t("mediaViewer.zoomOut")}
+								class={ZOOM_ICON_BUTTON_CLASS}
+								disabled={zoom() <= 1}
+								onClick={() => setZoomAroundPoint(zoom() / 1.25)}
+							>
+								<Minus aria-hidden="true" size={15} />
+							</ToolbarButton>
+							<ToolbarButton
+								aria-label={t("mediaViewer.resetZoomToFit")}
+								class="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-md px-1.5 font-medium text-label-sm tabular-nums hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
+								onClick={resetView}
+							>
+								<RotateCcw aria-hidden="true" size={12} />
+								{zoomPercent()}%
+							</ToolbarButton>
+							<ToolbarButton
+								aria-label={t("mediaViewer.zoomIn")}
+								class={ZOOM_ICON_BUTTON_CLASS}
+								disabled={zoom() >= 8}
+								onClick={() => setZoomAroundPoint(zoom() * 1.25)}
+							>
+								<Plus aria-hidden="true" size={15} />
+							</ToolbarButton>
+							<ToolbarSeparator class="mx-0.5 h-5 w-px shrink-0 bg-border" />
+							<ToolbarButton
+								aria-label={
+									isFullscreen()
+										? t("mediaViewer.exitFullscreen")
+										: t("mediaViewer.enterFullscreen")
+								}
+								class={ZOOM_ICON_BUTTON_CLASS}
+								aria-pressed={isFullscreen() ? "true" : "false"}
+								onClick={() => void toggleFullscreen()}
+							>
+								<Show
+									when={isFullscreen()}
+									fallback={<Maximize2 aria-hidden="true" size={15} />}
+								>
+									<Minimize2 aria-hidden="true" size={15} />
+								</Show>
+							</ToolbarButton>
+						</Toolbar>
+					</fieldset>
+					<span aria-live="polite" class="sr-only">
+						{t("mediaViewer.zoomValuePercentValue", {
+							value0: String(zoomPercent()),
+							value1: String(panAnnouncement()),
+						})}
+					</span>
+				</section>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+export function MediaViewer(props: MediaViewerProps) {
+	const mediaSource = createMemo(() => props.source);
+	const [resolvedMedia, setResolvedMedia] = createSignal<ResolvedMedia>();
+	const [failure, setFailure] = createSignal<{
+		source: MediaViewerProps["source"];
+		url?: string;
+	}>();
+	const [retryCount, setRetryCount] = createSignal(0);
+	const currentMedia = createMemo<ResolvedMedia | undefined>(() => {
+		const source = mediaSource();
+		const failed = failure();
+		if (failed?.source === source) {
+			if (
+				"url" in source &&
+				failed.url === source.url &&
+				source.originalUrl &&
+				source.originalUrl !== source.url
+			)
+				return { source, url: source.originalUrl };
+			return;
+		}
+		if ("url" in source) return { source, url: source.url };
+		const resolved = resolvedMedia();
+		return resolved?.source === source ? resolved : undefined;
+	});
+	const [isViewerOpen, setIsViewerOpen] = createSignal(false);
+	const handleMediaError = (media: ResolvedMedia) => {
+		if (media !== currentMedia()) return;
+		setFailure(media);
+		setIsViewerOpen(false);
+	};
+	let previewImage: HTMLImageElement | undefined;
+	let openButton: HTMLButtonElement | undefined;
+
+	createEffect(
 		() => ({ source: mediaSource(), attempt: retryCount() }),
 		({ source }, previous) => {
 			if (previous) setFailure(undefined);
-			resetView();
+			setIsViewerOpen(false);
 			if ("url" in source) return;
 			const controller = new AbortController();
 			let currentUrl: string | null = null;
@@ -376,16 +597,6 @@ export function MediaViewer(props: MediaViewerProps) {
 			!previewImage.naturalWidth
 		)
 			handleMediaError(media);
-		const handleFullscreenChange = () => {
-			setIsFullscreen(document.fullscreenElement === viewer);
-		};
-		document.addEventListener("fullscreenchange", handleFullscreenChange);
-		const handleResize = () => setPan((current) => clampPan(current));
-		window.addEventListener("resize", handleResize);
-		return () => {
-			document.removeEventListener("fullscreenchange", handleFullscreenChange);
-			window.removeEventListener("resize", handleResize);
-		};
 	});
 
 	return (
@@ -496,194 +707,23 @@ export function MediaViewer(props: MediaViewerProps) {
 					<RegionOverlay />
 				</Show>
 			</section>
-			<Dialog
-				onOpenChange={(open) => {
-					setIsViewerOpen(open);
-					if (!open) resetView();
-				}}
-				open={isViewerOpen()}
-			>
-				<DialogContent
-					class="h-dialog-screen max-h-dialog-screen w-viewport-gutter max-w-none overflow-hidden border-border bg-card p-0 sm:max-h-dialog-screen-sm sm:w-viewport-gutter-sm [&>button]:z-20"
-					onCloseAutoFocus={(event) => {
-						if (isViewerOpen() || !openButton?.isConnected) return;
-						event.preventDefault();
-						openButton.focus({ preventScroll: true });
-					}}
-					onKeyDown={handleViewerKeyDown}
-				>
-					<DialogTitle class="sr-only">{props.fileName}</DialogTitle>
-					<DialogDescription class="sr-only">
-						{t("mediaViewer.useTheZoomControlsToZoomUseTheArrow")}
-					</DialogDescription>
-					<section
-						aria-label={t(
-							"mediaViewer.valueViewerUseArrowKeysToPanTheEnlarged",
-							{ value0: String(props.fileName) },
-						)}
-						class={cn(
-							"relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-card outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring media-viewer-stage",
-							{
-								"cursor-grabbing": isPanning(),
-								"cursor-grab": !isPanning() && zoom() > 1,
-								"cursor-zoom-in": !isPanning() && zoom() <= 1,
-							},
-						)}
-						data-media-viewer-interactive
-						onDblClick={() => {
-							if (zoom() > 1) resetView();
-							else setZoomAroundPoint(2);
-						}}
-						onDragStart={handleDragStart}
-						onLostPointerCapture={handlePointerEnd}
-						onPointerCancel={handlePointerEnd}
-						onPointerDown={handlePointerDown}
-						onPointerMove={handlePointerMove}
-						onPointerUp={handlePointerEnd}
-						onWheel={(event) => {
-							if (event.deltaY >= 0 && zoom() <= 1) return;
-							event.preventDefault();
-							setZoomAroundPoint(
-								zoom() * (event.deltaY < 0 ? 1.12 : 1 / 1.12),
-								{
-									x: event.clientX,
-									y: event.clientY,
-								},
-							);
-						}}
-						ref={(element) => {
-							viewer = element;
-						}}
-
-						style={{
-							"--media-pan-x": `${pan().x}px`,
-							"--media-pan-y": `${pan().y}px`,
-							"--media-zoom": zoom(),
-							"--media-transition-duration": isPanning() ? "0ms" : "150ms",
-							"--media-touch-action": zoom() > 1 ? "none" : "pan-y pinch-zoom",
-						}}
-					>
-						<button
-							aria-label={t(
-								"mediaViewer.panValueUseArrowKeysToMoveTheEnlarged",
-								{ value0: String(props.fileName) },
-							)}
-							class="absolute inset-0 z-10 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-							data-media-viewer-pan-handle
-							ref={(element) => {
-								panHandle = element;
-							}}
-							type="button"
-						/>
-						<Show keyed when={currentMedia()}>
-							{(media) => (
-								<img
-									alt={props.fileName}
-									class="media-viewer-transform pointer-events-none h-full w-full select-none object-contain motion-safe:transition-transform"
-									draggable="false"
-									height={props.height}
-									onError={(event) => {
-										if (event.currentTarget.getAttribute("src") !== media.url)
-											event.currentTarget.src = media.url;
-										else handleMediaError(media);
-									}}
-									onLoad={() => setPan((current) => clampPan(current))}
-									ref={(element) => {
-										viewerImage = element;
-									}}
-									src={
-										("url" in media.source && media.source.originalUrl) ||
-										media.url
-									}
-									width={props.width}
-								/>
-							)}
-						</Show>
-						<RegionOverlay enlarged />
-						<fieldset
-							aria-label={t("mediaViewer.imageControls")}
-							class="absolute right-3 bottom-3 z-20 m-0 flex min-w-0 max-w-full flex-col items-end gap-2 border-0 p-0"
-							data-media-viewer-controls
-						>
-							<fieldset
-								aria-label={t("mediaViewer.imagePanControls")}
-								class="m-0 flex min-w-0 items-center gap-0.5 rounded-lg border border-border bg-background/95 p-1 shadow-lg backdrop-blur"
-							>
-								<For each={PAN_DIRECTIONS}>
-									{(direction) => (
-										<Button
-											aria-label={t("mediaViewer.panImageValue", {
-												value0: String(direction.label()),
-											})}
-											class="size-11 p-0 sm:size-8"
-											disabled={zoom() <= 1}
-											onClick={() => panImage(direction)}
-											size="icon"
-											type="button"
-											variant="ghost"
-										>
-											<span aria-hidden="true">{direction.symbol}</span>
-										</Button>
-									)}
-								</For>
-							</fieldset>
-							<Toolbar
-								aria-label={t("mediaViewer.imageZoomControls")}
-								class="flex items-center gap-0.5 rounded-lg border border-border bg-background/95 p-1 shadow-lg backdrop-blur"
-							>
-								<ToolbarButton
-									aria-label={t("mediaViewer.zoomOut")}
-									class={ZOOM_ICON_BUTTON_CLASS}
-									disabled={zoom() <= 1}
-									onClick={() => setZoomAroundPoint(zoom() / 1.25)}
-								>
-									<Minus aria-hidden="true" size={15} />
-								</ToolbarButton>
-								<ToolbarButton
-									aria-label={t("mediaViewer.resetZoomToFit")}
-									class="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-md px-1.5 font-medium text-label-sm tabular-nums hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
-									onClick={resetView}
-								>
-									<RotateCcw aria-hidden="true" size={12} />
-									{zoomPercent()}%
-								</ToolbarButton>
-								<ToolbarButton
-									aria-label={t("mediaViewer.zoomIn")}
-									class={ZOOM_ICON_BUTTON_CLASS}
-									disabled={zoom() >= 8}
-									onClick={() => setZoomAroundPoint(zoom() * 1.25)}
-								>
-									<Plus aria-hidden="true" size={15} />
-								</ToolbarButton>
-								<ToolbarSeparator class="mx-0.5 h-5 w-px shrink-0 bg-border" />
-								<ToolbarButton
-									aria-label={
-										isFullscreen()
-											? t("mediaViewer.exitFullscreen")
-											: t("mediaViewer.enterFullscreen")
-									}
-									class={ZOOM_ICON_BUTTON_CLASS}
-									aria-pressed={isFullscreen() ? "true" : "false"}
-									onClick={() => void toggleFullscreen()}
-								>
-									<Show
-										when={isFullscreen()}
-										fallback={<Maximize2 aria-hidden="true" size={15} />}
-									>
-										<Minimize2 aria-hidden="true" size={15} />
-									</Show>
-								</ToolbarButton>
-							</Toolbar>
-						</fieldset>
-						<span aria-live="polite" class="sr-only">
-							{t("mediaViewer.zoomValuePercentValue", {
-								value0: String(zoomPercent()),
-								value1: String(panAnnouncement()),
-							})}
-						</span>
-					</section>
-				</DialogContent>
-			</Dialog>
+			<Show keyed when={currentMedia()}>
+				{(media) => (
+					<ImageLightboxDialog
+						open={isViewerOpen()}
+						onOpenChange={setIsViewerOpen}
+						src={
+							("url" in media.source && media.source.originalUrl) || media.url
+						}
+						fallbackSrc={media.url}
+						fileName={props.fileName}
+						width={props.width}
+						height={props.height}
+						returnFocusTo={() => openButton}
+						onError={() => handleMediaError(media)}
+					/>
+				)}
+			</Show>
 		</>
 	);
 }

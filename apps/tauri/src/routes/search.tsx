@@ -129,18 +129,20 @@ function SearchRoute() {
 			onPrepareMediaDetail={(media, context) =>
 				rememberMediaReturn(media, context)
 			}
-			onOpenMediaDetail={(media, context) => {
+			onOpenMediaDetail={(media, context, hash) => {
 				rememberMediaReturn(media, context);
 				void navigate({
 					params: {
 						mediaId: media.id,
 						mediaSourceId: media.mediaSourceId,
 					},
+					...(hash ? { hash } : {}),
 					to: "/sources/$mediaSourceId/$mediaId",
 				});
 			}}
 			renderMediaItem={(media, options) => (
 				<MediaGridItem
+					detailHash={options?.detailHash}
 					imageLoadPolicy={options?.imageLoadPolicy}
 					isBulkSelectMode={options?.isBulkSelectMode}
 					isSelected={options?.isSelected}

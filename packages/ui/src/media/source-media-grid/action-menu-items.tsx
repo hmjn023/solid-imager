@@ -133,6 +133,7 @@ export function MediaActionMenuItems(props: {
 							props.media(),
 							props.gridProps.detailBasePath,
 							props.gridProps.onPrepareMediaDetail,
+							props.gridProps.getDetailHash?.(props.media().id),
 						)
 					}
 				>

@@ -25,6 +25,7 @@ import { libraryStatisticsCache } from "~/infrastructure/services/library-read-c
 import { MediaService } from "~/infrastructure/services/media-service";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
 import { getRelatedMediaService } from "~/infrastructure/services/related-media-service";
+import { readCurrentRegionAnchorVector } from "~/infrastructure/services/similar-regions";
 import {
 	mediaAccelerationPath,
 	readMediaThumbnail,
@@ -171,6 +172,7 @@ export const mediaRouter = os.router({
 		logger.info(
 			{
 				anchorMediaId: input.anchorMediaId,
+				anchorRegionId: input.anchorRegionId,
 				mediaSourceId: input.mediaSourceId,
 				topK: input.topK,
 			},
@@ -181,16 +183,50 @@ export const mediaRouter = os.router({
 				input.model === "embeddinggemma2"
 					? getEmbeddingSearchService()
 					: ccipVectorService;
-			const result = await service.searchSimilar(
-				input.anchorMediaId,
-				input.topK,
-				input.mediaSourceId,
-				input.limit,
-				input.offset,
-			);
+			let result;
+			if (input.anchorRegionId) {
+				const anchor = await readCurrentRegionAnchorVector(
+					input.anchorRegionId,
+					input.model,
+					input.anchorMediaId,
+				);
+				result = await service.searchSimilarByVector(
+					anchor.vector,
+					anchor.anchorMediaId,
+					input.topK,
+					input.mediaSourceId,
+					input.limit,
+					input.offset,
+					input.scope,
+				);
+			} else {
+				if (!input.anchorMediaId) {
+					throw new ORPCError("BAD_REQUEST", {
+						message: "Either anchorMediaId or anchorRegionId is required",
+					});
+				}
+				result =
+					input.scope !== undefined
+						? await service.searchSimilar(
+								input.anchorMediaId,
+								input.topK,
+								input.mediaSourceId,
+								input.limit,
+								input.offset,
+								input.scope,
+							)
+						: await service.searchSimilar(
+								input.anchorMediaId,
+								input.topK,
+								input.mediaSourceId,
+								input.limit,
+								input.offset,
+							);
+			}
 			logger.info(
 				{
 					anchorMediaId: input.anchorMediaId,
+					anchorRegionId: input.anchorRegionId,
 					mediaSourceId: input.mediaSourceId,
 					topK: input.topK,
 					resultCount: result.media.length,
@@ -204,6 +240,7 @@ export const mediaRouter = os.router({
 				{
 					err: error,
 					anchorMediaId: input.anchorMediaId,
+					anchorRegionId: input.anchorRegionId,
 					mediaSourceId: input.mediaSourceId,
 					topK: input.topK,
 					durationMs: Date.now() - startedAt,

@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import type { SearchState } from "@solid-imager/core/search";
+import type { SearchState, SimilarityScope } from "@solid-imager/core/search";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import type { StoreSetter } from "solid-js";
@@ -18,6 +18,18 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "../primitives/select";
+
+function similarityScopeLabel(scope: string): string {
+	if (scope === "media")
+		return t("embeddingSearchControls.similarityScopeMedia");
+	if (scope === "crop") return t("embeddingSearchControls.similarityScopeCrop");
+	return t("embeddingSearchControls.similarityScopeAll");
+}
+
+function parseSimilarityScope(value: string | null): SimilarityScope {
+	if (value === "media" || value === "crop") return value;
+	return "all";
+}
 
 export function EmbeddingSearchControls(props: {
 	state: SearchState;
@@ -47,6 +59,7 @@ export function EmbeddingSearchControls(props: {
 			Object.assign(draft, {
 				semanticQuery: query,
 				similarityAnchorMediaId: null,
+				similarityAnchorRegionId: null,
 				similarityModel: "embeddinggemma2",
 				offset: 0,
 				scrollY: 0,
@@ -57,7 +70,12 @@ export function EmbeddingSearchControls(props: {
 
 	return (
 		<div class="space-y-3">
-			<Show when={props.state.similarityAnchorMediaId}>
+			<Show
+				when={
+					props.state.similarityAnchorMediaId ||
+					props.state.similarityAnchorRegionId
+				}
+			>
 				<div class="space-y-2">
 					<Label for={`${props.id}-model`}>
 						{t("embeddingSearchControls.similaritySearchModel")}
@@ -93,6 +111,33 @@ export function EmbeddingSearchControls(props: {
 						</SelectTrigger>
 						<SelectContent />
 					</Select>
+					<Label for={`${props.id}-scope`}>
+						{t("embeddingSearchControls.similarityScope")}
+					</Label>
+					<Select
+						options={["all", "media", "crop"]}
+						value={props.state.similarityScope}
+						onChange={(value) => {
+							props.setState((draft) => {
+								draft.similarityScope = parseSimilarityScope(value);
+							});
+						}}
+						itemComponent={(item) => (
+							<SelectItem item={item.item}>
+								{similarityScopeLabel(item.item.rawValue)}
+							</SelectItem>
+						)}
+					>
+						<SelectTrigger
+							id={`${props.id}-scope`}
+							aria-label={t("embeddingSearchControls.similarityScope")}
+						>
+							<SelectValue<string>>
+								{(state) => similarityScopeLabel(state.selectedOption())}
+							</SelectValue>
+						</SelectTrigger>
+						<SelectContent />
+					</Select>
 				</div>
 			</Show>
 			<Collapsible
@@ -123,6 +168,7 @@ export function EmbeddingSearchControls(props: {
 								Object.assign(draft, {
 									semanticQuery: query,
 									similarityAnchorMediaId: null,
+									similarityAnchorRegionId: null,
 									similarityModel: "embeddinggemma2",
 									offset: 0,
 									scrollY: 0,

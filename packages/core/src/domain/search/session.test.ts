@@ -34,6 +34,7 @@ describe("search session", () => {
 			similarityAnchorMediaId: "11111111-1111-4111-8111-111111111111",
 			similarityTopK: 30,
 			similarityModel: "embeddinggemma2",
+			similarityScope: "crop",
 			semanticQuery: "animals",
 			activePresetId: 42,
 			scrollY: 200,

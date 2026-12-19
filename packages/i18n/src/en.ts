@@ -325,6 +325,10 @@ export const en = defineMessages({
 	"characterClusteringStart.stableGroupsEOM": "Stable groups (EOM)",
 	"characterClusteringStart.startClustering": "Start clustering",
 	"regions.discard": "Discard unsaved changes to this region and continue?",
+	"regions.listTitle": "Regions",
+	"regions.preview": "Crop preview",
+	"regions.selectToInspect":
+		"Select a registered region to edit its metadata and tags.",
 	"regions.title": "People regions",
 	"regions.targetType": "Relation type",
 	"regions.searchHint":
@@ -351,8 +355,11 @@ export const en = defineMessages({
 	"regions.registeredOnly": "Search registered regions.",
 	"regions.parents": "Group by original image",
 	"regions.similar": "Find similar regions",
+	"regions.similarAllSources": "Search all sources",
+	"regions.similarGemmaUnavailable":
+		"The EmbeddingGemma 2 vector is missing or outdated. Select Gemma2 vectors in the Regions tab and save this region.",
 	"regions.similarInfo":
-		"Compare registered regions in this source using CCIP. Each image shows its closest match. Lower distances are closer.",
+		"Compare registered regions and media with CCIP or EmbeddingGemma 2. Each image shows its closest match. Lower distances are closer.",
 	"regions.similarUnavailable":
 		"The CCIP vector is missing or outdated. Select CCIP extraction in Manage regions and save this region.",
 	"regions.distance": "Cosine distance {distance}",
@@ -703,6 +710,10 @@ export const en = defineMessages({
 	"embeddingSearchControls.searchImagesAndVideoWithText":
 		"Search images and video with text",
 	"embeddingSearchControls.similaritySearchModel": "Similarity search model",
+	"embeddingSearchControls.similarityScope": "Compare against",
+	"embeddingSearchControls.similarityScopeAll": "All (media & regions)",
+	"embeddingSearchControls.similarityScopeCrop": "Regions only",
+	"embeddingSearchControls.similarityScopeMedia": "Media only",
 	"entityPanel.actions": "Actions",
 	"entityPanel.changeYourSearchConditionsOrCreateANewItem":
 		"Change your search conditions or create a new item.",
@@ -1912,6 +1923,7 @@ export const en = defineMessages({
 	"sortControls.field": "Field",
 	"sortControls.order": "Order",
 	"sortControls.referenceMediaValue": "Reference media: {value0}",
+	"sortControls.referenceRegionValue": "Reference region: {value0}",
 	"sortControls.searchTextValue": "Search text: {value0}",
 	"sortControls.similarity": "Similarity",
 	"sortControls.sort": "Sort",
