@@ -5800,6 +5800,26 @@
                           },
                           "cosineDistance": {
                             "type": "number"
+                          },
+                          "matchedRegionId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "matchedKind": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "manual",
+                              "person"
+                            ]
                           }
                         },
                         "required": [
@@ -6079,7 +6099,7 @@
       "post": {
         "operationId": "media.searchSimilar",
         "summary": "類似メディア検索",
-        "description": "指定した基準メディアに視覚的特徴が近いメディアを検索し、類似度順の結果を返します。",
+        "description": "指定した基準メディアまたは登録済み領域（anchorMediaId / anchorRegionId）に視覚的特徴が近いメディアおよび登録済み領域（scope で全対象・メディアのみ・領域のみを指定可能）を検索し、類似度順の結果を返します。",
         "tags": [
           "Media"
         ],
@@ -6098,7 +6118,20 @@
                       "embeddinggemma2"
                     ]
                   },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "media",
+                      "crop"
+                    ]
+                  },
                   "anchorMediaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "anchorRegionId": {
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -6126,10 +6159,7 @@
                     "minimum": 0,
                     "maximum": 9007199254740991
                   }
-                },
-                "required": [
-                  "anchorMediaId"
-                ]
+                }
               }
             }
           }
@@ -6246,6 +6276,26 @@
                           },
                           "cosineDistance": {
                             "type": "number"
+                          },
+                          "matchedRegionId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "matchedKind": {
+                            "type": "string",
+                            "enum": [
+                              "full",
+                              "manual",
+                              "person"
+                            ]
                           }
                         },
                         "required": [
@@ -10010,7 +10060,20 @@
                       "embeddinggemma2"
                     ]
                   },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "media",
+                      "crop"
+                    ]
+                  },
                   "anchorMediaId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "anchorRegionId": {
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
@@ -10038,10 +10101,7 @@
                     "minimum": 0,
                     "maximum": 9007199254740991
                   }
-                },
-                "required": [
-                  "anchorMediaId"
-                ]
+                }
               }
             }
           }
@@ -16160,7 +16220,8 @@
     "/ai/regions/similar": {
       "post": {
         "operationId": "ai.similarRegions",
-        "summary": "Find similar registered regions in the same source",
+        "summary": "Find similar regions or media with CCIP or EmbeddingGemma 2",
+        "description": "Compare a registered region against registered regions and full media using CCIP or EmbeddingGemma 2, optionally across all sources.",
         "tags": [
           "AI"
         ],
@@ -16190,6 +16251,24 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 48
+                  },
+                  "model": {
+                    "type": "string",
+                    "enum": [
+                      "ccip",
+                      "embeddinggemma2"
+                    ]
+                  },
+                  "scope": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "media",
+                      "crop"
+                    ]
+                  },
+                  "allSources": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -16219,7 +16298,18 @@
                     },
                     "scope": {
                       "type": "string",
-                      "const": "crop"
+                      "enum": [
+                        "all",
+                        "media",
+                        "crop"
+                      ]
+                    },
+                    "model": {
+                      "type": "string",
+                      "enum": [
+                        "ccip",
+                        "embeddinggemma2"
+                      ]
                     },
                     "policy": {
                       "anyOf": [
@@ -16228,7 +16318,14 @@
                           "properties": {
                             "version": {
                               "type": "string",
-                              "const": "crop-ccip-v1"
+                              "enum": [
+                                "crop-ccip-v1",
+                                "media-ccip-v1",
+                                "all-ccip-v1",
+                                "crop-gemma2-v1",
+                                "media-gemma2-v1",
+                                "all-gemma2-v1"
+                              ]
                             },
                             "model": {
                               "type": "string"
@@ -16296,40 +16393,55 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "mediaType": {
+                            "type": "string",
+                            "enum": [
+                              "image",
+                              "video"
+                            ]
+                          },
                           "kind": {
                             "type": "string",
                             "enum": [
+                              "full",
                               "manual",
                               "person"
                             ]
                           },
                           "box": {
-                            "type": "object",
-                            "properties": {
-                              "x": {
-                                "type": "number",
-                                "minimum": 0
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "x": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "y": {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  "width": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  },
+                                  "height": {
+                                    "type": "number",
+                                    "exclusiveMinimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "x",
+                                  "y",
+                                  "width",
+                                  "height"
+                                ],
+                                "additionalProperties": false
                               },
-                              "y": {
-                                "type": "number",
-                                "minimum": 0
-                              },
-                              "width": {
-                                "type": "number",
-                                "exclusiveMinimum": 0
-                              },
-                              "height": {
-                                "type": "number",
-                                "exclusiveMinimum": 0
+                              {
+                                "type": "null"
                               }
-                            },
-                            "required": [
-                              "x",
-                              "y",
-                              "width",
-                              "height"
-                            ],
-                            "additionalProperties": false
+                            ]
                           },
                           "label": {
                             "type": "string"
@@ -16355,6 +16467,7 @@
                   "required": [
                     "status",
                     "scope",
+                    "model",
                     "policy",
                     "matches"
                   ],
@@ -17206,6 +17319,77 @@
                       "kind",
                       "targetId",
                       "remove"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "action": {
+                        "type": "string",
+                        "const": "tags"
+                      },
+                      "expected": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        }
+                      },
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "fromDictionary": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "fromDictionary"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "id",
+                      "revision",
+                      "action",
+                      "expected",
+                      "entries"
                     ]
                   },
                   {
@@ -25336,6 +25520,19 @@
                           }
                         ]
                       },
+                      "similarityAnchorRegionId": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "similarityTopK": {
                         "type": "integer",
                         "minimum": 1,
@@ -25347,6 +25544,15 @@
                         "enum": [
                           "ccip",
                           "embeddinggemma2"
+                        ]
+                      },
+                      "similarityScope": {
+                        "default": "all",
+                        "type": "string",
+                        "enum": [
+                          "all",
+                          "media",
+                          "crop"
                         ]
                       },
                       "semanticQuery": {
@@ -25548,6 +25754,19 @@
                             }
                           ]
                         },
+                        "similarityAnchorRegionId": {
+                          "default": null,
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "similarityTopK": {
                           "type": "integer",
                           "minimum": 1,
@@ -25559,6 +25778,15 @@
                           "enum": [
                             "ccip",
                             "embeddinggemma2"
+                          ]
+                        },
+                        "similarityScope": {
+                          "default": "all",
+                          "type": "string",
+                          "enum": [
+                            "all",
+                            "media",
+                            "crop"
                           ]
                         },
                         "semanticQuery": {
@@ -25603,8 +25831,10 @@
                         "selectedAuthors",
                         "advancedCondition",
                         "similarityAnchorMediaId",
+                        "similarityAnchorRegionId",
                         "similarityTopK",
                         "similarityModel",
+                        "similarityScope",
                         "semanticQuery",
                         "limit",
                         "sortBy",

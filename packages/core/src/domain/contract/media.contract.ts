@@ -160,7 +160,7 @@ export const mediaContract = {
 				tags: ["Media"],
 				summary: "類似メディア検索",
 				description:
-					"指定した基準メディアに視覚的特徴が近いメディアを検索し、類似度順の結果を返します。",
+					"指定した基準メディアまたは登録済み領域（anchorMediaId / anchorRegionId）に視覚的特徴が近いメディアおよび登録済み領域（scope で全対象・メディアのみ・領域のみを指定可能）を検索し、類似度順の結果を返します。",
 			}),
 		)
 		.input(similarMediaRequestSchema)

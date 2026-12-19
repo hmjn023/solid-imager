@@ -128,6 +128,29 @@ describe("getSearchComposerTokens", () => {
 	it("does not expose similarity options when no anchor is set", () => {
 		expect(getSearchComposerTokens(defaultState)).toEqual([]);
 	});
+
+	it("exposes region similarity ordering as similar-region and limit tokens", () => {
+		const state = {
+			...defaultState,
+			similarityAnchorMediaId: "11111111-1111-4111-8111-111111111111",
+			similarityAnchorRegionId: "22222222-2222-4222-8222-222222222222",
+			similarityTopK: 42,
+		};
+
+		expect(getSearchComposerTokens(state)).toEqual([
+			{
+				key: "similarityAnchorRegionId",
+				prefix: "similar-region",
+				value: "22222222-2222-4222-8222-222222222222",
+			},
+			{
+				key: "similarityTopK",
+				prefix: "limit",
+				value: "42",
+				removable: false,
+			},
+		]);
+	});
 });
 
 describe("parseSimilarityTopK", () => {

@@ -68,6 +68,7 @@ type MediaTileStyleProps = {
 
 type MediaGridItemProps<TMedia extends MediaGridMedia> = MediaTileStyleProps & {
 	media: TMedia;
+	detailHash?: string;
 	linkPrefix?: string;
 	sourceRootPath?: string;
 	canRenderThumbnail?: (media: TMedia) => boolean;
@@ -77,10 +78,12 @@ type MediaGridItemProps<TMedia extends MediaGridMedia> = MediaTileStyleProps & {
 export function MediaGridItem<TMedia extends MediaGridMedia>(
 	props: MediaGridItemProps<TMedia>,
 ) {
-	const href = () =>
-		props.linkPrefix
+	const href = () => {
+		const base = props.linkPrefix
 			? `${props.linkPrefix}/${props.media.id}`
 			: `/sources/${props.media.mediaSourceId}/${props.media.id}`;
+		return props.detailHash ? `${base}#${props.detailHash}` : base;
+	};
 	const canRenderThumbnail = () =>
 		props.canRenderThumbnail?.(props.media) ??
 		props.media.mediaType !== "audio";

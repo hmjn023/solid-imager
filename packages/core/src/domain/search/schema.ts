@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { mediaSortSchema } from "./sort";
 import { searchGroupSchema } from "./criteria";
-import { similarityModelSchema } from "./embedding";
+import { similarityModelSchema, similarityScopeSchema } from "./embedding";
 
 /** Search UI state shared across simple, advanced and similarity search modes. */
 export const searchStateSchema = z.object({
@@ -25,8 +25,10 @@ export const searchStateSchema = z.object({
 
 	// Similarity ordering
 	similarityAnchorMediaId: z.uuid().nullable(),
+	similarityAnchorRegionId: z.uuid().nullable().default(null),
 	similarityTopK: z.number().int().min(1),
 	similarityModel: similarityModelSchema.default("ccip"),
+	similarityScope: similarityScopeSchema.default("all"),
 	semanticQuery: z.string().max(2000).default(""),
 
 	// Pagination
@@ -61,8 +63,10 @@ export const defaultState: SearchState = {
 	selectedAuthors: [],
 	advancedCondition: null,
 	similarityAnchorMediaId: null,
+	similarityAnchorRegionId: null,
 	similarityTopK: DEFAULT_SIMILARITY_TOP_K,
 	similarityModel: "ccip",
+	similarityScope: "all",
 	semanticQuery: "",
 	limit: 20,
 	offset: 0,

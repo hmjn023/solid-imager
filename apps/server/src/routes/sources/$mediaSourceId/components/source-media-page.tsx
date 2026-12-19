@@ -36,6 +36,7 @@ export function SourceMediaPage(props: { mediaSourceId?: Accessor<string> }) {
 			searchHistoryClient={SearchHistoryClient}
 			renderItem={(media, options, onToggleSelect) => (
 				<MediaGridItem
+					detailHash={options.detailHash}
 					imageLoadPolicy={options.imageLoadPolicy}
 					isBulkSelectMode={options.isBulkSelectMode}
 					isPreviewSelected={options.isPreviewSelected}

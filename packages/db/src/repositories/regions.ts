@@ -40,9 +40,11 @@ import {
 } from "../schema";
 import type { DrizzleExecutor } from "../types";
 
+import { ResourceConflictError } from "@solid-imager/core/errors";
 import { regionVectorInputSchema } from "@solid-imager/core/processing";
 import { requestRegionVector } from "./region-processing";
 import { lockTagNames } from "./tag-migration";
+import { resolveTagNames } from "./media-tag-edit";
 import { resolveTagAssignments } from "./tag-repository";
 import { createCharacterRepository } from "./character-repository";
 import { createIpRepository } from "./ip-repository";
@@ -412,8 +414,9 @@ export async function changeRegion(
 	result?: TaggingResponse,
 ) {
 	return db.transaction(async (tx) => {
-		// Resolve promotions against the same dictionary snapshot as their source links.
+		// Resolve promotions and tag edits against the same dictionary snapshot as their source links.
 		if (input.action === "promote") await lockTagNames(tx, true);
+		if (input.action === "tags") await lockTagNames(tx, false);
 		await lockRegionSource(tx, s);
 		if (
 			"box" in input &&
@@ -505,6 +508,72 @@ export async function changeRegion(
 								confidence: null,
 							},
 						});
+					break;
+				}
+				case "tags": {
+					const current = await tx
+						.select({ id: tags.id, name: tags.name })
+						.from(l)
+						.innerJoin(tags, eq(tags.id, l.tagId))
+						.where(and(eq(l.regionId, row.id), ne(l.origin, "rejected")));
+					const expected = new Map(
+						input.expected.map(({ id, name }) => [id, name]),
+					);
+					if (
+						current.length !== expected.size ||
+						current.some(({ id, name }) => expected.get(id) !== name)
+					) {
+						throw new ResourceConflictError(
+							"Tags changed since editing began. Reload the tags and try again.",
+						);
+					}
+					const names = await resolveTagNames(tx, input.entries);
+					const removed = current
+						.filter(({ name }) => !names.has(name))
+						.map(({ id }) => id);
+					const currentNames = new Set(current.map(({ name }) => name));
+					const added = [...names]
+						.filter((name) => !currentNames.has(name))
+						.sort();
+					if (removed.length > 0) {
+						await tx
+							.update(l)
+							.set({ origin: "rejected", confidence: null })
+							.where(and(eq(l.regionId, row.id), inArray(l.tagId, removed)));
+					}
+					if (added.length > 0) {
+						await tx
+							.insert(tags)
+							.values(added.map((name) => ({ name })))
+							.onConflictDoNothing({ target: tags.name });
+						const assignments = await tx
+							.select({ id: tags.id })
+							.from(tags)
+							.where(inArray(tags.name, added))
+							.orderBy(tags.id)
+							.for("key share");
+						if (assignments.length !== added.length) {
+							throw new ResourceConflictError(
+								"One or more tags changed. Reload the tags and try again.",
+							);
+						}
+						await tx
+							.insert(l)
+							.values(
+								assignments.map(({ id }) => ({
+									regionId: row.id,
+									tagId: id,
+									origin: "manual" as const,
+								})),
+							)
+							.onConflictDoUpdate({
+								target: [l.regionId, l.tagId],
+								set: {
+									origin: "manual",
+									confidence: null,
+								},
+							});
+					}
 					break;
 				}
 			}

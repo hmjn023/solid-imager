@@ -13,14 +13,17 @@ import {
 	ccipEmbeddings,
 	mediaRegions,
 	medias,
+	regionProcessingStates,
 } from "@solid-imager/db/schema";
 import {
+	bindJsonb,
 	requireJobTransaction,
 	lockVectorWrite,
 	type DrizzleExecutor,
 } from "@solid-imager/db";
-import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
+import { tryCurrentRegionVectorProfile } from "../jobs/region-vectors";
 
 const FULL_REGION_KIND = "full";
 
@@ -38,6 +41,8 @@ const metadataRowSchema = recordRowSchema.omit({ vector: true });
 
 const rawCandidateRowSchema = z.object({
 	mediaId: z.uuid(),
+	regionId: z.uuid(),
+	kind: z.enum(["full", "manual", "person"]),
 	cosineDistance: z.coerce.number(),
 	total: z.coerce.number().int(),
 });
@@ -107,6 +112,10 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 	constructor(
 		private readonly database: DrizzleExecutor,
 		private readonly logger?: ILogger,
+		private readonly getRegionVectorProfile: () => Record<
+			string,
+			unknown
+		> = () => tryCurrentRegionVectorProfile("ccip"),
 	) {}
 
 	async get(
@@ -380,10 +389,39 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 			throw new Error("limit must be a positive integer");
 		}
 		const literal = vectorLiteral(vector);
+		const scope = query.scope ?? "all";
+		const distanceExpr = sql<number>`(${ccipEmbeddings.embedding} <=> ${literal}::vector) + 0`;
+		const fullCondition = eq(mediaRegions.kind, FULL_REGION_KIND);
+		const cropCondition = and(
+			ne(mediaRegions.kind, FULL_REGION_KIND),
+			eq(mediaRegions.state, "registered"),
+			eq(mediaRegions.sourceModifiedAt, medias.modifiedAt),
+			eq(medias.mediaType, "image"),
+			eq(regionProcessingStates.taskKind, "ccip"),
+			eq(regionProcessingStates.status, "ready"),
+			eq(
+				regionProcessingStates.completedRevision,
+				regionProcessingStates.requestedRevision,
+			),
+			sql`${regionProcessingStates.input}->>'sourceRevision' = ${mediaRegions.sourceRevision}`,
+			sql`${regionProcessingStates.input} @> ${bindJsonb(this.getRegionVectorProfile())}`,
+			sql`(${regionProcessingStates.input}->'box'->>0)::real = ${mediaRegions.x}`,
+			sql`(${regionProcessingStates.input}->'box'->>1)::real = ${mediaRegions.y}`,
+			sql`(${regionProcessingStates.input}->'box'->>2)::real = ${mediaRegions.width}`,
+			sql`(${regionProcessingStates.input}->'box'->>3)::real = ${mediaRegions.height}`,
+		);
+		const scopeCondition =
+			scope === "media"
+				? fullCondition
+				: scope === "crop"
+					? cropCondition
+					: or(fullCondition, cropCondition);
 		const filters = [
-			sql`${mediaRegions.kind} = ${FULL_REGION_KIND}`,
+			scopeCondition,
+			eq(medias.status, "active"),
 			sql`${medias.id} <> ${anchorMediaId}`,
 			sql`${ccipEmbeddings.extractedAt} >= ${medias.modifiedAt}`,
+			sql`${ccipEmbeddings.embedding} <#> ${ccipEmbeddings.embedding} < 0`,
 			query?.mediaSourceId
 				? sql`${medias.mediaSourceId} = ${query.mediaSourceId}`
 				: undefined,
@@ -392,29 +430,51 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 				? sql`${ccipEmbeddings.embeddingVersion} = ${query.embeddingVersion}`
 				: undefined,
 		].filter((value): value is SQL => value !== undefined);
+		const kindRank = sql<number>`CASE WHEN ${mediaRegions.kind} = ${FULL_REGION_KIND} THEN 0 ELSE 1 END`;
+		const bestPerMedia = this.database.$with("best_per_media").as(
+			this.database
+				.selectDistinctOn([medias.id], {
+					mediaId: sql<string>`${medias.id}`.as("media_id"),
+					regionId: sql<string>`${mediaRegions.id}`.as("region_id"),
+					kind: sql<string>`${mediaRegions.kind}`.as("region_kind"),
+					cosineDistance: distanceExpr.as("cosine_distance"),
+				})
+				.from(ccipEmbeddings)
+				.innerJoin(mediaRegions, eq(ccipEmbeddings.regionId, mediaRegions.id))
+				.innerJoin(medias, eq(mediaRegions.mediaId, medias.id))
+				.leftJoin(
+					regionProcessingStates,
+					and(
+						eq(regionProcessingStates.regionId, mediaRegions.id),
+						eq(regionProcessingStates.taskKind, "ccip"),
+					),
+				)
+				.where(and(...filters))
+				.orderBy(medias.id, distanceExpr, kindRank, mediaRegions.id),
+		);
 		const startedAt = performance.now();
 		const rows = await this.database
+			.with(bestPerMedia)
 			.select({
-				mediaId: medias.id,
-				cosineDistance:
-					sql<number>`(${ccipEmbeddings.embedding} <=> ${literal}::vector) + 0`.as(
-						"cosine_distance",
-					),
+				mediaId: bestPerMedia.mediaId,
+				regionId: bestPerMedia.regionId,
+				kind: bestPerMedia.kind,
+				cosineDistance: bestPerMedia.cosineDistance,
 				total: sql<number>`count(*) over()`,
 			})
-			.from(ccipEmbeddings)
-			.innerJoin(mediaRegions, eq(ccipEmbeddings.regionId, mediaRegions.id))
-			.innerJoin(medias, eq(mediaRegions.mediaId, medias.id))
-			.where(and(...filters))
-			// Arithmetic prevents an approximate HNSW scan, giving stable, complete pages.
-			.orderBy(sql`cosine_distance`, medias.id)
+			.from(bestPerMedia)
+			.orderBy(bestPerMedia.cosineDistance, bestPerMedia.mediaId)
 			.limit(limit)
 			.offset(offset);
 		const parsed = rows.map((row) => rawCandidateRowSchema.parse(row));
-		const candidates = parsed.map(({ mediaId, cosineDistance }) => ({
-			mediaId,
-			cosineDistance,
-		}));
+		const candidates: CcipVectorCandidate[] = parsed.map(
+			({ mediaId, regionId, kind, cosineDistance }) => ({
+				mediaId,
+				cosineDistance,
+				matchedRegionId: kind === FULL_REGION_KIND ? null : regionId,
+				matchedKind: kind,
+			}),
+		);
 		const total = parsed[0]?.total ?? 0;
 		this.logger?.info(
 			{
@@ -423,6 +483,7 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 				limit,
 				offset,
 				total,
+				scope,
 				hasMediaSourceFilter: Boolean(query?.mediaSourceId),
 			},
 			"CCIP pgvector candidate search completed",

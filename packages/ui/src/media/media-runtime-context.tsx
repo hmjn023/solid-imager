@@ -163,6 +163,7 @@ export type DeletedMediaIdentity = Pick<MediaDetails, "id" | "mediaSourceId">;
 export type MediaRuntimeValue = {
 	client: MediaRuntimeClient;
 	contentUrl: (sourceId: string, id: string, modifiedAt?: Date) => string;
+	thumbnailUrl?: (sourceId: string, id: string) => string;
 	renderThumbnail: (props: MediaRuntimeThumbnailProps) => JSX.Element;
 	downloadMedia: (media: MediaDetails) => void | Promise<void>;
 	fetchUploadBlob: (url: string) => Promise<Blob>;

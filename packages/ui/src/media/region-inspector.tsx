@@ -1,20 +1,19 @@
-import { useRegionOverlay } from "./region-overlay";
-import { SimilarRegionsDialog } from "./similar-regions-dialog";
 import { createRegionTargetSearch } from "./region-target-search";
-import { watchRegionTags } from "./region-job-events";
 import {
 	createEffect,
+	createMemo,
 	createSignal,
 	For,
 	onCleanup,
-	onSettled,
 	Show,
 	untrack,
 } from "solid-js";
 import { createRegionPreviews } from "./region-previews";
-import { Link, useNavigate, useLocation } from "@tanstack/solid-router";
+import { Link } from "@tanstack/solid-router";
 import { t } from "@solid-imager/i18n";
-import type { MediaDetails } from "@solid-imager/core/media";
+import type { Character } from "@solid-imager/core/characters";
+import type { Ip } from "@solid-imager/core/ips";
+import type { Project } from "@solid-imager/core/projects";
 import {
 	regionKinds,
 	type RegionChange,
@@ -25,13 +24,20 @@ import type {
 	MediaRuntimeValue,
 	MediaRuntimeClient,
 } from "./media-runtime-context";
+import { regionRef } from "./character-crop-modal";
 import {
-	regionRef,
-	regionChanged,
-	CharacterCropModal,
-} from "./character-crop-modal";
+	MediaDescriptionSection,
+	MediaPositiveTagsSection,
+	MediaRelationsSection,
+} from "./media-detail-metadata";
+import { ActivityControlsSection } from "./media-activity-controls";
+import { MediaTagEditor } from "./media-tag-editor";
+import { RelationsEditor } from "./relations-editor";
+import type { TagDictionaryLookup } from "../search/tag-dictionary-browser";
+import { Badge } from "../primitives/badge";
 import { Input } from "../primitives/input";
 import { Button } from "../primitives/button";
+import { toast } from "../primitives/toast";
 import {
 	Checkbox,
 	CheckboxControl,
@@ -45,6 +51,19 @@ import {
 } from "../primitives/dialog";
 
 type Api = MediaRuntimeClient["ai"];
+export type RegionMetadataSupport = {
+	allProjects: Project[];
+	allIps: Ip[];
+	allCharacters: Character[];
+	isProjectsLoading?: boolean;
+	isAllIpsLoading?: boolean;
+	isAllCharactersLoading?: boolean;
+	onProjectCreate: (name: string) => Promise<{ id: string }>;
+	onIpCreate: (name: string) => Promise<{ id: string }>;
+	onCharacterCreate: (name: string) => Promise<{ id: string }>;
+	tagDictionaryLookup?: TagDictionaryLookup;
+	onSearchTag?: (tagName: string) => void;
+};
 const names = {
 	character: "labels.character",
 	tag: "mediaSidebar.positiveTags",
@@ -53,33 +72,30 @@ const names = {
 	collection: "statisticsScreen.collection",
 	project: "labels.project",
 } as const;
-const groupNames = {
-	...names,
-	character: "labels.characters",
-	ip: "aiTaggingModal.iPsSeries",
-	tag: "oppaiOracleModal.generalTags",
-} as const;
-const groupOrder = [
-	"character",
-	"ip",
-	"tag",
-	...regionKinds.filter(
-		(kind) => kind !== "character" && kind !== "ip" && kind !== "tag",
-	),
-] as const;
-const selectedStyle =
-	"border-primary bg-accent text-primary hover:bg-accent hover:text-primary";
-function Targets(
-	props: {
-		api: Api;
-		toggle: (item: RegionTarget, remove: boolean) => void;
-	} & (
-		| { grouped: true; items: MediaRegion["links"] }
-		| { grouped?: false; items: RegionTarget[] }
-	),
-) {
+function formatLinkSource(item: MediaRegion["links"][number]) {
+	if (item.origin !== "ai") {
+		return t("mediaSidebar.sourceValue", { value0: "manual" });
+	}
+	return t("mediaSidebar.sourceValue", {
+		value0:
+			item.confidence !== null
+				? `AI (${(item.confidence * 100).toFixed(1)}%)`
+				: "AI",
+	});
+}
+function Targets(props: {
+	api: Api;
+	items: RegionTarget[];
+	toggle: (item: RegionTarget, remove: boolean) => void;
+	kinds?: readonly RegionTarget["kind"][];
+	showItems?: boolean;
+}) {
+	const availableKinds = () => props.kinds ?? regionKinds;
 	const { kind, query, matches, failed, search, selectKind, editQuery } =
-		createRegionTargetSearch((input) => props.api.regionTargets(input));
+		createRegionTargetSearch(
+			(input) => props.api.regionTargets(input),
+			availableKinds()[0] ?? "tag",
+		);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	onCleanup(() => clearTimeout(timer));
 	function removeButton(item: RegionTarget) {
@@ -97,54 +113,16 @@ function Targets(
 	}
 	return (
 		<div class="space-y-2">
-			<Show
-				when={props.grouped && props.items}
-				fallback={
-					<div class="flex flex-wrap gap-1">
-						<For each={props.items}>
-							{(item) => (
-								<span class="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary pl-2 text-sm break-all">
-									{t(names[item.kind])} · {item.name} {removeButton(item)}
-								</span>
-							)}
-						</For>
-					</div>
-				}
-			>
-				{(links) => (
-					<For each={groupOrder}>
-						{(group) => {
-							const items = () =>
-								links()
-									.filter((item) => item.kind === group)
-									.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0));
-							return (
-								<Show when={items().length}>
-									<h3 class="mb-2 font-semibold text-sm">
-										{t(groupNames[group])}
-									</h3>
-									<div class="flex flex-wrap gap-1">
-										<For each={items()}>
-											{(item) => (
-												<span class="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary pl-2 text-sm break-all">
-													{item.name}
-													{item.confidence !== null &&
-														item.origin === "ai" &&
-														(group === "tag" || group === "character") && (
-															<span class="text-xs opacity-70">
-																({(item.confidence * 100).toFixed(1)}%)
-															</span>
-														)}{" "}
-													{removeButton(item)}
-												</span>
-											)}
-										</For>
-									</div>
-								</Show>
-							);
-						}}
+			<Show when={props.showItems !== false}>
+				<div class="flex flex-wrap gap-1">
+					<For each={props.items}>
+						{(item) => (
+							<span class="inline-flex max-w-full items-center gap-1 rounded-md bg-secondary pl-2 text-sm break-all">
+								{t(names[item.kind])} · {item.name} {removeButton(item)}
+							</span>
+						)}
 					</For>
-				)}
+				</div>
 			</Show>
 			<div class="flex flex-wrap items-center gap-1">
 				<select
@@ -153,11 +131,13 @@ function Targets(
 					value={kind()}
 					onChange={(e) => {
 						clearTimeout(timer);
-						const value = regionKinds.find((k) => k === e.currentTarget.value);
+						const value = availableKinds().find(
+							(k) => k === e.currentTarget.value,
+						);
 						if (value) void selectKind(value);
 					}}
 				>
-					<For each={regionKinds}>
+					<For each={availableKinds()}>
 						{(value) => <option value={value}>{t(names[value])}</option>}
 					</For>
 				</select>
@@ -241,7 +221,10 @@ function Crop(props: {
 	);
 }
 const GALLERY_PAGE_SIZE = 24;
-function Gallery(props: { runtime: MediaRuntimeValue; onClose: () => void }) {
+export function RegionGalleryDialog(props: {
+	runtime: MediaRuntimeValue;
+	onClose: () => void;
+}) {
 	const [items, setItems] = createSignal<RegionTarget[]>([]);
 	const [same, setSame] = createSignal(true),
 		[parents, setParents] = createSignal(false),
@@ -431,111 +414,370 @@ function Gallery(props: { runtime: MediaRuntimeValue; onClose: () => void }) {
 		</Dialog>
 	);
 }
-function Editor(props: {
+export function RegionMetadataEditor(props: {
 	onDirty: (value: boolean) => void;
 	row: MediaRegion;
-	api: Api;
+	metadataSupport: RegionMetadataSupport;
 	change: (input: RegionChange) => void;
+	mutate: (input: RegionChange) => Promise<void>;
+	api?: Api;
+	busy?: boolean;
 }) {
-	const preview = createRegionPreviews(
-		() => [props.row],
-		() => false,
-		(input) => props.api.renderRegion(input),
-	);
-	const initial = untrack(() => props.row);
 	const ref = () => regionRef(props.row);
-	const [label, setLabel] = createSignal(initial.label),
-		[description, setDescription] = createSignal(initial.description),
-		[rating, setRating] = createSignal(initial.rating),
-		[favorite, setFavorite] = createSignal(initial.favorite);
-	const save = () =>
-		props.change({
+	const [editingLabel, setEditingLabel] = createSignal(false);
+	const [savingLabel, setSavingLabel] = createSignal(false);
+	const [labelDraft, setLabelDraft] = createSignal("");
+	const [editingDescription, setEditingDescription] = createSignal(false);
+	const [descriptionDirty, setDescriptionDirty] = createSignal(false);
+	const [savingActivity, setSavingActivity] = createSignal(false);
+	const [editingTags, setEditingTags] = createSignal(false);
+	const [relationsDirty, setRelationsDirty] = createSignal(false);
+	const [tagsDirty, setTagsDirty] = createSignal(false);
+	const [addingExtra, setAddingExtra] = createSignal(false);
+
+	const labelDirty = () => editingLabel() && labelDraft() !== props.row.label;
+	const anyDirty = () =>
+		labelDirty() || descriptionDirty() || relationsDirty() || tagsDirty();
+	const reportDirty = untrack(() => props.onDirty);
+	createEffect(anyDirty, (value) => {
+		reportDirty(value);
+	});
+	onCleanup(() => reportDirty(false));
+
+	const saveMetadata = (
+		patch: Partial<{
+			label: string;
+			description: string;
+			rating: number;
+			favorite: boolean;
+		}>,
+	) =>
+		props.mutate({
 			...ref(),
 			action: "metadata",
 			metadata: {
-				label: label(),
-				description: description(),
-				rating: rating(),
-				favorite: favorite(),
+				label: patch.label ?? props.row.label,
+				description: patch.description ?? props.row.description,
+				rating: patch.rating ?? props.row.rating,
+				favorite: patch.favorite ?? props.row.favorite,
 			},
 		});
-	const dirty = () =>
-		label() !== props.row.label ||
-		description() !== props.row.description ||
-		rating() !== props.row.rating ||
-		favorite() !== props.row.favorite;
-	const reportDirty = untrack(() => props.onDirty);
-	createEffect(dirty, (value) => reportDirty(value));
-	onCleanup(() => reportDirty(false));
+
+	const handleSaveLabel = async () => {
+		if (savingLabel() || props.busy) return;
+		setSavingLabel(true);
+		try {
+			await saveMetadata({ label: labelDraft() });
+			setEditingLabel(false);
+		} catch {
+			toast.error(t("regions.error"));
+		} finally {
+			setSavingLabel(false);
+		}
+	};
+
+	const saveActivity = async (
+		patch: Partial<{ rating: number; favorite: boolean }>,
+	) => {
+		if (savingActivity() || props.busy) return;
+		setSavingActivity(true);
+		try {
+			await saveMetadata(patch);
+		} catch {
+			toast.error(t("mediaActivityControls.couldNotSaveMediaPreferences"));
+		} finally {
+			setSavingActivity(false);
+		}
+	};
+
+	const lastViewed = createMemo(() =>
+		props.row.viewedAt ? new Date(props.row.viewedAt) : null,
+	);
+	const projectLinks = createMemo(() =>
+		props.row.links
+			.filter((item) => item.kind === "project")
+			.map((item) => ({ id: item.id, name: item.name })),
+	);
+	const ipLinks = createMemo(() =>
+		props.row.links
+			.filter((item) => item.kind === "ip")
+			.map((item) => ({ id: item.id, name: item.name })),
+	);
+	const characterLinks = createMemo(() =>
+		props.row.links
+			.filter((item) => item.kind === "character")
+			.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+			.map((item) => ({
+				id: item.id,
+				name: item.name,
+				title: item.origin === "ai" ? formatLinkSource(item) : undefined,
+			})),
+	);
+	const tagLinks = createMemo(() =>
+		props.row.links
+			.filter((item) => item.kind === "tag")
+			.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))
+			.map((item) => ({
+				id: item.id,
+				name: item.name,
+				source: item.origin === "ai" ? "AI" : "manual",
+				sourceTitle: formatLinkSource(item),
+			})),
+	);
+	const extraLinks = createMemo(() =>
+		props.row.links.filter(
+			(item) => item.kind === "category" || item.kind === "collection",
+		),
+	);
+	const relationGroups = [
+		{
+			title: t("labels.projects"),
+			items: projectLinks,
+			preserveCase: false,
+		},
+		{
+			title: t("labels.ips"),
+			items: ipLinks,
+			preserveCase: true,
+		},
+		{
+			title: t("labels.characters"),
+			items: characterLinks,
+			preserveCase: false,
+		},
+	];
+	const linkTarget = (
+		kind: RegionTarget["kind"],
+		targetId: string,
+		remove: boolean,
+	) =>
+		props.mutate({
+			...ref(),
+			action: "link",
+			kind,
+			targetId,
+			remove,
+		});
+
 	return (
-		<div class="space-y-3 text-sm">
-			<Crop preview={preview} row={props.row} />
-			<Show when={preview(props.row.id) === null}>
-				<Button variant="outline" onClick={() => preview.retry(props.row.id)}>
-					{t("actions.retry")}
-				</Button>
-			</Show>
-			<label class="block">
-				{t("labels.name")}
-				<Input
-					value={label()}
-					onInput={(e) => setLabel(e.currentTarget.value)}
-				/>
-			</label>
-			<label class="block">
-				{t("labels.description")}
-				<Input
-					value={description()}
-					onInput={(e) => setDescription(e.currentTarget.value)}
-				/>
-			</label>
-			<fieldset class="grid min-w-0 grid-cols-6 gap-1">
-				<legend class="mb-1 text-sm">{t("sortOptions.rating")}</legend>
-				<For each={[0, 1, 2, 3, 4, 5]}>
-					{(value) => (
+		<div class="divide-y divide-border text-sm [&>div]:py-4">
+			<div class="space-y-2 pt-0!">
+				<div class="flex items-start justify-between gap-2">
+					<h2 class="font-semibold text-sm">{t("labels.name")}</h2>
+					<Show when={!editingLabel()}>
 						<Button
-							type="button"
+							class="min-h-11 lg:min-h-8"
+							disabled={props.busy}
+							size="sm"
 							variant="outline"
-							class={rating() === value ? selectedStyle : ""}
-							aria-pressed={rating() === value}
-							onClick={() => setRating(value)}
+							onClick={() => {
+								setLabelDraft(props.row.label);
+								setEditingLabel(true);
+							}}
+							type="button"
 						>
-							{value}
+							{t("actions.edit")}
 						</Button>
-					)}
-				</For>
-			</fieldset>
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<Checkbox
-					class="flex min-h-11 items-center gap-2"
-					checked={favorite()}
-					onChange={setFavorite}
+					</Show>
+				</div>
+				<Show
+					when={editingLabel()}
+					fallback={
+						<div class="rounded-md bg-muted p-3 text-sm break-words">
+							{props.row.label || "—"}
+						</div>
+					}
 				>
-					<CheckboxControl />
-					<CheckboxLabel>{t("mediaActivityControls.favorite")}</CheckboxLabel>
-				</Checkbox>
-				<Button onClick={save} disabled={!dirty()}>
-					{t("actions.save")}
-				</Button>
+					<Input
+						aria-label={t("labels.name")}
+						disabled={savingLabel()}
+						value={labelDraft()}
+						onInput={(e) => setLabelDraft(e.currentTarget.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								void handleSaveLabel();
+							}
+						}}
+					/>
+					<div class="flex flex-col gap-2 lg:flex-row">
+						<Button
+							aria-busy={savingLabel()}
+							class="min-h-11 w-full lg:min-h-8 lg:w-auto"
+							disabled={savingLabel() || props.busy}
+							onClick={() => {
+								void handleSaveLabel();
+							}}
+							size="sm"
+						>
+							{savingLabel() ? t("status.saving") : t("actions.save")}
+						</Button>
+						<Button
+							class="min-h-11 w-full lg:min-h-8 lg:w-auto"
+							disabled={savingLabel()}
+							onClick={() => {
+								setLabelDraft(props.row.label);
+								setEditingLabel(false);
+							}}
+							size="sm"
+							variant="outline"
+						>
+							{t("actions.cancel")}
+						</Button>
+					</div>
+				</Show>
 			</div>
-			<Show when={dirty()}>
-				<output class="block text-xs text-muted-foreground">
-					{t("regions.saveFirst")}
-				</output>
-			</Show>
-			<fieldset disabled={dirty()} class="min-w-0 space-y-3">
-				<Targets
-					api={props.api}
-					items={props.row.links}
-					grouped
-					toggle={(item, remove) =>
-						props.change({
-							...ref(),
-							action: "link",
-							targetId: item.id,
-							kind: item.kind,
-							remove,
-						})
+			<MediaDescriptionSection
+				description={props.row.description}
+				editing={editingDescription()}
+				onEditingChange={setEditingDescription}
+				onDirtyChange={setDescriptionDirty}
+				onSave={async (description) => {
+					await saveMetadata({ description });
+				}}
+			/>
+			<ActivityControlsSection
+				favorite={props.row.favorite}
+				rating={props.row.rating}
+				pending={savingActivity() || Boolean(props.busy)}
+				lastViewed={lastViewed()}
+				onFavoriteChange={(favorite) => void saveActivity({ favorite })}
+				onRatingChange={(rating) => void saveActivity({ rating })}
+			/>
+			<div class="space-y-4">
+				<MediaRelationsSection
+					groups={relationGroups}
+					action={
+						<RelationsEditor
+							disabled={
+								Boolean(props.busy) ||
+								props.metadataSupport.isProjectsLoading ||
+								props.metadataSupport.isAllIpsLoading ||
+								props.metadataSupport.isAllCharactersLoading
+							}
+							onDirtyChange={setRelationsDirty}
+							groups={{
+								projects: {
+									title: t("labels.projects"),
+									items: projectLinks(),
+									available: props.metadataSupport.allProjects,
+									add: (id) => linkTarget("project", id, false),
+									remove: (id) => linkTarget("project", id, true),
+									create: props.metadataSupport.onProjectCreate,
+								},
+								ips: {
+									title: t("labels.ips"),
+									items: ipLinks(),
+									available: props.metadataSupport.allIps,
+									add: (id) => linkTarget("ip", id, false),
+									remove: (id) => linkTarget("ip", id, true),
+									create: props.metadataSupport.onIpCreate,
+								},
+								characters: {
+									title: t("labels.characters"),
+									items: characterLinks(),
+									available: props.metadataSupport.allCharacters,
+									add: (id) => linkTarget("character", id, false),
+									remove: (id) => linkTarget("character", id, true),
+									create: props.metadataSupport.onCharacterCreate,
+								},
+							}}
+						/>
+					}
+				/>
+				<Show when={props.api || extraLinks().length > 0}>
+					<div class="space-y-2">
+						<div class="flex items-center justify-between gap-2">
+							<h3 class="font-semibold text-sm">
+								{t("regions.category")} · {t("statisticsScreen.collection")}
+							</h3>
+							<Show when={props.api}>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={props.busy}
+									onClick={() => setAddingExtra((open) => !open)}
+								>
+									{addingExtra() ? t("actions.close") : t("actions.add")}
+								</Button>
+							</Show>
+						</div>
+						<Show when={extraLinks().length > 0}>
+							<div class="flex flex-wrap gap-2">
+								<For each={extraLinks()}>
+									{(item) => (
+										<Badge variant="secondary" class="gap-1 pr-1">
+											<span>
+												{t(names[item.kind])} · {item.name}
+											</span>
+											<Button
+												type="button"
+												variant="ghost"
+												class="size-5 shrink-0 p-0"
+												disabled={props.busy}
+												aria-label={t("relationsEditor.removeSelection", {
+													name: item.name,
+												})}
+												onClick={() =>
+													void linkTarget(item.kind, item.id, true).catch(() =>
+														toast.error(t("regions.error")),
+													)
+												}
+											>
+												×
+											</Button>
+										</Badge>
+									)}
+								</For>
+							</div>
+						</Show>
+						<Show when={addingExtra() ? props.api : undefined}>
+							{(api) => (
+								<Targets
+									api={api()}
+									kinds={["category", "collection"]}
+									showItems={false}
+									items={extraLinks().map((item) => ({
+										kind: item.kind,
+										id: item.id,
+										name: item.name,
+									}))}
+									toggle={(item, remove) => {
+										void linkTarget(item.kind, item.id, remove).catch(() =>
+											toast.error(t("regions.error")),
+										);
+									}}
+								/>
+							)}
+						</Show>
+					</div>
+				</Show>
+			</div>
+			<div class="space-y-3 pb-0!">
+				<MediaPositiveTagsSection
+					tags={tagLinks()}
+					onSearchTag={props.metadataSupport.onSearchTag}
+					wikiLookup={
+						props.metadataSupport.tagDictionaryLookup?.dictionaryDetail
+					}
+					action={
+						<MediaTagEditor
+							disabled={props.busy}
+							tags={tagLinks().map(({ id, name }) => ({ id, name }))}
+							dictionary={props.metadataSupport.tagDictionaryLookup}
+							open={editingTags()}
+							onOpenChange={setEditingTags}
+							onDirtyChange={setTagsDirty}
+							onSave={async ({ expected, entries }) => {
+								await props.mutate({
+									...ref(),
+									action: "tags",
+									expected,
+									entries,
+								});
+							}}
+						/>
 					}
 				/>
 				<div class="flex flex-wrap gap-2">
@@ -547,286 +789,13 @@ function Editor(props: {
 					</Button>
 					<Button
 						variant="outline"
-						disabled={!props.row.links.some((item) => item.kind === "tag")}
+						disabled={tagLinks().length === 0}
 						onClick={() => props.change({ ...ref(), action: "promote" })}
 					>
 						{t("regions.promote")}
 					</Button>
 				</div>
-			</fieldset>
-			<Show when={props.row.viewedAt}>
-				{(time) => (
-					<p>
-						{t("regions.visited", { time: new Date(time()).toLocaleString() })}
-					</p>
-				)}
-			</Show>
-		</div>
-	);
-}
-export function RegionInspector(props: {
-	onDirty: (value: boolean) => void;
-	confirmSelection: (action: () => void) => void;
-	runtime: MediaRuntimeValue;
-	media: MediaDetails;
-	onSelect: (mediaId: string | null) => void;
-	onUpdate?: () => void;
-}) {
-	const overlay = useRegionOverlay();
-	const navigate = useNavigate();
-	const hash = useLocation({ select: (location) => location.hash });
-	const [dirty, setDirty] = createSignal(false);
-	const [active, setActive] = createSignal(""),
-		[rows, setRows] = createSignal<MediaRegion[]>([]);
-	const [modal, setModal] = createSignal(false),
-		[gallery, setGallery] = createSignal(false),
-		[busy, setBusy] = createSignal(false),
-		[error, setError] = createSignal("");
-	const api = () => props.runtime.client.ai;
-	const [similar, setSimilar] = createSignal(false);
-	const current = () => rows().find((r) => r.id === active());
-	let epoch = 0;
-	let pendingReload = false;
-	onCleanup(
-		watchRegionTags((id) => {
-			if (props.media.id === id) reload();
-		}),
-	);
-	async function refresh(input?: RegionChange, requestedId?: string) {
-		const id = props.media.id;
-		const token = ++epoch;
-		setBusy(true);
-		setError("");
-		try {
-			let data = input
-				? await api().changeRegion(input)
-				: await api().listRegions({ mediaId: id });
-			if (token !== epoch) return;
-
-			if (!input && requestedId) {
-				const target = data.find(
-					(r) => r.id === requestedId && !r.stale && r.state === "registered",
-				);
-				if (target) {
-					try {
-						data = await api().changeRegion({
-							...regionRef(target),
-							action: "view",
-						});
-					} catch {
-						if (token === epoch) setError(t("regions.error"));
-					}
-					if (token !== epoch) return;
-				}
-			}
-			const registered = data.filter(
-				(r) => !r.stale && r.state === "registered",
-			);
-			const previous = current();
-			if (dirty() && previous && !input) {
-				// A completed tag job can advance the revision while metadata is being edited.
-				// Preserve the editor and only advance its reference if its base fields still match.
-				const fresh = registered.find((r) => r.id === previous.id);
-				if (
-					!fresh ||
-					fresh.label !== previous.label ||
-					fresh.description !== previous.description ||
-					fresh.favorite !== previous.favorite ||
-					fresh.rating !== previous.rating
-				) {
-					setError(t("regions.stale"));
-					return;
-				}
-			}
-			setRows(registered);
-			const selected = requestedId ?? active();
-			const found = registered.some((r) => r.id === selected);
-			setActive(found ? selected : "");
-			props.onSelect(found ? id : null);
-			if (input?.action === "promote") props.onUpdate?.();
-		} catch (e) {
-			if (token === epoch)
-				setError(e instanceof Error ? e.message : t("regions.error"));
-		} finally {
-			if (token === epoch) {
-				setBusy(false);
-				if (pendingReload) {
-					pendingReload = false;
-					reload();
-				}
-			}
-		}
-	}
-	function select(row?: MediaRegion) {
-		if ((row?.id ?? "") === active()) return;
-		props.confirmSelection(
-			() =>
-				void navigate({
-					hash: row ? `region-${row.id}` : "",
-					search: true,
-					state: true,
-					resetScroll: false,
-					ignoreBlocker: true,
-				}),
-		);
-	}
-	const reload = () => {
-		if (busy()) {
-			pendingReload = true;
-			return;
-		}
-		void refresh();
-	};
-	if (overlay) {
-		onSettled(() => overlay.connect({ rows, active, busy, select }));
-		createEffect(active, (id) => {
-			overlay.setVisible(Boolean(id));
-		});
-	}
-	let loadedMedia = "";
-	createEffect(
-		() => [props.media.id, hash()] as const,
-		([id, fragment]) =>
-			untrack(() => {
-				const requestedId = fragment.match(/^#?region-(.+)$/)?.[1] ?? "";
-				setSimilar(false);
-				setModal(false);
-				setGallery(false);
-				if (loadedMedia !== id) {
-					loadedMedia = id;
-					setActive("");
-					setRows([]);
-					props.onSelect(null);
-					void refresh(undefined, requestedId);
-					return;
-				}
-				const target = rows().find((row) => row.id === requestedId);
-				setActive(target?.id ?? "");
-				props.onSelect(target ? id : null);
-				if (target) void refresh({ ...regionRef(target), action: "view" });
-				else if (requestedId || busy()) void refresh(undefined, requestedId);
-			}),
-	);
-	regionChanged.addEventListener("change", reload);
-	onCleanup(() => {
-		epoch++;
-		regionChanged.removeEventListener("change", reload);
-	});
-	return (
-		<div class="space-y-3">
-			<fieldset disabled={busy()} class="min-w-0 space-y-3">
-				<div class="flex flex-wrap items-center gap-1">
-					<h2 class="mr-auto text-sm font-semibold">{t("regions.title")}</h2>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={dirty()}
-						onClick={() => setModal(true)}
-					>
-						{t("regions.manage")}
-					</Button>
-					<Button
-						size="sm"
-						variant="outline"
-						disabled={dirty()}
-						onClick={() => setGallery(true)}
-					>
-						{t("regions.gallery")}
-					</Button>
-				</div>
-				<div class="flex flex-wrap gap-1">
-					<Show when={rows().length}>
-						<Button
-							size="sm"
-							variant="outline"
-							aria-pressed={!current()}
-							class={!current() ? selectedStyle : ""}
-							onClick={() => select()}
-						>
-							{t("regions.whole")}
-						</Button>
-						<For each={rows()}>
-							{(row, index) => (
-								<Button
-									size="sm"
-									variant="outline"
-									aria-pressed={active() === row.id}
-									class={active() === row.id ? selectedStyle : ""}
-									onClick={() => select(row)}
-								>
-									{index() + 1} ·{" "}
-									{row.label ||
-										row.links.find((item) => item.kind === "character")?.name ||
-										t("regions.registered")}
-								</Button>
-							)}
-						</For>
-					</Show>
-				</div>
-				<Show when={current()}>
-					{(row) => (
-						<>
-							<Button
-								type="button"
-								variant="outline"
-								disabled={dirty()}
-								onClick={() => setSimilar(true)}
-							>
-								{t("regions.similar")}
-							</Button>
-
-							<Show when={row().id} keyed>
-								{(id) => (
-									<Editor
-										onDirty={(value) => {
-											setDirty(value);
-											props.onDirty(value);
-										}}
-										row={row()}
-										api={api()}
-										change={(input) => {
-											if ("id" in input && input.id === id) void refresh(input);
-										}}
-									/>
-								)}
-							</Show>
-						</>
-					)}
-				</Show>
-			</fieldset>
-			<Show when={error()}>
-				<p role="alert">{error()}</p>
-			</Show>
-			<Show when={similar() && current()} keyed>
-				{(row) => (
-					<SimilarRegionsDialog
-						runtime={props.runtime}
-						anchor={regionRef(row)}
-						onClose={() => setSimilar(false)}
-					/>
-				)}
-			</Show>
-			<Show when={gallery()}>
-				<Gallery
-					runtime={props.runtime}
-
-					onClose={() => setGallery(false)}
-				/>
-			</Show>
-			<Show when={modal()}>
-				<CharacterCropModal
-					jobs={props.runtime.client.jobs}
-					isOpen
-					api={api()}
-					media={props.media}
-					imageUrl={props.runtime.contentUrl(
-						props.media.mediaSourceId,
-						props.media.id,
-						props.media.modifiedAt,
-					)}
-					onClose={() => setModal(false)}
-				/>
-			</Show>
+			</div>
 		</div>
 	);
 }

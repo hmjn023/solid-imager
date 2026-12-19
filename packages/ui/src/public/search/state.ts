@@ -1,4 +1,5 @@
 export {
+	activateRegionSimilaritySearch,
 	activateSimilaritySearch,
 	activateTagSearch,
 	getSearchCondition,

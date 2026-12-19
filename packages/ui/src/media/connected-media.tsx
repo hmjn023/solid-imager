@@ -26,6 +26,7 @@ import { UploadMediaModalContent } from "../imports/upload-media-modal-content";
 import { getFetchedFilename } from "../utils/browser-download";
 
 export type ConnectedMediaGridItemProps = {
+	detailHash?: string;
 	linkPrefix?: string;
 	media: Media;
 	imageLoadPolicy?: MediaGridImageLoadPolicy;
@@ -53,6 +54,7 @@ export function ConnectedMediaGridItem(props: ConnectedMediaGridItemProps) {
 			imageLoadPolicy={props.imageLoadPolicy}
 			linkComponent={(linkProps: MediaGridLinkProps) => (
 				<MediaGridItemLink
+					detailHash={props.detailHash}
 					isBulkSelectMode={props.isBulkSelectMode}
 					isSelected={props.isSelected}
 					linkProps={linkProps}
@@ -66,6 +68,7 @@ export function ConnectedMediaGridItem(props: ConnectedMediaGridItemProps) {
 					{linkProps.children}
 				</MediaGridItemLink>
 			)}
+			detailHash={props.detailHash}
 			linkPrefix={props.linkPrefix}
 			media={props.media}
 			onContextMenu={props.onContextMenu}

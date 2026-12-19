@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import type { MediaRegion } from "@solid-imager/core/tagging";
-import { untrack, createSignal, For } from "solid-js";
+import { createSignal, For, onCleanup, untrack } from "solid-js";
 import { Input } from "../primitives/input";
 import { Button } from "../primitives/button";
 import { minimumRegionSize, fitRegionBox } from "./region-box-size";
@@ -13,8 +13,17 @@ export function RegionBoxEditor(props: {
 	initial: Box;
 	onSave: (box: Box) => void;
 	onCancel: () => void;
+	onDirty?: (dirty: boolean) => void;
 }) {
-	const [box, setBox] = createSignal(props.initial);
+	const initialBox = untrack(() => ({ ...props.initial }));
+	const [box, setBox] = createSignal(initialBox);
+	const reportDirty = untrack(() => props.onDirty);
+	const isBoxDirty = (candidate: Box) =>
+		candidate.x !== initialBox.x ||
+		candidate.y !== initialBox.y ||
+		candidate.width !== initialBox.width ||
+		candidate.height !== initialBox.height;
+	onCleanup(() => reportDirty?.(false));
 	let frame!: HTMLDivElement;
 	const [minimum, setMinimum] =
 		createSignal<ReturnType<typeof minimumRegionSize>>();
@@ -23,6 +32,7 @@ export function RegionBoxEditor(props: {
 		if (!size) return box();
 		const next = fitRegionBox(b, size);
 		setBox(next);
+		reportDirty?.(isBoxDirty(next));
 		return next;
 	}
 	function handle(resize: boolean) {

@@ -71,7 +71,7 @@ function getActiveConditionLabels(
 			}),
 		);
 	}
-	if (state.similarityAnchorMediaId) {
+	if (state.similarityAnchorMediaId || state.similarityAnchorRegionId) {
 		labels.push(
 			t("mobileSearchFilterDialog.similarityValueResults", {
 				value0: String(state.similarityTopK),

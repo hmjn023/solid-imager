@@ -132,6 +132,9 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 			onNearEnd={gridLoadMore()}
 			renderItem={(media, imageLoadPolicy, priority) => {
 				const tile = props.renderItem(media, {
+					get detailHash() {
+						return props.getDetailHash?.(media.id);
+					},
 					imageLoadPolicy,
 					priority,
 					onContextMenu: menus.onContextMenuHandler(media),

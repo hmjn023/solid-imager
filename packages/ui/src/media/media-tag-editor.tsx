@@ -103,6 +103,7 @@ function TagEntryInput(props: {
 export function MediaTagEditor(props: {
 	tags: TagUpdate["expected"];
 	dictionary?: TagDictionaryLookup;
+	disabled?: boolean;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onDirtyChange: (dirty: boolean) => void;
@@ -431,7 +432,12 @@ export function MediaTagEditor(props: {
 				open={props.open}
 				onOpenChange={(open) => (open ? begin() : requestClose())}
 			>
-				<DialogTrigger as={Button} size="sm" variant="outline">
+				<DialogTrigger
+					as={Button}
+					size="sm"
+					variant="outline"
+					disabled={props.disabled}
+				>
 					{t("actions.edit")}
 				</DialogTrigger>
 				<DialogContent

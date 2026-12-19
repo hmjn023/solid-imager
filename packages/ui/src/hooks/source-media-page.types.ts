@@ -110,6 +110,7 @@ export type UseSourceMediaPageResult = {
 	isFetchingNextPage: () => boolean;
 	hasData: () => boolean;
 	totalCount: () => number | undefined;
+	getMatchedRegionId: (mediaId: string) => string | undefined;
 	contentState: () => QueryUiState<MediaSearchResponse["media"]>;
 	filterData: () => SourceMediaPageFilterData;
 	filterStates: () => SourceMediaPageQueryStates;

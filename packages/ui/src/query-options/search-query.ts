@@ -4,6 +4,7 @@ import type {
 	SearchCriterion,
 	SearchGroup,
 	SimilarityModel,
+	SimilarityScope,
 	SemanticSearchRequest,
 } from "@solid-imager/core/search";
 import type {
@@ -22,6 +23,7 @@ export const SEARCH_COLLECTION_PAGE_SIZE = 72;
 
 export type SearchResultsQueryKeyInput = {
 	similarityModel?: SimilarityModel;
+	similarityScope?: SimilarityScope;
 	semanticQuery?: string;
 	mode: "simple" | "pro";
 	sourceId: string | undefined;
@@ -30,6 +32,7 @@ export type SearchResultsQueryKeyInput = {
 	order: "asc" | "desc";
 	limit: number;
 	similarityAnchorMediaId: string | null;
+	similarityAnchorRegionId?: string | null;
 	similarityTopK: number;
 };
 
@@ -41,7 +44,9 @@ export const searchQueryKeys = {
 
 export type SourceMediaQueryKeyInput = {
 	similarityAnchorMediaId?: string | null;
+	similarityAnchorRegionId?: string | null;
 	similarityModel?: SimilarityModel;
+	similarityScope?: SimilarityScope;
 	semanticQuery?: string;
 	similarityTopK?: number;
 	sourceId: string | undefined;
@@ -65,7 +70,9 @@ function activeSearchKey(input: SourceMediaQueryKeyInput) {
 		return {
 			...base,
 			similarityAnchorMediaId: input.similarityAnchorMediaId,
+			similarityAnchorRegionId: input.similarityAnchorRegionId ?? null,
 			similarityModel: input.similarityModel ?? "ccip",
+			similarityScope: input.similarityScope ?? "all",
 			similarityTopK: input.similarityTopK ?? 1000,
 		};
 	return {
@@ -152,7 +159,9 @@ type SearchSourceMedia = (
 type SearchSimilar = (
 	input: {
 		model?: SimilarityModel;
-		anchorMediaId: string;
+		scope?: SimilarityScope;
+		anchorMediaId?: string;
+		anchorRegionId?: string;
 		mediaSourceId?: string;
 		topK: number;
 		limit: number;
@@ -163,6 +172,7 @@ type SearchSimilar = (
 
 export type SearchResultsQueryOptionsInput = {
 	similarityModel?: SimilarityModel;
+	similarityScope?: SimilarityScope;
 	semanticQuery?: string;
 	searchSemantic?: (
 		input: SemanticSearchRequest,
@@ -176,6 +186,7 @@ export type SearchResultsQueryOptionsInput = {
 	order: "asc" | "desc";
 	limit: number;
 	similarityAnchorMediaId: string | null;
+	similarityAnchorRegionId?: string | null;
 	similarityTopK: number;
 	searchMedia: SearchMedia;
 	searchSimilar: SearchSimilar | undefined;
@@ -194,7 +205,7 @@ function usesMediaActivity(
 		Partial<
 			Pick<
 				SearchResultsQueryOptionsInput,
-				"semanticQuery" | "similarityAnchorMediaId"
+				"semanticQuery" | "similarityAnchorMediaId" | "similarityAnchorRegionId"
 			>
 		>,
 ) {
@@ -240,15 +251,21 @@ async function executeSearch(
 	}
 	if (
 		getSearchExecutionKind(input) === "similarity" &&
-		input.similarityAnchorMediaId
+		(input.similarityAnchorMediaId || input.similarityAnchorRegionId)
 	) {
 		if (!input.searchSimilar) {
 			throw new Error(t("searchQuery.similaritySearchIsUnavailable"));
 		}
 		return await input.searchSimilar(
 			{
-				anchorMediaId: input.similarityAnchorMediaId,
+				...(input.similarityAnchorMediaId
+					? { anchorMediaId: input.similarityAnchorMediaId }
+					: {}),
+				...(input.similarityAnchorRegionId
+					? { anchorRegionId: input.similarityAnchorRegionId }
+					: {}),
 				...(input.similarityModel ? { model: input.similarityModel } : {}),
+				...(input.similarityScope ? { scope: input.similarityScope } : {}),
 				mediaSourceId: input.sourceId,
 				topK: input.similarityTopK,
 				limit: Math.min(input.limit, 200),
@@ -293,8 +310,10 @@ export function buildSearchResultsQueryOptions(
 			order: input.order,
 			limit: input.limit,
 			similarityAnchorMediaId: input.similarityAnchorMediaId,
+			similarityAnchorRegionId: input.similarityAnchorRegionId,
 			similarityTopK: input.similarityTopK,
 			similarityModel: input.similarityModel,
+			similarityScope: input.similarityScope,
 			semanticQuery: input.semanticQuery,
 		}),
 		queryFn: ({ pageParam, signal }) => executeSearch(input, pageParam, signal),
@@ -308,7 +327,9 @@ export function buildSearchResultsQueryOptions(
 
 export type SourceMediaResultsQueryOptionsInput = {
 	similarityAnchorMediaId?: string | null;
+	similarityAnchorRegionId?: string | null;
 	similarityModel?: SimilarityModel;
+	similarityScope?: SimilarityScope;
 	searchSimilar?: SearchSimilar;
 	semanticQuery?: string;
 	similarityTopK?: number;
@@ -337,7 +358,9 @@ export function buildSourceMediaResultsQueryOptions(
 		},
 		queryKey: sourceMediaQueryKeys.results({
 			similarityAnchorMediaId: input.similarityAnchorMediaId,
+			similarityAnchorRegionId: input.similarityAnchorRegionId,
 			similarityModel: input.similarityModel,
+			similarityScope: input.similarityScope,
 			...(input.semanticQuery !== undefined
 				? { semanticQuery: input.semanticQuery }
 				: {}),
@@ -358,6 +381,7 @@ export function buildSourceMediaResultsQueryOptions(
 					...input,
 					mode: "simple",
 					similarityAnchorMediaId: input.similarityAnchorMediaId ?? null,
+					similarityAnchorRegionId: input.similarityAnchorRegionId ?? null,
 					similarityTopK: input.similarityTopK ?? 1000,
 					searchSimilar: input.searchSimilar,
 					searchMedia: (_sourceId, params, signal) => {

@@ -116,6 +116,7 @@ export function SearchControlPanel(props: SearchControlPanelProps) {
 		props.setState((draft) => {
 			Object.assign(draft, {
 				similarityAnchorMediaId: null,
+				similarityAnchorRegionId: null,
 				semanticQuery: "",
 				offset: 0,
 				scrollY: 0,
@@ -320,6 +321,7 @@ export function SearchControlPanel(props: SearchControlPanelProps) {
 							})
 						}
 						similarityAnchorMediaId={currentState().similarityAnchorMediaId}
+						similarityAnchorRegionId={currentState().similarityAnchorRegionId}
 						similarityLimitId={
 							props.setState
 								? "mobile-search-panel-similarity-limit"

@@ -1,6 +1,7 @@
 import { flush } from "solid-js";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	activateRegionSimilaritySearch,
 	activateSimilaritySearch,
 	getGlobalSimilarityActivation,
 	clearSimilaritySearch,
@@ -85,6 +86,36 @@ describe("activateSimilaritySearch", () => {
 			similarityTopK: 1000,
 		});
 		expect(sessionStorage.getItem("current-all")).toBeNull();
+	});
+
+	it("activates region similarity search and clears region anchor on media similarity or clear", () => {
+		const regionId = "01950000-0000-7000-8000-000000000022";
+		const mediaId = "01950000-0000-7000-8000-000000000011";
+		const prevEpoch = getGlobalSimilarityActivation();
+		activateRegionSimilaritySearch(
+			{ id: regionId, mediaId },
+			"embeddinggemma2",
+			"crop",
+		);
+		flush();
+		expect(getGlobalSimilarityActivation()).toBe(prevEpoch + 1);
+		expect(searchState.similarityAnchorMediaId).toBe(mediaId);
+		expect(searchState.similarityAnchorRegionId).toBe(regionId);
+		expect(searchState.similarityModel).toBe("embeddinggemma2");
+		expect(searchState.similarityScope).toBe("crop");
+		expect(searchState.selectedSource).toBe("");
+
+		activateSimilaritySearch(mediaId);
+		flush();
+		expect(searchState.similarityAnchorMediaId).toBe(mediaId);
+		expect(searchState.similarityAnchorRegionId).toBeNull();
+
+		activateRegionSimilaritySearch({ id: regionId, mediaId });
+		flush();
+		clearSimilaritySearch();
+		flush();
+		expect(searchState.similarityAnchorMediaId).toBeNull();
+		expect(searchState.similarityAnchorRegionId).toBeNull();
 	});
 });
 

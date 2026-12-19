@@ -19,7 +19,6 @@ import {
 	untrack,
 	createEffect,
 	createMemo,
-	createUniqueId,
 	createSignal,
 	For,
 	onCleanup,
@@ -54,7 +53,6 @@ export function regionRef({ id, mediaId, revision }: MediaRegion): RegionRef {
 }
 export const regionChanged = new EventTarget();
 export function CharacterCropModal(props: CharacterCropModalProps) {
-	const settingsId = createUniqueId();
 	const [rows, setRows] = createSignal<MediaRegion[]>([]);
 	const [selected, setSelected] = createSignal<string[]>([]);
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
@@ -196,12 +194,6 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 					details.cancel();
 					return;
 				}
-				const settingsPanel = document.getElementById(settingsId);
-				if (settingsPanel?.popover && settingsPanel.matches(":popover-open")) {
-					details.cancel();
-					settingsPanel.hidePopover();
-					return;
-				}
 				props.onClose();
 			}}
 		>
@@ -246,16 +238,6 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 										</Button>
 									</div>
 									<div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-										<Checkbox
-											class="flex min-h-11 items-center gap-2 text-sm"
-											checked={transparent()}
-											onChange={(v) => {
-												update("transparent", v);
-											}}
-										>
-											<CheckboxControl />
-											<CheckboxLabel>{t("regions.transparent")}</CheckboxLabel>
-										</Checkbox>
 										<Checkbox
 											class="flex min-h-11 items-center gap-2 text-sm"
 											checked={showExcluded()}
@@ -478,74 +460,72 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 										</For>
 									</section>
 								</div>
-								<div class="flex shrink-0 flex-wrap items-center gap-2 border-t bg-background pt-2 text-sm">
-									<Button
-										size="sm"
-										variant="ghost"
-										disabled={!selectable().length}
-										onClick={() =>
-											setSelected(
-												allSelected() ? [] : selectable().map((row) => row.id),
-											)
-										}
-									>
-										{allSelected()
-											? t("searchToolbar.clearAll")
-											: t("importReviewModal.selectAll")}
-									</Button>
-									<span class="mr-auto text-sm">
-										{t("regions.selected", {
-											count: String(checked().length),
-										})}
-									</span>
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										popovertarget={settingsId}
-									>
-										{t("regions.settings")}
-									</Button>
-									<div
-										id={settingsId}
-										popover="auto"
-										class="m-auto max-w-full rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg"
-									>
-										<fieldset class="min-w-0 shrink-0 rounded-lg border px-2">
-											<legend class="px-1 text-sm font-medium">
-												{t("regions.extractOnSave")}
-											</legend>
-											<div class="flex flex-wrap gap-x-3 gap-y-1">
-												<For each={["ccip", "gemma2", "pixai"] as const}>
-													{(model) => (
-														<Checkbox
-															class="flex min-h-11 items-center gap-2 text-sm"
-															checked={settings()[model]}
-															onChange={(value) => update(model, value)}
-														>
-															<CheckboxControl />
-															<CheckboxLabel>
-																{t(`regions.${model}`)}
-															</CheckboxLabel>
-														</Checkbox>
-													)}
-												</For>
-											</div>
-										</fieldset>
+								<div class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t bg-background pt-2 text-sm">
+									<div class="mr-auto flex flex-wrap items-center gap-2">
+										<Button
+											size="sm"
+											variant="ghost"
+											disabled={!selectable().length}
+											onClick={() =>
+												setSelected(
+													allSelected()
+														? []
+														: selectable().map((row) => row.id),
+												)
+											}
+										>
+											{allSelected()
+												? t("searchToolbar.clearAll")
+												: t("importReviewModal.selectAll")}
+										</Button>
+										<span class="text-sm">
+											{t("regions.selected", {
+												count: String(checked().length),
+											})}
+										</span>
 									</div>
-									<Button
-										disabled={!checked().length}
-										onClick={() => batch("registered")}
-									>
-										{t("regions.register")}
-									</Button>
-									<Button
-										disabled={!checked().length}
-										variant="outline"
-										onClick={() => batch("excluded")}
-									>
-										{t("regions.exclude")}
-									</Button>
+									<fieldset class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+										<legend class="sr-only">
+											{t("regions.extractOnSave")}
+										</legend>
+										<Checkbox
+											class="flex min-h-11 items-center gap-2 text-sm sm:min-h-9"
+											checked={transparent()}
+											onChange={(v) => {
+												update("transparent", v);
+											}}
+										>
+											<CheckboxControl />
+											<CheckboxLabel>{t("regions.transparent")}</CheckboxLabel>
+										</Checkbox>
+										<For each={["ccip", "gemma2", "pixai"] as const}>
+											{(model) => (
+												<Checkbox
+													class="flex min-h-11 items-center gap-2 text-sm sm:min-h-9"
+													checked={settings()[model]}
+													onChange={(value) => update(model, value)}
+												>
+													<CheckboxControl />
+													<CheckboxLabel>{t(`regions.${model}`)}</CheckboxLabel>
+												</Checkbox>
+											)}
+										</For>
+									</fieldset>
+									<div class="flex flex-wrap items-center gap-2">
+										<Button
+											disabled={!checked().length}
+											onClick={() => batch("registered")}
+										>
+											{t("regions.register")}
+										</Button>
+										<Button
+											disabled={!checked().length}
+											variant="outline"
+											onClick={() => batch("excluded")}
+										>
+											{t("regions.exclude")}
+										</Button>
+									</div>
 								</div>
 							</>
 						}

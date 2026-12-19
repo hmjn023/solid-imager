@@ -44,6 +44,7 @@ export type SourceMediaGridProps = {
 	renderItem: (
 		media: Media,
 		options: {
+			detailHash?: string;
 			imageLoadPolicy?: MediaGridImageLoadPolicy;
 			onContextMenu: () => void;
 			onOpenMediaDetail?: () => void;
@@ -77,6 +78,8 @@ export type SourceMediaGridProps = {
 	errorTitle?: string;
 	/** Optional collection presentation mode. */
 	viewMode?: Accessor<SourceMediaViewMode>;
+	/** Optional hash fragment (e.g. `region-<id>`) for matching detail links. */
+	getDetailHash?: (mediaId: string) => string | undefined;
 	/** Opens the media detail route from list rows. */
 	onOpenMediaDetail?: (media: Media) => void;
 	/** Saves the current collection context before a direct card navigation. */

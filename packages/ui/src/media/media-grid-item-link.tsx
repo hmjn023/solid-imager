@@ -102,6 +102,7 @@ export type MediaGridItemLinkProps = {
 	children: MediaGridLinkProps["children"];
 	linkProps: MediaGridLinkProps;
 	media: Pick<Media, "id" | "mediaSourceId">;
+	detailHash?: string;
 	isBulkSelectMode?: boolean;
 	isSelected?: boolean;
 	relatedFrom?: MediaContextItem;
@@ -181,7 +182,12 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 		props.onPrepareMediaDetail?.();
 		if (router) {
 			event.preventDefault();
-			void router.navigate({ to, params: params(), state: state() });
+			void router.navigate({
+				to,
+				params: params(),
+				...(props.detailHash ? { hash: props.detailHash } : {}),
+				state: state(),
+			});
 		}
 	};
 	const handleDoubleClick = (event: MouseEvent) => {
@@ -262,6 +268,7 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 				aria-current={props.linkProps["aria-current"]}
 				class={props.linkProps.class}
 				data-media-id={props.linkProps["data-media-id"]}
+				hash={props.detailHash}
 				onClick={handleClick}
 				onContextMenu={props.linkProps.onContextMenu}
 				onDblClick={handleDoubleClick}

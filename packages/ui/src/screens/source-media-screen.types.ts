@@ -24,7 +24,7 @@ export type SourceMediaScreenProps = {
 	onClearSelection?: () => void;
 	onEnterBulkSelectMode?: () => void;
 	onFindSimilar?: (media: Media, model?: SimilarityModel) => void;
-	onOpenMediaDetail?: (media: Media, context?: Media[]) => void;
+	onOpenMediaDetail?: (media: Media, context?: Media[], hash?: string) => void;
 	onPrepareMediaDetail?: (media: Media, context?: Media[]) => void;
 	onRetryFilters: () => void | Promise<void>;
 	onSelectAll?: () => void;
@@ -34,6 +34,7 @@ export type SourceMediaScreenProps = {
 	renderItem: (
 		media: Media,
 		options: {
+			detailHash?: string;
 			imageLoadPolicy?: MediaGridImageLoadPolicy;
 			isBulkSelectMode?: boolean;
 			isPreviewSelected?: boolean;

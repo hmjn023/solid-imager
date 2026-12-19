@@ -13,6 +13,9 @@ export const EMBEDDING_GEMMA_VERSION = 1;
 export const similarityModelSchema = z.enum(["ccip", "embeddinggemma2"]);
 export type SimilarityModel = z.infer<typeof similarityModelSchema>;
 
+export const similarityScopeSchema = z.enum(["all", "media", "crop"]);
+export type SimilarityScope = z.infer<typeof similarityScopeSchema>;
+
 /** A 768-component embedding with at least one nonzero component. */
 export const embeddingVectorSchema = z
 	.array(z.number())

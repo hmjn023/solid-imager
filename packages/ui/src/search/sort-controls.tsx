@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import { getSearchExecutionKind } from "./search-execution";
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 import { Label } from "../primitives/label";
@@ -21,6 +21,7 @@ type SortControlsProps = {
 	onSortByChange: (value: SortOption) => void;
 	onSortOrderChange: (value: "asc" | "desc") => void;
 	similarityAnchorMediaId?: string | null;
+	similarityAnchorRegionId?: string | null;
 	semanticQuery?: string;
 	similarityTopK?: number;
 	onSimilarityTopKChange?: (value: number) => void;
@@ -30,8 +31,9 @@ type SortControlsProps = {
 };
 
 export function SortControls(props: SortControlsProps) {
+	const initialTopK = untrack(() => props.similarityTopK);
 	const [topKDraft, setTopKDraft] = createSignal(
-		props.similarityTopK !== undefined ? String(props.similarityTopK) : "",
+		initialTopK !== undefined ? String(initialTopK) : "",
 	);
 	let topKTimer: ReturnType<typeof setTimeout> | undefined;
 	createEffect(
@@ -161,9 +163,13 @@ export function SortControls(props: SortControlsProps) {
 							? t("sortControls.searchTextValue", {
 									value0: String(props.semanticQuery),
 								})
-							: t("sortControls.referenceMediaValue", {
-									value0: String(props.similarityAnchorMediaId),
-								})}
+							: props.similarityAnchorRegionId
+								? t("sortControls.referenceRegionValue", {
+										value0: String(props.similarityAnchorRegionId),
+									})
+								: t("sortControls.referenceMediaValue", {
+										value0: String(props.similarityAnchorMediaId),
+									})}
 					</p>
 					<div class="flex items-center gap-2">
 						<Input
@@ -222,5 +228,3 @@ export function SortControls(props: SortControlsProps) {
 		</div>
 	);
 }
-
-import { createEffect } from "solid-js";

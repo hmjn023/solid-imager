@@ -2,6 +2,7 @@ export type { SearchSnapshotRepository } from "../domain/repositories/search-sna
 export type {
 	SemanticSearchRequest,
 	SimilarityModel,
+	SimilarityScope,
 } from "../domain/search/embedding";
 export {
 	CCIP_MODEL,
@@ -15,6 +16,7 @@ export {
 	embeddingVectorSchema,
 	semanticSearchRequestSchema,
 	similarityModelSchema,
+	similarityScopeSchema,
 } from "../domain/search/embedding";
 export type {
 	SafeSearchSnapshot,

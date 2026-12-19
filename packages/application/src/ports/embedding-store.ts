@@ -1,4 +1,5 @@
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
+import type { SimilarityScope } from "@solid-imager/core/search";
 import type { SimilarMediaScore } from "@solid-imager/core/tagging";
 
 /** An image embedding with its model, version and source media modification time. */
@@ -26,6 +27,7 @@ export interface IEmbeddingStore {
 			mediaSourceId?: string;
 			activeOnly?: boolean;
 			excludeMediaId?: string;
+			scope?: SimilarityScope;
 			limit: number;
 			offset: number;
 		},

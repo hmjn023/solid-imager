@@ -79,8 +79,16 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 		clearPresetFilters();
 		page().handleSearch();
 	};
+	const matchedRegionHash = (mediaId: string) => {
+		const regionId = page().getMatchedRegionId(mediaId);
+		return regionId ? `region-${regionId}` : undefined;
+	};
 	const openMediaDetail = (media: import("@solid-imager/core/media").Media) =>
-		props.onOpenMediaDetail?.(media, page().mediaResults());
+		props.onOpenMediaDetail?.(
+			media,
+			page().mediaResults(),
+			matchedRegionHash(media.id),
+		);
 	const prepareMediaDetail = (
 		media: import("@solid-imager/core/media").Media,
 	) => props.onPrepareMediaDetail?.(media, page().mediaResults());
@@ -257,6 +265,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 								) : undefined
 							}
 							enableVirtualization={props.enableVirtualization}
+							getDetailHash={matchedRegionHash}
 							hasNextPage={page().mediaQuery.hasNextPage}
 							isBulkSelectMode={props.isBulkSelectMode}
 							isFetchingNextPage={page().isFetchingNextPage()}
