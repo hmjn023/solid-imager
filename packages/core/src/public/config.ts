@@ -1,3 +1,4 @@
+export { resolveRemoteAiUrl } from "../domain/config/ai-url";
 export type {
 	AiConfig,
 	AiProvider,

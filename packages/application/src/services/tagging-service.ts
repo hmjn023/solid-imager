@@ -1,3 +1,4 @@
+import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import path from "node:path";
 import type { JobOutput } from "@solid-imager/core/jobs";
 import type {
@@ -414,28 +415,8 @@ class TaggingServiceImpl implements ITaggingService {
 		return await this.aiClient.calculateCcipDistances(feature, candidates);
 	}
 
-	/**
-	 * Check if AI service is running on localhost
-	 * Path-based API only works when AI service can access the file system
-	 */
 	private isAiServiceLocal(): boolean {
-		const baseUrl = this.aiClient.getBaseUrl?.();
-		if (!baseUrl) {
-			return true; // Fallback: assume local
-		}
-
-		try {
-			const url = new URL(baseUrl);
-			const host = url.hostname.toLowerCase();
-			return (
-				host === "localhost" ||
-				host === "127.0.0.1" ||
-				host === "::1" ||
-				host === "0.0.0.0"
-			);
-		} catch {
-			return true; // Fallback: assume local if URL parsing fails
-		}
+		return resolveRemoteAiUrl(this.aiClient.getBaseUrl?.()) === undefined;
 	}
 }
 

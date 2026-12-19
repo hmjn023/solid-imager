@@ -380,6 +380,20 @@ export const aiContract = {
 		.input(batchTaggingRequestSchema)
 		.output(startBatchTaggingResponseSchema),
 
+	segmentRegion: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/segment",
+				tags: ["AI"],
+				summary: "切り抜き画像の背景透過",
+				description:
+					"アップロードされた領域を再検出せず、このサーバーで背景を透過して同じサイズのPNGを返します。",
+			}),
+		)
+		.input(z.object({ file: z.file() }))
+		.output(z.object({ imageBase64: z.base64().min(1) })),
+
 	detectAndCropCharacters: oc
 		.meta(
 			openapi({
