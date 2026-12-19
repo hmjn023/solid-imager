@@ -1,3 +1,4 @@
+import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { reserveImportFiles } from "~/infrastructure/services/import-submission";
 import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
@@ -157,6 +158,7 @@ async function replay(autoIncrement: boolean, failQueue: boolean) {
 		new Error("registration interrupted"),
 	);
 	const service = createMediaService({
+		transactionManager: DrizzleTransactionManager,
 		sourceRepository: repos.source,
 		mediaRepository: { upsert },
 		jobRepository: { ...repos.job, createIfUnique },
@@ -449,6 +451,7 @@ oracleProperty({
 			return { id: crypto.randomUUID() };
 		});
 		const service = createMediaService({
+			transactionManager: DrizzleTransactionManager,
 			sourceRepository: repos.source,
 			mediaRepository: { upsert },
 			jobRepository: { ...repos.job, createIfUnique: async () => null },

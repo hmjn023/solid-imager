@@ -105,7 +105,7 @@ export type RunAdmission = {
 		},
 		tx?: Transaction,
 	) => Promise<void>;
-	create(job: NewJob): Promise<Job>;
+	create(job: NewJob, tx?: Transaction): Promise<Job>;
 	/** Queue standalone work and return the number inserted, without loading payloads back. */
 	enqueueMany(
 		jobs: NewJob[],
@@ -114,6 +114,7 @@ export type RunAdmission = {
 	createIfUnique(
 		job: NewJob,
 		owner?: import("./import-batch").ImportWorkOwner,
+		tx?: Transaction,
 	): Promise<Job | null>;
 };
 

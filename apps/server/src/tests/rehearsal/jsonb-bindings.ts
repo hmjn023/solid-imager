@@ -1,3 +1,4 @@
+import { checkRegistration } from "./registration";
 import assert from "node:assert/strict";
 import { mock } from "bun:test";
 import { SQL } from "bun";
@@ -29,6 +30,7 @@ export async function checkJsonbBindings(root: string) {
 		services.registerConfigService(new ServerConfigService());
 		const { sourceId, regions, anchor, seed } = regionFixture();
 		await seed(root);
+		await checkRegistration(root, sourceId, anchor.mediaId);
 		const results = await similarRegions({ ...anchor, topK: 1 });
 		assert.deepEqual(
 			results.matches.map((row) => row.id),

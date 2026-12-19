@@ -118,6 +118,7 @@ export function initServices() {
 
 	// Register MediaProcessingService (Implementation)
 	const mediaProcessingService = createMediaProcessingService({
+		transactionManager: DrizzleTransactionManager,
 		sourceRepo: services.getSourceRepository(),
 		mediaRepo: services.getMediaRepository(),
 		tagRepo: services.getTagRepository(),

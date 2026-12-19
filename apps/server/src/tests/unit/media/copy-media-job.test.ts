@@ -193,6 +193,7 @@ describe("Reproduction: Copy Media Job Type", () => {
 		const { createMediaProcessingService } =
 			await import("@solid-imager/application/media-processing");
 		const mediaProcessingService = createMediaProcessingService({
+			transactionManager: { transaction: (work) => work(undefined) },
 			sourceRepo: mockSourceRepository as any,
 			mediaRepo: { ...MediaRepository, findById: findCopy },
 			tagRepo: mockTagRepo,

@@ -138,6 +138,7 @@ describe("MediaService - Copy Media Integration", () => {
 
 		services.registerMediaProcessingService(
 			createMediaProcessingService({
+				transactionManager: DrizzleTransactionManager,
 				sourceRepo: services.getSourceRepository(),
 				mediaRepo: services.getMediaRepository(),
 				tagRepo: services.getTagRepository(),

@@ -79,6 +79,7 @@ export function createMediaService(deps: MediaServiceDeps): IMediaService {
 		deps.sourceRepository,
 		deps.storage,
 		deps.jobRepository,
+		deps.transactionManager,
 	);
 	const transfer = new MediaTransferService(
 		deps.mediaRepository,
