@@ -1,6 +1,7 @@
 import type { MediaDetails } from "@solid-imager/core/media";
 import type { MediaRegion, RegionChange } from "@solid-imager/core/tagging";
 import { t } from "@solid-imager/i18n";
+import { useQueryClient } from "@tanstack/solid-query";
 import { useLocation, useNavigate } from "@tanstack/solid-router";
 import {
 	type Accessor,
@@ -22,6 +23,10 @@ import { useRegionOverlay } from "./region-overlay";
 import { createRegionPreferences } from "./region-preferences";
 import { createRegionPreviews } from "./region-previews";
 import type { MediaRuntimeValue } from "./media-runtime-context";
+import {
+	searchQueryKeys,
+	sourceMediaQueryKeys,
+} from "../query-options/search-query";
 
 export type DetailTab = "media" | "regions";
 
@@ -102,17 +107,44 @@ export function RegionWorkspaceProvider(
 	}>,
 ) {
 	const overlay = useRegionOverlay();
+	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const hash = useLocation({ select: (location) => location.hash });
 	const preferences = createRegionPreferences();
+	const invalidateSearchCaches = (mediaSourceId: string) => {
+		void queryClient.invalidateQueries({
+			queryKey: searchQueryKeys.all(),
+			refetchType: "none",
+		});
+		void queryClient.invalidateQueries({
+			queryKey: sourceMediaQueryKeys.forSource(mediaSourceId),
+			refetchType: "none",
+		});
+	};
 
 	const [mounted, setMounted] = createSignal(false);
 	const [activeTab, setActiveTab] = createSignal<DetailTab>("media");
-	const [requestedId, setRequestedId] = createSignal("");
+	const [selectedId, setSelectedId] = createSignal("");
 	const [rowsStore, setRowsStore] = createStore<MediaRegion[]>([]);
 	let latestRows: MediaRegion[] = [];
 	const rows = () => rowsStore;
-	const applyRows = (next: MediaRegion[]) => {
+	const applyRows = (next: MediaRegion[], preferredId?: string) => {
+		const nextRegistered = next.filter(
+			(r) => !r.stale && r.state === "registered",
+		);
+		if (preferredId && nextRegistered.some((r) => r.id === preferredId)) {
+			setSelectedId(preferredId);
+		} else {
+			const currentSelected = untrack(selectedId);
+			if (
+				currentSelected &&
+				!nextRegistered.some((r) => r.id === currentSelected)
+			) {
+				setSelectedId(nextRegistered[0]?.id ?? "");
+			} else if (!currentSelected && nextRegistered.length > 0) {
+				setSelectedId(nextRegistered[0].id);
+			}
+		}
 		latestRows = next;
 		setRowsStore(reconcile(next, (item: MediaRegion) => item.id));
 	};
@@ -173,10 +205,10 @@ export function RegionWorkspaceProvider(
 	);
 	const activeId = createMemo(() => {
 		if (activeTab() !== "regions") return "";
-		const requested = requestedId();
+		const selected = selectedId();
 		const registered = registeredRows();
-		if (requested && registered.some((r) => r.id === requested)) {
-			return requested;
+		if (selected && registered.some((r) => r.id === selected)) {
+			return selected;
 		}
 		return registered[0]?.id ?? "";
 	});
@@ -192,11 +224,26 @@ export function RegionWorkspaceProvider(
 		() => activeTab() === "regions",
 	);
 	let readEpoch = 0;
+	let selectionGeneration = 0;
 	let mutationCount = 0;
 	let busyCount = 0;
 	let mutatingCount = 0;
 	let mutationQueue: Promise<void> = Promise.resolve();
-	let pendingReload = false;
+	let pendingReload: { mediaId: string; requestedId?: string } | null = null;
+	const supersedeSelection = (mediaId: string) => {
+		selectionGeneration++;
+		if (pendingReload?.mediaId === mediaId) {
+			pendingReload = { mediaId };
+		}
+	};
+	const drainPendingReload = () => {
+		if (!pendingReload) return;
+		const pending = pendingReload;
+		pendingReload = null;
+		void runRead(
+			pending.mediaId === props.media().id ? pending.requestedId : undefined,
+		);
+	};
 
 	const acquireBusy = () => {
 		busyCount++;
@@ -250,8 +297,7 @@ export function RegionWorkspaceProvider(
 				if (mutatingCount === 0) setMutating(false);
 			}
 			if (mutationCount === 0 && pendingReload) {
-				pendingReload = false;
-				reload();
+				drainPendingReload();
 			}
 		});
 	}
@@ -259,10 +305,18 @@ export function RegionWorkspaceProvider(
 	async function runRead(nextRequestedId?: string, clearError = true) {
 		const id = props.media().id;
 		if (mutationCount > 0) {
-			pendingReload = true;
+			pendingReload = {
+				mediaId: id,
+				requestedId:
+					nextRequestedId ??
+					(pendingReload?.mediaId === id
+						? pendingReload.requestedId
+						: undefined),
+			};
 			return;
 		}
 		const token = ++readEpoch;
+		const readSelectionGeneration = selectionGeneration;
 		const showBusy = rowsStore.length === 0;
 		if (showBusy) acquireBusy();
 		if (clearError) setError("");
@@ -270,10 +324,14 @@ export function RegionWorkspaceProvider(
 			let data = await api().listRegions({ mediaId: id });
 			if (token !== readEpoch || props.media().id !== id) return;
 
-			if (nextRequestedId) {
+			const requestedForRead =
+				selectionGeneration === readSelectionGeneration
+					? nextRequestedId
+					: undefined;
+			if (requestedForRead) {
 				const target = data.find(
 					(r) =>
-						r.id === nextRequestedId && !r.stale && r.state === "registered",
+						r.id === requestedForRead && !r.stale && r.state === "registered",
 				);
 				if (target) {
 					try {
@@ -310,7 +368,12 @@ export function RegionWorkspaceProvider(
 				}
 			}
 
-			applyRows(data);
+			applyRows(
+				data,
+				selectionGeneration === readSelectionGeneration
+					? nextRequestedId
+					: undefined,
+			);
 		} catch (e) {
 			if (token === readEpoch && props.media().id === id) {
 				setError(e instanceof Error ? e.message : t("regions.error"));
@@ -318,8 +381,7 @@ export function RegionWorkspaceProvider(
 		} finally {
 			if (showBusy) releaseBusy();
 			if (token === readEpoch && mutationCount === 0 && pendingReload) {
-				pendingReload = false;
-				reload();
+				drainPendingReload();
 			}
 		}
 	}
@@ -336,6 +398,7 @@ export function RegionWorkspaceProvider(
 				: "busy",
 	) {
 		const id = props.media().id;
+		const sourceId = props.media().mediaSourceId;
 		if (mode !== "silent") {
 			setError("");
 			setNotice("");
@@ -354,6 +417,9 @@ export function RegionWorkspaceProvider(
 					resolvedInput = { ...input, ...regionRef(target) };
 				}
 				const next = await api().changeRegion(resolvedInput);
+				if (input.action !== "view") {
+					invalidateSearchCaches(sourceId);
+				}
 				if (props.media().id === id) applyRows(next);
 				return next;
 			}, mode);
@@ -371,8 +437,13 @@ export function RegionWorkspaceProvider(
 	}
 
 	const reload = () => {
+		const id = props.media().id;
 		if (busy() || mutationCount > 0) {
-			pendingReload = true;
+			pendingReload = {
+				mediaId: id,
+				requestedId:
+					pendingReload?.mediaId === id ? pendingReload.requestedId : undefined,
+			};
 			return;
 		}
 		void runRead();
@@ -391,6 +462,7 @@ export function RegionWorkspaceProvider(
 	const switchTab = (tab: DetailTab) => {
 		if (tab === activeTab()) return;
 		confirmSelection(() => {
+			supersedeSelection(props.media().id);
 			if (tab === "media") {
 				overlay?.setVisible(false);
 				navigateHash("");
@@ -404,11 +476,24 @@ export function RegionWorkspaceProvider(
 		const targetHash = row ? `region-${row.id}` : "regions";
 		if (
 			activeTab() === "regions" &&
-			((row && row.id === requestedId()) || (!row && !requestedId()))
+			((row && row.id === activeId()) || (!row && !activeId()))
 		) {
 			return;
 		}
-		confirmSelection(() => navigateHash(targetHash));
+		confirmSelection(() => {
+			supersedeSelection(props.media().id);
+			if (hash().replace(/^#/, "") === targetHash) {
+				setActiveTab("regions");
+				if (row) {
+					setSelectedId(row.id);
+					void applyChange({ ...regionRef(row), action: "view" });
+				} else {
+					setSelectedId("");
+				}
+				return;
+			}
+			navigateHash(targetHash);
+		});
 	};
 
 	if (overlay) {
@@ -437,11 +522,12 @@ export function RegionWorkspaceProvider(
 					fragment === "#regions" ||
 					Boolean(regionMatch);
 				setActiveTab(isRegionsTab ? "regions" : "media");
-				setRequestedId(regionMatch);
 				setNotice("");
 
 				if (loadedMedia !== id) {
 					loadedMedia = id;
+					supersedeSelection(id);
+					setSelectedId("");
 					applyRows([]);
 					setDirty(false);
 					setBoxDirty(false);
@@ -450,9 +536,14 @@ export function RegionWorkspaceProvider(
 				}
 				const target = registeredRows().find((row) => row.id === regionMatch);
 				if (target) {
+					supersedeSelection(id);
+					setSelectedId(target.id);
 					void applyChange({ ...regionRef(target), action: "view" });
 				} else if (regionMatch || busy()) {
+					supersedeSelection(id);
 					void runRead(regionMatch);
+				} else {
+					supersedeSelection(id);
 				}
 			});
 		},
@@ -465,15 +556,16 @@ export function RegionWorkspaceProvider(
 	});
 
 	async function runTask(
-		task: (mediaId: string) => Promise<MediaRegion[] | void>,
+		task: (mediaId: string, sourceId: string) => Promise<MediaRegion[] | void>,
 		notify = true,
 	): Promise<boolean> {
 		const id = props.media().id;
+		const sourceId = props.media().mediaSourceId;
 		setError("");
 		setNotice("");
 		try {
 			const next = await enqueueMutation(async (mediaId) => {
-				const result = await task(mediaId);
+				const result = await task(mediaId, sourceId);
 				if (props.media().id === mediaId && result) applyRows(result);
 				return result;
 			});
@@ -495,18 +587,26 @@ export function RegionWorkspaceProvider(
 	}
 
 	const detect = () =>
-		runTask(async (mediaId) => {
+		runTask(async (mediaId, sourceId) => {
 			await api().detectAndCropCharacters({
 				mediaId,
 				transparent: false,
 			});
+			invalidateSearchCaches(sourceId);
 			return api().listRegions({ mediaId });
 		});
 
 	const addBox = (box: MediaRegion["box"], reason: string) =>
-		runTask((mediaId) =>
-			api().changeRegion({ action: "add", mediaId, box, reason }),
-		);
+		runTask(async (mediaId, sourceId) => {
+			const next = await api().changeRegion({
+				action: "add",
+				mediaId,
+				box,
+				reason,
+			});
+			invalidateSearchCaches(sourceId);
+			return next;
+		});
 
 	const editBox = (
 		row: MediaRegion,
@@ -516,30 +616,33 @@ export function RegionWorkspaceProvider(
 		const expectedRef = regionRef(row);
 		const expectedReason = row.manualReason;
 		const expectedBox = { ...row.box };
-		return runTask(() => {
+		return runTask(async (_mediaId, sourceId) => {
 			const latest = latestRows.find(
 				(item) =>
 					item.id === expectedRef.id &&
 					item.manualReason === expectedReason &&
 					sameBox(item.box, expectedBox),
 			);
-			return api().changeRegion({
+			const next = await api().changeRegion({
 				action: "edit",
 				...(latest ? regionRef(latest) : expectedRef),
 				box,
 				reason,
 			});
+			invalidateSearchCaches(sourceId);
+			return next;
 		});
 	};
 
 	const batchRegister = (targets: MediaRegion[]) =>
-		runTask(async (mediaId) => {
+		runTask(async (mediaId, sourceId) => {
 			const { ccip, gemma2, pixai } = preferences.settings();
 			const { jobIds } = await api().queueRegionTags({
 				targets: targets.map((row) => regionRef(latestRow(row))),
 				register: true,
 				extraction: { ccip, gemma2, pixai },
 			});
+			invalidateSearchCaches(sourceId);
 			if (jobIds.length) {
 				trackRegionTags(mediaId, jobIds, props.runtime.client.jobs);
 			}
@@ -558,13 +661,14 @@ export function RegionWorkspaceProvider(
 	) => {
 		const confirmed = await confirmActiveMutation(targets.map((row) => row.id));
 		if (!confirmed) return false;
-		return runTask(async (mediaId) => {
+		return runTask(async (mediaId, sourceId) => {
 			for (const row of targets) {
 				const updated = await api().changeRegion({
 					...regionRef(latestRow(row)),
 					action: "state",
 					state: "excluded",
 				});
+				invalidateSearchCaches(sourceId);
 				if (props.media().id !== mediaId) return;
 				applyRows(updated);
 				onItemDone?.(row.id);
@@ -577,32 +681,37 @@ export function RegionWorkspaceProvider(
 	const restoreCandidate = async (row: MediaRegion) => {
 		const confirmed = await confirmActiveMutation([row.id]);
 		if (!confirmed) return false;
-		return runTask(() =>
-			api().changeRegion({
+		return runTask(async (_mediaId, sourceId) => {
+			const next = await api().changeRegion({
 				...regionRef(latestRow(row)),
 				action: "state",
 				state: "candidate",
-			}),
-		);
+			});
+			invalidateSearchCaches(sourceId);
+			return next;
+		});
 	};
 
 	const deleteRegion = async (row: MediaRegion) => {
 		const confirmed = await confirmActiveMutation([row.id]);
 		if (!confirmed) return false;
-		return runTask(() =>
-			api().changeRegion({
+		return runTask(async (_mediaId, sourceId) => {
+			const next = await api().changeRegion({
 				...regionRef(latestRow(row)),
 				action: "delete",
-			}),
-		);
+			});
+			invalidateSearchCaches(sourceId);
+			return next;
+		});
 	};
 
 	const materialize = (row: MediaRegion, transparent: boolean) =>
-		runTask(async () => {
+		runTask(async (_mediaId, sourceId) => {
 			await api().materializeRegion({
 				...regionRef(latestRow(row)),
 				transparent,
 			});
+			invalidateSearchCaches(sourceId);
 			setNotice(t("regions.created"));
 		});
 

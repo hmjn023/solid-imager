@@ -36,6 +36,40 @@ type MediaQuery = Pick<
 	fetchNextPage: (options: FetchNextPageOptions) => Promise<unknown>;
 };
 
+function hasMatchedRegionScore(
+	value: unknown,
+): value is { mediaId: string; matchedRegionId: string } {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"mediaId" in value &&
+		typeof value.mediaId === "string" &&
+		"matchedRegionId" in value &&
+		typeof value.matchedRegionId === "string" &&
+		value.matchedRegionId.length > 0
+	);
+}
+
+/** Derives a lookup from media ID to matched region ID across similarity result pages. */
+export function createMatchedRegionLookup(
+	data: () => InfiniteData<MediaSearchResponse> | undefined,
+): (mediaId: string) => string | undefined {
+	const matchedRegionByMediaId = createMemo(() => {
+		const map = new Map<string, string>();
+		const pages = data()?.pages ?? [];
+		for (const page of pages) {
+			if (!("scores" in page) || !Array.isArray(page.scores)) continue;
+			for (const score of page.scores) {
+				if (hasMatchedRegionScore(score)) {
+					map.set(score.mediaId, score.matchedRegionId);
+				}
+			}
+		}
+		return map;
+	});
+	return (mediaId: string) => matchedRegionByMediaId().get(mediaId);
+}
+
 export function createInfiniteMediaResults(
 	client: QueryClient,
 	options: () => MediaQueryOptions,

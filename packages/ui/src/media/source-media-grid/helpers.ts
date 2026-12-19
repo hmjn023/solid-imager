@@ -84,11 +84,13 @@ export function openMediaDetailInNewTab(
 	media: Media,
 	detailBasePath?: string,
 	onPrepareMediaDetail?: (media: Media) => void,
+	detailHash?: string,
 ): void {
 	onPrepareMediaDetail?.(media);
 	const normalizedBasePath = (detailBasePath ?? "/sources").replace(/\/$/, "");
+	const hash = detailHash ? `#${detailHash}` : "";
 	window.open(
-		`${normalizedBasePath}/${media.mediaSourceId}/${media.id}`,
+		`${normalizedBasePath}/${media.mediaSourceId}/${media.id}${hash}`,
 		"_blank",
 		"noopener,noreferrer",
 	);

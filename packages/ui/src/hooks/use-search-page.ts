@@ -40,7 +40,10 @@ import {
 import { useInitialSearch } from "../search/search-initial-state";
 import { type QueryUiState, toQueryUiState } from "../shared/query-state";
 import { observeInfiniteQuery } from "../utils/observe-query";
-import { createInfiniteMediaResults } from "./infinite-media-results";
+import {
+	createInfiniteMediaResults,
+	createMatchedRegionLookup,
+} from "./infinite-media-results";
 import { observePageBoundary } from "./observe-page-boundary";
 import { scrollToPosition, useScrollRestoration } from "./scroll-container";
 
@@ -349,19 +352,7 @@ export function useSearchPage(
 		]);
 	};
 
-	const matchedRegionByMediaId = createMemo(() => {
-		const map = new Map<string, string>();
-		const pages = searchResultData()?.pages ?? [];
-		for (const page of pages) {
-			if (!("scores" in page) || !Array.isArray(page.scores)) continue;
-			for (const score of page.scores as SimilarMediaSearchResponse["scores"]) {
-				if (score.matchedRegionId) {
-					map.set(score.mediaId, score.matchedRegionId);
-				}
-			}
-		}
-		return map;
-	});
+	const getMatchedRegionId = createMatchedRegionLookup(searchResultData);
 
 	const getSourceRootPath = (mediaSourceId: string) => {
 		const source = sourcesData()?.find((item) => item.id === mediaSourceId);
@@ -482,8 +473,7 @@ export function useSearchPage(
 		},
 		sources: sourcesData,
 		getSourceRootPath,
-		getMatchedRegionId: (mediaId: string) =>
-			matchedRegionByMediaId().get(mediaId),
+		getMatchedRegionId,
 		isRestored,
 		handleSearch,
 		retryFilters,

@@ -268,6 +268,7 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 				aria-current={props.linkProps["aria-current"]}
 				class={props.linkProps.class}
 				data-media-id={props.linkProps["data-media-id"]}
+				hash={props.detailHash}
 				onClick={handleClick}
 				onContextMenu={props.linkProps.onContextMenu}
 				onDblClick={handleDoubleClick}

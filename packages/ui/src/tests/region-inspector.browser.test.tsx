@@ -13,6 +13,7 @@ import {
 	createRouter,
 	RouterProvider,
 } from "@tanstack/solid-router";
+import { createSignal } from "solid-js";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { regionChanged } from "../media/character-crop-modal";
@@ -23,6 +24,10 @@ import {
 } from "../media/media-runtime-context";
 import { MediaSidebar } from "../media/media-sidebar";
 import { MediaViewer } from "../media/media-viewer";
+import {
+	searchQueryKeys,
+	sourceMediaQueryKeys,
+} from "../query-options/search-query";
 import { MediaDetailScreen } from "../screens/media-detail-screen";
 import { renderComponent } from "./render-component";
 
@@ -85,14 +90,20 @@ function createRegion(overrides: Partial<MediaRegion> = {}): MediaRegion {
 async function mountRegionInspectorHarness(
 	onTestFinished: (fn: () => void) => void,
 	options?: {
+		initialHash?: string;
+		initialRegions?: MediaRegion[];
 		onChangeRegion?: (
 			input: RegionChange,
 			defaultImpl: (input: RegionChange) => Promise<MediaRegion[]>,
 		) => Promise<MediaRegion[]>;
+		onQueueRegionTags?: (input: {
+			targets: Array<{ id: string; mediaId: string; revision: number }>;
+			register?: boolean;
+		}) => Promise<{ jobIds: string[] }>;
 	},
 ) {
 	await page.viewport(1280, 800);
-	let regions: MediaRegion[] = [
+	let regions: MediaRegion[] = options?.initialRegions ?? [
 		createRegion(),
 		createRegion({
 			id: REGION_2_ID,
@@ -169,11 +180,13 @@ async function mountRegionInspectorHarness(
 	const defaultChangeRegion = async (input: RegionChange) => {
 		calls.push(input);
 		if (input.action === "view") {
-			updateRow(input.id, (row) => ({
-				...row,
-				viewedAt: new Date().toISOString(),
-			}));
-			return regions;
+			const targetRows = getRegionsFor(input.mediaId).map((row) =>
+				row.id === input.id
+					? { ...row, viewedAt: new Date().toISOString() }
+					: row,
+			);
+			setRegionsFor(input.mediaId, targetRows);
+			return targetRows;
 		}
 		if (input.action === "metadata") {
 			const target = regions.find((r) => r.id === input.id);
@@ -283,6 +296,25 @@ async function mountRegionInspectorHarness(
 		format: "png" as const,
 		imageBase64: TINY_PNG,
 	}));
+	const queueRegionTags = vi.fn(
+		async (input: {
+			targets: Array<{ id: string; mediaId: string; revision: number }>;
+			register?: boolean;
+		}) => {
+			if (options?.onQueueRegionTags) {
+				return options.onQueueRegionTags(input);
+			}
+			if (input.register) {
+				const targetIds = new Set(input.targets.map((target) => target.id));
+				regions = regions.map((row) =>
+					targetIds.has(row.id)
+						? { ...row, revision: row.revision + 1, state: "registered" }
+						: row,
+				);
+			}
+			return { jobIds: [] };
+		},
+	);
 	const runtime = {
 		client: {
 			media: {
@@ -303,6 +335,7 @@ async function mountRegionInspectorHarness(
 				listRegions,
 				regionTargets,
 				renderRegion,
+				queueRegionTags,
 				changeRegion: vi.fn(async (input: RegionChange) =>
 					options?.onChangeRegion
 						? options.onChangeRegion(input, defaultChangeRegion)
@@ -316,6 +349,20 @@ async function mountRegionInspectorHarness(
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false } },
 	});
+	const [currentMediaId, setCurrentMediaId] = createSignal(MEDIA_ID);
+	const mediaById = new Map<string, MediaDetails>([[MEDIA_ID, media]]);
+	const regionsByMediaId = new Map<string, MediaRegion[]>([
+		[MEDIA_ID, regions],
+	]);
+	const getRegionsFor = (mediaId: string) =>
+		mediaId === MEDIA_ID ? regions : (regionsByMediaId.get(mediaId) ?? []);
+	const setRegionsFor = (mediaId: string, next: MediaRegion[]) => {
+		if (mediaId === MEDIA_ID) regions = next;
+		else regionsByMediaId.set(mediaId, next);
+	};
+	listRegions.mockImplementation(async (input?: { mediaId?: string }) =>
+		input?.mediaId ? getRegionsFor(input.mediaId) : regions,
+	);
 	queryClient.setQueryData(["mediaDetails", SOURCE_ID, MEDIA_ID], media);
 
 	const rootRoute = createRootRoute();
@@ -325,12 +372,12 @@ async function mountRegionInspectorHarness(
 		component: () => (
 			<div class="flex h-dvh flex-col bg-background text-foreground">
 				<MediaDetailScreen
-					mediaId={() => MEDIA_ID}
+					mediaId={currentMediaId}
 					mediaSourceId={() => SOURCE_ID}
 					transport={{ listen: () => () => {} }}
 					mediaDetailsQueryOptions={(sourceId, mediaId) => ({
 						queryKey: ["mediaDetails", sourceId, mediaId],
-						queryFn: async () => media,
+						queryFn: async () => mediaById.get(mediaId) ?? media,
 					})}
 					renderHeader={(details) => (
 						<MediaDetailToolbar
@@ -381,7 +428,7 @@ async function mountRegionInspectorHarness(
 	const router = createRouter({
 		routeTree: rootRoute.addChildren([indexRoute, searchRoute]),
 		history: createMemoryHistory({
-			initialEntries: [`/#region-${REGION_ID}`],
+			initialEntries: [`/${options?.initialHash ?? `#region-${REGION_ID}`}`],
 		}),
 	});
 	await router.load();
@@ -405,10 +452,31 @@ async function mountRegionInspectorHarness(
 		onSearchTag,
 		listRegions,
 		renderRegion,
+		queueRegionTags,
+		queryClient,
 		router,
 		getRegions: () => regions,
 		setRegions: (next: MediaRegion[]) => {
 			regions = next;
+		},
+		switchMedia: async (
+			nextMediaId: string,
+			nextRegions: MediaRegion[],
+			nextHash: string,
+		) => {
+			const nextMedia = {
+				...media,
+				id: nextMediaId,
+				fileName: `media-${nextMediaId}.png`,
+			} as unknown as MediaDetails;
+			mediaById.set(nextMediaId, nextMedia);
+			regionsByMediaId.set(nextMediaId, nextRegions);
+			queryClient.setQueryData(
+				["mediaDetails", SOURCE_ID, nextMediaId],
+				nextMedia,
+			);
+			await router.navigate({ to: "/", hash: nextHash });
+			setCurrentMediaId(nextMediaId);
 		},
 	};
 }
@@ -1045,4 +1113,662 @@ test("preserves unsaved-change protection when confirmed batch exclude fails", a
 	await mediaTab.click();
 	await expect.element(confirmDialog).toBeVisible();
 	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+});
+
+test("keeps active registered region and unsaved draft when batchRegister promotes an earlier-sorted candidate", async ({
+	onTestFinished,
+}) => {
+	const { queueRegionTags } = await mountRegionInspectorHarness(
+		onTestFinished,
+		{
+			initialHash: "#regions",
+			initialRegions: [
+				createRegion({
+					id: REGION_2_ID,
+					label: "Earlier Candidate",
+					state: "candidate",
+					box: { x: 0.54, y: 0.22, width: 0.34, height: 0.65 },
+					score: 0.86,
+					links: [],
+				}),
+				createRegion({
+					id: REGION_ID,
+					label: "Later Registered",
+					state: "registered",
+				}),
+			],
+		},
+	);
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect
+		.element(sidebar.getByText("Later Registered", { exact: true }))
+		.toBeVisible();
+
+	// Edit the auto-selected registered region's name without saving
+	await sidebar
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const nameInput = sidebar.getByRole("textbox", {
+		name: t("labels.name"),
+		exact: true,
+	});
+	await nameInput.fill("Unsaved Draft");
+
+	// Register the earlier-sorted candidate via batchRegister
+	const articles = page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("article");
+	await articles.nth(0).getByRole("checkbox").click();
+	await page.getByRole("button", { name: t("regions.register") }).click();
+
+	await expect.poll(() => queueRegionTags.mock.calls.length).toBe(1);
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Earlier Candidate",
+				exact: true,
+			}),
+		)
+		.toBeVisible();
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Earlier Candidate",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(
+			articles.nth(1).getByRole("button", {
+				name: "2 · Later Registered",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect.element(nameInput).toHaveValue("Unsaved Draft");
+});
+
+test("invalidates search caches on region mutations but not on view action", async ({
+	onTestFinished,
+}) => {
+	const { calls, queryClient } =
+		await mountRegionInspectorHarness(onTestFinished);
+	const searchKey = [...searchQueryKeys.all(), { kind: "ordinary" }] as const;
+	const sourceKey = [
+		...sourceMediaQueryKeys.forSource(SOURCE_ID),
+		{ kind: "ordinary" },
+	] as const;
+	const seedCaches = () => {
+		queryClient.setQueryData(searchKey, { pages: [] });
+		queryClient.setQueryData(sourceKey, { pages: [] });
+	};
+	const expectCachesInvalidated = (expected: boolean) => {
+		expect(queryClient.getQueryState(searchKey)?.isInvalidated).toBe(expected);
+		expect(queryClient.getQueryState(sourceKey)?.isInvalidated).toBe(expected);
+	};
+
+	seedCaches();
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect.poll(() => calls.some((c) => c.action === "view")).toBe(true);
+	expectCachesInvalidated(false);
+
+	// Metadata save invalidates both caches
+	await sidebar
+		.getByRole("button", { name: t("mediaActivityControls.favorite") })
+		.click();
+	await expect
+		.poll(() => queryClient.getQueryState(searchKey)?.isInvalidated)
+		.toBe(true);
+	expectCachesInvalidated(true);
+
+	// Link save invalidates both caches
+	seedCaches();
+	expectCachesInvalidated(false);
+	await sidebar
+		.getByRole("button", { name: t("actions.add"), exact: true })
+		.click();
+	await sidebar
+		.getByRole("textbox", { name: t("regions.targets") })
+		.fill("ill");
+	await sidebar
+		.getByRole("button", { name: t("actions.search"), exact: true })
+		.click();
+	await sidebar.getByRole("button", { name: /\+ illustration/ }).click();
+	await expect
+		.poll(() => queryClient.getQueryState(searchKey)?.isInvalidated)
+		.toBe(true);
+	expectCachesInvalidated(true);
+
+	// Tag save invalidates both caches
+	seedCaches();
+	expectCachesInvalidated(false);
+	await sidebar
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.nth(3)
+		.click();
+	const tagDialog = page.getByRole("dialog", {
+		name: t("mediaTagEditor.title"),
+	});
+	await tagDialog
+		.getByRole("combobox", { name: t("mediaTagEditor.tagNames") })
+		.fill("ribbon");
+	await tagDialog.getByRole("button", { name: t("actions.add") }).click();
+	await tagDialog.getByRole("button", { name: t("actions.save") }).click();
+	await expect.element(tagDialog).not.toBeInTheDocument();
+	await expect
+		.poll(() => queryClient.getQueryState(searchKey)?.isInvalidated)
+		.toBe(true);
+	expectCachesInvalidated(true);
+
+	// State change (exclude) invalidates both caches
+	seedCaches();
+	expectCachesInvalidated(false);
+	await page.getByRole("checkbox", { name: /Rurino/ }).click();
+	await page.getByRole("button", { name: t("regions.exclude") }).click();
+	await expect
+		.poll(() => queryClient.getQueryState(searchKey)?.isInvalidated)
+		.toBe(true);
+	expectCachesInvalidated(true);
+});
+
+test("ignores clicking the already auto-selected region on #regions without clearing dirty state", async ({
+	onTestFinished,
+}) => {
+	await mountRegionInspectorHarness(onTestFinished, {
+		initialHash: "#regions",
+	});
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const mediaTab = page.getByRole("tab", { name: t("configScreen.media") });
+	const sidebar = page.getByRole("complementary");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+
+	await sidebar
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const nameInput = sidebar.getByRole("textbox", {
+		name: t("labels.name"),
+		exact: true,
+	});
+	await nameInput.fill("Unsaved Draft");
+
+	// Click the already-active region button in the preview list
+	const activeRegionButton = page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("button", { name: "1 · Rurino", exact: true });
+	await expect
+		.element(activeRegionButton)
+		.toHaveAttribute("aria-pressed", "true");
+	await activeRegionButton.click();
+
+	const confirmDialog = page.getByRole("alertdialog");
+	await expect.element(confirmDialog).not.toBeInTheDocument();
+	await expect.element(nameInput).toHaveValue("Unsaved Draft");
+
+	// Dirty protection must still be active when switching to the Media tab
+	await mediaTab.click();
+	await expect.element(confirmDialog).toBeVisible();
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+});
+
+test("keeps fallback active region B and unsaved draft when previously explicit #region-A is excluded, restored, and re-registered", async ({
+	onTestFinished,
+}) => {
+	const { queueRegionTags } = await mountRegionInspectorHarness(
+		onTestFinished,
+		{
+			initialHash: `#region-${REGION_ID}`,
+			initialRegions: [
+				createRegion({
+					id: REGION_ID,
+					label: "Region A",
+					state: "registered",
+				}),
+				createRegion({
+					id: REGION_2_ID,
+					label: "Region B",
+					state: "registered",
+					box: { x: 0.54, y: 0.22, width: 0.34, height: 0.65 },
+					score: 0.86,
+					links: [],
+				}),
+			],
+		},
+	);
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	const previews = page.getByRole("region", { name: t("regions.previews") });
+	const articles = previews.getByRole("article");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect
+		.element(sidebar.getByText("Region A", { exact: true }))
+		.toBeVisible();
+
+	// Exclude explicitly selected Region A -> active falls back to Region B
+	await articles.nth(0).getByRole("checkbox").click();
+	await page.getByRole("button", { name: t("regions.exclude") }).click();
+	await expect
+		.element(sidebar.getByText("Region B", { exact: true }))
+		.toBeVisible();
+
+	// Type an unsaved name draft in Region B
+	await sidebar
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const nameInput = sidebar.getByRole("textbox", {
+		name: t("labels.name"),
+		exact: true,
+	});
+	await nameInput.fill("Unsaved B Draft");
+
+	// Show excluded, restore Region A to candidate, and re-register Region A
+	await page.getByRole("checkbox", { name: t("regions.showExcluded") }).click();
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", { name: t("regions.restore") }),
+		)
+		.toBeVisible();
+	await articles
+		.nth(0)
+		.getByRole("button", { name: t("regions.restore") })
+		.click();
+	await expect
+		.element(articles.nth(0).getByText(t("regions.candidate"), { exact: true }))
+		.toBeVisible();
+
+	await articles.nth(0).getByRole("checkbox").click();
+	await page.getByRole("button", { name: t("regions.register") }).click();
+	await expect.poll(() => queueRegionTags.mock.calls.length).toBe(1);
+
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Region A",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(
+			articles.nth(1).getByRole("button", {
+				name: "2 · Region B",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect.element(nameInput).toHaveValue("Unsaved B Draft");
+
+	// Clicking re-registered A (whose hash is already #region-A) prompts and then selects A
+	await articles
+		.nth(0)
+		.getByRole("button", {
+			name: "1 · Region A",
+			exact: true,
+		})
+		.click();
+	const confirmDialog = page.getByRole("alertdialog");
+	await expect.element(confirmDialog).toBeVisible();
+	await confirmDialog
+		.getByRole("button", { name: t("mediaSidebar.leave") })
+		.click();
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Region A",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect
+		.element(
+			articles.nth(1).getByRole("button", {
+				name: "2 · Region B",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(sidebar.getByText("Region A", { exact: true }))
+		.toBeVisible();
+});
+
+test("invalidates search caches even when follow-up listRegions fails after batchRegister write succeeds", async ({
+	onTestFinished,
+}) => {
+	const { listRegions, queueRegionTags, queryClient } =
+		await mountRegionInspectorHarness(onTestFinished);
+	const searchKey = [...searchQueryKeys.all(), { kind: "ordinary" }] as const;
+	const sourceKey = [
+		...sourceMediaQueryKeys.forSource(SOURCE_ID),
+		{ kind: "ordinary" },
+	] as const;
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect.poll(() => listRegions.mock.calls.length).toBeGreaterThan(0);
+
+	// Seed fresh caches after initial mount/read
+	queryClient.setQueryData(searchKey, { pages: [] });
+	queryClient.setQueryData(sourceKey, { pages: [] });
+	expect(queryClient.getQueryState(searchKey)?.isInvalidated).toBe(false);
+	expect(queryClient.getQueryState(sourceKey)?.isInvalidated).toBe(false);
+
+	// Make the follow-up listRegions after queueRegionTags fail
+	listRegions.mockRejectedValueOnce(new Error("Reload failed"));
+	const articles = page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("article");
+	await articles.nth(1).getByRole("checkbox").click();
+	await page.getByRole("button", { name: t("regions.register") }).click();
+
+	await expect.poll(() => queueRegionTags.mock.calls.length).toBe(1);
+	await expect
+		.element(page.getByRole("alert").first())
+		.toHaveTextContent("Reload failed");
+	expect(queryClient.getQueryState(searchKey)?.isInvalidated).toBe(true);
+	expect(queryClient.getQueryState(sourceKey)?.isInvalidated).toBe(true);
+});
+
+test("preserves explicit #region-targetId when switching media during an in-flight mutation", async ({
+	onTestFinished,
+}) => {
+	const MEDIA_2_ID = "01950000-0000-7000-8000-000000000020";
+	const M2_FIRST_ID = "01950000-0000-7000-8000-000000000021";
+	const M2_TARGET_ID = "01950000-0000-7000-8000-000000000022";
+	const metadataStarted = Promise.withResolvers<void>();
+	const releaseMetadata = Promise.withResolvers<void>();
+	let holdFirstMetadata = true;
+
+	const { switchMedia } = await mountRegionInspectorHarness(onTestFinished, {
+		onChangeRegion: async (input, defaultImpl) => {
+			if (input.action === "metadata" && holdFirstMetadata) {
+				holdFirstMetadata = false;
+				metadataStarted.resolve();
+				await releaseMetadata.promise;
+			}
+			return defaultImpl(input);
+		},
+	});
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+
+	// Start a favorite mutation on media 1 and keep it in flight
+	await sidebar
+		.getByRole("button", { name: t("mediaActivityControls.favorite") })
+		.click();
+	await metadataStarted.promise;
+
+	// Switch to media 2 targeting its SECOND registered region while media 1 mutation is still pending
+	await switchMedia(
+		MEDIA_2_ID,
+		[
+			createRegion({
+				id: M2_FIRST_ID,
+				mediaId: MEDIA_2_ID,
+				label: "Media 2 First",
+				state: "registered",
+				links: [],
+			}),
+			createRegion({
+				id: M2_TARGET_ID,
+				mediaId: MEDIA_2_ID,
+				label: "Media 2 Target",
+				state: "registered",
+				box: { x: 0.54, y: 0.22, width: 0.34, height: 0.65 },
+				links: [],
+			}),
+		],
+		`region-${M2_TARGET_ID}`,
+	);
+
+	// Release media 1 mutation; deferred reload for media 2 must still select M2_TARGET_ID
+	releaseMetadata.resolve();
+	const articles = page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("article");
+	await expect
+		.element(
+			articles.nth(1).getByRole("button", {
+				name: "2 · Media 2 Target",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Media 2 First",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(sidebar.getByText("Media 2 Target", { exact: true }))
+		.toBeVisible();
+});
+
+test("keeps latest explicit region selection B when an earlier deferred #region-X request drains after a mutation", async ({
+	onTestFinished,
+}) => {
+	const REGION_X_ID = "01950000-0000-7000-8000-000000000030";
+	const metadataStarted = Promise.withResolvers<void>();
+	const releaseMetadata = Promise.withResolvers<void>();
+	let holdFirstMetadata = true;
+
+	const { listRegions, router, getRegions } = await mountRegionInspectorHarness(
+		onTestFinished,
+		{
+			initialHash: `#region-${REGION_ID}`,
+			initialRegions: [
+				createRegion({
+					id: REGION_ID,
+					label: "Region A",
+					state: "registered",
+				}),
+				createRegion({
+					id: REGION_2_ID,
+					label: "Region B",
+					state: "registered",
+					box: { x: 0.54, y: 0.22, width: 0.34, height: 0.65 },
+					score: 0.86,
+					links: [],
+				}),
+			],
+			onChangeRegion: async (input, defaultImpl) => {
+				if (input.action === "metadata" && holdFirstMetadata) {
+					holdFirstMetadata = false;
+					metadataStarted.resolve();
+					await releaseMetadata.promise;
+				}
+				return defaultImpl(input);
+			},
+		},
+	);
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	const articles = page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("article");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect
+		.element(sidebar.getByText("Region A", { exact: true }))
+		.toBeVisible();
+
+	// Start a metadata mutation on Region A and keep it in flight
+	await sidebar
+		.getByRole("button", { name: t("mediaActivityControls.favorite") })
+		.click();
+	await metadataStarted.promise;
+
+	// Request unloaded #region-X while mutation is in flight -> stored in pendingReload
+	await router.navigate({ to: "/", hash: `region-${REGION_X_ID}` });
+
+	// Before mutation finishes, explicitly select already-loaded Region B
+	await articles
+		.nth(1)
+		.getByRole("button", { name: "2 · Region B", exact: true })
+		.click();
+	await expect
+		.element(sidebar.getByText("Region B", { exact: true }))
+		.toBeVisible();
+
+	// Ensure the deferred reload returns registered Region X sorted first
+	const readsBeforeRelease = listRegions.mock.calls.length;
+	listRegions.mockResolvedValueOnce([
+		createRegion({
+			id: REGION_X_ID,
+			label: "Region X",
+			state: "registered",
+			box: { x: 0.1, y: 0.1, width: 0.2, height: 0.3 },
+			links: [],
+		}),
+		...getRegions(),
+	]);
+
+	// Release mutation and wait for deferred reload to complete
+	releaseMetadata.resolve();
+	await expect
+		.poll(() => listRegions.mock.calls.length)
+		.toBeGreaterThan(readsBeforeRelease);
+
+	// Latest explicit selection B must stay active (Region X must NOT overwrite it)
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Region X",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(
+			articles.nth(2).getByRole("button", {
+				name: "3 · Region B",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect
+		.element(sidebar.getByText("Region B", { exact: true }))
+		.toBeVisible();
+});
+
+test("keeps latest explicit selection B when an earlier #region-X view response resolves later", async ({
+	onTestFinished,
+}) => {
+	const REGION_X_ID = "01950000-0000-7000-8000-000000000031";
+	const xViewStarted = Promise.withResolvers<void>();
+	const releaseXView = Promise.withResolvers<void>();
+	const regionX = createRegion({
+		id: REGION_X_ID,
+		label: "Region X",
+		state: "registered",
+		box: { x: 0.1, y: 0.1, width: 0.2, height: 0.3 },
+		links: [],
+	});
+	const initialA = createRegion({
+		id: REGION_ID,
+		label: "Region A",
+		state: "registered",
+	});
+	const initialB = createRegion({
+		id: REGION_2_ID,
+		label: "Region B",
+		state: "registered",
+		box: { x: 0.54, y: 0.22, width: 0.34, height: 0.65 },
+		score: 0.86,
+		links: [],
+	});
+	let xViewFinished = false;
+
+	const { router, getRegions, setRegions } = await mountRegionInspectorHarness(
+		onTestFinished,
+		{
+			initialHash: `#region-${REGION_ID}`,
+			initialRegions: [initialA, initialB],
+			onChangeRegion: async (input, defaultImpl) => {
+				if (input.action === "view" && input.id === REGION_X_ID) {
+					xViewStarted.resolve();
+					await releaseXView.promise;
+					xViewFinished = true;
+				}
+				return defaultImpl(input);
+			},
+		},
+	);
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	const articles = page
+		.getByRole("region", { name: t("regions.previews") })
+		.getByRole("article");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect
+		.element(sidebar.getByText("Region A", { exact: true }))
+		.toBeVisible();
+
+	// Add Region X on backend (unloaded on client) and navigate to #region-X -> pauses on X's view
+	setRegions([regionX, ...getRegions()]);
+	await router.navigate({ to: "/", hash: `region-${REGION_X_ID}` });
+	await xViewStarted.promise;
+
+	// While X's view response is still in flight, explicitly select loaded Region B
+	await articles
+		.nth(1)
+		.getByRole("button", { name: "2 · Region B", exact: true })
+		.click();
+	await expect
+		.element(sidebar.getByText("Region B", { exact: true }))
+		.toBeVisible();
+
+	// Release X's view response; Region X must NOT overwrite latest selection B
+	releaseXView.resolve();
+	await expect.poll(() => xViewFinished).toBe(true);
+	await expect
+		.element(
+			articles.nth(0).getByRole("button", {
+				name: "1 · Region X",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "false");
+	await expect
+		.element(
+			articles.nth(2).getByRole("button", {
+				name: "3 · Region B",
+				exact: true,
+			}),
+		)
+		.toHaveAttribute("aria-pressed", "true");
+	await expect
+		.element(sidebar.getByText("Region B", { exact: true }))
+		.toBeVisible();
 });

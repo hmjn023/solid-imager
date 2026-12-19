@@ -21,7 +21,10 @@ import {
 	setScrollPosition,
 } from "../stores/source-scroll-store";
 import { toast } from "../primitives/toast";
-import { createInfiniteMediaResults } from "./infinite-media-results";
+import {
+	createInfiniteMediaResults,
+	createMatchedRegionLookup,
+} from "./infinite-media-results";
 import { scrollToPosition, useScrollRestoration } from "./scroll-container";
 import { useSourceMediaEventsAndSync } from "./source-media-events-sync";
 import type {
@@ -137,6 +140,7 @@ export function useSourceMediaPage(
 	);
 	const mediaQueryData = results.data;
 	const mediaResults = results.results;
+	const getMatchedRegionId = createMatchedRegionLookup(mediaQueryData);
 
 	const handleSearch = () => {
 		const previous = historyEntryKey?.();
@@ -254,6 +258,7 @@ export function useSourceMediaPage(
 		isFetchingNextPage: results.isFetchingNextPage,
 		hasData: () => mediaQueryData() !== undefined,
 		totalCount: () => mediaQueryData()?.pages[0]?.total,
+		getMatchedRegionId,
 		contentState: results.contentState,
 		filterData,
 		filterStates: queryStates,
