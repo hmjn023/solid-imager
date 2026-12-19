@@ -61,17 +61,29 @@ import {
 // Native detectors and older peers may ignore EXIF. Give them the same
 // upright pixels as the editor, retaining the original bytes when possible.
 async function withDetectionImage<T>(
-	input: string | Buffer,
-	orientation: number | undefined,
+	input:
+		| Buffer
+		| Pick<
+				Awaited<ReturnType<typeof regionSource>>,
+				"fullPath" | "orientation"
+		  >,
 	detect: (imagePath: string) => Promise<T>,
 ) {
+	const { orientation, format } = Buffer.isBuffer(input)
+		? await sharp(input).metadata()
+		: { orientation: input.orientation, format: "png" };
+	const image = Buffer.isBuffer(input) ? input : input.fullPath;
 	const orient = orientation !== undefined && orientation > 1;
-	if (!orient && typeof input === "string") return detect(input);
+	if (!orient && typeof image === "string") return detect(image);
 	const directory = await mkdtemp(path.join(tmpdir(), "crop-"));
 	try {
-		const imagePath = path.join(directory, orient ? "oriented.png" : "upload");
-		if (orient) await sharp(input).autoOrient().png().toFile(imagePath);
-		else await Bun.write(imagePath, input);
+		// ISNetIS selects its decoder by extension. Use the detected format, never the upload name.
+		const imagePath = path.join(
+			directory,
+			orient ? "oriented.png" : `upload.${format}`,
+		);
+		if (orient) await sharp(image).autoOrient().png().toFile(imagePath);
+		else await Bun.write(imagePath, image);
 		return await detect(imagePath);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
@@ -638,13 +650,9 @@ export const aiRouter = os.router({
 		const options = createNativeInferenceOptions(
 			services.getConfigService().getConfig().ai,
 		);
-		return withDetectionImage(
-			buffer,
-			(await sharp(buffer).metadata()).orientation,
-			async (imagePath) => ({
-				imageBase64: await segmentLocal(imagePath, options),
-			}),
-		);
+		return withDetectionImage(buffer, async (imagePath) => ({
+			imageBase64: await segmentLocal(imagePath, options),
+		}));
 	}),
 	detectAndCropCharacters: os.detectAndCropCharacters.handler(
 		async ({ input }) => {
@@ -702,31 +710,23 @@ export const aiRouter = os.router({
 				let remote = false;
 				if ("file" in input) {
 					const buffer = Buffer.from(await input.file.arrayBuffer());
-					result = await withDetectionImage(
-						buffer,
-						(await sharp(buffer).metadata()).orientation,
-						detectLocal,
-					);
+					result = await withDetectionImage(buffer, detectLocal);
 				} else {
 					source = await regionSource(input.mediaId);
 					const remoteUrl = resolveRemoteAiUrl(config.ai.baseUrl);
-					result = await withDetectionImage(
-						source.fullPath,
-						source.orientation,
-						async (imagePath) => {
-							if (!remoteUrl) return detectLocal(imagePath);
-							remote = true;
-							return detectAndCropResponseSchema.parse(
-								await callRemoteCrop(
-									remoteUrl,
-									Buffer.from(await Bun.file(imagePath).bytes()),
-									path.basename(imagePath),
-									transparent,
-									config.ai.timeoutMs,
-								),
-							);
-						},
-					);
+					result = await withDetectionImage(source, async (imagePath) => {
+						if (!remoteUrl) return detectLocal(imagePath);
+						remote = true;
+						return detectAndCropResponseSchema.parse(
+							await callRemoteCrop(
+								remoteUrl,
+								Buffer.from(await Bun.file(imagePath).bytes()),
+								path.basename(imagePath),
+								transparent,
+								config.ai.timeoutMs,
+							),
+						);
+					});
 				}
 				logger.info(
 					{
