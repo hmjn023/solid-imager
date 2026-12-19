@@ -31,6 +31,16 @@ function sameRowRefs(a: MediaRegion[], b: MediaRegion[]): boolean {
 	return a.length === b.length && a.every((row, index) => row === b[index]);
 }
 
+function sameBox(a: MediaRegion["box"], b: MediaRegion["box"]): boolean {
+	return (
+		a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+	);
+}
+
+export type RegionConfirmationOptions = {
+	clearDirty?: boolean;
+};
+
 export type RegionWorkspaceValue = {
 	media: Accessor<MediaDetails>;
 	runtime: MediaRuntimeValue;
@@ -70,7 +80,11 @@ export type RegionWorkspaceValue = {
 	deleteRegion: (row: MediaRegion) => Promise<boolean>;
 	materialize: (row: MediaRegion, transparent: boolean) => Promise<boolean>;
 	registerConfirmation: (
-		fn: (run: () => void, onCancel?: () => void) => void,
+		fn: (
+			run: () => void,
+			onCancel?: () => void,
+			options?: RegionConfirmationOptions,
+		) => void,
 	) => () => void;
 };
 
@@ -112,11 +126,19 @@ export function RegionWorkspaceProvider(
 	const [boxDirty, setBoxDirty] = createSignal(false);
 
 	let confirmHandler:
-		| ((run: () => void, onCancel?: () => void) => void)
+		| ((
+				run: () => void,
+				onCancel?: () => void,
+				options?: RegionConfirmationOptions,
+		  ) => void)
 		| undefined;
-	const confirmSelection = (run: () => void, onCancel?: () => void) => {
+	const confirmSelection = (
+		run: () => void,
+		onCancel?: () => void,
+		options?: RegionConfirmationOptions,
+	) => {
 		if (confirmHandler) {
-			confirmHandler(run, onCancel);
+			confirmHandler(run, onCancel, options);
 			return;
 		}
 		if (dirty() || boxDirty()) {
@@ -133,6 +155,7 @@ export function RegionWorkspaceProvider(
 			confirmSelection(
 				() => resolve(true),
 				() => resolve(false),
+				{ clearDirty: false },
 			);
 		});
 	};
@@ -490,19 +513,19 @@ export function RegionWorkspaceProvider(
 		box: MediaRegion["box"],
 		reason: string,
 	) => {
+		const expectedRef = regionRef(row);
 		const expectedReason = row.manualReason;
-		const expectedBox = JSON.stringify(row.box);
+		const expectedBox = { ...row.box };
 		return runTask(() => {
-			const latest =
-				latestRows.find(
-					(item) =>
-						item.id === row.id &&
-						item.manualReason === expectedReason &&
-						JSON.stringify(item.box) === expectedBox,
-				) ?? latestRow(row);
+			const latest = latestRows.find(
+				(item) =>
+					item.id === expectedRef.id &&
+					item.manualReason === expectedReason &&
+					sameBox(item.box, expectedBox),
+			);
 			return api().changeRegion({
 				action: "edit",
-				...regionRef(latest),
+				...(latest ? regionRef(latest) : expectedRef),
 				box,
 				reason,
 			});

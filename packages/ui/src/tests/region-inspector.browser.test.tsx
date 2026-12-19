@@ -15,6 +15,7 @@ import {
 } from "@tanstack/solid-router";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { regionChanged } from "../media/character-crop-modal";
 import { MediaDetailToolbar } from "../media/media-detail-layout";
 import {
 	MediaRuntimeContext,
@@ -406,6 +407,9 @@ async function mountRegionInspectorHarness(
 		renderRegion,
 		router,
 		getRegions: () => regions,
+		setRegions: (next: MediaRegion[]) => {
+			regions = next;
+		},
 	};
 }
 
@@ -836,4 +840,209 @@ test("protects unsaved box-editor adjustments from tab switch and clears state o
 	await mediaTab.click();
 	await expect.element(confirmDialog).not.toBeInTheDocument();
 	await expect.element(mediaTab).toHaveAttribute("aria-selected", "true");
+});
+
+test("keeps edit-start revision when box changes in background, and adopts latest revision for metadata-only reloads", async ({
+	onTestFinished,
+}) => {
+	const { calls, listRegions, getRegions, setRegions } =
+		await mountRegionInspectorHarness(onTestFinished, {
+			onChangeRegion: async (input, defaultImpl) => {
+				if (input.action === "edit") {
+					const target = getRegions().find((r) => r.id === input.id);
+					if (input.revision !== target?.revision) {
+						calls.push(input);
+						throw new Error("Revision conflict");
+					}
+				}
+				return defaultImpl(input);
+			},
+		});
+
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const sidebar = page.getByRole("complementary");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+	await expect
+		.poll(() => listRegions.mock.calls.length)
+		.toBeGreaterThanOrEqual(1);
+
+	// Part A: background reload changes box coordinates and revision while box editor is open
+	await page
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const widthInput = page.getByRole("spinbutton", { name: t("regions.width") });
+	await expect.element(widthInput).toBeEnabled();
+	await widthInput.fill("50");
+	await userEvent.tab();
+	await expect.element(widthInput).toHaveValue(50);
+
+	const readsBeforeBoxReload = listRegions.mock.calls.length;
+	setRegions(
+		getRegions().map((row) =>
+			row.id === REGION_ID
+				? {
+						...row,
+						revision: 2,
+						box: { x: 0.1, y: 0.18, width: 0.45, height: 0.7 },
+					}
+				: row,
+		),
+	);
+	regionChanged.dispatchEvent(new Event("change"));
+	await expect
+		.poll(() => listRegions.mock.calls.length)
+		.toBeGreaterThan(readsBeforeBoxReload);
+
+	const saveBoxButton = page.getByRole("button", {
+		name: t("actions.save"),
+		exact: true,
+	});
+	await saveBoxButton.click();
+	await expect
+		.element(page.getByRole("alert").first())
+		.toHaveTextContent("Revision conflict");
+	expect(calls.filter((c) => c.action === "edit")).toEqual([
+		expect.objectContaining({
+			action: "edit",
+			id: REGION_ID,
+			revision: 1,
+		}),
+	]);
+	await expect.element(widthInput).toHaveValue(50);
+	await page
+		.getByRole("button", { name: t("actions.cancel"), exact: true })
+		.click();
+
+	// Part B: background reload changes only metadata (box & manualReason unchanged)
+	await page
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	await expect.element(widthInput).toBeEnabled();
+	await widthInput.fill("60");
+	await userEvent.tab();
+	await expect.element(widthInput).toHaveValue(60);
+
+	const readsBeforeMetaReload = listRegions.mock.calls.length;
+	setRegions(
+		getRegions().map((row) =>
+			row.id === REGION_ID
+				? {
+						...row,
+						revision: 3,
+						label: "Updated externally",
+					}
+				: row,
+		),
+	);
+	regionChanged.dispatchEvent(new Event("change"));
+	await expect
+		.poll(() => listRegions.mock.calls.length)
+		.toBeGreaterThan(readsBeforeMetaReload);
+	await expect
+		.element(sidebar.getByText("Updated externally", { exact: true }))
+		.toBeVisible();
+
+	await saveBoxButton.click();
+	await expect.element(widthInput).not.toBeInTheDocument();
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	const editCalls = calls.filter((c) => c.action === "edit");
+	expect(editCalls).toHaveLength(2);
+	expect(editCalls[1]).toMatchObject({
+		action: "edit",
+		id: REGION_ID,
+		revision: 3,
+	});
+});
+
+test("disables manual add and detect actions while editing a region box", async ({
+	onTestFinished,
+}) => {
+	await mountRegionInspectorHarness(onTestFinished);
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+
+	const manualButton = page.getByRole("button", {
+		name: t("regions.manual"),
+		exact: true,
+	});
+	const detectButton = page.getByRole("button", {
+		name: t("regions.detect"),
+		exact: true,
+	});
+	await expect.element(manualButton).toBeEnabled();
+	await expect.element(detectButton).toBeEnabled();
+
+	await page
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const widthInput = page.getByRole("spinbutton", { name: t("regions.width") });
+	await expect.element(widthInput).toBeEnabled();
+	await widthInput.fill("50");
+	await userEvent.tab();
+
+	await expect.element(manualButton).toBeDisabled();
+	await expect.element(detectButton).toBeDisabled();
+	await expect.element(widthInput).toHaveValue(50);
+
+	await page
+		.getByRole("button", { name: t("actions.cancel"), exact: true })
+		.click();
+	await expect.element(manualButton).toBeEnabled();
+	await expect.element(detectButton).toBeEnabled();
+});
+
+test("preserves unsaved-change protection when confirmed batch exclude fails", async ({
+	onTestFinished,
+}) => {
+	const { calls } = await mountRegionInspectorHarness(onTestFinished, {
+		onChangeRegion: async (input, defaultImpl) => {
+			if (input.action === "state") {
+				calls.push(input);
+				throw new Error("Exclude failed");
+			}
+			return defaultImpl(input);
+		},
+	});
+	const regionsTab = page.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	const mediaTab = page.getByRole("tab", { name: t("configScreen.media") });
+	const sidebar = page.getByRole("complementary");
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
+
+	await sidebar
+		.getByRole("button", { name: t("actions.edit"), exact: true })
+		.first()
+		.click();
+	const nameInput = sidebar.getByRole("textbox", {
+		name: t("labels.name"),
+		exact: true,
+	});
+	await nameInput.fill("Unsaved Draft");
+
+	await page.getByRole("checkbox", { name: /Rurino/ }).click();
+	await page.getByRole("button", { name: t("regions.exclude") }).click();
+	const confirmDialog = page.getByRole("alertdialog");
+	await expect.element(confirmDialog).toBeVisible();
+	await confirmDialog
+		.getByRole("button", { name: t("mediaSidebar.leave") })
+		.click();
+
+	await expect.poll(() => calls.some((c) => c.action === "state")).toBe(true);
+	await expect
+		.element(page.getByRole("alert").first())
+		.toHaveTextContent("Exclude failed");
+	await expect.element(nameInput).toHaveValue("Unsaved Draft");
+
+	// Switching to Media tab must still prompt because dirty protection was not cleared
+	await mediaTab.click();
+	await expect.element(confirmDialog).toBeVisible();
+	await expect.element(regionsTab).toHaveAttribute("aria-selected", "true");
 });

@@ -93,6 +93,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 	const [pendingSelection, setPendingSelection] = createSignal<{
 		run: () => void;
 		onCancel?: () => void;
+		clearDirty: boolean;
 	} | null>(null);
 	const regionDirty = () =>
 		Boolean(workspace?.dirty() || workspace?.boxDirty());
@@ -100,9 +101,16 @@ export function MediaSidebar(props: MediaSidebarProps) {
 		regionDirty() || descriptionDirty() || tagsDirty() || relationsDirty();
 	if (workspace) {
 		onSettled(() =>
-			workspace.registerConfirmation((run, onCancel) => {
-				if (hasUnsavedChanges()) setPendingSelection({ run, onCancel });
-				else run();
+			workspace.registerConfirmation((run, onCancel, options) => {
+				if (hasUnsavedChanges()) {
+					setPendingSelection({
+						run,
+						onCancel,
+						clearDirty: options?.clearDirty ?? true,
+					});
+				} else {
+					run();
+				}
 			}),
 		);
 	}
@@ -529,12 +537,14 @@ export function MediaSidebar(props: MediaSidebarProps) {
 								const pending = pendingSelection();
 								if (pending) {
 									setPendingSelection(null);
-									setIsEditingDescription(false);
-									setDescriptionDirty(false);
-									setEditingTags(false);
-									setTagsDirty(false);
-									setRelationsDirty(false);
-									workspace?.setDirty(false);
+									if (pending.clearDirty) {
+										setIsEditingDescription(false);
+										setDescriptionDirty(false);
+										setEditingTags(false);
+										setTagsDirty(false);
+										setRelationsDirty(false);
+										workspace?.setDirty(false);
+									}
 									pending.run();
 									return;
 								}
