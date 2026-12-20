@@ -43,8 +43,8 @@
       "name": "@solid-imager/server",
       "version": "0.0.0",
       "dependencies": {
-        "@electric-sql/pglite": "0.5.17",
-        "@electric-sql/pglite-pgvector": "0.0.18",
+        "@electric-sql/pglite": "0.6.3",
+        "@electric-sql/pglite-pgvector": "0.1.3",
         "@modelcontextprotocol/server": "^2.6.0",
         "@orpc/contract": "2.0.0-beta.55",
         "@orpc/json-schema": "2.0.0-beta.55",
@@ -123,11 +123,11 @@
         "@solid-imager/i18n": "workspace:*",
         "@solid-imager/ui": "workspace:*",
         "@solidjs/web": "2.0.4",
-        "@tanstack/db": "1.0.0-rc.1.7",
+        "@tanstack/db": "1.0.0-rc.1.10",
         "@tanstack/query-db-collection": "1.5.5",
         "@tanstack/solid-query": "6.0.0-rc.6",
         "@tanstack/solid-router": "2.0.0-rc.12",
-        "@tanstack/tauri-db-sqlite-persistence": "1.0.0-rc.1.7",
+        "@tanstack/tauri-db-sqlite-persistence": "1.0.0-rc.1.10",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-http": "^2.10.0",
         "@tauri-apps/plugin-sql": "^2.7.0",
@@ -217,8 +217,8 @@
         "@solid-imager/core": "workspace:*",
       },
       "devDependencies": {
-        "@electric-sql/pglite": "0.5.17",
-        "@electric-sql/pglite-pgvector": "0.0.18",
+        "@electric-sql/pglite": "0.6.3",
+        "@electric-sql/pglite-pgvector": "0.1.3",
         "@tanstack/oracles": "0.0.7",
         "@types/node": "^26.6.12",
         "fast-check": "5.0.1",
@@ -380,9 +380,9 @@
 
     "@derhuerst/http-basic": ["@derhuerst/http-basic@8.2.4", "", { "dependencies": { "caseless": "^0.12.0", "concat-stream": "^2.0.0", "http-response-object": "^3.0.1", "parse-cache-control": "^1.0.1" } }, "sha512-F9rL9k9Xjf5blCz8HsJRO4diy111cayL2vkY2XE4r4t3n0yPXVYy3KD3nJ1qbrSn9743UWSXH4IwuCa/HWlGFw=="],
 
-    "@electric-sql/pglite": ["@electric-sql/pglite@0.5.17", "", {}, "sha512-8SvKjiUjaU+0O0dbxjOfN+jXz14TEqDWbwDkYOW1aQ11y/ph2JvFVI27ABBo5nfw+ZfSqy4hKCNlbnbB1TDE+g=="],
+    "@electric-sql/pglite": ["@electric-sql/pglite@0.6.3", "", {}, "sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ=="],
 
-    "@electric-sql/pglite-pgvector": ["@electric-sql/pglite-pgvector@0.0.18", "", { "peerDependencies": { "@electric-sql/pglite": "0.5.17" } }, "sha512-G2d2rFS/rsRTXl7fvTuVIhD/fA6MIdDQB3l/xzIyRcDIVUl4KAcAEcqXPPTAXwJlqLViNGHFX+d1yn63V91xpQ=="],
+    "@electric-sql/pglite-pgvector": ["@electric-sql/pglite-pgvector@0.1.3", "", { "peerDependencies": { "@electric-sql/pglite": "0.6.3" } }, "sha512-hxFqzgE982AEBa/WPfMKkYGam32cVGmkHU8SkDPySCKqy6EThis9haBSSCC2jMJRYMViWnLe9hiOj6kCOpa+3Q=="],
 
     "@emnapi/core": ["@emnapi/core@1.11.3", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.3", "tslib": "^2.4.0" } }, "sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg=="],
 
@@ -946,11 +946,11 @@
 
     "@tanstack/create": ["@tanstack/create@0.71.15", "", { "dependencies": { "ejs": "^3.1.10", "execa": "^9.5.2", "ignore": "^7.0.3", "parse-gitignore": "^2.0.0", "prettier": "^3.5.0", "rimraf": "^6.0.1", "yaml": "^2.8.2", "zod": "^3.24.2" } }, "sha512-e0U71jgqqfJqr0F1QeNwfFMx7KyDl0kTxEGFhQohlgEpoj23tjfBJAymLD1Y3IWnEe6992wyEx69tlfcoDM7Iw=="],
 
-    "@tanstack/db": ["@tanstack/db@1.0.0-rc.1.7", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@tanstack/db-ivm": "1.0.0-rc.1.5", "@tanstack/pacer-lite": "^0.3.0" }, "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-Su40m34/IhJv+EUZHGbS5Qc9/3HQt559c9CexmvUSKfLzZclTzmmZ2lO4VGMAzp5DyxTZzgpRP2aQKve+FDxiA=="],
+    "@tanstack/db": ["@tanstack/db@1.0.0-rc.1.10", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@tanstack/db-ivm": "1.0.0-rc.1.7", "@tanstack/pacer-lite": "^0.3.0" }, "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-rUBQ0PhbZo5DeLLmxq4D3ObDpdaZLBLYXNQw2TYQtMhqZ3vENYZlhvDgRCbSuIoHKtANR06wprUN167LOcRzsQ=="],
 
-    "@tanstack/db-ivm": ["@tanstack/db-ivm@1.0.0-rc.1.5", "", { "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-sbqG4Gveqq9Ivrqapan0CaYAqrplYXVYmqv5bG2lw85/Y8QvUrlUbOFm2Dx7aEHOs6grE5H7G9S+TxPdK5E59A=="],
+    "@tanstack/db-ivm": ["@tanstack/db-ivm@1.0.0-rc.1.7", "", { "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-zkCAJirgTy+EU/VFtrtxEDb3u0D9iHDiGpIKq1jr3PPRafUlqESzJpTBTvbXuey6gGDUSSxlm4vhrOqfXhbosQ=="],
 
-    "@tanstack/db-sqlite-persistence-core": ["@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.7", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@tanstack/db": "1.0.0-rc.1.7" }, "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-yugizvSAVKelam2qZMuP6X2cOsdmlASj9OZUuMrxGNmTaL79t55jjDNP3aa9+XG30R6LKG8kDzGpG6J+mvGMkg=="],
+    "@tanstack/db-sqlite-persistence-core": ["@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.10", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@tanstack/db": "1.0.0-rc.1.10" }, "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-MjR/17ZgGNeQjAYXk8o/2gpRk9FHC7+mwtfF4qSitw1lbMMD3ZToYvD/rNPgeKJLB5n+/YkUh109zyx1EoVOzg=="],
 
     "@tanstack/devtools-bundler-core": ["@tanstack/devtools-bundler-core@0.1.5", "", { "dependencies": { "@tanstack/devtools-client": "0.0.8", "@tanstack/devtools-event-bus": "0.4.3", "chalk": "^5.6.2", "launch-editor": "^2.14.1", "magic-string": "^0.30.0", "oxc-parser": "^0.120.0", "picomatch": "^4.0.5" } }, "sha512-a/Gru04UJk3Hsd9AXB1RY8ocv5MOqTcntdCMuDyb81B5g76J6LlJfOYkbrTN8OMM1c+Cifk54/KEz/Fr+jGdnw=="],
 
@@ -1012,7 +1012,7 @@
 
     "@tanstack/store": ["@tanstack/store@0.11.2", "", {}, "sha512-sJ4mjol8uQsHV0gOJzzjwXfh2Fwm+Sz0+8deqiTm4jGbMdjzNSW+xZCFm0kUa870uhd8yi+DpKnZb5Kc4apa0Q=="],
 
-    "@tanstack/tauri-db-sqlite-persistence": ["@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.7", "", { "dependencies": { "@tanstack/db-sqlite-persistence-core": "1.0.0-rc.1.7" }, "peerDependencies": { "@tauri-apps/plugin-sql": "^2.3.2", "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-NuFUw+bzmXys+WSMMS6mXMe5kHy/e/VJjq+dxF5u7mZptiqM6y0/MzrJIYuqVK/KAaigv8EUvps6/1SmYq7nhw=="],
+    "@tanstack/tauri-db-sqlite-persistence": ["@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.10", "", { "dependencies": { "@tanstack/db-sqlite-persistence-core": "1.0.0-rc.1.10" }, "peerDependencies": { "@tauri-apps/plugin-sql": "^2.3.2", "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-ZIittiNLjp2VZ6IZlxCkUzkmU0OhYIspkgE4NxWuWTRfDdRbCeM0xnbTLols3lTTRo+5ADGrsBTNim9vTA3kow=="],
 
     "@tanstack/virtual-core": ["@tanstack/virtual-core@3.22.2", "", {}, "sha512-z/4l0ofpCPSTQPOlKp7BEzCr0ojvKwjJ1RYadtgILUqhTM15hsRPJ5nCKCWRiphZzqT9tBJjBD+Ol81FgK+PCg=="],
 

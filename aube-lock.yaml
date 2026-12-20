@@ -89,11 +89,11 @@ importers:
   apps/server:
     dependencies:
       '@electric-sql/pglite':
-        specifier: 0.5.17
-        version: 0.5.17
+        specifier: 0.6.3
+        version: 0.6.3
       '@electric-sql/pglite-pgvector':
-        specifier: 0.0.18
-        version: 0.0.18(@electric-sql/pglite@0.5.17)
+        specifier: 0.1.3
+        version: 0.1.3(@electric-sql/pglite@0.6.3)
       '@modelcontextprotocol/server':
         specifier: ^2.6.0
         version: 2.6.0
@@ -168,7 +168,7 @@ importers:
         version: https://codeload.github.com/hmjn023/dghs-imgutils-rs/tar.gz/d5a341c3ad0359afb21edb68d8448bf1976dbe81
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(@electric-sql/pglite@0.5.17)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)
+        version: 1.0.0-rc.6(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)
       ffmpeg-static:
         specifier: ^5.3.0
         version: 5.3.0(supports-color@10.2.2)
@@ -250,7 +250,7 @@ importers:
         version: 18.0.10
       drizzle-kit:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.5.17)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7))
+        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7))
       fast-check:
         specifier: 5.0.1
         version: 5.0.1
@@ -309,11 +309,11 @@ importers:
         specifier: 2.0.4
         version: 2.0.4(patch_hash=82ff38fce27bc0b22c186df04a447321f090d7fcc5e5fa143bd23ac6f85fe628)(solid-js@2.0.4)
       '@tanstack/db':
-        specifier: 1.0.0-rc.1.7
-        version: 1.0.0-rc.1.7(typescript@7.1.2)
+        specifier: 1.0.0-rc.1.10
+        version: 1.0.0-rc.1.10(typescript@7.1.2)
       '@tanstack/query-db-collection':
         specifier: 1.5.5
-        version: 1.5.5(@tanstack/db@1.0.0-rc.1.7(typescript@7.1.2))(@tanstack/query-core@5.108.9)(typescript@7.1.2)
+        version: 1.5.5(@tanstack/db@1.0.0-rc.1.10(typescript@7.1.2))(@tanstack/query-core@5.108.9)(typescript@7.1.2)
       '@tanstack/solid-query':
         specifier: 6.0.0-rc.6
         version: 6.0.0-rc.6(@solidjs/web@2.0.4(patch_hash=82ff38fce27bc0b22c186df04a447321f090d7fcc5e5fa143bd23ac6f85fe628)(solid-js@2.0.4))(solid-js@2.0.4)
@@ -321,8 +321,8 @@ importers:
         specifier: 2.0.0-rc.12
         version: 2.0.0-rc.12(@solidjs/web@2.0.4(patch_hash=82ff38fce27bc0b22c186df04a447321f090d7fcc5e5fa143bd23ac6f85fe628)(solid-js@2.0.4))(solid-js@2.0.4)
       '@tanstack/tauri-db-sqlite-persistence':
-        specifier: 1.0.0-rc.1.7
-        version: 1.0.0-rc.1.7(@tauri-apps/plugin-sql@2.7.0)(typescript@7.1.2)
+        specifier: 1.0.0-rc.1.10
+        version: 1.0.0-rc.1.10(@tauri-apps/plugin-sql@2.7.0)(typescript@7.1.2)
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -486,14 +486,14 @@ importers:
         version: link:../core
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(@electric-sql/pglite@0.5.17)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)
+        version: 1.0.0-rc.6(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)
     devDependencies:
       '@electric-sql/pglite':
-        specifier: 0.5.17
-        version: 0.5.17
+        specifier: 0.6.3
+        version: 0.6.3
       '@electric-sql/pglite-pgvector':
-        specifier: 0.0.18
-        version: 0.0.18(@electric-sql/pglite@0.5.17)
+        specifier: 0.1.3
+        version: 0.1.3(@electric-sql/pglite@0.6.3)
       '@tanstack/oracles':
         specifier: 0.0.7
         version: 0.0.7(patch_hash=7c5e5f32f7b1a0784283782fa841ee8952e4e30e46d83f6b8dbf5d392c462b28)(fast-check@5.0.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
@@ -774,13 +774,13 @@ packages:
     resolution: {integrity: sha512-F9rL9k9Xjf5blCz8HsJRO4diy111cayL2vkY2XE4r4t3n0yPXVYy3KD3nJ1qbrSn9743UWSXH4IwuCa/HWlGFw==}
     engines: {node: '>=6.0.0'}
 
-  '@electric-sql/pglite-pgvector@0.0.18':
-    resolution: {integrity: sha512-G2d2rFS/rsRTXl7fvTuVIhD/fA6MIdDQB3l/xzIyRcDIVUl4KAcAEcqXPPTAXwJlqLViNGHFX+d1yn63V91xpQ==}
+  '@electric-sql/pglite-pgvector@0.1.3':
+    resolution: {integrity: sha512-hxFqzgE982AEBa/WPfMKkYGam32cVGmkHU8SkDPySCKqy6EThis9haBSSCC2jMJRYMViWnLe9hiOj6kCOpa+3Q==}
     peerDependencies:
-      '@electric-sql/pglite': 0.5.17
+      '@electric-sql/pglite': 0.6.3
 
-  '@electric-sql/pglite@0.5.17':
-    resolution: {integrity: sha512-8SvKjiUjaU+0O0dbxjOfN+jXz14TEqDWbwDkYOW1aQ11y/ph2JvFVI27ABBo5nfw+ZfSqy4hKCNlbnbB1TDE+g==}
+  '@electric-sql/pglite@0.6.3':
+    resolution: {integrity: sha512-iTCYXXUbH81ZxLZ2A79/pOSpVfPlP2lzxmWSCKTfvI6C6MoXuouHPl/PJwSPbvdq9YzJX+Vqp0SmsmykrUAYOQ==}
 
   '@emnapi/core@1.11.3':
     resolution: {integrity: sha512-zLpS5asjEb7lq8jYLq37N6XKaE41DIexlY1rF/z4/tIl3wo13Sqm28fRyfIsKZD+NZ8mM5RoKkpW/rBcuoSZSg==}
@@ -2496,24 +2496,24 @@ packages:
     resolution: {integrity: sha512-e0U71jgqqfJqr0F1QeNwfFMx7KyDl0kTxEGFhQohlgEpoj23tjfBJAymLD1Y3IWnEe6992wyEx69tlfcoDM7Iw==}
     engines: {node: '>=20'}
 
-  '@tanstack/db-ivm@1.0.0-rc.1.5':
-    resolution: {integrity: sha512-sbqG4Gveqq9Ivrqapan0CaYAqrplYXVYmqv5bG2lw85/Y8QvUrlUbOFm2Dx7aEHOs6grE5H7G9S+TxPdK5E59A==}
+  '@tanstack/db-ivm@1.0.0-rc.1.7':
+    resolution: {integrity: sha512-zkCAJirgTy+EU/VFtrtxEDb3u0D9iHDiGpIKq1jr3PPRafUlqESzJpTBTvbXuey6gGDUSSxlm4vhrOqfXhbosQ==}
     peerDependencies:
       typescript: '>=4.7'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.7':
-    resolution: {integrity: sha512-yugizvSAVKelam2qZMuP6X2cOsdmlASj9OZUuMrxGNmTaL79t55jjDNP3aa9+XG30R6LKG8kDzGpG6J+mvGMkg==}
+  '@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.10':
+    resolution: {integrity: sha512-MjR/17ZgGNeQjAYXk8o/2gpRk9FHC7+mwtfF4qSitw1lbMMD3ZToYvD/rNPgeKJLB5n+/YkUh109zyx1EoVOzg==}
     peerDependencies:
       typescript: '>=4.7'
     peerDependenciesMeta:
       typescript:
         optional: true
 
-  '@tanstack/db@1.0.0-rc.1.7':
-    resolution: {integrity: sha512-Su40m34/IhJv+EUZHGbS5Qc9/3HQt559c9CexmvUSKfLzZclTzmmZ2lO4VGMAzp5DyxTZzgpRP2aQKve+FDxiA==}
+  '@tanstack/db@1.0.0-rc.1.10':
+    resolution: {integrity: sha512-rUBQ0PhbZo5DeLLmxq4D3ObDpdaZLBLYXNQw2TYQtMhqZ3vENYZlhvDgRCbSuIoHKtANR06wprUN167LOcRzsQ==}
     peerDependencies:
       typescript: '>=4.7'
     peerDependenciesMeta:
@@ -2744,8 +2744,8 @@ packages:
   '@tanstack/store@0.11.3':
     resolution: {integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w==}
 
-  '@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.7':
-    resolution: {integrity: sha512-NuFUw+bzmXys+WSMMS6mXMe5kHy/e/VJjq+dxF5u7mZptiqM6y0/MzrJIYuqVK/KAaigv8EUvps6/1SmYq7nhw==}
+  '@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.10':
+    resolution: {integrity: sha512-ZIittiNLjp2VZ6IZlxCkUzkmU0OhYIspkgE4NxWuWTRfDdRbCeM0xnbTLols3lTTRo+5ADGrsBTNim9vTA3kow==}
     peerDependencies:
       '@tauri-apps/plugin-sql': ^2.3.2
       typescript: '>=4.7'
@@ -5851,11 +5851,11 @@ snapshots:
       http-response-object: 3.0.2
       parse-cache-control: 1.0.1
 
-  '@electric-sql/pglite-pgvector@0.0.18(@electric-sql/pglite@0.5.17)':
+  '@electric-sql/pglite-pgvector@0.1.3(@electric-sql/pglite@0.6.3)':
     dependencies:
-      '@electric-sql/pglite': 0.5.17
+      '@electric-sql/pglite': 0.6.3
 
-  '@electric-sql/pglite@0.5.17': {}
+  '@electric-sql/pglite@0.6.3': {}
 
   '@emnapi/core@1.11.3':
     dependencies:
@@ -7436,21 +7436,21 @@ snapshots:
       yaml: 2.9.1
       zod: 3.25.76
 
-  '@tanstack/db-ivm@1.0.0-rc.1.5(typescript@7.1.2)':
+  '@tanstack/db-ivm@1.0.0-rc.1.7(typescript@7.1.2)':
     optionalDependencies:
       typescript: 7.1.2
 
-  '@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.7(typescript@7.1.2)':
+  '@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.10(typescript@7.1.2)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      '@tanstack/db': 1.0.0-rc.1.7(typescript@7.1.2)
+      '@tanstack/db': 1.0.0-rc.1.10(typescript@7.1.2)
     optionalDependencies:
       typescript: 7.1.2
 
-  '@tanstack/db@1.0.0-rc.1.7(typescript@7.1.2)':
+  '@tanstack/db@1.0.0-rc.1.10(typescript@7.1.2)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      '@tanstack/db-ivm': 1.0.0-rc.1.5(typescript@7.1.2)
+      '@tanstack/db-ivm': 1.0.0-rc.1.7(typescript@7.1.2)
       '@tanstack/pacer-lite': 0.3.0
     optionalDependencies:
       typescript: 7.1.2
@@ -7517,10 +7517,10 @@ snapshots:
 
   '@tanstack/query-core@5.108.9': {}
 
-  '@tanstack/query-db-collection@1.5.5(@tanstack/db@1.0.0-rc.1.7(typescript@7.1.2))(@tanstack/query-core@5.108.9)(typescript@7.1.2)':
+  '@tanstack/query-db-collection@1.5.5(@tanstack/db@1.0.0-rc.1.10(typescript@7.1.2))(@tanstack/query-core@5.108.9)(typescript@7.1.2)':
     dependencies:
       '@standard-schema/spec': 1.1.0
-      '@tanstack/db': 1.0.0-rc.1.7(typescript@7.1.2)
+      '@tanstack/db': 1.0.0-rc.1.10(typescript@7.1.2)
       '@tanstack/query-core': 5.108.9
     optionalDependencies:
       typescript: 7.1.2
@@ -7771,9 +7771,9 @@ snapshots:
 
   '@tanstack/store@0.11.3': {}
 
-  '@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.7(@tauri-apps/plugin-sql@2.7.0)(typescript@7.1.2)':
+  '@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.10(@tauri-apps/plugin-sql@2.7.0)(typescript@7.1.2)':
     dependencies:
-      '@tanstack/db-sqlite-persistence-core': 1.0.0-rc.1.7(typescript@7.1.2)
+      '@tanstack/db-sqlite-persistence-core': 1.0.0-rc.1.10(typescript@7.1.2)
       '@tauri-apps/plugin-sql': 2.7.0
     optionalDependencies:
       typescript: 7.1.2
@@ -8659,13 +8659,13 @@ snapshots:
 
   dotenv@18.0.10: {}
 
-  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.5.17)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)):
+  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6(@electric-sql/pglite@0.5.17)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.6(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7)
 
-  drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.5.17)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.6(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(bun-types@1.5.0)(pg@8.23.1)(zod@4.6.7):
     optionalDependencies:
-      '@electric-sql/pglite': 0.5.17
+      '@electric-sql/pglite': 0.6.3
       '@opentelemetry/api': 1.9.1
       '@types/pg': 8.23.1
       bun-types: 1.5.0
