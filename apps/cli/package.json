@@ -9,7 +9,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun run src/index.ts",
-    "build": "bun build ./src/index.ts --compile --outfile dist/imager-cli",
+    "build": "bun build ./src/index.ts --compile --aot --compile-autoload-dotenv --compile-autoload-bunfig --outfile dist/imager-cli",
     "start": "bun run dist/imager-cli",
     "typecheck": "sh -c 'tsc --noEmit'",
     "test": "vitest run",
