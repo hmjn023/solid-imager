@@ -1900,6 +1900,10 @@ export const ja = defineLocale({
 	"shortcutSettingsPanel.recordingPressTheNewShortcutEscapeToCancelOr":
 		"記録中です。新しいショートカットを押してください。Escapeでキャンセル、BackspaceまたはDeleteで無効にします。",
 	"shortcutSettingsPanel.reset": "リセット",
+	"shortcutSettingsPanel.hints": "ショートカットのヒント",
+	"shortcutSettingsPanel.matching": "修飾キーの長押しで表示",
+	"shortcutSettingsPanel.always": "常に表示",
+	"shortcutSettingsPanel.never": "表示しない",
 	"shortcutSettingsPanel.resetAll": "すべてリセット",
 	"shortcutSettingsPanel.shortcutPreferencesAreUnavailableBecauseTheSettingsProviderIs":
 		"設定プロバイダーがないためショートカット設定を利用できません。",

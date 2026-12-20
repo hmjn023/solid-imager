@@ -12,7 +12,7 @@ import {
 	VirtualComboboxContent,
 } from "../primitives/combobox";
 import { Label } from "../primitives/label";
-import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
+import { ShortcutHint } from "../shortcuts/shortcut-kbd";
 
 type ComposerOption = {
 	value: string;
@@ -199,7 +199,7 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 									placeholder={props.placeholder}
 								/>
 							</div>
-							<ShortcutKbd
+							<ShortcutHint
 								class="pointer-events-none hidden shrink-0 select-none border-border px-1.5 py-0.5 text-label-xs leading-none text-muted-foreground shadow-none sm:inline-flex"
 								shortcutId="focusSearch"
 							/>

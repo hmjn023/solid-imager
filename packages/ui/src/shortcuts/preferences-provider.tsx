@@ -1,4 +1,4 @@
-import { detectPlatform } from "@tanstack/solid-hotkeys";
+import { createHotkeyHintMode, detectPlatform } from "@tanstack/solid-hotkeys";
 import {
 	type Accessor,
 	createContext,
@@ -45,7 +45,16 @@ export type ShortcutBindingUpdateResult =
 			readonly status: "unavailable";
 	  };
 
+export const HINT_MODE_KEY = "solid-imager.shortcut-hints";
+type HintMode = "matching" | "all" | "off";
+
+function parseHintMode(value: string | null): HintMode {
+	return value === "all" || value === "off" ? value : "matching";
+}
+
 export interface ShortcutPreferences {
+	readonly hintMode: Accessor<HintMode>;
+	readonly setHintMode: (value: string) => void;
 	readonly bindings: Accessor<ShortcutBindings>;
 	readonly getBinding: (id: ShortcutId) => ShortcutBinding;
 	readonly updateBinding: (
@@ -76,6 +85,8 @@ function unavailableUpdate(): ShortcutBindingUpdateResult {
 }
 
 const DEFAULT_SHORTCUT_PREFERENCES: ShortcutPreferences = {
+	hintMode: () => "matching",
+	setHintMode: () => undefined,
 	bindings: () => DEFAULT_SHORTCUT_BINDINGS,
 	getBinding: (id) => DEFAULT_SHORTCUT_BINDINGS[id],
 	updateBinding: unavailableUpdate,
@@ -120,6 +131,7 @@ export function hasOpenDialog(): boolean {
 
 /** Provides editable shortcut bindings, restoring browser preferences on mount and retaining in-memory changes if storage fails. */
 export const ShortcutPreferencesProvider: ParentComponent = (props) => {
+	const [hintMode, setHintMode] = createHotkeyHintMode();
 	const [bindings, setBindings] = createSignal<ShortcutBindings>(
 		DEFAULT_SHORTCUT_BINDINGS,
 	);
@@ -190,6 +202,16 @@ export const ShortcutPreferencesProvider: ParentComponent = (props) => {
 	};
 
 	const contextValue: ShortcutPreferences = {
+		hintMode: () => parseHintMode(hintMode()),
+		setHintMode: (value) => {
+			const mode = parseHintMode(value);
+			setHintMode(mode);
+			try {
+				storage?.setItem(HINT_MODE_KEY, mode);
+			} catch {
+				/* Keep the setting in memory. */
+			}
+		},
 		bindings,
 		getBinding: (id) => bindings()[id],
 		updateBinding,
@@ -231,6 +253,7 @@ export const ShortcutPreferencesProvider: ParentComponent = (props) => {
 		}
 
 		try {
+			setHintMode(parseHintMode(storage.getItem(HINT_MODE_KEY)));
 			setBindings(
 				parseStoredShortcutPreferences(
 					storage.getItem(SHORTCUT_PREFERENCES_STORAGE_KEY),

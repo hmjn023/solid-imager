@@ -2,7 +2,11 @@ import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
-import { ShortcutPreferencesProvider } from "../shortcuts/preferences-provider";
+import { ShortcutHint } from "../shortcuts/shortcut-kbd";
+import {
+	HINT_MODE_KEY,
+	ShortcutPreferencesProvider,
+} from "../shortcuts/preferences-provider";
 import { SHORTCUT_PREFERENCES_STORAGE_KEY } from "../shortcuts/preferences-storage";
 import { ShortcutSettingsPanel } from "../shortcuts/shortcut-settings-panel";
 import { renderComponent } from "./render-component";
@@ -127,4 +131,49 @@ test("sizes shortcut recording inputs for narrow and desktop viewports", async (
 	await expect.element(input).toHaveStyle({ height: "44px" });
 	await page.viewport(1024, 768);
 	await expect.element(input).toHaveStyle({ height: "36px" });
+});
+
+function LibraryHint() {
+	createAppShortcut("goLibrary", () => {});
+	return <ShortcutHint shortcutId="goLibrary" />;
+}
+
+test("reveals registered hints on hold and remembers the display mode", async ({
+	onTestFinished,
+}) => {
+	const previous = localStorage.getItem(HINT_MODE_KEY);
+	localStorage.removeItem(HINT_MODE_KEY);
+	const mount = () =>
+		renderComponent(() => (
+			<ShortcutPreferencesProvider>
+				<ShortcutSettingsPanel />
+				<LibraryHint />
+			</ShortcutPreferencesProvider>
+		));
+	let dispose = mount();
+	onTestFinished(() => {
+		dispose();
+		if (previous === null) localStorage.removeItem(HINT_MODE_KEY);
+		else localStorage.setItem(HINT_MODE_KEY, previous);
+	});
+	const select = page.getByRole("combobox", {
+		name: t("shortcutSettingsPanel.hints"),
+	});
+	const hint = page.getByText("Alt+1", { exact: true });
+	await expect.element(select).toHaveValue("matching");
+	await expect.element(hint).not.toBeInTheDocument();
+	await userEvent.keyboard("{Alt>}");
+	try {
+		await expect.element(hint).toBeVisible();
+	} finally {
+		await userEvent.keyboard("{/Alt}");
+	}
+	await expect.element(hint).not.toBeInTheDocument();
+	await select.selectOptions("all");
+	await expect.element(hint).toBeVisible();
+	dispose();
+	dispose = mount();
+	await expect.element(select).toHaveValue("all");
+	await select.selectOptions("off");
+	await expect.element(hint).not.toBeInTheDocument();
 });

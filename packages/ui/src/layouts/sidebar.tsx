@@ -6,7 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import { Button } from "../primitives/button";
-import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
+import { ShortcutHint } from "../shortcuts/shortcut-kbd";
 import {
 	SidebarContent,
 	SidebarFooter,
@@ -185,7 +185,7 @@ export function Sidebar(props: SidebarProps) {
 									{t("sidebar.quickActions")}
 								</span>
 								<Show when={props.expanded}>
-									<ShortcutKbd
+									<ShortcutHint
 										class="min-h-5 shrink-0 px-1 text-label-xs"
 										shortcutId="commandPalette"
 									/>
@@ -207,7 +207,7 @@ export function Sidebar(props: SidebarProps) {
 							onClick={props.onNavigate}
 							to={NAVIGATION_ITEMS[0].to}
 						>
-							<ShortcutKbd
+							<ShortcutHint
 								class="min-h-5 text-label-xs"
 								shortcutId={NAVIGATION_ITEMS[0].shortcutId}
 							/>
@@ -313,7 +313,7 @@ export function Sidebar(props: SidebarProps) {
 										<Show when={item.shortcutId && !hasJobsBadge()}>
 											<Show when={item.shortcutId}>
 												{(id) => (
-													<ShortcutKbd
+													<ShortcutHint
 														class="min-h-5 text-label-xs"
 														shortcutId={id()}
 													/>
