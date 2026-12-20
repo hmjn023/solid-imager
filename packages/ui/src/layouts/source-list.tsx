@@ -75,7 +75,10 @@ function isSameLocalCalendarDay(a: Date, b: Date): boolean {
 	);
 }
 
-function formatCompactSyncTimestamp(value: Date | string, nowMs: number): string {
+function formatCompactSyncTimestamp(
+	value: Date | string,
+	nowMs: number,
+): string {
 	const date = value instanceof Date ? value : new Date(value);
 	const locale = getLocale();
 	if (Number.isNaN(date.getTime())) {

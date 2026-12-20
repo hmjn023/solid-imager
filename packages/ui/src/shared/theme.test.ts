@@ -1,3 +1,4 @@
+import { flush } from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
 	applyResolvedTheme,
@@ -109,11 +110,13 @@ describe("theme helpers", () => {
 	it("persists preferences and reports failure when storage throws", () => {
 		const storage = new MemoryStorage();
 		expect(setThemePreference("dark", storage)).toBe(true);
+		flush();
 		expect(storage.getItem(THEME_STORAGE_KEY)).toBe("dark");
 		expect(themePreference()).toBe("dark");
 		expect(resolvedTheme()).toBe("dark");
 
 		expect(setThemePreference("light", new ThrowingStorage())).toBe(false);
+		flush();
 		expect(themePreference()).toBe("light");
 		expect(resolvedTheme()).toBe("light");
 	});

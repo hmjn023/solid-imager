@@ -706,6 +706,8 @@ export function MediaViewer(props: MediaViewerProps) {
 								mediaSource().type === "image" &&
 								props.placeholderUrl &&
 								placeholderFailed() !== props.placeholderUrl
+									? props.placeholderUrl
+									: undefined
 							}
 							fallback={
 								<LoadingRegion

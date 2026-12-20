@@ -2259,6 +2259,9 @@ export const ja = defineLocale({
 	"oppaiOracleModal.failedToAnalyzeImage":
 		"OppaiOracle解析の実行に失敗しました",
 	"commandCenter.managerGroup": "管理画面",
+	"commandCenter.themeDark": "テーマ: ダーク",
+	"commandCenter.themeLight": "テーマ: ライト",
+	"commandCenter.themeSystem": "テーマ: システムに合わせる",
 	"jobsScreen.openJobDetails": "詳細を表示",
 	"jobsScreen.targetCountSummary": "{count}件",
 	"manager.categoryGroupsLabel": "管理カテゴリのグループ",

@@ -89,10 +89,9 @@ function CompactManagerNavigation(props: {
 	return (
 		<nav aria-label={t("navigation.managerCategories")} class="space-y-2">
 			<div class="flex items-center gap-1.5">
-				<div
+				<fieldset
 					aria-label={t("manager.categoryGroupsLabel")}
-					class="inline-flex rounded-md border border-border bg-muted/60 p-0.5"
-					role="group"
+					class="m-0 inline-flex rounded-md border border-border bg-muted/60 p-0.5"
 				>
 					<For each={["Entities", "Tools"] as const}>
 						{(group) => {
@@ -101,7 +100,7 @@ function CompactManagerNavigation(props: {
 								groupForCategory(props.active) === group;
 							return (
 								<button
-									aria-pressed={isSelected()}
+									aria-pressed={isSelected() ? "true" : "false"}
 									class={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-sm px-3 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
 										isSelected()
 											? "bg-card text-foreground shadow-sm"
@@ -124,7 +123,7 @@ function CompactManagerNavigation(props: {
 							);
 						}}
 					</For>
-				</div>
+				</fieldset>
 			</div>
 			<div class="flex gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5">
 				<For each={visibleCategories()}>
@@ -146,9 +145,10 @@ function CompactManagerNavigation(props: {
 								<ManagerCategoryIcon value={category.value} />
 								<span>{category.label}</span>
 								<Show when={count() !== undefined}>
-									{(value) => (
-										<CategoryCountBadge active={isActive()} count={value()} />
-									)}
+									<CategoryCountBadge
+										active={isActive()}
+										count={count() ?? 0}
+									/>
 								</Show>
 							</button>
 						);
@@ -214,12 +214,10 @@ export function ManagerCategoryNavigation(props: {
 															{category.label}
 														</strong>
 														<Show when={count() !== undefined}>
-															{(value) => (
-																<CategoryCountBadge
-																	active={isActive()}
-																	count={value()}
-																/>
-															)}
+															<CategoryCountBadge
+																active={isActive()}
+																count={count() ?? 0}
+															/>
 														</Show>
 													</span>
 													<span class="mt-0.5 block line-clamp-2 text-label-sm leading-4 text-muted-foreground">

@@ -136,7 +136,10 @@ export function SearchComposer(props: SearchComposerProps) {
 					tagDictionaryCache.set(cacheKey, result.items);
 					setDictionaryEntries(
 						new Map(
-							result.items.map((entry) => [canonicalTagName(entry.name), entry]),
+							result.items.map((entry) => [
+								canonicalTagName(entry.name),
+								entry,
+							]),
 						),
 					);
 				})

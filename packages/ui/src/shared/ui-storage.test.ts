@@ -40,6 +40,7 @@ describe("ui storage keys", () => {
 	it("exposes the shared canonical UI keys", () => {
 		expect(UI_STORAGE_KEYS).toEqual({
 			danbooruSearch: "solid-imager:danbooru:search",
+			gridDensity: "solid-imager:collection:grid-density",
 			managerBatchRun: "solid-imager:manager:batch-run",
 			sidebarExpanded: "solid-imager:sidebar-expanded",
 			searchViewMode: "solid-imager:search:view-mode",

@@ -36,8 +36,8 @@ function JobTargetSummary(props: {
 	const hasThumbnail = () =>
 		Boolean(
 			props.job.targetMediaId &&
-				props.job.mediaSourceId &&
-				props.job.targetMediaModifiedAt,
+			props.job.mediaSourceId &&
+			props.job.targetMediaModifiedAt,
 		);
 	const countSummary = () => {
 		const total = props.job.progress?.total;
@@ -170,9 +170,7 @@ export function JobsTableSkeleton() {
 
 function shouldIgnoreRowClick(target: EventTarget | null): boolean {
 	if (!(target instanceof Element)) return false;
-	return Boolean(
-		target.closest('[role="checkbox"], input, button, a, label'),
-	);
+	return Boolean(target.closest('[role="checkbox"], input, button, a, label'));
 }
 
 export function JobsTable(props: {
@@ -201,9 +199,7 @@ export function JobsTable(props: {
 					<TableRow class="hover:bg-transparent">
 						<TableHead
 							class={
-								props.compact
-									? "hidden"
-									: "h-auto w-10 px-2 py-2.5 text-center"
+								props.compact ? "hidden" : "h-auto w-10 px-2 py-2.5 text-center"
 							}
 							scope="col"
 						>

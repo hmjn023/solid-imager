@@ -46,7 +46,9 @@ export type AdvancedConditionChip = {
 	destructive?: boolean;
 };
 
-function formatCriterionOperator(operator: SearchCriterion["operator"]): string {
+function formatCriterionOperator(
+	operator: SearchCriterion["operator"],
+): string {
 	switch (operator) {
 		case "equals":
 			return "=";
@@ -87,7 +89,11 @@ export function getAdvancedConditionChips(
 ): AdvancedConditionChip[] {
 	if (!group) return [];
 	const chips: AdvancedConditionChip[] = [];
-	const visit = (node: SearchGroup | SearchCriterion, negated: boolean, path: string) => {
+	const visit = (
+		node: SearchGroup | SearchCriterion,
+		negated: boolean,
+		path: string,
+	) => {
 		const isNegated = negated !== Boolean(node.negate);
 		if (node.type === "group") {
 			for (let i = 0; i < node.children.length; i += 1) {

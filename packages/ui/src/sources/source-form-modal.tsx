@@ -363,7 +363,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 
 					<form
 						class="flex min-h-0 flex-1 flex-col"
-						noValidate
+						novalidate
 						onSubmit={(event) => {
 							event.preventDefault();
 							event.stopPropagation();

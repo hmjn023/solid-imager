@@ -16,7 +16,14 @@ import Grid3X3 from "@lucide/solid/icons/grid-3x3";
 import List from "@lucide/solid/icons/list";
 import SquareCheck from "@lucide/solid/icons/square-check";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	onCleanup,
+	Show,
+} from "solid-js";
 import {
 	Breadcrumb,
 	BreadcrumbItem,
@@ -359,7 +366,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 			if (encodeSearchSession(state()) !== initialFilters) props.onSearch();
 		});
 	};
-	const tokens = createMemo(() => {
+	const tokens = createMemo<SearchToken[]>(() => {
 		const removalIds = new Set(pendingRemovals().map(tokenId));
 		return [
 			...getSearchComposerTokens(state()).filter(
@@ -779,8 +786,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					</ToggleGroup>
 					<Show
 						when={
-							(props.viewMode ?? "grid") === "grid" &&
-							props.onGridDensityChange
+							(props.viewMode ?? "grid") === "grid" && props.onGridDensityChange
 						}
 					>
 						<ToggleGroup

@@ -468,7 +468,9 @@ export function MediaTagEditor(props: {
 					class="gap-1.5"
 					size="sm"
 					title={
-						props.shortcutFocus ? t("mediaTagEditor.editShortcutHint") : undefined
+						props.shortcutFocus
+							? t("mediaTagEditor.editShortcutHint")
+							: undefined
 					}
 					variant="outline"
 					disabled={props.disabled}

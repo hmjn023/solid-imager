@@ -136,8 +136,7 @@ function findCachedMediaPlaceholder(
 			if (!Array.isArray(list)) continue;
 			const found = list.find(
 				(entry) =>
-					entry.media.id === mediaId &&
-					entry.media.mediaSourceId === sourceId,
+					entry.media.id === mediaId && entry.media.mediaSourceId === sourceId,
 			);
 			if (found) return toPlaceholderMediaDetails(found.media);
 		}

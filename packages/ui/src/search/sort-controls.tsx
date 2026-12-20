@@ -76,7 +76,7 @@ export function SortControls(props: SortControlsProps) {
 					>
 						<button
 							aria-label={t("sortControls.sortAscending")}
-							aria-pressed={props.sortOrder === "asc"}
+							aria-pressed={props.sortOrder === "asc" ? "true" : "false"}
 							class={cn(
 								"inline-flex h-6 items-center gap-1 rounded px-1.5 text-label-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
 								props.sortOrder === "asc"
@@ -93,7 +93,7 @@ export function SortControls(props: SortControlsProps) {
 						</button>
 						<button
 							aria-label={t("sortControls.sortDescending")}
-							aria-pressed={props.sortOrder === "desc"}
+							aria-pressed={props.sortOrder === "desc" ? "true" : "false"}
 							class={cn(
 								"inline-flex h-6 items-center gap-1 rounded px-1.5 text-label-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
 								props.sortOrder === "desc"
@@ -120,7 +120,8 @@ export function SortControls(props: SortControlsProps) {
 							const active = () => props.sortBy === option;
 							return (
 								<button
-									aria-pressed={active()}
+									aria-label={getSortLabel(option)}
+									aria-pressed={active() ? "true" : "false"}
 									class={cn(
 										"flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-8",
 										active()

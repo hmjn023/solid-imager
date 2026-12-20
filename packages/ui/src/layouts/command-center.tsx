@@ -27,6 +27,7 @@ import {
 } from "../primitives/dialog";
 import { requestManagerCategory } from "../screens/manager/category-link";
 import type { ManagerCategoryValue } from "../screens/manager/types";
+import { setThemePreference } from "../shared/theme";
 import {
 	getShortcutDefinitionsForGroup,
 	SHORTCUT_GROUPS,
@@ -185,6 +186,9 @@ export function CommandCenter(props: CommandCenterProps) {
 		const settingsLabel = t("navigation.settings");
 		const addSourceLabel = t("commandCenter.addMediaSource");
 		const toggleSidebarLabel = t("definitions.toggleSidebar");
+		const themeSystemLabel = t("commandCenter.themeSystem");
+		const themeLightLabel = t("commandCenter.themeLight");
+		const themeDarkLabel = t("commandCenter.themeDark");
 		const keyboardShortcutsLabel = t("configScreen.keyboardShortcuts");
 
 		return [
@@ -280,6 +284,36 @@ export function CommandCenter(props: CommandCenterProps) {
 				label: toggleSidebarLabel,
 				run: () => props.onToggleSidebar(),
 				shortcutId: "toggleSidebar",
+			},
+			{
+				group: "Actions",
+				icon: Palette,
+				id: "theme-system",
+				keywords: [themeSystemLabel, "theme", "system", "auto", "appearance"],
+				label: themeSystemLabel,
+				run: () => {
+					setThemePreference("system");
+				},
+			},
+			{
+				group: "Actions",
+				icon: Palette,
+				id: "theme-light",
+				keywords: [themeLightLabel, "theme", "light", "bright", "appearance"],
+				label: themeLightLabel,
+				run: () => {
+					setThemePreference("light");
+				},
+			},
+			{
+				group: "Actions",
+				icon: Palette,
+				id: "theme-dark",
+				keywords: [themeDarkLabel, "theme", "dark", "night", "appearance"],
+				label: themeDarkLabel,
+				run: () => {
+					setThemePreference("dark");
+				},
 			},
 			{
 				group: "Actions",

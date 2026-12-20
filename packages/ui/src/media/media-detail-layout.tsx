@@ -210,77 +210,79 @@ export function MediaDetailLayout(props: {
 									</Show>
 								}
 							>
-							<Tabs
-								activationMode="manual"
-								onChange={selectPanel}
-								value={panel()}
-								variant="underline"
-							>
-								<TabsList
-									aria-label={t("mediaDetailLayout.detailPanels")}
-									class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
+								<Tabs
+									activationMode="manual"
+									onChange={selectPanel}
+									value={panel()}
+									variant="underline"
 								>
-									<TabsTrigger class="flex-1" value="metadata">
-										{t("mediaDetailLayout.metadata")}
-									</TabsTrigger>
-									<TabsTrigger class="flex-1" value="related">
-										{t("relatedMedia.relatedMedia")}
-									</TabsTrigger>
-								</TabsList>
-								<div
-									class="flex touch-pan-y touch-pinch-zoom snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
-									data-media-detail-panels
-									onScroll={({ currentTarget }) => {
-										const { scrollLeft, clientWidth } = currentTarget;
-										if (scrollLeft >= clientWidth - 1) setPanel("related");
-										else if (scrollLeft <= 1) setPanel("metadata");
-									}}
-									onTouchStart={(event) => {
-										const touch =
-											event.touches.length === 1 ? event.touches[0] : undefined;
-										swipeStart = touch
-											? { x: touch.clientX, y: touch.clientY }
-											: undefined;
-									}}
-									onTouchEnd={(event) => {
-										const start = swipeStart;
-										swipeStart = undefined;
-										const touch = event.changedTouches[0];
-										if (!start || !touch) return;
-										const horizontal = touch.clientX - start.x;
-										const vertical = touch.clientY - start.y;
-										if (
-											Math.abs(horizontal) > Math.max(64, Math.abs(vertical))
-										) {
-											selectPanel(horizontal < 0 ? "related" : "metadata");
-										}
-									}}
-									onTouchCancel={() => {
-										swipeStart = undefined;
-									}}
-									ref={(element) => {
-										panelScroller = element;
-									}}
-								>
-									<TabsContent
-										aria-hidden={panel() !== "metadata"}
-										class={DETAIL_PANEL_CLASS}
-										forceMount
-										value="metadata"
+									<TabsList
+										aria-label={t("mediaDetailLayout.detailPanels")}
+										class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
 									>
-										{renderMetadata(true)}
-									</TabsContent>
-									<TabsContent
-										aria-hidden={panel() !== "related"}
-										class={DETAIL_PANEL_CLASS}
-										forceMount
-										value="related"
+										<TabsTrigger class="flex-1" value="metadata">
+											{t("mediaDetailLayout.metadata")}
+										</TabsTrigger>
+										<TabsTrigger class="flex-1" value="related">
+											{t("relatedMedia.relatedMedia")}
+										</TabsTrigger>
+									</TabsList>
+									<div
+										class="flex touch-pan-y touch-pinch-zoom snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
+										data-media-detail-panels
+										onScroll={({ currentTarget }) => {
+											const { scrollLeft, clientWidth } = currentTarget;
+											if (scrollLeft >= clientWidth - 1) setPanel("related");
+											else if (scrollLeft <= 1) setPanel("metadata");
+										}}
+										onTouchStart={(event) => {
+											const touch =
+												event.touches.length === 1
+													? event.touches[0]
+													: undefined;
+											swipeStart = touch
+												? { x: touch.clientX, y: touch.clientY }
+												: undefined;
+										}}
+										onTouchEnd={(event) => {
+											const start = swipeStart;
+											swipeStart = undefined;
+											const touch = event.changedTouches[0];
+											if (!start || !touch) return;
+											const horizontal = touch.clientX - start.x;
+											const vertical = touch.clientY - start.y;
+											if (
+												Math.abs(horizontal) > Math.max(64, Math.abs(vertical))
+											) {
+												selectPanel(horizontal < 0 ? "related" : "metadata");
+											}
+										}}
+										onTouchCancel={() => {
+											swipeStart = undefined;
+										}}
+										ref={(element) => {
+											panelScroller = element;
+										}}
 									>
-										<div inert={panel() !== "related"}>{related()}</div>
-									</TabsContent>
-								</div>
-							</Tabs>
-						</Show>
+										<TabsContent
+											aria-hidden={panel() !== "metadata"}
+											class={DETAIL_PANEL_CLASS}
+											forceMount
+											value="metadata"
+										>
+											{renderMetadata(true)}
+										</TabsContent>
+										<TabsContent
+											aria-hidden={panel() !== "related"}
+											class={DETAIL_PANEL_CLASS}
+											forceMount
+											value="related"
+										>
+											<div inert={panel() !== "related"}>{related()}</div>
+										</TabsContent>
+									</div>
+								</Tabs>
+							</Show>
 						</div>
 						<Show when={!mobilePanels()}>{renderMetadata()}</Show>
 					</div>
