@@ -317,6 +317,9 @@ test("End focuses the last virtual media tile outside the mounted rows", async (
 
 	await expect(lastTile).toBeFocused();
 	await expect(lastTile).toBeInViewport();
+	await lastTile.press("Home");
+	await expect(firstTile).toBeFocused();
+	await expect(firstTile).toBeInViewport();
 });
 
 test("virtual media grid stays populated after restoring a deep scroll position", async ({
