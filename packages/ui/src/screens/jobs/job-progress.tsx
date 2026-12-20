@@ -43,7 +43,7 @@ export function JobProgress(props: {
 			when={props.progress}
 		>
 			{(progress) => (
-				<div class="min-w-28 space-y-1">
+				<div class="min-w-20 space-y-1">
 					<div class="flex items-center justify-between gap-2 whitespace-nowrap text-xs tabular-nums">
 						<span>{Math.round(percent())}%</span>
 						<span class="text-muted-foreground">

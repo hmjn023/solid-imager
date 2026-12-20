@@ -20,6 +20,11 @@ export function CollectionBulkActions(props: {
 					value0: String(props.selectedCount),
 				})}
 			</output>
+			<Show when={props.selectedCount === 0}>
+				<p class="w-full text-center text-muted-foreground text-xs sm:w-auto">
+					{t("collectionBulkActions.selectHint")}
+				</p>
+			</Show>
 			<Show when={props.onSelectAll}>
 				<Button
 					class="min-h-11 sm:min-h-9"
@@ -35,10 +40,15 @@ export function CollectionBulkActions(props: {
 			</Show>
 			<Show when={props.onBulkAction}>
 				<Button
-					class="min-h-11 sm:min-h-9"
+					class="min-h-11 disabled:opacity-50 sm:min-h-9"
 					disabled={props.selectedCount === 0}
 					onClick={props.onBulkAction}
 					size="sm"
+					title={
+						props.selectedCount === 0
+							? t("collectionBulkActions.selectHint")
+							: undefined
+					}
 				>
 					{t("searchScreen.runBulkAction")}
 				</Button>

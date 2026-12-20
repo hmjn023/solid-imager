@@ -1,4 +1,5 @@
 import Search from "@lucide/solid/icons/search";
+import { t } from "@solid-imager/i18n";
 import { createSignal, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Button } from "../primitives/button";
@@ -18,6 +19,8 @@ type ComposerOption = {
 	value: string;
 	label: string;
 	description?: string;
+	badge?: string;
+	count?: number;
 };
 
 type ComposerInputProps = {
@@ -146,17 +149,37 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 						defaultFilter={() => true}
 						disallowEmptySelection={false}
 						itemComponent={(item) => (
-							<ComboboxItem item={item.item} class="gap-3">
-								<ComboboxItemLabel class="min-w-0 truncate">
-									{item.item.rawValue.label}
-								</ComboboxItemLabel>
-								<Show when={item.item.rawValue.description}>
-									{(description) => (
-										<span class="shrink-0 text-muted-foreground text-xs">
-											{description()}
+							<ComboboxItem item={item.item} class="gap-2">
+								<div class="flex min-w-0 flex-1 items-center gap-2">
+									<ComboboxItemLabel class="min-w-0 truncate">
+										{item.item.rawValue.label}
+									</ComboboxItemLabel>
+									<Show when={item.item.rawValue.description}>
+										{(description) => (
+											<span class="min-w-0 truncate text-muted-foreground text-xs">
+												{description()}
+											</span>
+										)}
+									</Show>
+								</div>
+								<div class="flex shrink-0 items-center gap-1.5">
+									<Show when={item.item.rawValue.badge}>
+										{(badge) => (
+											<span class="rounded bg-muted px-1.5 py-0.5 font-medium text-label-xs text-muted-foreground">
+												{badge()}
+											</span>
+										)}
+									</Show>
+									<Show when={item.item.rawValue.count !== undefined}>
+										<span class="text-muted-foreground text-xs tabular-nums">
+											{t("searchComposer.tagPostCount", {
+												count: String(
+													item.item.rawValue.count?.toLocaleString(),
+												),
+											})}
 										</span>
-									)}
-								</Show>
+									</Show>
+								</div>
 							</ComboboxItem>
 						)}
 						onChange={handleSelect}
@@ -207,10 +230,18 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 						<Show
 							when={props.virtualized}
 							fallback={
-								<ComboboxContent class="workspace-theme w-popover-large" />
+								<ComboboxContent
+									align="start"
+									class="workspace-theme w-(--anchor-width) min-w-popover-input max-w-md! border border-border bg-popover text-popover-foreground shadow-md animate-none!"
+									collisionPadding={16}
+								/>
 							}
 						>
-							<VirtualComboboxContent class="workspace-theme w-popover-large p-1 shadow-xl" />
+							<VirtualComboboxContent
+								align="start"
+								class="workspace-theme w-(--anchor-width) min-w-popover-input max-w-md! border border-border bg-popover p-1 text-popover-foreground shadow-md animate-none!"
+								collisionPadding={16}
+							/>
 						</Show>
 					</Combobox>
 				</div>

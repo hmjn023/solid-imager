@@ -93,7 +93,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 			<div class="group relative">
 				<div
 					class={cn(
-						"flex aspect-video w-full items-center justify-center overflow-hidden bg-muted",
+						"flex aspect-video w-full items-center justify-center overflow-hidden bg-muted ring-1 ring-inset ring-foreground/10",
 						props.thumbnailContainerClass,
 					)}
 				>
@@ -123,7 +123,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 				<Show when={props.selectable}>
 					<div
 						class={cn(
-							"absolute top-2 right-2 z-10",
+							"absolute top-2 left-2 z-10",
 							props.checkboxContainerClass,
 						)}
 					>
@@ -132,7 +132,7 @@ export function MediaCardItem(props: MediaCardItemProps) {
 							onClick={(event) => event.stopPropagation()}
 							onChange={() => props.onSelect?.(props.media.id)}
 						>
-							<CheckboxControl class="h-5 w-5 rounded border-input bg-card text-primary shadow-2xs focus-visible:ring-ring" />
+							<CheckboxControl class="size-5 rounded-full border-white/90 bg-black/45 text-white shadow-sm backdrop-blur-xs transition-colors hover:bg-black/65 data-[checked]:border-primary data-[checked]:bg-primary data-[checked]:text-primary-foreground focus-visible:ring-ring" />
 							<CheckboxLabel class="sr-only">
 								{t("actions.selectMedia")}
 							</CheckboxLabel>

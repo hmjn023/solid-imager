@@ -66,6 +66,7 @@ export type JobsScreenProps = {
 	) => Promise<unknown>;
 	inspection?: ReturnType<typeof useJobInspection>;
 	buildThumbnailUrl: (args: BuildThumbnailUrlArgs) => string;
+	sourceNames?: ReadonlyMap<string, string>;
 	isRefreshing: Accessor<boolean>;
 	jobs: Accessor<JobDto[]>;
 	onRefresh: () => void | Promise<void>;
@@ -346,6 +347,7 @@ export function JobsScreen(props: JobsScreenProps) {
 											onToggleSelect={toggleJob}
 											selectedJobId={selectedId() ?? null}
 											selectedJobIds={selectedJobIds()}
+											sourceNames={props.sourceNames}
 										/>
 									</Show>
 									<Show when={props.jobs().length > 0}>
@@ -398,6 +400,7 @@ export function JobsScreen(props: JobsScreenProps) {
 						onCancel={props.onCancel}
 						onDownload={props.onDownload}
 						onRetry={props.onRetry}
+						sourceNames={props.sourceNames}
 					/>
 				</Show>
 			</div>

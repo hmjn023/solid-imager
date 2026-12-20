@@ -49,6 +49,7 @@ export function JobsInspector(props: {
 		jobId: string,
 		replacementUploadId?: string,
 	) => void | Promise<void>;
+	sourceNames?: ReadonlyMap<string, string>;
 }) {
 	const [isRetrying, setIsRetrying] = createSignal(false);
 	const [isCancelling, setIsCancelling] = createSignal(false);
@@ -334,8 +335,15 @@ export function JobsInspector(props: {
 											<dt class="text-muted-foreground">
 												{t("labels.source")}
 											</dt>
-											<dd class="min-w-0 break-all text-right text-foreground">
-												{job().mediaSourceId ?? "—"}
+											<dd
+												class="min-w-0 break-all text-right text-foreground"
+												title={job().mediaSourceId ?? undefined}
+											>
+												{(job().mediaSourceId
+													? props.sourceNames?.get(job().mediaSourceId ?? "")
+													: undefined) ??
+													job().mediaSourceId ??
+													"—"}
 											</dd>
 										</div>
 										<div class="flex justify-between gap-3">

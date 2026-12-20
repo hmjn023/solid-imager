@@ -28,11 +28,17 @@ import {
 	MediaDetailToolbar,
 } from "../media/media-detail-layout";
 import { readQueryData, toQueryUiState } from "../shared/query-state";
-import { relatedMediaQueryKeys } from "../query-options/media-query";
+import { relatedMediaQueryKeys } from "../query-options";
+import {
+	createPlaceholderResolver,
+	findCachedMediaPlaceholder,
+} from "./media-detail-placeholder";
 import type {
 	MediaDetailDataRenderProps,
 	MediaDetailScreenProps,
 } from "./media-detail-screen.types";
+
+export { createPlaceholderResolver, findCachedMediaPlaceholder };
 
 export type MediaDetailScreenControllerProps = MediaDetailScreenProps & {
 	renderData: (
@@ -43,15 +49,19 @@ export type MediaDetailScreenControllerProps = MediaDetailScreenProps & {
 
 function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const queryClient = useQueryClient();
+	const resolvePlaceholder = createPlaceholderResolver(queryClient);
 	const [previousMedia, setPreviousMedia] = createSignal<MediaDetails>();
 	const mediaDetails = useQuery<MediaDetails>(() => ({
 		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
 		// Solid Query calls the placeholder function without a previous-data argument.
-		placeholderData: () => untrack(previousMedia),
+		placeholderData: () =>
+			resolvePlaceholder(props.mediaSourceId(), props.mediaId()) ??
+			untrack(previousMedia),
 	}));
 	const state = createMemo(() => toQueryUiState(mediaDetails));
 	createEffect(
 		() => {
+			if (mediaDetails.isPlaceholderData) return undefined;
 			const media = state().data;
 			return media?.id === props.mediaId() &&
 				media.mediaSourceId === props.mediaSourceId()
@@ -135,7 +145,9 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 							const details = createProjection(() => data());
 							return props.renderData({
 								details,
-								isUpdating: () => mediaDetails.isRefetching,
+								isPlaceholder: () => mediaDetails.isPlaceholderData,
+								isUpdating: () =>
+									mediaDetails.isRefetching || mediaDetails.isPlaceholderData,
 								isTransitioning: () =>
 									details.id !== props.mediaId() ||
 									details.mediaSourceId !== props.mediaSourceId(),

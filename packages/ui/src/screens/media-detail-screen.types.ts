@@ -35,6 +35,7 @@ export type MediaDetailScreenProps = {
 
 export type MediaDetailDataRenderProps = {
 	details: MediaDetails;
+	isPlaceholder?: Accessor<boolean>;
 	isTransitioning: Accessor<boolean>;
 	isUpdating: Accessor<boolean>;
 	onUpdate: () => Promise<void>;

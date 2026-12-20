@@ -43,36 +43,6 @@ export type ManagerTransferActions = {
 export const MANAGER_CATEGORIES: ManagerCategory[] = [
 	{
 		get description() {
-			return t("tagDictionary.navigationDescription");
-		},
-		group: "Entities",
-		get label() {
-			return t("tagDictionary.title");
-		},
-		value: "tagDictionary",
-	},
-	{
-		get description() {
-			return t("types.reviewAnalysisNoiseAndDifferencesBetweenSettings");
-		},
-		group: "Tools",
-		get label() {
-			return t("jobTypes.character_clustering");
-		},
-		value: "clustering",
-	},
-	{
-		get description() {
-			return t("types.reviewReassignAndMergeIncorrectRegistrations");
-		},
-		group: "Entities",
-		get label() {
-			return t("types.authorsAndExternalAccounts");
-		},
-		value: "authors",
-	},
-	{
-		get description() {
 			return t("types.collectionsAndWork");
 		},
 		group: "Entities",
@@ -100,6 +70,36 @@ export const MANAGER_CATEGORIES: ManagerCategory[] = [
 			return t("labels.characters");
 		},
 		value: "characters",
+	},
+	{
+		get description() {
+			return t("types.reviewReassignAndMergeIncorrectRegistrations");
+		},
+		group: "Entities",
+		get label() {
+			return t("types.authorsAndExternalAccounts");
+		},
+		value: "authors",
+	},
+	{
+		get description() {
+			return t("tagDictionary.navigationDescription");
+		},
+		group: "Entities",
+		get label() {
+			return t("tagDictionary.title");
+		},
+		value: "tagDictionary",
+	},
+	{
+		get description() {
+			return t("types.reviewAnalysisNoiseAndDifferencesBetweenSettings");
+		},
+		group: "Tools",
+		get label() {
+			return t("jobTypes.character_clustering");
+		},
+		value: "clustering",
 	},
 	{
 		get description() {

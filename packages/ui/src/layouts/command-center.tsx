@@ -25,6 +25,9 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "../primitives/dialog";
+import { requestManagerCategory } from "../screens/manager/category-link";
+import type { ManagerCategoryValue } from "../screens/manager/types";
+import { setThemePreference } from "../shared/theme";
 import {
 	getShortcutDefinitionsForGroup,
 	SHORTCUT_GROUPS,
@@ -33,14 +36,25 @@ import {
 } from "../shortcuts/definitions";
 import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
 import {
+	ArrowDownUp,
+	Binary,
+	Bot,
 	BriefcaseBusiness,
 	ChartColumn,
 	CircleHelp,
 	Clock3,
+	CopyCheck,
+	Folder,
+	Image,
 	Library,
+	Palette,
 	PanelLeftClose,
 	Plus,
+	ScanFace,
 	Settings,
+	Sparkles,
+	Tag,
+	UserRound,
 } from "../workspace/icons";
 
 export type CommandCenterProps = {
@@ -52,7 +66,7 @@ export type CommandCenterProps = {
 	paletteOpen: boolean;
 };
 
-type PaletteActionGroup = "Navigate" | "Actions";
+type PaletteActionGroup = "Navigate" | "Manager" | "Actions";
 
 type PaletteAction = {
 	group: PaletteActionGroup;
@@ -65,25 +79,116 @@ type PaletteAction = {
 	shortcutId?: ShortcutId;
 };
 
-const PALETTE_GROUPS: readonly PaletteActionGroup[] = ["Navigate", "Actions"];
+const PALETTE_GROUPS: readonly PaletteActionGroup[] = [
+	"Navigate",
+	"Manager",
+	"Actions",
+];
 
 function paletteGroupLabel(group: PaletteActionGroup): string {
-	return group === "Actions"
-		? t("entityPanel.actions")
-		: t("commandCenter.navigateGroup");
+	switch (group) {
+		case "Actions":
+			return t("entityPanel.actions");
+		case "Manager":
+			return t("commandCenter.managerGroup");
+		default:
+			return t("commandCenter.navigateGroup");
+	}
 }
+
+const MANAGER_PALETTE_ITEMS: readonly {
+	category: ManagerCategoryValue;
+	icon: Component<{ class?: string; size?: number | string }>;
+	keywords: string[];
+	label: () => string;
+}[] = [
+	{
+		category: "projects",
+		icon: Folder,
+		keywords: ["projects", "collections", "work", "manager"],
+		label: () => t("labels.projects"),
+	},
+	{
+		category: "ips",
+		icon: Library,
+		keywords: ["ip", "ips", "series", "franchises", "manager"],
+		label: () => t("labels.ips"),
+	},
+	{
+		category: "characters",
+		icon: ScanFace,
+		keywords: ["characters", "people", "subjects", "manager"],
+		label: () => t("labels.characters"),
+	},
+	{
+		category: "authors",
+		icon: UserRound,
+		keywords: ["authors", "artists", "accounts", "external", "manager"],
+		label: () => t("types.authorsAndExternalAccounts"),
+	},
+	{
+		category: "tagDictionary",
+		icon: Tag,
+		keywords: ["tags", "dictionary", "translation", "aliases", "manager"],
+		label: () => t("tagDictionary.title"),
+	},
+	{
+		category: "clustering",
+		icon: Sparkles,
+		keywords: ["clustering", "character", "groups", "ccip", "manager"],
+		label: () => t("jobTypes.character_clustering"),
+	},
+	{
+		category: "tagging",
+		icon: Bot,
+		keywords: ["tagging", "bulk", "batch", "ai", "manager"],
+		label: () => t("jobTypes.bulk_tagging_parent"),
+	},
+	{
+		category: "vectors",
+		icon: Binary,
+		keywords: ["vectors", "embeddings", "similarity", "ccip", "manager"],
+		label: () => t("types.vectorExtraction"),
+	},
+	{
+		category: "thumbnails",
+		icon: Image,
+		keywords: ["thumbnails", "cache", "warmup", "images", "manager"],
+		label: () => t("types.thumbnails"),
+	},
+	{
+		category: "duplicates",
+		icon: CopyCheck,
+		keywords: ["duplicates", "matching", "dedupe", "cleanup", "manager"],
+		label: () => t("types.duplicates"),
+	},
+	{
+		category: "transfer",
+		icon: ArrowDownUp,
+		keywords: ["transfer", "export", "import", "restore", "backup", "manager"],
+		label: () => t("types.dataTransfer"),
+	},
+];
 
 export function CommandCenter(props: CommandCenterProps) {
 	const navigate = useNavigate();
 	const [query, setQuery] = createSignal("");
+	const openManagerCategory = (category: ManagerCategoryValue) => {
+		requestManagerCategory(category);
+		void navigate({ to: "/manager" });
+	};
 	const actions = createMemo<PaletteAction[]>(() => {
 		const libraryLabel = t("navigation.library");
 		const managerLabel = t("navigation.manager");
 		const statisticsLabel = t("navigation.statistics");
 		const jobsLabel = t("navigation.jobs");
+		const pixivLabel = t("sidebar.pixiv");
 		const settingsLabel = t("navigation.settings");
 		const addSourceLabel = t("commandCenter.addMediaSource");
 		const toggleSidebarLabel = t("definitions.toggleSidebar");
+		const themeSystemLabel = t("commandCenter.themeSystem");
+		const themeLightLabel = t("commandCenter.themeLight");
+		const themeDarkLabel = t("commandCenter.themeDark");
 		const keyboardShortcutsLabel = t("configScreen.keyboardShortcuts");
 
 		return [
@@ -136,6 +241,14 @@ export function CommandCenter(props: CommandCenterProps) {
 			},
 			{
 				group: "Navigate",
+				icon: Palette,
+				id: "pixiv",
+				keywords: [pixivLabel, "pixiv", "artwork", "ranking", "bookmarks"],
+				label: pixivLabel,
+				run: () => void navigate({ to: "/pixiv" }),
+			},
+			{
+				group: "Navigate",
 				icon: Settings,
 				id: "settings",
 				keywords: [settingsLabel, "preferences", "keyboard", "key", "bindings"],
@@ -143,6 +256,17 @@ export function CommandCenter(props: CommandCenterProps) {
 				run: () => void navigate({ to: "/config" }),
 				shortcutId: "goSettings",
 			},
+			...MANAGER_PALETTE_ITEMS.map((item) => {
+				const label = item.label();
+				return {
+					group: "Manager" as const,
+					icon: item.icon,
+					id: `manager-${item.category}`,
+					keywords: [label, ...item.keywords],
+					label,
+					run: () => openManagerCategory(item.category),
+				};
+			}),
 			{
 				group: "Actions",
 				icon: Plus,
@@ -160,6 +284,36 @@ export function CommandCenter(props: CommandCenterProps) {
 				label: toggleSidebarLabel,
 				run: () => props.onToggleSidebar(),
 				shortcutId: "toggleSidebar",
+			},
+			{
+				group: "Actions",
+				icon: Palette,
+				id: "theme-system",
+				keywords: [themeSystemLabel, "theme", "system", "auto", "appearance"],
+				label: themeSystemLabel,
+				run: () => {
+					setThemePreference("system");
+				},
+			},
+			{
+				group: "Actions",
+				icon: Palette,
+				id: "theme-light",
+				keywords: [themeLightLabel, "theme", "light", "bright", "appearance"],
+				label: themeLightLabel,
+				run: () => {
+					setThemePreference("light");
+				},
+			},
+			{
+				group: "Actions",
+				icon: Palette,
+				id: "theme-dark",
+				keywords: [themeDarkLabel, "theme", "dark", "night", "appearance"],
+				label: themeDarkLabel,
+				run: () => {
+					setThemePreference("dark");
+				},
 			},
 			{
 				group: "Actions",
@@ -183,6 +337,7 @@ export function CommandCenter(props: CommandCenterProps) {
 		Record<PaletteActionGroup, PaletteAction[]>
 	>(() => ({
 		Actions: actions().filter((action) => action.group === "Actions"),
+		Manager: actions().filter((action) => action.group === "Manager"),
 		Navigate: actions().filter((action) => action.group === "Navigate"),
 	}));
 	let pendingDialogAction: (() => void) | undefined;

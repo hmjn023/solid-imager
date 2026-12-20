@@ -10,6 +10,7 @@ import { Button } from "../../primitives/button";
 import {
 	ListSkeleton,
 	LoadingRegion,
+	type MediaGridDensity,
 	MediaGridSkeleton,
 } from "../../primitives/skeleton";
 import { ScanSearch } from "../../workspace/icons";
@@ -19,6 +20,7 @@ export function SourceMediaPendingState(props: {
 	viewMode: SourceMediaViewMode;
 	scrollMode?: "element" | "window";
 	itemAspectRatio?: number;
+	density?: MediaGridDensity;
 }) {
 	return (
 		<LoadingRegion label={t("sourceMediaScreen.loadingMediaList")}>
@@ -32,6 +34,7 @@ export function SourceMediaPendingState(props: {
 									: "3/4"
 								: undefined
 						}
+						density={props.density}
 					/>
 				}
 				when={props.viewMode === "list"}

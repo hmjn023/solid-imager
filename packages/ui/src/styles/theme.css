@@ -43,46 +43,46 @@
 
 	.dark {
 		color-scheme: dark;
-		--background: 160 8% 8%;
-		--surface-subtle: 160 8% 10.5%;
-		--foreground: 150 10% 94%;
-		--muted: 155 7% 17%;
-		--muted-foreground: 150 5% 66%;
-		--subtle-foreground: 150 4% 58%;
-		--accent: 173 35% 18%;
-		--accent-foreground: 171 65% 68%;
-		--popover: 160 7% 13%;
-		--popover-foreground: 150 10% 94%;
-		--border: 155 7% 20%;
-		--input: 155 7% 25%;
-		--card: 160 7% 12%;
-		--card-foreground: 150 10% 94%;
-		--primary: 173 68% 36%;
-		--primary-hover: 173 68% 42%;
-		--primary-foreground: 0 0% 100%;
-		--secondary: 155 7% 17%;
-		--secondary-foreground: 150 10% 94%;
-		--destructive: 4 62% 48%;
-		--destructive-hover: 4 62% 54%;
-		--destructive-foreground: 0 0% 98%;
-		--info: 202 45% 18%;
+		--background: 165 10.5% 7.5%;
+		--surface-subtle: 168 11.1% 8.8%;
+		--foreground: 150 14.3% 94.5%;
+		--muted: 162.9 9.9% 13.9%;
+		--muted-foreground: 155 7.5% 68.6%;
+		--subtle-foreground: 156.9 6.4% 60.2%;
+		--accent: 172.9 45.9% 14.5%;
+		--accent-foreground: 174.2 53% 54.1%;
+		--popover: 162.9 10.8% 12.7%;
+		--popover-foreground: 150 14.3% 94.5%;
+		--border: 162 11.4% 17.3%;
+		--input: 161.5 11.1% 22.9%;
+		--card: 160 11.1% 10.6%;
+		--card-foreground: 150 14.3% 94.5%;
+		--primary: 173.6 64.9% 42.5%;
+		--primary-hover: 174.1 66% 39.2%;
+		--primary-foreground: 168 31.3% 6.3%;
+		--secondary: 162.9 9.9% 13.9%;
+		--secondary-foreground: 150 14.3% 94.5%;
+		--destructive: 3.5 70% 64%;
+		--destructive-hover: 3.8 74% 70%;
+		--destructive-foreground: 4 48.4% 6.1%;
+		--info: 202 45% 16%;
 		--info-foreground: 199 80% 74%;
-		--success: 168 42% 17%;
-		--success-foreground: 166 65% 70%;
-		--warning: 38 52% 17%;
+		--success: 172.9 45.9% 14.5%;
+		--success-foreground: 174.2 53% 62%;
+		--warning: 38 52% 15%;
 		--warning-foreground: 43 92% 72%;
-		--error: 4 45% 19%;
+		--error: 4 45% 17%;
 		--error-foreground: 4 82% 76%;
-		--scrollbar-thumb: 155 6% 40%;
-		--scrollbar-thumb-hover: 155 6% 54%;
-		--ring: 173 65% 46%;
+		--scrollbar-thumb: 155 7% 36%;
+		--scrollbar-thumb-hover: 155 7% 50%;
+		--ring: 174 61.4% 47.5%;
 		--radius: 0.5rem;
 	}
 
-	/* Preserved as a light-surface marker class for existing callers; tokens inherit from :root. */
+	/* Preserved as a marker class for existing callers; color-scheme and tokens inherit from :root/.dark. */
 	.workspace-theme,
 	[data-workspace-theme] {
-		color-scheme: light;
+		color-scheme: inherit;
 	}
 
 	*,
@@ -96,6 +96,37 @@
 		font-feature-settings:
 			"rlig" 1,
 			"calt" 1;
+	}
+
+	* {
+		scrollbar-color: hsl(var(--scrollbar-thumb)) transparent;
+		scrollbar-width: thin;
+	}
+
+	@supports not (scrollbar-color: auto) {
+		* {
+			scrollbar-width: auto;
+		}
+
+		::-webkit-scrollbar {
+			width: 12px;
+			height: 12px;
+		}
+
+		::-webkit-scrollbar-thumb {
+			border: 3px solid transparent;
+			border-radius: 9999px;
+			background-clip: content-box;
+			background-color: hsl(var(--scrollbar-thumb));
+		}
+
+		::-webkit-scrollbar-thumb:hover {
+			background-color: hsl(var(--scrollbar-thumb-hover));
+		}
+
+		::-webkit-scrollbar-corner {
+			display: none;
+		}
 	}
 }
 
@@ -114,37 +145,6 @@
 @media (max-width: 640px) {
 	.container {
 		@apply px-4;
-	}
-}
-
-* {
-	scrollbar-color: hsl(var(--scrollbar-thumb)) transparent;
-	scrollbar-width: thin;
-}
-
-@supports not (scrollbar-color: auto) {
-	* {
-		scrollbar-width: auto;
-	}
-
-	::-webkit-scrollbar {
-		width: 12px;
-		height: 12px;
-	}
-
-	::-webkit-scrollbar-thumb {
-		border: 3px solid transparent;
-		border-radius: 9999px;
-		background-clip: content-box;
-		background-color: hsl(var(--scrollbar-thumb));
-	}
-
-	::-webkit-scrollbar-thumb:hover {
-		background-color: hsl(var(--scrollbar-thumb-hover));
-	}
-
-	::-webkit-scrollbar-corner {
-		display: none;
 	}
 }
 
@@ -226,6 +226,14 @@
 
 @utility max-w-toast-viewport {
 	max-width: calc(100vw - var(--spacing) * 6);
+}
+
+@utility scrollbar-none {
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
 }
 
 @layer components {

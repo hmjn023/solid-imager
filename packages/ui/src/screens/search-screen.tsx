@@ -14,7 +14,9 @@ import type { SearchSourceSelectController } from "../search/search-control-pane
 import {
 	ListSkeleton,
 	LoadingRegion,
+	type MediaGridDensity,
 	MediaGridSkeleton,
+	parseMediaGridDensity,
 } from "../primitives/skeleton";
 import {
 	SourceMediaGrid,
@@ -120,6 +122,8 @@ export function SearchScreen(props: SearchScreenProps) {
 	const addSource = useContext(AddSourceContext) ?? undefined;
 	const [isMounted, setIsMounted] = createSignal(false);
 	const [viewMode, setViewMode] = createSignal<SourceMediaViewMode>("grid");
+	const [gridDensity, setGridDensity] =
+		createSignal<MediaGridDensity>("default");
 	const page = () => props.page;
 	const inspector = createCollectionInspector({
 		enabled: () => Boolean(props.renderMediaPreview),
@@ -183,6 +187,14 @@ export function SearchScreen(props: SearchScreenProps) {
 			// Storage can be unavailable in hardened browser contexts.
 		}
 	};
+	const updateGridDensity = (density: MediaGridDensity) => {
+		setGridDensity(density);
+		try {
+			localStorage.setItem(UI_STORAGE_KEYS.gridDensity, density);
+		} catch {
+			// Storage can be unavailable in hardened browser contexts.
+		}
+	};
 	createEffect(
 		() =>
 			props.onVisibleMediaIdsChange
@@ -208,6 +220,11 @@ export function SearchScreen(props: SearchScreenProps) {
 			if (storedMode === "grid" || storedMode === "list") {
 				setViewMode(storedMode);
 			}
+			setGridDensity(
+				parseMediaGridDensity(
+					readUiStorageValue(localStorage, UI_STORAGE_KEYS.gridDensity),
+				),
+			);
 		} catch {
 			// Keep the SSR-safe default when storage cannot be read.
 		}
@@ -242,6 +259,8 @@ export function SearchScreen(props: SearchScreenProps) {
 				sourceSelectController={props.sourceSelectController}
 				sources={props.sources}
 				updatingLabel={t("searchScreen.updatingSearchResults")}
+				gridDensity={gridDensity()}
+				onGridDensityChange={updateGridDensity}
 				onViewModeChange={updateViewMode}
 				viewMode={viewMode()}
 			/>
@@ -277,7 +296,12 @@ export function SearchScreen(props: SearchScreenProps) {
 						fallback={
 							<LoadingRegion label={t("searchScreen.loadingSearchResults")}>
 								<Show
-									fallback={<MediaGridSkeleton aspectRatio="4/3" />}
+									fallback={
+										<MediaGridSkeleton
+											aspectRatio="4/3"
+											density={gridDensity()}
+										/>
+									}
 									when={viewMode() === "list"}
 								>
 									<ListSkeleton />
@@ -287,7 +311,12 @@ export function SearchScreen(props: SearchScreenProps) {
 						when={canRenderContent()}
 					>
 						<SourceMediaGrid
+							density={gridDensity}
 							detailBasePath={props.detailBasePath}
+							getSourceName={(mediaSourceId) =>
+								props.sources?.find((source) => source.id === mediaSourceId)
+									?.name
+							}
 							emptyState={
 								isUnfiltered() ? (
 									<Show

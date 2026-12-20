@@ -7,7 +7,10 @@ import {
 } from "../media/region-workspace-context";
 import { t } from "@solid-imager/i18n";
 import { Loading, Show, useContext } from "solid-js";
-import { MediaDetailLayout } from "../media/media-detail-layout";
+import {
+	MediaDetailLayout,
+	MediaDetailPlaceholderContext,
+} from "../media/media-detail-layout";
 import { MediaDetailSkeleton } from "../media/media-detail-skeleton";
 import { LoadingRegion } from "../primitives/skeleton";
 import type {
@@ -103,17 +106,21 @@ function MediaDetailBody(props: {
 					: undefined
 			}
 			sidebar={
-				<Show
-					keyed
-					when={`${props.data.details.mediaSourceId}/${props.data.details.id}`}
+				<MediaDetailPlaceholderContext
+					value={props.data.isPlaceholder ?? (() => false)}
 				>
-					{props.screenProps.renderMediaSidebar(
-						props.data.details,
-						props.data.isUpdating,
-						() => void props.data.onUpdate(),
-						props.data.sourceRootPath,
-					)}
-				</Show>
+					<Show
+						keyed
+						when={`${props.data.details.mediaSourceId}/${props.data.details.id}`}
+					>
+						{props.screenProps.renderMediaSidebar(
+							props.data.details,
+							props.data.isUpdating,
+							() => void props.data.onUpdate(),
+							props.data.sourceRootPath,
+						)}
+					</Show>
+				</MediaDetailPlaceholderContext>
 			}
 		/>
 	);

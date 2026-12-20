@@ -58,16 +58,27 @@ const PopoverContent = <T extends ValidComponent = "div">(
 	props: PolymorphicProps<T, PopoverContentProps>,
 ) => {
 	const partProps: PopoverContentProps & { as?: ValidComponent } = props;
-	const others = omit(partProps, "class", "as", "render", "children");
+	const others = omit(
+		partProps,
+		"class",
+		"as",
+		"render",
+		"children",
+		"side",
+		"align",
+		"sideOffset",
+		"collisionPadding",
+	);
 	const context = useContext(PopoverContext);
 	return (
 		<SdkPopoverContent
-			side={popupSide(context.placement)}
-			align={popupAlign(context.placement)}
-			sideOffset={context.gutter ?? 4}
+			side={props.side ?? popupSide(context.placement)}
+			align={props.align ?? popupAlign(context.placement)}
+			sideOffset={props.sideOffset ?? context.gutter ?? 4}
+			collisionPadding={props.collisionPadding ?? 16}
 			render={props.as ? renderAs(() => props.as) : props.render}
 			class={cn(
-				"z-50 max-h-popover-fit-available w-popover-small origin-(--transform-origin) overflow-auto overscroll-contain rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg outline-none motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95",
+				"workspace-theme z-50 max-h-popover-fit-available w-popover-small origin-(--transform-origin) overflow-y-auto overflow-x-hidden overscroll-contain rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95",
 				props.class,
 			)}
 			{...others}

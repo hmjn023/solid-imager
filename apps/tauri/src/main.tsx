@@ -1,4 +1,5 @@
 import { configureClientValidationLocale } from "@solid-imager/ui/validation-locale";
+import { initializeTheme } from "@solid-imager/ui/theme";
 import { initializeBrowserLocale, t } from "@solid-imager/i18n";
 import { WorkspaceSetupFrame } from "@solid-imager/ui/app-shell";
 import { BootstrapStatusScreen } from "@solid-imager/ui/router-status";
@@ -18,6 +19,8 @@ import { configureApiBaseUrl } from "./orpc-client";
 import { createAppRouter } from "./router";
 
 configureClientValidationLocale(initializeBrowserLocale());
+const cleanupTheme = initializeTheme();
+import.meta.hot?.dispose(cleanupTheme);
 
 const root = document.getElementById("app");
 
