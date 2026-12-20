@@ -75,11 +75,10 @@ function includesSpec(specs: string[]): boolean {
 }
 
 // The shared server builds the SPA in parallel and reserves its API origin.
-const includesTauri = includesSpec(tauriSpecs);
 const reserveTauriServer =
 	(!projects.length ||
 		projects.some((name) => matchesGlob("tauri", name.toLowerCase()))) &&
-	includesTauri;
+	includesSpec(tauriSpecs);
 const shareEmbeddings =
 	!devSmoke &&
 	process.env.E2E_FRESH !== "1" &&
@@ -149,10 +148,10 @@ export default defineConfig({
 	projects: [
 		{
 			name: "tauri",
-			// Playwright selects projects. Positional file filters can still
-			// exclude every Tauri spec even when all projects are selected.
+			// UI mode starts every configured project server, even when --project
+			// excludes Tauri. Only serve the SPA when its build and API are reserved.
 			webServer:
-				includesTauri && tauriBaseURL
+				reserveTauriServer && tauriBaseURL
 					? {
 							command:
 								mode === "dev"
