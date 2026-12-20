@@ -622,7 +622,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							}
 						}}
 						open={filterOpen()}
-						placement="bottom-end"
+						placement="bottom-start"
 					>
 						<PopoverTrigger
 							aria-label={t("searchToolbar.searchFiltersValueConditions", {
@@ -728,7 +728,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							</span>
 							<ChevronDown aria-hidden="true" size={13} />
 						</PopoverTrigger>
-						<PopoverContent class="workspace-theme w-64 overflow-x-hidden p-2 shadow-xl">
+						<PopoverContent class="workspace-theme w-64! overflow-x-hidden border-border bg-popover p-2 text-popover-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none">
 							<PopoverTitle class="sr-only">
 								{t("sortControls.sort")}
 							</PopoverTitle>

@@ -63,7 +63,7 @@ function StatePanel(props: StatePanelProps) {
 	return (
 		<section
 			class={cn(
-				"@container min-w-0 rounded-lg border border-border bg-card",
+				"@container w-full min-w-0 rounded-lg border border-border bg-card",
 				props.state === "error" && "border-destructive/30 bg-error/60",
 				props.state === "offline" &&
 					"border-warning-foreground/30 bg-warning/60",

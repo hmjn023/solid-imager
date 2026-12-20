@@ -7,7 +7,6 @@ import {
 	createMemo,
 	createSignal,
 	Match,
-	onCleanup,
 	onSettled,
 	Show,
 	Switch,
@@ -107,7 +106,7 @@ export function ManagerScreen(props: {
 		const unsubscribe = subscribeManagerCategoryRequests((category) => {
 			changeCategory(category);
 		});
-		onCleanup(unsubscribe);
+		return unsubscribe;
 	});
 	createEffect(
 		() => props.manager.activeTab(),
@@ -172,9 +171,9 @@ export function ManagerScreen(props: {
 		>
 			<ManagementScrollArea
 				ref={setScrollRoot}
-				class="@container/manager scroll-pt-24 @4xl/manager:scroll-pt-0"
+				class="@container/manager scroll-pt-24 @3xl/manager:scroll-pt-0"
 			>
-				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @4xl/manager:hidden sm:px-4">
+				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @3xl/manager:hidden sm:px-4">
 					<ManagerCategoryNavigation
 						active={activeCategory()}
 						compact
@@ -183,7 +182,7 @@ export function ManagerScreen(props: {
 					/>
 				</div>
 				<div
-					class={`flex w-full min-w-0 flex-col gap-6 @4xl/manager:flex-row @6xl/manager:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
+					class={`flex w-full min-w-0 flex-col gap-6 @3xl/manager:flex-row @5xl/manager:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
 				>
 					<ManagerCategoryNavigation
 						active={activeCategory()}

@@ -8,7 +8,14 @@ import Library from "@lucide/solid/icons/library";
 import ScanFace from "@lucide/solid/icons/scan-face";
 import Tags from "@lucide/solid/icons/tags";
 import UserRound from "@lucide/solid/icons/user-round";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	onSettled,
+	Show,
+} from "solid-js";
 import { Binary, Sparkles } from "../../workspace/icons";
 import { categoryButtonClass } from "../../workspace/management-layout";
 import { MANAGER_CATEGORIES, type ManagerCategoryValue } from "./types";
@@ -74,12 +81,25 @@ function CompactManagerNavigation(props: {
 	const [selectedGroup, setSelectedGroup] = createSignal<CategoryGroup>(
 		groupForCategory(props.active),
 	);
+	let chipsEl: HTMLDivElement | undefined;
+	const scrollActiveChipIntoView = () => {
+		const activeChip = chipsEl?.querySelector<HTMLButtonElement>(
+			'[aria-current="page"]',
+		);
+		if (activeChip && typeof activeChip.scrollIntoView === "function") {
+			activeChip.scrollIntoView({ inline: "nearest", block: "nearest" });
+		}
+	};
 	createEffect(
 		() => props.active,
 		(active) => {
 			setSelectedGroup(groupForCategory(active));
+			queueMicrotask(scrollActiveChipIntoView);
 		},
 	);
+	onSettled(() => {
+		scrollActiveChipIntoView();
+	});
 	const visibleCategories = createMemo(() =>
 		MANAGER_CATEGORIES.filter((category) => category.group === selectedGroup()),
 	);
@@ -125,7 +145,12 @@ function CompactManagerNavigation(props: {
 					</For>
 				</fieldset>
 			</div>
-			<div class="flex gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5">
+			<div
+				class="flex gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5"
+				ref={(el) => {
+					chipsEl = el;
+				}}
+			>
 				<For each={visibleCategories()}>
 					{(category) => {
 						const isActive = () => props.active === category.value;
@@ -178,7 +203,7 @@ export function ManagerCategoryNavigation(props: {
 	return (
 		<nav
 			aria-label={t("navigation.managerCategories")}
-			class="hidden @4xl/manager:sticky @4xl/manager:top-5 @4xl/manager:block @4xl/manager:w-56 @4xl/manager:shrink-0 @4xl/manager:self-start @4xl/manager:border-r @4xl/manager:border-border @4xl/manager:pr-4 @6xl/manager:w-64"
+			class="hidden @3xl/manager:sticky @3xl/manager:top-5 @3xl/manager:block @3xl/manager:w-52 @3xl/manager:shrink-0 @3xl/manager:self-start @3xl/manager:border-r @3xl/manager:border-border @3xl/manager:pr-4 @5xl/manager:w-60"
 		>
 			<div class="space-y-5">
 				<For each={["Entities", "Tools"] as const}>

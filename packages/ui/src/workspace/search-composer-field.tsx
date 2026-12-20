@@ -230,10 +230,18 @@ export function SearchComposerField<T extends ComposerOption>(props: {
 						<Show
 							when={props.virtualized}
 							fallback={
-								<ComboboxContent class="workspace-theme w-viewport-gutter max-w-dialog-md" />
+								<ComboboxContent
+									align="start"
+									class="workspace-theme w-(--anchor-width) min-w-popover-input max-w-md! border border-border bg-popover text-popover-foreground shadow-md animate-none!"
+									collisionPadding={16}
+								/>
 							}
 						>
-							<VirtualComboboxContent class="workspace-theme w-viewport-gutter max-w-dialog-md p-1 shadow-xl" />
+							<VirtualComboboxContent
+								align="start"
+								class="workspace-theme w-(--anchor-width) min-w-popover-input max-w-md! border border-border bg-popover p-1 text-popover-foreground shadow-md animate-none!"
+								collisionPadding={16}
+							/>
 						</Show>
 					</Combobox>
 				</div>
