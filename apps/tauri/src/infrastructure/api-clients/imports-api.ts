@@ -1,8 +1,9 @@
+import type { ImportEvent } from "@solid-imager/core/events";
 import { createSharedEventSubscription } from "@solid-imager/ui/event-stream";
 import { client } from "~/orpc-client";
 
-export const subscribeImportEvents = createSharedEventSubscription((signal) =>
-	client.imports.events(undefined, { signal }),
+export const subscribeImportEvents = createSharedEventSubscription<ImportEvent>(
+	(signal) => client.imports.events(undefined, { signal }),
 );
 
 export function listPendingImports() {

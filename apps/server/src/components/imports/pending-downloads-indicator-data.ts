@@ -1,10 +1,11 @@
+import type { ImportEvent } from "@solid-imager/core/events";
 import { createSharedEventSubscription } from "@solid-imager/ui/event-stream";
 import type { PendingDownloadsIndicatorProps } from "@solid-imager/ui/pending-downloads-indicator";
 import { getApiOrigin, orpc } from "~/infrastructure/api-clients/orpc-client";
 import { fetchMediaSources } from "~/infrastructure/api-clients/sources-api";
 
-export const subscribeImportEvents = createSharedEventSubscription((signal) =>
-	orpc.imports.events(undefined, { signal }),
+export const subscribeImportEvents = createSharedEventSubscription<ImportEvent>(
+	(signal) => orpc.imports.events(undefined, { signal }),
 );
 
 export const pendingDownloadsIndicatorProps: PendingDownloadsIndicatorProps = {
