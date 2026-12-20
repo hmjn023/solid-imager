@@ -182,7 +182,7 @@ export function useSearchHistoryPersistence(
 			{
 				...getRecord(currentHistoryState()),
 				...(entry ? { searchSnapshot: entry } : {}),
-				searchScrollKey: scrollEntryKey(),
+				searchScrollKey: untrack(scrollEntryKey),
 			},
 			{ ignoreBlocker: true },
 		);
