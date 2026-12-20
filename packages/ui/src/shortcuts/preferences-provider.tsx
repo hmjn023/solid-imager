@@ -1,4 +1,8 @@
-import { createHotkeyHintMode, detectPlatform } from "@tanstack/solid-hotkeys";
+import {
+	createHotkeyHintMode,
+	createSuspendCharacterKeys,
+	detectPlatform,
+} from "@tanstack/solid-hotkeys";
 import {
 	type Accessor,
 	createContext,
@@ -45,6 +49,7 @@ export type ShortcutBindingUpdateResult =
 			readonly status: "unavailable";
 	  };
 
+export const CHARACTER_KEYS_KEY = "solid-imager.suspend-character-keys";
 export const HINT_MODE_KEY = "solid-imager.shortcut-hints";
 type HintMode = "matching" | "all" | "off";
 
@@ -53,6 +58,8 @@ function parseHintMode(value: string | null): HintMode {
 }
 
 export interface ShortcutPreferences {
+	readonly characterKeysSuspended: Accessor<boolean>;
+	readonly setCharacterKeysSuspended: (value: boolean) => void;
 	readonly hintMode: Accessor<HintMode>;
 	readonly setHintMode: (value: string) => void;
 	readonly bindings: Accessor<ShortcutBindings>;
@@ -85,6 +92,8 @@ function unavailableUpdate(): ShortcutBindingUpdateResult {
 }
 
 const DEFAULT_SHORTCUT_PREFERENCES: ShortcutPreferences = {
+	characterKeysSuspended: () => false,
+	setCharacterKeysSuspended: () => undefined,
 	hintMode: () => "matching",
 	setHintMode: () => undefined,
 	bindings: () => DEFAULT_SHORTCUT_BINDINGS,
@@ -131,6 +140,8 @@ export function hasOpenDialog(): boolean {
 
 /** Provides editable shortcut bindings, restoring browser preferences on mount and retaining in-memory changes if storage fails. */
 export const ShortcutPreferencesProvider: ParentComponent = (props) => {
+	const [characterKeysSuspended, setCharacterKeysSuspended] =
+		createSuspendCharacterKeys();
 	const [hintMode, setHintMode] = createHotkeyHintMode();
 	const [bindings, setBindings] = createSignal<ShortcutBindings>(
 		DEFAULT_SHORTCUT_BINDINGS,
@@ -202,6 +213,15 @@ export const ShortcutPreferencesProvider: ParentComponent = (props) => {
 	};
 
 	const contextValue: ShortcutPreferences = {
+		characterKeysSuspended,
+		setCharacterKeysSuspended: (value) => {
+			setCharacterKeysSuspended(value);
+			try {
+				storage?.setItem(CHARACTER_KEYS_KEY, String(value));
+			} catch {
+				/* Keep the setting in memory. */
+			}
+		},
 		hintMode: () => parseHintMode(hintMode()),
 		setHintMode: (value) => {
 			const mode = parseHintMode(value);
@@ -253,6 +273,7 @@ export const ShortcutPreferencesProvider: ParentComponent = (props) => {
 		}
 
 		try {
+			setCharacterKeysSuspended(storage.getItem(CHARACTER_KEYS_KEY) === "true");
 			setHintMode(parseHintMode(storage.getItem(HINT_MODE_KEY)));
 			setBindings(
 				parseStoredShortcutPreferences(

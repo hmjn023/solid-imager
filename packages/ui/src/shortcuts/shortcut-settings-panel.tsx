@@ -318,6 +318,32 @@ export function ShortcutSettingsPanel(
 						<option value="off">{t("shortcutSettingsPanel.never")}</option>
 					</select>
 				</div>
+				<div class="grid min-w-0 gap-1">
+					<div class="flex items-center gap-2">
+						<input
+							type="checkbox"
+							id={idPrefix + "-characters"}
+							class="size-4 accent-primary"
+							disabled={!optionalPreferences}
+							checked={preferences.characterKeysSuspended()}
+							aria-describedby={idPrefix + "-characters-help"}
+							onChange={(event) =>
+								preferences.setCharacterKeysSuspended(
+									event.currentTarget.checked,
+								)
+							}
+						/>
+						<label for={idPrefix + "-characters"} class="font-medium">
+							{t("shortcutSettingsPanel.suspendCharacters")}
+						</label>
+					</div>
+					<p
+						id={idPrefix + "-characters-help"}
+						class="text-muted-foreground text-xs"
+					>
+						{t("shortcutSettingsPanel.suspendHelp")}
+					</p>
+				</div>
 			</div>
 
 			<div class="divide-y divide-border">

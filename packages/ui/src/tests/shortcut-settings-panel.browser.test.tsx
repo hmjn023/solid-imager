@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { ShortcutHint } from "../shortcuts/shortcut-kbd";
 import {
+	CHARACTER_KEYS_KEY,
 	HINT_MODE_KEY,
 	ShortcutPreferencesProvider,
 } from "../shortcuts/preferences-provider";
@@ -176,4 +177,53 @@ test("reveals registered hints on hold and remembers the display mode", async ({
 	await expect.element(select).toHaveValue("all");
 	await select.selectOptions("off");
 	await expect.element(hint).not.toBeInTheDocument();
+});
+
+test("suspends only unmodified character shortcuts across mounts", async ({
+	onTestFinished,
+}) => {
+	const previous = localStorage.getItem(CHARACTER_KEYS_KEY);
+	localStorage.removeItem(CHARACTER_KEYS_KEY);
+	const single = vi.fn(),
+		modified = vi.fn();
+	function Bindings() {
+		createAppShortcut("goLibrary", modified);
+		createAppShortcut("focusSearch", single);
+		createAppShortcut("viewGrid", single);
+		createAppShortcut("viewList", single);
+		return null;
+	}
+	const mount = () =>
+		renderComponent(() => (
+			<ShortcutPreferencesProvider>
+				<ShortcutSettingsPanel />
+				<Bindings />
+			</ShortcutPreferencesProvider>
+		));
+	let dispose = mount();
+	onTestFinished(() => {
+		dispose();
+		if (previous === null) localStorage.removeItem(CHARACTER_KEYS_KEY);
+		else localStorage.setItem(CHARACTER_KEYS_KEY, previous);
+	});
+	const checkbox = page.getByRole("checkbox", {
+		name: t("shortcutSettingsPanel.suspendCharacters"),
+	});
+	const heading = page.getByRole("heading", {
+		name: t("configScreen.keyboardShortcuts"),
+	});
+	await checkbox.click();
+	await heading.click();
+	await userEvent.keyboard("/12{Alt>}1{/Alt}");
+	expect(single).not.toHaveBeenCalled();
+	expect(modified).toHaveBeenCalledTimes(1);
+	dispose();
+	dispose = mount();
+	await expect.element(checkbox).toBeChecked();
+	await userEvent.keyboard("/12");
+	expect(single).not.toHaveBeenCalled();
+	await checkbox.click();
+	await heading.click();
+	await userEvent.keyboard("/12");
+	expect(single).toHaveBeenCalledTimes(3);
 });

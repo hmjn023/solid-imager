@@ -1904,6 +1904,10 @@ export const ja = defineLocale({
 	"shortcutSettingsPanel.matching": "修飾キーの長押しで表示",
 	"shortcutSettingsPanel.always": "常に表示",
 	"shortcutSettingsPanel.never": "表示しない",
+	"shortcutSettingsPanel.suspendCharacters":
+		"文字キー単独のショートカットを無効にする",
+	"shortcutSettingsPanel.suspendHelp":
+		"「/」「1」「2」などが対象です。Ctrl や Alt との組み合わせは引き続き使えます。",
 	"shortcutSettingsPanel.resetAll": "すべてリセット",
 	"shortcutSettingsPanel.shortcutPreferencesAreUnavailableBecauseTheSettingsProviderIs":
 		"設定プロバイダーがないためショートカット設定を利用できません。",
