@@ -2,6 +2,18 @@
 
 構成・共通規約・検証コマンドは [AGENTS.md](../AGENTS.md) を参照する。
 
+## デザインシステムの差分確認
+
+`bun run design:lint` は現在の `DESIGN.md` を検査する。`bun run design:diff` はローカルに取得済みの `origin/develop`（なければ `develop`）の `DESIGN.md` と作業ツリーを比較し、色・書体・角丸・余白・コンポーネントの変更と指摘件数の増減を JSON で出力する。自動で fetch はしない。
+
+```bash
+bun run design:diff
+bun run design:diff HEAD
+bun run design:diff origin/develop /tmp/proposed-design.md
+```
+
+終了コードは指摘の増加なしが 0、エラーまたは警告の件数が増えると 1、比較元の不明な参照や入力の読み込み失敗は 2。トークンの値が変わっただけでは失敗しない。
+
 ## セットアップ
 
 リポジトリルートで依存をインストールし、初回はサーバー環境変数を設定する。
