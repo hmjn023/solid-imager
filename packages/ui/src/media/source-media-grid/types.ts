@@ -4,12 +4,15 @@ import type { JSX } from "@solidjs/web";
 import type { Accessor, Setter } from "solid-js";
 import type { MediaCollectionSelectionMode } from "../../hooks/use-media-collection-selection";
 import type { MediaGridImageLoadPolicy } from "../media-grid-item";
+import type { MediaGridDensity } from "../../primitives/skeleton";
 import type { QueryUiState } from "../../shared/query-state";
 
 export type SourceMediaViewMode = "grid" | "list";
 
 export type SourceMediaGridProps = {
 	detailBasePath?: string;
+	density?: Accessor<MediaGridDensity>;
+	getSourceName?: (mediaSourceId: string) => string | undefined;
 	itemAspectRatio?: number;
 	scrollMode?: "element" | "window";
 	mediaResults: Accessor<Media[]>;

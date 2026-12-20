@@ -5,10 +5,66 @@ import { Repeat } from "solid-js";
 import { Card, CardContent, CardHeader } from "./card";
 import { cn } from "../utils/cn";
 
+export type MediaGridDensity = "compact" | "default" | "large";
+
+export const MEDIA_GRID_DENSITY_VALUES = [
+	"compact",
+	"default",
+	"large",
+] as const satisfies readonly MediaGridDensity[];
+
+export function parseMediaGridDensity(
+	value: string | null | undefined,
+): MediaGridDensity {
+	if (value === "compact" || value === "large") return value;
+	return "default";
+}
+
 export const mediaGridClassName =
 	"grid grid-cols-2 gap-3 @[30rem]:grid-cols-3 @[40rem]:grid-cols-4 @[50rem]:grid-cols-5 @[60rem]:grid-cols-6 @[65rem]:grid-cols-7 @[70rem]:grid-cols-8";
 
-export function getMediaGridColumnCount(width: number): number {
+const MEDIA_GRID_COMPACT_CLASS_NAME =
+	"grid grid-cols-3 gap-2 @[30rem]:grid-cols-4 @[40rem]:grid-cols-5 @[50rem]:grid-cols-7 @[60rem]:grid-cols-8 @[70rem]:grid-cols-10";
+
+const MEDIA_GRID_LARGE_CLASS_NAME =
+	"grid grid-cols-1 gap-4 @[24rem]:grid-cols-2 @[40rem]:grid-cols-3 @[55rem]:grid-cols-4 @[70rem]:grid-cols-5 @[88rem]:grid-cols-6";
+
+export function getMediaGridClassName(
+	density: MediaGridDensity = "default",
+): string {
+	if (density === "compact") return MEDIA_GRID_COMPACT_CLASS_NAME;
+	if (density === "large") return MEDIA_GRID_LARGE_CLASS_NAME;
+	return mediaGridClassName;
+}
+
+export function getMediaGridGapPx(
+	density: MediaGridDensity = "default",
+): number {
+	if (density === "compact") return 8;
+	if (density === "large") return 16;
+	return 12;
+}
+
+export function getMediaGridColumnCount(
+	width: number,
+	density: MediaGridDensity = "default",
+): number {
+	if (density === "compact") {
+		if (width >= 1120) return 10;
+		if (width >= 960) return 8;
+		if (width >= 800) return 7;
+		if (width >= 640) return 5;
+		if (width >= 480) return 4;
+		return 3;
+	}
+	if (density === "large") {
+		if (width >= 1408) return 6;
+		if (width >= 1120) return 5;
+		if (width >= 880) return 4;
+		if (width >= 640) return 3;
+		if (width >= 384) return 2;
+		return 1;
+	}
 	if (width >= 1120) return 8;
 	if (width >= 1040) return 7;
 	if (width >= 960) return 6;
@@ -119,6 +175,7 @@ export type MediaGridSkeletonProps = {
 	aspectRatio?: "3/4" | "4/3";
 	class?: string;
 	count?: number;
+	density?: MediaGridDensity;
 };
 
 export function MediaGridSkeleton(props: MediaGridSkeletonProps) {
@@ -128,7 +185,7 @@ export function MediaGridSkeleton(props: MediaGridSkeletonProps) {
 			class="@container w-full"
 			data-skeleton="media-grid"
 		>
-			<div class={cn(mediaGridClassName, props.class)}>
+			<div class={cn(getMediaGridClassName(props.density), props.class)}>
 				<Repeat count={normalizeSkeletonCount(props.count ?? 32)}>
 					{() => (
 						<Skeleton

@@ -23,7 +23,9 @@ import { MediaDeleteDialog } from "../media/media-delete-dialog";
 import {
 	ListSkeleton,
 	LoadingRegion,
+	type MediaGridDensity,
 	MediaGridSkeleton,
+	parseMediaGridDensity,
 } from "../primitives/skeleton";
 import {
 	SourceMediaGrid,
@@ -50,6 +52,8 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 	const searchState = useRenderedSearchState();
 	const [isMounted, setIsMounted] = createSignal(false);
 	const [viewMode, setViewMode] = createSignal<SourceMediaViewMode>("grid");
+	const [gridDensity, setGridDensity] =
+		createSignal<MediaGridDensity>("default");
 	const filePicker = createFileInputController();
 	const page = () => props.page;
 	const inspector = createCollectionInspector({
@@ -100,6 +104,14 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 			// Storage can be unavailable in hardened browser contexts.
 		}
 	};
+	const updateGridDensity = (density: MediaGridDensity) => {
+		setGridDensity(density);
+		try {
+			localStorage.setItem(UI_STORAGE_KEYS.gridDensity, density);
+		} catch {
+			// Storage can be unavailable in hardened browser contexts.
+		}
+	};
 
 	onSettled(() => {
 		setIsMounted(true);
@@ -111,6 +123,11 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 			if (storedMode === "grid" || storedMode === "list") {
 				setViewMode(storedMode);
 			}
+			setGridDensity(
+				parseMediaGridDensity(
+					readUiStorageValue(localStorage, UI_STORAGE_KEYS.gridDensity),
+				),
+			);
 		} catch {
 			// Keep the SSR-safe default when storage cannot be read.
 		}
@@ -196,6 +213,8 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					props.mediaSourceName?.() ?? t("sourceMediaScreen.mediaList")
 				}
 				updatingLabel={t("sourceMediaScreen.updatingMediaList")}
+				gridDensity={gridDensity()}
+				onGridDensityChange={updateGridDensity}
 				onViewModeChange={updateViewMode}
 				viewMode={viewMode()}
 			/>
@@ -235,7 +254,12 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 						fallback={
 							<LoadingRegion label={t("sourceMediaScreen.loadingMediaList")}>
 								<Show
-									fallback={<MediaGridSkeleton aspectRatio="4/3" />}
+									fallback={
+										<MediaGridSkeleton
+											aspectRatio="4/3"
+											density={gridDensity()}
+										/>
+									}
 									when={viewMode() === "list"}
 								>
 									<ListSkeleton />
@@ -246,7 +270,9 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					>
 						<SourceMediaGrid
 							contextMenuMediaId={page().contextMenuMediaId}
+							density={gridDensity}
 							detailBasePath={props.detailBasePath}
+							getSourceName={() => props.mediaSourceName?.()}
 							emptyState={
 								showEmptySource() ? (
 									<EmptyState

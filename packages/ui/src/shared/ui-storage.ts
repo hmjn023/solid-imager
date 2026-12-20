@@ -3,6 +3,7 @@ export const UI_STORAGE_KEYS = {
 	sidebarExpanded: "solid-imager:sidebar-expanded",
 	searchViewMode: "solid-imager:search:view-mode",
 	sourceViewMode: "solid-imager:source-media:view-mode",
+	gridDensity: "solid-imager:collection:grid-density",
 	mediaContext: "solid-imager:media-context",
 	mediaReturn: "solid-imager:media-return",
 	relatedMediaSeeds: "solid-imager:related-media-seeds:v1",

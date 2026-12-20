@@ -1,8 +1,12 @@
+import Check from "@lucide/solid/icons/check";
 import { mediaTypeLabel } from "../shared/display-labels";
 import type { Media } from "@solid-imager/core/media";
 import type { JSX } from "@solidjs/web";
-import { merge, Show } from "solid-js";
+import { createContext, merge, Show, useContext } from "solid-js";
 import { cn } from "../utils/cn";
+
+/** Set by SourceMediaGrid when it renders its own interactive top-left selection button. */
+export const MediaGridSelectionControlContext = createContext(false);
 
 export const MEDIA_GRID_IMAGE_SIZES =
 	"(min-width: 1536px) 12vw, (min-width: 1120px) 14vw, (min-width: 960px) 17vw, (min-width: 640px) 25vw, 50vw";
@@ -129,6 +133,9 @@ export function MediaGridTile(
 	},
 ) {
 	const LinkComponent = props.linkComponent;
+	const hasExternalSelectionControl = useContext(
+		MediaGridSelectionControlContext,
+	);
 
 	return (
 		<LinkComponent
@@ -147,17 +154,24 @@ export function MediaGridTile(
 			onClick={undefined}
 			onContextMenu={(event) => props.onContextMenu?.(event)}
 		>
-			<Show when={props.isBulkSelectMode || Boolean(props.isSelected)}>
+			<Show
+				when={
+					!hasExternalSelectionControl &&
+					(props.isBulkSelectMode || Boolean(props.isSelected))
+				}
+			>
 				<span
 					aria-hidden="true"
 					class={cn(
-						"absolute top-2 right-2 z-10 flex size-6 items-center justify-center rounded-full border font-bold text-xs shadow-sm",
+						"absolute top-2 left-2 z-10 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs transition-colors",
 						props.isSelected
 							? "border-primary bg-primary text-primary-foreground"
-							: "border-border bg-background/80 text-foreground",
+							: "border-white/90 bg-black/45 text-white",
 					)}
 				>
-					{props.isSelected ? "✓" : ""}
+					<Show when={props.isSelected}>
+						<Check aria-hidden="true" size={14} stroke-width={2.75} />
+					</Show>
 				</span>
 			</Show>
 
@@ -199,6 +213,12 @@ export function MediaGridTile(
 					width: props.width,
 				})}
 			</Show>
+
+			{/* Subtle inner frame so white-background illustrations separate cleanly from the canvas. */}
+			<span
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-0 rounded-md ring-1 ring-inset ring-black/10 dark:ring-white/10"
+			/>
 
 			<div
 				class={cn(

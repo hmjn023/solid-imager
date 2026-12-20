@@ -2002,7 +2002,7 @@ export const ja = defineLocale({
 	"sourceMediaGrid.couldNotConnectToTheAPI": "API接続に失敗しました",
 	"sourceMediaGrid.couldNotLoadTheMediaList":
 		"メディア一覧を読み込めませんでした",
-	"sourceMediaGrid.dimensions": "サイズ",
+	"sourceMediaGrid.dimensions": "解像度",
 	"sourceMediaGrid.enter": "Enter",
 	"sourceMediaGrid.mediaListActionTarget": "メディア一覧の操作対象",
 	"sourceMediaGrid.mediaListValueItems": "メディア一覧。{value0}件。",
@@ -2246,4 +2246,23 @@ export const ja = defineLocale({
 	"jobsScreen.couldNotLoadBatchTargets": "バッチ対象を読み込めませんでした",
 	"oppaiOracleModal.failedToAnalyzeImage":
 		"OppaiOracle解析の実行に失敗しました",
+	"collectionBulkActions.selectHint":
+		"選択するメディアをクリック（Shift+クリックで範囲選択）",
+	"searchToolbar.activeFilters": "適用中の条件",
+	"searchToolbar.gridDensity": "サムネイルサイズ",
+	"searchToolbar.gridDensityCompact": "小",
+	"searchToolbar.gridDensityCompactLabel": "小（高密度）",
+	"searchToolbar.gridDensityDefault": "中",
+	"searchToolbar.gridDensityDefaultLabel": "中（標準）",
+	"searchToolbar.gridDensityLarge": "大",
+	"searchToolbar.gridDensityLargeLabel": "大（ゆったり）",
+	"searchToolbar.advancedConditionSummary": "詳細条件 ({count}件)",
+	"searchToolbar.removeAdvancedCondition": "詳細条件を解除",
+	"searchToolbar.removeSourceFilter": "ソース絞り込み「{name}」を解除",
+	"searchToolbar.sourcePrefix": "source",
+	"sortControls.sortAscending": "昇順で並び替え",
+	"sortControls.sortDescending": "降順で並び替え",
+	"sortControls.clickToToggleOrder": "再クリックで昇順・降順を切り替え",
+	"sourceMediaGrid.deselectValue": "{value0}の選択を解除",
+	"searchComposer.tagPostCount": "{count}件",
 });
