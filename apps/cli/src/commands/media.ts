@@ -1,3 +1,4 @@
+import { renderSearch } from "./human-output";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -292,6 +293,7 @@ export const mediaCmd = Cli.create("media", { description: "Media operations" })
 		description: "Search media",
 		options: searchOptions,
 		run: searchHandler,
+		render: renderSearch,
 	})
 	.command("view", {
 		description:
