@@ -1903,6 +1903,14 @@ export const en = defineMessages({
 	"shortcutSettingsPanel.recordingPressTheNewShortcutEscapeToCancelOr":
 		"Recording. Press the new shortcut, Escape to cancel, or Backspace/Delete to disable it.",
 	"shortcutSettingsPanel.reset": "Reset",
+	"shortcutSettingsPanel.hints": "Shortcut hints",
+	"shortcutSettingsPanel.matching": "Show when holding a modifier",
+	"shortcutSettingsPanel.always": "Always show",
+	"shortcutSettingsPanel.never": "Never show",
+	"shortcutSettingsPanel.suspendCharacters":
+		"Disable single-character shortcuts",
+	"shortcutSettingsPanel.suspendHelp":
+		"Applies to keys like /, 1 and 2. Shortcuts with Ctrl or Alt still work.",
 	"shortcutSettingsPanel.resetAll": "Reset all",
 	"shortcutSettingsPanel.shortcutPreferencesAreUnavailableBecauseTheSettingsProviderIs":
 		"Shortcut preferences are unavailable because the settings provider is not mounted.",

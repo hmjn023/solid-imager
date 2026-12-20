@@ -241,10 +241,16 @@ dev、Tauri 単独、単一のデスクトップ用 spec は既定で1ワーカ�
 | [インポートバッチの再試行](../packages/db/src/repositories/import-batch-retry.oracle.test.ts) | 子工程の進行や再試行に対して、対象単位の親バッチ集計と成功済み工程の保持を PGlite で照合する | スキャン・アップロードの中断や、複数の DB 接続からの同時更新 |
 | [TAR バックアップの再復元](../apps/server/src/tests/integration/backup-tar-replay.oracle.test.ts) | 同じ TAR を繰り返し復元し、パスごとの原本、メディア種別、タグ、復元先の ID と無関係な既存データを一時ディレクトリと PGlite で照合する | リモートストレージ。COPY と中断後の再実行は下記を参照 |
 
-オラクルだけを実行する場合は `bun run test oracle.test` を使う。`oracle-gaps` は対象パッケージから実行できる。
+オラクルだけを実行する場合は `bun run test oracle.test` を使う。通常の Vitest と別に、リポジトリのルートから `bun run oracle:gaps` で変異テストを実行できる。Node 22.13 以降の 22 系、または 23.4 以降ではパッケージごとの `evidence.sqlite` を自動で再利用する。
+
+- 通常は同じ入力・シードで再実行し、レポートと同じ場所にある `results.json` の `evidence.reused` と `computed` を見る。
+- 同じコマンドに `--audit-reuse 1` を追加すると、再利用した変異をすべて再判定する。`audited` が 0 なら監査対象がない。`differed` に差異が出たら `--no-store` で読み書きを止めて再検査する。
+- 実行時の環境変数も入力になるため、監査でも同じスクリプト名を使う。`bun run oracle:verify-reuse` は下記の検索条件から4変異を抽出し、通常・再利用・監査・キャッシュなしで判定が一致することを検査する。変異をすべて検出できるかは別途レポートで確認する。
+
+既存のパッケージ単位の実行方法も使える。
 
 ```bash
-bun run --cwd packages/core oracle-gaps --package . --source src/domain/search/logic.ts --seed 7351 --contexts 2
+bun run oracle:gaps --package packages/core --source src/domain/search/logic.ts --seed 7351 --contexts 2
 bun run --cwd packages/db oracle-gaps --package . --source src/repositories/job-repository.ts --seed 14113 --contexts 2 --pool forks --only repositories/job-repository.ts:M46,repositories/job-repository.ts:M50,repositories/job-repository.ts:M297,repositories/job-repository.ts:M451,repositories/job-repository.ts:M494,repositories/job-repository.ts:M499,repositories/job-repository.ts:M547
 bun run --cwd packages/application oracle-gaps --package . --source src/services/media-transfer-service.ts,src/services/media-deletion-effects.ts --seed 1523 --contexts 2 --sample 48
 ```

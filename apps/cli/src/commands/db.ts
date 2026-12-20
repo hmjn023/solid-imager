@@ -1,3 +1,4 @@
+import { renderDump } from "./human-output";
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
 import path from "node:path";
@@ -100,6 +101,7 @@ export const dbCmd = Cli.create("db", {
 })
 	.command("dump", {
 		description: "Dump the local database",
+		render: renderDump,
 		options: z.object({
 			format: z
 				.enum(["sql", "json", "zip"])
