@@ -4,8 +4,10 @@ import { AuthorManagementPanel } from "./manager/authors";
 import type { AuthorManagementActions } from "./manager/authors.types";
 import {
 	createEffect,
+	createMemo,
 	createSignal,
 	Match,
+	onCleanup,
 	onSettled,
 	Show,
 	Switch,
@@ -22,16 +24,22 @@ import type { UseManagerPageResult } from "../hooks/use-manager-page";
 import {
 	MANAGEMENT_CONTENT_PADDING,
 	ManagementHeader,
-	ManagementMobileCategory,
 	ManagementScreen,
 	ManagementScrollArea,
 } from "../workspace/management-layout";
 import { BatchToolPanel } from "./manager/batch-tools";
+import {
+	consumePendingManagerCategory,
+	subscribeManagerCategoryRequests,
+} from "./manager/category-link";
 import { DataTransferPanel } from "./manager/data-transfer";
 import { ManagerDialogs } from "./manager/dialogs";
 import { DuplicateToolPanel } from "./manager/duplicates";
 import { EntityTablePanel, ManagerTableSkeleton } from "./manager/entity-panel";
-import { ManagerCategoryNavigation } from "./manager/navigation";
+import {
+	type ManagerCategoryCounts,
+	ManagerCategoryNavigation,
+} from "./manager/navigation";
 import {
 	TagDictionaryPanel,
 	type TagDictionaryActions,
@@ -66,21 +74,40 @@ export function ManagerScreen(props: {
 	const [selectedId, setSelectedId] = createSignal<string | null>(null);
 	const [activeCategory, setActiveCategory] =
 		createSignal<ManagerCategoryValue>("projects");
-	onSettled(() => {
-		try {
-			if (
-				sessionStorage.getItem("solid-imager:manager:tag-dictionary-open") ===
-				"1"
-			) {
-				setActiveCategory("tagDictionary");
-			} else if (
-				sessionStorage.getItem("solid-imager:manager:clustering-open") === "1"
-			) {
-				setActiveCategory("clustering");
-			}
-		} catch {
-			// Storage can be disabled.
+	const categoryCounts = createMemo<ManagerCategoryCounts>(() => {
+		const states = props.manager.queryStates();
+		const counts: ManagerCategoryCounts = {};
+		if (states.projects.data) counts.projects = states.projects.data.length;
+		if (states.ips.data) counts.ips = states.ips.data.length;
+		if (states.characters.data) {
+			counts.characters = states.characters.data.length;
 		}
+		return counts;
+	});
+	onSettled(() => {
+		const pending = consumePendingManagerCategory();
+		if (pending) {
+			changeCategory(pending);
+		} else {
+			try {
+				if (
+					sessionStorage.getItem("solid-imager:manager:tag-dictionary-open") ===
+					"1"
+				) {
+					setActiveCategory("tagDictionary");
+				} else if (
+					sessionStorage.getItem("solid-imager:manager:clustering-open") === "1"
+				) {
+					setActiveCategory("clustering");
+				}
+			} catch {
+				// Storage can be disabled.
+			}
+		}
+		const unsubscribe = subscribeManagerCategoryRequests((category) => {
+			changeCategory(category);
+		});
+		onCleanup(unsubscribe);
 	});
 	createEffect(
 		() => props.manager.activeTab(),
@@ -145,20 +172,22 @@ export function ManagerScreen(props: {
 		>
 			<ManagementScrollArea
 				ref={setScrollRoot}
-				class="scroll-pt-16 lg:scroll-pt-0"
+				class="@container/manager scroll-pt-24 @4xl/manager:scroll-pt-0"
 			>
-				<ManagementMobileCategory>
+				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @4xl/manager:hidden sm:px-4">
 					<ManagerCategoryNavigation
 						active={activeCategory()}
 						compact
+						counts={categoryCounts()}
 						onChange={changeCategory}
 					/>
-				</ManagementMobileCategory>
+				</div>
 				<div
-					class={`flex w-full min-w-0 flex-col gap-6 lg:flex-row xl:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
+					class={`flex w-full min-w-0 flex-col gap-6 @4xl/manager:flex-row @6xl/manager:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
 				>
 					<ManagerCategoryNavigation
 						active={activeCategory()}
+						counts={categoryCounts()}
 						onChange={changeCategory}
 					/>
 

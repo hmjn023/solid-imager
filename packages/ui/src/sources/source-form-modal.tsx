@@ -210,22 +210,39 @@ type SourceTextInputProps = {
 	onBlur: () => void;
 	onChange: (value: string) => void;
 	placeholder?: string;
+	required?: boolean;
 	type?: "text" | "password";
 };
+
+function RequiredMark() {
+	return (
+		<span aria-hidden="true" class="ml-0.5 text-destructive">
+			*
+		</span>
+	);
+}
 
 function SourceTextInput(props: SourceTextInputProps) {
 	const errorMessage = () => getFormErrorMessage(props.errors[0]);
 	return (
 		<TextField
-			class="space-y-2"
+			class="gap-1.5"
+			required={props.required}
 			validationState={props.errors.length > 0 ? "invalid" : "valid"}
 		>
-			<TextFieldLabel>{props.label}</TextFieldLabel>
+			<TextFieldLabel class="leading-normal">
+				{props.label}
+				<Show when={props.required}>
+					<RequiredMark />
+				</Show>
+			</TextFieldLabel>
 			<TextFieldInput
+				aria-required={props.required ? "true" : undefined}
 				id={props.id}
 				onBlur={props.onBlur}
 				onInput={(event) => props.onChange(event.currentTarget.value)}
 				placeholder={props.placeholder}
+				required={props.required}
 				type={props.type ?? "text"}
 				value={props.value}
 			/>
@@ -254,13 +271,14 @@ export function SourceFormModal(props: SourceFormModalProps) {
 		}
 		return emptySourceFormValues(fallbackType);
 	};
+	const requireS3Secrets = () => props.editingSource?.type !== "s3";
 	const form = createForm(() => ({
 		defaultValues: defaultValues(),
 		listeners: {
 			onChange: () => setSubmitError(null),
 		},
 		validators: {
-			onSubmit: createSourceFormSchema(props.editingSource?.type !== "s3"),
+			onSubmit: createSourceFormSchema(requireS3Secrets()),
 		},
 		onSubmit: async ({ value }) => {
 			setSubmitError(null);
@@ -320,7 +338,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 				open={props.isOpen}
 			>
 				<DialogContent
-					class="workspace-theme sm:max-w-dialog-sm"
+					class="workspace-theme flex max-h-dialog-safe flex-col gap-0 overflow-hidden p-0 sm:max-w-dialog-sm"
 					closeDisabled={isSubmitting()}
 					onCloseAutoFocus={(event) => {
 						if (restoreFocusElement?.isConnected) {
@@ -329,7 +347,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 						}
 					}}
 				>
-					<DialogHeader>
+					<DialogHeader class="static border-border/60 border-b px-6 pt-6 pb-4 pr-12">
 						<DialogTitle>
 							{props.editingSource
 								? t("sourceFormModal.editSource")
@@ -344,286 +362,311 @@ export function SourceFormModal(props: SourceFormModalProps) {
 					</DialogHeader>
 
 					<form
-						class="space-y-4"
+						class="flex min-h-0 flex-1 flex-col"
+						noValidate
 						onSubmit={(event) => {
 							event.preventDefault();
 							event.stopPropagation();
 							void form.handleSubmit();
 						}}
 					>
-						<form.Field name="name">
-							{(field) => (
-								<TextField
-									class="space-y-2"
-									validationState={
-										field().state.meta.errors.length > 0 ? "invalid" : "valid"
-									}
-								>
-									<TextFieldLabel>{t("labels.name")}</TextFieldLabel>
-									<TextFieldInput
-										id={field().name}
-										onBlur={field().handleBlur}
-										onInput={(event) =>
-											field().handleChange(event.currentTarget.value)
-										}
-										placeholder={t("sourceFormModal.myMediaSource")}
-										value={field().state.value}
-									/>
-									<Show when={fieldError(field().state.meta.errors)}>
-										{(message) => (
-											<TextFieldErrorMessage aria-live="polite">
-												{message()}
-											</TextFieldErrorMessage>
-										)}
-									</Show>
-								</TextField>
-							)}
-						</form.Field>
-
-						<form.Field name="description">
-							{(field) => (
-								<TextField class="space-y-2">
-									<TextFieldLabel>
-										{t("sourceFormModal.descriptionOptional")}
-									</TextFieldLabel>
-									<TextFieldInput
-										id={field().name}
-										onBlur={field().handleBlur}
-										onInput={(event) =>
-											field().handleChange(event.currentTarget.value)
-										}
-										placeholder={t("sourceFormModal.photosFromMyCamera")}
-										value={field().state.value}
-									/>
-								</TextField>
-							)}
-						</form.Field>
-
-						<Show when={sourceTypes().length > 1}>
-							<form.Field name="type">
+						<div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 py-5 scrollbar-stable">
+							<p class="text-muted-foreground text-xs">
+								{t("sourceFormModal.requiredFieldNote")}
+							</p>
+							<form.Field name="name">
 								{(field) => (
-									<Select
-										class="space-y-2"
-										itemComponent={(itemProps) => (
-											<SelectItem item={itemProps.item}>
-												{itemProps.item.rawValue.label}
-											</SelectItem>
-										)}
-										onChange={(value) =>
-											field().handleChange(
-												parseSelectValue(
-													value?.value,
-													SOURCE_TYPE_VALUES,
-													"local",
-												),
-											)
+									<TextField
+										class="gap-1.5"
+										required
+										validationState={
+											field().state.meta.errors.length > 0 ? "invalid" : "valid"
 										}
-										optionTextValue="label"
-										optionValue="value"
-										options={selectOptions()}
-										value={{
-											value: field().state.value,
-											label: getTypeLabel(field().state.value),
-										}}
 									>
-										<SelectLabel>{t("jobsScreen.type")}</SelectLabel>
-										<SelectTrigger>
-											<SelectValue<{ value: string; label: string }>>
-												{(state) => state.selectedOption().label}
-											</SelectValue>
-										</SelectTrigger>
-										<SelectContent />
-									</Select>
+										<TextFieldLabel class="leading-normal">
+											{t("labels.name")}
+											<RequiredMark />
+										</TextFieldLabel>
+										<TextFieldInput
+											aria-required="true"
+											id={field().name}
+											onBlur={field().handleBlur}
+											onInput={(event) =>
+												field().handleChange(event.currentTarget.value)
+											}
+											placeholder={t("sourceFormModal.myMediaSource")}
+											required
+											value={field().state.value}
+										/>
+										<Show when={fieldError(field().state.meta.errors)}>
+											{(message) => (
+												<TextFieldErrorMessage aria-live="polite">
+													{message()}
+												</TextFieldErrorMessage>
+											)}
+										</Show>
+									</TextField>
 								)}
 							</form.Field>
-						</Show>
 
-						<form.Subscribe selector={(state) => state.values.type}>
-							{(type) => (
-								<div class="space-y-4 rounded-md border p-4">
-									<h4 class="font-medium text-sm">
-										{t("sourceFormModal.connectionDetails")}
-									</h4>
-									<Show when={type() === "local"}>
-										<form.Field name="path">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.directoryPath")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("sourceFormModal.mntDataPhotos")}
-													value={field().state.value}
-												/>
+							<form.Field name="description">
+								{(field) => (
+									<TextField class="gap-1.5">
+										<TextFieldLabel class="leading-normal">
+											{t("sourceFormModal.descriptionOptional")}
+										</TextFieldLabel>
+										<TextFieldInput
+											id={field().name}
+											onBlur={field().handleBlur}
+											onInput={(event) =>
+												field().handleChange(event.currentTarget.value)
+											}
+											placeholder={t("sourceFormModal.photosFromMyCamera")}
+											value={field().state.value}
+										/>
+									</TextField>
+								)}
+							</form.Field>
+
+							<Show when={sourceTypes().length > 1}>
+								<form.Field name="type">
+									{(field) => (
+										<Select
+											class="space-y-1.5"
+											itemComponent={(itemProps) => (
+												<SelectItem item={itemProps.item}>
+													{itemProps.item.rawValue.label}
+												</SelectItem>
 											)}
-										</form.Field>
-									</Show>
-									<Show when={type() === "sftp"}>
-										<div class="grid gap-4 sm:grid-cols-2">
-											<form.Field name="host">
+											onChange={(value) =>
+												field().handleChange(
+													parseSelectValue(
+														value?.value,
+														SOURCE_TYPE_VALUES,
+														"local",
+													),
+												)
+											}
+											optionTextValue="label"
+											optionValue="value"
+											options={selectOptions()}
+											value={{
+												value: field().state.value,
+												label: getTypeLabel(field().state.value),
+											}}
+										>
+											<SelectLabel class="leading-normal">
+												{t("jobsScreen.type")}
+											</SelectLabel>
+											<SelectTrigger>
+												<SelectValue<{ value: string; label: string }>>
+													{(state) => state.selectedOption().label}
+												</SelectValue>
+											</SelectTrigger>
+											<SelectContent />
+										</Select>
+									)}
+								</form.Field>
+							</Show>
+
+							<form.Subscribe selector={(state) => state.values.type}>
+								{(type) => (
+									<div class="space-y-4 rounded-md border p-4">
+										<h4 class="font-medium text-sm">
+											{t("sourceFormModal.connectionDetails")}
+										</h4>
+										<Show when={type() === "local"}>
+											<form.Field name="path">
 												{(field) => (
 													<SourceTextInput
 														errors={field().state.meta.errors}
 														id={field().name}
-														label={t("sourceFormModal.host")}
+														label={t("sourceFormModal.directoryPath")}
 														onBlur={field().handleBlur}
 														onChange={field().handleChange}
-														placeholder="192.168.1.10"
+														placeholder={t("sourceFormModal.mntDataPhotos")}
+														required
 														value={field().state.value}
 													/>
 												)}
 											</form.Field>
-											<form.Field name="port">
-												{(field) => (
-													<div class="space-y-2">
-														<Label for={field().name}>
-															{t("sourceFormModal.port")}
-														</Label>
-														<Input
-															aria-describedby={`${field().name}-error`}
-															aria-invalid={
-																field().state.meta.errors.length > 0
-																	? "true"
-																	: "false"
-															}
+										</Show>
+										<Show when={type() === "sftp"}>
+											<div class="grid gap-4 sm:grid-cols-2">
+												<form.Field name="host">
+													{(field) => (
+														<SourceTextInput
+															errors={field().state.meta.errors}
 															id={field().name}
-															min="1"
+															label={t("sourceFormModal.host")}
 															onBlur={field().handleBlur}
-															onInput={(event) =>
-																field().handleChange(
-																	event.currentTarget.valueAsNumber,
-																)
-															}
-															type="number"
+															onChange={field().handleChange}
+															placeholder="192.168.1.10"
+															required
 															value={field().state.value}
 														/>
-														<FormFieldMessage
-															id={`${field().name}-error`}
-															message={fieldError(field().state.meta.errors)}
+													)}
+												</form.Field>
+												<form.Field name="port">
+													{(field) => (
+														<div class="flex flex-col gap-1.5">
+															<Label class="leading-normal" for={field().name}>
+																{t("sourceFormModal.port")}
+																<RequiredMark />
+															</Label>
+															<Input
+																aria-describedby={`${field().name}-error`}
+																aria-invalid={
+																	field().state.meta.errors.length > 0
+																		? "true"
+																		: "false"
+																}
+																aria-required="true"
+																id={field().name}
+																min="1"
+																onBlur={field().handleBlur}
+																onInput={(event) =>
+																	field().handleChange(
+																		event.currentTarget.valueAsNumber,
+																	)
+																}
+																required
+																type="number"
+																value={field().state.value}
+															/>
+															<FormFieldMessage
+																id={`${field().name}-error`}
+																message={fieldError(field().state.meta.errors)}
+															/>
+														</div>
+													)}
+												</form.Field>
+											</div>
+											<form.Field name="username">
+												{(field) => (
+													<SourceTextInput
+														errors={field().state.meta.errors}
+														id={field().name}
+														label={t("sourceFormModal.username")}
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder={t("sourceFormModal.user")}
+														required
+														value={field().state.value}
+													/>
+												)}
+											</form.Field>
+											<form.Field name="password">
+												{(field) => (
+													<SourceTextInput
+														errors={field().state.meta.errors}
+														id={field().name}
+														label={t("sourceFormModal.passwordOptional")}
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder="********"
+														type="password"
+														value={field().state.value}
+													/>
+												)}
+											</form.Field>
+											<form.Field name="remotePath">
+												{(field) => (
+													<SourceTextInput
+														errors={field().state.meta.errors}
+														id={field().name}
+														label={t("sourceFormModal.remotePath")}
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder={t("sourceFormModal.homeUserPhotos")}
+														required
+														value={field().state.value}
+													/>
+												)}
+											</form.Field>
+										</Show>
+										<Show when={type() === "s3"}>
+											<div class="grid gap-4 sm:grid-cols-2">
+												<form.Field name="bucket">
+													{(field) => (
+														<SourceTextInput
+															errors={field().state.meta.errors}
+															id={field().name}
+															label={t("sourceFormModal.bucket")}
+															onBlur={field().handleBlur}
+															onChange={field().handleChange}
+															placeholder={t("sourceFormModal.myBucket")}
+															required
+															value={field().state.value}
 														/>
-													</div>
-												)}
-											</form.Field>
-										</div>
-										<form.Field name="username">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.username")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("sourceFormModal.user")}
-													value={field().state.value}
-												/>
-											)}
-										</form.Field>
-										<form.Field name="password">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.passwordOptional")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder="********"
-													type="password"
-													value={field().state.value}
-												/>
-											)}
-										</form.Field>
-										<form.Field name="remotePath">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.remotePath")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("sourceFormModal.homeUserPhotos")}
-													value={field().state.value}
-												/>
-											)}
-										</form.Field>
-									</Show>
-									<Show when={type() === "s3"}>
-										<div class="grid gap-4 sm:grid-cols-2">
-											<form.Field name="bucket">
+													)}
+												</form.Field>
+												<form.Field name="region">
+													{(field) => (
+														<SourceTextInput
+															errors={field().state.meta.errors}
+															id={field().name}
+															label={t("sourceFormModal.region")}
+															onBlur={field().handleBlur}
+															onChange={field().handleChange}
+															placeholder={t("sourceFormModal.usEast1")}
+															required
+															value={field().state.value}
+														/>
+													)}
+												</form.Field>
+											</div>
+											<form.Field name="accessKeyId">
 												{(field) => (
 													<SourceTextInput
 														errors={field().state.meta.errors}
 														id={field().name}
-														label={t("sourceFormModal.bucket")}
+														label={t("sourceFormModal.accessKeyID")}
 														onBlur={field().handleBlur}
 														onChange={field().handleChange}
-														placeholder={t("sourceFormModal.myBucket")}
+														placeholder={t("sourceFormModal.aKIA")}
+														required={requireS3Secrets()}
 														value={field().state.value}
 													/>
 												)}
 											</form.Field>
-											<form.Field name="region">
+											<form.Field name="secretAccessKey">
 												{(field) => (
 													<SourceTextInput
 														errors={field().state.meta.errors}
 														id={field().name}
-														label={t("sourceFormModal.region")}
+														label={t("sourceFormModal.secretAccessKey")}
 														onBlur={field().handleBlur}
 														onChange={field().handleChange}
-														placeholder={t("sourceFormModal.usEast1")}
+														placeholder="********"
+														required={requireS3Secrets()}
+														type="password"
 														value={field().state.value}
 													/>
 												)}
 											</form.Field>
-										</div>
-										<form.Field name="accessKeyId">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.accessKeyID")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("sourceFormModal.aKIA")}
-													value={field().state.value}
-												/>
-											)}
-										</form.Field>
-										<form.Field name="secretAccessKey">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.secretAccessKey")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder="********"
-													type="password"
-													value={field().state.value}
-												/>
-											)}
-										</form.Field>
-										<form.Field name="prefix">
-											{(field) => (
-												<SourceTextInput
-													errors={field().state.meta.errors}
-													id={field().name}
-													label={t("sourceFormModal.prefixOptional")}
-													onBlur={field().handleBlur}
-													onChange={field().handleChange}
-													placeholder={t("sourceFormModal.photos")}
-													value={field().state.value}
-												/>
-											)}
-										</form.Field>
-									</Show>
-								</div>
-							)}
-						</form.Subscribe>
+											<form.Field name="prefix">
+												{(field) => (
+													<SourceTextInput
+														errors={field().state.meta.errors}
+														id={field().name}
+														label={t("sourceFormModal.prefixOptional")}
+														onBlur={field().handleBlur}
+														onChange={field().handleChange}
+														placeholder={t("sourceFormModal.photos")}
+														value={field().state.value}
+													/>
+												)}
+											</form.Field>
+										</Show>
+									</div>
+								)}
+							</form.Subscribe>
 
-						<FormError message={submitError()} />
+							<FormError message={submitError()} />
+						</div>
 
-						<DialogFooter>
+						<DialogFooter class="static border-border/60 border-t px-6 py-4">
 							<Button
 								disabled={isSubmitting()}
 								onClick={requestClose}

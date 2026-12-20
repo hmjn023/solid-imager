@@ -1,7 +1,7 @@
 import { getLocale, t } from "@solid-imager/i18n";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { Link, useLocation } from "@tanstack/solid-router";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onCleanup, Show } from "solid-js";
 import { Button } from "../primitives/button";
 import {
 	Collapsible,
@@ -45,22 +45,112 @@ const syncDateFormatters = {
 	ja: new Intl.DateTimeFormat("ja", syncDateFormatOptions),
 	en: new Intl.DateTimeFormat("en", syncDateFormatOptions),
 };
+const syncTimeFormatters = {
+	ja: new Intl.DateTimeFormat("ja", { timeStyle: "short" }),
+	en: new Intl.DateTimeFormat("en", { timeStyle: "short" }),
+};
+const syncMonthDayTimeFormatters = {
+	ja: new Intl.DateTimeFormat("ja", {
+		month: "numeric",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	}),
+	en: new Intl.DateTimeFormat("en", {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	}),
+};
 
-function sourceSyncDetail(source: SafeMediaSource): string {
-	if (source.syncStatus === "syncing") return t("sourceList.syncing");
-	if (source.syncStatus === "error") {
-		return source.lastSyncError
-			? t("useManagerPage.errorValue", { value0: String(source.lastSyncError) })
-			: t("sourceList.syncError");
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+function isSameLocalCalendarDay(a: Date, b: Date): boolean {
+	return (
+		a.getFullYear() === b.getFullYear() &&
+		a.getMonth() === b.getMonth() &&
+		a.getDate() === b.getDate()
+	);
+}
+
+function formatCompactSyncTimestamp(value: Date | string, nowMs: number): string {
+	const date = value instanceof Date ? value : new Date(value);
+	const locale = getLocale();
+	if (Number.isNaN(date.getTime())) {
+		return syncDateFormatters[locale].format(date);
 	}
-	if (source.lastSyncCompletedAt) {
-		return t("sourceList.lastSyncValue", {
-			value0: syncDateFormatters[getLocale()].format(
-				source.lastSyncCompletedAt,
-			),
+	const diffMs = nowMs - date.getTime();
+	if (diffMs >= 0 && diffMs < MINUTE_MS) {
+		return t("sourceList.justNow");
+	}
+	if (diffMs >= MINUTE_MS && diffMs < HOUR_MS) {
+		return t("sourceList.minutesAgo", {
+			value0: String(Math.floor(diffMs / MINUTE_MS)),
 		});
 	}
-	return t("sourceList.notSynced");
+	const now = new Date(nowMs);
+	if (isSameLocalCalendarDay(date, now)) {
+		return t("sourceList.todayAt", {
+			value0: syncTimeFormatters[locale].format(date),
+		});
+	}
+	const yesterday = new Date(nowMs);
+	yesterday.setDate(yesterday.getDate() - 1);
+	if (isSameLocalCalendarDay(date, yesterday)) {
+		return t("sourceList.yesterdayAt", {
+			value0: syncTimeFormatters[locale].format(date),
+		});
+	}
+	if (date.getFullYear() === now.getFullYear()) {
+		return syncMonthDayTimeFormatters[locale].format(date);
+	}
+	return syncDateFormatters[locale].format(date);
+}
+
+function sourceSyncDetail(
+	source: SafeMediaSource,
+	nowMs: number,
+): { text: string; title?: string } {
+	if (source.syncStatus === "syncing") {
+		return { text: t("sourceList.syncing") };
+	}
+	if (source.syncStatus === "error") {
+		return {
+			text: source.lastSyncError
+				? t("useManagerPage.errorValue", {
+						value0: String(source.lastSyncError),
+					})
+				: t("sourceList.syncError"),
+			title: source.lastSyncError ?? t("sourceList.syncError"),
+		};
+	}
+	if (source.lastSyncCompletedAt) {
+		const locale = getLocale();
+		const fullDate = syncDateFormatters[locale].format(
+			source.lastSyncCompletedAt,
+		);
+		return {
+			text: t("sourceList.lastSyncValue", {
+				value0: formatCompactSyncTimestamp(source.lastSyncCompletedAt, nowMs),
+			}),
+			title: t("sourceList.lastSyncValue", { value0: fullDate }),
+		};
+	}
+	return { text: t("sourceList.notSynced") };
+}
+
+function SourceSyncLabel(props: { source: SafeMediaSource; nowMs: number }) {
+	const syncDetail = () => sourceSyncDetail(props.source, props.nowMs);
+	return (
+		<span
+			class="mt-0.5 block truncate text-label-xs text-muted-foreground tabular-nums"
+			title={syncDetail().title}
+		>
+			{syncDetail().text}
+		</span>
+	);
 }
 
 function SourceActions(props: {
@@ -105,6 +195,11 @@ function SourceActions(props: {
 
 export function SourceList(props: SourceListProps) {
 	const [sourcesOpen, setSourcesOpen] = createSignal(true);
+	const [nowMs, setNowMs] = createSignal(Date.now());
+	if (typeof window !== "undefined") {
+		const timer = window.setInterval(() => setNowMs(Date.now()), MINUTE_MS);
+		onCleanup(() => window.clearInterval(timer));
+	}
 	const currentSourceId = useLocation({
 		select: ({ pathname }) => {
 			const match = /^\/sources\/([^/]+)/.exec(pathname);
@@ -205,12 +300,7 @@ export function SourceList(props: SourceListProps) {
 												),
 											})}
 										</span>
-										<span
-											class="mt-0.5 block truncate text-label-xs text-muted-foreground"
-											title={source().lastSyncError ?? undefined}
-										>
-											{sourceSyncDetail(source())}
-										</span>
+										<SourceSyncLabel nowMs={nowMs()} source={source()} />
 									</Link>
 									<SourceActions
 										onDelete={() => props.onDeleteSource(source())}

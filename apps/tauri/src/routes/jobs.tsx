@@ -7,10 +7,12 @@ import {
 	useJobsQueryEvents,
 } from "@solid-imager/ui/jobs";
 import { JobsScreen } from "@solid-imager/ui/screens/jobs";
-import { useQueryClient } from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
+import { createMemo } from "solid-js";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import { buildThumbnailUrl } from "~/infrastructure/media/thumbnail-runtime";
+import { mediaSourcesQueryOptions } from "~/queries";
 
 export const Route = createFileRoute("/jobs")({
 	validateSearch: jobSelectionSearchSchema,
@@ -30,6 +32,14 @@ function JobsRoute() {
 		() => void navigate({ search: { jobId: undefined } }),
 	);
 	const queryClient = useQueryClient();
+	const mediaSources = useQuery(mediaSourcesQueryOptions);
+	const sourceNames = createMemo(() => {
+		const map = new Map<string, string>();
+		for (const source of mediaSources.data ?? []) {
+			if (source.id) map.set(source.id, source.name);
+		}
+		return map;
+	});
 
 	useJobsQueryEvents((signal) => orpc.jobs.events(undefined, { signal }));
 
@@ -49,6 +59,7 @@ function JobsRoute() {
 			{...actions}
 			inspection={inspection}
 			buildThumbnailUrl={buildThumbnailUrl}
+			sourceNames={sourceNames()}
 		/>
 	);
 }
