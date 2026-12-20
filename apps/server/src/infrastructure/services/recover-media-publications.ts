@@ -13,7 +13,9 @@ import { db } from "../db";
 import { JobRepository, MediaRepository } from "../db/repositories";
 import { requestMediaProcessing } from "../jobs/media-tasks";
 import { logger } from "../logger";
-import { fileIdentity, STAGE_DIRECTORY } from "../storage/media-publication";
+import { isRecord } from "@solid-imager/core/utils";
+import { collectStage, STAGE_DIRECTORY } from "../storage/media-stage";
+import { fileIdentity } from "../storage/media-publication";
 import {
 	resolveSafePath,
 	ServerMediaStorage,
@@ -54,6 +56,8 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 		await fs.realpath(base),
 		await fs.realpath(path.dirname(target)),
 	);
+	if (isRecord(row.intent) && row.intent.kind === "staging")
+		return collectStage(row, target);
 	const intent = publicationIntentSchema.parse(row.intent);
 	const metadata =
 		!row.committed &&
@@ -61,13 +65,23 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 		(await fileIdentity(target)) === row.identity
 			? await ServerMediaStorage.getFileMetadata(target)
 			: undefined;
-	await db.transaction(async (tx) => {
+	const done = await db.transaction(async (tx) => {
+		// Match the publisher's lock order. Never retire a marker between reservation and link.
+		if (intent.kind !== "upload")
+			await tx
+				.select({ id: activeRuns.id })
+				.from(activeRuns)
+				.where(eq(activeRuns.id, intent.workId))
+				.for("update");
 		const [current] = await tx
-			.select()
+			.select({
+				committed: mediaPublications.committed,
+				recent: sql<boolean>`(intent->>'expires')::numeric > extract(epoch from clock_timestamp())`,
+			})
 			.from(mediaPublications)
 			.where(key)
 			.for("update");
-		if (!current || current.committed) return;
+		if (!current || current.committed) return !!current;
 		if ((await fileIdentity(target)) === row.identity) {
 			if (intent.kind === "upload") {
 				if (!metadata) throw new Error("Publication changed during recovery");
@@ -106,9 +120,15 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 			}
 			if ((await fileIdentity(target)) !== row.identity)
 				throw new Error("Published media changed during recovery");
-		}
+		} else if (
+			current.recent &&
+			(await fileIdentity(path.join(stage, name))) === row.identity
+		)
+			return false;
 		await tx.update(mediaPublications).set({ committed: true }).where(key);
+		return true;
 	});
+	if (!done) return;
 	await cleanStage(stage, name, row.identity);
 	await db.delete(mediaPublications).where(key);
 }

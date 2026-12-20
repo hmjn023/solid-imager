@@ -92,17 +92,37 @@ export async function checkRegistration(
 			assert.equal(code, 0);
 		else assert.equal(child.signalCode, "SIGKILL");
 	};
+	const pending = () =>
+		db
+			.select()
+			.from(mediaPublications)
+			.where(eq(mediaPublications.sourceId, sourceId));
+	// SIGKILL after writing bytes, before a publishable file identity is available.
+	await run("", "stage");
+	const [stage] = await pending();
+	assert.ok(stage);
+	assert.deepEqual(
+		await readFile(join(root, stage.stage, name)),
+		await readFile(join(root, original + ".png")),
+	);
+	await recoverMediaPublications();
+	assert.ok((await readdir(root)).includes(stage.stage));
+	await db
+		.update(mediaPublications)
+		.set({ intent: sql`jsonb_set(intent,'{expires}','0')` })
+		.where(eq(mediaPublications.id, stage.id));
+	await recoverMediaPublications();
+	assert.deepEqual(await pending(), []);
+	assert.ok(!(await readdir(root)).includes(stage.stage));
+	console.log(
+		"Bun.SQL: SIGKILL before publication and expired stage collection passed",
+	);
 	await run();
 	assert.deepEqual(
 		await readFile(join(root, name)),
 		await readFile(join(root, original + ".png")),
 	);
 	assert.equal(await repos.media.findByPath(sourceId, name), null);
-	const pending = () =>
-		db
-			.select()
-			.from(mediaPublications)
-			.where(eq(mediaPublications.sourceId, sourceId));
 	const rows = await pending();
 	assert.equal(rows.length, 1);
 	assert.equal(rows[0].committed, false);
@@ -144,6 +164,14 @@ export async function checkRegistration(
 		.update(activeRuns)
 		.set({ leaseExpiresAt: new Date(0) })
 		.where(eq(activeRuns.id, workId));
+	// This worker was already running. It must not claim work ahead of recovery.
+	const interrupted = await repos.job.findById(workId);
+	assert.ok(interrupted?.claimToken);
+	await repos.job.requeueStaleInProgress();
+	assert.equal(
+		(await repos.job.findById(workId))?.claimToken,
+		interrupted.claimToken,
+	);
 	await run(workId, "resume");
 	assert.deepEqual(await pending(), []);
 	const batchMedia = await repos.media.findByPath(sourceId, numbered);

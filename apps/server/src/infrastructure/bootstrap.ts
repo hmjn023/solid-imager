@@ -84,7 +84,14 @@ export function initServices() {
 	services.registerCharacterRepository(DrizzleCharacterRepository);
 	services.registerIpRepository(IpRepository);
 
-	const jobRepo = { ...JobRepository, requestMediaProcessing };
+	const jobRepo = {
+		...JobRepository,
+		requestMediaProcessing,
+		async requeueStaleInProgress() {
+			await recoverMediaPublications();
+			return JobRepository.requeueStaleInProgress();
+		},
+	};
 	services.registerJobRepository(jobRepo);
 	configureThumbnailJobHandlers({
 		processThumbnailGenerationJob,

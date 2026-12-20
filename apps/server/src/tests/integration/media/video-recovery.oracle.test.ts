@@ -7,8 +7,14 @@ import { beforeAll, expect, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { isRecord } from "@solid-imager/core/utils";
 import { activeRuns, createImportBatch } from "@solid-imager/db";
-import { medias, mediaSources, mediaUrls } from "@solid-imager/db/schema";
+import {
+	medias,
+	mediaSources,
+	mediaUrls,
+	mediaPublications,
+} from "@solid-imager/db/schema";
 import { db } from "~/infrastructure/db";
+import { recoverMediaPublications } from "~/infrastructure/services/recover-media-publications";
 import { initServices } from "~/infrastructure/bootstrap";
 import { JobRepository } from "~/infrastructure/db/repositories";
 import {
@@ -40,7 +46,14 @@ vi.mock("~/infrastructure/services/ugoira-converter", () => ({
 beforeAll(initServices);
 
 const law = "video-download-recovery";
-const actions = ["link", "unlink", "cursor", "replace", "finished"] as const;
+const actions = [
+	"unsupported",
+	"link",
+	"unlink",
+	"cursor",
+	"replace",
+	"finished",
+] as const;
 oracleProperty({
 	id: law,
 	law: {
@@ -56,10 +69,12 @@ oracleProperty({
 			.record({
 				ugoira: fc.boolean(),
 				batch: fc.boolean(),
-				action: fc.constantFrom(...actions, "fetch", "convert"),
+				action: fc.constantFrom(...actions, "fetch", "terminal", "convert"),
 			})
 			.filter((x) =>
-				x.ugoira ? x.action !== "fetch" : x.action !== "convert",
+				x.ugoira
+					? x.action !== "fetch" && x.action !== "terminal"
+					: x.action !== "convert",
 			),
 		runs: 5,
 		fixedSeeds: [771],
@@ -68,7 +83,7 @@ oracleProperty({
 				name: "ugoira " + action,
 				history: { action, ugoira: true, batch: false },
 			})),
-			...([...actions, "fetch"] as const).map((action) => ({
+			...([...actions, "fetch", "terminal"] as const).map((action) => ({
 				name: "post " + action,
 				history: { action, ugoira: false, batch: true },
 			})),
@@ -83,7 +98,8 @@ oracleProperty({
 		],
 	},
 	model: ({ ugoira, batch, action }) => {
-		const count = action === "replace" ? 0 : ugoira ? 1 : 2;
+		const count =
+			action === "replace" || action === "terminal" ? 0 : ugoira ? 1 : 2;
 		return [
 			count,
 			count,
@@ -135,7 +151,11 @@ oracleProperty({
 					})),
 				});
 			if (url.endsWith("/one.mp4")) firstTransfers++;
-			if (action === "fetch" && !stopped && url.endsWith("/two.mp4"))
+			if (
+				(action === "fetch" || action === "terminal") &&
+				!stopped &&
+				url.endsWith("/two.mp4")
+			)
 				interrupt();
 			return new Response(url, { headers: { "content-type": "video/mp4" } });
 		});
@@ -166,6 +186,10 @@ oracleProperty({
 				update = JobRepository.update.bind(JobRepository);
 			let published = "";
 			vi.spyOn(fs, "link").mockImplementation(async (from, to) => {
+				if (action === "unsupported" && !stopped) {
+					stopped = true;
+					throw Object.assign(new Error("no links"), { code: "EOPNOTSUPP" });
+				}
 				await link(from, to);
 				published = String(to);
 				if (action === "link" && !stopped) interrupt();
@@ -194,7 +218,45 @@ oracleProperty({
 					},
 				);
 			if (action === "finished") await processDownloadJob(job);
-			else await expect(processDownloadJob(job)).rejects.toThrow("interrupted");
+			else if (action === "unsupported") {
+				await expect(processDownloadJob(job)).rejects.toThrow(
+					"allows hard links",
+				);
+				expect(await ServerMediaStorage.scanDirectory(dir)).toEqual([]);
+			} else
+				await expect(processDownloadJob(job)).rejects.toThrow("interrupted");
+			if (action === "terminal" || action === "fetch") {
+				await recoverMediaPublications();
+				expect(await fs.readdir(dir)).toHaveLength(1);
+				if (action === "terminal") {
+					await JobRepository.finishAttempt(
+						job.id,
+						job.attemptCount ?? 0,
+						{ status: "failed", error: "unavailable", retryable: false },
+						job.claimToken,
+					);
+					await recoverMediaPublications();
+					await recoverMediaPublications();
+					expect(await fs.readdir(dir)).toEqual([]);
+					expect(
+						await db
+							.select()
+							.from(mediaPublications)
+							.where(eq(mediaPublications.sourceId, source.id)),
+					).toEqual([]);
+					expect(
+						(await JobRepository.findById(job.id))?.payload,
+					).not.toHaveProperty("downloadOutputs");
+					observe(action, [
+						(await rows()).length,
+						0,
+						0,
+						vi.mocked(convertUgoiraToMp4).mock.calls.length,
+						firstTransfers,
+					]);
+					return;
+				}
+			}
 			if (action === "fetch" || action === "convert")
 				expect(await ServerMediaStorage.scanDirectory(dir)).toEqual([]);
 			if (action === "cursor")
@@ -212,6 +274,7 @@ oracleProperty({
 				.set({ leaseExpiresAt: new Date(0) })
 				.where(eq(activeRuns.id, job.id));
 			await JobRepository.requeueStaleInProgress();
+			await recoverMediaPublications();
 			const next = await claim();
 			expect(next.id).toBe(job.id);
 			expect(next.attemptCount).toBe(2);

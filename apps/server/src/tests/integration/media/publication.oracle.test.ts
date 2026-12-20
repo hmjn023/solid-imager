@@ -3,7 +3,10 @@ import {
 	processDownloadJob,
 	queueDownloadJobs,
 } from "~/infrastructure/jobs/download-jobs";
-import { JobRepository } from "~/infrastructure/db/repositories";
+import {
+	AuthorRepository,
+	JobRepository,
+} from "~/infrastructure/db/repositories";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -22,8 +25,10 @@ import {
 import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db";
 import { withJobExecutor } from "~/infrastructure/db/executor";
+import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
 import { MediaService } from "~/infrastructure/services/media-service";
 import { recoverMediaPublications } from "~/infrastructure/services/recover-media-publications";
+import { reserveStage } from "~/infrastructure/storage/media-stage";
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 import {
 	reserveImportFiles,
@@ -65,6 +70,9 @@ async function interrupt(work: () => Promise<unknown>) {
 
 const scenarios = [
 	"download",
+	"watcher",
+	"stage",
+	"replaced-stage",
 	"link",
 	"overwrite",
 	"retry",
@@ -93,7 +101,7 @@ oracleProperty({
 		fixed: scenarios.map((history) => ({ name: history, history })),
 	},
 	model: (action) =>
-		["link", "overwrite", "retry", "download"].includes(action)
+		["link", "overwrite", "retry", "download", "watcher"].includes(action)
 			? [1, 1, 2, false]
 			: [0, 0, 0, action === "batch"],
 	driver: async (action, observe) => {
@@ -117,9 +125,34 @@ oracleProperty({
 			db.select().from(medias).where(eq(medias.mediaSourceId, source.id));
 		try {
 			let checkpoint = false;
-			if (action === "download") {
+			if (action === "stage" || action === "replaced-stage") {
+				const dirPath = await fs.mkdtemp(path.join(dir, ".solid-imager-"));
+				const id = await reserveStage(source.id, dir, dirPath);
+				const staged = path.join(dirPath, name);
+				await fs.writeFile(staged, "partial");
+				await recoverMediaPublications();
+				expect(await fs.readFile(staged, "utf8")).toBe("partial");
+				if (action === "replaced-stage") {
+					await fs.rename(dirPath, dirPath + "-old");
+					await fs.mkdir(dirPath);
+					await fs.writeFile(staged, "replacement");
+				}
+				await db
+					.update(mediaPublications)
+					.set({ intent: sql`jsonb_set(intent,'{expires}','0')` })
+					.where(eq(mediaPublications.id, id));
+				await recoverMediaPublications();
+				await recoverMediaPublications();
+				if (action === "stage") expect(await fs.readdir(dir)).toEqual([]);
+				else expect(await fs.readFile(staged, "utf8")).toBe("replacement");
+			} else if (action === "download" || action === "watcher") {
 				await queueDownloadJobs(source.id, [
-					{ targetUrl: url, fileName: name },
+					{
+						targetUrl: url,
+						fileName: name,
+						description: "downloaded",
+						authors: [{ name: "Artist", accountId: "artist" }],
+					},
 				]);
 				const [job] = await JobRepository.claimPending(1, {
 					includeTypes: ["downloadImage"],
@@ -139,18 +172,72 @@ oracleProperty({
 				try {
 					await interrupt(() => processDownloadJob(job));
 					guard.mockRestore();
-					await recoverMediaPublications();
-					await recoverMediaPublications();
+					expect(
+						await JobRepository.finishAttempt(
+							job.id,
+							job.attemptCount ?? 0,
+							{ status: "failed", error: "uncertain", retryable: true },
+							job.claimToken,
+						),
+					).toBeNull();
 					await db
 						.update(activeRuns)
 						.set({ leaseExpiresAt: new Date(0) })
 						.where(eq(activeRuns.id, job.id));
+					const fault = vi
+						.spyOn(fs, "realpath")
+						.mockRejectedValueOnce(new Error("temporarily offline"));
+					try {
+						await recoverMediaPublications();
+					} finally {
+						fault.mockRestore();
+					}
+					await JobRepository.requeueStaleInProgress();
+					expect(await JobRepository.findById(job.id)).toMatchObject({
+						status: "in_progress",
+						claimToken: job.claimToken,
+					});
+					expect(await pending()).toHaveLength(1);
+					await recoverMediaPublications();
+					await recoverMediaPublications();
 					await JobRepository.requeueStaleInProgress();
 					const [next] = await JobRepository.claimPending(1, {
 						includeTypes: ["downloadImage"],
 					});
 					expect(next.id).toBe(job.id);
+					if (action === "watcher") {
+						const [filePath] = await fs.readdir(dir);
+						await MediaProcessingService.registerAndProcess(
+							source.id,
+							filePath,
+							{ description: "original" },
+						);
+						const fault = vi
+							.spyOn(AuthorRepository, "findOrCreateBulk")
+							.mockRejectedValueOnce(new Error("author unavailable"));
+						try {
+							await expect(processDownloadJob(next)).rejects.toThrow(
+								"author unavailable",
+							);
+						} finally {
+							fault.mockRestore();
+						}
+						const [media] = await registered();
+						expect(media.description).toBe("original");
+						expect(
+							await db
+								.select()
+								.from(mediaUrls)
+								.where(eq(mediaUrls.mediaId, media.id)),
+						).toEqual([]);
+						expect(
+							(await JobRepository.findById(job.id))?.payload,
+						).not.toHaveProperty("downloadRegistered");
+					}
 					await processDownloadJob(next);
+					expect(
+						(await JobRepository.findById(job.id))?.payload,
+					).toHaveProperty("downloadRegistered", true);
 					expect(fetch).toHaveBeenCalledTimes(1);
 					expect(await fs.readdir(dir)).toHaveLength(1);
 				} finally {
@@ -254,7 +341,7 @@ oracleProperty({
 				.from(mediaProcessingStates)
 				.innerJoin(medias, eq(mediaProcessingStates.mediaId, medias.id))
 				.where(eq(medias.mediaSourceId, source.id));
-			if (rows.length && action !== "download")
+			if (rows.length && action !== "download" && action !== "watcher")
 				expect(rows[0].description).toBe("uploaded");
 			observe(action, [
 				rows.length,

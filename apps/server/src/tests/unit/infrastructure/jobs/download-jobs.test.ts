@@ -44,6 +44,11 @@ const {
 }));
 
 // Mocks
+vi.mock("~/infrastructure/db/transaction-manager", () => ({
+	DrizzleTransactionManager: {
+		transaction: (work: (tx: object) => Promise<void>) => work({}),
+	},
+}));
 vi.mock("~/infrastructure/services/ugoira-download", () => ({
 	downloadUgoiraArchive: mockDownloadUgoiraArchive,
 }));
@@ -1012,6 +1017,7 @@ describe("processDownloadJob", () => {
 				description: "Updated Description",
 				authors: [{ name: "New Author", accountId: "@new" }],
 			}),
+			expect.any(Object),
 		);
 	});
 });

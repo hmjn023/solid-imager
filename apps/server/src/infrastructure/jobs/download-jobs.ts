@@ -1,4 +1,13 @@
-import { onJobRejection } from "../db/job-effects";
+import {
+	videoCheckpointSchema,
+	type DownloadOutput,
+} from "../storage/video-checkpoint";
+import { afterJobCommit } from "../db/job-effects";
+import {
+	reserveStage,
+	forgetStage,
+	STAGE_DIRECTORY,
+} from "../storage/media-stage";
 import { fileIdentity } from "../storage/media-publication";
 import { trackPublishedLink } from "../storage/publication";
 import type { MediaStorageResult } from "@solid-imager/core/ports";
@@ -8,7 +17,6 @@ import { withClaimWrite } from "./claim-guard";
  */
 
 import fs from "node:fs/promises";
-import { constants } from "node:fs";
 import { createHash } from "node:crypto";
 import type { Transaction } from "@solid-imager/core/ports";
 import { ResourceConflictError } from "@solid-imager/core/errors";
@@ -25,7 +33,7 @@ import {
 	getMediaTypeFromExtension,
 } from "@solid-imager/core/media/files";
 import { asyncPool, isRecord } from "@solid-imager/core/utils";
-import { z } from "zod";
+import type { z } from "zod";
 import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
@@ -63,37 +71,35 @@ const MEDIA_EXTENSION_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
 	"video/webm": ".webm",
 };
 
-const downloadMetadataSchema = z.object({
-	description: z.string().optional(),
-	title: z.string().optional(),
-	width: z.number().optional(),
-	height: z.number().optional(),
-	dateEpoch: z.number().optional(),
-	// Older in-flight jobs checkpointed the date as YYYYMMDD.
-	upload_date: z.string().optional(),
-});
-
 type DownloadRegistration = z.infer<typeof savedDownloadRegistration>;
 
-const downloadOutputsSchema = z.array(
-	z.object({
-		filePath: z.string(),
-		targetPath: z.string(),
-		metadata: downloadMetadataSchema,
-		identity: z.string().optional(),
-		publishedIdentity: z.string().optional(),
-	}),
-);
-
-type DownloadOutput = z.infer<typeof downloadOutputsSchema>[number];
-
 type PostReference = NonNullable<ReturnType<typeof getTwitterPostReference>>;
-const videoCheckpointSchema = z.object({
-	downloadOutputs: downloadOutputsSchema.optional(),
-	nextOutput: z.number().int().nonnegative().default(0),
-	videoSet: z.string().optional(),
-	videoCount: z.number().int().positive().optional(),
-});
+
+async function reserveVideoStage(job: Job, basePath: string, dir: string) {
+	if (!job.claimToken || !job.mediaSourceId) return;
+	return reserveStage(job.mediaSourceId, basePath, dir, {
+		jobId: job.id,
+		token: job.claimToken,
+	});
+}
+
+async function removeVideoStage(output: DownloadOutput) {
+	if (!output.stageId) return;
+	const dir = path.dirname(output.filePath);
+	if (!STAGE_DIRECTORY.test(path.basename(dir)))
+		throw new Error("Invalid video stage");
+	await fs.rmdir(dir).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "ENOENT") throw error;
+	});
+	await forgetStage(output.stageId);
+}
+
+function inSource(output: DownloadOutput, root: string) {
+	const dir = path.dirname(output.filePath);
+	return output.stageId
+		? STAGE_DIRECTORY.test(path.basename(dir)) && path.dirname(dir) === root
+		: dir === root;
+}
 
 async function stageTwitterDownloads(
 	postReference: PostReference,
@@ -132,10 +138,6 @@ async function stageTwitterDownloads(
 		if (response.extension !== ".mp4")
 			throw new Error("vxTwitter video did not return an MP4");
 		const { extension } = response;
-		const filePath = path.resolve(
-			basePath,
-			`.${job.id}-vx-${job.attemptCount}-${index}${extension}`,
-		);
 		const name = generateMediaFilename(item, extension);
 		const indexed =
 			videos.length === 1
@@ -144,15 +146,28 @@ async function stageTwitterDownloads(
 		const targetPath = path.resolve(basePath, indexed);
 		const stream = response.body.body;
 		if (!stream) throw new Error("X media response body is empty");
+		const staging = job.claimToken
+			? await fs.mkdtemp(path.join(basePath, ".solid-imager-"))
+			: undefined;
+		const filePath = path.resolve(
+			staging ?? basePath,
+			`.${job.id}-vx-${job.attemptCount}-${index}${extension}`,
+		);
+		let stageId: string | undefined;
 		try {
+			if (staging) stageId = await reserveVideoStage(job, basePath, staging);
 			await fs.writeFile(filePath, stream.values(), { flag: "wx" });
 		} catch (error) {
-			if (!isRecord(error) || error.code !== "EEXIST")
+			if (staging) {
+				await fs.rm(staging, { recursive: true, force: true });
+				if (stageId) await forgetStage(stageId);
+			} else if (!isRecord(error) || error.code !== "EEXIST")
 				await fs.rm(filePath, { force: true });
 			throw error;
 		}
 		outputs.push({
 			filePath,
+			stageId,
 			targetPath,
 			metadata: {
 				description: post.text,
@@ -273,20 +288,19 @@ async function handleVideoDownload(
 	for (let i = checkpoint.nextOutput; i < outputs.length; i++) {
 		const output = outputs[i];
 		const root = path.resolve(basePath);
-		if (
-			path.dirname(output.filePath) !== root ||
-			path.dirname(output.targetPath) !== root
-		)
+		if (!inSource(output, root) || path.dirname(output.targetPath) !== root)
 			throw new Error("Video checkpoint is outside the source");
 		if (durable && (await JobRepository.isCancellationRequested(job.id))) {
 			for (const remaining of outputs.slice(i)) {
 				if (
-					path.dirname(remaining.filePath) === root &&
+					inSource(remaining, root) &&
 					path.basename(remaining.filePath).startsWith(`.${job.id}-`) &&
 					remaining.identity &&
 					(await fileIdentity(remaining.filePath)) === remaining.identity
-				)
+				) {
 					await fs.rm(remaining.filePath, { force: true });
+					await removeVideoStage(remaining);
+				}
 			}
 			return;
 		}
@@ -296,6 +310,7 @@ async function handleVideoDownload(
 			await save(i);
 		}
 		await publishDownloadOutput(job, output, () => save(i), !!item.ugoira);
+		await removeVideoStage(output);
 		const { metadata, targetPath } = output;
 		const filePath = path.relative(root, targetPath);
 		const registration = {
@@ -385,28 +400,10 @@ async function publishDownloadOutput(
 					)
 				)
 					throw error;
-				if (ugoira)
-					throw new Error(
-						"Publishing ugoira requires a destination that allows hard links",
-						{ cause: error },
-					);
-				try {
-					await fs.copyFile(
-						filePath,
-						output.targetPath,
-						constants.COPYFILE_EXCL,
-					);
-					if (identity) {
-						const copy = await requireIdentity(output.targetPath);
-						onJobRejection(async () => {
-							if ((await fileIdentity(output.targetPath)) === copy)
-								await fs.unlink(output.targetPath);
-						});
-					}
-				} catch (copyError) {
-					if (isRecord(copyError) && copyError.code === "EEXIST") return false;
-					throw copyError;
-				}
+				throw new Error(
+					`Publishing ${ugoira ? "ugoira" : "video"} requires a destination that allows hard links`,
+					{ cause: error },
+				);
 			}
 			if (identity) {
 				output.publishedIdentity = await requireIdentity(output.targetPath);
@@ -620,7 +617,10 @@ async function stageUgoira(
 		throw new Error("Missing ugoira download metadata");
 	await fs.mkdir(basePath, { recursive: true });
 	const staging = await fs.mkdtemp(path.join(basePath, ".xtracter-ugoira-"));
+	let stageId: string | undefined;
+	let retained = false;
 	try {
+		stageId = await reserveVideoStage(job, basePath, staging);
 		const archivePath = path.join(staging, "frames.zip");
 		const videoPath = path.join(staging, "animation.mp4");
 		await waitForDownloadRateLimit();
@@ -632,7 +632,7 @@ async function stageUgoira(
 		);
 		const stats = await fs.stat(videoPath);
 		const filePath = path.resolve(
-			basePath,
+			stageId ? staging : basePath,
 			`.${job.id}-ugoira-${crypto.randomUUID()}.mp4`,
 		);
 		const targetPath = path.resolve(
@@ -640,13 +640,21 @@ async function stageUgoira(
 			generateMediaFilename(item, ".mp4"),
 		);
 		await fs.rename(videoPath, filePath);
+		if (stageId) {
+			await fs.rm(archivePath, { force: true });
+			retained = true;
+		}
 		return {
+			stageId,
 			filePath,
 			targetPath,
 			metadata: { width, height, dateEpoch: stats.birthtime.getTime() / 1000 },
 		};
 	} finally {
-		await fs.rm(staging, { recursive: true, force: true });
+		if (!retained) {
+			await fs.rm(staging, { recursive: true, force: true });
+			if (stageId) await forgetStage(stageId);
+		}
 	}
 }
 
@@ -747,25 +755,31 @@ async function updateExistingMediaWithMetadata(
 	mediaSourceId: string,
 	newMedia: DownloadRegistration,
 	item: DownloadItem,
+	tx: Transaction,
 ): Promise<void> {
 	const { MediaProcessingService } =
 		await import("~/infrastructure/services/media-processing-service");
 
-	await MediaProcessingService.addContextMetadataToExistingMedia(mediaId, {
-		description: newMedia.description ?? undefined,
-		sourceUrls: newMedia.sourceUrls,
-		authors: item.authors,
-		// We can also update other metadata if needed, consistent with registerMedia
-		tags: item.tags,
-		characters: item.characters,
-		ips: item.ips,
-		projects: item.projects,
-	});
-
-	RealtimeEventBus.publishSource(mediaSourceId, "media-added", {
+	await MediaProcessingService.addContextMetadataToExistingMedia(
 		mediaId,
-		filePath: newMedia.filePath,
-	});
+		{
+			description: newMedia.description ?? undefined,
+			sourceUrls: newMedia.sourceUrls,
+			authors: item.authors,
+			tags: item.tags,
+			characters: item.characters,
+			ips: item.ips,
+			projects: item.projects,
+		},
+		tx,
+	);
+
+	afterJobCommit(() =>
+		RealtimeEventBus.publishSource(mediaSourceId, "media-added", {
+			mediaId,
+			filePath: newMedia.filePath,
+		}),
+	);
 	logger.info(
 		{ mediaId },
 		"[DownloadJob] Existing media updated with download metadata",
@@ -847,24 +861,26 @@ async function registerMedia(
 				newMedia.filePath,
 			);
 			if (existing) {
-				if (owner) {
-					const { JobRepository } =
-						await import("~/infrastructure/db/repositories");
-					await JobRepository.createIfUnique(
-						{
-							type: "processMedia",
-							mediaSourceId,
-							payload: { mediaId: existing.id, sourcePath: basePath },
-						},
-						owner,
+				await DrizzleTransactionManager.transaction(async (tx) => {
+					if (owner) {
+						await JobRepository.createIfUnique(
+							{
+								type: "processMedia",
+								mediaSourceId,
+								payload: { mediaId: existing.id, sourcePath: basePath },
+							},
+							owner,
+							tx,
+						);
+					}
+					await updateExistingMediaWithMetadata(
+						existing.id,
+						mediaSourceId,
+						newMedia,
+						item,
+						tx,
 					);
-				}
-				await updateExistingMediaWithMetadata(
-					existing.id,
-					mediaSourceId,
-					newMedia,
-					item,
-				);
+				});
 			} else {
 				throw error;
 			}

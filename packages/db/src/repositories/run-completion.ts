@@ -1,6 +1,7 @@
 import { bindJsonb } from "../jsonb";
 import {
 	activeClaim,
+	publicationSettled,
 	JobOutputError,
 	jobClock,
 	releaseLease,
@@ -120,6 +121,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 									eq(jobs.status, "in_progress"),
 									eq(jobs.attemptCount, attemptCount),
 									activeClaim(claimToken),
+									publicationSettled,
 									isNull(jobs.cancelRequestedAt),
 									outcome.beforeStart
 										? undefined
@@ -150,6 +152,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 									eq(jobs.status, "in_progress"),
 									eq(jobs.attemptCount, attemptCount),
 									activeClaim(claimToken),
+									publicationSettled,
 								),
 							)
 							.for("update");
@@ -217,6 +220,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 								eq(jobs.status, "in_progress"),
 								eq(jobs.attemptCount, attemptCount),
 								activeClaim(claimToken),
+								publicationSettled,
 							),
 						)
 						.returning({

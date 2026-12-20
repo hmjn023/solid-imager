@@ -1,6 +1,5 @@
 import fs from "node:fs/promises";
-import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { publicationIntentSchema } from "@solid-imager/core/media";
 import type {
 	IMediaStorage,
@@ -11,8 +10,7 @@ import { mediaPublications } from "@solid-imager/db/schema";
 import { db } from "../db";
 import { getExecutor } from "../db/executor";
 import { logger } from "../logger";
-
-export const STAGE_DIRECTORY = /^\.solid-imager-[a-zA-Z0-9]{6}$/;
+import { stageDeadline } from "./media-stage";
 
 // Hard-link and rename preserve these fields, but change ctime and the link count.
 export async function fileIdentity(file: string) {
@@ -29,7 +27,7 @@ export async function fileIdentity(file: string) {
 }
 
 export async function publishWithJournal(
-	basePath: string,
+	stageId: string | undefined,
 	stagedPath: string,
 	info: MediaStorageResult,
 	options: Parameters<IMediaStorage["saveFile"]>[2],
@@ -41,28 +39,26 @@ export async function publishWithJournal(
 
 	const identity = await fileIdentity(stagedPath);
 	if (!identity) throw new Error("Cannot identify staged media");
-	// This insert must commit before entering the registration/claim transaction.
+	if (!stageId) throw new Error("Missing stage reservation");
+	// Promote the same row so a concurrent collector cannot unlink an active publication.
 	const [row] = await db
-		.insert(mediaPublications)
-		.values({
-			sourceId: recovery.sourceId,
-			sourcePath: path.resolve(basePath),
+		.update(mediaPublications)
+		.set({
 			filePath: info.filePath,
-			stage: path.basename(path.dirname(stagedPath)),
 			identity,
-			intent: bindJsonb(publicationIntentSchema.parse(recovery.intent(info))),
+			intent: sql`${bindJsonb(publicationIntentSchema.parse(recovery.intent(info)))} || jsonb_build_object('expires',${stageDeadline})`,
 		})
+		.where(
+			and(
+				eq(mediaPublications.id, stageId),
+				eq(mediaPublications.committed, false),
+				sql`intent->>'kind'='staging'`,
+			),
+		)
 		.returning({ id: mediaPublications.id });
+	if (!row) throw new Error("Media stage expired");
 	const pending = eq(mediaPublications.id, row.id);
 	let published = false;
-	const forget = async () => {
-		await db
-			.delete(mediaPublications)
-			.where(pending)
-			.catch((err) =>
-				logger.warn({ err, id: row.id }, "Media publication cleanup deferred"),
-			);
-	};
 	try {
 		await publish(info, async (tx) => {
 			// A crash rolls back this marker together with the registration/checkpoint.
@@ -75,11 +71,19 @@ export async function publishWithJournal(
 			await publishFile();
 			published = true;
 		});
-		// Keep the committed marker until the hidden stage has been removed.
-		return forget;
 	} catch (error) {
 		// A lost commit response leaves a recoverable row, never delete the destination.
-		if (!published) await forget();
+		if (!published)
+			await db
+				.update(mediaPublications)
+				.set({ committed: true })
+				.where(pending)
+				.catch((err) =>
+					logger.warn(
+						{ err, id: row.id },
+						"Media publication cleanup deferred",
+					),
+				);
 		throw error;
 	}
 }

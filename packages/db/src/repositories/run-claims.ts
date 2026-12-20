@@ -1,6 +1,7 @@
 import { mediaProcessingStates as states } from "../schema";
 import {
 	activeClaim,
+	publicationSettled,
 	jobClock,
 	leaseDeadline,
 	releaseLease,
@@ -319,7 +320,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 		async requeueStaleInProgress(): Promise<number> {
 			const olderThan = sql`(statement_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'`;
 			// A tokenless pre-migration job is recovered only after its old heartbeat goes stale.
-			const expiredLease = sql`(
+			const expiredLease = sql`(${publicationSettled} AND (
 				(active_runs.lease_expires_at <= statement_timestamp() AND active_runs.claim_token = (
 					SELECT candidate.claim_token FROM active_runs AS candidate
 					WHERE candidate.id=active_runs.id AND candidate.status='in_progress'
@@ -329,7 +330,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					active_runs.lease_expires_at IS NULL AND active_runs.claim_token IS NULL
 					AND active_runs.updated_at < ${olderThan}
 				)
-			)`;
+			))`;
 			const recovered = await db().transaction(async (tx) => {
 				const staleBaseCondition = and(
 					eq(jobs.status, "in_progress"),

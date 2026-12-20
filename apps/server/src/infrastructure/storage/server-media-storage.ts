@@ -1,4 +1,10 @@
-import { publishWithJournal, STAGE_DIRECTORY } from "./media-publication";
+import {
+	reserveStage,
+	renewStage,
+	forgetStage,
+	STAGE_DIRECTORY,
+} from "./media-stage";
+import { publishWithJournal } from "./media-publication";
 import { trackPublishedLink } from "./publication";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -39,18 +45,25 @@ async function publishMediaFile(
 		metadata: MediaMetadata,
 		commit: () => Promise<void>,
 		stagedPath: string,
-	) => Promise<void | (() => Promise<void>)>,
+		stageId?: string,
+	) => Promise<void>,
+	journal?: { sourceId: string; basePath: string },
 ): Promise<MediaMetadata> {
 	const parent = path.dirname(targetPath);
 	const staging = await fs.mkdtemp(path.join(parent, ".solid-imager-"));
 	const stagedPath = path.join(staging, path.basename(targetPath));
-	let forget: void | (() => Promise<void>) = undefined;
 
+	let stageId: string | undefined;
+	let stop: (() => void) | undefined;
 	try {
+		if (journal) {
+			stageId = await reserveStage(journal.sourceId, journal.basePath, staging);
+			stop = renewStage(stageId);
+		}
 		await Bun.write(stagedPath, contents);
 		const metadata = await ServerMediaStorage.getFileMetadata(stagedPath);
 		// Existing readers keep the previous inode while new readers get the entire replacement.
-		forget = await publish(
+		await publish(
 			metadata,
 			async () => {
 				if (overwrite) {
@@ -61,12 +74,14 @@ async function publishMediaFile(
 				}
 			},
 			stagedPath,
+			stageId,
 		);
 		return metadata;
 	} finally {
+		stop?.();
 		await fs
 			.rm(staging, { force: true, recursive: true })
-			.then(() => forget?.())
+			.then(() => (stageId ? forgetStage(stageId) : undefined))
 			.catch((err) => {
 				logger.warn({ err, staging }, "Failed to remove staged media");
 			});
@@ -121,9 +136,9 @@ export const ServerMediaStorage: IMediaStorage = {
 			targetFilePath,
 			await file.arrayBuffer(),
 			uploadRequest.overwrite,
-			(metadata, commit, stagedPath) =>
+			(metadata, commit, stagedPath, stageId) =>
 				publishWithJournal(
-					basePath,
+					stageId,
 					stagedPath,
 					{
 						...metadata,
@@ -134,6 +149,7 @@ export const ServerMediaStorage: IMediaStorage = {
 					options,
 					commit,
 				),
+			options.recovery && { sourceId: options.recovery.sourceId, basePath },
 		).catch((error: NodeJS.ErrnoException) => {
 			if (error.code === "EEXIST")
 				throw new MediaFileConflictError(relativeFilePath);
@@ -190,11 +206,7 @@ export const ServerMediaStorage: IMediaStorage = {
 				for (const dirent of dirents) {
 					const res = path.resolve(dir, dirent.name);
 					if (dirent.isDirectory()) {
-						if (
-							!STAGE_DIRECTORY.test(dirent.name) &&
-							!/^\.xtracter-ugoira-[a-zA-Z0-9]{6}$/.test(dirent.name)
-						)
-							queue.push(res);
+						if (!STAGE_DIRECTORY.test(dirent.name)) queue.push(res);
 					} else {
 						// Video checkpoints live beside published files so hard links stay on one filesystem.
 						if (

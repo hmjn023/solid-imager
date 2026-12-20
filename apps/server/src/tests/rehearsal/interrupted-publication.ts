@@ -89,6 +89,7 @@ if (mode === "resume") {
 	process.exit(0);
 }
 initServices();
+if (mode === "stage") ServerMediaStorage.getFileMetadata = async () => kill();
 // Kill inside the transaction, after the real filesystem operation, without unwinding finally blocks.
 const save = ServerMediaStorage.saveFile;
 ServerMediaStorage.saveFile = async (base, file, options) => {
