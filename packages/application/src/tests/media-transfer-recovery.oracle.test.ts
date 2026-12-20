@@ -25,7 +25,7 @@ import type {
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import type { SourceRepository } from "@solid-imager/core/sources";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { createMediaDeletionEffects } from "../services/media-deletion-effects";
 import {
 	type MediaTransferRepository,

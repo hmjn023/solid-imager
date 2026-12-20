@@ -4,7 +4,7 @@ import type { MediaSearchRequest } from "@solid-imager/core/media";
 import type { SearchCriterion, SearchGroup } from "@solid-imager/core/search";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { TransactionRollbackError } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
 import {
 	authors,

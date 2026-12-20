@@ -1,6 +1,6 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { activeRuns as jobs } from "../run-storage";
 import { createTestDatabase } from "../tests/test-database";

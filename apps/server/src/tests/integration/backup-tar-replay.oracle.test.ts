@@ -17,7 +17,7 @@ import { pipeline } from "node:stream/promises";
 import type { MediaType } from "@solid-imager/core/media";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, inArray } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { pack } from "tar-stream";
 import { vi, expect, it } from "vitest";
 import { LocalDriver } from "~/infrastructure/storage/local";

@@ -1,7 +1,7 @@
 import type { Job, JobAttemptOutcome } from "@solid-imager/core/jobs";
 import { oracleProperty } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
 import { jobDrivers } from "../tests/job-drivers";
 import { activeRuns as jobs } from "../run-storage";

@@ -11,7 +11,7 @@ import {
 } from "@solid-imager/db/schema";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
 import {

@@ -25,20 +25,22 @@
     "lint:ui-text": "oxlint --config tools/ui-text.oxlint.json --disable-nested-config apps packages"
   },
   "devDependencies": {
-    "@google/design.md": "^0.4.0",
+    "@google/design.md": "^0.5.0",
     "@shadcn/lint": "^0.2.5",
     "@tanstack/cli": "0.72.16",
     "@types/node": "26.6.12",
+    "fast-check-oracles": "npm:fast-check@4.11.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
     "nitro": "npm:nitro-nightly@3.0.1-20261205-155947-1d521dba",
-    "oxfmt": "0.81.0",
+    "oxfmt": "0.83.0",
     "oxlint": "^1.98.0",
-    "tsrs": "7.1.0-beta.tsrs9",
+    "tsrs": "7.1.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "overrides": {
+    "fast-check": "5.0.1",
     "nitro": "npm:nitro-nightly@3.0.1-20261205-155947-1d521dba",
     "@tanstack/query-core": "5.108.9"
   },
@@ -59,6 +61,7 @@
     ]
   },
   "patchedDependencies": {
+    "@tanstack/oracles@0.0.7": "patches/@tanstack%2Foracles@0.0.7.patch",
     "@solidjs/web@2.0.4": "patches/@solidjs%2Fweb@2.0.4.patch",
     "@ui-sdk/solid@0.1.0-beta.24": "patches/@ui-sdk%2Fsolid@0.1.0-beta.24.patch"
   }

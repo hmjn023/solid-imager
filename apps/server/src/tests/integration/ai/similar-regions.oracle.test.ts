@@ -13,7 +13,7 @@ import {
 } from "@solid-imager/db/schema";
 import { eq, inArray } from "drizzle-orm";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";

@@ -4,7 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { beforeAll, afterAll, it, expect, vi } from "vitest";
 import { oracleProperty, pass, differs } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { eq } from "drizzle-orm";
 import { defaultAppConfig } from "@solid-imager/core/config";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";

@@ -9,7 +9,7 @@ import {
 import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
 import { db } from "~/infrastructure/db";
 import { JobRepository } from "~/infrastructure/db/repositories";

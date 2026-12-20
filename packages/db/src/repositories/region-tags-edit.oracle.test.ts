@@ -7,7 +7,7 @@ import {
 import { canonicalTagName } from "@solid-imager/core/tags";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
 import {
 	categories,

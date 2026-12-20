@@ -17,7 +17,7 @@ import { createRepositories, relations } from "@solid-imager/db";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPglite } from "../../infrastructure/db/pglite";
 import { checkPgliteRuntime } from "../../infrastructure/db/pglite-check";

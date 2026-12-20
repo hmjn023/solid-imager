@@ -2,7 +2,7 @@ import { createRepositories } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { JobWorker } from "~/infrastructure/jobs/job-worker";

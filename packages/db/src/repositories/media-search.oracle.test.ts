@@ -8,7 +8,7 @@ import {
 import type { SearchCriterion, SearchGroup } from "@solid-imager/core/search";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { sql, TransactionRollbackError } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { mediaDetails, medias, mediaSources, mediaTags, tags } from "../schema";
 import { createTestDatabase } from "../tests/test-database";
