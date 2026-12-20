@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunServices, Job } from "@solid-imager/core/jobs";
 import { JobWorker } from "~/infrastructure/jobs/job-worker";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { logger } from "~/infrastructure/logger";
 
 const { mockCleanupExpired, mockCleanupOrphaned } = vi.hoisted(() => ({
 	mockCleanupExpired: vi.fn().mockResolvedValue(undefined),
@@ -487,6 +488,61 @@ describe("JobWorker", () => {
 		barrier.resolve();
 		await vi.advanceTimersByTimeAsync(100);
 		expect(embeddings).toHaveLength(0);
+	});
+
+	it("backs off failed offloads while general jobs run and resumes AI jobs after recovery", async () => {
+		const tagging = [{ id: "tag", type: "auto_tagging" } as Job];
+		const embeddings = [
+			{ id: "embed", type: "extract_embedding_vector" } as Job,
+		];
+		const downloads: Job[] = [];
+		vi.mocked(jobRepo.claimPending).mockImplementation(async (limit, opts) => {
+			if (opts?.includeTypes?.includes("auto_tagging"))
+				return tagging.splice(0, limit);
+			if (opts?.includeTypes?.includes("extract_embedding_vector"))
+				return embeddings.splice(0, limit);
+			return opts?.excludeTypes ? downloads.splice(0, limit) : [];
+		});
+		const error = new Error("ECONNREFUSED");
+		const offload = vi
+			.fn()
+			.mockRejectedValueOnce(error)
+			.mockRejectedValueOnce(error)
+			.mockResolvedValue(undefined);
+		worker = new JobWorker(jobRepo, processor, offload);
+		worker.start();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(offload).toHaveBeenCalledOnce();
+		expect(logger.error).toHaveBeenLastCalledWith(
+			{ err: error, retryDelayMs: 5_000 },
+			"Failed to offload AI job stage",
+		);
+
+		downloads.push({ id: "single", type: "downloadImage" } as Job);
+		RealtimeEventBus.publishJob("job-progress", {
+			jobId: "single",
+			created: true,
+			processed: 0,
+			total: 1,
+		});
+		await vi.advanceTimersByTimeAsync(4_800);
+		expect(downloads).toHaveLength(0);
+		expect(embeddings).toHaveLength(1);
+		expect(offload).toHaveBeenCalledOnce();
+
+		await vi.advanceTimersByTimeAsync(1_200);
+		expect(offload).toHaveBeenCalledTimes(2);
+		expect(logger.error).toHaveBeenLastCalledWith(
+			{ err: error, retryDelayMs: 10_000 },
+			"Failed to offload AI job stage",
+		);
+		await vi.advanceTimersByTimeAsync(8_800);
+		expect(offload).toHaveBeenCalledTimes(2);
+		expect(embeddings).toHaveLength(1);
+
+		await vi.advanceTimersByTimeAsync(1_200);
+		expect(embeddings).toHaveLength(0);
+		expect(offload).toHaveBeenCalledTimes(4);
 	});
 
 	it("should run AI and normal jobs concurrently up to their respective limits", async () => {
