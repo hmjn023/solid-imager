@@ -7,6 +7,7 @@ export const UI_STORAGE_KEYS = {
 	mediaReturn: "solid-imager:media-return",
 	relatedMediaSeeds: "solid-imager:related-media-seeds:v1",
 	managerBatchRun: "solid-imager:manager:batch-run",
+	theme: "solid-imager:theme",
 } as const;
 
 const SEARCH_STATE_STORAGE_PREFIX = "solid-imager:search-state:";

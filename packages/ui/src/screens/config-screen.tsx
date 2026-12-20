@@ -25,6 +25,7 @@ import {
 } from "../primitives/alert-dialog";
 import { FormError, getFormErrorMessage } from "../primitives/form-message";
 import { LanguageSettings } from "../shared/language-settings";
+import { ThemeSettings } from "../shared/theme-settings";
 import { TAG_DICTIONARY_DETAIL_QUERY_KEY } from "../query-options/tags-query";
 import { ShortcutSettingsPanel } from "../shortcuts/shortcut-settings-panel";
 import { Tabs, TabsContent } from "../primitives/tabs";
@@ -56,17 +57,26 @@ export type ConfigScreenProps = {
 	statusBanner?: JSX.Element;
 };
 
+const CONFIG_TWO_PANE_MIN_WIDTH = 768;
+
 export function ConfigScreen(props: ConfigScreenProps) {
 	const queryClient = useQueryClient();
 	const [isDesktop, setIsDesktop] = createSignal(true);
 	const [activeTab, setActiveTab] = createSignal("interface");
+	let scrollAreaEl: HTMLDivElement | undefined;
 
 	onSettled(() => {
-		const media = window.matchMedia("(min-width: 1024px)");
-		const update = () => setIsDesktop(media.matches);
-		update();
-		media.addEventListener("change", update);
-		return () => media.removeEventListener("change", update);
+		if (!scrollAreaEl) return;
+		const updateWidth = (width: number) => {
+			setIsDesktop(width >= CONFIG_TWO_PANE_MIN_WIDTH);
+		};
+		updateWidth(scrollAreaEl.clientWidth);
+		const observer = new ResizeObserver((entries) => {
+			const entry = entries[0];
+			if (entry) updateWidth(entry.contentRect.width);
+		});
+		observer.observe(scrollAreaEl);
+		return () => observer.disconnect();
 	});
 	const [aiHealth, setAiHealth] = createSignal<AiHealthResponse | null>(null);
 	const [aiHealthError, setAiHealthError] = createSignal<string | null>(null);
@@ -155,9 +165,14 @@ export function ConfigScreen(props: ConfigScreenProps) {
 					void form.handleSubmit();
 				}}
 			>
-				<ManagementScrollArea class="scroll-pt-14 lg:scroll-pt-0">
+				<ManagementScrollArea
+					class="@container/config scroll-pt-14 @3xl/config:scroll-pt-0"
+					ref={(el) => {
+						scrollAreaEl = el;
+					}}
+				>
 					<Tabs
-						class="flex min-w-0 flex-col lg:flex-row lg:items-start lg:gap-6 lg:px-6 lg:py-5 xl:gap-8 xl:px-8"
+						class="flex min-w-0 flex-col @3xl/config:flex-row @3xl/config:items-start @3xl/config:gap-6 @3xl/config:px-6 @3xl/config:py-5 @5xl/config:gap-8 @5xl/config:px-8"
 						onChange={setActiveTab}
 						orientation={isDesktop() ? "vertical" : "horizontal"}
 						value={activeTab()}
@@ -165,10 +180,11 @@ export function ConfigScreen(props: ConfigScreenProps) {
 					>
 						<ConfigSidebar form={form} />
 
-						<div class="min-w-0 flex-1 space-y-6 px-3 py-4 sm:px-4 lg:p-0">
+						<div class="min-w-0 flex-1 space-y-6 px-3 py-4 sm:px-4 @3xl/config:p-0">
 							{props.statusBanner}
 							<FormError message={submitError()} />
-							<TabsContent class="mt-0" value="interface">
+							<TabsContent class="mt-0 space-y-8" value="interface">
+								<ThemeSettings />
 								<form.Subscribe selector={(state) => state.isDirty}>
 									{(isDirty) => <LanguageSettings disabled={isDirty()} />}
 								</form.Subscribe>

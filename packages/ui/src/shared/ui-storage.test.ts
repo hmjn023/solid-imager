@@ -47,6 +47,7 @@ describe("ui storage keys", () => {
 			mediaContext: "solid-imager:media-context",
 			mediaReturn: "solid-imager:media-return",
 			relatedMediaSeeds: "solid-imager:related-media-seeds:v1",
+			theme: "solid-imager:theme",
 		});
 	});
 

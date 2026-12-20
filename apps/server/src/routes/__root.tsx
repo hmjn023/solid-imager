@@ -1,4 +1,5 @@
 import { configureClientValidationLocale } from "@solid-imager/ui/validation-locale";
+import { initializeTheme, THEME_INIT_SCRIPT } from "@solid-imager/ui/theme";
 import { getLocale, migrateBrowserLocale, t } from "@solid-imager/i18n";
 import { ShortcutPreferencesProvider } from "@solid-imager/ui/shortcuts";
 import { Toaster } from "@solid-imager/ui/toast";
@@ -76,7 +77,9 @@ function RootDocument(props: ParentProps) {
 		}
 		configureClientValidationLocale(getLocale());
 		setLocale(getLocale());
+		const cleanupTheme = initializeTheme();
 		setIsHydrated(true);
+		return cleanupTheme;
 	});
 
 	return (
@@ -87,6 +90,9 @@ function RootDocument(props: ParentProps) {
 		>
 			<head>
 				<HeadContent />
+				<Show when={!isStandalonePath(location().pathname)}>
+					<script innerHTML={THEME_INIT_SCRIPT} />
+				</Show>
 			</head>
 			<body
 				class={{
