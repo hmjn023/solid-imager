@@ -1,6 +1,11 @@
 import type { Media } from "@solid-imager/core/media";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openMediaDetailInNewTab } from "./helpers";
+import {
+	getListRowSubtitle,
+	getMediaFileExtension,
+	getMediaParentDirectory,
+	openMediaDetailInNewTab,
+} from "./helpers";
 
 const TEST_MEDIA: Media = {
 	id: "11111111-1111-4111-8111-111111111111",
@@ -54,5 +59,41 @@ describe("openMediaDetailInNewTab", () => {
 			"_blank",
 			"noopener,noreferrer",
 		);
+	});
+});
+
+describe("getListRowSubtitle", () => {
+	it("extracts uppercase file extensions and ignores invalid names", () => {
+		expect(getMediaFileExtension("sample.png")).toBe("PNG");
+		expect(getMediaFileExtension("archive.tar.webp")).toBe("WEBP");
+		expect(getMediaFileExtension("noext")).toBeUndefined();
+		expect(getMediaFileExtension(".hidden")).toBeUndefined();
+	});
+
+	it("omits parent directory when filePath duplicates fileName", () => {
+		expect(getMediaParentDirectory("sample.png", "sample.png")).toBeUndefined();
+		expect(getMediaParentDirectory("/images/sample.png", "sample.png")).toBe(
+			"/images",
+		);
+	});
+
+	it("formats auxiliary info without repeating fileName", () => {
+		const rootMedia = {
+			...TEST_MEDIA,
+			fileName: "same.png",
+			filePath: "same.png",
+		};
+		expect(
+			getListRowSubtitle(rootMedia, { sourceName: "Main", locale: "ja" }),
+		).toEqual({
+			text: "PNG · Main",
+			title: undefined,
+		});
+		expect(
+			getListRowSubtitle(TEST_MEDIA, { sourceName: "Main", locale: "ja" }),
+		).toEqual({
+			text: "PNG · Main · /images",
+			title: "/images/example.png",
+		});
 	});
 });

@@ -1,7 +1,11 @@
 import { t } from "@solid-imager/i18n";
 import { getSearchExecutionKind } from "../search/search-execution";
 import { mediaIdSchema } from "@solid-imager/core/media";
-import type { SearchState } from "@solid-imager/core/search";
+import type {
+	SearchCriterion,
+	SearchGroup,
+	SearchState,
+} from "@solid-imager/core/search";
 import type { SearchPageFilterData } from "../hooks/use-search-page";
 
 export type SearchArrayKey =
@@ -31,7 +35,91 @@ export type SearchSuggestion = {
 	label: string;
 	prefix: string;
 	value: string;
+	description?: string;
+	badge?: string;
+	count?: number;
 };
+
+export type AdvancedConditionChip = {
+	id: string;
+	label: string;
+	destructive?: boolean;
+};
+
+function formatCriterionOperator(operator: SearchCriterion["operator"]): string {
+	switch (operator) {
+		case "equals":
+			return "=";
+		case "contains":
+			return ":";
+		case "startsWith":
+			return "^=";
+		case "endsWith":
+			return "$=";
+		case "gt":
+			return ">";
+		case "gte":
+			return ">=";
+		case "lt":
+			return "<";
+		case "lte":
+			return "<=";
+		case "in":
+			return ":";
+		case "notIn":
+			return "!=";
+		case "isEmpty":
+			return ":∅";
+		case "isNotEmpty":
+			return ":*";
+	}
+}
+
+function formatCriterionValue(value: SearchCriterion["value"]): string {
+	if (value === null) return "";
+	if (Array.isArray(value)) return value.join(", ");
+	return String(value);
+}
+
+/** Flattens leaf criteria from a pro-mode search tree into compact readable chip labels. */
+export function getAdvancedConditionChips(
+	group: SearchGroup | null | undefined,
+): AdvancedConditionChip[] {
+	if (!group) return [];
+	const chips: AdvancedConditionChip[] = [];
+	const visit = (node: SearchGroup | SearchCriterion, negated: boolean, path: string) => {
+		const isNegated = negated !== Boolean(node.negate);
+		if (node.type === "group") {
+			for (let i = 0; i < node.children.length; i += 1) {
+				visit(node.children[i], isNegated, `${path}.${i}`);
+			}
+			return;
+		}
+		const prefix = isNegated ? `-${node.target}` : node.target;
+		const op = formatCriterionOperator(node.operator);
+		const formattedValue =
+			node.operator === "isEmpty" || node.operator === "isNotEmpty"
+				? ""
+				: formatCriterionValue(node.value);
+		const label = formattedValue
+			? `${prefix}${op}${formattedValue}`
+			: `${prefix}${op}`;
+		chips.push({
+			id: `${path}:${prefix}:${formattedValue}`,
+			label,
+			destructive: isNegated || node.operator === "notIn",
+		});
+	};
+	visit(group, false, "0");
+	return chips;
+}
+
+/** Returns the active tag query string when the composer caret is inside a tag:/-tag: token. */
+export function getActiveTagSuggestionQuery(draft: string): string | undefined {
+	const active = getActiveToken(draft);
+	if (!active || active.config.source !== "tags") return undefined;
+	return active.query.trim();
+}
 
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

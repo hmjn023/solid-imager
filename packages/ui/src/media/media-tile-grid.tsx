@@ -25,8 +25,10 @@ import {
 } from "./scroll-thumbnail-queue";
 import { MediaGridLinkScope } from "./media-grid-item-link";
 import {
+	getMediaGridClassName,
 	getMediaGridColumnCount,
-	mediaGridClassName,
+	getMediaGridGapPx,
+	type MediaGridDensity,
 } from "../primitives/skeleton";
 import {
 	getCollectionNavigationIndex,
@@ -34,7 +36,6 @@ import {
 } from "../workspace/collection-navigation";
 
 const VIRTUALIZATION_THRESHOLD = 100;
-const GRID_GAP_PX = 12;
 const WINDOW_VIRTUAL_ROWS_OVERSCAN = 4;
 const ELEMENT_PREFETCH_ROWS = 2;
 const ELEMENT_RETAIN_ROWS = 1;
@@ -75,6 +76,7 @@ export type MediaGridHandle<Id> = {
 
 type TileGridProps<T extends { id: string | number }> = {
 	items: readonly T[];
+	density?: MediaGridDensity;
 	itemAspectRatio?: number;
 	scrollMode?: "element" | "window";
 	enableVirtualization?: boolean;
@@ -117,16 +119,20 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	let focusRequest = 0;
 	let disposed = false;
 
+	const density = () => props.density ?? "default";
+	const gridGapPx = () => getMediaGridGapPx(density());
+	const gridClassName = () => getMediaGridClassName(density());
+
 	const columnCount = createMemo(() => {
 		const width = mediaGridWidth() || windowWidth();
-		return getMediaGridColumnCount(width);
+		return getMediaGridColumnCount(width, density());
 	});
 
 	const mediaItemWidth = createMemo(() => {
 		const width = mediaGridWidth();
 		const columns = columnCount();
 		if (!(width > 0 && columns > 0)) return 0;
-		return Math.max((width - GRID_GAP_PX * (columns - 1)) / columns, 0);
+		return Math.max((width - gridGapPx() * (columns - 1)) / columns, 0);
 	});
 
 	const mediaItemHeight = createMemo(() => {
@@ -159,7 +165,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			const height = mediaItemHeight() || 320;
 			return () => height;
 		},
-		gap: GRID_GAP_PX,
+		get gap() {
+			return gridGapPx();
+		},
 		getItemKey: (index) => index,
 		overscan: WINDOW_VIRTUAL_ROWS_OVERSCAN,
 		get scrollMargin() {
@@ -209,7 +217,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			const height = mediaItemHeight() || 320;
 			return () => height;
 		},
-		gap: GRID_GAP_PX,
+		get gap() {
+			return gridGapPx();
+		},
 		getItemKey: (index) => index,
 		overscan: 0,
 		isScrollingResetDelay: THUMBNAIL_SCROLL_IDLE_MS,
@@ -262,8 +272,8 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			props.items.length > VIRTUALIZATION_THRESHOLD &&
 			!shouldVirtualize(),
 	);
-	const rowStride = () => mediaItemHeight() + GRID_GAP_PX;
-	const totalVirtualHeight = () => rowCount() * rowStride() - GRID_GAP_PX;
+	const rowStride = () => mediaItemHeight() + gridGapPx();
+	const totalVirtualHeight = () => rowCount() * rowStride() - gridGapPx();
 
 	// While the virtualizer attaches to a new scroll container, display the
 	// estimated viewport at its real scroll position instead of blanking it.
@@ -446,10 +456,12 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		return () => element.removeEventListener("scroll", sample);
 	});
 
-	// Fixed row sizes only need a manual refresh when the estimate changes.
-	createEffect(mediaItemHeight, () => mediaRowVirtualizer().measure(), {
-		defer: true,
-	});
+	// Fixed row sizes only need a manual refresh when the estimate or density changes.
+	createEffect(
+		() => [mediaItemHeight(), density()] as const,
+		() => mediaRowVirtualizer().measure(),
+		{ defer: true },
+	);
 
 	// A virtualization-enabled library can receive a short page. Observe its
 	// footer until row virtualization takes over; ordinary grids have their
@@ -667,7 +679,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			<Show
 				when={shouldVirtualize()}
 				fallback={
-					<div class={mediaGridClassName}>
+					<div class={gridClassName()}>
 						<For
 							each={
 								virtualizationPending()
@@ -708,7 +720,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 					{(row) => {
 						return (
 							<div
-								class={`absolute top-0 left-0 w-full ${mediaGridClassName} virtualized-media-row`}
+								class={`absolute top-0 left-0 w-full ${gridClassName()} virtualized-media-row`}
 								style={{
 									"--media-grid-columns": columnCount(),
 									"--media-grid-row-height": `${row.size}px`,

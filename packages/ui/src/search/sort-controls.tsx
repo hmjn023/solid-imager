@@ -1,17 +1,20 @@
+import ArrowDown from "@lucide/solid/icons/arrow-down";
+import ArrowUp from "@lucide/solid/icons/arrow-up";
+import Check from "@lucide/solid/icons/check";
 import { t } from "@solid-imager/i18n";
 import { getSearchExecutionKind } from "./search-execution";
-import { createEffect, createSignal, onCleanup, Show, untrack } from "solid-js";
+import {
+	createEffect,
+	createSignal,
+	For,
+	onCleanup,
+	Show,
+	untrack,
+} from "solid-js";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 import { Label } from "../primitives/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "../primitives/select";
-import { parseSelectValue } from "../utils/parse-select-value";
+import { cn } from "../utils/cn";
 
 import { getSortLabel, SORT_OPTIONS, type SortOption } from "./sort-options";
 
@@ -55,92 +58,117 @@ export function SortControls(props: SortControlsProps) {
 		}
 		return false;
 	};
+	const isOrdinary = () => getSearchExecutionKind(props) === "ordinary";
+	const toggleOrder = () => {
+		props.onSortOrderChange(props.sortOrder === "asc" ? "desc" : "asc");
+	};
 
 	return (
-		<div class={props.className}>
+		<div class={cn("min-w-0", props.className)}>
 			<div class="space-y-2">
-				<Label>{t("sortControls.sort")}</Label>
-				<div class="flex gap-2">
-					<Select
-						disabled={getSearchExecutionKind(props) !== "ordinary"}
-						itemComponent={(itemProps) => (
-							<SelectItem item={itemProps.item}>
-								{getSortLabel(
-									parseSelectValue(
-										itemProps.item.rawValue,
-										SORT_OPTIONS,
-										"date",
-									),
-								)}
-							</SelectItem>
-						)}
-						onChange={(value) =>
-							props.onSortByChange(
-								parseSelectValue(value, SORT_OPTIONS, "date"),
-							)
-						}
-						options={[...SORT_OPTIONS]}
-						placeholder={t("sortControls.field")}
-						value={props.sortBy}
+				<div class="flex items-center justify-between gap-2 px-1">
+					<Label class="font-medium text-xs text-muted-foreground">
+						{t("sortControls.sort")}
+					</Label>
+					<fieldset
+						aria-label={t("sortControls.order")}
+						class="m-0 inline-flex rounded-md border border-border bg-muted/40 p-0.5"
 					>
-						<SelectTrigger
-							aria-label={t("sortControls.field")}
-							class="min-w-0 flex-1 gap-2 whitespace-nowrap text-left"
+						<button
+							aria-label={t("sortControls.sortAscending")}
+							aria-pressed={props.sortOrder === "asc"}
+							class={cn(
+								"inline-flex h-6 items-center gap-1 rounded px-1.5 text-label-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+								props.sortOrder === "asc"
+									? "bg-card text-primary shadow-2xs"
+									: "text-muted-foreground hover:text-foreground",
+							)}
+							disabled={!isOrdinary()}
+							onClick={() => props.onSortOrderChange("asc")}
+							title={t("sortControls.sortAscending")}
+							type="button"
 						>
-							<SelectValue<string>>
-								{(state) =>
-									getSortLabel(
-										parseSelectValue(
-											state.selectedOption(),
-											SORT_OPTIONS,
-											"date",
-										),
-									)
-								}
-							</SelectValue>
-						</SelectTrigger>
-						<SelectContent />
-					</Select>
-					<Select
-						disabled={getSearchExecutionKind(props) !== "ordinary"}
-						itemComponent={(itemProps) => (
-							<SelectItem item={itemProps.item}>
-								{itemProps.item.rawValue === "asc"
-									? t("searchToolbar.ascending")
-									: t("searchToolbar.descending")}
-							</SelectItem>
-						)}
-						onChange={(value) =>
-							props.onSortOrderChange(value === "asc" ? "asc" : "desc")
-						}
-						options={["asc", "desc"]}
-						placeholder={t("sortControls.order")}
-						value={props.sortOrder}
-					>
-						<SelectTrigger
-							aria-label={t("sortControls.order")}
-							class="w-auto min-w-28 shrink-0 gap-2 whitespace-nowrap text-left"
+							<ArrowUp aria-hidden="true" size={12} />
+							<span>{t("searchToolbar.ascending")}</span>
+						</button>
+						<button
+							aria-label={t("sortControls.sortDescending")}
+							aria-pressed={props.sortOrder === "desc"}
+							class={cn(
+								"inline-flex h-6 items-center gap-1 rounded px-1.5 text-label-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+								props.sortOrder === "desc"
+									? "bg-card text-primary shadow-2xs"
+									: "text-muted-foreground hover:text-foreground",
+							)}
+							disabled={!isOrdinary()}
+							onClick={() => props.onSortOrderChange("desc")}
+							title={t("sortControls.sortDescending")}
+							type="button"
 						>
-							<SelectValue<string>>
-								{(state) =>
-									state.selectedOption() === "asc"
-										? t("searchToolbar.ascending")
-										: t("searchToolbar.descending")
-								}
-							</SelectValue>
-						</SelectTrigger>
-						<SelectContent />
-					</Select>
+							<ArrowDown aria-hidden="true" size={12} />
+							<span>{t("searchToolbar.descending")}</span>
+						</button>
+					</fieldset>
 				</div>
+
+				<fieldset
+					aria-label={t("sortControls.field")}
+					class="m-0 space-y-0.5 border-0 p-0"
+				>
+					<For each={SORT_OPTIONS}>
+						{(option) => {
+							const active = () => props.sortBy === option;
+							return (
+								<button
+									aria-pressed={active()}
+									class={cn(
+										"flex min-h-10 w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-8",
+										active()
+											? "bg-accent font-medium text-primary"
+											: "text-foreground hover:bg-muted",
+									)}
+									disabled={!isOrdinary()}
+									onClick={() => {
+										if (active()) toggleOrder();
+										else props.onSortByChange(option);
+									}}
+									title={
+										active() ? t("sortControls.clickToToggleOrder") : undefined
+									}
+									type="button"
+								>
+									<span class="flex min-w-0 items-center gap-2">
+										<span class="flex size-4 shrink-0 items-center justify-center">
+											<Show when={active()}>
+												<Check aria-hidden="true" size={14} />
+											</Show>
+										</span>
+										<span class="truncate">{getSortLabel(option)}</span>
+									</span>
+									<Show when={active()}>
+										<span class="flex shrink-0 items-center text-primary">
+											<Show
+												fallback={<ArrowDown aria-hidden="true" size={13} />}
+												when={props.sortOrder === "asc"}
+											>
+												<ArrowUp aria-hidden="true" size={13} />
+											</Show>
+										</span>
+									</Show>
+								</button>
+							);
+						}}
+					</For>
+				</fieldset>
 			</div>
 			<Show
 				when={
-					getSearchExecutionKind(props) !== "ordinary" &&
+					!isOrdinary() &&
 					props.similarityTopK !== undefined &&
 					props.onSimilarityTopKChange
 				}
 			>
-				<div class="mt-4 space-y-2 border-border border-t pt-4">
+				<div class="mt-3 space-y-2 border-border border-t px-1 pt-3">
 					<div class="flex items-center justify-between gap-2">
 						<Label for={props.similarityLimitId ?? "similarity-limit"}>
 							{getSearchExecutionKind(props) === "semantic"
@@ -213,7 +241,7 @@ export function SortControls(props: SortControlsProps) {
 							type="number"
 							value={topKDraft()}
 						/>
-						<span class="text-muted-foreground text-xs">
+						<span class="shrink-0 text-muted-foreground text-xs">
 							{t("charts.items")}
 						</span>
 					</div>

@@ -3,6 +3,8 @@ import { t } from "@solid-imager/i18n";
 import { describe, expect, it } from "vitest";
 import type { SearchPageFilterData } from "../hooks/use-search-page";
 import {
+	getActiveTagSuggestionQuery,
+	getAdvancedConditionChips,
 	getSearchComposerSuggestions,
 	getSearchComposerTokens,
 	parseSemanticSearchDraft,
@@ -165,5 +167,56 @@ describe("parseSimilarityTopK", () => {
 		expect(parseSimilarityTopK("0")).toBeUndefined();
 		expect(parseSimilarityTopK("200")).toBe(200);
 		expect(parseSimilarityTopK("abc")).toBeUndefined();
+	});
+});
+
+describe("getAdvancedConditionChips", () => {
+	it("flattens nested criteria including negated rules", () => {
+		expect(
+			getAdvancedConditionChips({
+				type: "group",
+				operator: "and",
+				children: [
+					{
+						type: "criterion",
+						target: "tag",
+						operator: "equals",
+						value: "night_sky",
+					},
+					{
+						type: "criterion",
+						target: "rating",
+						operator: "gte",
+						value: 4,
+					},
+					{
+						type: "group",
+						operator: "or",
+						negate: true,
+						children: [
+							{
+								type: "criterion",
+								target: "tag",
+								operator: "equals",
+								value: "sketch",
+							},
+						],
+					},
+				],
+			}),
+		).toEqual([
+			{ id: "0.0:tag:night_sky", label: "tag=night_sky", destructive: false },
+			{ id: "0.1:rating:4", label: "rating>=4", destructive: false },
+			{ id: "0.2.0:-tag:sketch", label: "-tag=sketch", destructive: true },
+		]);
+	});
+});
+
+describe("getActiveTagSuggestionQuery", () => {
+	it("returns trimmed query only for tag: and -tag: prefixes", () => {
+		expect(getActiveTagSuggestionQuery("tag:blue")).toBe("blue");
+		expect(getActiveTagSuggestionQuery("foo -tag:sketch")).toBe("sketch");
+		expect(getActiveTagSuggestionQuery("ip:idol")).toBeUndefined();
+		expect(getActiveTagSuggestionQuery("plain text")).toBeUndefined();
 	});
 });

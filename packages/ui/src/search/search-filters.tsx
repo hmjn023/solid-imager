@@ -229,8 +229,9 @@ export function SearchFilters(props: SearchFiltersProps) {
 	};
 
 	return (
-		<div class={cn("space-y-4", props.className)}>
-			<TextField class="space-y-2">
+		<div class={cn("@container", props.className)}>
+			<div class="grid grid-cols-1 gap-x-4 gap-y-3 @[28rem]:grid-cols-2">
+				<TextField class="space-y-1.5 @[28rem]:col-span-2">
 				<TextFieldLabel>{t("searchFilters.filenameSearch")}</TextFieldLabel>
 				<TextFieldInput
 					onBlur={commitFilename}
@@ -396,10 +397,14 @@ export function SearchFilters(props: SearchFiltersProps) {
 			/>
 
 			{props.onSearch && (
-				<Button class="w-full" onClick={props.onSearch}>
+				<Button
+					class="w-full @[28rem]:col-span-2"
+					onClick={props.onSearch}
+				>
 					{t("actions.search")}
 				</Button>
 			)}
+			</div>
 		</div>
 	);
 }
