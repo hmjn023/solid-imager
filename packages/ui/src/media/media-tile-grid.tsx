@@ -546,6 +546,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	async function focusItem(id: T["id"]) {
 		const request = ++focusRequest;
+		let settledRow: number | undefined;
 		for (
 			let attempt = 0;
 			attempt <= FOCUS_RESTORE_FRAME_LIMIT &&
@@ -560,8 +561,8 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				const viewport = scrollElement()?.getBoundingClientRect();
 				const rect = tile.getBoundingClientRect();
 				if (
-					rect.bottom <= (viewport?.top ?? 0) ||
-					rect.top >= (viewport?.bottom ?? window.innerHeight)
+					rect.top < (viewport?.top ?? 0) ||
+					rect.bottom > (viewport?.bottom ?? window.innerHeight)
 				) {
 					tile.scrollIntoView({ block: "nearest", inline: "nearest" });
 				}
@@ -570,10 +571,19 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			}
 			if (shouldVirtualize()) {
 				if (measuredVirtualRows().length) {
-					mediaRowVirtualizer().scrollToIndex(
-						Math.floor(index / columnCount()),
-						{ align: "auto" },
-					);
+					const row = Math.floor(index / columnCount());
+					// Scroll once per target. Solid may mount the tile after the
+					// virtualizer settles, so allow paints without restarting it.
+					if (row !== settledRow) {
+						const reached = await new Promise<boolean>((onSettled) => {
+							mediaRowVirtualizer().scrollToIndex(row, {
+								align: "auto",
+								onSettled,
+							});
+						});
+						if (!reached || disposed || request !== focusRequest) return false;
+						settledRow = row;
+					}
 				} else {
 					const target =
 						props.scrollMode === "element" ? scrollElement() : window;
