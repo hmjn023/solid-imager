@@ -11,7 +11,7 @@ bun run --filter @solid-imager/cli dev --help
 bun run --cwd apps/cli build
 ```
 
-ビルド結果は `apps/cli/dist/imager-cli`。コマンド・オプションの現行一覧は `--help` と各サブコマンドのhelpで確認する。
+Bun 1.5 の実験的な AOT コンパイルを使用し、従来どおり起動時に `.env` と `bunfig.toml` を読み込む。ビルド結果は `apps/cli/dist/imager-cli`。コマンド・オプションの現行一覧は `--help` と各サブコマンドのhelpで確認する。
 
 ## コマンドの開発
 
