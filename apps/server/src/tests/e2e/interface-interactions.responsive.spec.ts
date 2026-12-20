@@ -116,6 +116,22 @@ test(
 		const filterButton = page.getByRole("button", {
 			name: /検索フィルター、\d+件の条件/,
 		});
+		// The server-rendered toolbar is visible before its shortcuts are active.
+		await expect(
+			page.locator(".virtualized-media-row [data-media-id]").first(),
+		).toBeVisible();
+		const hint = page
+			.getByRole("navigation", { name: "主要ナビゲーション" })
+			.getByRole("link", { name: "ライブラリ", exact: true })
+			.locator("kbd");
+		await expect(hint).toBeHidden();
+		await page.keyboard.down("Alt");
+		try {
+			await expect(hint).toBeVisible();
+		} finally {
+			await page.keyboard.up("Alt");
+		}
+		await expect(hint).toBeHidden();
 		await filterButton.focus();
 		await expect(filterButton).toBeFocused();
 
