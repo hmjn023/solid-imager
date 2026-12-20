@@ -7,6 +7,7 @@ import {
 	Match,
 	onSettled,
 	type ParentProps,
+	Repeat,
 	Show,
 	Switch,
 } from "solid-js";
@@ -27,7 +28,7 @@ import { ViewerSearchComposer } from "./viewer-search-composer";
 import { CollectionHeader } from "../workspace/collection-header";
 import { ViewerActionsMenu } from "./actions-menu";
 import { ViewerLoadBoundary } from "./load-boundary";
-import { LoadingRegion, MediaGridSkeleton } from "../primitives/skeleton";
+import { LoadingRegion, mediaGridClassName } from "../primitives/skeleton";
 import type { ViewerDetailNavigation } from "./detail";
 import {
 	ViewerResultsGrid,
@@ -254,7 +255,17 @@ export function ViewerWorkspace<T extends ViewerResults>(
 							<Switch>
 								<Match when={state().phase === "pending"}>
 									<LoadingRegion label={t("workspace.loadingPosts")}>
-										<MediaGridSkeleton aspectRatio="4/3" />
+										<div aria-hidden="true" class="@container w-full">
+											<div class={mediaGridClassName}>
+												<Repeat count={32}>
+													{() => (
+														<div class="relative aspect-landscape w-full overflow-hidden rounded-md bg-muted">
+															<div class="h-full w-full -translate-x-full bg-gradient-to-r from-transparent via-background/50 to-transparent motion-safe:animate-shimmer" />
+														</div>
+													)}
+												</Repeat>
+											</div>
+										</div>
 									</LoadingRegion>
 								</Match>
 								<Match when={state().phase === "offline"}>

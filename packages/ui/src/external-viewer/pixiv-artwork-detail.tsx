@@ -24,6 +24,7 @@ import {
 	DropdownMenuTrigger,
 } from "../primitives/dropdown-menu";
 import {
+	formatMetadataDate,
 	MediaDetailInspector,
 	MediaDetailLayout,
 	MediaFileInformation,
@@ -348,7 +349,7 @@ export function PixivArtworkDetail(
 										[t("pixivArtworkDetail.workID"), post.id],
 										[
 											t("pixivArtworkDetail.posted"),
-											new Date(post.createdAt).toLocaleString(),
+											formatMetadataDate(post.createdAt),
 										],
 										[
 											t("collectionInspector.resolution"),

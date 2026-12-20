@@ -68,7 +68,7 @@ export function MediaDescriptionSection(props: {
 				<h2 class="font-semibold text-sm">{t("labels.description")}</h2>
 				<Show when={!props.editing}>
 					<Button
-						class="min-h-11 lg:min-h-8"
+						class="min-h-11 @[50rem]/detail:min-h-8"
 						size="sm"
 						variant="outline"
 						disabled={props.disabled}
@@ -109,10 +109,10 @@ export function MediaDescriptionSection(props: {
 							rows={6}
 						/>
 					</TextField>
-					<div class="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:px-4 lg:static lg:mx-0 lg:flex-row lg:border-0 lg:bg-transparent lg:p-0">
+					<div class="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:px-4 @[50rem]/detail:static @[50rem]/detail:mx-0 @[50rem]/detail:flex-row @[50rem]/detail:border-0 @[50rem]/detail:bg-transparent @[50rem]/detail:p-0">
 						<Button
 							aria-busy={saving()}
-							class="min-h-11 w-full lg:min-h-8 lg:w-auto"
+							class="min-h-11 w-full @[50rem]/detail:min-h-8 @[50rem]/detail:w-auto"
 							disabled={saving()}
 							onClick={() => {
 								void handleSave();
@@ -122,7 +122,7 @@ export function MediaDescriptionSection(props: {
 							{saving() ? t("status.saving") : t("actions.save")}
 						</Button>
 						<Button
-							class="min-h-11 w-full lg:min-h-8 lg:w-auto"
+							class="min-h-11 w-full @[50rem]/detail:min-h-8 @[50rem]/detail:w-auto"
 							disabled={saving()}
 							onClick={handleCancel}
 							size="sm"

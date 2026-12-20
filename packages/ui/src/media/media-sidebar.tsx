@@ -25,6 +25,7 @@ import {
 	For,
 	onSettled,
 	Show,
+	useContext,
 } from "solid-js";
 import {
 	AlertDialog,
@@ -38,7 +39,9 @@ import {
 } from "../primitives/alert-dialog";
 import {
 	formatBytes,
+	formatMetadataDate,
 	MediaDetailInspector,
+	MediaDetailPlaceholderContext,
 	MediaFileInformation,
 } from "./media-detail-layout";
 import { RelationsEditor } from "./relations-editor";
@@ -84,6 +87,7 @@ export type MediaSidebarProps = {
 
 export function MediaSidebar(props: MediaSidebarProps) {
 	const workspace = useRegionWorkspace();
+	const isPlaceholder = useContext(MediaDetailPlaceholderContext);
 	const tags = createMemo(() => props.media.tags || []);
 	const [editingTags, setEditingTags] = createSignal(false);
 	const [tagsDirty, setTagsDirty] = createSignal(false);
@@ -240,6 +244,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 			>
 				<MediaDescriptionSection
 					description={props.media.description}
+					disabled={isPlaceholder()}
 					editing={isEditingDescription()}
 					onEditingChange={setIsEditingDescription}
 					onDirtyChange={setDescriptionDirty}
@@ -305,6 +310,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 					action={
 						<RelationsEditor
 							disabled={
+								isPlaceholder() ||
 								props.isProjectsLoading ||
 								props.isAllIpsLoading ||
 								props.isAllCharactersLoading ||
@@ -350,6 +356,8 @@ export function MediaSidebar(props: MediaSidebarProps) {
 						<MediaTagEditor
 							tags={positiveTags()}
 							dictionary={props.tagDictionaryLookup}
+							disabled={isPlaceholder()}
+							shortcutFocus={!showingRegions()}
 							open={editingTags()}
 							onOpenChange={setEditingTags}
 							onDirtyChange={setTagsDirty}
@@ -396,7 +404,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 				>
 					<div class="space-y-2">
 						<Collapsible.Root>
-							<Collapsible.Trigger class="flex min-h-11 w-full items-center justify-between font-semibold text-sm lg:min-h-9">
+							<Collapsible.Trigger class="flex min-h-11 w-full items-center justify-between font-semibold text-sm @[50rem]/detail:min-h-9">
 								{t("mediaSidebar.generationInfo")}
 								<ChevronDown
 									class="motion-safe:transition-transform data-[open]:rotate-180"
@@ -459,11 +467,11 @@ export function MediaSidebar(props: MediaSidebarProps) {
 					rows={[
 						[
 							t("mediaSidebar.originalDate"),
-							new Date(props.media.createdAt).toLocaleString(getLocale()),
+							formatMetadataDate(props.media.createdAt, getLocale()),
 						],
 						[
 							t("mediaSidebar.registered"),
-							new Date(props.media.indexedAt).toLocaleString(getLocale()),
+							formatMetadataDate(props.media.indexedAt, getLocale()),
 						],
 						[
 							t("collectionInspector.resolution"),

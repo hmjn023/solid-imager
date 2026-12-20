@@ -210,6 +210,7 @@ const solidUiPreset = {
 			"menu-compact": "min(34dvh, 18rem)",
 			"menu-medium": "min(32rem, 60dvh)",
 			"menu-small": "min(28rem, 60dvh)",
+			"media-detail-stack": "62dvh",
 			"list": "300px",
 		},
 		height: {
@@ -253,6 +254,10 @@ const solidUiPreset = {
           "0%,70%,100%": { opacity: "1" },
           "20%,50%": { opacity: "0" },
         },
+        shimmer: {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(100%)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
@@ -260,6 +265,7 @@ const solidUiPreset = {
         "content-show": "content-show 0.2s ease-out",
         "content-hide": "content-hide 0.2s ease-out",
         "caret-blink": "caret-blink 1.25s ease-out infinite",
+        shimmer: "shimmer 1.6s ease-in-out infinite",
       },
     },
   },
