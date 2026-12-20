@@ -1236,9 +1236,12 @@ export const en = defineMessages({
 	"mediaActivityControls.couldNotSaveMediaPreferences":
 		"Could not save media preferences",
 	"mediaActivityControls.favorite": "Favorite",
+	"mediaActivityControls.favoriteShortcutHint": "Favorite (F)",
+	"mediaActivityControls.favoriteShortcutKey": "F",
 	"mediaActivityControls.lastViewed": "Last viewed:",
 	"mediaActivityControls.neverViewed": "Never",
 	"mediaActivityControls.oneStar": "1 star",
+	"mediaActivityControls.ratingShortcutHint": "Rating (1–5)",
 	"mediaActivityControls.stars": "{count} stars",
 	"mediaActivityControls.unrated": "Unrated",
 	"mediaActivityControls.viewsValue": "Views: {value0}",
@@ -1321,15 +1324,18 @@ export const en = defineMessages({
 	"mediaChrome.volume": "volume",
 	"mediaDetail.defaultSourceName": "Media source",
 	"mediaDetailLayout.backToList": "Back to list",
+	"mediaDetailLayout.copyFileName": "Copy file name",
 	"mediaDetailLayout.detailPanels": "Media detail sections",
 	"mediaDetailLayout.editMetadata": "Edit details",
 	"mediaDetailLayout.metadata": "Media details",
 	"mediaDetailLayout.navigateToPreviousOrNextMediaInTheList":
 		"Navigate to previous or next media in the list",
 	"mediaDetailLayout.nextMedia": "Next media",
+	"mediaDetailLayout.nextMediaShortcut": "Next media (→)",
 	"mediaDetailLayout.previousAndNextAreUnavailableWithoutListContext":
 		"Previous and next are unavailable without list context",
 	"mediaDetailLayout.previousMedia": "Previous media",
+	"mediaDetailLayout.previousMediaShortcut": "Previous media (←)",
 	"mediaDetailScreen.loadingMediaDetails": "Loading media details...",
 	"mediaDetailScreenCore.couldNotLoadMediaDetails":
 		"Could not load media details",
@@ -1352,6 +1358,8 @@ export const en = defineMessages({
 	"mediaSidebar.registered": "Registered",
 	"mediaSidebar.searchTagValue": "Search by tag {value0}",
 	"mediaTagEditor.title": "Assign tags",
+	"mediaTagEditor.editShortcutHint": "Edit tags (T)",
+	"mediaTagEditor.editShortcutKey": "T",
 	"mediaTagEditor.description":
 		"Choose tags and save to apply them to this media item.",
 	"mediaTagEditor.assignedCount": "Assigned tags · {count}",
@@ -1374,6 +1382,7 @@ export const en = defineMessages({
 		"You have unsaved changes to this description. Leave without saving?",
 	"mediaTileGrid.mediaGrid": "Media grid",
 	"mediaViewer.audioPreviewUnavailable": "Audio preview unavailable",
+	"mediaViewer.closeLightboxShortcutHint": "Close (Esc / Space)",
 	"mediaViewer.directionDown": "down",
 	"mediaViewer.directionLeft": "left",
 	"mediaViewer.directionRight": "right",
@@ -1388,6 +1397,7 @@ export const en = defineMessages({
 	"mediaViewer.imageZoomControls": "Image zoom controls",
 	"mediaViewer.loadingPreview": "Loading media preview",
 	"mediaViewer.openValueImageViewer": "Open {value0} image viewer",
+	"mediaViewer.openLightboxShortcutHint": "Expand image (Space)",
 	"mediaViewer.panImageValue": "Pan image {value0}",
 	"mediaViewer.panValueUseArrowKeysToMoveTheEnlarged":
 		"Pan {value0}. Use arrow keys to move the enlarged image.",
@@ -1748,6 +1758,8 @@ export const en = defineMessages({
 	"relationsEditor.yourRelationChangesHaveNotBeenSaved":
 		"Your relation changes have not been saved.",
 	"resultsGrid.open": " open",
+	"resultsGrid.thumbnailLoadFailed": "Load failed",
+	"resultsGrid.retryThumbnail": "Retry thumbnail",
 	"routerStatus.backToHome": "Back to home",
 	"routerStatus.checkYourNetworkConnectionAndTryAgain":
 		"Check your network connection and try again.",

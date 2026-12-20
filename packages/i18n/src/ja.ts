@@ -1231,9 +1231,12 @@ export const ja = defineLocale({
 	"mediaActivityControls.couldNotSaveMediaPreferences":
 		"メディアの設定を保存できませんでした",
 	"mediaActivityControls.favorite": "お気に入り",
+	"mediaActivityControls.favoriteShortcutHint": "お気に入り (F)",
+	"mediaActivityControls.favoriteShortcutKey": "F",
 	"mediaActivityControls.lastViewed": "最終閲覧:",
 	"mediaActivityControls.neverViewed": "未閲覧",
 	"mediaActivityControls.oneStar": "星1つ",
+	"mediaActivityControls.ratingShortcutHint": "星評価 (1〜5)",
 	"mediaActivityControls.stars": "星{count}つ",
 	"mediaActivityControls.unrated": "未評価",
 	"mediaActivityControls.viewsValue": "閲覧数: {value0}",
@@ -1317,15 +1320,18 @@ export const ja = defineLocale({
 	"mediaChrome.volume": "音量",
 	"mediaDetail.defaultSourceName": "メディアソース",
 	"mediaDetailLayout.backToList": "一覧に戻る",
+	"mediaDetailLayout.copyFileName": "ファイル名をコピー",
 	"mediaDetailLayout.detailPanels": "詳細の表示内容",
 	"mediaDetailLayout.editMetadata": "編集欄へ",
 	"mediaDetailLayout.metadata": "メディア情報",
 	"mediaDetailLayout.navigateToPreviousOrNextMediaInTheList":
 		"一覧の前後のメディアへ移動",
 	"mediaDetailLayout.nextMedia": "次のメディア",
+	"mediaDetailLayout.nextMediaShortcut": "次のメディア (→)",
 	"mediaDetailLayout.previousAndNextAreUnavailableWithoutListContext":
 		"一覧コンテキストがないため前後移動は利用できません",
 	"mediaDetailLayout.previousMedia": "前のメディア",
+	"mediaDetailLayout.previousMediaShortcut": "前のメディア (←)",
 	"mediaDetailScreen.loadingMediaDetails": "メディア情報を読み込んでいます...",
 	"mediaDetailScreenCore.couldNotLoadMediaDetails":
 		"メディア情報を読み込めませんでした",
@@ -1348,6 +1354,8 @@ export const ja = defineLocale({
 	"mediaSidebar.registered": "登録日時",
 	"mediaSidebar.searchTagValue": "タグ「{value0}」で検索",
 	"mediaTagEditor.title": "タグを割り当てる",
+	"mediaTagEditor.editShortcutHint": "タグを編集 (T)",
+	"mediaTagEditor.editShortcutKey": "T",
 	"mediaTagEditor.description":
 		"タグを選び、保存するとメディアに反映されます。",
 	"mediaTagEditor.assignedCount": "割り当てタグ · {count}件",
@@ -1370,6 +1378,7 @@ export const ja = defineLocale({
 		"説明に未保存の変更があります。保存せずに移動しますか？",
 	"mediaTileGrid.mediaGrid": "メディアグリッド",
 	"mediaViewer.audioPreviewUnavailable": "音声プレビューを利用できません",
+	"mediaViewer.closeLightboxShortcutHint": "閉じる (Esc / Space)",
 	"mediaViewer.directionDown": "下",
 	"mediaViewer.directionLeft": "左",
 	"mediaViewer.directionRight": "右",
@@ -1385,6 +1394,7 @@ export const ja = defineLocale({
 	"mediaViewer.imageZoomControls": "画像のズーム操作",
 	"mediaViewer.loadingPreview": "メディアのプレビューを読み込み中",
 	"mediaViewer.openValueImageViewer": "{value0}の画像ビューアーを開く",
+	"mediaViewer.openLightboxShortcutHint": "拡大表示 (Space)",
 	"mediaViewer.panImageValue": "画像を{value0}へ移動",
 	"mediaViewer.panValueUseArrowKeysToMoveTheEnlarged":
 		"{value0}へ移動。矢印キーで拡大した画像を移動できます。",
@@ -1744,6 +1754,8 @@ export const ja = defineLocale({
 	"relationsEditor.yourRelationChangesHaveNotBeenSaved":
 		"関連付けの変更は保存されていません。",
 	"resultsGrid.open": " を開く",
+	"resultsGrid.thumbnailLoadFailed": "読み込み失敗",
+	"resultsGrid.retryThumbnail": "サムネイルを再読み込み",
 	"routerStatus.backToHome": "ホームへ戻る",
 	"routerStatus.checkYourNetworkConnectionAndTryAgain":
 		"通信状態を確認して、もう一度お試しください。",

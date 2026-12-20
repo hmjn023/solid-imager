@@ -14,6 +14,7 @@ import {
 	Match,
 	onCleanup,
 	onSettled,
+	Repeat,
 	Show,
 	Switch,
 	untrack,
@@ -28,7 +29,7 @@ import {
 } from "../primitives/async-state";
 import { Button } from "../primitives/button";
 import { toQueryUiState } from "../shared/query-state";
-import { LoadingRegion, MediaGridSkeleton } from "../primitives/skeleton";
+import { LoadingRegion, mediaGridClassName } from "../primitives/skeleton";
 import { createSynchronousState } from "../utils/synchronous-state";
 import { ViewerResultsGrid } from "./results-grid";
 import {
@@ -259,7 +260,17 @@ export function PixivRelatedWorks(props: {
 				</Match>
 				<Match when={state().phase === "pending"}>
 					<LoadingRegion label={t("pixivArtworkDetail.loadingRelated")}>
-						<MediaGridSkeleton aspectRatio="4/3" count={18} />
+						<div aria-hidden="true" class="@container w-full">
+							<div class={mediaGridClassName}>
+								<Repeat count={18}>
+									{() => (
+										<div class="relative aspect-landscape w-full overflow-hidden rounded-md bg-muted">
+											<div class="h-full w-full -translate-x-full bg-gradient-to-r from-transparent via-background/50 to-transparent motion-safe:animate-shimmer" />
+										</div>
+									)}
+								</Repeat>
+							</div>
+						</div>
 					</LoadingRegion>
 				</Match>
 			</Switch>
