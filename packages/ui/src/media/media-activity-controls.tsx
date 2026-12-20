@@ -17,8 +17,10 @@ import {
 import { v7 as uuidv7 } from "uuid";
 import { Button } from "../primitives/button";
 import {
+	MediaDetailMetadataActiveContext,
 	MediaDetailPlaceholderContext,
 	shouldIgnoreDetailShortcut,
+	useDetailShortcutPreferences,
 } from "./media-detail-layout";
 import {
 	mediaDetailsQueryKeys,
@@ -169,6 +171,8 @@ export function MediaActivityControls(props: {
 }) {
 	const client = useQueryClient();
 	const isPlaceholder = useContext(MediaDetailPlaceholderContext);
+	const isMetadataActive = useContext(MediaDetailMetadataActiveContext);
+	const shortcutPreferences = useDetailShortcutPreferences();
 	const location = () => ({
 		sourceId: props.media.mediaSourceId,
 		mediaId: props.media.id,
@@ -249,7 +253,8 @@ export function MediaActivityControls(props: {
 				savingPreferences ||
 				save.isPending ||
 				isPlaceholder() ||
-				shouldIgnoreDetailShortcut(event)
+				!isMetadataActive() ||
+				shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
 			) {
 				return;
 			}

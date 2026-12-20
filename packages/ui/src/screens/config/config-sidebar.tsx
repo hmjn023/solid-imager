@@ -55,20 +55,20 @@ export function ConfigSidebar(props: { form: ConfigForm }) {
 				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background @3xl/config:sticky @3xl/config:top-5 @3xl/config:w-56 @3xl/config:shrink-0 @3xl/config:border-b-0 @3xl/config:bg-transparent @5xl/config:w-60">
 					<div class="relative min-w-0 overflow-hidden @3xl/config:overflow-visible">
 						<Show when={canScrollLeft()}>
-							<div class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center bg-gradient-to-r from-background via-background/90 to-transparent pr-3 pl-1 @3xl/config:hidden">
+							<div class="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center bg-gradient-to-r from-background via-background/95 to-transparent pr-6 pl-1 @3xl/config:hidden">
 								<button
 									aria-label={t("configScreen.scrollCategoriesLeft")}
-									class="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									class="pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 									onClick={() => scrollList(-1)}
 									type="button"
 								>
-									<ChevronLeft aria-hidden="true" size={14} />
+									<ChevronLeft aria-hidden="true" size={16} />
 								</button>
 							</div>
 						</Show>
 						<TabsList
 							aria-label={t("configScreen.settingsCategories")}
-							class="flex h-auto w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-10 rounded-none border-b-0 bg-transparent px-3 py-0 scrollbar-none @3xl/config:flex-col @3xl/config:items-stretch @3xl/config:overflow-visible @3xl/config:bg-transparent @3xl/config:p-0"
+							class="flex h-auto w-full min-w-0 flex-nowrap items-center justify-start gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain scroll-px-14 rounded-none border-b-0 bg-transparent px-3 py-0 scrollbar-none @3xl/config:flex-col @3xl/config:items-stretch @3xl/config:overflow-visible @3xl/config:bg-transparent @3xl/config:p-0"
 							onScroll={updateScrollIndicators}
 							ref={(el) => {
 								listEl = el;
@@ -82,7 +82,7 @@ export function ConfigSidebar(props: { form: ConfigForm }) {
 									return (
 										<TabsTrigger
 											aria-invalid={hasError() ? "true" : undefined}
-											class="mb-0 shrink-0 gap-2 whitespace-nowrap px-3 py-2.5 text-sm @3xl/config:min-h-10 @3xl/config:w-full @3xl/config:items-start @3xl/config:justify-start @3xl/config:gap-2.5 @3xl/config:rounded-md @3xl/config:border-b-0 @3xl/config:px-2.5 @3xl/config:py-2 @3xl/config:text-left @3xl/config:whitespace-normal @3xl/config:shadow-none @3xl/config:hover:bg-muted @3xl/config:data-[selected]:bg-accent @3xl/config:data-[selected]:text-primary @3xl/config:data-[selected]:hover:bg-accent"
+											class="mb-0 min-h-11 shrink-0 gap-2 whitespace-nowrap px-3 py-2.5 text-sm @3xl/config:min-h-10 @3xl/config:w-full @3xl/config:items-start @3xl/config:justify-start @3xl/config:gap-2.5 @3xl/config:rounded-md @3xl/config:border-b-0 @3xl/config:px-2.5 @3xl/config:py-2 @3xl/config:text-left @3xl/config:whitespace-normal @3xl/config:shadow-none @3xl/config:hover:bg-muted @3xl/config:data-[selected]:bg-accent @3xl/config:data-[selected]:text-primary @3xl/config:data-[selected]:hover:bg-accent"
 											type="button"
 											value={category.value}
 										>
@@ -112,14 +112,14 @@ export function ConfigSidebar(props: { form: ConfigForm }) {
 							</For>
 						</TabsList>
 						<Show when={canScrollRight()}>
-							<div class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center bg-gradient-to-l from-background via-background/90 to-transparent pr-1 pl-3 @3xl/config:hidden">
+							<div class="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-center bg-gradient-to-l from-background via-background/95 to-transparent pr-1 pl-6 @3xl/config:hidden">
 								<button
 									aria-label={t("configScreen.scrollCategoriesRight")}
-									class="pointer-events-auto flex size-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									class="pointer-events-auto flex size-11 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 									onClick={() => scrollList(1)}
 									type="button"
 								>
-									<ChevronRight aria-hidden="true" size={14} />
+									<ChevronRight aria-hidden="true" size={16} />
 								</button>
 							</div>
 						</Show>

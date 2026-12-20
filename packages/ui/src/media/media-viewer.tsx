@@ -27,7 +27,10 @@ import {
 	DialogTitle,
 } from "../primitives/dialog";
 import { clampMediaPan, type MediaPan } from "./media-viewer-pan";
-import { shouldIgnoreDetailShortcut } from "./media-detail-layout";
+import {
+	shouldIgnoreDetailShortcut,
+	useDetailShortcutPreferences,
+} from "./media-detail-layout";
 import { LoadingRegion, Skeleton } from "../primitives/skeleton";
 import { VideoPlayer } from "./video-player";
 import { Maximize2, Minus, Plus, RotateCcw } from "../workspace/icons";
@@ -109,11 +112,11 @@ const PAN_DIRECTIONS = [
 ] as const;
 
 const DARK_GLASS_HUD_CLASS =
-	"border border-white/15 bg-neutral-900/75 text-neutral-100 shadow-lg backdrop-blur-md";
+	"border border-border/70 bg-card/85 text-foreground shadow-lg backdrop-blur-md";
 
 const DARK_ICON_BUTTON_CLASS = cn(
 	buttonVariants({ size: "icon", variant: "ghost" }),
-	"size-11 p-0 text-neutral-100 hover:bg-white/15 hover:text-white focus-visible:ring-white/70 disabled:text-neutral-500 disabled:hover:bg-transparent data-disabled:pointer-events-none data-disabled:opacity-40 sm:size-8",
+	"size-11 p-0 text-foreground hover:bg-muted/80 hover:text-foreground focus-visible:ring-ring disabled:text-muted-foreground disabled:hover:bg-transparent data-disabled:pointer-events-none data-disabled:opacity-40 sm:size-8",
 );
 
 export type ImageLightboxDialogProps = {
@@ -362,7 +365,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 		>
 			<DialogContent
 				showCloseButton={false}
-				class="h-dialog-screen max-h-dialog-screen w-viewport-gutter max-w-none overflow-hidden border-white/10 bg-neutral-950/92 p-0 text-neutral-100 shadow-2xl backdrop-blur-sm sm:max-h-dialog-screen-sm sm:w-viewport-gutter-sm"
+				class="dark workspace-theme h-dialog-screen max-h-dialog-screen w-viewport-gutter max-w-none overflow-hidden border-border/60 bg-background/95 p-0 text-foreground shadow-2xl backdrop-blur-sm sm:max-h-dialog-screen-sm sm:w-viewport-gutter-sm"
 				onCloseAutoFocus={(event) => {
 					const target = props.returnFocusTo?.();
 					if (props.open || !target?.isConnected) return;
@@ -380,7 +383,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 						value0: String(props.fileName),
 					})}
 					class={cn(
-						"relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-neutral-950/92 outline-none backdrop-blur-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70 media-viewer-stage",
+						"relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden bg-background/95 outline-none backdrop-blur-sm focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring media-viewer-stage",
 						props.stageClass,
 						{
 							"cursor-grabbing": isPanning(),
@@ -422,7 +425,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 						aria-label={t("mediaViewer.panValueUseArrowKeysToMoveTheEnlarged", {
 							value0: String(props.fileName),
 						})}
-						class="absolute inset-0 z-10 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
+						class="absolute inset-0 z-10 h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 						data-media-viewer-pan-handle
 						ref={(element) => {
 							panHandle = element;
@@ -448,7 +451,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 							aria-label={t("actions.close")}
 							class={cn(
 								DARK_GLASS_HUD_CLASS,
-								"pointer-events-auto size-11 shrink-0 rounded-lg p-0 hover:bg-neutral-800/90 hover:text-white focus-visible:ring-2 focus-visible:ring-white/70 sm:size-9",
+								"pointer-events-auto size-11 shrink-0 rounded-lg p-0 hover:bg-muted/90 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:size-9",
 							)}
 							onClick={() => props.onOpenChange(false)}
 							size="icon"
@@ -502,7 +505,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 										aria-label={t("mediaViewer.panImageValue", {
 											value0: String(direction.label()),
 										})}
-										class="size-11 p-0 text-neutral-100 hover:bg-white/15 hover:text-white focus-visible:ring-white/70 disabled:text-neutral-500 disabled:hover:bg-transparent sm:size-8"
+										class="size-11 p-0 text-foreground hover:bg-muted/80 hover:text-foreground focus-visible:ring-ring disabled:text-muted-foreground disabled:hover:bg-transparent sm:size-8"
 										disabled={zoom() <= 1}
 										onClick={() => panImage(direction)}
 										size="icon"
@@ -531,7 +534,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 							</ToolbarButton>
 							<ToolbarButton
 								aria-label={t("mediaViewer.resetZoomToFit")}
-								class="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-md px-1.5 font-medium text-label-sm text-neutral-100 tabular-nums hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 sm:min-h-8"
+								class="flex min-h-11 min-w-14 items-center justify-center gap-1 rounded-md px-1.5 font-medium text-label-sm text-foreground tabular-nums hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
 								onClick={resetView}
 							>
 								<RotateCcw aria-hidden="true" size={12} />
@@ -545,7 +548,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 							>
 								<Plus aria-hidden="true" size={15} />
 							</ToolbarButton>
-							<ToolbarSeparator class="mx-0.5 h-5 w-px shrink-0 bg-white/20" />
+							<ToolbarSeparator class="mx-0.5 h-5 w-px shrink-0 bg-border" />
 							<ToolbarButton
 								aria-label={
 									isFullscreen()
@@ -578,6 +581,7 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 }
 
 export function MediaViewer(props: MediaViewerProps) {
+	const shortcutPreferences = useDetailShortcutPreferences();
 	const mediaSource = createMemo(() => props.source);
 	const [resolvedMedia, setResolvedMedia] = createSignal<ResolvedMedia>();
 	const [failure, setFailure] = createSignal<{
@@ -672,7 +676,10 @@ export function MediaViewer(props: MediaViewerProps) {
 				!currentMedia() ||
 				isViewerOpen() ||
 				(event.key !== " " && event.code !== "Space") ||
-				shouldIgnoreDetailShortcut(event, { ignoreButtons: true })
+				shouldIgnoreDetailShortcut(event, {
+					ignoreButtons: true,
+					preferences: shortcutPreferences,
+				})
 			) {
 				return;
 			}

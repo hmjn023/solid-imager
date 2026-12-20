@@ -19,7 +19,8 @@ import { configureApiBaseUrl } from "./orpc-client";
 import { createAppRouter } from "./router";
 
 configureClientValidationLocale(initializeBrowserLocale());
-initializeTheme();
+const cleanupTheme = initializeTheme();
+import.meta.hot?.dispose(cleanupTheme);
 
 const root = document.getElementById("app");
 

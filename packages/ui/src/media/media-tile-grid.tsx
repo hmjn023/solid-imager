@@ -28,6 +28,7 @@ import {
 	getMediaGridClassName,
 	getMediaGridColumnCount,
 	getMediaGridGapPx,
+	getRootFontSizePx,
 	type MediaGridDensity,
 } from "../primitives/skeleton";
 import {
@@ -102,6 +103,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 ) {
 	const [windowWidth, setWindowWidth] = createSignal(0);
 	const [mediaGridWidth, setMediaGridWidth] = createSignal(0);
+	const [rootFontSizePx, setRootFontSizePx] = createSignal(16);
 	const [scrollElement, setScrollElement] = createSignal<HTMLElement | null>(
 		null,
 	);
@@ -125,7 +127,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	const columnCount = createMemo(() => {
 		const width = mediaGridWidth() || windowWidth();
-		return getMediaGridColumnCount(width, density());
+		return getMediaGridColumnCount(width, density(), rootFontSizePx());
 	});
 
 	const mediaItemWidth = createMemo(() => {
@@ -378,6 +380,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	const updateMediaGridMetrics = () => {
 		if (!mediaGridRef) return;
+		setRootFontSizePx(getRootFontSizePx());
 		const gridRect = mediaGridRef.getBoundingClientRect();
 		setMediaGridWidth(gridRect.width);
 		const resolvedScrollElement = resolveScrollElement();
@@ -402,11 +405,13 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	};
 
 	onSettled(() => {
+		setRootFontSizePx(getRootFontSizePx());
 		setWindowWidth(window.innerWidth);
 		setScrollElement(resolveScrollElement());
 		updateMediaGridMetrics();
 
 		const handleResize = () => {
+			setRootFontSizePx(getRootFontSizePx());
 			setWindowWidth(window.innerWidth);
 			scheduleMediaGridMetrics();
 		};

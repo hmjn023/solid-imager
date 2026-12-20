@@ -347,7 +347,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 						}
 					}}
 				>
-					<DialogHeader class="static border-border/60 border-b px-6 pt-6 pb-4 pr-12">
+					<DialogHeader class="border-border/60 border-b px-6 pt-6 pb-4 pr-12">
 						<DialogTitle>
 							{props.editingSource
 								? t("sourceFormModal.editSource")
@@ -666,7 +666,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 							<FormError message={submitError()} />
 						</div>
 
-						<DialogFooter class="static border-border/60 border-t px-6 py-4">
+						<DialogFooter class="border-border/60 border-t px-6 py-4">
 							<Button
 								disabled={isSubmitting()}
 								onClick={requestClose}

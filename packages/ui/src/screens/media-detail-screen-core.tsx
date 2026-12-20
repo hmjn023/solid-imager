@@ -1,22 +1,11 @@
 import { t } from "@solid-imager/i18n";
-import type {
-	Media,
-	MediaDetails,
-	MediaSafe,
-	MediaSearchResponse,
-	RelatedMediaResponse,
-} from "@solid-imager/core/media";
+import type { MediaDetails } from "@solid-imager/core/media";
 import type {
 	MediaChangedEvent,
 	MediaDeletedEvent,
 	ThumbnailGeneratedEvent,
 } from "@solid-imager/core/events";
-import {
-	type InfiniteData,
-	type QueryClient,
-	useQuery,
-	useQueryClient,
-} from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import {
 	createEffect,
 	createMemo,
@@ -39,110 +28,17 @@ import {
 	MediaDetailToolbar,
 } from "../media/media-detail-layout";
 import { readQueryData, toQueryUiState } from "../shared/query-state";
+import { relatedMediaQueryKeys } from "../query-options";
 import {
-	relatedMediaQueryKeys,
-	searchQueryKeys,
-	sourceMediaQueryKeys,
-} from "../query-options";
+	createPlaceholderResolver,
+	findCachedMediaPlaceholder,
+} from "./media-detail-placeholder";
 import type {
 	MediaDetailDataRenderProps,
 	MediaDetailScreenProps,
 } from "./media-detail-screen.types";
 
-function toDateValue(value: Date | string | number): Date {
-	return value instanceof Date ? value : new Date(value);
-}
-
-function toPlaceholderMediaDetails(item: Media | MediaSafe): MediaDetails {
-	return {
-		id: item.id,
-		mediaSourceId: item.mediaSourceId,
-		filePath: "filePath" in item ? item.filePath : "",
-		fileName: item.fileName,
-		mediaType: item.mediaType,
-		width: item.width,
-		height: item.height,
-		fileSize: item.fileSize,
-		description: item.description,
-		createdAt: toDateValue(item.createdAt),
-		modifiedAt: toDateValue(item.modifiedAt),
-		indexedAt: toDateValue(item.indexedAt),
-		status: item.status,
-		activity: {
-			rating: 0,
-			favorite: false,
-			viewCount: 0,
-			lastViewedAt: null,
-		},
-		tags: [],
-		generationInfo: null,
-		authors: [],
-		urls: [],
-		characters: [],
-		ips: [],
-	};
-}
-
-function findItemInInfiniteCache(
-	entries: ReadonlyArray<
-		readonly [readonly unknown[], InfiniteData<MediaSearchResponse> | undefined]
-	>,
-	sourceId: string,
-	mediaId: string,
-): Media | undefined {
-	for (const [, data] of entries) {
-		if (!data || !Array.isArray(data.pages)) continue;
-		for (const page of data.pages) {
-			if (!page || !Array.isArray(page.media)) continue;
-			const match = page.media.find(
-				(item) => item.id === mediaId && item.mediaSourceId === sourceId,
-			);
-			if (match) return match;
-		}
-	}
-	return undefined;
-}
-
-function findCachedMediaPlaceholder(
-	queryClient: QueryClient,
-	sourceId: string,
-	mediaId: string,
-): MediaDetails | undefined {
-	const fromSource = findItemInInfiniteCache(
-		queryClient.getQueriesData<InfiniteData<MediaSearchResponse>>({
-			queryKey: sourceMediaQueryKeys.forSource(sourceId),
-		}),
-		sourceId,
-		mediaId,
-	);
-	if (fromSource) return toPlaceholderMediaDetails(fromSource);
-
-	const fromSearch = findItemInInfiniteCache(
-		queryClient.getQueriesData<InfiniteData<MediaSearchResponse>>({
-			queryKey: searchQueryKeys.all(),
-		}),
-		sourceId,
-		mediaId,
-	);
-	if (fromSearch) return toPlaceholderMediaDetails(fromSearch);
-
-	const relatedEntries = queryClient.getQueriesData<RelatedMediaResponse>({
-		queryKey: ["relatedMedia"],
-	});
-	for (const [, data] of relatedEntries) {
-		if (!data) continue;
-		const lists = [data.items, data.recommendations];
-		for (const list of lists) {
-			if (!Array.isArray(list)) continue;
-			const found = list.find(
-				(entry) =>
-					entry.media.id === mediaId && entry.media.mediaSourceId === sourceId,
-			);
-			if (found) return toPlaceholderMediaDetails(found.media);
-		}
-	}
-	return undefined;
-}
+export { createPlaceholderResolver, findCachedMediaPlaceholder };
 
 export type MediaDetailScreenControllerProps = MediaDetailScreenProps & {
 	renderData: (
@@ -153,16 +49,14 @@ export type MediaDetailScreenControllerProps = MediaDetailScreenProps & {
 
 function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const queryClient = useQueryClient();
+	const resolvePlaceholder = createPlaceholderResolver(queryClient);
 	const [previousMedia, setPreviousMedia] = createSignal<MediaDetails>();
 	const mediaDetails = useQuery<MediaDetails>(() => ({
 		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
 		// Solid Query calls the placeholder function without a previous-data argument.
 		placeholderData: () =>
-			findCachedMediaPlaceholder(
-				queryClient,
-				props.mediaSourceId(),
-				props.mediaId(),
-			) ?? untrack(previousMedia),
+			resolvePlaceholder(props.mediaSourceId(), props.mediaId()) ??
+			untrack(previousMedia),
 	}));
 	const state = createMemo(() => toQueryUiState(mediaDetails));
 	createEffect(

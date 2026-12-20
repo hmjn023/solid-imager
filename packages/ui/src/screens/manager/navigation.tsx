@@ -146,7 +146,7 @@ function CompactManagerNavigation(props: {
 				</fieldset>
 			</div>
 			<div
-				class="flex gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5"
+				class="flex gap-1.5 overflow-x-auto overflow-y-hidden pb-0.5 scrollbar-none"
 				ref={(el) => {
 					chipsEl = el;
 				}}

@@ -119,11 +119,18 @@ export function setThemePreference(
 	}
 }
 
+let activeThemeCleanup: (() => void) | null = null;
+
 /**
  * Reads the persisted theme preference, applies it immediately, and keeps it
  * synchronized with OS color-scheme changes and cross-tab storage updates.
+ * Re-initializing automatically cleans up any previous listeners so only one
+ * subscription remains active.
  */
 export function initializeTheme(): () => void {
+	activeThemeCleanup?.();
+	activeThemeCleanup = null;
+
 	if (typeof window === "undefined") return () => {};
 	const media =
 		typeof window.matchMedia === "function"
@@ -148,8 +155,17 @@ export function initializeTheme(): () => void {
 
 	media?.addEventListener("change", handleMediaChange);
 	window.addEventListener("storage", handleStorage);
-	return () => {
+
+	let cleanedUp = false;
+	const cleanup = () => {
+		if (cleanedUp) return;
+		cleanedUp = true;
 		media?.removeEventListener("change", handleMediaChange);
 		window.removeEventListener("storage", handleStorage);
+		if (activeThemeCleanup === cleanup) {
+			activeThemeCleanup = null;
+		}
 	};
+	activeThemeCleanup = cleanup;
+	return cleanup;
 }

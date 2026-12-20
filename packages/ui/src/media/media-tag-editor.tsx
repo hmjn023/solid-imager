@@ -12,6 +12,7 @@ import {
 	For,
 	onSettled,
 	Show,
+	useContext,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isServer } from "@solidjs/web";
@@ -49,7 +50,11 @@ import { TAG_DICTIONARY_QUERY_KEY } from "../query-options/tags-query";
 import type { TagDictionaryLookup } from "../search/tag-dictionary-browser";
 import { createDebouncedSignal } from "../utils/debounce";
 import { Plus } from "../workspace/icons";
-import { shouldIgnoreDetailShortcut } from "./media-detail-layout";
+import {
+	MediaDetailMetadataActiveContext,
+	shouldIgnoreDetailShortcut,
+	useDetailShortcutPreferences,
+} from "./media-detail-layout";
 
 type TagUpdate = Pick<UpdatePositiveMediaTags, "entries" | "expected">;
 type TagOption = {
@@ -119,6 +124,8 @@ export function MediaTagEditor(props: {
 	onSave: (tags: TagUpdate) => Promise<void>;
 	onUpdated?: () => void;
 }) {
+	const isMetadataActive = useContext(MediaDetailMetadataActiveContext);
+	const shortcutPreferences = useDetailShortcutPreferences();
 	const [input, setInput] = createSignal("");
 	const [expected, setExpected] = createSignal<TagUpdate["expected"]>([]);
 	const [assignments, setAssignments] = createSignal<
@@ -216,10 +223,11 @@ export function MediaTagEditor(props: {
 		const handleKeyDown = (event: KeyboardEvent) => {
 			if (
 				!props.shortcutFocus ||
+				!isMetadataActive() ||
 				props.disabled ||
 				props.open ||
 				event.key.toLowerCase() !== "t" ||
-				shouldIgnoreDetailShortcut(event)
+				shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
 			) {
 				return;
 			}

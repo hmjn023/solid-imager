@@ -6,7 +6,10 @@ import { cn } from "../utils/cn";
 type TableProps = ComponentProps<"table">;
 
 const Table = (props: TableProps) => (
-	<div class="relative w-full overflow-auto" data-slot="table-container">
+	<div
+		class="relative w-full overflow-x-auto overflow-y-hidden"
+		data-slot="table-container"
+	>
 		<table
 			data-slot="table"
 			{...props}

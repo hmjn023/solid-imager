@@ -24,6 +24,7 @@ import {
 	AlertDialogTitle,
 } from "../primitives/alert-dialog";
 import { FormError, getFormErrorMessage } from "../primitives/form-message";
+import { getRootFontSizePx } from "../primitives/skeleton";
 import { LanguageSettings } from "../shared/language-settings";
 import { ThemeSettings } from "../shared/theme-settings";
 import { TAG_DICTIONARY_DETAIL_QUERY_KEY } from "../query-options/tags-query";
@@ -57,7 +58,8 @@ export type ConfigScreenProps = {
 	statusBanner?: JSX.Element;
 };
 
-const CONFIG_TWO_PANE_MIN_WIDTH = 768;
+// Matches the @3xl/config container query breakpoint (48rem).
+const CONFIG_TWO_PANE_MIN_WIDTH_REM = 48;
 
 export function ConfigScreen(props: ConfigScreenProps) {
 	const queryClient = useQueryClient();
@@ -68,7 +70,9 @@ export function ConfigScreen(props: ConfigScreenProps) {
 	onSettled(() => {
 		if (!scrollAreaEl) return;
 		const updateWidth = (width: number) => {
-			setIsDesktop(width >= CONFIG_TWO_PANE_MIN_WIDTH);
+			setIsDesktop(
+				width >= CONFIG_TWO_PANE_MIN_WIDTH_REM * getRootFontSizePx(),
+			);
 		};
 		updateWidth(scrollAreaEl.clientWidth);
 		const observer = new ResizeObserver((entries) => {

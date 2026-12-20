@@ -109,7 +109,7 @@ export function MediaDescriptionSection(props: {
 							rows={6}
 						/>
 					</TextField>
-					<div class="sticky bottom-0 z-10 -mx-3 flex flex-col gap-2 border-t bg-background px-3 py-3 sm:-mx-4 sm:px-4 @[50rem]/detail:static @[50rem]/detail:mx-0 @[50rem]/detail:flex-row @[50rem]/detail:border-0 @[50rem]/detail:bg-transparent @[50rem]/detail:p-0">
+					<div class="flex flex-col gap-2 @[50rem]/detail:flex-row">
 						<Button
 							aria-busy={saving()}
 							class="min-h-11 w-full @[50rem]/detail:min-h-8 @[50rem]/detail:w-auto"

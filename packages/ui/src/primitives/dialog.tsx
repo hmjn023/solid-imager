@@ -169,12 +169,6 @@ const DialogContent = (props: DialogContentProps) => {
 		"finalFocus",
 	);
 	const placement = () => props.placement ?? "center";
-	const padded = () => {
-		if (/(?:^|\s)p-0(?:\s|$)|(?:^|\s)py-0(?:\s|$)/.test(props.class ?? "")) {
-			return undefined;
-		}
-		return placement() === "left" ? "sm" : "md";
-	};
 	return (
 		<>
 			<DialogOverlay
@@ -190,14 +184,13 @@ const DialogContent = (props: DialogContentProps) => {
 					props.initialFocus,
 				)}
 				finalFocus={dialogFinalFocus(props.onCloseAutoFocus, props.finalFocus)}
-				data-padded={padded()}
 				class={cn(
-					"group/dialog fixed z-50 grid scroll-pt-24 scroll-pb-20 overflow-y-auto overscroll-contain scrollbar-stable border bg-card shadow-lg duration-200 motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in",
+					"group/dialog fixed z-50 flex flex-col overflow-y-auto overscroll-contain border bg-card shadow-lg duration-200 motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in",
 					placement() === "center"
-						? "top-1/2 left-1/2 max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center gap-4 rounded-lg p-6 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95 sm:max-h-dialog-safe"
+						? "top-1/2 left-1/2 max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center gap-4 rounded-lg p-6 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95"
 						: placement() === "left"
-							? "inset-y-0 left-0 h-dvh max-h-none w-popover-medium max-w-none translate-x-0 translate-y-0 origin-left gap-4 rounded-none border-y-0 border-l-0 p-4 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:slide-out-to-left motion-safe:data-[open]:slide-in-from-left sm:max-h-none"
-							: "inset-y-0 right-0 left-auto h-dvh max-h-none w-popover-narrow max-w-none translate-x-0 translate-y-0 origin-right gap-4 rounded-none border-y-0 border-r-0 p-6 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:slide-out-to-right motion-safe:data-[open]:slide-in-from-right sm:max-h-none",
+							? "inset-y-0 left-0 h-dvh max-h-none w-popover-medium max-w-none translate-x-0 translate-y-0 origin-left gap-4 rounded-none border-y-0 border-l-0 p-4 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:slide-out-to-left motion-safe:data-[open]:slide-in-from-left"
+							: "inset-y-0 right-0 left-auto h-dvh max-h-none w-popover-narrow max-w-none translate-x-0 translate-y-0 origin-right gap-4 rounded-none border-y-0 border-r-0 p-6 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:slide-out-to-right motion-safe:data-[open]:slide-in-from-right",
 					props.animateOnClose === false &&
 						"motion-safe:data-[closed]:animate-none!",
 					props.class,
@@ -219,7 +212,7 @@ const DialogHeader: Component<ComponentProps<"div">> = (props) => {
 		<div
 			data-slot="dialog-header"
 			class={cn(
-				"sticky top-0 z-10 shrink-0 space-y-1.5 bg-card pr-12 text-center group-data-[padded=md]/dialog:-mt-6 group-data-[padded=md]/dialog:pt-6 group-data-[padded=md]/dialog:pb-2 group-data-[padded=sm]/dialog:-mt-4 group-data-[padded=sm]/dialog:pt-4 group-data-[padded=sm]/dialog:pb-1.5 sm:text-left",
+				"shrink-0 space-y-1.5 pr-12 text-center sm:text-left",
 				props.class,
 			)}
 			{...rest}
@@ -235,7 +228,7 @@ const DialogFooter: Component<
 		<div
 			data-slot="dialog-footer"
 			class={cn(
-				"sticky bottom-0 z-10 flex shrink-0 flex-col-reverse gap-2 bg-card group-data-[padded=md]/dialog:-mb-6 group-data-[padded=md]/dialog:pb-6 group-data-[padded=sm]/dialog:-mb-4 group-data-[padded=sm]/dialog:pb-4 sm:flex-row sm:justify-end [&>button]:min-h-11 [&>button]:w-full sm:[&>button]:min-h-9 sm:[&>button]:w-auto",
+				"flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>button]:min-h-11 [&>button]:w-full sm:[&>button]:min-h-9 sm:[&>button]:w-auto",
 				props.class,
 			)}
 			{...rest}
