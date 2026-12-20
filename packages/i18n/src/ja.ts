@@ -2246,4 +2246,14 @@ export const ja = defineLocale({
 	"jobsScreen.couldNotLoadBatchTargets": "バッチ対象を読み込めませんでした",
 	"oppaiOracleModal.failedToAnalyzeImage":
 		"OppaiOracle解析の実行に失敗しました",
+	"commandCenter.managerGroup": "管理画面",
+	"jobsScreen.openJobDetails": "詳細を表示",
+	"jobsScreen.targetCountSummary": "{count}件",
+	"manager.categoryGroupsLabel": "管理カテゴリのグループ",
+	"manager.dataManagementGroup": "データ管理",
+	"sourceFormModal.requiredFieldNote": "* は必須項目です",
+	"sourceList.justNow": "たった今",
+	"sourceList.minutesAgo": "{value0}分前",
+	"sourceList.todayAt": "今日 {value0}",
+	"sourceList.yesterdayAt": "昨日 {value0}",
 });

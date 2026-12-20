@@ -192,7 +192,7 @@ const DialogContent = (props: DialogContentProps) => {
 				finalFocus={dialogFinalFocus(props.onCloseAutoFocus, props.finalFocus)}
 				data-padded={padded()}
 				class={cn(
-					"group/dialog fixed z-50 grid overflow-y-auto overscroll-contain scrollbar-stable border bg-card shadow-lg duration-200 motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in",
+					"group/dialog fixed z-50 grid scroll-pt-24 scroll-pb-20 overflow-y-auto overscroll-contain scrollbar-stable border bg-card shadow-lg duration-200 motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in",
 					placement() === "center"
 						? "top-1/2 left-1/2 max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center gap-4 rounded-lg p-6 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95 sm:max-h-dialog-safe"
 						: placement() === "left"
@@ -219,7 +219,7 @@ const DialogHeader: Component<ComponentProps<"div">> = (props) => {
 		<div
 			data-slot="dialog-header"
 			class={cn(
-				"sticky top-0 z-10 shrink-0 space-y-1.5 bg-card pr-12 text-center group-data-[padded=md]/dialog:-mt-6 group-data-[padded=md]/dialog:pt-6 group-data-[padded=sm]/dialog:-mt-4 group-data-[padded=sm]/dialog:pt-4 sm:text-left",
+				"sticky top-0 z-10 shrink-0 space-y-1.5 bg-card pr-12 text-center group-data-[padded=md]/dialog:-mt-6 group-data-[padded=md]/dialog:pt-6 group-data-[padded=md]/dialog:pb-2 group-data-[padded=sm]/dialog:-mt-4 group-data-[padded=sm]/dialog:pt-4 group-data-[padded=sm]/dialog:pb-1.5 sm:text-left",
 				props.class,
 			)}
 			{...rest}

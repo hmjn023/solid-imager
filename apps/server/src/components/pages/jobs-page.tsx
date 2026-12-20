@@ -5,9 +5,11 @@ import {
 	useJobsPageActions,
 } from "@solid-imager/ui/jobs";
 import { JobsScreen } from "@solid-imager/ui/screens/jobs";
-import { useQueryClient } from "@tanstack/solid-query";
+import { useQuery, useQueryClient } from "@tanstack/solid-query";
+import { createMemo } from "solid-js";
 import { buildThumbnailUrl } from "~/components/media/thumbnail-image";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
+import { mediaSourcesQueryOptions } from "~/infrastructure/api-clients/queries";
 import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
 import { useWorkspaceView } from "~/presentation/workspace-view";
 
@@ -28,6 +30,14 @@ export function JobsPage() {
 		failed: inspection.failed(),
 	}));
 	const queryClient = useQueryClient();
+	const mediaSources = useQuery(mediaSourcesQueryOptions);
+	const sourceNames = createMemo(() => {
+		const map = new Map<string, string>();
+		for (const source of mediaSources.data ?? []) {
+			if (source.id) map.set(source.id, source.name);
+		}
+		return map;
+	});
 	const actions = useJobsPageActions({
 		client: orpc,
 		queryClient,
@@ -44,6 +54,7 @@ export function JobsPage() {
 			{...actions}
 			inspection={inspection}
 			buildThumbnailUrl={buildThumbnailUrl}
+			sourceNames={sourceNames()}
 		/>
 	);
 }
