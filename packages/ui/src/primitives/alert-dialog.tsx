@@ -86,7 +86,7 @@ const AlertDialogContent: Component<
 				)}
 				finalFocus={dialogFinalFocus(props.onCloseAutoFocus, props.finalFocus)}
 				class={cn(
-					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 flex max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center flex-col gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-card p-6 shadow-lg duration-200 data-[size=sm]:max-w-sm motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95",
+					"workspace-theme group/alert-dialog-content fixed top-1/2 left-1/2 z-50 flex max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center flex-col gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-card p-6 shadow-lg duration-200 data-[size=sm]:max-w-sm motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95",
 					props.class,
 				)}
 				{...rest}

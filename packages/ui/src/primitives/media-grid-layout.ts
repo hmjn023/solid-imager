@@ -22,6 +22,7 @@ const MEDIA_GRID_BREAKPOINTS: Record<
 	{
 		baseColumns: number;
 		className: string;
+		gapRem: number;
 		rules: readonly MediaGridBreakpoint[];
 	}
 > = {
@@ -29,6 +30,7 @@ const MEDIA_GRID_BREAKPOINTS: Record<
 		baseColumns: 3,
 		className:
 			"grid grid-cols-3 gap-2 @[30rem]:grid-cols-4 @[40rem]:grid-cols-5 @[48rem]:grid-cols-6 @[64rem]:grid-cols-8",
+		gapRem: 0.5,
 		// Ordered descending to match the largest active container query.
 		rules: [
 			[64, 8],
@@ -41,6 +43,7 @@ const MEDIA_GRID_BREAKPOINTS: Record<
 		baseColumns: 2,
 		className:
 			"grid grid-cols-2 gap-3 @[30rem]:grid-cols-3 @[40rem]:grid-cols-4 @[48rem]:grid-cols-5 @[64rem]:grid-cols-6 @[80rem]:grid-cols-7 @[96rem]:grid-cols-8",
+		gapRem: 0.75,
 		rules: [
 			[96, 8],
 			[80, 7],
@@ -54,6 +57,7 @@ const MEDIA_GRID_BREAKPOINTS: Record<
 		baseColumns: 2,
 		className:
 			"grid grid-cols-2 gap-4 @[48rem]:grid-cols-3 @[64rem]:grid-cols-4 @[80rem]:grid-cols-5",
+		gapRem: 1,
 		rules: [
 			[80, 5],
 			[64, 4],
@@ -63,6 +67,12 @@ const MEDIA_GRID_BREAKPOINTS: Record<
 };
 
 export const mediaGridClassName = MEDIA_GRID_BREAKPOINTS.default.className;
+
+function normalizeRootFontSizePx(rootFontSizePx: number): number {
+	return Number.isFinite(rootFontSizePx) && rootFontSizePx > 0
+		? rootFontSizePx
+		: DEFAULT_ROOT_FONT_SIZE_PX;
+}
 
 export function getRootFontSizePx(): number {
 	if (
@@ -74,9 +84,7 @@ export function getRootFontSizePx(): number {
 	const parsed = Number.parseFloat(
 		getComputedStyle(document.documentElement).fontSize,
 	);
-	return Number.isFinite(parsed) && parsed > 0
-		? parsed
-		: DEFAULT_ROOT_FONT_SIZE_PX;
+	return normalizeRootFontSizePx(parsed);
 }
 
 export function getMediaGridClassName(
@@ -87,10 +95,12 @@ export function getMediaGridClassName(
 
 export function getMediaGridGapPx(
 	density: MediaGridDensity = "default",
+	rootFontSizePx: number = getRootFontSizePx(),
 ): number {
-	if (density === "compact") return 8;
-	if (density === "large") return 16;
-	return 12;
+	return (
+		MEDIA_GRID_BREAKPOINTS[density].gapRem *
+		normalizeRootFontSizePx(rootFontSizePx)
+	);
 }
 
 export function getMediaGridColumnCount(
@@ -98,10 +108,7 @@ export function getMediaGridColumnCount(
 	density: MediaGridDensity = "default",
 	rootFontSizePx: number = getRootFontSizePx(),
 ): number {
-	const safeRootFontSize =
-		Number.isFinite(rootFontSizePx) && rootFontSizePx > 0
-			? rootFontSizePx
-			: DEFAULT_ROOT_FONT_SIZE_PX;
+	const safeRootFontSize = normalizeRootFontSizePx(rootFontSizePx);
 	const config = MEDIA_GRID_BREAKPOINTS[density];
 	for (const [minWidthRem, columns] of config.rules) {
 		if (width >= minWidthRem * safeRootFontSize) {

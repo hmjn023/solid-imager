@@ -16,6 +16,7 @@ function createSyncState(
 
 afterEach(() => {
 	configureRequestLocale(() => undefined);
+	vi.restoreAllMocks();
 	vi.useRealTimers();
 });
 
@@ -46,32 +47,57 @@ describe("source-list sync timestamp formatting", () => {
 		}
 	});
 
-	it("returns a deterministic absolute timestamp when nowMs is null regardless of system time", () => {
+	it("returns a deterministic UTC timestamp when nowMs is null regardless of system time or local timezone", () => {
 		vi.useFakeTimers();
-		configureRequestLocale(() => "en");
-		const completedAt = new Date(2026, 5, 10, 9, 30);
-		const expectedFull = new Intl.DateTimeFormat("en", {
-			dateStyle: "short",
-			timeStyle: "short",
-		}).format(completedAt);
+		const completedAt = new Date(Date.UTC(2026, 5, 10, 9, 30));
+		for (const locale of ["ja", "en"] as const) {
+			configureRequestLocale(() => locale);
+			const expectedUtc = new Intl.DateTimeFormat(locale, {
+				dateStyle: "short",
+				timeStyle: "short",
+				timeZone: "UTC",
+			}).format(completedAt);
+			const expectedLocal = new Intl.DateTimeFormat(locale, {
+				dateStyle: "short",
+				timeStyle: "short",
+			}).format(completedAt);
 
-		vi.setSystemTime(new Date(2026, 5, 10, 9, 30, 10));
-		const first = sourceSyncDetail(
-			createSyncState({ lastSyncCompletedAt: completedAt }),
-			null,
-		);
+			vi.setSystemTime(new Date(Date.UTC(2026, 5, 10, 9, 30, 10)));
+			const first = sourceSyncDetail(
+				createSyncState({ lastSyncCompletedAt: completedAt }),
+				null,
+			);
 
-		vi.setSystemTime(new Date(2026, 5, 15, 18, 0));
-		const second = sourceSyncDetail(
-			createSyncState({ lastSyncCompletedAt: completedAt }),
-			null,
-		);
+			vi.setSystemTime(new Date(Date.UTC(2026, 5, 15, 18, 0)));
+			const second = sourceSyncDetail(
+				createSyncState({ lastSyncCompletedAt: completedAt }),
+				null,
+			);
 
-		expect(first).toEqual({
-			text: t("sourceList.lastSyncValue", { value0: expectedFull }),
-			title: t("sourceList.lastSyncValue", { value0: expectedFull }),
-		});
-		expect(second).toEqual(first);
+			expect(first).toEqual({
+				text: t("sourceList.lastSyncValue", { value0: expectedUtc }),
+				title: t("sourceList.lastSyncValue", { value0: expectedUtc }),
+			});
+			expect(second).toEqual(first);
+			expect(formatCompactSyncTimestamp(completedAt, Number.NaN)).toBe(
+				expectedUtc,
+			);
+			if (expectedUtc !== expectedLocal) {
+				expect(first.text).not.toContain(expectedLocal);
+				expect(first.title).not.toContain(expectedLocal);
+			}
+
+			const settled = sourceSyncDetail(
+				createSyncState({ lastSyncCompletedAt: completedAt }),
+				Date.UTC(2026, 5, 10, 9, 30, 10),
+			);
+			expect(settled).toEqual({
+				text: t("sourceList.lastSyncValue", {
+					value0: t("sourceList.justNow"),
+				}),
+				title: t("sourceList.lastSyncValue", { value0: expectedLocal }),
+			});
+		}
 	});
 
 	it("formats relative timestamps when nowMs is provided", () => {

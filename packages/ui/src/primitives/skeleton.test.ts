@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	getMediaGridClassName,
 	getMediaGridColumnCount,
+	getMediaGridGapPx,
 	getRootFontSizePx,
 	MEDIA_GRID_DENSITY_VALUES,
 	parseMediaGridDensity,
@@ -155,5 +156,26 @@ describe("media grid density helpers", () => {
 
 		stubGlobal("getComputedStyle", () => ({ fontSize: "invalid" }));
 		expect(getRootFontSizePx()).toBe(16);
+	});
+
+	it("scales grid gap from rem values according to rootFontSizePx and falls back to 16px on invalid values", () => {
+		// compact: gap-2 (0.5rem), default: gap-3 (0.75rem), large: gap-4 (1rem)
+		expect(getMediaGridGapPx("compact", 16)).toBe(8);
+		expect(getMediaGridGapPx("default", 16)).toBe(12);
+		expect(getMediaGridGapPx("large", 16)).toBe(16);
+
+		expect(getMediaGridGapPx("compact", 20)).toBe(10);
+		expect(getMediaGridGapPx("default", 20)).toBe(15);
+		expect(getMediaGridGapPx("large", 20)).toBe(20);
+
+		expect(getMediaGridGapPx("compact", 0)).toBe(8);
+		expect(getMediaGridGapPx("default", -12)).toBe(12);
+		expect(getMediaGridGapPx("large", Number.NaN)).toBe(16);
+		expect(getMediaGridGapPx("default", Number.POSITIVE_INFINITY)).toBe(12);
+
+		const fakeRoot = {};
+		stubGlobal("document", { documentElement: fakeRoot });
+		stubGlobal("getComputedStyle", () => ({ fontSize: "20px" }));
+		expect(getMediaGridGapPx("default")).toBe(15);
 	});
 });

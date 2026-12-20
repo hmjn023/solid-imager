@@ -1,8 +1,21 @@
+import {
+	type Accessor,
+	children,
+	createComponent,
+	createRoot,
+	createSignal,
+	flush,
+	Show,
+	useContext,
+} from "solid-js";
 import { describe, expect, it } from "vitest";
 import {
+	type DetailPanel,
 	type DetailShortcutEvent,
 	getDetailTwoPaneMinWidth,
 	isDetailMetadataActive,
+	MediaDetailMetadataActiveContext,
+	MediaDetailOwnedSidebar,
 	resolveDetailTwoPaneMinWidth,
 	shouldIgnoreDetailShortcut,
 } from "./media-detail-helpers";
@@ -198,5 +211,63 @@ describe("getDetailTwoPaneMinWidth", () => {
 		expect(resolveDetailTwoPaneMinWidth("invalid")).toBe(800);
 		expect(resolveDetailTwoPaneMinWidth("0px")).toBe(800);
 		expect(resolveDetailTwoPaneMinWidth(null)).toBe(800);
+	});
+});
+
+describe("MediaDetailOwnedSidebar context propagation", () => {
+	it("propagates MediaDetailMetadataActiveContext updates to the sidebar subtree", () => {
+		let readActive: Accessor<boolean> | undefined;
+		let setPanel: ((panel: DetailPanel) => void) | undefined;
+
+		function SidebarConsumer() {
+			readActive = useContext(MediaDetailMetadataActiveContext);
+			return null;
+		}
+
+		function ProviderHarness() {
+			const [panel, updatePanel] = createSignal<DetailPanel>("metadata");
+			setPanel = updatePanel;
+			const isActive = () =>
+				isDetailMetadataActive({
+					inert: false,
+					mobilePanels: true,
+					panel: panel(),
+				});
+			return createComponent(MediaDetailMetadataActiveContext, {
+				value: isActive,
+				get children() {
+					return createComponent(MediaDetailOwnedSidebar, {
+						get sidebar() {
+							return createComponent(SidebarConsumer, {});
+						},
+						children: (sidebar) =>
+							createComponent(Show, {
+								when: true,
+								children: () => sidebar(),
+							}),
+					});
+				},
+			});
+		}
+
+		const dispose = createRoot((disposeRoot) => {
+			const tree = children(() => createComponent(ProviderHarness, {}));
+			tree();
+			return disposeRoot;
+		});
+		try {
+			flush();
+			expect(readActive?.()).toBe(true);
+
+			setPanel?.("related");
+			flush();
+			expect(readActive?.()).toBe(false);
+
+			setPanel?.("metadata");
+			flush();
+			expect(readActive?.()).toBe(true);
+		} finally {
+			dispose();
+		}
 	});
 });

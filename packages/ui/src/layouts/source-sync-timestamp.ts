@@ -11,9 +11,17 @@ const syncDateFormatOptions = {
 	dateStyle: "short",
 	timeStyle: "short",
 } as const;
+const syncUtcDateFormatOptions = {
+	...syncDateFormatOptions,
+	timeZone: "UTC",
+} as const;
 const syncDateFormatters = {
 	ja: new Intl.DateTimeFormat("ja", syncDateFormatOptions),
 	en: new Intl.DateTimeFormat("en", syncDateFormatOptions),
+};
+const syncUtcDateFormatters = {
+	ja: new Intl.DateTimeFormat("ja", syncUtcDateFormatOptions),
+	en: new Intl.DateTimeFormat("en", syncUtcDateFormatOptions),
 };
 const syncTimeFormatters = {
 	ja: new Intl.DateTimeFormat("ja", { timeStyle: "short" }),
@@ -63,7 +71,7 @@ export function formatCompactSyncTimestamp(
 	}
 	const locale = getLocale();
 	if (nowMs === null || !Number.isFinite(nowMs)) {
-		return syncDateFormatters[locale].format(date);
+		return syncUtcDateFormatters[locale].format(date);
 	}
 	const diffMs = nowMs - date.getTime();
 	if (diffMs >= 0 && diffMs < SYNC_MINUTE_MS) {
@@ -116,6 +124,13 @@ export function sourceSyncDetail(
 			return { text: t("sourceList.notSynced") };
 		}
 		const locale = getLocale();
+		if (nowMs === null || !Number.isFinite(nowMs)) {
+			const utcDate = syncUtcDateFormatters[locale].format(date);
+			return {
+				text: t("sourceList.lastSyncValue", { value0: utcDate }),
+				title: t("sourceList.lastSyncValue", { value0: utcDate }),
+			};
+		}
 		const fullDate = syncDateFormatters[locale].format(date);
 		return {
 			text: t("sourceList.lastSyncValue", {

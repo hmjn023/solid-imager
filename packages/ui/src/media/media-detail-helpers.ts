@@ -1,3 +1,5 @@
+import type { JSX } from "@solidjs/web";
+import { type Accessor, children, createContext } from "solid-js";
 import type { ShortcutPreferences } from "../shortcuts/preferences-provider";
 
 // Keep in sync with @[50rem]/detail container query.
@@ -5,6 +7,19 @@ export const DETAIL_TWO_PANE_MIN_REM = 50;
 const DEFAULT_ROOT_FONT_SIZE_PX = 16;
 
 export type DetailPanel = "metadata" | "related";
+
+export const MediaDetailMetadataActiveContext = createContext<
+	Accessor<boolean>
+>(() => true);
+
+/** Resolves the sidebar subtree inside the active owner so enclosing context providers propagate to its descendants. */
+export function MediaDetailOwnedSidebar(props: {
+	sidebar: JSX.Element;
+	children: (sidebar: Accessor<JSX.Element>) => JSX.Element;
+}): JSX.Element {
+	const sidebar = children(() => props.sidebar);
+	return props.children(sidebar);
+}
 
 export type DetailShortcutPreferences = Pick<
 	ShortcutPreferences,

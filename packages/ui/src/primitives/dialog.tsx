@@ -185,7 +185,7 @@ const DialogContent = (props: DialogContentProps) => {
 				)}
 				finalFocus={dialogFinalFocus(props.onCloseAutoFocus, props.finalFocus)}
 				class={cn(
-					"group/dialog fixed z-50 flex flex-col overflow-y-auto overscroll-contain border bg-card shadow-lg duration-200 motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in",
+					"workspace-theme group/dialog fixed z-50 flex flex-col overflow-y-auto overscroll-contain border bg-card shadow-lg duration-200 motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in",
 					placement() === "center"
 						? "top-1/2 left-1/2 max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center gap-4 rounded-lg p-6 motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95"
 						: placement() === "left"

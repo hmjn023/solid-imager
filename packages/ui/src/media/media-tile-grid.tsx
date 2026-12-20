@@ -122,7 +122,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	let disposed = false;
 
 	const density = () => props.density ?? "default";
-	const gridGapPx = () => getMediaGridGapPx(density());
+	const gridGapPx = () => getMediaGridGapPx(density(), rootFontSizePx());
 	const gridClassName = () => getMediaGridClassName(density());
 
 	const columnCount = createMemo(() => {

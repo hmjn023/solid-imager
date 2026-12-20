@@ -29,12 +29,15 @@ import {
 	type DetailShortcutPreferences,
 	getDetailTwoPaneMinWidth,
 	isDetailMetadataActive,
+	MediaDetailMetadataActiveContext,
+	MediaDetailOwnedSidebar,
 	shouldIgnoreDetailShortcut,
 } from "./media-detail-helpers";
 
 export {
 	getDetailTwoPaneMinWidth,
 	isDetailMetadataActive,
+	MediaDetailMetadataActiveContext,
 	shouldIgnoreDetailShortcut,
 };
 
@@ -42,9 +45,6 @@ const MEDIA_DETAIL_METADATA_ID = "media-detail-metadata";
 const DETAIL_PANEL_CLASS = "mt-0 w-full min-w-0";
 const MediaDetailNavigationContext = createContext<(() => void) | null>(null);
 const MediaDetailTwoPaneContext = createContext<Accessor<boolean>>(() => false);
-export const MediaDetailMetadataActiveContext = createContext<
-	Accessor<boolean>
->(() => true);
 export const MediaDetailPlaceholderContext = createContext<Accessor<boolean>>(
 	() => false,
 );
@@ -79,7 +79,6 @@ export function MediaDetailLayout(props: {
 	switchDetailsOnMobile?: boolean;
 }) {
 	const related = children(() => props.related);
-	const sidebar = children(() => props.sidebar);
 	const [isTwoPane, setIsTwoPane] = createSignal(true);
 	const [panel, setPanel] = createSignal<DetailPanel>("metadata");
 	const mobilePanels = () =>
@@ -139,7 +138,7 @@ export function MediaDetailLayout(props: {
 		});
 	};
 
-	const renderMetadata = (mobile = false) => (
+	const renderMetadata = (sidebar: Accessor<JSX.Element>, mobile = false) => (
 		<section
 			aria-label={t("mediaDetailLayout.metadata")}
 			class="min-w-0 scroll-mt-14 border-border border-t outline-none @[50rem]/detail:min-h-0 @[50rem]/detail:overflow-hidden @[50rem]/detail:border-t-0 @[50rem]/detail:border-l"
@@ -158,86 +157,90 @@ export function MediaDetailLayout(props: {
 		<MediaDetailNavigationContext value={showMetadata}>
 			<MediaDetailTwoPaneContext value={isTwoPane}>
 				<MediaDetailMetadataActiveContext value={isMetadataActive}>
-					<div
-						class="@container/detail flex min-h-0 flex-1 flex-col"
-						data-detail-transitioning={props.inert ? "" : undefined}
-						inert={props.inert}
-						ref={(element) => {
-							containerRef = element;
-						}}
-					>
-						{props.header}
-						{props.tabs}
-						<div
-							class={cn(
-								"min-h-0 flex-1 overflow-y-auto overscroll-contain @container-size @[50rem]/detail:grid @[50rem]/detail:grid-cols-detail-sidebar @[50rem]/detail:overflow-hidden",
-								!isTwoPane() && "scrollbar-stable",
-							)}
-							data-media-scroll={isTwoPane() ? undefined : "detail"}
-						>
+					<MediaDetailOwnedSidebar sidebar={props.sidebar}>
+						{(sidebar) => (
 							<div
-								class={cn(
-									"min-w-0 @[50rem]/detail:min-h-0 @[50rem]/detail:overflow-y-auto @[50rem]/detail:overscroll-contain @[50rem]/detail:@container-size",
-									isTwoPane() && "scrollbar-stable",
-								)}
-								data-media-scroll={isTwoPane() ? "detail" : undefined}
+								class="@container/detail flex min-h-0 flex-1 flex-col"
+								data-detail-transitioning={props.inert ? "" : undefined}
+								inert={props.inert}
+								ref={(element) => {
+									containerRef = element;
+								}}
 							>
-								<div class="@[50rem]/detail:h-full">{props.viewer}</div>
-								<Show
-									when={mobilePanels()}
-									fallback={
-										<Show when={related()}>
-											<div class="empty:hidden @[50rem]/detail:min-h-scrollport">
-												{related()}
-											</div>
-										</Show>
-									}
+								{props.header}
+								{props.tabs}
+								<div
+									class={cn(
+										"min-h-0 flex-1 overflow-y-auto overscroll-contain @container-size @[50rem]/detail:grid @[50rem]/detail:grid-cols-detail-sidebar @[50rem]/detail:overflow-hidden",
+										!isTwoPane() && "scrollbar-stable",
+									)}
+									data-media-scroll={isTwoPane() ? undefined : "detail"}
 								>
-									<Tabs
-										activationMode="manual"
-										onChange={selectPanel}
-										value={panel()}
-										variant="underline"
+									<div
+										class={cn(
+											"min-w-0 @[50rem]/detail:min-h-0 @[50rem]/detail:overflow-y-auto @[50rem]/detail:overscroll-contain @[50rem]/detail:@container-size",
+											isTwoPane() && "scrollbar-stable",
+										)}
+										data-media-scroll={isTwoPane() ? "detail" : undefined}
 									>
-										<TabsList
-											aria-label={t("mediaDetailLayout.detailPanels")}
-											class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
+										<div class="@[50rem]/detail:h-full">{props.viewer}</div>
+										<Show
+											when={mobilePanels()}
+											fallback={
+												<Show when={related()}>
+													<div class="empty:hidden @[50rem]/detail:min-h-scrollport">
+														{related()}
+													</div>
+												</Show>
+											}
 										>
-											<TabsTrigger class="flex-1" value="metadata">
-												{t("mediaDetailLayout.metadata")}
-											</TabsTrigger>
-											<TabsTrigger class="flex-1" value="related">
-												{t("relatedMedia.relatedMedia")}
-											</TabsTrigger>
-										</TabsList>
-										<div
-											class="min-w-0"
-											data-media-detail-panels
-											ref={(element) => {
-												panelContainer = element;
-											}}
-										>
-											<TabsContent
-												class={DETAIL_PANEL_CLASS}
-												forceMount
-												value="metadata"
+											<Tabs
+												activationMode="manual"
+												onChange={selectPanel}
+												value={panel()}
+												variant="underline"
 											>
-												{renderMetadata(true)}
-											</TabsContent>
-											<TabsContent
-												class={DETAIL_PANEL_CLASS}
-												forceMount
-												value="related"
-											>
-												<div inert={panel() !== "related"}>{related()}</div>
-											</TabsContent>
-										</div>
-									</Tabs>
-								</Show>
+												<TabsList
+													aria-label={t("mediaDetailLayout.detailPanels")}
+													class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
+												>
+													<TabsTrigger class="flex-1" value="metadata">
+														{t("mediaDetailLayout.metadata")}
+													</TabsTrigger>
+													<TabsTrigger class="flex-1" value="related">
+														{t("relatedMedia.relatedMedia")}
+													</TabsTrigger>
+												</TabsList>
+												<div
+													class="min-w-0"
+													data-media-detail-panels
+													ref={(element) => {
+														panelContainer = element;
+													}}
+												>
+													<TabsContent
+														class={DETAIL_PANEL_CLASS}
+														forceMount
+														value="metadata"
+													>
+														{renderMetadata(sidebar, true)}
+													</TabsContent>
+													<TabsContent
+														class={DETAIL_PANEL_CLASS}
+														forceMount
+														value="related"
+													>
+														<div inert={panel() !== "related"}>{related()}</div>
+													</TabsContent>
+												</div>
+											</Tabs>
+										</Show>
+									</div>
+									<Show when={!mobilePanels()}>{renderMetadata(sidebar)}</Show>
+								</div>
 							</div>
-							<Show when={!mobilePanels()}>{renderMetadata()}</Show>
-						</div>
-					</div>
+						)}
+					</MediaDetailOwnedSidebar>
 				</MediaDetailMetadataActiveContext>
 			</MediaDetailTwoPaneContext>
 		</MediaDetailNavigationContext>

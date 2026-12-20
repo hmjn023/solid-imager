@@ -59,6 +59,7 @@ describe("primitives dialog and scroll layout guards", () => {
 			expect(source, fileName).not.toContain("scroll-pb-");
 			expect(source, fileName).not.toContain("scrollbar-stable");
 			expect(source, fileName).toContain("flex-col");
+			expect(source, fileName).toContain("workspace-theme");
 		}
 	});
 
