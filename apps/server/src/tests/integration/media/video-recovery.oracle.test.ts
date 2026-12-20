@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, expect, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { isRecord } from "@solid-imager/core/utils";

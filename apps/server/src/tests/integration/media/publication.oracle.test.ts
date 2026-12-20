@@ -12,7 +12,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, expect, vi } from "vitest";
 import { activeRuns } from "@solid-imager/db";
 import {
