@@ -60,6 +60,8 @@ function toJsonSafeValue(value: unknown): JsonSafeValue {
 const SingleAdmissionInterval = 16;
 const JobHeartbeatMs = 5 * 60 * 1000;
 const PublicJobFailureMessage = "Job failed";
+const INITIAL_OFFLOAD_RETRY_MS = 5_000;
+const MAX_OFFLOAD_RETRY_MS = 60_000;
 
 // A poll only needs one cheap read to rule out empty pools. Keep all actual
 // claims in the repository so locking, import dependencies and cutoffs apply.
@@ -115,6 +117,8 @@ export class JobWorker {
 	private preferRegion = true;
 	private generalClaims = 0;
 	private offloading?: Promise<void>;
+	private offloadRetryAt = 0;
+	private offloadRetryDelayMs = 0;
 	private activeThumbnailJobs = 0;
 	private activeExportJobs = 0;
 
@@ -337,6 +341,10 @@ export class JobWorker {
 	}
 
 	private async pollAiStage(claim: RunWorker["claimPending"]) {
+		if (this.offloadRetryDelayMs) {
+			this.releaseStage();
+			return;
+		}
 		const slots = this.aiConcurrency - this.activeAiJobs;
 		if (slots <= 0) return;
 		for (let checked = 0; checked < workerAiStages.length; checked++) {
@@ -423,10 +431,7 @@ export class JobWorker {
 				}
 			}
 			if (this.needsOffload) {
-				void this.releaseStage().then(
-					() => this.requestPoll(),
-					(err) => logger.error({ err }, "Failed to offload AI job stage"),
-				);
+				this.releaseStage();
 				return;
 			}
 			this.advanceStage();
@@ -441,16 +446,38 @@ export class JobWorker {
 		this.stageIndex = (this.stageIndex + 1) % workerAiStages.length;
 	}
 
-	private releaseStage(): Promise<void> {
-		this.offloading ??= this.offload()
-			.then(() => {
-				this.needsOffload = false;
-				this.advanceStage();
-			})
+	private releaseStage() {
+		if (this.offloading || Date.now() < this.offloadRetryAt) return;
+
+		this.offloading = Promise.resolve()
+			.then(() => this.offload())
+			.then(
+				() => {
+					if (this.offloadRetryDelayMs)
+						logger.info("AI job stage offload recovered");
+					this.offloadRetryDelayMs = 0;
+					this.offloadRetryAt = 0;
+					this.needsOffload = false;
+					this.advanceStage();
+				},
+				(err) => {
+					this.offloadRetryDelayMs = Math.min(
+						MAX_OFFLOAD_RETRY_MS,
+						Math.max(INITIAL_OFFLOAD_RETRY_MS, this.offloadRetryDelayMs * 2),
+					);
+					this.offloadRetryAt = Date.now() + this.offloadRetryDelayMs;
+					logger.error(
+						{ err, retryDelayMs: this.offloadRetryDelayMs },
+						this.isRunning
+							? "Failed to offload AI job stage"
+							: "Failed to offload stopped job worker",
+					);
+				},
+			)
 			.finally(() => {
 				this.offloading = undefined;
+				if (!this.needsOffload) this.requestPoll();
 			});
-		return this.offloading;
 	}
 
 	private releaseIfStopped() {
@@ -460,9 +487,7 @@ export class JobWorker {
 			!this.activeAiJobs &&
 			this.needsOffload
 		) {
-			void this.releaseStage().catch((err) =>
-				logger.error({ err }, "Failed to offload stopped job worker"),
-			);
+			this.releaseStage();
 		}
 	}
 
