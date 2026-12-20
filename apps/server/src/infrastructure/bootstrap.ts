@@ -36,7 +36,14 @@ import { ServerConfigService } from "~/infrastructure/services/server-config-ser
 import { startTagDictionarySchedule } from "~/infrastructure/services/tag-dictionary-service";
 import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
 
-export { ensurePgliteReady } from "~/infrastructure/db";
+import { ensurePgliteReady } from "~/infrastructure/db";
+import { recoverMediaPublications } from "./services/recover-media-publications";
+
+export async function prepareServer() {
+	await ensurePgliteReady();
+	initServices();
+	await recoverMediaPublications();
+}
 
 export let isBootstrapped = false;
 export let isWorkerStarted = false;
@@ -77,7 +84,14 @@ export function initServices() {
 	services.registerCharacterRepository(DrizzleCharacterRepository);
 	services.registerIpRepository(IpRepository);
 
-	const jobRepo = { ...JobRepository, requestMediaProcessing };
+	const jobRepo = {
+		...JobRepository,
+		requestMediaProcessing,
+		async requeueStaleInProgress() {
+			await recoverMediaPublications();
+			return JobRepository.requeueStaleInProgress();
+		},
+	};
 	services.registerJobRepository(jobRepo);
 	configureThumbnailJobHandlers({
 		processThumbnailGenerationJob,
@@ -118,6 +132,7 @@ export function initServices() {
 
 	// Register MediaProcessingService (Implementation)
 	const mediaProcessingService = createMediaProcessingService({
+		transactionManager: DrizzleTransactionManager,
 		sourceRepo: services.getSourceRepository(),
 		mediaRepo: services.getMediaRepository(),
 		tagRepo: services.getTagRepository(),

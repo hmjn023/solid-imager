@@ -178,6 +178,22 @@ export const mediaSources = pgTable("media_sources", {
 	lastSyncError: text("last_sync_error"),
 });
 
+/** Short-lived intent, written before publishing a file outside the database. */
+export const mediaPublications = pgTable("media_publications", {
+	id: uuid("id")
+		.primaryKey()
+		.default(sql`uuidv7()`),
+	sourceId: uuid("source_id")
+		.notNull()
+		.references(() => mediaSources.id, { onDelete: "cascade" }),
+	sourcePath: text("source_path").notNull(),
+	filePath: text("file_path").notNull(),
+	stage: text("stage").notNull(),
+	identity: text("identity").notNull(),
+	intent: jsonb("intent").notNull(),
+	committed: boolean("committed").notNull().default(false),
+});
+
 /**
  * Schema for the media table.
  * Stores core information about individual media files.

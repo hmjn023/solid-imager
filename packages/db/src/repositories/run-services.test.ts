@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DrizzleExecutor } from "../types";
 import { createRunServices } from "./run-services";
+import { mediaProcessingStates } from "../schema";
 
 describe("Run services", () => {
 	let mockExecutor: any;
@@ -124,7 +125,8 @@ describe("Run services", () => {
 		const count = await repository.requeueStaleInProgress();
 
 		expect(count).toBe(1);
-		expect(mockExecutor.update).toHaveBeenCalledTimes(4);
+		expect(mockExecutor.update).toHaveBeenCalledTimes(5);
+		expect(mockExecutor.update).toHaveBeenCalledWith(mediaProcessingStates);
 	});
 
 	it("does not requeue thumbnail batch parent progress records", async () => {
@@ -155,7 +157,17 @@ describe("Run services", () => {
 		mockExecutor.returning.mockResolvedValueOnce([]);
 		await repository.requeueStaleInProgress();
 
-		expect(mockExecutor.set).toHaveBeenCalledTimes(4);
+		expect(mockExecutor.set).toHaveBeenCalledWith(
+			expect.objectContaining({
+				status: "pending",
+				claimToken: null,
+				leaseExpiresAt: null,
+				claimedAt: null,
+				heartbeatAt: null,
+				lastError: null,
+				availableAt: expect.anything(),
+			}),
+		);
 		expect(mockExecutor.set).toHaveBeenCalledWith({
 			status: "pending",
 			result: null,

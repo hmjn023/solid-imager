@@ -1,4 +1,4 @@
-import { createProcessMediaJob } from "./process-media-job";
+import { admitRegisteredMedia } from "./process-media-job";
 import path from "node:path";
 import type {
 	Character,
@@ -6,6 +6,7 @@ import type {
 } from "@solid-imager/core/characters";
 import type {
 	Transaction,
+	TransactionManager,
 	IImageProcessor,
 	IMediaStorage,
 } from "@solid-imager/core/ports";
@@ -36,6 +37,7 @@ import type { IMediaProcessingService } from "../ports/media-processing-service"
 import type { ILogger } from "../ports/logger";
 
 export type MediaProcessingServiceDeps = {
+	transactionManager: TransactionManager;
 	sourceRepo: SourceRepository;
 	mediaRepo: Pick<MediaReader, "findById"> &
 		Pick<MediaWriter, "addUrls" | "create" | "update" | "upsertGenerationInfo">;
@@ -67,6 +69,7 @@ export type MediaProcessingServiceDeps = {
 
 /** Registers media and processes jobs, including optional automatic tagging and CCIP extraction. */
 class MediaProcessingServiceImpl implements IMediaProcessingService {
+	private readonly transactionManager: TransactionManager;
 	private readonly sourceRepo: SourceRepository;
 	private readonly mediaRepo: MediaProcessingServiceDeps["mediaRepo"];
 	private readonly tagRepo: TagRepository;
@@ -86,6 +89,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 	private readonly logger?: ILogger;
 
 	constructor(deps: MediaProcessingServiceDeps) {
+		this.transactionManager = deps.transactionManager;
 		this.sourceRepo = deps.sourceRepo;
 		this.mediaRepo = deps.mediaRepo;
 		this.tagRepo = deps.tagRepo;
@@ -154,32 +158,34 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 			mediaType = "audio";
 		}
 
-		// Step 1: Create media record
-		const media = await this.mediaRepo.create({
-			mediaSourceId,
-			filePath: relativePath,
-			fileName: path.basename(relativePath),
-			mediaType,
-			width: fileMetadata.width,
-			height: fileMetadata.height,
-			fileSize: fileMetadata.size,
-			description: contextMetadata?.description ?? null,
-			createdAt: contextMetadata?.createdAt ?? fileMetadata.createdAt,
-			modifiedAt: fileMetadata.modifiedAt,
+		const media = await this.transactionManager.transaction(async (tx) => {
+			const registered = await this.mediaRepo.create(
+				{
+					mediaSourceId,
+					filePath: relativePath,
+					fileName: path.basename(relativePath),
+					mediaType,
+					width: fileMetadata.width,
+					height: fileMetadata.height,
+					fileSize: fileMetadata.size,
+					description: contextMetadata?.description ?? null,
+					createdAt: contextMetadata?.createdAt ?? fileMetadata.createdAt,
+					modifiedAt: fileMetadata.modifiedAt,
+				},
+				tx,
+			);
+			if (contextMetadata)
+				await this.registerContextMetadata(registered.id, contextMetadata, tx);
+			await admitRegisteredMedia(
+				this.jobRepo,
+				tx,
+				mediaSourceId,
+				registered.id,
+				basePath,
+				owner,
+			);
+			return registered;
 		});
-
-		// Step 2: Register related data
-		if (contextMetadata) {
-			await this.registerContextMetadata(media.id, contextMetadata);
-		}
-
-		// Step 3: Queue processMedia job
-		const prepareJob = createProcessMediaJob(mediaSourceId, media.id, basePath);
-		if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
-		else if (this.jobRepo.requestMediaProcessing)
-			await this.jobRepo.requestMediaProcessing(mediaSourceId, media.id);
-		else await this.jobRepo.create(prepareJob);
-
 		// Notify clients
 		this.publishSourceEvent(mediaSourceId, "media-added", {
 			mediaId: media.id,
@@ -415,6 +421,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 			const authorIds = allAuthors.map((a) => a.id);
 			await this.authorRepo.addMediaBulk(mediaId, authorIds, tx);
 		} catch (e) {
+			if (tx !== undefined) throw e;
 			this.logger?.warn({ err: e }, "Failed to register authors");
 		}
 	}
@@ -550,6 +557,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 				);
 			}
 		} catch (e) {
+			if (tx !== undefined) throw e;
 			this.logger?.warn({ err: e }, "Failed to register characters");
 		}
 	}
@@ -588,6 +596,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 
 			await this.ipRepo.addMediaBulk(mediaId, ipsToLink, "manual", tx);
 		} catch (e) {
+			if (tx !== undefined) throw e;
 			this.logger?.warn({ err: e }, "Failed to register IPs");
 		}
 	}
@@ -606,6 +615,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 			const projectIds = allProjects.map((p) => p.id);
 			await this.projectRepo.addMediaBulk(mediaId, projectIds, tx);
 		} catch (e) {
+			if (tx !== undefined) throw e;
 			this.logger?.warn({ err: e }, "Failed to register projects");
 		}
 	}

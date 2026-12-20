@@ -1,6 +1,7 @@
 import { mediaProcessingStates as states } from "../schema";
 import {
 	activeClaim,
+	publicationSettled,
 	jobClock,
 	leaseDeadline,
 	releaseLease,
@@ -319,7 +320,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 		async requeueStaleInProgress(): Promise<number> {
 			const olderThan = sql`(statement_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'`;
 			// A tokenless pre-migration job is recovered only after its old heartbeat goes stale.
-			const expiredLease = sql`(
+			const expiredLease = sql`(${publicationSettled} AND (
 				(active_runs.lease_expires_at <= statement_timestamp() AND active_runs.claim_token = (
 					SELECT candidate.claim_token FROM active_runs AS candidate
 					WHERE candidate.id=active_runs.id AND candidate.status='in_progress'
@@ -329,7 +330,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					active_runs.lease_expires_at IS NULL AND active_runs.claim_token IS NULL
 					AND active_runs.updated_at < ${olderThan}
 				)
-			)`;
+			))`;
 			const recovered = await db().transaction(async (tx) => {
 				const staleBaseCondition = and(
 					eq(jobs.status, "in_progress"),
@@ -355,7 +356,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 						updatedAt: jobClock,
 					})
 					.where(and(staleBaseCondition, isNotNull(jobs.cancelRequestedAt)))
-					.returning(PARENT_CONTEXT);
+					.returning({ ...PARENT_CONTEXT, id: jobs.id });
 				// A crashed worker will never call finishAttempt. Recovery owns both
 				// this terminal cancellation and the aggregate's early-failure policy.
 				for (const child of cancelledRows) {
@@ -426,6 +427,34 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					.where(and(staleBaseCondition, isNull(jobs.cancelRequestedAt)))
 					.returning({ id: jobs.id });
 
+				// The job owns these stages even when their own heartbeat expires later.
+				// Release them under the same job locks, keeping retries attached to the ticket.
+				for (const [tickets, cancelled] of [
+					[rows, false],
+					[cancelledRows, true],
+				] as const) {
+					if (!tickets.length) continue;
+					await tx
+						.update(states)
+						.set({
+							...releaseLease,
+							claimedAt: null,
+							heartbeatAt: null,
+							status: cancelled ? "failed" : "pending",
+							lastError: cancelled ? "Cancelled" : null,
+							availableAt: cancelled ? null : sql`clock_timestamp()`,
+							updatedAt: sql`clock_timestamp()`,
+						})
+						.where(
+							and(
+								inArray(
+									states.ticketId,
+									tickets.map((ticket) => ticket.id),
+								),
+								eq(states.status, "in_progress"),
+							),
+						);
+				}
 				return rows.length + cancelledRows.length + expired.length;
 			});
 			await reconcileStaleImportBatches(db(), olderThan);

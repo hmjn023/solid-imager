@@ -1,5 +1,10 @@
 import { bindJsonb } from "../jsonb";
-import { activeClaim, jobClock, newLease } from "./job-lease";
+import {
+	requireJobTransaction,
+	activeClaim,
+	jobClock,
+	newLease,
+} from "./job-lease";
 import { ResourceConflictError } from "@solid-imager/core/errors";
 import {
 	type RunAdmission,
@@ -298,17 +303,19 @@ export async function allocateJobId(
 
 export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 	const service: RunAdmission = {
-		async create(job: NewJob): Promise<Job> {
+		async create(job: NewJob, transaction): Promise<Job> {
+			const executor =
+				transaction === undefined ? db() : requireJobTransaction(transaction);
 			const work = mediaWork(job);
-			if (work) return (await admitMediaWork(db(), job, work)).job;
+			if (work) return (await admitMediaWork(executor, job, work)).job;
 			const request = standaloneVector(job);
-			if (request) return (await admitVector(db(), job, request)).job;
+			if (request) return (await admitVector(executor, job, request)).job;
 			const running =
 				job.status === "in_progress" &&
 				!isBatchParentJobType(job.type) &&
 				job.type !== "import_batch_target" &&
 				job.type !== "import_batch_parent";
-			const [created] = await db()
+			const [created] = await executor
 				.insert(jobs)
 				.values(running ? { ...job, ...newLease } : job)
 				.returning();
@@ -381,9 +388,11 @@ export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 			return inserted;
 		},
 
-		async createIfUnique(job, owner): Promise<Job | null> {
+		async createIfUnique(job, owner, transaction): Promise<Job | null> {
+			const executor =
+				transaction === undefined ? db() : requireJobTransaction(transaction);
 			if (owner) {
-				return db().transaction(async (tx) => {
+				return executor.transaction(async (tx) => {
 					await lockBatchAdmissions(tx, owner.importBatchId);
 					const [producer] = await tx
 						.select({ id: jobs.id })
@@ -426,12 +435,12 @@ export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 			}
 			const work = mediaWork(job);
 			if (work) {
-				const admission = await admitMediaWork(db(), job, work);
+				const admission = await admitMediaWork(executor, job, work);
 				return admission.inserted ? admission.job : null;
 			}
 			const request = standaloneVector(job);
 			if (request) {
-				const admission = await admitVector(db(), job, request);
+				const admission = await admitVector(executor, job, request);
 				return admission.inserted ? admission.job : null;
 			}
 			if (
@@ -440,7 +449,7 @@ export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 			) {
 				if (job.type === "generate_thumbnail")
 					generateThumbnailJobPayloadSchema.parse(job.payload);
-				const [created] = await db()
+				const [created] = await executor
 					.insert(jobs)
 					.values(job)
 					.onConflictDoNothing()
@@ -461,7 +470,7 @@ export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 			}
 
 			if (mediaId) {
-				const [created] = await db()
+				const [created] = await executor
 					.insert(jobs)
 					.values(job)
 					.onConflictDoNothing()
@@ -470,7 +479,7 @@ export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 				return created ? mapJob(created) : null;
 			}
 
-			return service.create(job);
+			return service.create(job, transaction);
 		},
 	};
 	return service;

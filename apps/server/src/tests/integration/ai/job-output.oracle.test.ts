@@ -1,3 +1,4 @@
+import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import { createRepositories } from "@solid-imager/db";
@@ -59,6 +60,7 @@ beforeAll(async () => {
 	} as any);
 	services.registerMediaProcessingService(
 		createMediaProcessingService({
+			transactionManager: DrizzleTransactionManager,
 			sourceRepo: repos.source,
 			mediaRepo: repos.media,
 			tagRepo: repos.tag,

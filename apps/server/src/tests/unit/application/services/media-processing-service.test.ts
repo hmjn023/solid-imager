@@ -84,6 +84,7 @@ describe("MediaProcessingService", () => {
 
 	beforeEach(() => {
 		service = createMediaProcessingService({
+			transactionManager: { transaction: (work) => work(undefined) },
 			sourceRepo: {} as any,
 			mediaRepo: mockMediaRepo as any,
 			tagRepo: mockTagRepo as any,
