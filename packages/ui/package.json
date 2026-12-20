@@ -87,6 +87,7 @@
     "./tabs": "./src/primitives/tabs.tsx",
     "./tailwind-preset": "./tailwind.preset.js",
     "./text-field": "./src/primitives/text-field.tsx",
+    "./theme": "./src/shared/theme.ts",
     "./theme.css": "./src/styles/theme.css",
     "./thumbnail-image": "./src/media/thumbnail-image.tsx",
     "./thumbnail-source": "./src/public/thumbnail-source.ts",

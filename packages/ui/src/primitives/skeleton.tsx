@@ -177,14 +177,14 @@ export function ConfigSkeleton(props: ConfigSkeletonProps) {
 		<div
 			aria-hidden="true"
 			class={cn(
-				"grid w-full min-w-0 gap-6 lg:grid-cols-settings-sidebar xl:gap-8",
+				"grid w-full min-w-0 gap-6 @3xl/config:grid-cols-settings-sidebar @5xl/config:gap-8",
 				props.class,
 			)}
 			data-skeleton="config"
 		>
-			<div class="flex gap-2 overflow-hidden lg:flex-col">
+			<div class="flex gap-2 overflow-hidden @3xl/config:flex-col">
 				<Repeat count={6}>
-					{() => <Skeleton class="h-10 w-24 shrink-0 lg:w-full" />}
+					{() => <Skeleton class="h-10 w-24 shrink-0 @3xl/config:w-full" />}
 				</Repeat>
 			</div>
 			<div class="min-w-0 space-y-5 rounded-lg border bg-card p-4">

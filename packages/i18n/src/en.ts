@@ -2242,4 +2242,21 @@ export const en = defineMessages({
 		"No local sources are available. Create a local source in the sidebar before importing.",
 	"jobsScreen.couldNotLoadBatchTargets": "Could not load batch targets",
 	"oppaiOracleModal.failedToAnalyzeImage": "Failed to run OppaiOracle analysis",
+	"configScreen.scrollCategoriesLeft": "Scroll categories left",
+	"configScreen.scrollCategoriesRight": "Scroll categories right",
+	"theme.category": "Color theme",
+	"theme.categoryDescription":
+		"Display language and color theme for this browser or device",
+	"theme.currentApplied": "Currently applied: {theme}",
+	"theme.dark": "Dark",
+	"theme.darkDescription": "Calm teal palette on a dark canvas",
+	"theme.description": "Color theme for this browser or device",
+	"theme.hint":
+		"Theme changes apply immediately and are stored on this device.",
+	"theme.light": "Light",
+	"theme.lightDescription": "Standard teal palette on a bright canvas",
+	"theme.saveFailed":
+		"Could not save the color theme. Check browser storage permissions.",
+	"theme.system": "System",
+	"theme.systemDescription": "Follow your operating system appearance",
 });

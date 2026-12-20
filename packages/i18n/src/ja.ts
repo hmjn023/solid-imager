@@ -2246,4 +2246,19 @@ export const ja = defineLocale({
 	"jobsScreen.couldNotLoadBatchTargets": "バッチ対象を読み込めませんでした",
 	"oppaiOracleModal.failedToAnalyzeImage":
 		"OppaiOracle解析の実行に失敗しました",
+	"configScreen.scrollCategoriesLeft": "カテゴリを左にスクロール",
+	"configScreen.scrollCategoriesRight": "カテゴリを右にスクロール",
+	"theme.category": "カラーテーマ",
+	"theme.categoryDescription": "このブラウザー・端末の表示言語とテーマ",
+	"theme.currentApplied": "現在の適用: {theme}",
+	"theme.dark": "ダーク",
+	"theme.darkDescription": "暗い背景の落ち着いたティール配色",
+	"theme.description": "このブラウザー・端末の配色テーマ",
+	"theme.hint": "テーマの変更は即座に反映され、この端末に保存されます。",
+	"theme.light": "ライト",
+	"theme.lightDescription": "明るい背景の標準ティール配色",
+	"theme.saveFailed":
+		"カラーテーマを保存できませんでした。ブラウザーの保存設定を確認してください。",
+	"theme.system": "システムに合わせる",
+	"theme.systemDescription": "OSの外観設定に自動で連動",
 });
