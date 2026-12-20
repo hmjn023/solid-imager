@@ -26,6 +26,8 @@ Web と Tauri の **Settings → MCP** で、接続先サーバーの公開候�
 
 **HTTP MCP** — MCP クライアントの接続方式に Streamable HTTP を選び、起動中の Web サーバーの URL に `/api/mcp` を付けます。本番サーバーをローカルのポート 3000 で起動した場合は `http://localhost:3000/api/mcp` です。既定ではループバックのホスト名を許可します。リバースプロキシ経由で使う場合は、サーバーの環境変数 `MCP_ALLOWED_HOSTS` に公開ホスト名を設定し、Web UI と同じアクセス制御を適用してください。
 
+**ジョブ通知（実験的）** — HTTP MCP で `jobs_list` を有効にすると、MCP 2026-07-28 以降の Events 拡張から `job.completed` と `job.failed` を購読できます。`events/list` で確認し、`events/stream` に `{"name":"job.completed","arguments":{"jobId":"対象ジョブのUUID"}}` を渡します。`arguments` を省略すると全ジョブが対象です。通知データは `jobId` のみで、インポートバッチ内部の作業は除外します。接続中の新しい通知だけを届けるため、再接続時は `jobs_list` で状態を確認してください。Webhook とポーリングには対応していません。
+
 メディアの配信用 URL は `API_PUBLIC_ORIGIN` を優先し、省略時はリクエストのオリジンを使います。TLS をリバースプロキシで終端する場合は、クライアントがアクセスできる HTTPS オリジンを設定してください。
 
 **WebMCP** — 対応ブラウザで HTTPS または localhost の Web UI を開くと、ツールがそのタブに登録されます。Chrome で試すには `chrome://flags/#enable-webmcp-testing` を有効にして再起動してください。[Chrome の WebMCP ガイド](https://developer.chrome.com/docs/ai/webmcp)

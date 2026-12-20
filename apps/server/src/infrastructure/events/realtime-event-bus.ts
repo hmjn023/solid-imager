@@ -161,8 +161,9 @@ export const RealtimeEventBus = {
 
 	subscribeToJobs(
 		listener: (event: JobEvent) => void,
-		replaySince?: number,
+		replaySince?: number | false,
 	): () => void {
+		if (replaySince === false) return subscribe(JOB_EVENTS_CHANNEL, listener);
 		// Deduplicate only during replay, when a reentrant publish can deliver
 		// the same event through both the live subscription and replay buffer.
 		let replaying = true;
