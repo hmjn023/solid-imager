@@ -22,7 +22,7 @@ import { createRepositories } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, expect, it } from "vitest";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";

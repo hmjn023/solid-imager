@@ -1,5 +1,5 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { it, expect } from "vitest";
 import { evaluateCrops } from "../../../../scripts/evaluate-crops";
 import fixture from "../../../../scripts/crop-synthetic.json";

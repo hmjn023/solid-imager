@@ -24,7 +24,7 @@ import {
 } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { and, eq, inArray } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import sharp from "sharp";
 import { afterAll, beforeAll, vi } from "vitest";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";

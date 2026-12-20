@@ -181,13 +181,19 @@ export function useScrollRestoration(
 		}
 	};
 
-	const savePosition = () => {
+	const savePosition = (timing: "now" | "after-disposal" = "now") => {
 		if (isServer) return;
 		if (!isRestored()) return;
 		const key = activeKey;
 		if (!key) return;
 		const position = currentScrollPosition(options.scrollContainerSelector);
-		if (position !== null) options.setPosition(key, position);
+		if (position === null) return;
+		if (timing === "after-disposal") {
+			// Read the outgoing DOM now, but write to shared stores after Solid finishes cleanup.
+			queueMicrotask(() => options.setPosition(key, position));
+		} else {
+			options.setPosition(key, position);
+		}
 	};
 
 	const scheduleSavePosition = () => {
@@ -339,7 +345,7 @@ export function useScrollRestoration(
 		if (secondReconcileFrameId !== undefined) {
 			cancelAnimationFrame(secondReconcileFrameId);
 		}
-		savePosition();
+		savePosition("after-disposal");
 	});
 
 	return isRestored;

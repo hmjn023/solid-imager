@@ -199,7 +199,7 @@ export function UploadMediaModalContent(props: UploadMediaModalContentProps) {
 		},
 	);
 
-	onCleanup(draft.close);
+	onCleanup(draft.dispose);
 
 	const requestClose = () => {
 		if (isSubmitting()) return false;

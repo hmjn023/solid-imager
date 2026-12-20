@@ -1,0 +1,31 @@
+diff --git a/dist/esm/oracle-property.js b/dist/esm/oracle-property.js
+--- a/dist/esm/oracle-property.js
++++ b/dist/esm/oracle-property.js
+@@ -2,7 +2,7 @@
+ import { appendFileSync, existsSync } from "node:fs";
+ import { dirname, join, relative } from "node:path";
+ import { isDeepStrictEqual, inspect, types } from "node:util";
+-import fc from "fast-check";
++import fc from "fast-check-oracles";
+ import * as vitestApi from "vitest";
+ import { describe, it, vi, expect } from "vitest";
+ import { assertRegisteredOracleProperty, oracleReplayTest, oracleRuns, oraclePropertyOptions, withOracleFixedHistories } from "./oracle-config.js";
+diff --git a/dist/esm/oracle-property.d.ts b/dist/esm/oracle-property.d.ts
+--- a/dist/esm/oracle-property.d.ts
++++ b/dist/esm/oracle-property.d.ts
+@@ -1,4 +1,4 @@
+-import { default as fc } from 'fast-check';
++import type * as fc from 'fast-check';
+ /** A law and where it comes from. */
+ export interface OracleLaw {
+     /** The promise, stated so that a reader could predict an observation. */
+diff --git a/dist/esm/oracle-replay-witness.js b/dist/esm/oracle-replay-witness.js
+--- a/dist/esm/oracle-replay-witness.js
++++ b/dist/esm/oracle-replay-witness.js
+@@ -1,5 +1,5 @@
+ import { appendFileSync } from "node:fs";
+-import { defaultReportMessage, asyncDefaultReportMessage } from "fast-check";
++import { defaultReportMessage, asyncDefaultReportMessage } from "fast-check-oracles";
+ import { replayConfig } from "./oracle-environment.js";
+ import { runningTestFile } from "./oracle-test-file.js";
+ function witnessChannel(property, seed, path) {

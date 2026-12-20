@@ -34,9 +34,9 @@
     "@solid-imager/core": "workspace:*"
   },
   "devDependencies": {
-    "@tanstack/oracles": "0.0.1",
+    "@tanstack/oracles": "0.0.7",
     "@types/node": "^26.6.12",
-    "fast-check": "4.11.0",
+    "fast-check": "5.0.1",
     "typescript": "7.1.2",
     "vitest": "^5.1.2"
   }

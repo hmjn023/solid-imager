@@ -1,8 +1,7 @@
 diff --git a/dist/solid/use-primitive.jsx b/dist/solid/use-primitive.jsx
-index f54963b1563bc0111718e1d7c1db6cdf5525798d..cf9edc3be666797a2c06d0c9f6428fbe8da24787 100644
 --- a/dist/solid/use-primitive.jsx
 +++ b/dist/solid/use-primitive.jsx
-@@ -1169,9 +1169,12 @@ function ownChildren(render) {
+@@ -1201,9 +1201,12 @@ function ownChildren(render) {
    return [resolved, () => (resolved(), present())];
  }
  function mayHaveProp(props, key, allowNull = false) {
@@ -19,10 +18,9 @@ index f54963b1563bc0111718e1d7c1db6cdf5525798d..cf9edc3be666797a2c06d0c9f6428fbe
  export {
    callHandler,
 diff --git a/dist/use-primitive.js b/dist/use-primitive.js
-index e5b2aa6dadcaf6014552d4181a5791a24e3cd1bc..2db9c048c868a0e2bed0de3d7c84eb64d1211ba5 100644
 --- a/dist/use-primitive.js
 +++ b/dist/use-primitive.js
-@@ -1051,7 +1051,12 @@ function ownChildren(render) {
+@@ -1069,7 +1069,12 @@ function ownChildren(render) {
    return [resolved, () => (resolved(), present())];
  }
  function mayHaveProp(props, key, allowNull = false) {

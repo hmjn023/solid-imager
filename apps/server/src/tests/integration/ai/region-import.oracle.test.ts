@@ -11,7 +11,7 @@ import {
 	mediaRelationsTable,
 } from "@solid-imager/db/schema";
 import { eq } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";

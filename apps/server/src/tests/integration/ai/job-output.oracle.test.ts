@@ -10,7 +10,7 @@ import {
 } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { getExecutor } from "~/infrastructure/db/executor";

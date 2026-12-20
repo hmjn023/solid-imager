@@ -8,6 +8,8 @@ import {
 	rm,
 	symlink,
 	truncate,
+	writeFile,
+	readdir,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -17,7 +19,7 @@ import { createRepositories, relations } from "@solid-imager/db";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPglite } from "../../infrastructure/db/pglite";
 import { checkPgliteRuntime } from "../../infrastructure/db/pglite-check";
@@ -54,6 +56,14 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => {
 	if (root) await rm(root, { recursive: true, force: true });
+});
+
+it("rejects an older PostgreSQL directory before opening it and releases its lock", async () => {
+	const dir = join(root, "postgres18");
+	await mkdir(dir);
+	await writeFile(join(dir, "PG_VERSION"), "18\n");
+	expect(() => createPglite(dir)).toThrow("PostgreSQL 19");
+	expect(await readdir(dir)).toEqual(["PG_VERSION"]);
 });
 
 function cli(dir: string, args = ["run", "db:migrate"]) {

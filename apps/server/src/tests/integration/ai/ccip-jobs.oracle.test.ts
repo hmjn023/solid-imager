@@ -4,7 +4,7 @@ import { createRepositories } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import { mediaSources, medias } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, afterEach, expect, it, vi } from "vitest";
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 import { db } from "~/infrastructure/db";

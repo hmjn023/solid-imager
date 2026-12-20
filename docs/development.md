@@ -28,6 +28,43 @@ Drizzle 0.x から更新する既存環境では、DBをバックアップして
 
 ### 既存の PGlite を更新するとき
 
+PGlite 0.6 は PostgreSQL 19 を使用します。データディレクトリの `PG_VERSION` が `18` の場合は、通常の `db:migrate` の前に、[PGlite の移行手順](https://github.com/electric-sql/pglite/blob/@electric-sql/pglite@0.6.0/docs/docs/upgrade.md) に従って別のディレクトリへ論理移行します。外部 PostgreSQL には不要です。
+
+1. サーバーと Studio を停止し、旧ディレクトリ全体のバックアップを保管します。以下はリポジトリのルートで実行します。`old` は実際の旧 DB の絶対パスに合わせ、`new` には存在しないパスを指定してください。コピー、SQL、新 DB の空き容量と、SQL 全体を読み込めるメモリが必要です。
+2. 旧版のツールでコピーから SQL を書き出し、新版で復元します。ダンプには非公開データが含まれ、復元時には SQL が実行されます。自身で作成した信頼できるダンプだけを使用してください。
+
+```bash
+set -e
+old="$PWD/apps/server/.data/pglite"
+new="$PWD/apps/server/.data/pglite19"
+test "$(cat "$old/PG_VERSION")" = 18
+work=$(mktemp -d)
+cp -R "$old" "$work/source"
+(
+  cd "$work"
+  npm install --ignore-scripts --no-audit --no-fund --prefix . @electric-sql/pglite@0.5.17 @electric-sql/pglite-pgvector@0.0.18 @electric-sql/pglite-tools@0.4.17
+  node --input-type=module <<'JS'
+import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { vector } from "@electric-sql/pglite-pgvector";
+import { pgDump } from "@electric-sql/pglite-tools/pg_dump";
+import { writeFile } from "node:fs/promises";
+const db = new PGlite("./source", { extensions: { vector, pg_trgm } });
+try {
+  await db.waitReady;
+  const dump = await pgDump({ pg: db, args: ["--no-owner", "--no-privileges"] });
+  await writeFile("dump.sql", await dump.text(), { flag: "wx", mode: 0o600 });
+} finally {
+  await db.close();
+}
+JS
+)
+bun apps/server/scripts/import-pglite19.ts "$work/dump.sql" "$new"
+DB_HOST=pglite PGLITE_DATA_DIR="$new" bun run --cwd apps/server db:migrate
+```
+
+3. 件数、検索結果、ジョブ状態を照合してから、サーバーの `PGLITE_DATA_DIR` を新しい絶対パスへ切り替えます。検証後は `$work` 内のコピーとダンプを安全に処分してください。失敗した場合は旧 DB を保持し、再試行時に別の新規パスを指定します。旧版に戻す場合はアプリと DB の両方を旧版の組み合わせに戻してください。
+
 - `DB_HOST=pglite` の `db:migrate` はサーバーと同じファイルロックを取り、索引を検査し、Drizzle の移行を実行して DB を閉じる。更新後は同じ `PGLITE_DATA_DIR` を指定して起動する。PostgreSQL は従来どおり Drizzle Kit を使う。
 - `already in use` が出た場合は、表示された所有プロセスを調べる。稼働中のロックは削除しない。同じローカル環境で所有プロセスの終了を確認できた場合は次の接続時に回収する。別コンテナや外部ツールとの共有は対象外。
 - `missing or empty indexes` または `XX001` が出た場合はそのまま停止し、元ディレクトリを保全する。復旧は独立したコピーで行い、元データとの件数・内容の照合後に切り替える。索引の再構築だけでは消失したテーブル本体の行は戻らない。
@@ -94,6 +131,10 @@ PostgreSQL の検索用マイグレーションは `pg_trgm` を使用します�
 ブラウザ計測は５回の詳細オープンで各４回、前後に交互に移動し、キー入力直前から対象画像の読み込み完了までを測定しました。転送量は原寸リクエストの Resource Timing の `transferSize` を操作ごとに合計した中央値です。数値はローカルの合成データとフィクスチャに対する結果です。
 
 レビュー後に同じフィクスチャで原寸配信と画像送りを再計測しました。nginx 経由では再検証の TTFB が 1.50 ms、本文は 0 B でした。8 B の範囲取得は 1.48 ms でした。どちらもウォームアップ２回後の11回の中央値です。Bun に直接接続した Chromium では画像送りが 26.60 ms、詳細を開いて４回送ったときの原寸転送量が 1,200 B でした。送る画像や操作回数は表と同じです。
+
+## 生成テストの互換性
+
+テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.7 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
 
 ## 通常テストの性能計測
 

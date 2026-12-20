@@ -154,8 +154,9 @@ export function RegionWorkspaceProvider(
 	const [mutating, setMutating] = createSignal(false);
 	const [error, setError] = createSignal("");
 	const [notice, setNotice] = createSignal("");
-	const [dirty, setDirty] = createSignal(false);
-	const [boxDirty, setBoxDirty] = createSignal(false);
+	// Child editors clear their dirty flags synchronously on disposal.
+	const [dirty, setDirty] = createSignal(false, { ownedWrite: true });
+	const [boxDirty, setBoxDirty] = createSignal(false, { ownedWrite: true });
 
 	let confirmHandler:
 		| ((

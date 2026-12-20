@@ -20,6 +20,19 @@ function setup(fetchFile = vi.fn(async () => new File(["url"], "url.png"))) {
 }
 
 describe("upload draft ownership", () => {
+	it("releases the preview and ignores late URL results after disposal", async () => {
+		const pending = deferred<File>();
+		const { draft, revokePreview, createPreview } = setup(
+			vi.fn(() => pending.promise),
+		);
+		draft.selectFiles([new File(["selected"], "selected.png")]);
+		const request = draft.loadUrl("https://example.com/late.png");
+		draft.dispose();
+		pending.resolve(new File(["late"], "late.png"));
+		expect(await request).toBeNull();
+		expect(revokePreview).toHaveBeenCalledExactlyOnceWith("blob:selected.png");
+		expect(createPreview).toHaveBeenCalledTimes(1);
+	});
 	it("can retry a URL provider that throws synchronously", async () => {
 		const fetchFile = vi
 			.fn(async () => new File(["ok"], "ok.png"))

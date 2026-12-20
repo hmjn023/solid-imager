@@ -1,7 +1,7 @@
 import { bindJsonb } from "@solid-imager/db";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
 import { db } from "~/infrastructure/db";
 import { retryPayload } from "~/infrastructure/jobs/job-payloads";

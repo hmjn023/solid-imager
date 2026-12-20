@@ -8,7 +8,7 @@ import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import { importRequests, mediaSources } from "@solid-imager/db/schema";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { importsRouter } from "~/infrastructure/api/routers/imports-router";
 import { db } from "~/infrastructure/db";

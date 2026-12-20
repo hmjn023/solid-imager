@@ -1,5 +1,5 @@
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { SearchCriterion, SearchGroup } from "./criteria";
 import {
 	calculateNextModeState,

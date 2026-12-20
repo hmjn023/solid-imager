@@ -12,7 +12,7 @@ import {
 import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { services } from "~/infrastructure/service-registry";

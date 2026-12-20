@@ -28,7 +28,7 @@ import {
 } from "@solid-imager/db";
 import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import sharp from "sharp";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
