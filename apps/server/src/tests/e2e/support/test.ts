@@ -90,18 +90,18 @@ export async function dismissNotification(page: Page, text: string) {
 }
 
 export async function waitForAppHydration(page: Page): Promise<void> {
-	// Check on the browser's next frame instead of backing off between
-	// assertions. Allow the hydrated UI to paint before interacting with it.
+	// The polling predicate must be synchronous. A Promise is truthy even
+	// when it resolves to false, so it would end polling on the first frame.
 	await page.waitForFunction(
-		async () => {
-			if (document.documentElement.dataset.hydrated !== "true") return false;
-			await new Promise<void>((resolve) => {
-				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-			});
-			return true;
-		},
+		() => document.documentElement.dataset.hydrated === "true",
 		undefined,
 		{ timeout: 15_000 },
+	);
+	await page.evaluate(
+		() =>
+			new Promise<void>((resolve) => {
+				requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+			}),
 	);
 }
 
