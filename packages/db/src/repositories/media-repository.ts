@@ -42,6 +42,7 @@ import type { TagRepository as TagRepositoryType } from "@solid-imager/core/tags
 import { isMediaStatus, isTagType } from "@solid-imager/core/utils";
 import {
 	type AnyColumn,
+	getColumns,
 	and,
 	asc,
 	desc,
@@ -81,6 +82,8 @@ import {
 	type NewMedia,
 	projects,
 	regionLinks,
+	tagBitmaps,
+	tagMediaCounts,
 	tagNameRedirects,
 	tags,
 	viewHistory,
@@ -438,6 +441,232 @@ function makeBuildKeywordCondition(
 	};
 }
 
+const registeredRegionLink = () =>
+	and(
+		eq(mediaRegions.mediaId, medias.id),
+		ne(mediaRegions.kind, "full"),
+		eq(mediaRegions.state, "registered"),
+		eq(mediaRegions.sourceModifiedAt, medias.modifiedAt),
+		ne(regionLinks.origin, "rejected"),
+	);
+
+// Rank search names, not individual IDs: a redirect and a current name may
+// overlap. Stored counts are ordering hints only (they exclude region hits).
+function intersectTagMatches(client: DrizzleExecutor, names: string[]) {
+	const links = (position: number) => sql`
+		select direct.media_id from ranked
+		cross join lateral (
+			select ${mediaTags.mediaId} from ${mediaTags}
+			where ${mediaTags.tagId} = ranked.id offset 0
+		) direct
+		where ranked.pos = ${position}
+		union all
+		select media_id from regional where pos = ${position}`;
+
+	// Build the membership hash from the smallest set. IS TRUE prevents a
+	// semi-join that sorts or aggregates the larger input before filtering.
+	let candidates = links(1);
+	for (let position = 2; position <= names.length; position++) {
+		candidates = sql`
+			select media_id from (${links(position)}) next_tag
+			where (next_tag.media_id in (${candidates})) is true`;
+	}
+	// Missing names leave the last rank empty. UNION resolves duplicate
+	// aliases, while DISTINCT handles both polarities and overlapping regions.
+	const ids = sql`(
+		with resolved as (
+			select ${tags.name}, ${tags.id} from ${tags} where ${inArray(tags.name, names)}
+			union
+			select ${tagNameRedirects.name}, ${tagNameRedirects.tagId} from ${tagNameRedirects}
+			where ${inArray(tagNameRedirects.name, names)}
+		), ranked as (
+			select id, dense_rank() over (order by weight, name) as pos from (
+				select resolved.id, resolved.name,
+					sum(coalesce(${tagMediaCounts.mediaCount}, 0)) over (partition by resolved.name) as weight
+				from resolved left join ${tagMediaCounts} on ${tagMediaCounts.tagId} = resolved.id
+			) weighted
+		), regional as (
+			select ${mediaRegions.mediaId}, ranked.pos from ${mediaRegions}
+			inner join ${regionLinks} on ${regionLinks.regionId} = ${mediaRegions.id}
+			inner join ${medias} on ${registeredRegionLink()}
+			inner join ranked on ranked.id = ${regionLinks.tagId}
+		)
+		${candidates}
+	) candidates`;
+	return client
+		.selectDistinct({
+			mediaId: sql<string>`candidates.media_id`.as("media_id"),
+		})
+		.from(ids)
+		.as("matched_media");
+}
+
+// A block represents 4096 immutable media slots. No rows means "use the
+// relational path"; a zero block is a valid (possibly empty) intersection.
+function tagBitmapSearch(
+	client: DrizzleExecutor,
+	names: string[],
+	all: boolean,
+) {
+	const bits = all
+		? sql`case when count(*) = ${names.length} then bit_and(bits) else B'0'::bit(4096) end`
+		: sql`bit_or(bits)`;
+	// Only direct, unambiguous names are represented. Recheck eligibility
+	// in the same snapshot as the count and page, including on cursor reads.
+	const blocks = client.$with("bitmap_hits").as(
+		client.select({
+			blockNo: sql<number>`block_no`.as("block_no"),
+			bits: sql<string>`bits`.as("bits"),
+		}).from(sql`(
+			with eligible as (
+				select ${tags.id} from ${tags}
+				where ${inArray(tags.name, names)}
+				and exists (select from ${tagBitmaps} where ${tagBitmaps.tagId} = ${tags.id})
+				and not exists (select from ${tagNameRedirects} where ${tagNameRedirects.name} = ${tags.name})
+				and not exists (select from ${regionLinks} where ${regionLinks.tagId} = ${tags.id})
+			)
+			select block_no, ${bits} as bits from ${tagBitmaps}
+			where tag_id in (select id from eligible)
+			and (select count(*) from eligible) = ${names.length}
+			group by block_no
+		) bitmap_result`),
+	);
+	const contains = (
+		fallback: SQL,
+	) => sql`case when exists (select from ${blocks})
+		then exists (select from ${blocks}
+			where block_no = ${medias.bitmapSlot} / 4096
+			and get_bit(bits, (${medias.bitmapSlot} % 4096)::int) = 1 offset 0)
+		else ${fallback} end`;
+	const totals = (fallback: SQL) =>
+		client
+			.select({
+				total: sql<number>`coalesce(sum(bit_count(bits)), (${fallback}))`
+					.mapWith(Number)
+					.as("total"),
+			})
+			.from(blocks)
+			.as("totals");
+	return { blocks, contains, totals };
+}
+
+// Only flat, positive tag groups can use this set operation directly.
+function exactTagNames(group: SearchGroup) {
+	if (group.negate || !group.children.length) return;
+	const names = new Set<string>();
+	for (const node of group.children) {
+		if (
+			node.type !== "criterion" ||
+			node.negate ||
+			node.target !== "tag" ||
+			node.operator !== "equals" ||
+			typeof node.value !== "string"
+		)
+			return;
+		names.add(node.value);
+	}
+	return [...names];
+}
+
+function exactTagMatches(
+	client: DrizzleExecutor,
+	names: string[],
+	all: boolean,
+) {
+	if (all && names.length > 1) {
+		return {
+			matches: intersectTagMatches(client, names),
+			single: undefined,
+		};
+	}
+	const sets = Array.from(names, (name) => {
+		const ids = client
+			.select({ id: tags.id })
+			.from(tags)
+			.where(eq(tags.name, name))
+			.unionAll(
+				client
+					.select({ id: tagNameRedirects.tagId })
+					.from(tagNameRedirects)
+					.where(eq(tagNameRedirects.name, name)),
+			);
+		// Resolve the name first. OFFSET 0 keeps PostgreSQL from flattening the
+		// correlated lookup into a hash join that scans unrelated tag links.
+		const chosen = ids.as("chosen_tag");
+		const links = client
+			.select({ mediaId: mediaTags.mediaId })
+			.from(mediaTags)
+			.where(eq(mediaTags.tagId, chosen.id))
+			.offset(0)
+			.as("tag_links");
+		const direct = client
+			.select({ mediaId: links.mediaId })
+			.from(chosen)
+			.crossJoinLateral(links);
+		const regions = client
+			.select({ mediaId: mediaRegions.mediaId })
+			.from(mediaRegions)
+			.innerJoin(regionLinks, eq(regionLinks.regionId, mediaRegions.id))
+			.innerJoin(medias, registeredRegionLink())
+			.where(inArray(regionLinks.tagId, ids));
+		// For a common tag, probe the media/tag key for just the rows needed
+		// by LIMIT instead of hashing the entire match set a second time.
+		const probe = () =>
+			or(
+				exists(
+					client
+						.select({ id: mediaTags.mediaId })
+						.from(mediaTags)
+						.where(
+							and(
+								eq(mediaTags.mediaId, medias.id),
+								inArray(mediaTags.tagId, ids),
+							),
+						)
+						.offset(0),
+				),
+				inArray(medias.id, regions),
+			);
+		// A region may add a match but must never double-count a direct link.
+		// A current name and a redirect can resolve to different tags. Their
+		// overlap is unknown, so use the original distinct count in that case.
+		const storedTotal = (fallback: SQL) => {
+			const regional = regions.as("regional");
+			const extra = client
+				.select({
+					n: sql`count(distinct ${regional.mediaId})`,
+				})
+				.from(regional).where(sql`not exists (
+				select 1 from ${mediaTags}
+				where ${mediaTags.mediaId} = ${regional.mediaId}
+				and ${inArray(mediaTags.tagId, ids)}
+				offset 0
+			)`);
+			return client
+				.select({
+					total: sql<number>`case when count(distinct ${chosen.id}) > 1
+					then (${fallback})
+					else coalesce(max(${tagMediaCounts.mediaCount}), 0) + (${extra})
+				end`
+						.mapWith(Number)
+						.as("total"),
+				})
+				.from(chosen)
+				.leftJoin(tagMediaCounts, eq(tagMediaCounts.tagId, chosen.id));
+		};
+		return { matches: direct.unionAll(regions), probe, storedTotal };
+	});
+	const matches = sets
+		.map((set) => set.matches)
+		.reduce((left, right) => left.union(right))
+		.as("matched_media");
+	// DISTINCT and UNION already remove duplicates for multiple names.
+	return {
+		matches,
+		single: names.length === 1 ? sets[0] : undefined,
+	};
+}
+
 function makeBuildRelationQuery(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
 ) {
@@ -448,14 +677,6 @@ function makeBuildRelationQuery(
 		negate: boolean,
 	): SQL | undefined => {
 		let subquery: SQL | undefined;
-		const registeredRegionLink = () =>
-			and(
-				eq(mediaRegions.mediaId, medias.id),
-				ne(mediaRegions.kind, "full"),
-				eq(mediaRegions.state, "registered"),
-				eq(mediaRegions.sourceModifiedAt, medias.modifiedAt),
-				ne(regionLinks.origin, "rejected"),
-			);
 
 		switch (target) {
 			case "tag":
@@ -836,6 +1057,10 @@ function searchCursorCondition(
 	return params.sort === "size" && ascending ? or(seek, isNull(column)) : seek;
 }
 
+// For 32-row pages on dense tag sets, building IDs won at 5,882 hits,
+// but scanning in sort order won at 33,334. This is a cost hint only.
+const TAG_CURSOR_MATCH_LIMIT = 10_000;
+
 function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 	return async (
 		params: MediaSearchRequest,
@@ -843,23 +1068,6 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 		tx?: Transaction,
 	): Promise<MediaSearchResponse> => {
 		const client = getExecutor(tx);
-		const getExecutorWithTx = (innerTx?: unknown) => getExecutor(innerTx ?? tx);
-		const buildSearchQuery = makeBuildSearchQuery(getExecutorWithTx);
-
-		const conditions: SQL[] = [];
-		if (mediaSourceId) {
-			conditions.push(eq(medias.mediaSourceId, mediaSourceId));
-		}
-
-		if (params.condition) {
-			const searchCondition = buildSearchQuery(params.condition);
-			if (searchCondition) {
-				conditions.push(searchCondition);
-			}
-		}
-
-		const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
 		// Optimized sort: Join only if sorting by detail fields
 		const needsDetailsJoin = ["rating", "viewCount"].includes(
 			params.sort ?? "",
@@ -874,34 +1082,163 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 		const cursorValue = isDateSort(params.sort)
 			? sql<string>`to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`
 			: sql<string | null>`${column}::text`;
-		const page = client
+		const names = params.condition && exactTagNames(params.condition);
+		const all = params.condition?.operator === "and";
+		const tagSearch =
+			names && (!cursor || cursor.total <= TAG_CURSOR_MATCH_LIMIT)
+				? exactTagMatches(client, names, all)
+				: undefined;
+		const bitmap =
+			names && names.length > 1 && !mediaSourceId
+				? tagBitmapSearch(client, names, all)
+				: undefined;
+		// A first page without rows has total zero. For later offsets an
+		// empty page cannot tell us the total, and cursors already carry it.
+		const countKeywordMatches =
+			!cursor &&
+			(cursorMode || !params.offset) &&
+			params.condition?.children.some(
+				(child) => child.type === "criterion" && child.target === "keyword",
+			);
+		const page = (bitmap && cursor ? client.with(bitmap.blocks) : client)
 			.select({
-				media: medias,
-				cursorValue: cursorMode ? cursorValue : sql<null>`null`,
+				media: { ...getColumns(medias) },
+				...(countKeywordMatches && {
+					matchCount: sql<number>`count(*) over ()`
+						.mapWith(Number)
+						.as("match_count"),
+				}),
+				cursorValue: (cursorMode ? cursorValue : sql<null>`null`).as(
+					"cursor_value",
+				),
+				...(tagSearch &&
+					!cursor && { sortValue: sql`${column}`.as("sort_value") }),
 			})
 			.from(medias)
 			.$dynamic();
 		const query = needsDetailsJoin
 			? page.leftJoin(mediaDetails, eq(mediaDetails.mediaId, medias.id))
 			: page;
-		const pageQuery = query
-			.where(
+		const readPage = (where: SQL | undefined) =>
+			query
+				.where(where)
+				.orderBy(...orderBy)
+				.limit(cursorMode ? limit + 1 : limit)
+				.offset(cursorMode ? 0 : (params.offset ?? DEFAULT_OFFSET));
+		const source = mediaSourceId
+			? eq(medias.mediaSourceId, mediaSourceId)
+			: undefined;
+		const count = client.select({
+			total: sql<number>`count(*)`.mapWith(Number).as("total"),
+		});
+		let rows: { media: DbMedia; cursorValue: string | null }[];
+		let total: number;
+		if (cursor && tagSearch) {
+			// Membership ignores duplicate links. Keep the source and seek predicates
+			// on the ordered media scan and reuse the first page's total.
+			const { matches } = tagSearch;
+			const ids = client.select({ mediaId: matches.mediaId }).from(matches);
+			const member = inArray(medias.id, ids);
+			const membership = sql`(${member}) is true`;
+			rows = await readPage(
 				and(
-					whereClause,
-					cursor && searchCursorCondition(column, params, cursor),
+					source,
+					searchCursorCondition(column, params, cursor),
+					bitmap ? bitmap.contains(membership) : membership,
 				),
-			)
-			.orderBy(...orderBy)
-			.limit(cursorMode ? limit + 1 : limit)
-			.offset(cursorMode ? 0 : (params.offset ?? DEFAULT_OFFSET));
-		const totalQuery = cursor
-			? Promise.resolve(cursor.total)
-			: client
-					.select({ total: sql<number>`count(*)`.mapWith(Number) })
-					.from(medias)
-					.where(whereClause)
-					.then(([row]) => row.total);
-		const [rows, total] = await Promise.all([pageQuery, totalQuery]);
+			);
+			total = cursor.total;
+		} else if (tagSearch) {
+			const { matches, single } = tagSearch;
+			const ids = client.select({ mediaId: matches.mediaId }).from(matches);
+			// Both consumers read the same CTE within one statement and snapshot.
+			const matched = client
+				.$with("matched_ids")
+				.as(
+					source
+						? ids
+								.innerJoin(medias, eq(medias.id, matches.mediaId))
+								.where(source)
+						: ids,
+				);
+			// IN ignores repeated IDs, so only the single-tag count needs DISTINCT.
+			const exactCount = (
+				single
+					? client.select({
+							total: sql<number>`count(distinct ${matched.mediaId})`
+								.mapWith(Number)
+								.as("total"),
+						})
+					: count
+			).from(matched);
+			const totals = bitmap
+				? bitmap.totals(exactCount.getSQL())
+				: (single && !source
+						? single.storedTotal(exactCount.getSQL())
+						: exactCount
+					).as("totals");
+			// IS TRUE keeps membership as a filter on the ordered scan, avoiding a
+			// join and sort of all matches before LIMIT. Skip the scan for zero hits.
+			const member = inArray(medias.id, client.select().from(matched));
+			const membership = sql`(${member}) is true`;
+			const pageFilter = bitmap
+				? bitmap.contains(membership)
+				: single &&
+					  !source &&
+					  (!params.sort || params.sort === "date") &&
+					  limit <= 100 &&
+					  !params.offset
+					? sql`case when ${totals.total} > ${TAG_CURSOR_MATCH_LIMIT} then ${single.probe()} else ${membership} end`
+					: membership;
+			const slice = readPage(and(gt(totals.total, 0), pageFilter)).as("slice");
+			// Preserve the count when OFFSET goes past the last matching row.
+			const data = await client
+				.with(matched, ...(bitmap ? [bitmap.blocks] : []))
+				.select({
+					total: totals.total,
+					media: slice.media,
+					cursorValue: slice.cursorValue,
+				})
+				.from(totals)
+				.leftJoinLateral(slice, sql`true`)
+				.orderBy(
+					direction(sql.identifier("sort_value")),
+					direction(slice.media.id),
+				);
+			total = data[0].total;
+			rows = data.flatMap(({ media, cursorValue }) =>
+				media ? [{ media, cursorValue }] : [],
+			);
+		} else {
+			const buildSearchQuery = makeBuildSearchQuery((innerTx) =>
+				getExecutor(innerTx ?? tx),
+			);
+			const where = and(
+				source,
+				params.condition && buildSearchQuery(params.condition),
+			);
+			if (countKeywordMatches) {
+				const matches = await readPage(where);
+				rows = matches;
+				total = matches[0]?.matchCount ?? 0;
+			} else if (cursor) {
+				rows = await readPage(
+					and(
+						bitmap && where ? bitmap.contains(where) : where,
+						searchCursorCondition(column, params, cursor),
+					),
+				);
+				total = cursor.total;
+			} else {
+				[rows, total] = await Promise.all([
+					readPage(where),
+					count
+						.from(medias)
+						.where(where)
+						.then(([row]) => row.total),
+				]);
+			}
+		}
 		const result = cursorMode ? rows.slice(0, limit) : rows;
 		const last = result.at(-1);
 		return mediaSearchResponseSchema.parse({

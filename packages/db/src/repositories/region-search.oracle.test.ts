@@ -483,6 +483,46 @@ const allTargetsViaRegions: History = {
 	},
 };
 
+const overlappingTagMatches: History = {
+	rows: [
+		{
+			...baseRow(),
+			direct: { ...emptyDirect(), tag: ["forest"] },
+			cropRegions: [
+				eligibleRegion("manual", { tag: { forest: "manual", sky: "ai" } }),
+				eligibleRegion("person", { tag: { sky: "manual" } }),
+			],
+		},
+		{
+			...baseRow(),
+			direct: { ...emptyDirect(), tag: ["sky"] },
+			cropRegions: [eligibleRegion("manual", { tag: { forest: "ai" } })],
+		},
+		{ ...baseRow(), direct: { ...emptyDirect(), tag: ["forest"] } },
+	],
+	condition: {
+		type: "group",
+		operator: "and",
+		negate: false,
+		children: [
+			{
+				type: "criterion",
+				target: "tag",
+				operator: "equals",
+				value: "old_forest",
+				negate: false,
+			},
+			{
+				type: "criterion",
+				target: "tag",
+				operator: "equals",
+				value: "old_sky",
+				negate: false,
+			},
+		],
+	},
+};
+
 const ineligibleRegionsExcluded: History = {
 	rows: [
 		{
@@ -751,6 +791,30 @@ oracleProperty({
 		runs: 16,
 		fixedSeeds: [97701],
 		fixed: [
+			{
+				name: "single redirected tag counts overlapping direct and region links once",
+				history: {
+					rows: overlappingTagMatches.rows,
+					condition: {
+						type: "group",
+						operator: "and",
+						negate: false,
+						children: [
+							{
+								type: "criterion",
+								target: "tag",
+								operator: "equals",
+								value: "old_forest",
+								negate: false,
+							},
+						],
+					},
+				},
+			},
+			{
+				name: "AND across redirected tags counts overlapping direct and region links once",
+				history: overlappingTagMatches,
+			},
 			{
 				name: "eligible region links match all five relation targets including tag redirect",
 				history: allTargetsViaRegions,
