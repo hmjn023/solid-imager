@@ -39,7 +39,7 @@ export type ShortcutBindingParseResult =
 
 interface StoredShortcutPreferencesV1 {
 	readonly version: 1;
-	readonly bindings: ShortcutBindings;
+	readonly bindings: Partial<ShortcutBindings>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -150,15 +150,33 @@ export function parseStoredShortcutPreferences(
 	}
 }
 
+function isCustomBinding(
+	binding: ShortcutBinding,
+	defaultBinding: Hotkey,
+	platform: ShortcutPlatform,
+): boolean {
+	return (
+		binding === null ||
+		normalizeShortcutBinding(binding, platform) !==
+			normalizeShortcutBinding(defaultBinding, platform)
+	);
+}
+
 export function serializeShortcutPreferences(
 	bindings: ShortcutBindings,
+	platform: ShortcutPlatform = "linux",
 ): string {
+	const overrides: Partial<Record<ShortcutId, ShortcutBinding>> = {};
+	for (const { id, defaultBinding } of SHORTCUT_DEFINITION_LIST) {
+		if (isCustomBinding(bindings[id], defaultBinding, platform)) {
+			overrides[id] = bindings[id];
+		}
+	}
 	const payload: StoredShortcutPreferencesV1 = {
 		version: SHORTCUT_PREFERENCES_VERSION,
-		bindings,
+		bindings: overrides,
 	};
-	const serialized = JSON.stringify(payload);
-	return typeof serialized === "string" ? serialized : "";
+	return JSON.stringify(payload);
 }
 
 /** Finds the first collision with another binding in the same scope, including overlaps observed in the recording event. */
@@ -212,12 +230,7 @@ export function hasCustomShortcutBindings(
 	bindings: ShortcutBindings,
 	platform: ShortcutPlatform = "linux",
 ): boolean {
-	return SHORTCUT_DEFINITION_LIST.some((definition) => {
-		const binding = bindings[definition.id];
-		return (
-			binding === null ||
-			normalizeShortcutBinding(binding, platform) !==
-				normalizeShortcutBinding(definition.defaultBinding, platform)
-		);
-	});
+	return SHORTCUT_DEFINITION_LIST.some(({ id, defaultBinding }) =>
+		isCustomBinding(bindings[id], defaultBinding, platform),
+	);
 }

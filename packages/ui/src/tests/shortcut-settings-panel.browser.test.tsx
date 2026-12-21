@@ -112,6 +112,19 @@ test("rejects a conflicting shortcut and applies the replacement across mounts",
 	await heading.click();
 	pressNonConvert(heading.element());
 	expect(onGrid).toHaveBeenCalledTimes(2);
+	const stored = () =>
+		JSON.parse(
+			localStorage.getItem(SHORTCUT_PREFERENCES_STORAGE_KEY) ?? "null",
+		);
+	expect(stored()).toEqual({
+		version: 1,
+		bindings: { viewGrid: "NonConvert" },
+	});
+	await page
+		.getByRole("button", { name: t("shortcutSettingsPanel.resetAll") })
+		.click();
+	await expect.element(gridBinding).toHaveValue("1");
+	expect(stored()).toEqual({ version: 1, bindings: {} });
 });
 
 test("sizes shortcut recording inputs for narrow and desktop viewports", async ({

@@ -12,6 +12,7 @@ import {
 	MediaDetailPlaceholderContext,
 } from "../media/media-detail-layout";
 import { MediaDetailSkeleton } from "../media/media-detail-skeleton";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "../primitives/tabs";
 import { LoadingRegion } from "../primitives/skeleton";
 import type {
 	MediaDetailDataRenderProps,
@@ -31,9 +32,6 @@ export type MediaDetailScreenProps = MediaDetailScreenBaseProps & {
 	) => import("@solidjs/web").JSX.Element;
 };
 
-const DETAIL_TAB_CLASS =
-	"relative -mb-px inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap border-transparent border-b-2 bg-transparent px-3 py-2 font-medium text-muted-foreground text-sm ring-offset-background transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[selected]:border-primary data-[selected]:text-primary sm:min-h-9";
-
 function MediaDetailBody(props: {
 	data: MediaDetailDataRenderProps;
 	screenProps: MediaDetailScreenProps;
@@ -42,7 +40,12 @@ function MediaDetailBody(props: {
 	const activeTab = () => workspace?.activeTab() ?? "media";
 	const regionCount = () => workspace?.registeredRows().length ?? 0;
 
-	return (
+	const viewer = () =>
+		props.screenProps.renderMediaViewer(
+			props.data.details,
+			props.data.sourceRootPath,
+		);
+	const layout = () => (
 		<MediaDetailLayout
 			switchDetailsOnMobile
 			inert={props.data.isTransitioning()}
@@ -56,48 +59,35 @@ function MediaDetailBody(props: {
 			tabs={
 				workspace ? (
 					<div class="shrink-0 border-b border-border bg-card px-4">
-						<div
-							role="tablist"
+						<TabsList
 							aria-label={t("mediaDetailLayout.metadata")}
-							class="inline-flex max-w-full items-center gap-1"
+							class="border-b-0"
 						>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={activeTab() === "media" ? "true" : "false"}
-								data-selected={activeTab() === "media" ? "" : undefined}
-								class={DETAIL_TAB_CLASS}
-								onClick={() => workspace.switchTab("media")}
-							>
-								{t("configScreen.media")}
-							</button>
-							<button
-								type="button"
-								role="tab"
-								aria-selected={activeTab() === "regions" ? "true" : "false"}
-								data-selected={activeTab() === "regions" ? "" : undefined}
-								class={DETAIL_TAB_CLASS}
-								onClick={() => workspace.switchTab("regions")}
-							>
+							<TabsTrigger value="media">{t("configScreen.media")}</TabsTrigger>
+							<TabsTrigger value="regions" class="gap-1.5">
 								<span>{t("regions.title")}</span>
 								<Show when={regionCount() > 0}>
 									<span class="rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">
 										{regionCount()}
 									</span>
 								</Show>
-							</button>
-						</div>
+							</TabsTrigger>
+						</TabsList>
 					</div>
 				) : undefined
 			}
 			viewer={
-				activeTab() === "regions" ? (
-					<RegionWorkspace />
+				workspace ? (
+					<>
+						<TabsContent value="media" class="mt-0 h-full">
+							{viewer()}
+						</TabsContent>
+						<TabsContent value="regions" class="mt-0 h-full">
+							<RegionWorkspace />
+						</TabsContent>
+					</>
 				) : (
-					props.screenProps.renderMediaViewer(
-						props.data.details,
-						props.data.sourceRootPath,
-					)
+					viewer()
 				)
 			}
 			related={
@@ -123,6 +113,21 @@ function MediaDetailBody(props: {
 				</MediaDetailPlaceholderContext>
 			}
 		/>
+	);
+	if (!workspace) return layout();
+	return (
+		<Tabs
+			class="contents"
+			variant="underline"
+			activationMode="manual"
+			value={activeTab()}
+			onChange={(value) => {
+				if (value === "media" || value === "regions")
+					workspace.switchTab(value);
+			}}
+		>
+			{layout()}
+		</Tabs>
 	);
 }
 

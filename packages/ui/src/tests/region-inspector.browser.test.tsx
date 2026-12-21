@@ -486,6 +486,39 @@ async function mountRegionInspectorHarness(
 	};
 }
 
+test("moves focus between detail tabs and switches only on activation", async ({
+	onTestFinished,
+}) => {
+	await mountRegionInspectorHarness(onTestFinished);
+	const list = page.getByRole("tablist", {
+		name: t("mediaDetailLayout.metadata"),
+	});
+	const media = list.getByRole("tab", { name: t("configScreen.media") });
+	const regions = list.getByRole("tab", {
+		name: new RegExp(t("regions.title")),
+	});
+	await expect.element(regions).toHaveAttribute("aria-selected", "true");
+	await expect.element(media).toHaveAttribute("tabindex", "-1");
+	regions.element().focus();
+	await userEvent.keyboard("{ArrowLeft}");
+	await expect.element(media).toHaveFocus();
+	await expect.element(regions).toHaveAttribute("aria-selected", "true");
+	await userEvent.keyboard("{Enter}");
+	await expect.element(media).toHaveAttribute("aria-selected", "true");
+	await expect
+		.element(
+			page.getByRole("tabpanel", {
+				name: t("configScreen.media"),
+				exact: true,
+			}),
+		)
+		.toBeVisible();
+	await userEvent.keyboard("{ArrowRight}");
+	await expect.element(regions).toHaveFocus();
+	await userEvent.keyboard(" ");
+	await expect.element(regions).toHaveAttribute("aria-selected", "true");
+});
+
 test("displays and edits region relations, tags, and metadata in the integrated Regions tab without a sidebar thumbnail", async ({
 	onTestFinished,
 }) => {

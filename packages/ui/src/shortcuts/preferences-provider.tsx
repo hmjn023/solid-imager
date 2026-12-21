@@ -162,7 +162,7 @@ export const ShortcutPreferencesProvider: ParentComponent = (props) => {
 		try {
 			storage.setItem(
 				SHORTCUT_PREFERENCES_STORAGE_KEY,
-				serializeShortcutPreferences(nextBindings),
+				serializeShortcutPreferences(nextBindings, platform),
 			);
 		} catch {
 			// Preferences remain available for the current session if storage is full
