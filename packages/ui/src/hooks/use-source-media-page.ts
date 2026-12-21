@@ -1,12 +1,21 @@
 import { getSearchConditionFromState } from "@solid-imager/core/search";
 import { isServer } from "@solidjs/web";
-import { useInfiniteQuery } from "@tanstack/solid-query";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import type { MediaSearchResponse } from "@solid-imager/core/media";
+import { observeInfiniteQuery } from "../utils/observe-query";
+import { useInfiniteQuery, type InfiniteData } from "@tanstack/solid-query";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	isHydrating,
+	untrack,
+} from "solid-js";
 import {
 	buildSourceMediaResultsQueryOptions,
 	sourceMediaQueryKeys,
 } from "../query-options";
 import {
+	type MediaSearchPage,
 	sameMediaResultsOptions,
 	SEARCH_COLLECTION_PAGE_SIZE,
 } from "../query-options/search-query";
@@ -129,11 +138,25 @@ export function useSourceMediaPage(
 		{ equals: sameMediaResultsOptions },
 	);
 
-	const mediaQuery = useInfiniteQuery(mediaQueryOptions);
+	// Adopt server data during hydration. SPA navigation observes the cache
+	// directly so history updates do not restart an async data projection.
+	const mediaQuery = (() => {
+		if (isServer || isHydrating()) {
+			const hydrated = useInfiniteQuery(mediaQueryOptions);
+			return () => hydrated;
+		}
+		return observeInfiniteQuery<
+			MediaSearchResponse,
+			Error,
+			InfiniteData<MediaSearchResponse>,
+			ReturnType<typeof sourceMediaQueryKeys.results>,
+			MediaSearchPage
+		>(queryClient, mediaQueryOptions);
+	})();
 	const results = createInfiniteMediaResults(
 		queryClient,
 		mediaQueryOptions,
-		() => mediaQuery,
+		mediaQuery,
 		{
 			hasInitialData: () => initialSearch?.() !== undefined,
 			isRestored: isSearchStateRestored,
@@ -162,7 +185,7 @@ export function useSourceMediaPage(
 		getPosition: (key) => getScrollPosition(key),
 		setPosition: (key, position) => setScrollPosition(key, position),
 		isReady: () => isSearchStateRestored() && results.current(),
-		hasNextPage: () => mediaQuery.hasNextPage,
+		hasNextPage: () => mediaQuery().hasNextPage,
 		isFetchingNextPage: results.isFetchingNextPage,
 		fetchNextPage: results.fetchNextPage,
 		get scrollContainerSelector() {
@@ -180,9 +203,9 @@ export function useSourceMediaPage(
 				const el = loadMoreRef();
 				if (
 					!el ||
-					!mediaQuery.hasNextPage ||
+					!mediaQuery().hasNextPage ||
 					results.isFetchingNextPage() ||
-					mediaQuery.isFetchNextPageError
+					mediaQuery().isFetchNextPageError
 				) {
 					return;
 				}
@@ -194,7 +217,7 @@ export function useSourceMediaPage(
 					(entries) => {
 						if (
 							entries[0]?.isIntersecting &&
-							!mediaQuery.isFetchNextPageError
+							!mediaQuery().isFetchNextPageError
 						) {
 							void results.fetchNextPage();
 						}
@@ -252,7 +275,9 @@ export function useSourceMediaPage(
 
 	return {
 		mediaSourceId: id,
-		mediaQuery,
+		get mediaQuery() {
+			return mediaQuery();
+		},
 		mediaResults,
 		resultsCurrent: results.current,
 		fetchNextPage: results.fetchNextPage,

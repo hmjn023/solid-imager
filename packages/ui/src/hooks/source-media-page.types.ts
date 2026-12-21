@@ -105,7 +105,10 @@ export type UseSourceMediaPageOptions = {
 
 export type UseSourceMediaPageResult = {
 	mediaSourceId: () => string | undefined;
-	mediaQuery: ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>;
+	mediaQuery: Pick<
+		ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>,
+		"hasNextPage" | "isFetchNextPageError" | "refetch"
+	>;
 	mediaResults: () => MediaSearchResponse["media"];
 	resultsCurrent: () => boolean;
 	fetchNextPage: () => Promise<unknown>;

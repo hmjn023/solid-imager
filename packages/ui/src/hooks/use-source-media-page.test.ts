@@ -68,7 +68,7 @@ function setupSourceMediaPage(historyEntryKey?: () => string) {
 		disposers.push(dispose);
 		const actions: SourceMediaPageActions = {
 			searchSemantic: vi.fn(),
-			searchMedia: vi.fn(),
+			searchMedia: vi.fn(async () => ({ media: [], total: 0 })),
 			uploadMedia: vi.fn(),
 			deleteMedia: vi.fn(),
 			copyMedia: vi.fn(),
