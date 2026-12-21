@@ -97,8 +97,8 @@ const TabsTrigger = <T extends ValidComponent = "button">(
 			render={props.as ? renderAs(() => props.as) : props.render}
 			class={cn(
 				variant() === "underline"
-					? "relative -mb-px inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-none border-transparent border-b-2 bg-transparent px-3 py-2 font-medium text-muted-foreground text-sm no-underline ring-offset-background transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:border-primary data-[selected]:bg-transparent data-[selected]:text-primary data-[selected]:shadow-none sm:min-h-9"
-					: "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 font-medium text-sm no-underline ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-card data-[selected]:text-foreground data-[selected]:shadow-2xs",
+					? "relative -mb-px inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-none border-transparent border-b-2 bg-transparent px-3 py-2 font-medium text-muted-foreground text-sm no-underline ring-offset-background motion-safe:transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:border-primary data-[selected]:bg-transparent data-[selected]:text-primary data-[selected]:shadow-none sm:min-h-9"
+					: "inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 font-medium text-sm no-underline ring-offset-background motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[selected]:bg-card data-[selected]:text-foreground data-[selected]:shadow-2xs",
 				props.class,
 			)}
 		/>
@@ -143,7 +143,7 @@ const TabsContent = <T extends ValidComponent = "div">(
 					: props["aria-hidden"]
 			}
 			class={cn(
-				"mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+				"mt-2 motion-safe:transition-opacity motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:opacity-60 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
 				props.class,
 			)}
 		/>
