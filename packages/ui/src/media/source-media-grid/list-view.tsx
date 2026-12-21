@@ -127,7 +127,7 @@ export function SourceMediaListView(props: {
 	);
 	const listItemKey = createMemo(() => {
 		const items = props.gridProps.mediaResults();
-		return (index: number) => items[index]?.id ?? index;
+		return (index: number) => untrack(() => items[index]?.id ?? index);
 	});
 	const elementListVirtualizer = createVirtualizer<
 		HTMLElement,

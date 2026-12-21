@@ -725,28 +725,29 @@ export function MediaTileGrid<T extends { id: string | number }>(
 					</div>
 				}
 			>
-				<For each={visibleRows()}>
+				<For each={visibleRows()} keyed={(row) => row.index}>
 					{(row) => {
+						const rowIndex = untrack(row).index;
 						return (
 							<div
 								class={`absolute top-0 left-0 w-full ${gridClassName()} virtualized-media-row`}
 								style={{
 									"--media-grid-columns": columnCount(),
-									"--media-grid-row-height": `${row.size}px`,
-									"--media-grid-row-offset": `${row.start - scrollMargin()}px`,
+									"--media-grid-row-height": `${row().size}px`,
+									"--media-grid-row-offset": `${row().start - scrollMargin()}px`,
 								}}
 							>
-								<For each={getRowMedia(row.index)}>
+								<For each={getRowMedia(rowIndex)}>
 									{(item, index) =>
 										untrack(() =>
 											props.renderItem(
 												item,
 												props.scrollMode === "element" &&
 													(props.hasThumbnail?.(item) ?? true)
-													? createElementImageLoadPolicy(row.index, index())
+													? createElementImageLoadPolicy(rowIndex, index())
 													: undefined,
 												props.scrollMode === "element" &&
-													row.index < INITIAL_PRIORITY_ROWS,
+													rowIndex < INITIAL_PRIORITY_ROWS,
 											),
 										)
 									}
