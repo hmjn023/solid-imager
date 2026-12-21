@@ -51,15 +51,18 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const queryClient = useQueryClient();
 	const resolvePlaceholder = createPlaceholderResolver(queryClient);
 	const [previousMedia, setPreviousMedia] = createSignal<MediaDetails>();
-	const mediaDetails = useQuery<MediaDetails>(() => ({
-		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
-		// Use a list item on first entry. During navigation keep the resolved
-		// record inert until the next details arrive, avoiding an intermediate
-		// editor and a second render from an incomplete list record.
-		placeholderData: () =>
-			untrack(previousMedia) ??
-			resolvePlaceholder(props.mediaSourceId(), props.mediaId()),
-	}));
+	const mediaDetails = useQuery<MediaDetails>(() => {
+		const sourceId = props.mediaSourceId();
+		const mediaId = props.mediaId();
+		return {
+			...props.mediaDetailsQueryOptions(sourceId, mediaId),
+			// Use a list item on first entry. During navigation keep the resolved
+			// record inert until the next details arrive, avoiding an intermediate
+			// editor and a second render from an incomplete list record.
+			placeholderData: () =>
+				untrack(previousMedia) ?? resolvePlaceholder(sourceId, mediaId),
+		};
+	});
 	const state = createMemo(() => toQueryUiState(mediaDetails));
 	createEffect(
 		() => {
