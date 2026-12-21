@@ -91,6 +91,7 @@ export function MediaDetailLayout(props: {
 		});
 	let containerRef: HTMLDivElement | undefined;
 	let panelContainer: HTMLDivElement | undefined;
+	let swipeStart: { x: number; y: number } | undefined;
 	let metadata: HTMLElement | undefined;
 
 	onSettled(() => {
@@ -214,6 +215,36 @@ export function MediaDetailLayout(props: {
 												<div
 													class="min-w-0"
 													data-media-detail-panels
+													onTouchStart={(event) => {
+														const touch =
+															event.touches.length === 1
+																? event.touches[0]
+																: undefined;
+														swipeStart =
+															touch &&
+															!(
+																event.target instanceof Element &&
+																event.target.closest(
+																	"input,textarea,select,[contenteditable=true],[role=slider]",
+																)
+															)
+																? { x: touch.clientX, y: touch.clientY }
+																: undefined;
+													}}
+													onTouchCancel={() => {
+														swipeStart = undefined;
+													}}
+													onTouchEnd={(event) => {
+														const start = swipeStart;
+														swipeStart = undefined;
+														const touch = event.changedTouches[0];
+														if (!start || !touch || event.touches.length)
+															return;
+														const dx = touch.clientX - start.x;
+														const dy = touch.clientY - start.y;
+														if (Math.abs(dx) > Math.max(64, Math.abs(dy)))
+															selectPanel(dx < 0 ? "related" : "metadata");
+													}}
 													ref={(element) => {
 														panelContainer = element;
 													}}
