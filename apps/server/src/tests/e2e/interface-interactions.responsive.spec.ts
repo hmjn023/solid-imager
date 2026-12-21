@@ -389,7 +389,13 @@ test(
 		await expect(similarMedia).toHaveAttribute("aria-current", "true");
 		await expect(similarMedia).not.toHaveAttribute("aria-pressed");
 
+		// Let the detail query settle before navigating back to the collection.
+		const relatedLoaded = page.waitForEvent(
+			"requestfinished",
+			apiRequestMatches("media/getRelated"),
+		);
 		await similarMedia.dblclick();
+		await relatedLoaded;
 		await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
 		await expect(
 			page.locator(`[data-media-viewer] img[alt="${E2E_SIMILAR_FILE_NAME}"]`),

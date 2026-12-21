@@ -11,7 +11,10 @@ import {
 } from "@solid-imager/core/search";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import type { TagResponse } from "@solid-imager/core/tags";
-import { createSelectController } from "@ui-sdk/solid/select";
+import type {
+	SearchSourceSelectController,
+	SearchSourceOption,
+} from "./search-source-select";
 import {
 	createSignal,
 	Errored,
@@ -45,16 +48,6 @@ import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
 
 export type { PresetManagerClient };
 
-type SearchSourceOption = Pick<SafeMediaSource, "id" | "name">;
-
-export function createSearchSourceSelectController() {
-	return createSelectController<SearchSourceOption>();
-}
-
-export type SearchSourceSelectController = ReturnType<
-	typeof createSearchSourceSelectController
->;
-
 export type SearchControlPanelProps = {
 	presetClient: PresetManagerClient;
 	context: "source" | "global";
@@ -84,7 +77,10 @@ export type SearchControlPanelProps = {
 };
 
 export function SearchControlPanel(props: SearchControlPanelProps) {
-	const [presetLoadFailed, setPresetLoadFailed] = createSignal(false);
+	// The error fallback clears the live status when it is disposed on retry.
+	const [presetLoadFailed, setPresetLoadFailed] = createSignal(false, {
+		ownedWrite: true,
+	});
 	const renderedState = useRenderedSearchState();
 	const currentState = () => props.state ?? renderedState();
 	const updateState = props.setState ?? setSearchState;

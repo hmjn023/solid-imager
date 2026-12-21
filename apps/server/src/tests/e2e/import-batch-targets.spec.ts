@@ -27,6 +27,7 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 		"jobs/targets",
 		"jobs/types",
 		"jobs/badge",
+		"jobs/processingSummary",
 	]) {
 		browserHealth.allowRequestFailure(
 			apiPathPattern(operation),
@@ -190,6 +191,7 @@ test("retries a failed upload from the parent and replaces only its file", async
 		"jobs/targets",
 		"jobs/types",
 		"jobs/badge",
+		"jobs/processingSummary",
 	]) {
 		browserHealth.allowRequestFailure(
 			apiPathPattern(operation),

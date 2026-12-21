@@ -96,3 +96,43 @@ test("reflects fullscreen changes in the viewer button", async ({
 	await exit.click();
 	await expect.element(enter).toHaveAttribute("aria-pressed", "false");
 });
+
+test("does not request the fallback for an already decoded original", async ({
+	onTestFinished,
+}) => {
+	const warm = new Image();
+	warm.src = onePixelImage;
+	await warm.decode();
+	const inserted: string[] = [];
+	const observer = new MutationObserver((records) => {
+		for (const record of records) {
+			for (const node of record.addedNodes) {
+				if (node instanceof HTMLImageElement) inserted.push(node.src);
+				if (node instanceof Element) {
+					for (const image of node.querySelectorAll("img"))
+						inserted.push(image.src);
+				}
+			}
+		}
+	});
+	observer.observe(document.body, { childList: true, subtree: true });
+	onTestFinished(() => observer.disconnect());
+	const fallback = onePixelImage + "#fallback";
+	onTestFinished(
+		renderComponent(() => (
+			<MediaViewer
+				fileName="warm.gif"
+				placeholderUrl={fallback}
+				source={{ type: "image", url: onePixelImage }}
+			/>
+		)),
+	);
+	await expect
+		.element(page.getByRole("img", { name: "warm.gif" }))
+		.toBeVisible();
+	await new Promise<void>((resolve) =>
+		requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+	);
+	expect(inserted).toContain(onePixelImage);
+	expect(inserted).not.toContain(fallback);
+});

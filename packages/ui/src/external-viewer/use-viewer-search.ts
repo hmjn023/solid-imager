@@ -150,8 +150,13 @@ export function createViewerSearch<T extends ViewerPage>(
 	const [scope, setScope] = createSignal<string>();
 	const [scrollArea, setScrollArea] = createSignal<HTMLDivElement>();
 	const [hasScrolled, setHasScrolled] = createSignal(false);
-	const [gridHandle, setGridHandle] = createSignal<ViewerGridHandle>();
-	const [restorePending, setRestoring] = createSignal(false);
+	// Child grid disposal unregisters the handle during owner cleanup.
+	const [gridHandle, setGridHandle] = createSignal<
+		ViewerGridHandle | undefined
+	>(undefined, { ownedWrite: true });
+	const [restorePending, setRestoring] = createSignal(false, {
+		ownedWrite: true,
+	});
 	const [prepending, setPrepending] = createSignal(false);
 	const restoring = () => (restorePending() || prepending()) && !!scrollArea();
 	let restoreAfterPage: number | undefined;

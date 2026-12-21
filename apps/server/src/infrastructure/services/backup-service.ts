@@ -2,7 +2,7 @@ import { exportRegions, restoreRegions } from "./region-backup";
 import type { Job } from "@solid-imager/core/jobs";
 import { lockCurrentJob } from "../jobs/claim-guard";
 import {
-	libraryStatisticsCache,
+	invalidateLibraryReads,
 	sourceMediaCountsCache,
 } from "./library-read-cache";
 import type { NewAuthor, AuthorPlatform } from "@solid-imager/core/authors";
@@ -511,7 +511,7 @@ export const BackupService = {
 		}
 
 		sourceMediaCountsCache.clear();
-		libraryStatisticsCache.clear();
+		invalidateLibraryReads();
 
 		// Bulk imports may only consume the counts, so also report recoverable omissions here.
 		if (warnings.size)

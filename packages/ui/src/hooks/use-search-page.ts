@@ -51,6 +51,7 @@ const DEFAULT_GC_TIME = 1000 * 60 * 5;
 const DEFAULT_REFRESH_DEBOUNCE_MS = 0;
 
 export type SearchPageFilterData = {
+	requestTags?: () => void;
 	tags: TagResponse[] | undefined;
 	projects: Project[] | undefined;
 	ips: Ip[] | undefined;
@@ -188,9 +189,10 @@ export function useSearchPage(
 	const charactersQueryKey = queries.characters().queryKey;
 	const authorsQueryKey = queries.authors().queryKey;
 
+	const [tagsRequested, setTagsRequested] = createSignal(false);
 	const tags = useQuery<TagResponse[]>(() => ({
 		...queries.tags(),
-		enabled: !isServer,
+		enabled: !isServer && tagsRequested(),
 	}));
 	const sources = useQuery<SafeMediaSource[]>(() => ({
 		...queries.sources(),
@@ -343,7 +345,7 @@ export function useSearchPage(
 		);
 	const retryFilters = async () => {
 		await Promise.all([
-			tags.refetch(),
+			tagsRequested() && tags.refetch(),
 			sources.refetch(),
 			allProjects.refetch(),
 			allIps.refetch(),
@@ -455,6 +457,7 @@ export function useSearchPage(
 			authors: () => arrayState(allAuthors, authorsData),
 		},
 		filterData: {
+			requestTags: () => setTagsRequested(true),
 			get tags() {
 				return tagsData();
 			},

@@ -1,0 +1,124 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b39a5336-7832-462f-97d5-9a24acc880ff",
+  "prevIds": [
+    "fb88c736-a246-4926-9558-07f396360906"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ccip_embeddings",
+        "searchable"
+      ],
+      "writes": [
+        "s|col|public.ccip_embeddings.searchable",
+        "n|col|public.ccip_embeddings.searchable",
+        "e|col|public.ccip_embeddings.searchable"
+      ],
+      "reads": [
+        "n|tbl|public.ccip_embeddings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "image_embeddings",
+        "searchable"
+      ],
+      "writes": [
+        "s|col|public.image_embeddings.searchable",
+        "n|col|public.image_embeddings.searchable",
+        "e|col|public.image_embeddings.searchable"
+      ],
+      "reads": [
+        "n|tbl|public.image_embeddings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "region_image_embeddings",
+        "searchable"
+      ],
+      "writes": [
+        "s|col|public.region_image_embeddings.searchable",
+        "n|col|public.region_image_embeddings.searchable",
+        "e|col|public.region_image_embeddings.searchable"
+      ],
+      "reads": [
+        "n|tbl|public.region_image_embeddings",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ccip_embeddings",
+        "name": "searchable",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "embedding <#> embedding < 0",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "image_embeddings",
+        "name": "searchable",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "embedding <#> embedding < 0",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "region_image_embeddings",
+        "name": "searchable",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "embedding <#> embedding < 0",
+          "type": "stored"
+        },
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

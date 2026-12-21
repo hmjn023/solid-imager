@@ -249,7 +249,11 @@ test(
 		await page.goto("/search");
 		await waitForAppHydration(page);
 
-		const firstMedia = page.locator("[data-media-id]").first();
+		// The second page switches the initial grid to virtual rows. Capture the
+		// node after that transition to isolate changes caused by the filter.
+		const firstMedia = page
+			.locator(".virtualized-media-row [data-media-id]")
+			.first();
 		await expect(firstMedia).toBeVisible();
 		await page.evaluate(() => {
 			const state = window as Window & {
@@ -279,6 +283,7 @@ test(
 			const filterDialog = page.getByRole("dialog", { name: "検索フィルター" });
 			await expect(filterDialog).toBeVisible();
 
+			await expect(filterDialog.getByRole("combobox").first()).toBeVisible();
 			const comboboxNames = await filterDialog
 				.getByRole("combobox")
 				.evaluateAll((elements) =>

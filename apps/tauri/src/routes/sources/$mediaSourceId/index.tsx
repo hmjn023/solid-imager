@@ -6,7 +6,6 @@ import {
 	allIpsQueryOptions,
 	allProjectsQueryOptions,
 	mediaSourcesQueryOptions,
-	tagsQueryOptions,
 } from "~/queries";
 import { SourceMediaPage } from "./components/-source-media-page";
 
@@ -14,10 +13,6 @@ export const Route = createFileRoute("/sources/$mediaSourceId/")({
 	validateSearch: searchHistoryQuerySchema,
 	remountDeps: ({ params }) => [params.mediaSourceId],
 	loader: ({ context }) => {
-		void context.queryClient.query(tagsQueryOptions()).then(
-			() => undefined,
-			() => undefined,
-		);
 		void context.queryClient.query(allProjectsQueryOptions()).then(
 			() => undefined,
 			() => undefined,

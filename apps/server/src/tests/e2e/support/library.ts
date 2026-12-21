@@ -22,6 +22,11 @@ export async function openPrimarySearch(page: Page): Promise<void> {
 	await seedPrimarySearch(page);
 	await page.goto("/about");
 	await waitForAppHydration(page);
+	const menu = page.getByRole("button", {
+		name: "メニューを開く",
+		exact: true,
+	});
+	if (await menu.isVisible()) await menu.click();
 	await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
 }
 

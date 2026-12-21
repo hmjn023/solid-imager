@@ -46,10 +46,6 @@ import {
 export const Route = createFileRoute("/search")({
 	validateSearch: searchHistoryQuerySchema,
 	loader: ({ context }) => {
-		void context.queryClient.query(tagsQueryOptions()).then(
-			() => undefined,
-			() => undefined,
-		);
 		void context.queryClient.query(mediaSourcesQueryOptions()).then(
 			() => undefined,
 			() => undefined,

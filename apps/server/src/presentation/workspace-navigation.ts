@@ -1,8 +1,37 @@
+import { mediaContentPath } from "@solid-imager/core/http";
+import type { Media } from "@solid-imager/core/media";
 import {
 	saveMediaContext,
 	type MediaContextItem,
 } from "@solid-imager/ui/media-context";
 import { useLocation, useRouter } from "@tanstack/solid-router";
+
+type DetailTarget = MediaContextItem &
+	Partial<Pick<Media, "mediaType" | "modifiedAt">>;
+
+// Start the selected image while the router still loads and mounts the detail screen.
+// Preparing a tile and opening it can happen in the same event.
+let pendingPreview: HTMLImageElement | undefined;
+function preparePreview(media: DetailTarget) {
+	if (
+		media.mediaType !== "image" ||
+		!media.modifiedAt ||
+		typeof Image === "undefined"
+	)
+		return;
+	const url = mediaContentPath(media.mediaSourceId, media.id, media.modifiedAt);
+	if (pendingPreview?.getAttribute("src") === url) return;
+	const image = new Image();
+	pendingPreview = image;
+	image.fetchPriority = "high";
+	image.src = url;
+	void image
+		.decode()
+		.catch(() => undefined)
+		.finally(() => {
+			if (pendingPreview === image) pendingPreview = undefined;
+		});
+}
 
 export type WorkspaceTarget =
 	| { kind: "media"; sourceId: string; mediaId: string; hash?: string }
@@ -36,11 +65,11 @@ export type WorkspaceNavigation = {
 	) => Promise<void>;
 	at: (target: WorkspaceTarget) => boolean;
 	prepareMediaDetail: (
-		media: MediaContextItem,
+		media: DetailTarget,
 		items?: readonly MediaContextItem[],
 	) => void;
 	openMediaDetail: (
-		media: MediaContextItem,
+		media: DetailTarget,
 		items?: readonly MediaContextItem[],
 		hash?: string,
 	) => void;
@@ -74,16 +103,18 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
 			);
 		},
 		prepareMediaDetail: (
-			media: MediaContextItem,
+			media: DetailTarget,
 			items?: readonly MediaContextItem[],
 		) => {
+			preparePreview(media);
 			remember(items ?? [media]);
 		},
 		openMediaDetail: (
-			media: MediaContextItem,
+			media: DetailTarget,
 			items?: readonly MediaContextItem[],
 			hash?: string,
 		) => {
+			preparePreview(media);
 			void open(
 				{
 					kind: "media",

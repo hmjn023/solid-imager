@@ -4,6 +4,10 @@ import { createDialogController } from "@ui-sdk/solid/dialog";
 import type { Accessor, ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import {
+	createMemo,
+	lazy,
+	Loading,
+	Show,
 	createEffect,
 	createContext,
 	createSignal,
@@ -22,12 +26,15 @@ import {
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { SidebarProvider } from "../primitives/sidebar";
 import { SourceDeleteModal } from "../sources/source-delete-modal";
-import { SourceFormModal } from "../sources/source-form-modal";
+
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { AddSourceContext } from "../workspace/add-source-context";
 import { CommandCenter } from "./command-center";
 import { MobileHeader } from "./mobile-header";
 import { type JobsBadgeCounts, Sidebar } from "./sidebar";
+const SourceFormModal = lazy(async () => ({
+	default: (await import("../sources/source-form-modal")).SourceFormModal,
+}));
 
 export type { JobsBadgeCounts } from "./sidebar";
 
@@ -70,6 +77,9 @@ export function WorkspaceSetupFrame(props: ParentProps) {
  * source dialogs) so the two clients render the same workspace.
  */
 export function AppShell(props: AppShellProps) {
+	const formRequested = createMemo(
+		(previous?: boolean) => previous || props.sourcePage.showFormModal(),
+	);
 	const [sidebarExpanded, setSidebarExpanded] = createSignal(true);
 	const [sidebarPreferenceReady, setSidebarPreferenceReady] =
 		createSignal(false);
@@ -228,12 +238,16 @@ export function AppShell(props: AppShellProps) {
 						</SheetContent>
 					</Sheet>
 
-					<SourceFormModal
-						editingSource={sourcePage.editingSource()}
-						isOpen={sourcePage.showFormModal()}
-						onClose={() => sourcePage.setShowFormModal(false)}
-						onSubmit={sourcePage.handleFormSubmit}
-					/>
+					<Show when={formRequested()}>
+						<Loading>
+							<SourceFormModal
+								editingSource={sourcePage.editingSource()}
+								isOpen={sourcePage.showFormModal()}
+								onClose={() => sourcePage.setShowFormModal(false)}
+								onSubmit={sourcePage.handleFormSubmit}
+							/>
+						</Loading>
+					</Show>
 					<SourceDeleteModal
 						isDeleting={sourcePage.isDeleting()}
 						isOpen={sourcePage.showDeleteModal()}

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {},
   "scripts": {
+    "bench": "bun scripts/bench/main.ts",
     "dev": "bun --bun run vite dev",
     "build": "bun --bun run vite build",
     "preview": "bun --bun run vite preview",

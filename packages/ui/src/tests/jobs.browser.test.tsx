@@ -94,6 +94,7 @@ function deepFreeze(value: object) {
 test("updates projected progress without mutating frozen query cache rows", async ({
 	onTestFinished,
 }) => {
+	await page.viewport(1024, 768);
 	const client = new QueryClient();
 	onTestFinished(() => client.clear());
 	const job: JobDto = {
@@ -125,15 +126,17 @@ test("updates projected progress without mutating frozen query cache rows", asyn
 	const [jobs, setJobs] = createSignal(cached);
 	onTestFinished(
 		renderComponent(() => (
-			<JobsTable
-				compact={false}
-				jobs={jobs()}
-				onSelect={vi.fn()}
-				onToggleSelect={vi.fn()}
-				buildThumbnailUrl={() => ""}
-				selectedJobId={null}
-				selectedJobIds={new Set<string>()}
-			/>
+			<div class="@container/jobs-list">
+				<JobsTable
+					compact={false}
+					jobs={jobs()}
+					onSelect={vi.fn()}
+					onToggleSelect={vi.fn()}
+					buildThumbnailUrl={() => ""}
+					selectedJobId={null}
+					selectedJobIds={new Set<string>()}
+				/>
+			</div>
 		)),
 	);
 	await expect.element(page.getByText("1/10")).toBeVisible();

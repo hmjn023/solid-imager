@@ -273,6 +273,11 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 		apiPathPattern("sources/list"),
 		"net::ERR_ABORTED",
 	);
+	// Switching away from the library disposes pending tile downloads.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_ABORTED",
+	);
 	const searches = await mockDanbooru(page, [40, 2]);
 	const appPath = (path: string) =>
 		testInfo.project.name === "tauri" ? `/#${path}` : path;
@@ -568,7 +573,11 @@ test("the collection restores the second-page tile on Back and reload and can sc
 test(
 	"a long collection renders bounded rows, merges overlapping pages and restores a late tile",
 	{ tag: "@desktop-only" },
-	async ({ page }, info) => {
+	async ({ page, browserHealth }, info) => {
+		browserHealth.allowRequestFailure(
+			/\/viewer\/danbooru\/thumbnail\?/,
+			"net::ERR_ABORTED",
+		);
 		// Keep the first page taller than the preload margin at desktop widths.
 		await page.setViewportSize({ width: 1024, height: 520 });
 		const searches = await mockDanbooru(page, [40, 40, 40, 39], true);

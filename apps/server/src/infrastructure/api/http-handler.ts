@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-	libraryStatisticsCache,
+	invalidateLibraryReads,
 	sourceMediaCountsCache,
 } from "../services/library-read-cache";
 import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
@@ -92,7 +92,7 @@ const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 				!READ_ONLY_PROCEDURES.has(path[1])
 			) {
 				return Promise.resolve(result).then((output) => {
-					libraryStatisticsCache.clear();
+					invalidateLibraryReads();
 					if (path[0] === "sources") sourceMediaCountsCache.clear();
 					return output;
 				});

@@ -28,6 +28,7 @@ export interface IEmbeddingStore {
 			activeOnly?: boolean;
 			excludeMediaId?: string;
 			scope?: SimilarityScope;
+			topK?: number;
 			limit: number;
 			offset: number;
 		},

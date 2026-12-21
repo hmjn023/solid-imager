@@ -291,7 +291,15 @@ test("virtual groups and images load on scroll, stay bounded and survive compari
 test("group cards open a virtual modal and thumbnails navigate to media details", async ({
 	page,
 	context,
+	browserHealth,
 }) => {
+	// Reload and Back can cancel secondary queries after the image is visible.
+	for (const operation of ["projects/listForMedia", "media/getRelated"]) {
+		browserHealth.allowRequestFailure(
+			apiPathPattern(operation),
+			"net::ERR_ABORTED",
+		);
+	}
 	await openReview(page);
 	await page
 		.getByRole("button", { name: "Fixture Character (1)", exact: true })

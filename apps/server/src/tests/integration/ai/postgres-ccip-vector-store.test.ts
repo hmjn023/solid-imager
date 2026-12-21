@@ -5,6 +5,7 @@ import {
 } from "@solid-imager/application/ccip";
 import {
 	CCIP_VECTOR_DIMENSIONS,
+	ccipEmbeddings,
 	mediaRegions,
 	mediaSources,
 	medias,
@@ -127,6 +128,7 @@ describe("PostgresCcipVectorStore", () => {
 		);
 
 		const query = {
+			topK: 1000,
 			mediaSourceId: SOURCE_A_ID,
 			model: CCIP_MODEL,
 			embeddingVersion: CCIP_EMBEDDING_VERSION,
@@ -157,6 +159,35 @@ describe("PostgresCcipVectorStore", () => {
 		expect(second.candidates.map((candidate) => candidate.mediaId)).toEqual([
 			FAR_MEDIA_ID,
 		]);
+		// A direct write must invalidate the cached page and recompute eligibility.
+		const [far] = await database
+			.select({ id: mediaRegions.id })
+			.from(mediaRegions)
+			.where(eq(mediaRegions.mediaId, FAR_MEDIA_ID));
+		await database
+			.update(ccipEmbeddings)
+			.set({ embedding: vector(0) })
+			.where(eq(ccipEmbeddings.regionId, far.id));
+		expect(
+			await store.search(anchor.vector, 1, query, 1, ANCHOR_MEDIA_ID),
+		).toEqual({ total: 0, candidates: [] });
+		expect(
+			(await store.search(anchor.vector, 1, query, 0, ANCHOR_MEDIA_ID)).total,
+		).toBe(1);
+		vi.stubEnv("SOLID_IMAGER_SIMILARITY_HNSW", "1");
+		try {
+			// Too few approximate hits to fill topK must fall back to exact ranking.
+			const page = await store.search(
+				anchor.vector,
+				1,
+				{ ...query, mediaSourceId: undefined, topK: 20 },
+				0,
+				ANCHOR_MEDIA_ID,
+			);
+			expect(page).toEqual({ total: 2, candidates: first.candidates });
+		} finally {
+			vi.unstubAllEnvs();
+		}
 		await store.upsert({
 			...record(FAR_MEDIA_ID, SOURCE_A_ID, vector(0.875, 0.125)),
 			extractedAt: NEWER_EXTRACTED_AT,

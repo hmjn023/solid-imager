@@ -19,9 +19,7 @@ const IMPORT_WORK_STAGES = [
 ] as const;
 const IMPORT_TARGET_PROGRESS_UNITS = IMPORT_WORK_STAGES.length + 1;
 
-/** Read the active batches' persisted work in one query, independently of target pagination. */
-export async function listImportWorkProgress(batchIds: string[]) {
-	if (batchIds.length === 0) return new Map<string, ImportWorkProgress>();
+function importWorkQuery(batchIds: string[]) {
 	const work = alias(jobs, "import_work");
 	const settledWork = inArray(work.status, jobTerminalStatusSchema.options);
 	const stages = IMPORT_WORK_STAGES.flatMap((types, index) =>
@@ -58,15 +56,57 @@ export async function listImportWorkProgress(batchIds: string[]) {
 		)
 		.groupBy(jobs.id, jobs.parentId, jobs.status)
 		.as("import_targets");
-	const rows = await db
+	return db
 		.select({
 			batchId: targets.batchId,
-			total: sql<number>`sum(${targets.total})::int`,
-			settled: sql<number>`sum(${targets.settled})::int`,
-			completionRatio: sql<number>`sum(${targets.units})::float8 / (count(*) * ${IMPORT_TARGET_PROGRESS_UNITS}::int)`,
+			total: sql<number>`sum(${targets.total})::int`.as("total"),
+			settled: sql<number>`sum(${targets.settled})::int`.as("settled"),
+			completionRatio:
+				sql<number>`sum(${targets.units})::float8 / (count(*) * ${IMPORT_TARGET_PROGRESS_UNITS}::int)`.as(
+					"completion_ratio",
+				),
 		})
 		.from(targets)
 		.groupBy(targets.batchId);
+}
+
+// A child can finish between the cheap status check and the aggregate.
+// Read the counters and work from the same statement snapshot.
+export async function readImportProgress(id: string) {
+	const work = importWorkQuery([id]).as("batch_work");
+	const [row] = await db
+		.select({
+			payload: jobs.payload,
+			total: work.total,
+			settled: work.settled,
+			completionRatio: work.completionRatio,
+		})
+		.from(jobs)
+		.leftJoin(work, eq(work.batchId, jobs.id))
+		.where(
+			and(
+				eq(jobs.id, id),
+				eq(jobs.type, "import_batch_parent"),
+				inArray(jobs.status, ["pending", "in_progress"]),
+			),
+		);
+	if (!row) return;
+	const { total, settled, completionRatio } = row;
+	const payload: unknown =
+		typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+	return {
+		payload,
+		importWork:
+			total === null || settled === null || completionRatio === null
+				? undefined
+				: { total, settled, completionRatio },
+	};
+}
+
+/** Read the active batches' persisted work in one query, independently of target pagination. */
+export async function listImportWorkProgress(batchIds: string[]) {
+	if (batchIds.length === 0) return new Map<string, ImportWorkProgress>();
+	const rows = await importWorkQuery(batchIds);
 	const progress = new Map<string, ImportWorkProgress>();
 	for (const { batchId, ...counts } of rows) {
 		if (batchId) progress.set(batchId, counts);

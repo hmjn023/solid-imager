@@ -1,3 +1,4 @@
+import { searchVectors } from "./vector-search";
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import type {
 	CcipVectorCandidate,
@@ -13,15 +14,13 @@ import {
 	ccipEmbeddings,
 	mediaRegions,
 	medias,
-	regionProcessingStates,
 } from "@solid-imager/db/schema";
 import {
-	bindJsonb,
 	requireJobTransaction,
 	lockVectorWrite,
 	type DrizzleExecutor,
 } from "@solid-imager/db";
-import { and, eq, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { tryCurrentRegionVectorProfile } from "../jobs/region-vectors";
 
@@ -38,14 +37,6 @@ const recordRowSchema = z.object({
 });
 
 const metadataRowSchema = recordRowSchema.omit({ vector: true });
-
-const rawCandidateRowSchema = z.object({
-	mediaId: z.uuid(),
-	regionId: z.uuid(),
-	kind: z.enum(["full", "manual", "person"]),
-	cosineDistance: z.coerce.number(),
-	total: z.coerce.number().int(),
-});
 
 function parseVector(value: string | number[]): number[] {
 	const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
@@ -377,11 +368,11 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		return rows.map(mapRecord);
 	}
 
-	/** Returns an exact cosine-ordered page of current vectors and its total. */
+	/** Returns a cosine-ordered page of current vectors and its total. */
 	async search(
 		vector: number[],
 		limit: number,
-		query: CcipVectorReadQuery,
+		query: CcipVectorReadQuery & { topK?: number },
 		offset: number,
 		anchorMediaId: string,
 	): Promise<{ candidates: CcipVectorCandidate[]; total: number }> {
@@ -390,92 +381,17 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		}
 		const literal = vectorLiteral(vector);
 		const scope = query.scope ?? "all";
-		const distanceExpr = sql<number>`(${ccipEmbeddings.embedding} <=> ${literal}::vector) + 0`;
-		const fullCondition = eq(mediaRegions.kind, FULL_REGION_KIND);
-		const cropCondition = and(
-			ne(mediaRegions.kind, FULL_REGION_KIND),
-			eq(mediaRegions.state, "registered"),
-			eq(mediaRegions.sourceModifiedAt, medias.modifiedAt),
-			eq(medias.mediaType, "image"),
-			eq(regionProcessingStates.taskKind, "ccip"),
-			eq(regionProcessingStates.status, "ready"),
-			eq(
-				regionProcessingStates.completedRevision,
-				regionProcessingStates.requestedRevision,
-			),
-			sql`${regionProcessingStates.input}->>'sourceRevision' = ${mediaRegions.sourceRevision}`,
-			sql`${regionProcessingStates.input} @> ${bindJsonb(this.getRegionVectorProfile())}`,
-			sql`(${regionProcessingStates.input}->'box'->>0)::real = ${mediaRegions.x}`,
-			sql`(${regionProcessingStates.input}->'box'->>1)::real = ${mediaRegions.y}`,
-			sql`(${regionProcessingStates.input}->'box'->>2)::real = ${mediaRegions.width}`,
-			sql`(${regionProcessingStates.input}->'box'->>3)::real = ${mediaRegions.height}`,
-		);
-		const scopeCondition =
-			scope === "media"
-				? fullCondition
-				: scope === "crop"
-					? cropCondition
-					: or(fullCondition, cropCondition);
-		const filters = [
-			scopeCondition,
-			eq(medias.status, "active"),
-			sql`${medias.id} <> ${anchorMediaId}`,
-			sql`${ccipEmbeddings.extractedAt} >= ${medias.modifiedAt}`,
-			sql`${ccipEmbeddings.embedding} <#> ${ccipEmbeddings.embedding} < 0`,
-			query?.mediaSourceId
-				? sql`${medias.mediaSourceId} = ${query.mediaSourceId}`
-				: undefined,
-			query?.model ? sql`${ccipEmbeddings.model} = ${query.model}` : undefined,
-			query?.embeddingVersion !== undefined
-				? sql`${ccipEmbeddings.embeddingVersion} = ${query.embeddingVersion}`
-				: undefined,
-		].filter((value): value is SQL => value !== undefined);
-		const kindRank = sql<number>`CASE WHEN ${mediaRegions.kind} = ${FULL_REGION_KIND} THEN 0 ELSE 1 END`;
-		const bestPerMedia = this.database.$with("best_per_media").as(
-			this.database
-				.selectDistinctOn([medias.id], {
-					mediaId: sql<string>`${medias.id}`.as("media_id"),
-					regionId: sql<string>`${mediaRegions.id}`.as("region_id"),
-					kind: sql<string>`${mediaRegions.kind}`.as("region_kind"),
-					cosineDistance: distanceExpr.as("cosine_distance"),
-				})
-				.from(ccipEmbeddings)
-				.innerJoin(mediaRegions, eq(ccipEmbeddings.regionId, mediaRegions.id))
-				.innerJoin(medias, eq(mediaRegions.mediaId, medias.id))
-				.leftJoin(
-					regionProcessingStates,
-					and(
-						eq(regionProcessingStates.regionId, mediaRegions.id),
-						eq(regionProcessingStates.taskKind, "ccip"),
-					),
-				)
-				.where(and(...filters))
-				.orderBy(medias.id, distanceExpr, kindRank, mediaRegions.id),
-		);
 		const startedAt = performance.now();
-		const rows = await this.database
-			.with(bestPerMedia)
-			.select({
-				mediaId: bestPerMedia.mediaId,
-				regionId: bestPerMedia.regionId,
-				kind: bestPerMedia.kind,
-				cosineDistance: bestPerMedia.cosineDistance,
-				total: sql<number>`count(*) over()`,
-			})
-			.from(bestPerMedia)
-			.orderBy(bestPerMedia.cosineDistance, bestPerMedia.mediaId)
-			.limit(limit)
-			.offset(offset);
-		const parsed = rows.map((row) => rawCandidateRowSchema.parse(row));
-		const candidates: CcipVectorCandidate[] = parsed.map(
-			({ mediaId, regionId, kind, cosineDistance }) => ({
-				mediaId,
-				cosineDistance,
-				matchedRegionId: kind === FULL_REGION_KIND ? null : regionId,
-				matchedKind: kind,
-			}),
-		);
-		const total = parsed[0]?.total ?? 0;
+		const { candidates, total } = await searchVectors(this.database, {
+			space: "ccip",
+			literal,
+			...query,
+			scope,
+			limit,
+			offset,
+			excludeMediaId: anchorMediaId,
+			profile: scope === "media" ? {} : this.getRegionVectorProfile(),
+		});
 		this.logger?.info(
 			{
 				durationMs: Math.round((performance.now() - startedAt) * 100) / 100,

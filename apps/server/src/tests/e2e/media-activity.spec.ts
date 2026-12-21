@@ -131,3 +131,114 @@ test("a detail visit counts once and ratings can be changed and cleared", async 
 		expect(restored.ok()).toBe(true);
 	}
 });
+
+test("repeated visits release previous search tiles and detail controls", async ({
+	page,
+	browserHealth,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_ABORTED",
+	);
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getRelated"),
+		"net::ERR_ABORTED",
+	);
+	const origin = await page.evaluate(() => performance.timeOrigin);
+	const tile = page
+		.locator('[data-media-scroll="search"] [data-media-id]')
+		.first();
+	const back = page.getByRole("button", { name: "一覧に戻る", exact: true });
+	const rating = page.getByRole("radiogroup", { name: "評価", exact: true });
+	const refs = await page.evaluateHandle(() => new Array<WeakRef<Element>>());
+	const session = await page.context().newCDPSession(page);
+	try {
+		for (let i = 0; i < 6; i++) {
+			// Skip hydration and allow later visits to displace the sampled views.
+			const sample = i === 1 || i === 2;
+			if (sample)
+				await tile.evaluate((el, list) => {
+					list.push(new WeakRef(el));
+				}, refs);
+			const [response] = await Promise.all([
+				page.waitForResponse(apiResponse("media/recordView")),
+				tile.click(),
+			]);
+			expect(response.ok()).toBe(true);
+			await expect(rating).toBeVisible();
+			if (sample)
+				await rating.evaluate((el, list) => {
+					list.push(new WeakRef(el));
+				}, refs);
+			await back.click();
+			await expect(tile).toBeVisible();
+		}
+		expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+		await expect
+			.poll(async () => {
+				await session.send("HeapProfiler.collectGarbage");
+				return refs.evaluate(
+					(list) => list.filter((ref) => ref.deref()).length,
+				);
+			})
+			.toBe(0);
+	} finally {
+		await refs.dispose();
+		await session.detach();
+	}
+});
+
+test("a visit retries with the same ID after leaving the detail page", async ({
+	page,
+	browserHealth,
+}) => {
+	const endpoint = apiPathPattern("media/recordView");
+	browserHealth.allowResponseFailure(endpoint);
+	browserHealth.allowConsole(/Failed to load resource:.*503/);
+	const started = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const payloads: string[] = [];
+	await page.route(endpoint, async (route) => {
+		payloads.push(route.request().postData() ?? "");
+		if (payloads.length > 1) return route.continue();
+		started.resolve();
+		await release.promise;
+		await route.fulfill({
+			status: 503,
+			json: { code: "SERVICE_UNAVAILABLE", message: "Fixture unavailable" },
+		});
+	});
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_ABORTED",
+	);
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getRelated"),
+		"net::ERR_ABORTED",
+	);
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const tile = page
+		.locator('[data-media-scroll="search"] [data-media-id]')
+		.first();
+	try {
+		await tile.click();
+		await started.promise;
+		await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
+		await expect(tile).toBeVisible();
+	} catch (error) {
+		release.resolve();
+		throw error;
+	}
+	const success = page.waitForResponse(
+		(response) => apiResponse("media/recordView")(response) && response.ok(),
+	);
+	release.resolve();
+	await success;
+	expect(payloads).toHaveLength(2);
+	expect(payloads[0]).toContain("viewId");
+	expect(payloads[1]).toBe(payloads[0]);
+});

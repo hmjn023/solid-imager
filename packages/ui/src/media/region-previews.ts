@@ -101,7 +101,8 @@ export function createRegionPreviews(
 	);
 	return Object.assign(
 		(id: string) => {
-			versions[id];
+			// Subscribe to this region because the crop cache itself is not reactive.
+			Reflect.get(versions, id);
 			return cache.get(id)?.crop;
 		},
 		{

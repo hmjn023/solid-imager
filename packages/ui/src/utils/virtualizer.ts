@@ -8,16 +8,8 @@ import {
 	windowScroll,
 	type PartialKeys,
 	type VirtualizerOptions,
-	type VirtualItem,
 } from "@tanstack/virtual-core";
-import {
-	createEffect,
-	createSignal,
-	createStore,
-	onCleanup,
-	reconcile,
-	untrack,
-} from "solid-js";
+import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 
 export { defaultRangeExtractor } from "@tanstack/virtual-core";
 export type { Range, Virtualizer, VirtualItem } from "@tanstack/virtual-core";
@@ -29,16 +21,12 @@ function createVirtualizerBase<
 	options: () => VirtualizerOptions<TScroll, TItem>,
 ): Virtualizer<TScroll, TItem> {
 	const instance = new Virtualizer(untrack(options));
-	let lastItems = untrack(instance.getVirtualItems);
-	const [items, setItems] = createStore([...lastItems]);
+	const [items, setItems] = createSignal(untrack(instance.getVirtualItems));
 	const [size, setSize] = createSignal(untrack(instance.getTotalSize));
 
 	const publish = () => {
-		const nextItems = instance.getVirtualItems();
-		if (nextItems !== lastItems) {
-			lastItems = nextItems;
-			setItems(reconcile(nextItems, (item: VirtualItem) => item.index));
-		}
+		// The virtualizer memoizes the range and reuses unchanged row objects.
+		setItems(instance.getVirtualItems());
 		setSize(instance.getTotalSize());
 	};
 	onCleanup(instance._didMount());
@@ -67,7 +55,7 @@ function createVirtualizerBase<
 
 	return new Proxy(instance, {
 		get(target, key, receiver) {
-			if (key === "getVirtualItems") return () => items;
+			if (key === "getVirtualItems") return items;
 			if (key === "getTotalSize") return size;
 			const value: unknown = Reflect.get(target, key, receiver);
 			return value;

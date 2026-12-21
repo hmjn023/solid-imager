@@ -18,7 +18,6 @@ import {
 	For,
 	Match,
 	onCleanup,
-	onSettled,
 	Show,
 	Loading,
 	Switch,
@@ -43,6 +42,9 @@ import {
 	MediaGridSkeleton,
 } from "../primitives/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
+
+// Avoid running a recommendation search for every image during rapid navigation.
+const RECOMMENDATION_DELAY_MS = 150;
 
 const reasonLabels: Record<RelatedMediaReason, string> = {
 	similar: t("relatedMedia.similarImages"),
@@ -204,15 +206,31 @@ function RelatedMediaPending() {
 
 /** Supplementary recommendations load independently from the main media preview. */
 export function RelatedMedia(props: RelatedMediaProps) {
+	// Mount one observer with the restored seed only after navigation settles.
+	const anchor = () => `${props.media.mediaSourceId}/${props.media.id}`;
+	const [settledAnchor, setSettledAnchor] = createSignal<string>();
+	createEffect(anchor, (key) => {
+		const timer = setTimeout(
+			() => setSettledAnchor(key),
+			RECOMMENDATION_DELAY_MS,
+		);
+		return () => clearTimeout(timer);
+	});
+
 	return (
 		<section
 			aria-label={t("relatedMedia.relatedMedia")}
 			class="@container min-w-0 space-y-3 border-border border-t p-3 sm:p-4"
 		>
 			<h2 class="font-semibold text-base">{t("relatedMedia.relatedMedia")}</h2>
-			<Loading fallback={<RelatedMediaPending />}>
-				<RelatedMediaContent {...props} />
-			</Loading>
+			<Show
+				when={settledAnchor() === anchor()}
+				fallback={<RelatedMediaPending />}
+			>
+				<Loading fallback={<RelatedMediaPending />}>
+					<RelatedMediaContent {...props} />
+				</Loading>
+			</Show>
 		</section>
 	);
 }
@@ -223,8 +241,7 @@ export function RelatedMedia(props: RelatedMediaProps) {
  */
 function RelatedMediaContent(props: RelatedMediaProps) {
 	const queryClient = useQueryClient();
-	const [seedStore, setSeedStore] =
-		createSignal<ReturnType<typeof getBrowserRelatedMediaSeedStore>>();
+	const seedStore = getBrowserRelatedMediaSeedStore(window);
 	const [seedRevision, setSeedRevision] = createSignal(0);
 	const [refreshAttempt, setRefreshAttempt] = createSignal<{
 		anchor: string;
@@ -241,22 +258,15 @@ function RelatedMediaContent(props: RelatedMediaProps) {
 	);
 	const seed = createMemo(() => {
 		seedRevision();
-		return seedStore()?.get(props.media.mediaSourceId, props.media.id);
+		return seedStore.get(props.media.mediaSourceId, props.media.id);
 	});
 	let mounted = true;
 	onCleanup(() => {
 		mounted = false;
 	});
-	onSettled(() => {
-		setSeedStore(getBrowserRelatedMediaSeedStore(window));
-	});
 	const query = useQuery<RelatedMediaResponse>(() => ({
-		...props.queryOptions(
-			props.media.mediaSourceId,
-			props.media.id,
-			seed() ?? "default",
-		),
-		enabled: seed() !== undefined,
+		...props.queryOptions(props.media.mediaSourceId, props.media.id, seed()),
+		enabled: true,
 	}));
 	const state = () => toQueryUiState(query);
 	const retry = () => query.refetch().then(() => undefined);
@@ -290,7 +300,7 @@ function RelatedMediaContent(props: RelatedMediaProps) {
 				refreshAttempt()?.seed !== attempt.seed
 			)
 				return;
-			seedStore()?.save(sourceId, mediaId, attempt.seed);
+			seedStore.save(sourceId, mediaId, attempt.seed);
 			setSeedRevision((revision) => revision + 1);
 			setRefreshAttempt(undefined);
 		} catch {

@@ -2,10 +2,12 @@ import { v4 as uuidv4 } from "uuid";
 import { vi } from "vitest";
 import type { Media, MediaSource, NewMedia } from "~/infrastructure/db/schema";
 
+let nextBitmapSlot = 1;
 let mockDbState: { mediaSources: MediaSource[]; medias: Media[] };
 
 export const resetMockDbState = () => {
 	mockDbState = { mediaSources: [], medias: [] };
+	nextBitmapSlot = 1;
 };
 
 resetMockDbState(); // Initialize for the first run
@@ -63,6 +65,7 @@ export const insertMedia = vi.fn((media: NewMedia) => {
 	const newEntry: Media = {
 		id: uuidv4(),
 		...media,
+		bitmapSlot: nextBitmapSlot++,
 		createdAt: media.createdAt || new Date(),
 		modifiedAt: media.modifiedAt || new Date(),
 		indexedAt: media.indexedAt || new Date(),

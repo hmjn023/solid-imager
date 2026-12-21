@@ -63,6 +63,7 @@ test("hides old suggestions while the next prefix is debouncing", async ({
 }) => {
 	const [draft, setDraft] = createSignal("");
 	const selected = vi.fn();
+	const requestTags = vi.fn();
 	onTestFinished(() => {
 		vi.useRealTimers();
 	});
@@ -71,7 +72,7 @@ test("hides old suggestions while the next prefix is debouncing", async ({
 			<SearchComposer
 				draft={draft()}
 				tokens={[]}
-				filterData={filterData}
+				filterData={{ ...filterData, requestTags }}
 				onDraftChange={setDraft}
 				onRemoveToken={() => {}}
 				onSelectSuggestion={selected}
@@ -82,9 +83,11 @@ test("hides old suggestions while the next prefix is debouncing", async ({
 	const input = page.getByRole("combobox", {
 		name: t("searchComposer.searchMedia"),
 	});
+	expect(requestTags).not.toHaveBeenCalled();
 	await input.fill("tag:night");
 	const option = page.getByRole("option", { name: "night_sky", exact: true });
 	await expect.element(option).toBeVisible();
+	expect(requestTags).toHaveBeenCalledOnce();
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	setDraft("author:night");
 	await expect.element(option).not.toBeInTheDocument();

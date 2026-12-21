@@ -4,7 +4,7 @@ import {
 	type MediaSource,
 	MediaViewer as SharedMediaViewer,
 } from "@solid-imager/ui/media-viewer";
-import { createEffect, createMemo } from "solid-js";
+import { createMemo } from "solid-js";
 import { buildMediaContentUrl } from "~/infrastructure/media/thumbnail-runtime";
 import { getApiFetch } from "~/infrastructure/tauri-fetch-helpers";
 
@@ -37,7 +37,6 @@ type MediaSourceIdentity = Pick<
 
 class ApiMediaSource implements MediaSource {
 	readonly type: "image" | "video" | "audio";
-	private urls: string[] = [];
 
 	constructor(private readonly media: MediaSourceIdentity) {
 		this.type =
@@ -73,22 +72,14 @@ class ApiMediaSource implements MediaSource {
 		const typedBlob = new Blob([blob], {
 			type: resolveMimeType(this.media.fileName),
 		});
-		const blobUrl = URL.createObjectURL(typedBlob);
-		this.urls.push(blobUrl);
-		return blobUrl;
+		return URL.createObjectURL(typedBlob);
 	}
 
 	revokeUrl(url: string) {
-		const idx = this.urls.indexOf(url);
-		if (idx !== -1) {
-			URL.revokeObjectURL(url);
-			this.urls.splice(idx, 1);
-		}
-	}
-
-	cleanup() {
-		for (const url of this.urls) URL.revokeObjectURL(url);
-		this.urls = [];
+		if (!url.startsWith("blob:")) return;
+		// SharedMediaViewer owns each URL until its effect is disposed. Let
+		// the browser finish updating the outgoing image before revoking it.
+		setTimeout(() => URL.revokeObjectURL(url), 0);
 	}
 }
 
@@ -99,8 +90,6 @@ export function MediaViewer(props: { media: MediaDetails }) {
 		if (prev?.matches(identity)) return prev;
 		return new ApiMediaSource(identity);
 	});
-
-	createEffect(source, (current) => () => current.cleanup());
 
 	return (
 		<SharedMediaViewer

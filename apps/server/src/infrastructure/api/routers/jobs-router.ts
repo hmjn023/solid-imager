@@ -38,7 +38,10 @@ import { listedJobs as jobs, addressableJobs } from "./job-history";
 
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
-import { notifyBatchState } from "~/infrastructure/events/batch-state";
+import {
+	clearBatchProgress,
+	notifyBatchState,
+} from "~/infrastructure/events/batch-state";
 import {
 	JobRepository,
 	MediaRepository,
@@ -420,6 +423,7 @@ export const jobsRouter = os.router({
 		if (cancelled.status === "completed" || cancelled.status === "failed") {
 			return toJobDto(cancelled, await findTargetMediaModifiedAt(cancelled));
 		}
+		clearBatchProgress(input.id);
 		notifyJob(
 			cancelled.status === "cancelled"
 				? "job-cancelled"

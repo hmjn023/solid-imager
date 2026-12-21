@@ -1,0 +1,129 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8fd7ab4d-d0ec-4908-b969-7738266fa68c",
+  "prevIds": [
+    "fad3c439-70b1-441d-aad6-a6ca73cac8f2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "tag_media_counts"
+      ],
+      "writes": [
+        "s|tbl|public.tag_media_counts",
+        "n|tbl|public.tag_media_counts",
+        "e|tbl|public.tag_media_counts",
+        "n|rel|public.tag_media_counts",
+        "n|type|public.tag_media_counts",
+        "n|rel|public.tag_media_counts_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "tag_media_counts"
+      ],
+      "writes": [
+        "s|fk|public.tag_media_counts.tag_media_counts_tag_id_tags_id_fkey",
+        "n|fk|public.tag_media_counts.tag_media_counts_tag_id_tags_id_fkey",
+        "e|fk|public.tag_media_counts.tag_media_counts_tag_id_tags_id_fkey",
+        "n|con|public.tag_media_counts.tag_media_counts_tag_id_tags_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.tag_media_counts",
+        "n|sch|public",
+        "n|tbl|public.tags",
+        "n|sch|public",
+        "n|col|public.tag_media_counts.tag_id",
+        "n|col|public.tags.id",
+        "e|uniqueness|public.tags.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "tag_media_counts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_media_counts",
+        "name": "tag_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_media_counts",
+        "name": "media_count",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_media_counts",
+        "name": "tag_media_counts_tag_id_tags_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tag_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tags",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_media_counts",
+        "name": "tag_media_counts_pkey",
+        "columns": [
+          "tag_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

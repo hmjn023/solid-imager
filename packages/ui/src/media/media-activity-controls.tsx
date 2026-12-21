@@ -203,6 +203,9 @@ export function MediaActivityControls(props: {
 	};
 
 	const visit = useMutation(() => ({
+		// Release the inspector promptly. Pending visits reschedule this timer,
+		// so avoid a zero-delay loop while offline or waiting for a retry.
+		gcTime: 250,
 		meta: { showGlobalActivity: false },
 		mutationFn: (input: MediaLocation & { viewId: string }) =>
 			props.api.recordView(input),
@@ -213,13 +216,11 @@ export function MediaActivityControls(props: {
 	// Only a mounted detail inspector with resolved details represents a visit.
 	let recordedVisit = false;
 	createEffect(
-		() => !isPlaceholder(),
-		(ready) => {
-			if (!ready || recordedVisit) return;
+		() => (isPlaceholder() ? undefined : location()),
+		(target) => {
+			if (!target || recordedVisit) return;
 			recordedVisit = true;
-			void visit
-				.mutate({ ...location(), viewId: uuidv7() })
-				.catch(() => undefined);
+			void visit.mutate({ ...target, viewId: uuidv7() }).catch(() => undefined);
 		},
 	);
 

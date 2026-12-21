@@ -1,3 +1,4 @@
+import { extractionPayloadSchema } from "~/infrastructure/jobs/job-payloads";
 import { eq } from "drizzle-orm";
 import { call } from "@orpc/server";
 import { createRepositories } from "@solid-imager/db";
@@ -214,25 +215,47 @@ it.each([0, 3])(
 			},
 			dispatch.claimToken,
 		);
-		const children = await repo.claimPending(10);
-		expect(children).toHaveLength(count ? 2 : 0);
+		const children = await repo.claimPending(2, {
+			includeTypes: ["extract_ccip_vector"],
+			poolLimit: 2,
+			groupAi: true,
+			preferStandalone: true,
+		});
+		expect(children).toHaveLength(count);
 		if (count) {
-			const mixed = children.find((child) => child.mediaSourceId === source);
-			const success = children.find((child) => child.mediaSourceId === other);
-			if (!mixed || !success) throw new Error("Expected one chunk per source");
-			vectors.extractBatch.mockResolvedValue([
-				{ status: "fulfilled", value: {} },
-				{ status: "rejected", reason: new Error("infer") },
-			]);
-			await expect(processCcipExtractionJob(mixed)).rejects.toThrow("1 of 2");
+			const find = (id: string) =>
+				children.find(
+					(child) =>
+						extractionPayloadSchema.parse(child.payload).mediaId === id,
+				);
+			const first = find(mediaId);
+			const failed = find(neighbor);
+			const success = find(third);
+			if (!first || !failed || !success)
+				throw new Error("Expected one job per image");
+			expect(first.claimToken).toBe(failed.claimToken);
+			expect(first.claimToken).not.toBe(success.claimToken);
+			expect([
+				first.mediaSourceId,
+				failed.mediaSourceId,
+				success.mediaSourceId,
+			]).toEqual([source, source, other]);
+			vectors.extract
+				.mockResolvedValueOnce({ skipped: false })
+				.mockRejectedValueOnce(new Error("infer"));
+			await processCcipExtractionJob(first);
 			await repo.finishAttempt(
-				mixed.id,
+				first.id,
 				1,
-				{
-					status: "failed",
-					error: "1 of 2",
-				},
-				mixed.claimToken,
+				{ status: "completed", result: null },
+				first.claimToken,
+			);
+			await expect(processCcipExtractionJob(failed)).rejects.toThrow("infer");
+			await repo.finishAttempt(
+				failed.id,
+				1,
+				{ status: "failed", error: "infer" },
+				failed.claimToken,
 			);
 			expect(await repo.findById(jobId)).toMatchObject({
 				status: "in_progress",
@@ -252,7 +275,7 @@ it.each([0, 3])(
 					mediaSourceId: source,
 					mediaId: neighbor,
 				}),
-			).toEqual({ status: "failed", jobId: mixed.id, error: "1 of 2" });
+			).toEqual({ status: "failed", jobId: failed.id, error: "infer" });
 			vectors.extract.mockResolvedValue({ skipped: false });
 			await processCcipExtractionJob(success);
 			await repo.finishAttempt(

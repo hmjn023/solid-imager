@@ -29,6 +29,7 @@ export type UploadOptions = {
 };
 
 export type SourceMediaPageFilterData = {
+	requestTags?: () => void;
 	tags: TagResponse[] | undefined;
 	projects: Project[] | undefined;
 	ips: Ip[] | undefined;
@@ -37,6 +38,7 @@ export type SourceMediaPageFilterData = {
 };
 
 export type SourceMediaPageQueries = {
+	requestTags?: () => void;
 	tags: Accessor<TagResponse[] | undefined>;
 	projects: Accessor<Project[] | undefined>;
 	ips: Accessor<Ip[] | undefined>;
@@ -103,7 +105,10 @@ export type UseSourceMediaPageOptions = {
 
 export type UseSourceMediaPageResult = {
 	mediaSourceId: () => string | undefined;
-	mediaQuery: ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>;
+	mediaQuery: Pick<
+		ReturnType<typeof useInfiniteQuery<MediaSearchResponse>>,
+		"hasNextPage" | "isFetchNextPageError" | "refetch"
+	>;
 	mediaResults: () => MediaSearchResponse["media"];
 	resultsCurrent: () => boolean;
 	fetchNextPage: () => Promise<unknown>;

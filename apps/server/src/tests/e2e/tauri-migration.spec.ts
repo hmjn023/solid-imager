@@ -9,7 +9,12 @@ import {
 	captureSearchSnapshotResponseSchema,
 	defaultState,
 } from "@solid-imager/core/search";
-import { apiPathPattern, apiRequest, routeApi } from "./support/api";
+import {
+	apiPathPattern,
+	apiRequest,
+	apiRequestMatches,
+	routeApi,
+} from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
@@ -343,7 +348,11 @@ async function expectWorkspaceShell(page: Page): Promise<void> {
 test(
 	"Tauri root opens the real shared Library workspace",
 	{ tag: "@dev-smoke" },
-	async ({ page }) => {
+	async ({ page, browserHealth }) => {
+		browserHealth.allowRequestFailure(
+			apiPathPattern("media/getThumbnail"),
+			"net::ERR_ABORTED",
+		);
 		const releaseBadgeRefresh = Promise.withResolvers<void>();
 		let activeBadgeRequests = 0;
 		await routeApi(page, "jobs/list", async (route) => {
@@ -557,7 +566,12 @@ test("Tauri Library separates preview selection from current media detail", asyn
 
 test("Tauri keeps one in-flight first source page while history is saved and after reload", async ({
 	page,
+	browserHealth,
 }) => {
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_ABORTED",
+	);
 	const operation = "media/search";
 	let release = Promise.withResolvers<void>();
 	let requestCount = 0;
@@ -668,12 +682,19 @@ test("Tauri source route reloads and exposes source and import dialogs", async (
 		.getByRole("button", { name: "選択を解除", exact: true })
 		.click();
 	await expect(bulkBar).toBeHidden();
-	await sourceMedia.press("Enter");
-	await expect(page).toHaveURL(new RegExp(`/#${mediaPath}$`));
-	await expectTauriMediaDetail(page);
-	await reloadTauriRoute(page);
-	await expect(page).toHaveURL(new RegExp(`/#${mediaPath}$`));
-	await expectTauriMediaDetail(page);
+	const expectLoadedDetail = async (navigate: () => Promise<void>) => {
+		await Promise.all([
+			page.waitForEvent(
+				"requestfinished",
+				apiRequestMatches("media/getRelated"),
+			),
+			navigate(),
+		]);
+		await expect(page).toHaveURL(new RegExp(`/#${mediaPath}$`));
+		await expectTauriMediaDetail(page);
+	};
+	await expectLoadedDetail(() => sourceMedia.press("Enter"));
+	await expectLoadedDetail(() => reloadTauriRoute(page));
 
 	await openTauriRoute(page, "/search");
 	const addSource = page.getByRole("button", {
@@ -686,7 +707,9 @@ test("Tauri source route reloads and exposes source and import dialogs", async (
 	await expect(
 		addDialog.getByRole("heading", { name: "ソースを追加", exact: true }),
 	).toBeVisible();
-	await expect(addDialog.getByLabel("名前", { exact: true })).toBeVisible();
+	await expect(
+		addDialog.getByRole("textbox", { name: "名前", exact: true }),
+	).toBeVisible();
 	await addDialog
 		.getByRole("button", { name: "キャンセル", exact: true })
 		.click();
@@ -922,6 +945,15 @@ test(
 	async ({ page, browserHealth }) => {
 		const apiOrigin = `http://127.0.0.1:${process.env.E2E_PORT}`;
 		const fixtureOrigin = `http://127.0.0.1:${process.env.E2E_TAURI_PORT}`;
+		// The selected server can be reached through the same-origin Vite proxy.
+		// Wait for actual tag data before navigating away from the filter.
+		const openFiltersAndLoadTags = async () => {
+			await Promise.all([
+				page.waitForEvent("requestfinished", apiRequestMatches("tags/list")),
+				page.getByRole("button", { name: /^検索フィルター、/ }).click(),
+			]);
+			await page.keyboard.press("Escape");
+		};
 		const storeKey = "solid-imager:e2e:store:settings.json";
 		await page.addInitScript(
 			({ key, baseUrl }) => {
@@ -995,11 +1027,7 @@ test(
 			)
 			.toBeGreaterThan(0);
 		await openLibraryWithPrefetch(page, fixtureOrigin);
-		await expect
-			.poll(() =>
-				browserHealth.apiRequestCountPathSince(checkpoint, "/api/tags"),
-			)
-			.toBeGreaterThan(0);
+		await openFiltersAndLoadTags();
 		await expect(
 			page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
 		).toBeVisible();
@@ -1040,11 +1068,7 @@ test(
 			)
 			.toBeGreaterThan(0);
 		await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
-		await expect
-			.poll(() =>
-				browserHealth.apiRequestCountPathSince(checkpoint, "/api/tags"),
-			)
-			.toBeGreaterThan(0);
+		await openFiltersAndLoadTags();
 		await expect(
 			page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
 		).toBeVisible();
@@ -1101,7 +1125,18 @@ test("Tauri region fragment selects the matching person and protects navigation"
 	if (!row) throw new Error("Missing region fixture");
 	try {
 		await openTauriRoute(page, `${mediaPath}#region-${row.id}`);
-		await expectTauriMediaDetail(page);
+		await expect(page.getByRole("tab", { name: /人物領域/ })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await expect(
+			page.getByRole("button", { name: "領域 1", exact: true }),
+		).toHaveAttribute("aria-pressed", "true");
+		await page
+			.getByRole("region", { name: "メディア情報" })
+			.getByRole("button", { name: "編集", exact: true })
+			.first()
+			.click();
 		const name = page.getByRole("textbox", { name: "名前", exact: true });
 		await expect(name).toBeVisible();
 		await name.fill("Draft");

@@ -1,5 +1,6 @@
 import { activeRuns } from "@solid-imager/db";
 import {
+	claimDirectoryRegistrations,
 	reserveImportFiles,
 	runImportSubmission,
 } from "~/infrastructure/services/import-submission";
@@ -220,5 +221,61 @@ it("rolls back a stale parent registration and only links work from the live own
 	} finally {
 		await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
 		await fs.rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("matches claimed files by reservation ID and isolates a failed registration", async () => {
+	const [source] = await db
+		.insert(mediaSources)
+		.values({
+			name: crypto.randomUUID(),
+			type: "local",
+			connectionInfo: { path: tmpdir() },
+		})
+		.returning();
+	try {
+		const {
+			reservations: [first, second, unavailable],
+		} = await reserveImportFiles(
+			source.id,
+			["one.png", "two.png", "three.png"],
+			"import_register",
+		);
+		await db
+			.update(activeRuns)
+			.set({ status: "cancelled" })
+			.where(eq(activeRuns.id, unavailable));
+		const run = await claimDirectoryRegistrations(source.id, [
+			second,
+			unavailable,
+			first,
+		]);
+		await expect(run(unavailable, async () => true)).rejects.toThrow(
+			"Import reservation unavailable",
+		);
+		let firstToken: string | null | undefined;
+		await expect(
+			run(first, async (owner) => {
+				firstToken = owner.claimToken;
+				throw new Error("failed registration");
+			}),
+		).rejects.toThrow("failed registration");
+		expect(firstToken).toBeTruthy();
+		await run(second, async (owner) => {
+			expect(owner.workId).toBe(second);
+			expect(owner.claimToken).toBeTruthy();
+			expect(owner.claimToken).not.toBe(firstToken);
+		});
+		const rows = await db
+			.select()
+			.from(activeRuns)
+			.where(eq(activeRuns.mediaSourceId, source.id));
+		expect(rows.find((row) => row.id === first)?.status).toBe("failed");
+		expect(rows.find((row) => row.id === second)?.status).toBe("completed");
+		expect(rows.find((row) => row.id === unavailable)?.status).toBe(
+			"cancelled",
+		);
+	} finally {
+		await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
 	}
 });

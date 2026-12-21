@@ -51,7 +51,7 @@ export function MediaActionMenuTrigger(props: {
 			data-collection-row-control={props.inList ? "" : undefined}
 			onClick={(event) => {
 				event.stopPropagation();
-				props.onOpen(props.mediaId, event.currentTarget, event, "first");
+				props.onOpen(props.mediaId, event.currentTarget, "first");
 			}}
 			onKeyDown={(event) => {
 				if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -59,7 +59,6 @@ export function MediaActionMenuTrigger(props: {
 				props.onOpen(
 					props.mediaId,
 					event.currentTarget,
-					event,
 					event.key === "ArrowUp" ? "last" : "first",
 				);
 			}}
@@ -196,7 +195,7 @@ export function MediaCollectionMenus(props: {
 					details.cancel();
 					queueMicrotask(() => {
 						if (trigger.isConnected)
-							props.menus.openActionMenu(mediaId, trigger, event, "first");
+							props.menus.openActionMenu(mediaId, trigger, "first");
 					});
 				}}
 				placement={props.viewMode() === "list" ? "bottom-end" : "bottom-start"}

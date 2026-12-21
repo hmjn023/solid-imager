@@ -1,6 +1,11 @@
+import { executeAiGroup } from "~/infrastructure/jobs/ai-batch";
 import type { AppConfig } from "@solid-imager/core/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunServices, Job } from "@solid-imager/core/jobs";
+import type {
+	JobAttemptOutcome,
+	RunServices,
+	Job,
+} from "@solid-imager/core/jobs";
 import { JobWorker } from "~/infrastructure/jobs/job-worker";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { logger } from "~/infrastructure/logger";
@@ -79,6 +84,78 @@ describe("JobWorker", () => {
 	afterEach(() => {
 		worker.stop();
 		vi.useRealTimers();
+	});
+
+	it("commits AI results in groups but settles a failed member independently", async () => {
+		const jobs = Array.from(
+			{ length: 5 },
+			(_, index) =>
+				({
+					id: String(index),
+					type: "auto_tagging",
+					parentId: "parent",
+					payload: { mediaId: String(index) },
+					claimToken: "slot",
+					attemptCount: 1,
+				}) as Job,
+		);
+		const finish = vi.fn().mockResolvedValue(true);
+		jobRepo.finishAiBatch = finish;
+		const prepare = vi.fn(async (job: Job): Promise<JobAttemptOutcome> =>
+			job.id === "2"
+				? { status: "failed", error: "broken" }
+				: { status: "completed", result: {} },
+		);
+		const commit = vi.fn();
+		const notify = vi.fn();
+		await executeAiGroup(jobs, jobRepo, { prepare, commit, notify }, 100);
+		expect(
+			finish.mock.calls.map(([items]) =>
+				items.map(({ job }: { job: Job }) => job.id),
+			),
+		).toEqual([
+			["0", "1"],
+			["3", "4"],
+		]);
+		expect(commit).toHaveBeenCalledExactlyOnceWith(
+			jobs[2],
+			{ status: "failed", error: "broken" },
+			{},
+		);
+		expect(notify.mock.calls.map((args) => args[2])).toEqual([
+			false,
+			true,
+			false,
+			true,
+		]);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it("reuses prepared results after rollback, never replaying an uncertain commit", async () => {
+		const jobs = ["a", "b"].map(
+			(id) =>
+				({ id, type: "extract_embedding_vector", claimToken: "slot" }) as Job,
+		);
+		const prepare = vi.fn(async (): Promise<JobAttemptOutcome> => ({
+			status: "completed",
+			result: {},
+		}));
+		const commit = vi.fn();
+		const notify = vi.fn();
+		const finish = vi
+			.fn()
+			.mockResolvedValueOnce(false)
+			.mockRejectedValueOnce(new Error("unknown commit"));
+		jobRepo.finishAiBatch = finish;
+		await executeAiGroup(jobs, jobRepo, { prepare, commit, notify }, 100);
+		expect(prepare).toHaveBeenCalledTimes(2);
+		expect(commit).toHaveBeenCalledTimes(2);
+		await expect(
+			executeAiGroup(jobs, jobRepo, { prepare, commit, notify }, 100),
+		).rejects.toThrow("unknown commit");
+		expect(commit).toHaveBeenCalledTimes(2);
+		expect(notify).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
 	});
 
 	it("aborts cooperative work on a rejected heartbeat and never publishes a stale finish", async () => {
@@ -297,6 +374,37 @@ describe("JobWorker", () => {
 		},
 	);
 
+	it("refills two nearby media completions together without waiting for the slow sibling", async () => {
+		const pending = Array.from({ length: 3 }, () =>
+			Promise.withResolvers<void>(),
+		);
+		const jobs = pending.map(
+			(_, index) => ({ id: String(index), type: "processMedia" }) as Job,
+		);
+		vi.mocked(jobRepo.peekPendingTypes).mockResolvedValue(["processMedia"]);
+		vi.mocked(jobRepo.claimPending).mockResolvedValueOnce(jobs);
+		worker = new JobWorker(jobRepo, (job) => pending[Number(job.id)].promise);
+		worker.start();
+		await vi.advanceTimersByTimeAsync(10);
+		pending[0].resolve();
+		await vi.advanceTimersByTimeAsync(2);
+		pending[1].resolve();
+		await vi.advanceTimersByTimeAsync(2);
+		expect(jobRepo.claimPending).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(3);
+		expect(jobRepo.claimPending).toHaveBeenCalledTimes(2);
+		expect(jobRepo.claimPending).toHaveBeenLastCalledWith(
+			2,
+			expect.objectContaining({ poolLimit: 3 }),
+		);
+		pending[2].resolve();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(jobRepo.claimPending).toHaveBeenLastCalledWith(
+			3,
+			expect.objectContaining({ poolLimit: 3 }),
+		);
+	});
+
 	it("should respect global concurrency limit for normal jobs", async () => {
 		processor = vi.fn(() => new Promise<void>(() => {}));
 		worker = new JobWorker(jobRepo, processor);
@@ -403,6 +511,51 @@ describe("JobWorker", () => {
 			expect.any(Object),
 		);
 	});
+
+	it.each([25, 5])(
+		"admits a late single after 16 images with up to %i images per group",
+		async (groupSize) => {
+			const order: string[] = [];
+			const backlog = Array.from(
+				{ length: 25 },
+				(_, index) =>
+					({
+						id: String(index).padStart(2, "0"),
+						type: "auto_tagging",
+						parentId: "parent",
+						claimToken: "slot",
+					}) as Job,
+			);
+			const expected = backlog.map((job) => job.id);
+			const single = { id: "late-single", type: "auto_tagging" } as Job;
+			let singlePending = false;
+			jobRepo.finishAiBatch = vi.fn().mockResolvedValue(true);
+			vi.mocked(jobRepo.claimPending).mockImplementation(
+				async (limit, opts) => {
+					if (!opts?.includeTypes?.includes(single.type)) return [];
+					if (opts.standaloneOnly) {
+						if (!singlePending) return [];
+						singlePending = false;
+						return [single];
+					}
+					const count = opts.groupAi
+						? Math.min(groupSize, opts.maxAiClaimItems ?? 25)
+						: limit;
+					return backlog.splice(0, count);
+				},
+			);
+			worker = new JobWorker(jobRepo, async (job) => {
+				order.push(job.id);
+				// This request missed the snapshot cutoff of the first claim.
+				if (order.length === 1) singlePending = true;
+			});
+			worker.start();
+			await vi.advanceTimersByTimeAsync(TimerDelay);
+			expect(order.indexOf(single.id)).toBe(16);
+			expect(order.filter((id) => id !== single.id)).toEqual(expected);
+			expect(jobRepo.finishAiBatch).toHaveBeenCalled();
+		},
+	);
 
 	it("admits a late single in the current stage and releases each model, including the last", async () => {
 		const order: string[] = [];

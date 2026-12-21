@@ -93,9 +93,22 @@ export function SearchComposer(props: SearchComposerProps) {
 	const dictionarySearch = useOptionalTagDictionarySearch();
 	const [suggestionDraft, setSuggestionDraft] = createDebouncedSignal("", 150);
 	const [removedAnnouncement, setRemovedAnnouncement] = createSignal("");
-	const [dictionaryEntries, setDictionaryEntries] = createSignal<
-		Map<string, TagDictionaryEntry>
-	>(new Map());
+	const [dictionaryRevision, setDictionaryRevision] = createSignal(0);
+	const dictionaryQuery = createMemo(() => {
+		if (isServer || !dictionarySearch) return undefined;
+		const query = getActiveTagSuggestionQuery(suggestionDraft());
+		return query && query.length <= 200 ? query : undefined;
+	});
+	const dictionaryEntries = createMemo(() => {
+		dictionaryRevision();
+		const query = dictionaryQuery();
+		const entries = query
+			? tagDictionaryCache.get(query.toLowerCase())
+			: undefined;
+		return new Map(
+			entries?.map((entry) => [canonicalTagName(entry.name), entry]),
+		);
+	});
 	createEffect(
 		() => props.draft,
 		(draft) => {
@@ -103,52 +116,34 @@ export function SearchComposer(props: SearchComposerProps) {
 		},
 	);
 	createEffect(
-		() => {
-			if (isServer || !dictionarySearch) return undefined;
-			const tagQuery = getActiveTagSuggestionQuery(suggestionDraft());
-			if (!tagQuery || tagQuery.length > 200) return undefined;
-			return tagQuery;
-		},
-		(tagQuery) => {
-			if (!tagQuery || !dictionarySearch) {
-				setDictionaryEntries(new Map());
-				return;
-			}
-			const cacheKey = tagQuery.toLowerCase();
-			const cached = tagDictionaryCache.get(cacheKey);
-			if (cached) {
-				setDictionaryEntries(
-					new Map(cached.map((entry) => [canonicalTagName(entry.name), entry])),
-				);
-				return;
-			}
-			const controller = new AbortController();
-			void dictionarySearch(
-				{ query: tagQuery, offset: 0 },
-				{ signal: controller.signal },
-			)
-				.then((result) => {
-					if (controller.signal.aborted) return;
-					if (tagDictionaryCache.size >= MAX_DICTIONARY_CACHE_ENTRIES) {
-						const oldestKey = tagDictionaryCache.keys().next().value;
-						if (oldestKey !== undefined) tagDictionaryCache.delete(oldestKey);
-					}
-					tagDictionaryCache.set(cacheKey, result.items);
-					setDictionaryEntries(
-						new Map(
-							result.items.map((entry) => [
-								canonicalTagName(entry.name),
-								entry,
-							]),
-						),
-					);
-				})
-				.catch(() => {
-					// Dictionary enrichment is optional; base tag suggestions remain usable.
-				});
-			return () => controller.abort();
+		() => getActiveTagSuggestionQuery(suggestionDraft()) !== undefined,
+		(active) => {
+			if (active) props.filterData.requestTags?.();
 		},
 	);
+	createEffect(dictionaryQuery, (tagQuery) => {
+		if (!tagQuery || !dictionarySearch) return;
+		const cacheKey = tagQuery.toLowerCase();
+		if (tagDictionaryCache.has(cacheKey)) return;
+		const controller = new AbortController();
+		void dictionarySearch(
+			{ query: tagQuery, offset: 0 },
+			{ signal: controller.signal },
+		)
+			.then((result) => {
+				if (controller.signal.aborted) return;
+				if (tagDictionaryCache.size >= MAX_DICTIONARY_CACHE_ENTRIES) {
+					const oldestKey = tagDictionaryCache.keys().next().value;
+					if (oldestKey !== undefined) tagDictionaryCache.delete(oldestKey);
+				}
+				tagDictionaryCache.set(cacheKey, result.items);
+				setDictionaryRevision((revision) => revision + 1);
+			})
+			.catch(() => {
+				// Dictionary enrichment is optional; base tag suggestions remain usable.
+			});
+		return () => controller.abort();
+	});
 	const suggestions = createMemo(() => {
 		if (!props.draft.trim() || suggestionDraft() !== props.draft) return [];
 		const baseSuggestions = getSearchComposerSuggestions(

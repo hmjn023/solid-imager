@@ -273,7 +273,9 @@
       "devDependencies": {
         "@solidjs/vite-plugin": "3.0.1",
         "@tailwindcss/vite": "^4.3.5",
+        "@tanstack/oracles": "0.0.7",
         "@vitest/browser-playwright": "5.1.2",
+        "fast-check": "5.0.1",
         "playwright": "^1.66.1",
         "typescript": "7.1.2",
         "vite": "^8.4.4",
@@ -292,6 +294,8 @@
   "patchedDependencies": {
     "@tanstack/oracles@0.0.7": "patches/@tanstack%2Foracles@0.0.7.patch",
     "@ui-sdk/solid@0.1.0-beta.26": "patches/@ui-sdk%2Fsolid@0.1.0-beta.26.patch",
+    "@tanstack/solid-query@6.0.0-rc.6": "patches/@tanstack%2Fsolid-query@6.0.0-rc.6.patch",
+    "@solidjs/signals@2.0.5": "patches/@solidjs%2Fsignals@2.0.5.patch",
   },
   "overrides": {
     "@tanstack/query-core": "5.108.9",

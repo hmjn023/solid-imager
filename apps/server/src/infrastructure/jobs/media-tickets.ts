@@ -54,6 +54,15 @@ export async function processMediaTicket(
 			for (const claim of claims) await repo.heartbeat(claim);
 		},
 		settle: async (transaction, status, error) => {
+			// Successful ticket writes already released their claims in repo.complete.
+			// Partial failures still need to detach the failed task for repair.
+			if (
+				status === "completed" &&
+				outputs.length === claims.length &&
+				metadataError === undefined &&
+				thumbnailError === undefined
+			)
+				return;
 			const tx = requireJobTransaction(transaction);
 			await tx
 				.update(states)
@@ -84,55 +93,73 @@ export async function processMediaTicket(
 	};
 
 	const progress = !!job.parentId && !owner;
-	for (const target of targets.sort((a, b) =>
-		a.mediaId.localeCompare(b.mediaId),
-	)) {
-		signal?.throwIfAborted();
-		try {
-			const tryClaim = () =>
-				getExecutor().transaction(async (tx) => {
+	const busy = new Error("Media task already claimed");
+	const claimTasks = async (tasks: MediaTicketPlan["targets"]) => {
+		const mediaId = tasks[0]?.mediaId;
+		if (!mediaId || tasks.some((target) => target.mediaId !== mediaId))
+			throw new Error("A media ticket claim must target one image");
+		for (let wait = 100; ; wait = Math.min(wait * 2, 1000)) {
+			signal?.throwIfAborted();
+			try {
+				return await getExecutor().transaction(async (tx) => {
 					await lockCurrentJob(tx, job);
-					const next = await repo.claimTicket(
-						target.mediaId,
-						mediaTask(target.kind, config()),
+					const acquired = await repo.claimTicket(
+						mediaId,
+						tasks.map((target) => mediaTask(target.kind, config())),
 						job.id,
 						token,
 						tx,
 					);
-					if (!next) return null;
-					const { modifiedAtEpoch, task } = next.input;
-					if (next.input.sourceId !== sourceId)
-						throw new Error("Media not found in source");
-					if (isRecord(job.payload)) {
-						if (
-							job.payload.workRevision !== undefined &&
-							job.payload.workRevision !== modifiedAtEpoch
-						)
-							throw new Error("Media changed after admission");
-						if (
-							task.kind === "ccip" &&
-							job.payload.vectorRevision !== undefined &&
-							job.payload.vectorRevision !==
-								[task.model, task.embeddingVersion, modifiedAtEpoch].join("/")
-						)
-							throw new Error("Vector input changed after admission");
+					if (!acquired) throw busy;
+					for (const next of acquired) {
+						const { modifiedAtEpoch, task } = next.input;
+						if (next.input.sourceId !== sourceId)
+							throw new Error("Media not found in source");
+						if (isRecord(job.payload)) {
+							if (
+								job.payload.workRevision !== undefined &&
+								job.payload.workRevision !== modifiedAtEpoch
+							)
+								throw new Error("Media changed after admission");
+							if (
+								task.kind === "ccip" &&
+								job.payload.vectorRevision !== undefined &&
+								job.payload.vectorRevision !==
+									[task.model, task.embeddingVersion, modifiedAtEpoch].join("/")
+							)
+								throw new Error("Vector input changed after admission");
+						}
 					}
-					return next;
+					return acquired;
 				});
-			// Wait outside the transaction so the current owner can publish.
-			let claim = await tryClaim();
-			for (let wait = 100; !claim; wait = Math.min(wait * 2, 1000)) {
+			} catch (error) {
+				// Roll back even the first claim if its sibling is busy. Never
+				// wait for a competing publisher while holding a database lock.
+				if (error !== busy) throw error;
 				await delay(wait, undefined, { signal });
-				claim = await tryClaim();
 			}
-			claims.push(claim);
+		}
+	};
+	// Only ingestion pairs tasks for one image. Grouped CCIP jobs must
+	// retain independent claims and partial success for different images.
+	const ordered = targets.toSorted((a, b) =>
+		a.mediaId.localeCompare(b.mediaId),
+	);
+	if (ingestion) claims.push(...(await claimTasks(ordered)));
+	for (const [index, target] of ordered.entries()) {
+		signal?.throwIfAborted();
+		let current = ingestion ? claims[index] : undefined;
+		try {
+			if (!current) {
+				[current] = await claimTasks([target]);
+				claims.push(current);
+			}
 			const result: JobOutput = {};
-			const cleanup = await prepare(claim, result, undefined, force);
+			const cleanup = await prepare(current, result, undefined, force);
 			if (cleanup) cleanups.push(cleanup);
 			if (!result.write) throw new Error("Media processing produced no output");
-			outputs.push({ claim, result });
+			outputs.push({ claim: current, result });
 		} catch (error) {
-			const current = claims.at(-1);
 			// Metadata extraction is independent of thumbnail rendering and inference.
 			// Preserve its failure for explicit repair, without masking claim or publication errors.
 			if (
@@ -168,20 +195,30 @@ export async function processMediaTicket(
 			: { processed: errors.length ? 0 : 1, failed: errors.length ? 1 : 0 };
 	}
 	if (!errors.length || grouped) {
+		const checkTask = (task: MediaProcessingClaim["input"]["task"]) => {
+			if (
+				JSON.stringify(
+					mediaTaskSchema.parse(mediaTask(task.kind, config())),
+				) !== JSON.stringify(task)
+			)
+				throw new MediaConfigurationChangedError(
+					"Processing configuration changed",
+				);
+		};
+		if (!ingestion && !grouped && !errors.length && outputs.length === 1) {
+			const { claim, result } = outputs[0];
+			if (result.write)
+				output.media.ai = {
+					claim,
+					write: result.write,
+					verify: () => checkTask(claim.input.task),
+				};
+		}
 		output.write = async (transaction, queue) => {
 			const tx = requireJobTransaction(transaction);
 			for (const { claim, result } of outputs) {
 				const { task } = claim.input;
-				const checkConfiguration = () => {
-					if (
-						JSON.stringify(
-							mediaTaskSchema.parse(mediaTask(task.kind, config())),
-						) !== JSON.stringify(task)
-					)
-						throw new MediaConfigurationChangedError(
-							"Processing configuration changed",
-						);
-				};
+				const checkConfiguration = () => checkTask(task);
 				let done = false;
 				try {
 					checkConfiguration();

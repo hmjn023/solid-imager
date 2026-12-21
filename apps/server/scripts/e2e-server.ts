@@ -1,3 +1,4 @@
+import { serverEnvironment } from "./server-environment";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -33,48 +34,6 @@ function getPort(): string {
 		throw new Error("E2E_PORT must be set by the E2E runner");
 	}
 	return port;
-}
-
-function serverEnvironment(
-	runtimeDir: string,
-	routeTreePath: string,
-): Record<string, string> {
-	const inherited = Object.fromEntries(
-		Object.entries(process.env).flatMap(([key, value]) => {
-			if (value === undefined || key.startsWith("CONFIG_")) {
-				return [];
-			}
-			return [[key, value]];
-		}),
-	);
-	const runtimeNodePath = [
-		path.join(appRoot, "node_modules"),
-		// The isolated output lives under /tmp, outside the workspace dependency
-		// tree. Include hoisted packages so Bun cannot fall back to auto-install.
-		path.join(appRoot, "../..", "node_modules"),
-		inherited.NODE_PATH,
-	]
-		.filter((value): value is string => Boolean(value))
-		.join(path.delimiter);
-	const port = getPort();
-	return {
-		...inherited,
-		E2E: "1",
-		E2E_MODE: getMode(),
-		E2E_PORT: port,
-		E2E_RUNTIME_DIR: runtimeDir,
-		E2E_ROUTE_TREE_PATH: routeTreePath,
-		E2E_OUTPUT_DIR: path.join(buildRoot, "output"),
-		API_PUBLIC_ORIGIN: "https://imager.example.test",
-		DB_HOST: "pglite",
-		PGLITE_DATA_DIR: path.join(runtimeDir, "pglite"),
-		CONFIG_PATH: path.join(runtimeDir, "config.json"),
-		CHARACTER_CLUSTERING_DIR: path.join(runtimeDir, "character-clustering"),
-		NITRO_HOST: "127.0.0.1",
-		NITRO_PORT: port,
-		PORT: port,
-		NODE_PATH: runtimeNodePath,
-	};
 }
 
 async function runCommand(
@@ -210,7 +169,17 @@ try {
 		serverLogPath,
 		`Preparing isolated ${mode} runtime (started ${preparationStartedAt})\n`,
 	);
-	await startServer(mode, serverEnvironment(runtimeDir, routeTreePath));
+	await startServer(
+		mode,
+		serverEnvironment(
+			appRoot,
+			buildRoot,
+			mode,
+			getPort(),
+			runtimeDir,
+			routeTreePath,
+		),
+	);
 } catch (error) {
 	try {
 		mkdirSync(runtimeDir, { recursive: true });

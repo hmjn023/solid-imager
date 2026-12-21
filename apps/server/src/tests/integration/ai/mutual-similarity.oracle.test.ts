@@ -710,6 +710,7 @@ oracleProperty<MutualHistory, ReturnType<typeof predictMutualSimilarity>>({
 			"PGlite + pgvector with 2 local sources, 5 synthetic media items, and distinct 2D-plane vectors plus one intentional full/crop tie.",
 	},
 	owns: [
+		"src/infrastructure/ai/vector-search.ts",
 		"src/infrastructure/ai/postgres-ccip-vector-store.ts",
 		"src/infrastructure/ai/postgres-embedding-store.ts",
 		"src/infrastructure/services/similar-regions.ts",
@@ -1088,6 +1089,7 @@ oracleProperty<RegionOnlyHistory, MediaSearchObservation>({
 	owns: [
 		"src/infrastructure/api/routers/media-router.ts",
 		"src/infrastructure/services/similar-regions.ts",
+		"src/infrastructure/ai/vector-search.ts",
 		"src/infrastructure/ai/postgres-ccip-vector-store.ts",
 		"src/infrastructure/ai/postgres-embedding-store.ts",
 	],

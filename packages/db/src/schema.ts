@@ -201,6 +201,10 @@ export const mediaPublications = pgTable("media_publications", {
 export const medias = pgTable(
 	"media",
 	{
+		/** Stable bit position for tag sets, independent of UUID and sort order. */
+		bitmapSlot: bigint("bitmap_slot", {
+			mode: "number",
+		}).generatedAlwaysAsIdentity(),
 		id: uuid("id")
 			.primaryKey()
 			.default(sql`uuidv7()`),
@@ -346,6 +350,9 @@ export const ccipEmbeddings = pgTable(
 			.notNull()
 			.references(() => mediaRegions.id, { onDelete: "cascade" }),
 		embedding: ccipVector("embedding").notNull(),
+		searchable: boolean("searchable")
+			.generatedAlwaysAs(sql`embedding <#> embedding < 0`)
+			.notNull(),
 		model: text("model").notNull(),
 		embeddingVersion: integer("embedding_version").notNull(),
 		mediaModifiedAt: timestamp("media_modified_at").notNull(),
@@ -374,6 +381,9 @@ export const regionImageEmbeddings = pgTable(
 			.notNull()
 			.references(() => mediaRegions.id, { onDelete: "cascade" }),
 		embedding: ccipVector("embedding").notNull(),
+		searchable: boolean("searchable")
+			.generatedAlwaysAs(sql`embedding <#> embedding < 0`)
+			.notNull(),
 		model: text("model").notNull(),
 		version: integer("version").notNull(),
 		mediaModifiedAt: timestamp("media_modified_at").notNull(),
@@ -395,6 +405,9 @@ export const imageEmbeddings = pgTable(
 			.notNull()
 			.references(() => medias.id, { onDelete: "cascade" }),
 		embedding: ccipVector("embedding").notNull(),
+		searchable: boolean("searchable")
+			.generatedAlwaysAs(sql`embedding <#> embedding < 0`)
+			.notNull(),
 		model: text("model").notNull(),
 		version: integer("version").notNull(),
 		mediaModifiedAt: timestamp("media_modified_at").notNull(),
@@ -465,6 +478,30 @@ export const relatedTagFrequencies = pgTable("related_tag_frequencies", {
 	tagId: uuid("tag_id").primaryKey(),
 	imageCount: bigint("image_count", { mode: "number" }).notNull(),
 });
+
+/** Distinct media directly linked to each tag, across both tag types. */
+export const tagMediaCounts = pgTable("tag_media_counts", {
+	tagId: uuid("tag_id")
+		.primaryKey()
+		.references(() => tags.id, { onDelete: "cascade" }),
+	mediaCount: bigint("media_count", { mode: "number" }).notNull(),
+});
+
+const bitmapBlock = customType<{ data: string }>({
+	dataType: () => "bit(4096)",
+});
+
+export const tagBitmaps = pgTable(
+	"tag_bitmaps",
+	{
+		tagId: uuid("tag_id")
+			.notNull()
+			.references(() => tagMediaCounts.tagId, { onDelete: "cascade" }),
+		blockNo: bigint("block_no", { mode: "number" }).notNull(),
+		bits: bitmapBlock("bits").notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.tagId, table.blockNo] })],
+);
 
 export const tagDictionaryTags = pgTable(
 	"tag_dictionary_tags",

@@ -1,0 +1,189 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "16653d2c-865f-42eb-b079-b98efb5693a1",
+  "prevIds": [
+    "8fd7ab4d-d0ec-4908-b969-7738266fa68c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "tag_bitmaps"
+      ],
+      "writes": [
+        "s|tbl|public.tag_bitmaps",
+        "n|tbl|public.tag_bitmaps",
+        "e|tbl|public.tag_bitmaps",
+        "n|rel|public.tag_bitmaps",
+        "n|type|public.tag_bitmaps",
+        "n|rel|public.tag_bitmaps_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "media",
+        "bitmap_slot"
+      ],
+      "writes": [
+        "s|col|public.media.bitmap_slot",
+        "n|col|public.media.bitmap_slot",
+        "e|col|public.media.bitmap_slot"
+      ],
+      "reads": [
+        "n|tbl|public.media",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "tag_bitmaps"
+      ],
+      "writes": [
+        "s|fk|public.tag_bitmaps.tag_bitmaps_tag_id_tag_media_counts_tag_id_fkey",
+        "n|fk|public.tag_bitmaps.tag_bitmaps_tag_id_tag_media_counts_tag_id_fkey",
+        "e|fk|public.tag_bitmaps.tag_bitmaps_tag_id_tag_media_counts_tag_id_fkey",
+        "n|con|public.tag_bitmaps.tag_bitmaps_tag_id_tag_media_counts_tag_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.tag_bitmaps",
+        "n|sch|public",
+        "n|tbl|public.tag_media_counts",
+        "n|sch|public",
+        "n|col|public.tag_bitmaps.tag_id",
+        "n|col|public.tag_media_counts.tag_id",
+        "e|uniqueness|public.tag_media_counts.tag_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "tag_bitmaps",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media",
+        "name": "bitmap_slot",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": {
+          "type": "always",
+          "name": "media_bitmap_slot_seq",
+          "increment": "1",
+          "startWith": "1",
+          "minValue": "1",
+          "maxValue": "9223372036854775807",
+          "cache": 1,
+          "cycle": false
+        },
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_bitmaps",
+        "name": "tag_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_bitmaps",
+        "name": "block_no",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_bitmaps",
+        "name": "bits",
+        "type": "bit(4096)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_bitmaps",
+        "name": "tag_bitmaps_tag_id_tag_media_counts_tag_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tag_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "tag_media_counts",
+        "columnsTo": [
+          "tag_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_bitmaps",
+        "name": "tag_bitmaps_pkey",
+        "columns": [
+          "tag_id",
+          "block_no"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
