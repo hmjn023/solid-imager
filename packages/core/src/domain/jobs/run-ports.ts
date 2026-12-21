@@ -1,3 +1,4 @@
+import type { MediaProcessingClaim } from "../processing/schemas";
 import type { Transaction } from "../interfaces/transaction-manager";
 import type {
 	JobStatus,
@@ -36,6 +37,12 @@ export type Job = {
 /** In-memory work prepared by a processor, never serialized into a job. */
 export type JobOutput = {
 	media?: {
+		/** Used only after the entire set of input revisions and tickets has been locked. */
+		ai?: {
+			claim: MediaProcessingClaim;
+			write: NonNullable<JobOutput["write"]>;
+			verify: () => void;
+		};
 		cleanup: () => Promise<void>;
 		heartbeat: () => Promise<void>;
 		settle: (
@@ -191,6 +198,8 @@ export type RunClaims = {
 			createdBefore?: Date;
 			preferStandalone?: boolean;
 			standaloneOnly?: boolean;
+			/** Limit counts execution slots. Rows sharing a token run serially in one slot. */
+			groupAi?: boolean;
 		},
 	): Promise<Job[]>;
 	renewLease(
@@ -201,7 +210,15 @@ export type RunClaims = {
 	requeueStaleInProgress(): Promise<number>;
 };
 
+export type PreparedAiJob = {
+	job: Job;
+	output: JobOutput;
+	result: Extract<JobAttemptOutcome, { status: "completed" }>["result"];
+};
+
 export type RunCompletion = {
+	/** False only when no writes committed and individual settlement is required. */
+	finishAiBatch?(items: readonly PreparedAiJob[]): Promise<boolean>;
 	/** Resolves cancellation and the outcome atomically. Pending means a scheduled retry, null means lost ownership. */
 	finishAttempt(
 		id: string,
@@ -214,7 +231,10 @@ export type RunCompletion = {
 
 export type PublicationQueue = Pick<RunAdmission, "create" | "createIfUnique"> &
 	Pick<BatchRuns, "setBatchTotal"> &
-	Pick<RunControl, "setArtifact">;
+	Pick<RunControl, "setArtifact"> & {
+		/** Register a write on the enclosing transaction, after validation and before final lease checks. */
+		beforeSettlement?: (write: (tx: Transaction) => Promise<void>) => void;
+	};
 export type MediaRuns = RunAdmission & Pick<RunControl, "findById" | "update">;
 export type RunWorker = RunClaims &
 	RunCompletion &

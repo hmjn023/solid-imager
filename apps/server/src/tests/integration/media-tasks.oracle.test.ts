@@ -735,6 +735,57 @@ it.each([
 	},
 );
 
+it("rolls back metadata while the sibling thumbnail is busy and reacquires both on retry", async () => {
+	await db.delete(jobs);
+	await db.delete(mediaProcessingStates);
+	await states.request(id, mediaTask("thumbnail", config));
+	const standalone = await states.claim(["thumbnail"]);
+	if (!standalone) throw new Error("Expected a thumbnail claim");
+	await JobRepository.create({
+		type: "processMedia",
+		mediaSourceId: source,
+		payload: { mediaId: id, sourcePath: dir },
+	});
+	const [job] = await JobRepository.claimPending(1);
+	const output: JobOutput = {};
+	const spy = vi.spyOn(states, "claimTicket");
+	const controller = new AbortController();
+	const processing = runTicket(
+		job,
+		output,
+		{
+			targets: [
+				{ mediaId: id, kind: "metadata" },
+				{ mediaId: id, kind: "thumbnail" },
+			],
+			force: true,
+			ingestion: { skipMetadataExtraction: false },
+		},
+		controller.signal,
+	);
+	try {
+		await vi.waitFor(() => expect(spy).toHaveBeenCalled());
+		expect(await states.list(id)).toMatchObject([
+			{
+				claimToken: standalone.claimToken,
+				input: { task: { kind: "thumbnail" } },
+			},
+		]);
+		expect(await states.fail(standalone, "released", false)).toBe(true);
+		expect(await processing).toBe(true);
+		const acquired = await states.list(id);
+		expect(acquired).toHaveLength(2);
+		for (const state of acquired) expect(state.claimToken).toBe(job.claimToken);
+	} finally {
+		controller.abort();
+		await processing.catch(() => {});
+		spy.mockRestore();
+		await output.media?.cleanup();
+		await db.delete(jobs);
+		await db.delete(mediaProcessingStates);
+	}
+});
+
 it("restores the previous pair after interrupted publication and ignores a newer replacement", async () => {
 	const { stageThumbnails, recoverThumbnailPublication } =
 		await import("~/infrastructure/jobs/thumbnails");

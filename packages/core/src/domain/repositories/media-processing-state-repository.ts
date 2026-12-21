@@ -18,13 +18,14 @@ export interface IMediaProcessingStateRepository {
 		tx: Transaction,
 	): Promise<void>;
 	hasDue(): Promise<boolean>;
+	/** Claim one image's tasks together. On contention (null), the caller must roll back the transaction. */
 	claimTicket(
 		mediaId: string,
-		task: MediaTask,
+		tasks: MediaTask[],
 		ticketId: string,
 		token: string,
 		tx: Transaction,
-	): Promise<MediaProcessingClaim | null>;
+	): Promise<MediaProcessingClaim[] | null>;
 	list(mediaId: string): Promise<MediaProcessingState[]>;
 	claim(
 		kinds: MediaTaskKind[],
