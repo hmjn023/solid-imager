@@ -17,7 +17,7 @@ export async function serve(
 	data: Dataset,
 	profile: string,
 	signal: AbortSignal,
-	run: (client: Client, url: string) => Promise<void>,
+	run: (client: Client, url: string, pid: number) => Promise<void>,
 ) {
 	const root = resolve(import.meta.dir, "../..");
 	const { routeTreePath } = await prepareRuntimeDirectory(dir);
@@ -111,7 +111,7 @@ export async function serve(
 			ready.media[0]?.id !== data.rows[0].id
 		)
 			throw Error("Wrong isolated dataset");
-		if (profile !== "tauri") return await run(client, url);
+		if (profile !== "tauri") return await run(client, url, server.pid);
 		const spaPort = freePort();
 		env.E2E_TAURI_PORT = spaPort;
 		env.E2E_TAURI_HMR_PORT = spaPort;
@@ -127,7 +127,7 @@ export async function serve(
 					signal: AbortSignal.timeout(2000),
 				}).catch(() => null);
 				await res?.body?.cancel();
-				if (res?.ok) return await run(client, origin);
+				if (res?.ok) return await run(client, origin, server.pid);
 				await Bun.sleep(100);
 			}
 			throw Error("SPA preview did not start");

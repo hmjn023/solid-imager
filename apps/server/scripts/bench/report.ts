@@ -26,6 +26,16 @@ export function quantiles(values: number[]) {
 	};
 }
 
+export const memoryPlan = (smoke: boolean) => ({
+	warmup: smoke ? 1 : 5,
+	step: smoke ? 1 : 10,
+	cycles: smoke ? 2 : 100,
+	contexts: 3,
+	viewport: "1440x900",
+	motion: "reduce",
+	settleMs: 500,
+	forcedGC: true,
+});
 export class Report {
 	readonly dir = resolve(
 		"test-results/bench",
@@ -80,6 +90,7 @@ export class Report {
 			bun: Bun.version,
 			build: "production",
 			browser: "",
+			...(suite === "memory" ? memoryPlan(smoke) : {}),
 			...(suite === "web" || suite === "tauri" || suite === "all"
 				? { viewport: "1440x900", motion: "reduce", contexts: smoke ? 1 : 30 }
 				: {}),

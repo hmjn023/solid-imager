@@ -8,6 +8,7 @@ import { measureSearch } from "./search";
 import { Report, compare } from "./report";
 import { assertSafeRuntimeDir } from "../isolated-runtime";
 import { measureJobs } from "./jobs";
+import { measureMemory } from "./memory";
 import { measureWeb } from "./web";
 import { serve } from "./server";
 import { localPostgres } from "./postgres";
@@ -20,6 +21,7 @@ const suites = [
 	...basic,
 	"all",
 	"tauri",
+	"memory",
 	"vector",
 	"embedding",
 	"tagging",
@@ -121,7 +123,7 @@ async function main() {
 						data,
 						target,
 						controller.signal,
-						async (client, url) => {
+						async (client, url, pid) => {
 							if (batch) return measureJobs(report, client, data, dir, target);
 							if (target === "api")
 								return measureSearch(
@@ -131,6 +133,8 @@ async function main() {
 										client.media.search({ params, sourceId }),
 									true,
 								);
+							if (target === "memory")
+								return measureMemory(report, url, data, pid);
 							await measureWeb(report, url, data);
 						},
 					);

@@ -170,6 +170,7 @@ bun run bench compare <変更前の結果ディレクトリ> <変更後の結果
 
 - `bun run bench vector` は固定の768次元ベクトルを登録して既知の近傍10件を検証する。推論は含めない。
 - `bun run bench db --postgres` と `bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
+- `bun run bench memory --size 10000 --seed 42` はビューアー開閉、隣の画像との往復、検索一覧と詳細の往復を別々の Chromium コンテキストで実行する。5回の予熱後、0〜100回を10回ごとに500ms待って強制GCを2回実行し、JSヒープ、DOMノード数、イベントリスナー数、ドキュメント数、LinuxではサーバーのRSSも記録する。`samples.jsonl` は時系列、`.delta` は最終値と予熱後の差。`--smoke` は予熱1回、計測2回。
 - `bun run bench tauri` は E2E の Tauri SPA を Chromium で実行する。ネイティブ WebView と IPC の時間は含まない。
 - `bun run bench import` は新規ローカルソース登録から初期同期完了までを測り、ファイル名と件数を確認する。後続ジョブの完了時間は含まない。
 - `bun run bench tagging` と `bun run bench embedding` は CPU で実モデルを使う。ネイティブモジュールとモデルキャッシュを事前に用意する。E2E 用の縮小推論を無効にし、初回バッチ（ロード込み）を cold として分離する。個別時刻が公開されない場合はバッチ全体の観測時間と処理速度を使う。missing は時間集計から外した件数を表す。
