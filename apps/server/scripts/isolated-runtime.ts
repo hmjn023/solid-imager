@@ -19,7 +19,7 @@ import {
   E2E_SOURCE_NAME,
 } from "../src/tests/e2e/support/fixture";
 
-const appRoot = path.resolve(import.meta.dir, "..");
+const appRoot = path.resolve(import.meta.dirname, "..");
 // Three pages cover restored scrolling and the next-page fetch while avoiding
 // the I/O cost of the oversized fixture used by older runs.
 const E2E_PAGINATED_MEDIA_COUNT = 600;

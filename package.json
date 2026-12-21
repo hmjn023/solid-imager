@@ -8,6 +8,7 @@
   ],
   "type": "module",
   "scripts": {
+    "bench": "bun run --cwd apps/server bench",
     "dev": "bun --filter @solid-imager/server dev",
     "build": "bun --filter '*' build",
     "start": "bun --filter @solid-imager/server start",
