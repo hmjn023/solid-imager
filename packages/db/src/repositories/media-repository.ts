@@ -1407,18 +1407,21 @@ export function createMediaRepository(
 		 * Retrieves a specific media item by its ID.
 		 */
 		async clearAiAssociations(mediaId, tx) {
+			const ids = Array.isArray(mediaId) ? mediaId : [mediaId];
+			if (!ids.length) return;
 			const client = getExecutor(tx);
 			await lockTagNames(client, true);
 			// Serialize replacement even when this media has no AI associations yet.
 			await client
 				.select({ id: medias.id })
 				.from(medias)
-				.where(eq(medias.id, mediaId))
+				.where(inArray(medias.id, ids))
+				.orderBy(medias.id)
 				.for("update");
 			for (const table of [mediaTags, mediaCharacters, mediaIps]) {
 				await client
 					.delete(table)
-					.where(and(eq(table.mediaId, mediaId), eq(table.source, "AI")));
+					.where(and(inArray(table.mediaId, ids), eq(table.source, "AI")));
 			}
 		},
 

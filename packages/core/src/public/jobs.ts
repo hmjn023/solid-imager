@@ -1,3 +1,4 @@
+export { batchedWrite } from "../domain/jobs/batched-write";
 export type {
 	JobDto,
 	JobListRequest,
@@ -25,6 +26,7 @@ export {
 } from "../domain/jobs/schemas";
 export type {
 	BatchProgress,
+	PreparedAiJob,
 	JobOutput,
 	RunAdmission,
 	BatchRuns,

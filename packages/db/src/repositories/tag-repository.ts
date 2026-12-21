@@ -80,24 +80,40 @@ export async function resolveTagAssignments(
 	tagsToInsert: Parameters<TagRepositoryDef["addTagsToMedia"]>[1],
 	source: string,
 ) {
-	if (!tagsToInsert.length) return [];
+	return (await resolveAssignments(exec, [tagsToInsert], source))[0];
+}
+type TagList = Parameters<TagRepositoryDef["addTagsToMedia"]>[1];
+async function resolveAssignments(
+	exec: DrizzleExecutor,
+	lists: TagList[],
+	source: string,
+) {
+	const all = lists.flat();
+	if (!all.length) return lists.map(() => []);
 	await lockTagNames(exec, true);
 	const redirects = await resolveTagNameRedirects(
 		exec,
-		tagsToInsert.map(({ name }) => name),
+		all.map((t) => t.name),
 	);
-	const assignments = new Map<string, (typeof tagsToInsert)[number]>();
-	for (const tag of tagsToInsert) {
-		const name = redirects.get(tag.name)?.name ?? tag.name;
-		const key = `${tag.type}:${name}`;
-		if (name === tag.name || !assignments.has(key)) {
-			assignments.set(key, { ...tag, name });
+	const resolved = lists.map((tagsToInsert) => {
+		const assignments = new Map<string, (typeof tagsToInsert)[number]>();
+		for (const tag of tagsToInsert) {
+			const name = redirects.get(tag.name)?.name ?? tag.name;
+			const key = `${tag.type}:${name}`;
+			if (name === tag.name || !assignments.has(key)) {
+				assignments.set(key, { ...tag, name });
+			}
 		}
+		return [...assignments.values()];
+	});
+	const tagAttributes = new Map<string, string | null>();
+	for (const list of resolved) {
+		// Within an image the last attribute wins. Across images retain the first non-null value, as sequential upserts do.
+		for (const [name, attribute] of new Map(
+			list.map((tag) => [tag.name, tag.attribute ?? null]),
+		))
+			tagAttributes.set(name, tagAttributes.get(name) ?? attribute);
 	}
-	const resolvedTags = [...assignments.values()];
-	const tagAttributes = new Map(
-		resolvedTags.map((tag) => [tag.name, tag.attribute ?? null]),
-	);
 	const uniqueTagNames = [...tagAttributes.keys()].sort(compareTagNames);
 
 	await exec
@@ -122,16 +138,62 @@ export async function resolveTagAssignments(
 		.where(inArray(tags.name, uniqueTagNames));
 
 	const allTagsMap = new Map(allTags.map((t) => [t.name, t]));
-	return resolvedTags.map((tagToInsert) => {
-		const foundTag = allTagsMap.get(tagToInsert.name);
-		if (!foundTag)
-			throw new Error(`Tag ${tagToInsert.name} not found after insertion`);
-		return {
-			tagId: foundTag.id,
-			tagType: tagToInsert.type,
-			confidence: tagToInsert.confidence ?? null,
-		};
-	});
+	return resolved.map((list) =>
+		list.map((tagToInsert) => {
+			const foundTag = allTagsMap.get(tagToInsert.name);
+			if (!foundTag)
+				throw new Error(`Tag ${tagToInsert.name} not found after insertion`);
+			return {
+				tagId: foundTag.id,
+				tagType: tagToInsert.type,
+				confidence: tagToInsert.confidence ?? null,
+			};
+		}),
+	);
+}
+
+async function insertMediaTags(
+	exec: DrizzleExecutor,
+	items: { mediaId: string; tags: TagList }[],
+	source: string,
+) {
+	const assignments = await resolveAssignments(
+		exec,
+		items.map((item) => item.tags),
+		source,
+	);
+	const mediaTagsToInsert = assignments
+		.flatMap((list, index) =>
+			list.map((item) => ({ ...item, mediaId: items[index].mediaId, source })),
+		)
+		.sort(
+			(a, b) =>
+				compareTagNames(a.tagId, b.tagId) ||
+				compareTagNames(a.mediaId, b.mediaId),
+		);
+	if (mediaTagsToInsert.length > 0) {
+		let sourceUpdateSql = sql`excluded.source`;
+		let confidenceUpdateSql = sql`excluded.confidence`;
+
+		if (source === "AI") {
+			sourceUpdateSql = sql`CASE WHEN media_tags.source = 'AI' THEN excluded.source ELSE media_tags.source END`;
+			confidenceUpdateSql = sql`CASE WHEN media_tags.source = 'AI' THEN excluded.confidence ELSE media_tags.confidence END`;
+		} else if (source === "manual") {
+			sourceUpdateSql = sql`CASE WHEN media_tags.source IN ('AI', 'manual') THEN excluded.source ELSE media_tags.source END`;
+			confidenceUpdateSql = sql`CASE WHEN media_tags.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_tags.confidence END`;
+		}
+
+		await exec
+			.insert(mediaTags)
+			.values(mediaTagsToInsert)
+			.onConflictDoUpdate({
+				target: [mediaTags.mediaId, mediaTags.tagId, mediaTags.tagType],
+				set: {
+					confidence: confidenceUpdateSql,
+					source: sourceUpdateSql,
+				},
+			});
+	}
 }
 
 export function createTagRepository(
@@ -290,6 +352,9 @@ export function createTagRepository(
 			}
 		},
 
+		async addAiTagsMany(items, tx) {
+			await insertMediaTags(getExecutor(tx), items, "AI");
+		},
 		async addTagsToMedia(
 			mediaId: string,
 			tagsToInsert: {
@@ -304,38 +369,11 @@ export function createTagRepository(
 			try {
 				const execute = async (exec: DrizzleExecutor) => {
 					if (tagsToInsert.length === 0) return;
-					const assignments = await resolveTagAssignments(
+					await insertMediaTags(
 						exec,
-						tagsToInsert,
+						[{ mediaId, tags: tagsToInsert }],
 						source,
 					);
-					const mediaTagsToInsert = assignments
-						.map((item) => ({ ...item, mediaId, source }))
-						.sort((left, right) => compareTagNames(left.tagId, right.tagId));
-
-					if (mediaTagsToInsert.length > 0) {
-						let sourceUpdateSql = sql`excluded.source`;
-						let confidenceUpdateSql = sql`excluded.confidence`;
-
-						if (source === "AI") {
-							sourceUpdateSql = sql`CASE WHEN media_tags.source = 'AI' THEN excluded.source ELSE media_tags.source END`;
-							confidenceUpdateSql = sql`CASE WHEN media_tags.source = 'AI' THEN excluded.confidence ELSE media_tags.confidence END`;
-						} else if (source === "manual") {
-							sourceUpdateSql = sql`CASE WHEN media_tags.source IN ('AI', 'manual') THEN excluded.source ELSE media_tags.source END`;
-							confidenceUpdateSql = sql`CASE WHEN media_tags.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_tags.confidence END`;
-						}
-
-						await exec
-							.insert(mediaTags)
-							.values(mediaTagsToInsert)
-							.onConflictDoUpdate({
-								target: [mediaTags.mediaId, mediaTags.tagId, mediaTags.tagType],
-								set: {
-									confidence: confidenceUpdateSql,
-									source: sourceUpdateSql,
-								},
-							});
-					}
 				};
 
 				if (tx) {

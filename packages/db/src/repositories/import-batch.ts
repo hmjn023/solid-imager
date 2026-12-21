@@ -169,20 +169,36 @@ export async function settleImportTarget(
 			: failed
 				? "failed"
 				: "processed";
+	await advanceImportProgress(tx, context.importBatchId, key);
+}
+
+export async function advanceImportProgress(
+	tx: Executor,
+	parentId: string,
+	key: "processed" | "failed" | "cancelled",
+	amount = 1,
+	parentType?: "batch_embedding_parent",
+) {
 	const payload = normalizedPayloadExpression();
-	const done = sql`coalesce(${payload}->>'collecting','false') <> 'true' AND (${payload}->>'processed')::int + (${payload}->>'failed')::int + coalesce((${payload}->>'cancelled')::int,0) + 1 >= (${payload}->>'total')::int`;
-	await tx
+	const done = sql`coalesce(${payload}->>'collecting','false') <> 'true' AND (${payload}->>'processed')::int + (${payload}->>'failed')::int + coalesce((${payload}->>'cancelled')::int,0) + ${amount}::int >= (${payload}->>'total')::int`;
+	const updated = await tx
 		.update(jobs)
 		.set({
-			payload: sql`${payload} || jsonb_build_object(${key}::text, coalesce((${payload}->>${key})::int,0) + 1)`,
+			payload: sql`${payload} || jsonb_build_object(${key}::text, coalesce((${payload}->>${key})::int,0) + ${amount}::int)`,
 			status: sql`CASE WHEN ${done} THEN (CASE WHEN cancel_requested_at IS NOT NULL THEN 'cancelled' WHEN ${payload}->>'scanFailed'='true' OR ${key === "failed"} OR (${payload}->>'failed')::int > 0 THEN 'failed' WHEN ${key === "cancelled"} OR coalesce((${payload}->>'cancelled')::int,0)>0 THEN 'cancelled' ELSE 'completed' END)::job_status ELSE status END`,
 			finishedAt: sql`CASE WHEN ${done} THEN NOW() ELSE NULL END`,
 			cancelledAt: sql`CASE WHEN ${done} AND (cancel_requested_at IS NOT NULL OR coalesce((${payload}->>'cancelled')::int,0)>0 OR ${key === "cancelled"}) THEN NOW() END`,
 			updatedAt: new Date(),
 		})
 		.where(
-			and(eq(jobs.id, context.importBatchId), eq(jobs.status, "in_progress")),
-		);
+			and(
+				eq(jobs.id, parentId),
+				eq(jobs.status, "in_progress"),
+				parentType ? eq(jobs.type, parentType) : undefined,
+			),
+		)
+		.returning({ id: jobs.id });
+	if (parentType && !updated.length) throw new Error("Missing fixed batch");
 }
 
 /** A preparation job stays active until it has persisted all enabled follow-up stages. */

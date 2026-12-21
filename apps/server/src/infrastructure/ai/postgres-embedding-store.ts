@@ -1,4 +1,8 @@
-import type { VectorJobAttempt } from "@solid-imager/core/jobs";
+import { batchedWrite } from "@solid-imager/core/jobs";
+import type {
+	PublicationQueue,
+	VectorJobAttempt,
+} from "@solid-imager/core/jobs";
 import type {
 	IEmbeddingStore,
 	RelatedEmbeddingReader,
@@ -26,6 +30,39 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { tryCurrentRegionVectorProfile } from "../jobs/region-vectors";
+
+async function insertEmbeddings(
+	database: DrizzleExecutor,
+	records: ImageEmbedding[],
+) {
+	await database
+		.insert(imageEmbeddings)
+		.values(
+			records.map((record) => ({
+				mediaId: record.mediaId,
+				embedding: record.vector,
+				model: record.model,
+				version: record.version,
+				mediaModifiedAt: record.mediaModifiedAt,
+			})),
+		)
+		.onConflictDoUpdate({
+			target: [
+				imageEmbeddings.mediaId,
+				imageEmbeddings.model,
+				imageEmbeddings.version,
+			],
+			set: {
+				embedding: sql`excluded.embedding`,
+				mediaModifiedAt: sql`excluded.media_modified_at`,
+				updatedAt: new Date(),
+			},
+			setWhere: sql`${imageEmbeddings.mediaModifiedAt} <= excluded.media_modified_at`,
+		});
+}
+const saveEmbeddings = batchedWrite<ImageEmbedding>((tx, records) =>
+	insertEmbeddings(requireJobTransaction(tx), records),
+);
 
 /** An independent image/text embedding space; CCIP vectors are never read here. */
 export class PostgresEmbeddingStore
@@ -71,42 +108,21 @@ export class PostgresEmbeddingStore
 			record.version !== EMBEDDING_GEMMA_VERSION
 		)
 			throw new Error("Incompatible embedding space");
-		const save = (database: DrizzleExecutor) =>
-			database
-				.insert(imageEmbeddings)
-				.values({
-					mediaId: record.mediaId,
-					embedding,
-					model: record.model,
-					version: record.version,
-					mediaModifiedAt: record.mediaModifiedAt,
-				})
-				.onConflictDoUpdate({
-					target: [
-						imageEmbeddings.mediaId,
-						imageEmbeddings.model,
-						imageEmbeddings.version,
-					],
-					set: {
-						embedding,
-						mediaModifiedAt: record.mediaModifiedAt,
-						updatedAt: new Date(),
-					},
-					setWhere: sql`${imageEmbeddings.mediaModifiedAt} <= ${record.mediaModifiedAt}`,
-				});
+		const validated = { ...record, vector: embedding };
 		if (owner) {
-			const persist = async (tx: DrizzleExecutor) => {
+			const persist = async (tx: DrizzleExecutor, queue?: PublicationQueue) => {
 				await lockVectorWrite(tx, owner, "extract_embedding_vector", [record]);
-				await save(tx);
+				await saveEmbeddings(tx, validated, queue);
 				if (!owner.output)
 					await lockVectorWrite(tx, owner, "extract_embedding_vector", [
 						record,
 					]);
 			};
 			if (owner.output)
-				owner.output.write = (tx) => persist(requireJobTransaction(tx));
+				owner.output.write = (tx, queue) =>
+					persist(requireJobTransaction(tx), queue);
 			else await this.database.transaction(persist);
-		} else await save(this.database);
+		} else await insertEmbeddings(this.database, [validated]);
 	}
 
 	/** A raw distance ORDER BY lets pgvector stop its HNSW scan at the requested limit. */

@@ -4,6 +4,7 @@ import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { randomUUID } from "node:crypto";
 import {
 	relations,
+	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
 	type DrizzleExecutor,
@@ -775,7 +776,211 @@ describe("persisted import, attempt and batch transitions", () => {
 		await database
 			.insert(jobs)
 			.values(Array.from({ length: 100 }, () => ({ type: "processMedia" })));
-		expect(await repositories.job.peekPendingTypes()).toBeNull();
+		await database.insert(jobs).values({ type: "generate_thumbnail" });
+		expect((await repositories.job.peekPendingTypes())?.sort()).toEqual([
+			"generate_thumbnail",
+			"import_register",
+			"processMedia",
+		]);
+		await database
+			.insert(jobs)
+			.values(Array.from({ length: 100 }, () => ({ type: "downloadImage" })));
+		await database.insert(jobs).values(
+			Array.from({ length: 100 }, () => ({
+				type: "extract_embedding_vector",
+			})),
+		);
+		expect((await repositories.job.peekPendingTypes())?.sort()).toEqual([
+			"downloadImage",
+			"extract_embedding_vector",
+			"generate_thumbnail",
+			"import_register",
+			"processMedia",
+		]);
+	});
+
+	it("merges AI types by priority, skipping blocked and late jobs without exceeding the pool", async () => {
+		const date = (day: number) => new Date(Date.UTC(2026, 0, day));
+		const [parent] = await database
+			.insert(jobs)
+			.values({ type: "batch_embedding_parent", status: "in_progress" })
+			.returning();
+		const [, child, single, other] = await database
+			.insert(jobs)
+			.values([
+				{ type: "auto_tagging", payload: { importBatchId: parent.id } },
+				{
+					type: "extract_embedding_vector",
+					parentId: parent.id,
+					createdAt: date(1),
+				},
+				{ type: "extract_embedding_vector", createdAt: date(4) },
+				{ type: "extract_embedding_batch", createdAt: date(3) },
+				{
+					type: "extract_embedding_vector",
+					createdAt: date(2),
+					payload: { importBatchId: parent.id },
+				},
+				{ type: "extract_embedding_batch", createdAt: date(6) },
+			])
+			.returning();
+		const options = {
+			includeTypes: ["extract_embedding_vector", "extract_embedding_batch"],
+			poolLimit: 3,
+			createdBefore: date(5),
+			preferStandalone: true,
+		};
+		const claim = async (limit: number) =>
+			(await repositories.job.claimPending(limit, options)).map(
+				(job) => job.id,
+			);
+		expect(await claim(1)).toEqual([other.id]);
+		expect(await claim(1)).toEqual([single.id]);
+		expect(await claim(3)).toEqual([child.id]);
+		expect(await claim(1)).toEqual([]);
+		expect(
+			await repositories.job.claimPending(1, { ...options, poolLimit: 4 }),
+		).toEqual([]);
+	});
+
+	it.each([
+		["auto_tagging", "bulk_tagging_parent"],
+		["extract_ccip_vector", "batch_ccip_parent"],
+	])(
+		"keeps %s image attempts independent while sharing one pool slot",
+		async (type, parentType) => {
+			const repo = repositories.job;
+			const [parent] = await database
+				.insert(jobs)
+				.values({
+					type: parentType,
+					status: "in_progress",
+					payload: { total: 26, processed: 0, failed: 0 },
+				})
+				.returning();
+			await database.insert(jobs).values(
+				Array.from({ length: 26 }, () => ({
+					type,
+					parentId: parent.id,
+					mediaSourceId: SOURCE_ID,
+					payload: { mediaId: randomUUID() },
+				})),
+			);
+			const claim = () =>
+				repo.claimPending(1, {
+					poolLimit: 1,
+					preferStandalone: true,
+					groupAi: true,
+					includeTypes: [type],
+				});
+			const first = await claim();
+			expect(first).toHaveLength(25);
+			expect(new Set(first.map((j) => j.claimToken)).size).toBe(1);
+			expect(await claim()).toEqual([]);
+			const items = first.map((job) => ({
+				job,
+				result: { success: true },
+				output: { progress: { processed: 1, failed: 0 } },
+			}));
+			// A late write failure must roll back previously published members.
+			const broken = items.map((item, index) => ({
+				...item,
+				output: {
+					...item.output,
+					write: async (tx: unknown) => {
+						if (index === 0)
+							await requireJobTransaction(tx)
+								.update(mediaSources)
+								.set({ name: "rolled back" })
+								.where(eq(mediaSources.id, SOURCE_ID));
+						if (index === 1) throw new Error("write failure");
+					},
+				},
+			}));
+			expect(await repo.finishAiBatch?.(broken)).toBe(false);
+			const [source] = await database
+				.select({ name: mediaSources.name })
+				.from(mediaSources)
+				.where(eq(mediaSources.id, SOURCE_ID));
+			expect(source.name).toBe("State test");
+			expect((await repo.findById(parent.id))?.payload).toMatchObject({
+				processed: 0,
+			});
+			expect(await repo.finishAiBatch?.(items)).toBe(true);
+			expect(await repo.finishAiBatch?.(items)).toBe(false);
+			expect(await repo.findById(parent.id)).toMatchObject({
+				status: "in_progress",
+				payload: { processed: 25 },
+			});
+			const [last] = await claim();
+			expect(last.claimToken).not.toBe(first[0].claimToken);
+			expect(
+				await repo.finishAttempt(
+					last.id,
+					1,
+					{ status: "completed", result: {} },
+					last.claimToken,
+					items[0].output,
+				),
+			).toBe("completed");
+			expect(await repo.findById(parent.id)).toMatchObject({
+				status: "completed",
+				payload: { processed: 26, failed: 0 },
+			});
+		},
+	);
+
+	it("rejects cancelled group members before publishing and accepts only live siblings", async () => {
+		const repo = repositories.job;
+		const [parent] = await database
+			.insert(jobs)
+			.values({
+				type: "bulk_tagging_parent",
+				status: "in_progress",
+				payload: { total: 3, processed: 0, failed: 0 },
+			})
+			.returning();
+		await database.insert(jobs).values(
+			Array.from({ length: 3 }, () => ({
+				type: "auto_tagging",
+				parentId: parent.id,
+				mediaSourceId: SOURCE_ID,
+				payload: { mediaId: randomUUID() },
+			})),
+		);
+		const claimed = await repo.claimPending(1, {
+			includeTypes: ["auto_tagging"],
+			poolLimit: 1,
+			preferStandalone: true,
+			groupAi: true,
+		});
+		expect(claimed).toHaveLength(3);
+		await database
+			.update(jobs)
+			.set({ cancelRequestedAt: new Date() })
+			.where(eq(jobs.id, claimed[0].id));
+		const write = vi.fn(async () => {});
+		const items = claimed.map((job) => ({
+			job,
+			result: {},
+			output: { write, progress: { processed: 1, failed: 0 } },
+		}));
+		expect(await repo.finishAiBatch?.(items)).toBe(false);
+		expect(write).not.toHaveBeenCalled();
+		expect(await repo.finishAiBatch?.(items.slice(1))).toBe(true);
+		expect(
+			await repo.finishAttempt(
+				claimed[0].id,
+				1,
+				{ status: "completed", result: {} },
+				claimed[0].claimToken,
+				items[0].output,
+			),
+		).toBe("cancelled");
+		expect(write).toHaveBeenCalledTimes(2);
+		expect((await repo.findById(parent.id))?.payload).toMatchObject({
+			processed: 2,
+		});
 	});
 
 	it("does not claim legacy pending parents even when explicitly included", async () => {
@@ -1162,6 +1367,41 @@ describe("persisted import, attempt and batch transitions", () => {
 			finishedAt: expect.any(Date),
 			payload: { total: 2, processed: 2, failed: 0 },
 		});
+	});
+
+	it("publishes parent counts and work from the same database snapshot", async () => {
+		const parent = await database.transaction((tx) =>
+			createImportBatch(tx, SOURCE_ID, [
+				{ label: "first", work: { type: "processMedia" } },
+				{ label: "second", work: { type: "processMedia" } },
+			]),
+		);
+		const [child] = await repositories.job.claimPending(1);
+		const stale = await repositories.job.findById(parent.id);
+		expect(stale?.payload).toMatchObject({ processed: 0 });
+		await repositories.job.finishAttempt(
+			child.id,
+			child.attemptCount ?? 0,
+			{ status: "completed", result: null },
+			child.claimToken,
+		);
+		const onEvent = vi.fn();
+		const unsubscribe = RealtimeEventBus.subscribeToJobs(onEvent);
+		try {
+			// A worker finished after the initial status read.
+			await notifyBatchState({ findById: async () => stale }, parent.id);
+			expect(onEvent).toHaveBeenCalledWith({
+				event: "job-progress",
+				data: expect.objectContaining({
+					jobId: parent.id,
+					processed: 1,
+					total: 2,
+					importWork: { settled: 1, total: 2, completionRatio: 0.5 },
+				}),
+			});
+		} finally {
+			unsubscribe();
+		}
 	});
 
 	it("reports settled import work before the target is finished", async () => {

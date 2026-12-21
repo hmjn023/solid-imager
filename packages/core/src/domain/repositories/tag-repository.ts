@@ -18,6 +18,13 @@ export type TagRepository = {
 
 	// Associations
 	findByMediaId(mediaId: string, tx?: Transaction): Promise<MediaTag[]>;
+	addAiTagsMany?(
+		items: {
+			mediaId: string;
+			tags: Parameters<TagRepository["addTagsToMedia"]>[1];
+		}[],
+		tx: Transaction,
+	): Promise<void>;
 	addTagsToMedia(
 		mediaId: string,
 		tags: {

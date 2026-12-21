@@ -31,7 +31,6 @@ const dispatchedChildPayloadSchema = z.union([
 	z.object({ mediaIds: z.array(z.uuid()) }),
 ]);
 
-const EXTRACTION_JOB_BATCH_SIZE = 25;
 const CHILD_INSERT_CHUNK = 500;
 
 function extractDispatchedMediaIds(payload: unknown): string[] {
@@ -160,32 +159,14 @@ export async function processBatchCcipDispatchJob(
 				);
 			});
 
-		const rowsBySource = new Map<string, typeof targetRows>();
-		for (const row of targetRows) {
-			const sourceRows = rowsBySource.get(row.mediaSourceId) ?? [];
-			sourceRows.push(row);
-			rowsBySource.set(row.mediaSourceId, sourceRows);
-		}
-		const jobRows: NewJob[] = [];
-		for (const [sourceId, sourceRows] of rowsBySource) {
-			for (
-				let index = 0;
-				index < sourceRows.length;
-				index += EXTRACTION_JOB_BATCH_SIZE
-			) {
-				jobRows.push({
-					type: "extract_ccip_vector",
-					mediaSourceId: sourceId,
-					parentId,
-					payload: {
-						mediaIds: sourceRows
-							.slice(index, index + EXTRACTION_JOB_BATCH_SIZE)
-							.map((row) => row.id),
-						force,
-					},
-				});
-			}
-		}
+		// Keep a durable retry boundary per image. The worker batches compatible
+		// tickets at claim time, and still accepts older mediaIds chunks.
+		const jobRows: NewJob[] = targetRows.map((row) => ({
+			type: "extract_ccip_vector",
+			mediaSourceId: row.mediaSourceId,
+			parentId,
+			payload: { mediaId: row.id, force },
+		}));
 		for (let i = 0; i < jobRows.length; i += CHILD_INSERT_CHUNK) {
 			const chunk = jobRows.slice(i, i + CHILD_INSERT_CHUNK);
 			signal?.throwIfAborted();

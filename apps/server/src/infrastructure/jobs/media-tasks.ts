@@ -1,3 +1,5 @@
+import { batchedWrite } from "@solid-imager/core/jobs";
+import type { CcipVectorRecord } from "@solid-imager/application/ccip";
 import type { TaggingResponse } from "@solid-imager/core/tagging";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -105,6 +107,14 @@ export const requestMediaProcessing: NonNullable<
 	else await getExecutor().transaction(schedule);
 };
 
+const saveCcip = batchedWrite<CcipVectorRecord>(async (tx, records) => {
+	const { PostgresCcipVectorStore } =
+		await import("../ai/postgres-ccip-vector-store");
+	await new PostgresCcipVectorStore(requireJobTransaction(tx)).upsertMany(
+		records,
+	);
+});
+
 export async function prepare(
 	claim: MediaProcessingClaim,
 	output: JobOutput,
@@ -168,8 +178,7 @@ export async function prepare(
 		case "ccip": {
 			const { ccipVectorService } =
 				await import("../services/ccip-vector-service");
-			const { PostgresCcipVectorStore } =
-				await import("../ai/postgres-ccip-vector-store");
+
 			const record = await ccipVectorService.computeRecord(
 				sourceId,
 				mediaId,
@@ -180,8 +189,8 @@ export async function prepare(
 				output.write = async () => {};
 				break;
 			}
-			output.write = (tx) =>
-				new PostgresCcipVectorStore(requireJobTransaction(tx)).upsert(record);
+			output.write = (tx, queue) =>
+				saveCcip(requireJobTransaction(tx), record, queue);
 			break;
 		}
 		case "thumbnail": {
