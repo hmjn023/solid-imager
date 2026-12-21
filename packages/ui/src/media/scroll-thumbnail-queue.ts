@@ -6,17 +6,15 @@ type Thumbnail = {
 	setEnabled: (enabled: boolean) => void;
 	enabled: boolean;
 	settled: boolean;
-	visibleSince?: number;
 };
 
-const FAST_SCROLL_SLOTS = 2;
+const FAST_SCROLL_SLOTS = 12;
 const SLOW_SCROLL_SLOTS = 6;
 const IDLE_PREFETCH_LIMIT = 2;
 
 /** Admits visible thumbnails and drops pending work that fast scrolling has passed. */
 export function createScrollThumbnailQueue() {
 	const thumbnails = new Set<Thumbnail>();
-	let frame = 0;
 	let lastDirection: "forward" | "backward" = "forward";
 	let idleRange: ThumbnailRange | undefined;
 	let idlePrefetched = 0;
@@ -48,7 +46,6 @@ export function createScrollThumbnailQueue() {
 		motion: "idle" | "slow" | "fast",
 		direction: "forward" | "backward" | null,
 	) {
-		frame++;
 		if (direction) lastDirection = direction;
 		if (
 			motion !== "idle" ||
@@ -68,19 +65,16 @@ export function createScrollThumbnailQueue() {
 			if (thumbnail.settled) continue;
 			const visible =
 				thumbnail.row >= range.startIndex && thumbnail.row <= range.endIndex;
-			if (!visible) {
-				thumbnail.visibleSince = undefined;
-				if (motion === "fast" && thumbnail.enabled) {
-					thumbnail.enabled = false;
-					thumbnail.setEnabled(false);
-				}
+			const ahead = thumbnail.row === nextRow;
+			if (!visible && !ahead && motion !== "idle" && thumbnail.enabled) {
+				thumbnail.enabled = false;
+				thumbnail.setEnabled(false);
 			}
 			if (thumbnail.enabled) {
 				pending++;
 			} else if (visible) {
-				thumbnail.visibleSince ??= frame;
 				waiting.push(thumbnail);
-			} else if (motion === "idle" && thumbnail.row === nextRow) {
+			} else if (ahead) {
 				overscan.push(thumbnail);
 			}
 		}
@@ -94,7 +88,7 @@ export function createScrollThumbnailQueue() {
 				idlePrefetched++;
 				thumbnail.setEnabled(true);
 			}
-			return false;
+			return;
 		}
 
 		let slots =
@@ -105,22 +99,19 @@ export function createScrollThumbnailQueue() {
 			// A tile on the leading edge is likely to remain visible longest.
 			waiting.sort(
 				(a, b) =>
-					(direction === "backward" ? a.row - b.row : b.row - a.row) ||
+					(lastDirection === "backward" ? a.row - b.row : b.row - a.row) ||
 					a.column - b.column,
 			);
 		}
-		let needsAnotherFrame = false;
+		// Never hold a visible tile for a second frame. Spend spare slots on
+		// just the next row so a jump cannot start the entire overscan window.
+		if (motion !== "idle") waiting.push(...overscan);
 		for (const thumbnail of waiting) {
 			if (slots <= 0) break;
-			if (motion === "fast" && thumbnail.visibleSince === frame) {
-				needsAnotherFrame = true;
-				continue;
-			}
 			thumbnail.enabled = true;
 			thumbnail.setEnabled(true);
 			slots--;
 		}
-		return needsAnotherFrame && slots > 0;
 	}
 
 	return { register, update };

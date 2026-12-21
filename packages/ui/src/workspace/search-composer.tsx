@@ -103,6 +103,12 @@ export function SearchComposer(props: SearchComposerProps) {
 		},
 	);
 	createEffect(
+		() => getActiveTagSuggestionQuery(suggestionDraft()) !== undefined,
+		(active) => {
+			if (active) props.filterData.requestTags?.();
+		},
+	);
+	createEffect(
 		() => {
 			if (isServer || !dictionarySearch) return undefined;
 			const tagQuery = getActiveTagSuggestionQuery(suggestionDraft());

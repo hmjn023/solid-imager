@@ -5,7 +5,7 @@ import {
 } from "./scroll-thumbnail-queue";
 
 describe("scroll thumbnail queue", () => {
-	it("starts visible thumbnails on the first slow frame and leaves overscan waiting", () => {
+	it("starts visible thumbnails on the first slow frame and prefetches the next row", () => {
 		const queue = createScrollThumbnailQueue();
 		const visible = vi.fn();
 		const outside = vi.fn();
@@ -15,38 +15,33 @@ describe("scroll thumbnail queue", () => {
 		queue.update({ startIndex: 0, endIndex: 1 }, "slow", "forward");
 
 		expect(visible).toHaveBeenCalledExactlyOnceWith(true);
-		expect(outside).not.toHaveBeenCalled();
+		expect(outside).toHaveBeenCalledExactlyOnceWith(true);
 	});
 
-	it("waits for a second fast frame, limits starts, and drops a row left behind", () => {
+	it("starts visible tiles immediately, limits fast requests and refills settled slots", () => {
 		const queue = createScrollThumbnailQueue();
 		const previous = vi.fn();
-		const first = vi.fn();
-		const second = vi.fn();
-		const third = vi.fn();
 		queue.register(1, 0, true, previous);
-		queue.register(2, 0, false, first);
-		const secondGate = queue.register(2, 1, false, second);
-		queue.register(2, 2, false, third);
-		const next = { startIndex: 2, endIndex: 2 };
-
-		expect(queue.update(next, "fast", "forward")).toBe(true);
+		const ahead = vi.fn();
+		queue.register(4, 0, false, ahead);
+		const tiles = Array.from({ length: 13 }, (_, index) => {
+			const start = vi.fn();
+			const gate = queue.register(index < 7 ? 2 : 3, index % 7, false, start);
+			return { start, gate };
+		});
+		const range = { startIndex: 2, endIndex: 3 };
+		queue.update(range, "fast", "forward");
 		expect(previous).toHaveBeenCalledExactlyOnceWith(false);
-		expect(first).not.toHaveBeenCalled();
-		queue.update(next, "fast", "forward");
-		expect(first).toHaveBeenCalledExactlyOnceWith(true);
-		expect(second).toHaveBeenCalledExactlyOnceWith(true);
-		expect(third).not.toHaveBeenCalled();
-
-		secondGate.settle();
-		queue.update(next, "fast", "forward");
-		expect(third).toHaveBeenCalledExactlyOnceWith(true);
-
-		const beyond = vi.fn();
-		queue.register(6, 0, false, beyond);
-		queue.update({ startIndex: 6, endIndex: 6 }, "idle", "forward");
-		expect(second).toHaveBeenCalledOnce();
-		expect(beyond).toHaveBeenCalledExactlyOnceWith(true);
+		expect(tiles.filter((tile) => tile.start.mock.calls.length)).toHaveLength(
+			12,
+		);
+		expect(tiles[6].start).not.toHaveBeenCalled();
+		tiles[7].gate.settle();
+		queue.update(range, "fast", "forward");
+		expect(tiles[6].start).toHaveBeenCalledExactlyOnceWith(true);
+		expect(ahead).not.toHaveBeenCalled();
+		queue.update(range, "idle", null);
+		expect(ahead).not.toHaveBeenCalled();
 	});
 
 	it("warms two tiles ahead only when the visible row has settled", () => {

@@ -10,7 +10,7 @@ import {
 	useQueryClient,
 	type QueryOptions,
 } from "@tanstack/solid-query";
-import { type Accessor } from "solid-js";
+import { type Accessor, createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isServer } from "@solidjs/web";
 import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
@@ -83,9 +83,11 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 	});
 	const isSearchStateRestored = searchHistory.isRestored;
 
-	const tags = useQuery<TagResponse[]>(
-		clientOnlyQueryOptions(props.tagsQueryOptions),
-	);
+	const [tagsRequested, setTagsRequested] = createSignal(false);
+	const tags = useQuery<TagResponse[]>(() => ({
+		...props.tagsQueryOptions(),
+		enabled: !isServer && tagsRequested(),
+	}));
 	const allProjects = useQuery<Project[]>(
 		clientOnlyQueryOptions(props.projectsQueryOptions),
 	);
@@ -100,6 +102,7 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 	const page = useSourceMediaPage({
 		mediaSourceId: props.mediaSourceId,
 		queries: {
+			requestTags: () => setTagsRequested(true),
 			tags: () => readQueryData(tags),
 			projects: () => readQueryData(allProjects),
 			ips: () => readQueryData(allIps),
@@ -162,7 +165,7 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 			mediaSourceName={props.mediaSourceName}
 			onRetryFilters={async () => {
 				await Promise.all([
-					tags.refetch(),
+					tagsRequested() && tags.refetch(),
 					allProjects.refetch(),
 					allIps.refetch(),
 					allCharacters.refetch(),

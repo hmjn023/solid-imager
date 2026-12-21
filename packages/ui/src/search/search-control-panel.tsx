@@ -11,7 +11,10 @@ import {
 } from "@solid-imager/core/search";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import type { TagResponse } from "@solid-imager/core/tags";
-import { createSelectController } from "@ui-sdk/solid/select";
+import type {
+	SearchSourceSelectController,
+	SearchSourceOption,
+} from "./search-source-select";
 import {
 	createSignal,
 	Errored,
@@ -44,16 +47,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
 
 export type { PresetManagerClient };
-
-type SearchSourceOption = Pick<SafeMediaSource, "id" | "name">;
-
-export function createSearchSourceSelectController() {
-	return createSelectController<SearchSourceOption>();
-}
-
-export type SearchSourceSelectController = ReturnType<
-	typeof createSearchSourceSelectController
->;
 
 export type SearchControlPanelProps = {
 	presetClient: PresetManagerClient;

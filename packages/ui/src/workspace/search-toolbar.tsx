@@ -17,6 +17,8 @@ import List from "@lucide/solid/icons/list";
 import SquareCheck from "@lucide/solid/icons/square-check";
 import type { JSX } from "@solidjs/web";
 import {
+	lazy,
+	Loading,
 	createEffect,
 	createMemo,
 	createSignal,
@@ -39,11 +41,8 @@ import {
 } from "../primitives/popover";
 import type { MediaGridDensity } from "../primitives/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
-import {
-	SearchControlPanel,
-	type PresetManagerClient,
-	type SearchSourceSelectController,
-} from "../search/search-control-panel";
+import type { SearchSourceSelectController } from "../search/search-source-select";
+import type { PresetManagerClient } from "../search/search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { getSortLabel } from "../search/sort-options";
 import { SortControls } from "../search/sort-controls";
@@ -72,6 +71,10 @@ import {
 } from "./search-composer-utils";
 import { SearchTokenChip } from "./search-token-chip";
 
+const SearchControlPanel = lazy(async () => ({
+	default: (await import("../search/search-control-panel")).SearchControlPanel,
+}));
+
 export type SearchToolbarProps = {
 	actions?: JSX.Element;
 	bulkSelection?: {
@@ -81,6 +84,7 @@ export type SearchToolbarProps = {
 	};
 	context: "global" | "source";
 	filterData: {
+		requestTags?: () => void;
 		authors: import("@solid-imager/core/authors").Author[] | undefined;
 		characters: import("@solid-imager/core/characters").Character[] | undefined;
 		ips: import("@solid-imager/core/ips").Ip[] | undefined;
@@ -616,6 +620,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						onOpenChange={(open) => {
 							if (open) {
 								filtersOnOpen = encodeSearchSession(state());
+								props.filterData.requestTags?.();
 								setFilterOpen(true);
 							} else {
 								applyAndCloseFilters();
@@ -670,30 +675,34 @@ export function SearchToolbar(props: SearchToolbarProps) {
 								</Button>
 							</div>
 							<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-								<SearchControlPanel
-									context={props.context}
-									filterData={props.filterData}
-									onSearch={() => {
-										setFilterOpen(false);
-										queueMicrotask(() => props.onSearch());
-									}}
-									onSelectSource={props.onSelectSource}
-									presetClient={props.presetClient}
-									registerFilenameCommit={(commit) => {
-										commitFilenameDraft = commit;
-									}}
-									registerSemanticCommit={(commit) => {
-										commitSemanticDraft = commit;
-									}}
-									selectedSource={props.selectedSource}
-									showSearchButton={false}
-									showSortControls={false}
-									sourceSelectController={
-										filterOpen() ? props.sourceSelectController : undefined
-									}
-									sources={props.sources}
-									usePopover={false}
-								/>
+								<Show when={filterOpen()}>
+									<Loading>
+										<SearchControlPanel
+											context={props.context}
+											filterData={props.filterData}
+											onSearch={() => {
+												setFilterOpen(false);
+												queueMicrotask(() => props.onSearch());
+											}}
+											onSelectSource={props.onSelectSource}
+											presetClient={props.presetClient}
+											registerFilenameCommit={(commit) => {
+												commitFilenameDraft = commit;
+											}}
+											registerSemanticCommit={(commit) => {
+												commitSemanticDraft = commit;
+											}}
+											selectedSource={props.selectedSource}
+											showSearchButton={false}
+											showSortControls={false}
+											sourceSelectController={
+												filterOpen() ? props.sourceSelectController : undefined
+											}
+											sources={props.sources}
+											usePopover={false}
+										/>
+									</Loading>
+								</Show>
 							</div>
 							<div class="flex shrink-0 justify-end gap-2 border-border border-t bg-card p-3">
 								<Button

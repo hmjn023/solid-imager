@@ -89,6 +89,7 @@ export function useSourceMediaPage(
 	const sourceActivation = untrack(getGlobalSimilarityActivation);
 
 	const filterData = (): SourceMediaPageFilterData => ({
+		requestTags: queries.requestTags,
 		tags: queries.tags(),
 		projects: queries.projects(),
 		ips: queries.ips(),

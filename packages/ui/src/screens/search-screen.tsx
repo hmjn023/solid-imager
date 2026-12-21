@@ -1,7 +1,15 @@
 import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
-import { createSignal, onSettled, Show, useContext } from "solid-js";
+import {
+	createMemo,
+	lazy,
+	Loading,
+	createSignal,
+	onSettled,
+	Show,
+	useContext,
+} from "solid-js";
 import {
 	EmptyState,
 	FilterErrorBanner,
@@ -10,7 +18,7 @@ import {
 import { Button } from "../primitives/button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
 import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
-import type { SearchSourceSelectController } from "../search/search-control-panel";
+import type { SearchSourceSelectController } from "../search/search-source-select";
 import {
 	ListSkeleton,
 	LoadingRegion,
@@ -36,15 +44,16 @@ import {
 import { Database, Library, Plus } from "../workspace/icons";
 import { SearchToolbar } from "../workspace/search-toolbar";
 import type { SearchWorkspaceProps } from "./search-screen.types";
-import {
-	SearchActionDialogs,
-	type SearchBulkOperations,
-} from "./search-action-dialogs";
+import type { SearchBulkOperations } from "./search-action-dialogs";
+
+const SearchActionDialogs = lazy(async () => ({
+	default: (await import("./search-action-dialogs")).SearchActionDialogs,
+}));
 
 export {
 	createSearchSourceSelectController,
 	type SearchSourceSelectController,
-} from "../search/search-control-panel";
+} from "../search/search-source-select";
 
 type SearchWorkspaceComponentProps = Pick<
 	SearchScreenProps,
@@ -63,6 +72,14 @@ type SearchWorkspaceComponentProps = Pick<
 /** Connects the shared controller to the collection screen and its dialogs. */
 export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 	const { page, actions } = props.controller;
+	// Keep dialogs mounted after the first use for close animations and focus restoration.
+	const dialogsRequested = createMemo(
+		(previous?: boolean) =>
+			previous ||
+			actions.isDeleteDialogOpen() ||
+			actions.isMoveCopyDialogOpen() ||
+			actions.isBulkActionOpen(),
+	);
 	return (
 		<>
 			<SearchScreen
@@ -93,7 +110,14 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 				renderMediaItem={props.renderMediaItem}
 				renderMediaPreview={props.renderMediaPreview}
 			/>
-			<SearchActionDialogs actions={actions} operations={props.operations} />
+			<Show when={dialogsRequested()}>
+				<Loading>
+					<SearchActionDialogs
+						actions={actions}
+						operations={props.operations}
+					/>
+				</Loading>
+			</Show>
 		</>
 	);
 }

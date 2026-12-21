@@ -17,6 +17,7 @@ test("commits a queued filename when closing filters and preserves external upda
 }) => {
 	await page.viewport(1024, 768);
 	resetSearchState();
+	const requestTags = vi.fn();
 	const onSearch = vi.fn(() => searchState.searchQuery);
 	const dispose = renderComponent(() => (
 		<SearchToolbar
@@ -27,6 +28,7 @@ test("commits a queued filename when closing filters and preserves external upda
 				ips: [],
 				projects: [],
 				tags: [],
+				requestTags,
 			}}
 			onSearch={onSearch}
 			presetClient={{
@@ -63,7 +65,9 @@ test("commits a queued filename when closing filters and preserves external upda
 	const openFilters = page.getByRole("button", {
 		name: new RegExp(`^${t("searchToolbar.searchFilters")}`),
 	});
+	expect(requestTags).not.toHaveBeenCalled();
 	await openFilters.click();
+	expect(requestTags).toHaveBeenCalledOnce();
 	const filename = page.getByRole("textbox", {
 		name: t("searchFilters.filenameSearch"),
 	});
@@ -183,6 +187,7 @@ test("clearing filters cancels a queued search suggestion", async ({
 	filterTrigger.click();
 	flush();
 	const clearAll = page
+		.getByRole("dialog", { name: t("searchToolbar.searchFilters") })
 		.getByRole("button", { name: t("searchToolbar.clearAll"), exact: true })
 		.element();
 	assert(clearAll instanceof HTMLButtonElement);

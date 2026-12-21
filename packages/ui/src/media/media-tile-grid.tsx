@@ -46,7 +46,7 @@ const THUMBNAIL_SCROLL_IDLE_MS = 48;
 // the number of mounted grid items.
 const LOAD_MORE_ROWS_AHEAD = 12;
 const INITIAL_PRIORITY_ROWS = 2;
-const INITIAL_GRID_ITEMS = 24;
+const INITIAL_GRID_ITEMS = 36;
 const FOCUS_RESTORE_FRAME_LIMIT = 6;
 
 export const HIGH_PRIORITY_THUMBNAILS = 2;
@@ -188,14 +188,11 @@ export function MediaTileGrid<T extends { id: string | number }>(
 					? "fast"
 					: "slow"
 				: "idle";
-			if (
-				thumbnailQueue.update(
-					virtualizer.range,
-					motion,
-					virtualizer.scrollDirection,
-				)
-			)
-				scheduleThumbnails();
+			thumbnailQueue.update(
+				virtualizer.range,
+				motion,
+				virtualizer.scrollDirection,
+			);
 		});
 	};
 
@@ -268,11 +265,15 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			props.items.length > VIRTUALIZATION_THRESHOLD &&
 			mediaItemWidth() > 0,
 	);
+	// Hydrate the first screen in place, then append off-screen tiles. Avoid
+	// replacing the first page with virtual rows during hydration.
+	const [firstFrame, setFirstFrame] = createSignal(false);
 	const virtualizationPending = createMemo(
 		() =>
 			props.enableVirtualization &&
-			props.items.length > VIRTUALIZATION_THRESHOLD &&
-			!shouldVirtualize(),
+			props.items.length > INITIAL_GRID_ITEMS &&
+			(!firstFrame() ||
+				(props.items.length > VIRTUALIZATION_THRESHOLD && !shouldVirtualize())),
 	);
 	const rowStride = () => mediaItemHeight() + gridGapPx();
 	const totalVirtualHeight = () => rowCount() * rowStride() - gridGapPx();
@@ -405,6 +406,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	};
 
 	onSettled(() => {
+		const initialFrame = requestAnimationFrame(() => setFirstFrame(true));
 		setRootFontSizePx(getRootFontSizePx());
 		setWindowWidth(window.innerWidth);
 		setScrollElement(resolveScrollElement());
@@ -428,6 +430,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		}
 
 		return () => {
+			cancelAnimationFrame(initialFrame);
 			window.removeEventListener("resize", handleResize);
 			if (metricsFrameId !== undefined) {
 				cancelAnimationFrame(metricsFrameId);
@@ -479,6 +482,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				props.enableVirtualization &&
 				mediaItemWidth() > 0 &&
 				!shouldVirtualize() &&
+				!virtualizationPending() &&
 				props.onNearEnd,
 			),
 		rootMargin: "0px 0px 480px",
