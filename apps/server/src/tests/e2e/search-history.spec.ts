@@ -50,6 +50,10 @@ test("search results remain traversable across detail navigation", async ({
 	page,
 	browserHealth,
 }) => {
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getRelated"),
+		"net::ERR_ABORTED",
+	);
 	// Leaving detail can dispose its job stream before the response headers arrive.
 	browserHealth.allowRequestFailure(
 		apiPathPattern("jobs/events"),

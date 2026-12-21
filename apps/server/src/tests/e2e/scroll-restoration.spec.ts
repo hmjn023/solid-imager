@@ -441,11 +441,13 @@ for (const restorationCase of restorationCases) {
 		page,
 		browserHealth,
 	}) => {
-		// Leaving media detail unmounts its job subscription and cancels the SSE fetch.
-		browserHealth.allowRequestFailure(
-			apiPathPattern("jobs/events"),
-			"net::ERR_ABORTED",
-		);
+		// Fast Back disposes the detail subscription and pending recommendations.
+		for (const operation of ["jobs/events", "media/getRelated"]) {
+			browserHealth.allowRequestFailure(
+				apiPathPattern(operation),
+				"net::ERR_ABORTED",
+			);
+		}
 		await verifyRestoredScrollerDuringFastPageFetch(
 			page,
 			browserHealth,

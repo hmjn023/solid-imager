@@ -383,6 +383,10 @@ test(
 	"canonical navigation and cache revisit do not duplicate route queries",
 	{ tag: "@dev-smoke" },
 	async ({ page, browserHealth }) => {
+		browserHealth.allowRequestFailure(
+			apiPathPattern("media/getRelated"),
+			"net::ERR_ABORTED",
+		);
 		const searchPages: string[] = [];
 		page.on("request", (request) => {
 			if (
