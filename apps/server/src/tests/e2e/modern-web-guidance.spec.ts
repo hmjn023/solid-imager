@@ -1,4 +1,4 @@
-import { routeApi } from "./support/api";
+import { apiPathPattern, routeApi } from "./support/api";
 import type { Page } from "@playwright/test";
 import { mediaContentPath } from "@solid-imager/core/http";
 import {
@@ -120,6 +120,10 @@ test("image viewer toolbar roves focus while the image supports panning", async 
 	await expect(toolbar.locator('button[tabindex="0"]')).toHaveCount(1);
 	await stage.focus();
 	await page.keyboard.press("Tab");
+	await expect(
+		dialog.getByRole("button", { name: "閉じる", exact: true }),
+	).toBeFocused();
+	await page.keyboard.press("Tab");
 	await expect(toolbar.locator(":focus")).toHaveCount(1);
 	await page.keyboard.press("Tab");
 	await expect(toolbar.locator(":focus")).toHaveCount(0);
@@ -156,7 +160,9 @@ test("image viewer toolbar roves focus while the image supports panning", async 
 	await expect
 		.poll(() =>
 			image.evaluate((element) =>
-				Number.parseFloat(element.style.getPropertyValue("--media-pan-x")),
+				Number.parseFloat(
+					getComputedStyle(element).getPropertyValue("--media-pan-x"),
+				),
 			),
 		)
 		.toBeGreaterThan(0);
@@ -164,7 +170,9 @@ test("image viewer toolbar roves focus while the image supports panning", async 
 	await expect
 		.poll(() =>
 			image.evaluate((element) =>
-				Number.parseFloat(element.style.getPropertyValue("--media-pan-y")),
+				Number.parseFloat(
+					getComputedStyle(element).getPropertyValue("--media-pan-y"),
+				),
 			),
 		)
 		.toBeGreaterThan(0);
@@ -178,7 +186,9 @@ test("image viewer toolbar roves focus while the image supports panning", async 
 	await expect
 		.poll(() =>
 			image.evaluate((element) =>
-				Number.parseFloat(element.style.getPropertyValue("--media-pan-x")),
+				Number.parseFloat(
+					getComputedStyle(element).getPropertyValue("--media-pan-x"),
+				),
 			),
 		)
 		.toBeLessThan(0);
@@ -274,6 +284,14 @@ for (const mediaType of ["audio", "video"] as const) {
 			release = resolve;
 		});
 		let requested = false;
+		browserHealth.allowRequestFailure(
+			apiPathPattern("projects/listForMedia"),
+			"net::ERR_ABORTED",
+		);
+		browserHealth.allowRequestFailure(
+			apiPathPattern("jobs/events"),
+			"net::ERR_ABORTED",
+		);
 		browserHealth.allowRequestFailure(contentPath, "net::ERR_ABORTED");
 		await routeApi(page, "media/getDetails", async (route) => {
 			const response = await route.fetch();

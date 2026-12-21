@@ -1,9 +1,16 @@
-import { mediaPath } from "./support/fixture";
+import { apiPathPattern, apiRequest } from "./support/api";
+import { E2E_PRIMARY_MEDIA_ID, mediaPath } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 test("manual region persists without running detection and can be rendered", async ({
 	page,
+	browserHealth,
 }) => {
+	// Changing tabs and reloading can cancel the current region's status check.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("ai/regionSimilarityStatus"),
+		"net::ERR_ABORTED",
+	);
 	let views = 0;
 	let renders = 0;
 	const requests: string[] = [];
@@ -86,7 +93,9 @@ test("manual region persists without running detection and can be rendered", asy
 			);
 		});
 	expect(bounds?.width).toBeCloseTo(image * 0.6, 0);
-	await viewer.getByRole("button", { name: /画像ビューアーを開く/ }).click();
+	await viewer
+		.getByRole("button", { name: /画像ビューアーを開く/ })
+		.press("Enter");
 	const zoomDialog = page.getByRole("dialog");
 	const zoomedBox = zoomDialog.locator("[data-viewer-region]").first();
 	await expect(zoomedBox).toBeVisible();
@@ -104,6 +113,7 @@ test("manual region persists without running detection and can be rendered", asy
 	await page.keyboard.press("Escape");
 	await box.getByRole("button").click();
 	await expect(page).toHaveURL(/#region-/);
+	const regionUrl = page.url();
 	await expect(regionsTab).toHaveAttribute("aria-selected", "true");
 	await mediaTab.click();
 	await expect(outlines).toHaveAttribute("aria-pressed", "false");
@@ -118,7 +128,8 @@ test("manual region persists without running detection and can be rendered", asy
 	const editName = () =>
 		sidebar.getByRole("button", { name: "編集", exact: true }).first();
 	const name = sidebar.getByRole("textbox", { name: "名前", exact: true });
-	await expect(page).toHaveURL(/#region-/);
+	// The first region is already active. Clicking it preserves the tab fragment.
+	await expect(page).toHaveURL(/#regions$/);
 	await expect(page.locator("img[src^='data:image/']").first()).toBeVisible();
 	const beforeSave = renders;
 	await editName().click();
@@ -133,7 +144,8 @@ test("manual region persists without running detection and can be rendered", asy
 	).toBeVisible();
 	expect(renders).toBe(beforeSave);
 	const previousViews = views;
-	await page.goto(mediaPath() + "#region-" + page.url().split("#region-")[1]);
+	await page.goto("about:blank");
+	await page.goto(regionUrl);
 	await waitForAppHydration(page);
 	await expect(nameHeading).toBeVisible();
 	await expect(sidebar.getByText("Mina", { exact: true })).toBeVisible();
@@ -186,6 +198,27 @@ test("manual region persists without running detection and can be rendered", asy
 	await page.getByRole("button", { name: "1 · Mina", exact: true }).click();
 	await expect(sidebar.getByText("Mina", { exact: true })).toBeVisible();
 	expect(requests).toEqual([]);
+
+	// A repeated run shares the worker database. Remove only the region
+	// this test resized, using its latest revision after navigation.
+	const { regionSchema } = await import("@solid-imager/core/tagging");
+	const mediaId = E2E_PRIMARY_MEDIA_ID;
+	const response = await apiRequest(page.request, "ai/listRegions", {
+		mediaId,
+	});
+	const region = regionSchema
+		.array()
+		.parse(await response.json())
+		.find((row) => `#region-${row.id}` === new URL(regionUrl).hash);
+	if (!region) throw new Error("Missing saved manual region");
+	await expect(
+		await apiRequest(page.request, "ai/changeRegion", {
+			action: "delete",
+			mediaId,
+			id: region.id,
+			revision: region.revision,
+		}),
+	).toBeOK();
 });
 
 test("keeps committed revisions after a failed batch item", async ({
@@ -215,9 +248,8 @@ test("keeps committed revisions after a failed batch item", async ({
 	await page.getByRole("button", { name: "すべて解除" }).click();
 	for (const number of [1, 2])
 		await list
-			.getByText(new RegExp("領域 " + number + " "))
-			.first()
-			.click();
+			.getByRole("checkbox", { name: new RegExp("^領域 " + number + " ") })
+			.check();
 	let requests = 0;
 	await page.route("**/ai/regions/changeRegion", (route) =>
 		++requests === 2
@@ -291,12 +323,14 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	await page.goto(mediaPath() + "#regions");
 	await waitForAppHydration(page);
 	const list = page.getByRole("region", { name: "領域とプレビュー" });
-	await expect(list.getByText(/Before job/)).toBeVisible();
+	await expect(
+		list.getByRole("checkbox", { name: /Before job/ }),
+	).toBeVisible();
 	const downloads = list.getByRole("link", { name: "切り抜きをダウンロード" });
 	await expect(downloads).toHaveCount(
 		await list.getByRole("button", { name: "編集", exact: true }).count(),
 	);
-	await list.getByText(/Before job/).click();
+	await list.getByRole("checkbox", { name: /Before job/ }).click();
 	await page.getByText("CCIP抽出", { exact: true }).click();
 	await page.getByText("PixAIでタグ抽出", { exact: true }).click();
 	const queued = page.waitForRequest((req) =>
@@ -309,14 +343,18 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	});
 	await expect(page.getByText(/件の領域の処理を受け付けました/)).toBeVisible();
 	await rename(row.revision + 1, "After job");
-	await expect(list.getByText(/After job/)).toBeVisible({ timeout: 12000 });
+	await expect(list.getByRole("checkbox", { name: /After job/ })).toBeVisible({
+		timeout: 12000,
+	});
 	await expect(
 		list
 			.getByRole("article")
 			.filter({ hasText: "After job" })
 			.getByRole("link", { name: "切り抜きをダウンロード" }),
 	).toBeVisible();
-	await expect(page.getByRole("button", { name: /After job/ })).toBeVisible();
+	await expect(
+		list.getByRole("button", { name: /· After job$/ }),
+	).toBeVisible();
 });
 
 test("region similarity opens the winning crop on a different parent with real CCIP", async ({
