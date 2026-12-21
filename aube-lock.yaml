@@ -10,7 +10,9 @@ overrides:
   nitro: npm:nitro-nightly@3.0.1-20261219-002354-d7c0b56f
 
 patchedDependencies:
+  '@solidjs/signals@2.0.5': aecd963a9866dc054888930ee1d1d7abb46958fa53d8e35de50b68fc99edfc7a
   '@tanstack/oracles@0.0.7': 7c5e5f32f7b1a0784283782fa841ee8952e4e30e46d83f6b8dbf5d392c462b28
+  '@tanstack/solid-query@6.0.0-rc.6': 90f01df1bccce822f1267fbc5c28c1665a93e84ded5ec8cedf6820a7fe42827c
   '@ui-sdk/solid@0.1.0-beta.26': 232f8f3b94abae055af0839a17abe052642f39848e3121f89f33570374f04516
 
 importers:
@@ -26,6 +28,9 @@ importers:
       '@tanstack/cli':
         specifier: 0.72.16
         version: 0.72.16
+      '@tanstack/intent':
+        specifier: 0.5.7
+        version: 0.5.7
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -149,7 +154,7 @@ importers:
         version: 1.170.1(esbuild@0.28.2)(rolldown@1.5.1)(supports-color@10.2.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
       '@tanstack/solid-query':
         specifier: 6.0.0-rc.6
-        version: 6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+        version: 6.0.0-rc.6(patch_hash=90f01df1bccce822f1267fbc5c28c1665a93e84ded5ec8cedf6820a7fe42827c)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
       '@tanstack/solid-router':
         specifier: 2.0.0-rc.12
         version: 2.0.0-rc.12(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
@@ -315,7 +320,7 @@ importers:
         version: 1.5.5(@tanstack/db@1.0.0-rc.1.10(typescript@7.1.2))(@tanstack/query-core@5.108.9)(typescript@7.1.2)
       '@tanstack/solid-query':
         specifier: 6.0.0-rc.6
-        version: 6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+        version: 6.0.0-rc.6(patch_hash=90f01df1bccce822f1267fbc5c28c1665a93e84ded5ec8cedf6820a7fe42827c)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
       '@tanstack/solid-router':
         specifier: 2.0.0-rc.12
         version: 2.0.0-rc.12(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
@@ -552,7 +557,7 @@ importers:
         version: 1.0.1(solid-js@2.0.5)
       '@tanstack/solid-query':
         specifier: 6.0.0-rc.6
-        version: 6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
+        version: 6.0.0-rc.6(patch_hash=90f01df1bccce822f1267fbc5c28c1665a93e84ded5ec8cedf6820a7fe42827c)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
       '@tanstack/solid-router':
         specifier: 2.0.0-rc.12
         version: 2.0.0-rc.12(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)
@@ -599,9 +604,15 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@tanstack/oracles':
+        specifier: 0.0.7
+        version: 0.0.7(patch_hash=7c5e5f32f7b1a0784283782fa841ee8952e4e30e46d83f6b8dbf5d392c462b28)(fast-check@5.0.1)(vitest@5.1.2)
       '@vitest/browser-playwright':
         specifier: 5.1.2
         version: 5.1.2(playwright@1.66.1)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+      fast-check:
+        specifier: 5.0.1
+        version: 5.0.1
       playwright:
         specifier: ^1.66.1
         version: 1.66.1
@@ -2447,6 +2458,11 @@ packages:
   '@tanstack/hotkeys@1.0.1':
     resolution: {integrity: sha512-x3jkEZb9TipvEPQDxQPMZrUPxHWyHa2uYUlt09yDf1MpY54CUQPzOGUocB5fBWTPyV1s5icPs+a0qxuVVupJ9g==}
     engines: {node: '>=20'}
+
+  '@tanstack/intent@0.5.7':
+    resolution: {integrity: sha512-d20Ra+ejIe7VH4hYmxtPKpsODHVi96102spYwf87zVA5VxfVj9tFMik4EN6e5IJQNaQyLHRo+LBNxQa4BYt2Mw==}
+    engines: {node: '>=20.12.0'}
+    hasBin: true
 
   '@tanstack/oracles@0.0.7':
     resolution: {integrity: sha512-50AswcGeqU695++Rse0XB++MUJAzAJ2yukWU0ZGwJ/8EM4IuwEjF8dNvra1fWfcYsilI8GUKMEX2Zj26fi29Tw==}
@@ -7047,7 +7063,7 @@ snapshots:
     dependencies:
       solid-js: 2.0.5
 
-  '@solidjs/signals@2.0.5': {}
+  '@solidjs/signals@2.0.5(patch_hash=aecd963a9866dc054888930ee1d1d7abb46958fa53d8e35de50b68fc99edfc7a)': {}
 
   '@solidjs/vite-plugin@3.0.1(@babel/core@7.29.17(supports-color@10.2.2))(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
@@ -7301,6 +7317,8 @@ snapshots:
 
   '@tanstack/hotkeys@1.0.1': {}
 
+  '@tanstack/intent@0.5.7': {}
+
   '@tanstack/oracles@0.0.7(patch_hash=7c5e5f32f7b1a0784283782fa841ee8952e4e30e46d83f6b8dbf5d392c462b28)(fast-check@5.0.1)(vitest@5.1.2)':
     dependencies:
       fast-check: 5.0.1
@@ -7432,7 +7450,7 @@ snapshots:
       '@tanstack/hotkeys': 1.0.1
       solid-js: 2.0.5
 
-  '@tanstack/solid-query@6.0.0-rc.6(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
+  '@tanstack/solid-query@6.0.0-rc.6(patch_hash=90f01df1bccce822f1267fbc5c28c1665a93e84ded5ec8cedf6820a7fe42827c)(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)':
     dependencies:
       '@solidjs/web': 2.0.5(solid-js@2.0.5)
       '@tanstack/query-core': 5.108.9
@@ -10050,7 +10068,7 @@ snapshots:
 
   solid-js@2.0.5:
     dependencies:
-      '@solidjs/signals': 2.0.5
+      '@solidjs/signals': 2.0.5(patch_hash=aecd963a9866dc054888930ee1d1d7abb46958fa53d8e35de50b68fc99edfc7a)
       seroval: 1.8.5
       seroval-plugins: 1.8.1(seroval@1.8.5)
 

@@ -14,6 +14,22 @@ bun run design:diff origin/develop /tmp/proposed-design.md
 
 終了コードは指摘の増加なしが 0、エラーまたは警告の件数が増えると 1、比較元の不明な参照や入力の読み込み失敗は 2。トークンの値が変わっただけでは失敗しない。
 
+## TanStack Intent
+
+ルートの `package.json` の `intent.skills` に、利用するスキルを `パッケージ名#スキル名` で個別に登録する。スキル本体は依存パッケージに同梱される。サブディレクトリでは一覧の範囲が変わるため、リポジトリのルートで実行する。
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+bunx --no-install --package @tanstack/intent intent list
+bunx --no-install --package @tanstack/intent intent load @tanstack/solid-router#solid-router
+bunx --no-install --package @tanstack/intent intent load @tanstack/router-core#router-core
+bunx --no-install --package @tanstack/intent intent load solid-js#solid-2.0
+```
+
+`load` は指定したスキルだけを出力する。上の例では `solid-router` の `requires` にある `router-core` を一覧から探して読み、Solid 2 の仕様と照合する。プロジェクト固有の指示は `AGENTS.md` の Intent 自動生成ブロックの外に置く。
+
+依存更新・許可リスト変更後は `bun run skills:check` を実行する。`bun run check` でも同じ検査を行う。重複、検出結果との不一致、読み込みエラー、前提スキルの不足や曖昧な参照があると失敗する。依存のインストール状況とスキル名を確認し、追加が必要な前提は内容を確認してから個別に許可する。
+
 ## セットアップ
 
 リポジトリルートで依存をインストールし、初回はサーバー環境変数を設定する。
@@ -36,7 +52,9 @@ PGlite と PostgreSQL のどちらも、次のコマンドでマイグレーシ�
 bun run --cwd apps/server db:migrate
 ```
 
-Drizzle 0.x から更新する既存環境では、DBをバックアップしてから `db:migrate` を実行する。初回実行時にDrizzleが適用履歴をv1形式に更新し、未適用のマイグレーションを実行する。リポジトリの履歴は `bun run --cwd apps/server db:check` で検証できる。schemaやrepositoryの変更は `database-schema` を参照する。
+Drizzle 0.x から更新する既存環境では、DBをバックアップしてから `db:migrate` を実行する。初回実行時にDrizzleが適用履歴をv1形式に更新し、未適用のマイグレーションを実行する。リポジトリの履歴は `bun run --cwd apps/server db:check` で検証できる。
+
+スキーマやリポジトリの変更時は [TanStack Intent](#tanstack-intent) で `drizzle-kit#drizzle` を参照する。スキーマを変更したら `bun run --cwd apps/server db:generate` でマイグレーションを生成し、SQL の差分を確認してから `bun run --cwd apps/server db:check` を実行する。適用には上記の `db:migrate` を使う。
 
 ### 既存の PGlite を更新するとき
 

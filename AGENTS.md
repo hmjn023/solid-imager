@@ -1,4 +1,23 @@
+<!-- intent-skills:start -->
+## Skill Loading
+
+Use the repository’s installed Intent. If it is unavailable, report the missing dependency instead of downloading a replacement.
+Before editing files for a substantial task:
+- Run `bunx --no-install --package @tanstack/intent intent list` from the workspace root to see available local skills.
+- If a listed skill matches the task, run `bunx --no-install --package @tanstack/intent intent load <package>#<skill>` before changing files.
+- Use the loaded `SKILL.md` guidance while making the change.
+- Monorepos: when working across packages, run the skill check from the workspace root and prefer the local skill for the package being changed.
+- Multiple matches: prefer the most specific local skill for the package or concern you are changing; load additional skills only when the task spans multiple packages or concerns.
+<!-- intent-skills:end -->
+
 # AGENTS.md - solid-imager
+
+## TanStack Intent の運用
+
+- 小規模な修正・調査・レビューでも、対象技術に関係するスキルをルートで確認する。選んだスキルの `requires` も個別に読み、前提から適用する（[読み込み例](docs/development.md#tanstack-intent)）。
+- スキルの例と実装が異なるときは、このリポジトリの規約と対象ワークスペースの依存バージョン・型定義を優先する。Solid 関連では `solid-js#solid-2.0` も読み、Router・Start の旧 API や React 向けの例をそのまま使わない。
+- 依存追加・更新や初期設定の例を実行する前に、既存の構成とパッチを確認する。Oracles の探索には導入済みの版を使い、fast-check 互換パッチを維持する。
+- DB スキーマ変更は `apps/server` の `db:generate` → `db:check` で検証し、適用時は `db:migrate` を使う。WebMCP のツール公開は既存の `registerWebTools` に集約する。
 
 ## プロジェクト概要
 
