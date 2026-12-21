@@ -1,3 +1,4 @@
+import { searchVectors } from "./vector-search";
 import { batchedWrite } from "@solid-imager/core/jobs";
 import type {
 	PublicationQueue,
@@ -13,22 +14,13 @@ import {
 	EMBEDDING_GEMMA_VERSION,
 	embeddingVectorSchema,
 } from "@solid-imager/core/search";
+import { imageEmbeddings, medias } from "@solid-imager/db/schema";
 import {
-	imageEmbeddings,
-	mediaRegions,
-	medias,
-	regionImageEmbeddings,
-	regionProcessingStates,
-} from "@solid-imager/db/schema";
-import {
-	bindJsonb,
 	requireJobTransaction,
 	lockVectorWrite,
 	type DrizzleExecutor,
 } from "@solid-imager/db";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
-import { unionAll } from "drizzle-orm/pg-core";
-import { z } from "zod";
+import { and, eq, sql } from "drizzle-orm";
 import { tryCurrentRegionVectorProfile } from "../jobs/region-vectors";
 
 async function insertEmbeddings(
@@ -166,143 +158,14 @@ export class PostgresEmbeddingStore
 	) {
 		const literal = `[${embeddingVectorSchema.parse(vector).join(",")}]`;
 		const scope = options.scope ?? "media";
-		const activeOnly = options.activeOnly ?? true;
-		const mediaFilters = and(
-			eq(imageEmbeddings.model, EMBEDDING_GEMMA_MODEL),
-			eq(imageEmbeddings.version, EMBEDDING_GEMMA_VERSION),
-			// Drizzle maps timestamps to Date (millisecond precision).
-			sql`${imageEmbeddings.mediaModifiedAt} = date_trunc('milliseconds', ${medias.modifiedAt})`,
-			sql`${imageEmbeddings.embedding} <#> ${imageEmbeddings.embedding} < 0`,
-			inArray(medias.mediaType, ["image", "video"]),
-			activeOnly ? eq(medias.status, "active") : undefined,
-			options.mediaSourceId
-				? eq(medias.mediaSourceId, options.mediaSourceId)
-				: undefined,
-			options.excludeMediaId
-				? sql`${medias.id} <> ${options.excludeMediaId}`
-				: undefined,
-		);
-		const cropFilters = and(
-			ne(mediaRegions.kind, "full"),
-			eq(mediaRegions.state, "registered"),
-			eq(mediaRegions.sourceModifiedAt, medias.modifiedAt),
-			eq(medias.mediaType, "image"),
-			eq(regionImageEmbeddings.model, EMBEDDING_GEMMA_MODEL),
-			eq(regionImageEmbeddings.version, EMBEDDING_GEMMA_VERSION),
-			sql`${regionImageEmbeddings.mediaModifiedAt} = date_trunc('milliseconds', ${medias.modifiedAt})`,
-			sql`${regionImageEmbeddings.embedding} <#> ${regionImageEmbeddings.embedding} < 0`,
-			eq(regionProcessingStates.taskKind, "gemma2"),
-			eq(regionProcessingStates.status, "ready"),
-			eq(
-				regionProcessingStates.completedRevision,
-				regionProcessingStates.requestedRevision,
-			),
-			sql`${regionProcessingStates.input}->>'sourceRevision' = ${mediaRegions.sourceRevision}`,
-			sql`${regionProcessingStates.input} @> ${bindJsonb(this.getRegionVectorProfile())}`,
-			sql`(${regionProcessingStates.input}->'box'->>0)::real = ${mediaRegions.x}`,
-			sql`(${regionProcessingStates.input}->'box'->>1)::real = ${mediaRegions.y}`,
-			sql`(${regionProcessingStates.input}->'box'->>2)::real = ${mediaRegions.width}`,
-			sql`(${regionProcessingStates.input}->'box'->>3)::real = ${mediaRegions.height}`,
-			activeOnly ? eq(medias.status, "active") : undefined,
-			options.mediaSourceId
-				? eq(medias.mediaSourceId, options.mediaSourceId)
-				: undefined,
-			options.excludeMediaId
-				? sql`${medias.id} <> ${options.excludeMediaId}`
-				: undefined,
-		);
-		const mediaBranch = this.database
-			.select({
-				mediaId: sql<string>`${medias.id}`.as("media_id"),
-				regionId: sql<string | null>`null::uuid`.as("region_id"),
-				kind: sql<string>`'full'`.as("match_kind"),
-				cosineDistance:
-					sql<number>`(${imageEmbeddings.embedding} <=> ${literal}::vector) + 0`.as(
-						"cosine_distance",
-					),
-			})
-			.from(imageEmbeddings)
-			.innerJoin(medias, eq(medias.id, imageEmbeddings.mediaId))
-			.where(mediaFilters);
-		const cropBranch = this.database
-			.select({
-				mediaId: sql<string>`${medias.id}`.as("media_id"),
-				regionId: sql<string | null>`${mediaRegions.id}`.as("region_id"),
-				kind: sql<string>`${mediaRegions.kind}`.as("match_kind"),
-				cosineDistance:
-					sql<number>`(${regionImageEmbeddings.embedding} <=> ${literal}::vector) + 0`.as(
-						"cosine_distance",
-					),
-			})
-			.from(regionImageEmbeddings)
-			.innerJoin(
-				mediaRegions,
-				eq(mediaRegions.id, regionImageEmbeddings.regionId),
-			)
-			.innerJoin(medias, eq(medias.id, mediaRegions.mediaId))
-			.innerJoin(
-				regionProcessingStates,
-				and(
-					eq(regionProcessingStates.regionId, mediaRegions.id),
-					eq(regionProcessingStates.taskKind, "gemma2"),
-				),
-			)
-			.where(cropFilters);
-		const candidates = (
-			scope === "media"
-				? mediaBranch
-				: scope === "crop"
-					? cropBranch
-					: unionAll(mediaBranch, cropBranch)
-		).as("embedding_candidates");
-		const bestPerMedia = this.database.$with("best_per_media").as(
-			this.database
-				.selectDistinctOn([candidates.mediaId], {
-					mediaId: candidates.mediaId,
-					regionId: candidates.regionId,
-					kind: candidates.kind,
-					cosineDistance: candidates.cosineDistance,
-				})
-				.from(candidates)
-				.orderBy(
-					candidates.mediaId,
-					candidates.cosineDistance,
-					sql`CASE WHEN ${candidates.kind} = 'full' THEN 0 ELSE 1 END`,
-					sql`${candidates.regionId} ASC NULLS FIRST`,
-				),
-		);
-		const rows = await this.database
-			.with(bestPerMedia)
-			.select({
-				mediaId: bestPerMedia.mediaId,
-				regionId: bestPerMedia.regionId,
-				kind: bestPerMedia.kind,
-				cosineDistance: bestPerMedia.cosineDistance,
-				total: sql<number>`count(*) over()`,
-			})
-			.from(bestPerMedia)
-			.orderBy(bestPerMedia.cosineDistance, bestPerMedia.mediaId)
-			.limit(options.limit)
-			.offset(options.offset);
-		const parsed = z
-			.array(
-				z.object({
-					mediaId: z.uuid(),
-					regionId: z.uuid().nullable(),
-					kind: z.enum(["full", "manual", "person"]),
-					cosineDistance: z.coerce.number(),
-					total: z.coerce.number().int(),
-				}),
-			)
-			.parse(rows);
-		return {
-			candidates: parsed.map(({ mediaId, regionId, kind, cosineDistance }) => ({
-				mediaId,
-				cosineDistance,
-				matchedRegionId: kind === "full" ? null : regionId,
-				matchedKind: kind,
-			})),
-			total: parsed[0]?.total ?? 0,
-		};
+		return searchVectors(this.database, {
+			...options,
+			space: "gemma2",
+			scope,
+			literal,
+			model: EMBEDDING_GEMMA_MODEL,
+			embeddingVersion: EMBEDDING_GEMMA_VERSION,
+			profile: scope === "media" ? {} : this.getRegionVectorProfile(),
+		});
 	}
 }

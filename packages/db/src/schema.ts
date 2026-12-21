@@ -350,6 +350,9 @@ export const ccipEmbeddings = pgTable(
 			.notNull()
 			.references(() => mediaRegions.id, { onDelete: "cascade" }),
 		embedding: ccipVector("embedding").notNull(),
+		searchable: boolean("searchable")
+			.generatedAlwaysAs(sql`embedding <#> embedding < 0`)
+			.notNull(),
 		model: text("model").notNull(),
 		embeddingVersion: integer("embedding_version").notNull(),
 		mediaModifiedAt: timestamp("media_modified_at").notNull(),
@@ -378,6 +381,9 @@ export const regionImageEmbeddings = pgTable(
 			.notNull()
 			.references(() => mediaRegions.id, { onDelete: "cascade" }),
 		embedding: ccipVector("embedding").notNull(),
+		searchable: boolean("searchable")
+			.generatedAlwaysAs(sql`embedding <#> embedding < 0`)
+			.notNull(),
 		model: text("model").notNull(),
 		version: integer("version").notNull(),
 		mediaModifiedAt: timestamp("media_modified_at").notNull(),
@@ -399,6 +405,9 @@ export const imageEmbeddings = pgTable(
 			.notNull()
 			.references(() => medias.id, { onDelete: "cascade" }),
 		embedding: ccipVector("embedding").notNull(),
+		searchable: boolean("searchable")
+			.generatedAlwaysAs(sql`embedding <#> embedding < 0`)
+			.notNull(),
 		model: text("model").notNull(),
 		version: integer("version").notNull(),
 		mediaModifiedAt: timestamp("media_modified_at").notNull(),

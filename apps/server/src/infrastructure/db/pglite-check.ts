@@ -22,6 +22,9 @@ export async function checkPgliteRuntime(client: PGlite) {
  SELECT 1 FROM pg_class WHERE oid=coalesce(to_regclass('public.jobs'),to_regclass('public.retired_jobs'))
  AND num_nonnulls(to_regclass('public.jobs'),to_regclass('public.retired_jobs'))=1
  AND relpersistence='p' AND relkind='r'
+ AND (SELECT count(*) FROM pg_attribute WHERE attrelid IN (
+  to_regclass('public.ccip_embeddings'),to_regclass('public.image_embeddings'),to_regclass('public.region_image_embeddings'))
+ AND attname='searchable' AND attgenerated='s' AND NOT attisdropped)=3
  AND to_regclass('public.active_runs') IS NOT NULL
  AND to_regclass('public.flow_runs') IS NOT NULL
  AND (SELECT count(*) FROM pg_inherits WHERE inhparent=to_regclass('public.flow_runs')

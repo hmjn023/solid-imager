@@ -264,6 +264,7 @@ export class CcipVectorService {
 			Math.min(limit, topK - offset),
 			{
 				...this.currentVectorQuery(),
+				topK,
 				mediaSourceId,
 				...(scope ? { scope } : {}),
 			},
