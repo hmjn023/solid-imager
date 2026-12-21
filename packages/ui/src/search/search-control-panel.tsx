@@ -77,7 +77,10 @@ export type SearchControlPanelProps = {
 };
 
 export function SearchControlPanel(props: SearchControlPanelProps) {
-	const [presetLoadFailed, setPresetLoadFailed] = createSignal(false);
+	// The error fallback clears the live status when it is disposed on retry.
+	const [presetLoadFailed, setPresetLoadFailed] = createSignal(false, {
+		ownedWrite: true,
+	});
 	const renderedState = useRenderedSearchState();
 	const currentState = () => props.state ?? renderedState();
 	const updateState = props.setState ?? setSearchState;
