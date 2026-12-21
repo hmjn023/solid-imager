@@ -413,7 +413,10 @@ export class JobWorker {
 				includeTypes,
 				createdBefore: cutoff,
 				preferStandalone: true,
-				...(this.jobRepo.finishAiBatch && { groupAi: true }),
+				...(this.jobRepo.finishAiBatch && {
+					groupAi: true,
+					maxAiClaimItems: SingleAdmissionInterval - this.stageClaims,
+				}),
 			});
 			if (work.length) {
 				this.stageStartedAt = cutoff;

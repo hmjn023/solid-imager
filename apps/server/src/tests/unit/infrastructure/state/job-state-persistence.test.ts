@@ -844,6 +844,44 @@ describe("persisted import, attempt and batch transitions", () => {
 	});
 
 	it.each([
+		[1, 16],
+		[3, 8],
+		[2, 1],
+		[7, 16],
+	])(
+		"limits grouped AI claims across %i slots to the remaining %i images",
+		async (slots, remaining) => {
+			const [parent] = await database
+				.insert(jobs)
+				.values({
+					type: "batch_embedding_parent",
+					status: "in_progress",
+					payload: { total: 25, processed: 0, failed: 0 },
+				})
+				.returning();
+			await database.insert(jobs).values(
+				Array.from({ length: 25 }, () => ({
+					type: "extract_embedding_vector",
+					parentId: parent.id,
+					mediaSourceId: SOURCE_ID,
+					payload: { mediaId: randomUUID() },
+				})),
+			);
+			const claimed = await repositories.job.claimPending(slots, {
+				includeTypes: ["extract_embedding_vector"],
+				poolLimit: slots,
+				preferStandalone: true,
+				groupAi: true,
+				maxAiClaimItems: remaining,
+			});
+			expect(claimed).toHaveLength(remaining);
+			expect(new Set(claimed.map((job) => job.claimToken)).size).toBe(
+				Math.min(slots, remaining),
+			);
+		},
+	);
+
+	it.each([
 		["auto_tagging", "bulk_tagging_parent"],
 		["extract_ccip_vector", "batch_ccip_parent"],
 	])(

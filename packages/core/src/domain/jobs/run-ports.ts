@@ -200,6 +200,8 @@ export type RunClaims = {
 			standaloneOnly?: boolean;
 			/** Limit counts execution slots. Rows sharing a token run serially in one slot. */
 			groupAi?: boolean;
+			/** Total image budget across all grouped AI slots for this claim. */
+			maxAiClaimItems?: number;
 		},
 	): Promise<Job[]>;
 	renewLease(

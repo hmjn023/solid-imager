@@ -82,9 +82,11 @@ function buildAiClaimQuery(
 	types: string[],
 	limit: number,
 	grouped = false,
+	maxAiClaimItems?: number,
 ) {
-	const size = grouped ? 25 : 1;
-	const bound = limit * size;
+	const bound = grouped
+		? Math.min(limit * 25, maxAiClaimItems ?? limit * 25)
+		: limit;
 	const candidates = sql`
   SELECT candidate.*
   FROM unnest(ARRAY[${sql.join(
@@ -116,7 +118,8 @@ function buildAiClaimQuery(
      THEN (c.payload->>'importBatchId')::uuid ELSE c.parent_id END
   ), slots AS MATERIALIZED (
    SELECT array_agg(id) AS ids, gen_random_uuid() AS token FROM ordered
-   GROUP BY (pos-1)/${size}::int, scope, type, source_id
+   -- Spread the image budget across slots even when it is below 25 per slot.
+   GROUP BY ((pos-1) * ${limit}::int) / ${bound}::int, scope, type, source_id
    ORDER BY min(pos) LIMIT ${limit}
   ), next_jobs AS (SELECT unnest(ids) AS work_id, token AS slot_token FROM slots)
   ${buildClaimUpdate(true)}`;
@@ -300,18 +303,13 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 			return rows.map(mapJob);
 		},
 
-		async claimPending(
-			limit: number,
-			options?: {
-				excludeTypes?: string[];
-				includeTypes?: string[];
-				poolLimit?: number;
-				createdBefore?: Date;
-				preferStandalone?: boolean;
-				standaloneOnly?: boolean;
-				groupAi?: boolean;
-			},
-		): Promise<Job[]> {
+		async claimPending(limit, options): Promise<Job[]> {
+			if (
+				options?.groupAi &&
+				options.maxAiClaimItems !== undefined &&
+				options.maxAiClaimItems <= 0
+			)
+				return [];
 			if (limit <= 0) {
 				return [];
 			}
@@ -383,6 +381,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 								priorityTypes,
 								slots,
 								options?.groupAi,
+								options?.maxAiClaimItems,
 							)
 						: buildSimpleClaimQuery(
 								conditions,

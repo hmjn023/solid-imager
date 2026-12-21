@@ -512,6 +512,51 @@ describe("JobWorker", () => {
 		);
 	});
 
+	it.each([25, 5])(
+		"admits a late single after 16 images with up to %i images per group",
+		async (groupSize) => {
+			const order: string[] = [];
+			const backlog = Array.from(
+				{ length: 25 },
+				(_, index) =>
+					({
+						id: String(index).padStart(2, "0"),
+						type: "auto_tagging",
+						parentId: "parent",
+						claimToken: "slot",
+					}) as Job,
+			);
+			const expected = backlog.map((job) => job.id);
+			const single = { id: "late-single", type: "auto_tagging" } as Job;
+			let singlePending = false;
+			jobRepo.finishAiBatch = vi.fn().mockResolvedValue(true);
+			vi.mocked(jobRepo.claimPending).mockImplementation(
+				async (limit, opts) => {
+					if (!opts?.includeTypes?.includes(single.type)) return [];
+					if (opts.standaloneOnly) {
+						if (!singlePending) return [];
+						singlePending = false;
+						return [single];
+					}
+					const count = opts.groupAi
+						? Math.min(groupSize, opts.maxAiClaimItems ?? 25)
+						: limit;
+					return backlog.splice(0, count);
+				},
+			);
+			worker = new JobWorker(jobRepo, async (job) => {
+				order.push(job.id);
+				// This request missed the snapshot cutoff of the first claim.
+				if (order.length === 1) singlePending = true;
+			});
+			worker.start();
+			await vi.advanceTimersByTimeAsync(TimerDelay);
+			expect(order.indexOf(single.id)).toBe(16);
+			expect(order.filter((id) => id !== single.id)).toEqual(expected);
+			expect(jobRepo.finishAiBatch).toHaveBeenCalled();
+		},
+	);
+
 	it("admits a late single in the current stage and releases each model, including the last", async () => {
 		const order: string[] = [];
 		const backlog = Array.from(
