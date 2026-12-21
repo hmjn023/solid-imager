@@ -163,14 +163,19 @@ export function MediaGridTile(
 				<span
 					aria-hidden="true"
 					class={cn(
-						"absolute top-2 left-2 z-10 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs transition-colors",
+						"absolute top-2 left-2 z-10 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs motion-safe:transition-colors",
 						props.isSelected
 							? "border-primary bg-primary text-primary-foreground"
 							: "border-white/90 bg-black/45 text-white",
 					)}
 				>
 					<Show when={props.isSelected}>
-						<Check aria-hidden="true" size={14} stroke-width={2.75} />
+						<Check
+							aria-hidden="true"
+							class="motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:starting:scale-50"
+							size={14}
+							stroke-width={2.75}
+						/>
 					</Show>
 				</span>
 			</Show>

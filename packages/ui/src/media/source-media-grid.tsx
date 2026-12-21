@@ -191,7 +191,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 									}
 									aria-pressed={selected() ? "true" : "false"}
 									class={cn(
-										"absolute top-1.5 left-1.5 z-20 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs outline-none transition-all focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+										"absolute top-1.5 left-1.5 z-20 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs outline-none motion-safe:transition-all focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
 										selected()
 											? "border-primary bg-primary text-primary-foreground opacity-100"
 											: bulkActive()
@@ -215,7 +215,12 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 								>
 									<Check
 										aria-hidden="true"
-										class={selected() ? "opacity-100" : "opacity-80"}
+										class={cn(
+											"motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
+											selected()
+												? "opacity-100"
+												: "opacity-80 motion-safe:scale-75",
+										)}
 										size={14}
 										stroke-width={selected() ? 2.75 : 2}
 									/>
