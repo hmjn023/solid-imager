@@ -16,6 +16,8 @@ import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { ClientOnly } from "@tanstack/solid-router";
 import {
 	type Accessor,
+	type ParentProps,
+	Show,
 	createEffect,
 	createSignal,
 	onCleanup,
@@ -30,6 +32,23 @@ import {
 	mediaSourcesQueryOptions,
 	relatedMediaQueryOptions,
 } from "~/infrastructure/api-clients/queries";
+
+// Let the selected image paint before mounting the metadata editor. The
+// keyed sidebar owner disposes this work when another image replaces it.
+function AfterPreviewFrame(props: ParentProps) {
+	const [ready, setReady] = createSignal(false);
+	onSettled(() => {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const frame = requestAnimationFrame(() => {
+			timer = setTimeout(() => setReady(true), 0);
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+		};
+	});
+	return <Show when={ready()}>{props.children}</Show>;
+}
 
 export function MediaDetailPage(props: {
 	mediaId: Accessor<string>;
@@ -69,11 +88,13 @@ export function MediaDetailPage(props: {
 			)}
 			renderMediaSidebar={(media, isUpdating, onUpdate) => (
 				<ClientOnly>
-					<MediaSidebar
-						isUpdating={isUpdating}
-						media={media}
-						onUpdate={onUpdate}
-					/>
+					<AfterPreviewFrame>
+						<MediaSidebar
+							isUpdating={isUpdating}
+							media={media}
+							onUpdate={onUpdate}
+						/>
+					</AfterPreviewFrame>
 				</ClientOnly>
 			)}
 			renderMediaViewer={(media) => <ObservedMediaViewer media={media} />}

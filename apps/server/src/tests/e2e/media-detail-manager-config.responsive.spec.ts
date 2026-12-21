@@ -281,6 +281,44 @@ test("originals and details support private revalidation", async ({
 	expect(head.status()).toBe(304);
 });
 
+test("shows the fallback while the selected original is pending and reuses its request @desktop-only", async ({
+	page,
+}) => {
+	const release = Promise.withResolvers<void>();
+	let requests = 0;
+	await page.route(
+		(url) => url.pathname.endsWith(`/${E2E_PRIMARY_MEDIA_ID}/content`),
+		async (route) => {
+			requests++;
+			await release.promise;
+			await route.continue();
+		},
+	);
+	const viewer = page.locator("[data-media-viewer]");
+	const fallback = viewer.locator('img[aria-hidden="true"]');
+	await page.goto(sourcePath());
+	await waitForAppHydration(page);
+	try {
+		await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, sourcePath());
+		await expect(fallback).toBeVisible();
+		await expect
+			.poll(() =>
+				fallback.evaluate(
+					(el) => el instanceof HTMLImageElement && el.naturalWidth > 0,
+				),
+			)
+			.toBe(true);
+		expect(requests).toBe(1);
+	} finally {
+		release.resolve();
+	}
+	await expect(fallback).toHaveCount(0);
+	await expect(
+		viewer.getByRole("img", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
+	).toBeVisible();
+	expect(requests).toBe(1);
+});
+
 test("media detail follows the second thumbnail after returning to the list", async ({
 	page,
 }) => {

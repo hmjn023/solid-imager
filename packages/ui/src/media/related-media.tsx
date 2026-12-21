@@ -44,6 +44,9 @@ import {
 } from "../primitives/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
 
+// Avoid running a recommendation search for every image during rapid navigation.
+const RECOMMENDATION_DELAY_MS = 150;
+
 const reasonLabels: Record<RelatedMediaReason, string> = {
 	similar: t("relatedMedia.similarImages"),
 	character: t("relatedMedia.sameCharacter"),
@@ -250,13 +253,21 @@ function RelatedMediaContent(props: RelatedMediaProps) {
 	onSettled(() => {
 		setSeedStore(getBrowserRelatedMediaSeedStore(window));
 	});
+	const [settledAnchor, setSettledAnchor] = createSignal<string>();
+	createEffect(anchor, (key) => {
+		const timer = setTimeout(
+			() => setSettledAnchor(key),
+			RECOMMENDATION_DELAY_MS,
+		);
+		return () => clearTimeout(timer);
+	});
 	const query = useQuery<RelatedMediaResponse>(() => ({
 		...props.queryOptions(
 			props.media.mediaSourceId,
 			props.media.id,
 			seed() ?? "default",
 		),
-		enabled: seed() !== undefined,
+		enabled: seed() !== undefined && settledAnchor() === anchor(),
 	}));
 	const state = () => toQueryUiState(query);
 	const retry = () => query.refetch().then(() => undefined);

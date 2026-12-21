@@ -608,6 +608,7 @@ export function MediaViewer(props: MediaViewerProps) {
 	});
 	const [isViewerOpen, setIsViewerOpen] = createSignal(false);
 	const [loadedUrl, setLoadedUrl] = createSignal<string>();
+	const [pendingPlaceholder, setPendingPlaceholder] = createSignal<string>();
 	const [placeholderFailed, setPlaceholderFailed] = createSignal<string>();
 	const handleMediaError = (media: ResolvedMedia) => {
 		if (media !== currentMedia()) return;
@@ -656,6 +657,25 @@ export function MediaViewer(props: MediaViewerProps) {
 					source.revokeUrl(currentUrl);
 				}
 			};
+		},
+	);
+	// A prefetched original may already be ready. Only fetch a fallback if
+	// the current image still needs one at the next rendering opportunity.
+	createEffect(
+		() => ({ media: currentMedia(), placeholder: props.placeholderUrl }),
+		({ media, placeholder }) => {
+			setPendingPlaceholder(undefined);
+			if (!placeholder || !media || media.source.type !== "image") return;
+			const frame = requestAnimationFrame(() => {
+				if (
+					previewImage?.complete &&
+					previewImage.naturalWidth &&
+					previewImage.getAttribute("src") === media.url
+				)
+					return;
+				setPendingPlaceholder(media.url);
+			});
+			return () => cancelAnimationFrame(frame);
 		},
 	);
 	onSettled(() => {
@@ -803,6 +823,7 @@ export function MediaViewer(props: MediaViewerProps) {
 									<Show
 										when={
 											props.placeholderUrl &&
+											pendingPlaceholder() === media.url &&
 											loadedUrl() !== media.url &&
 											placeholderFailed() !== props.placeholderUrl
 										}

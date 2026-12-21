@@ -53,10 +53,12 @@ function MediaDetailScreenController(props: MediaDetailScreenControllerProps) {
 	const [previousMedia, setPreviousMedia] = createSignal<MediaDetails>();
 	const mediaDetails = useQuery<MediaDetails>(() => ({
 		...props.mediaDetailsQueryOptions(props.mediaSourceId(), props.mediaId()),
-		// Solid Query calls the placeholder function without a previous-data argument.
+		// Use a list item on first entry. During navigation keep the resolved
+		// record inert until the next details arrive, avoiding an intermediate
+		// editor and a second render from an incomplete list record.
 		placeholderData: () =>
-			resolvePlaceholder(props.mediaSourceId(), props.mediaId()) ??
-			untrack(previousMedia),
+			untrack(previousMedia) ??
+			resolvePlaceholder(props.mediaSourceId(), props.mediaId()),
 	}));
 	const state = createMemo(() => toQueryUiState(mediaDetails));
 	createEffect(

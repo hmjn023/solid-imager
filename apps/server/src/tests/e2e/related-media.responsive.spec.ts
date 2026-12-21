@@ -388,7 +388,7 @@ test(
 test(
 	"related navigation preserves the original collection return history",
 	{ tag: "@desktop-only" },
-	async ({ page }) => {
+	async ({ page, browserHealth }) => {
 		await withRelatedMedia(page.request, async () => {
 			await seedPrimarySearch(page);
 			await page.goto("/about");
@@ -407,6 +407,11 @@ test(
 				.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`)
 				.click();
 			await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
+			// Going straight back can cancel this detail's pending recommendations.
+			browserHealth.allowRequestFailure(
+				new RegExp(`/${E2E_SIMILAR_MEDIA_ID}/related(?:\\?|$)`),
+				"net::ERR_ABORTED",
+			);
 			await page
 				.getByRole("button", { name: "一覧に戻る", exact: true })
 				.click();
