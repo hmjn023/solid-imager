@@ -1,3 +1,8 @@
+import { setImmediate } from "node:timers/promises";
+import type {
+	MediaSearchRequest,
+	MediaSearchResponse,
+} from "@solid-imager/core/media";
 import type { LibraryStatistics } from "@solid-imager/core/statistics";
 
 function createReadCache<T>(ttlMs: number, limit: number) {
@@ -18,7 +23,11 @@ function createReadCache<T>(ttlMs: number, limit: number) {
 			entries.set(key, entry);
 			void entry.value.then(
 				() => {
-					entry.expiresAt = Date.now() + ttlMs;
+					if (ttlMs === 0) {
+						if (entries.get(key) === entry) entries.delete(key);
+					} else {
+						entry.expiresAt = Date.now() + ttlMs;
+					}
 				},
 				() => {
 					if (entries.get(key) === entry) entries.delete(key);
@@ -44,3 +53,25 @@ export const jobBadgeCache = createReadCache<{
 	active: number;
 	failed: number;
 }>(5_000, 1);
+
+// Only concurrent requests share a snapshot. Never reuse a completed search.
+const pendingSearches = createReadCache<MediaSearchResponse>(0, 64);
+
+export function readMediaSearch(
+	sourceId: string | null | undefined,
+	params: MediaSearchRequest,
+	load: () => Promise<MediaSearchResponse>,
+) {
+	if (params.cursor || params.offset || !params.condition) return load();
+	return pendingSearches.read(JSON.stringify([sourceId, params]), async () => {
+		// Let requests already waiting for I/O join before synchronous WASM work.
+		await setImmediate();
+		return load();
+	});
+}
+
+// A read started after a write must not join an earlier snapshot.
+export function invalidateLibraryReads() {
+	libraryStatisticsCache.clear();
+	pendingSearches.clear();
+}

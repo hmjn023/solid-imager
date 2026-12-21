@@ -21,7 +21,10 @@ import {
 } from "~/infrastructure/http/media-file-response";
 import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
-import { libraryStatisticsCache } from "~/infrastructure/services/library-read-cache";
+import {
+	libraryStatisticsCache,
+	readMediaSearch,
+} from "~/infrastructure/services/library-read-cache";
 import { MediaService } from "~/infrastructure/services/media-service";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
 import { getRelatedMediaService } from "~/infrastructure/services/related-media-service";
@@ -162,9 +165,10 @@ export const mediaRouter = os.router({
 	/**
 	 * Search media in a source
 	 */
-	search: os.search.handler(
-		async ({ input }) =>
-			await MediaService.searchMedia(input.sourceId, input.params),
+	search: os.search.handler(({ input }) =>
+		readMediaSearch(input.sourceId, input.params, () =>
+			MediaService.searchMedia(input.sourceId, input.params),
+		),
 	),
 
 	searchSimilar: os.searchSimilar.handler(async ({ input }) => {
