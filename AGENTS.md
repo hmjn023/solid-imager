@@ -12,6 +12,13 @@ Before editing files for a substantial task:
 
 # AGENTS.md - solid-imager
 
+## TanStack Intent の運用
+
+- 小規模な修正・調査・レビューでも、対象技術に関係するスキルをルートで確認する。選んだスキルの `requires` も個別に読み、前提から適用する（[読み込み例](docs/development.md#tanstack-intent)）。
+- スキルの例と実装が異なるときは、このリポジトリの規約と対象ワークスペースの依存バージョン・型定義を優先する。Solid 関連では `solid-js#solid-2.0` も読み、Router・Start の旧 API や React 向けの例をそのまま使わない。
+- 依存追加・更新や初期設定の例を実行する前に、既存の構成とパッチを確認する。Oracles の探索には導入済みの版を使い、fast-check 互換パッチを維持する。
+- DB スキーマ変更は `apps/server` の `db:generate` → `db:check` で検証し、適用時は `db:migrate` を使う。WebMCP のツール公開は既存の `registerWebTools` に集約する。
+
 ## プロジェクト概要
 
 AI生成画像などを整理・検索・配信するメディア管理システム。
