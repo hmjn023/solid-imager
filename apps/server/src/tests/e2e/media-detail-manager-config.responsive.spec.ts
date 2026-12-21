@@ -660,10 +660,14 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 		page.getByRole("img", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 	).toBeVisible();
 	if (testInfo.project.name === "responsive-desktop") {
-		const verticalOverflow = await page.evaluate(
-			() => document.documentElement.scrollHeight - window.innerHeight,
-		);
-		expect(verticalOverflow).toBeLessThanOrEqual(1);
+		// Check the final layout after hydration and the first resize observation.
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => document.documentElement.scrollHeight - window.innerHeight,
+				),
+			)
+			.toBeLessThanOrEqual(1);
 		const viewer = page.locator("[data-media-viewer]");
 		const image = page.getByRole("img", {
 			name: E2E_PRIMARY_FILE_NAME,
@@ -743,10 +747,10 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 
 	await selectManagerCategory(page, "一括タグ付け");
 	if (testInfo.project.name !== "responsive-desktop") {
-		const currentCategory = page.getByRole("combobox", {
-			name: /^管理カテゴリ/,
-		});
-		await expect(currentCategory).toHaveText("一括タグ付け");
+		const currentCategory = page
+			.getByRole("navigation", { name: "管理カテゴリ" })
+			.getByRole("button", { name: /^一括タグ付け(?: |$)/ });
+		await expect(currentCategory).toHaveAttribute("aria-current", "page");
 		await expect(currentCategory).toBeInViewport();
 	}
 	await expect(

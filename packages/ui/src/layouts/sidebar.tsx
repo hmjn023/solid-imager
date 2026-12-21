@@ -27,6 +27,7 @@ import {
 	PanelLeftClose,
 	PanelLeftOpen,
 	Search,
+	Tag,
 } from "../workspace/icons";
 import { NAVIGATION_ITEMS, NavigationItem } from "./navigation";
 import { SidebarTooltip } from "./sidebar-tooltip";
@@ -218,6 +219,13 @@ export function Sidebar(props: SidebarProps) {
 								</SidebarMenuItem>
 							)}
 						</Show>
+						<NavigationItem
+							expanded={props.expanded}
+							icon={Tag}
+							label={t("sidebar.danbooru")}
+							onClick={props.onNavigate}
+							to="/danbooru"
+						/>
 						<NavigationItem
 							expanded={props.expanded}
 							icon={Palette}

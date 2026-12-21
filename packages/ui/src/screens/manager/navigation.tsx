@@ -15,6 +15,7 @@ import {
 	For,
 	onSettled,
 	Show,
+	untrack,
 } from "solid-js";
 import { Binary, Sparkles } from "../../workspace/icons";
 import { categoryButtonClass } from "../../workspace/management-layout";
@@ -79,7 +80,7 @@ function CompactManagerNavigation(props: {
 	onChange: (value: ManagerCategoryValue) => void;
 }) {
 	const [selectedGroup, setSelectedGroup] = createSignal<CategoryGroup>(
-		groupForCategory(props.active),
+		untrack(() => groupForCategory(props.active)),
 	);
 	let chipsEl: HTMLDivElement | undefined;
 	const scrollActiveChipIntoView = () => {

@@ -306,7 +306,7 @@ export function MediaDetailToolbar(props: {
 				>
 					<ArrowLeft aria-hidden="true" size={17} />
 				</Button>
-				<div class="min-w-0 flex-1">
+				<div class="min-w-0 flex-[1_0_8rem]">
 					<div class="flex min-w-0 items-center gap-1">
 						<Tooltip openDelay={350} placement="bottom-start">
 							<TooltipTrigger
