@@ -2,14 +2,13 @@ import { t } from "@solid-imager/i18n";
 import type { MediaType } from "@solid-imager/core/media";
 import type { LibraryStatistics } from "@solid-imager/core/statistics";
 import {
-	areaY,
 	barY,
 	defineChart,
-	lineY,
 	type ChartHostOptions,
 	type ChartValue,
 } from "@tanstack/charts";
 import { createChartAdapter } from "@tanstack/charts/adapter";
+import { cumulativeMarks } from "./cumulative-marks";
 import { pie, polar, radialArc } from "@tanstack/charts/polar";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scaleLinear } from "@tanstack/charts/scales/linear";
@@ -86,23 +85,7 @@ export function TrendGraph(props: TrendGraphProps) {
 		const { cumulative, monthly, selected } = props;
 		return defineChart({
 			marks: cumulative
-				? [
-						areaY(trend, {
-							id: t("charts.libraryTotal"),
-							x: "bucket",
-							y: "cumulative",
-							y1: 0,
-							fill: chartPrimary,
-							fillOpacity: 0.1,
-						}),
-						lineY(trend, {
-							id: t("charts.cumulative"),
-							x: "bucket",
-							y: "cumulative",
-							stroke: chartPrimary,
-							points: trend.length < 2,
-						}),
-					]
+				? cumulativeMarks(trend, chartPrimary)
 				: [
 						barY(trend, {
 							id: t("charts.imports"),

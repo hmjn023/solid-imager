@@ -60,13 +60,44 @@ describe("shortcut preference storage", () => {
 		).toEqual(DEFAULT_SHORTCUT_BINDINGS);
 	});
 
-	it("serializes the current schema version", () => {
+	it("clears all overrides on reset", () => {
 		const serialized = serializeShortcutPreferences(DEFAULT_SHORTCUT_BINDINGS);
 		const parsed: unknown = JSON.parse(serialized);
 
 		expect(parsed).toEqual({
 			version: SHORTCUT_PREFERENCES_VERSION,
-			bindings: DEFAULT_SHORTCUT_BINDINGS,
+			bindings: {},
+		});
+	});
+	it("compacts full v1 snapshots and preserves disabled and remapped keys", () => {
+		const legacy = {
+			...DEFAULT_SHORTCUT_BINDINGS,
+			focusSearch: null,
+			viewGrid: "G",
+		};
+		const bindings = parseStoredShortcutPreferences(
+			JSON.stringify({ version: 1, bindings: legacy }),
+		);
+		const stored = serializeShortcutPreferences(bindings);
+		expect(JSON.parse(stored)).toEqual({
+			version: 1,
+			bindings: { focusSearch: null, viewGrid: "G" },
+		});
+		expect(parseStoredShortcutPreferences(stored)).toEqual(bindings);
+	});
+
+	it("omits platform aliases of defaults and keeps other overrides on reset", () => {
+		const stored = serializeShortcutPreferences(
+			{
+				...DEFAULT_SHORTCUT_BINDINGS,
+				commandPalette: "Meta+K",
+				viewGrid: null,
+			},
+			"mac",
+		);
+		expect(JSON.parse(stored)).toEqual({
+			version: 1,
+			bindings: { viewGrid: null },
 		});
 	});
 });
