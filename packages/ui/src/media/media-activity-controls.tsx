@@ -203,6 +203,9 @@ export function MediaActivityControls(props: {
 	};
 
 	const visit = useMutation(() => ({
+		// Release the inspector promptly. Pending visits reschedule this timer,
+		// so avoid a zero-delay loop while offline or waiting for a retry.
+		gcTime: 250,
 		meta: { showGlobalActivity: false },
 		mutationFn: (input: MediaLocation & { viewId: string }) =>
 			props.api.recordView(input),

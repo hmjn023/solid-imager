@@ -65,6 +65,8 @@
     ]
   },
   "patchedDependencies": {
+    "@solidjs/signals@2.0.5": "patches/@solidjs%2Fsignals@2.0.5.patch",
+    "@tanstack/solid-query@6.0.0-rc.6": "patches/@tanstack%2Fsolid-query@6.0.0-rc.6.patch",
     "@tanstack/oracles@0.0.7": "patches/@tanstack%2Foracles@0.0.7.patch",
     "@ui-sdk/solid@0.1.0-beta.26": "patches/@ui-sdk%2Fsolid@0.1.0-beta.26.patch"
   }
