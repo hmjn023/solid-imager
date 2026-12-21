@@ -1,7 +1,7 @@
 import { notifyBatchState } from "~/infrastructure/events/batch-state";
 import { logger } from "~/infrastructure/logger";
 import path from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
 	jobClock,
 	newLease,
@@ -55,13 +55,12 @@ export async function reserveImportFiles(
 	return { jobId: batch.id, reservations };
 }
 
-export async function runImportSubmission<T>(
+async function claimSubmissions(
 	sourceId: string,
-	id: string,
+	ids: string[],
 	type: SubmissionType,
-	submit: (owner: ImportWorkOwner, reservation: Job) => Promise<T>,
 ) {
-	const [reservation] = await db
+	return db
 		.update(jobs)
 		.set({
 			status: "in_progress",
@@ -72,7 +71,7 @@ export async function runImportSubmission<T>(
 		})
 		.where(
 			and(
-				eq(jobs.id, id),
+				inArray(jobs.id, ids),
 				eq(jobs.type, type),
 				eq(jobs.mediaSourceId, sourceId),
 				eq(jobs.status, "pending"),
@@ -80,7 +79,40 @@ export async function runImportSubmission<T>(
 			),
 		)
 		.returning();
-	const context = reservation && readImportBatch(reservation);
+}
+
+// Claim only the files that can start now. RETURNING order is unspecified;
+// each file still has an independent token and completion transaction.
+export async function claimDirectoryRegistrations(
+	sourceId: string,
+	ids: string[],
+) {
+	const rows = await claimSubmissions(sourceId, ids, "import_register");
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	return <T>(id: string, submit: (owner: ImportWorkOwner) => Promise<T>) => {
+		const reservation = byId.get(id);
+		byId.delete(id);
+		return runClaimedSubmission(reservation, submit);
+	};
+}
+
+export async function runImportSubmission<T>(
+	sourceId: string,
+	id: string,
+	type: SubmissionType,
+	submit: (owner: ImportWorkOwner, reservation: Job) => Promise<T>,
+) {
+	const [reservation] = await claimSubmissions(sourceId, [id], type);
+	return runClaimedSubmission(reservation, submit);
+}
+
+async function runClaimedSubmission<T>(
+	reservation: typeof jobs.$inferSelect | undefined,
+	submit: (owner: ImportWorkOwner, reservation: Job) => Promise<T>,
+) {
+	if (!reservation) throw new Error("Import reservation unavailable");
+	const { id, type } = reservation;
+	const context = readImportBatch(reservation);
 	if (!context) throw new Error("Import reservation unavailable");
 	const owner = {
 		...context,
@@ -114,7 +146,9 @@ export async function runImportSubmission<T>(
 	);
 	let result: T;
 	try {
-		await renew();
+		// The atomic claim just issued a fresh lease. Directory scans check
+		// their parent between waves; uploads may resume an older batch.
+		if (type === "import_upload") await renew();
 		result = await submit(owner, reservation);
 	} catch (error) {
 		const status = await JobRepository.finishAttempt(

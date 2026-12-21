@@ -1,3 +1,5 @@
+import { jobClock } from "./job-lease";
+import { activeRuns } from "../run-storage";
 import { and, eq, sql } from "drizzle-orm";
 import { sourceSyncRuns as runs, sourceChanges as dirty } from "../schema";
 import type { DrizzleExecutor } from "../types";
@@ -79,6 +81,38 @@ function owner(c: Claim) {
 		)`,
 	);
 }
+// The scan timer renews the lease. Check ownership between registration
+// waves without rewriting the source row, and sample only the parent counters.
+export async function registrationProgress(
+	db: DrizzleExecutor,
+	c: Claim,
+	batchId: string,
+) {
+	const stale = sql<boolean>`${activeRuns.updatedAt} < ${jobClock} - interval '1 minute'`;
+	const [row] = await db
+		.select({
+			processed: sql<number>`coalesce((${activeRuns.payload}->>'processed')::int,0)`,
+			stale,
+		})
+		.from(runs)
+		.leftJoin(activeRuns, eq(activeRuns.id, batchId))
+		.where(owner(c));
+	if (!row) throw new Error("Directory sync lease lost");
+	if (row.stale) {
+		await db
+			.update(activeRuns)
+			.set({ updatedAt: jobClock })
+			.where(
+				and(
+					eq(activeRuns.id, batchId),
+					eq(activeRuns.status, "in_progress"),
+					stale,
+				),
+			);
+	}
+	return row.processed;
+}
+
 export async function renewSourceSync(tx: DrizzleExecutor, c: Claim) {
 	const [row] = await tx
 		.update(runs)

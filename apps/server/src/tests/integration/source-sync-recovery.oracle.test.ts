@@ -7,6 +7,7 @@ import {
 	medias,
 	mediaSources,
 	sourceChanges,
+	sourceSyncRuns,
 	mediaProcessingStates,
 } from "@solid-imager/db/schema";
 import { oracleProperty, differs, pass } from "@tanstack/oracles";
@@ -280,5 +281,45 @@ it("fences stale callbacks before and after scan acknowledgement and refreshes u
 		config.jobs.enableAutoEmbeddingExtraction = false;
 		await db.delete(mediaSources).where(eq(mediaSources.id, sourceId));
 		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("reads registration progress without renewing a fresh scan and rejects a released owner", async () => {
+	const sourceId = crypto.randomUUID();
+	await db.insert(mediaSources).values({
+		id: sourceId,
+		name: sourceId,
+		type: "local",
+		connectionInfo: { path: tmpdir() },
+	});
+	const scan = await beginScan(sourceId);
+	if (!scan) throw new Error("Expected scan");
+	try {
+		const [batch] = await db
+			.insert(activeRuns)
+			.values({
+				type: "import_batch_parent",
+				status: "in_progress",
+				mediaSourceId: sourceId,
+				payload: { processed: 8, total: 20, failed: 0 },
+			})
+			.returning();
+		const lease = async () =>
+			(
+				await db
+					.select()
+					.from(sourceSyncRuns)
+					.where(eq(sourceSyncRuns.sourceId, sourceId))
+			)[0].leaseExpiresAt;
+		const before = await lease();
+		expect(await scan.registrationProgress(batch.id)).toBe(8);
+		expect(await lease()).toEqual(before);
+		await scan.persist("idle", async () => {});
+		await expect(scan.registrationProgress(batch.id)).rejects.toThrow(
+			"Directory sync lease lost",
+		);
+	} finally {
+		scan.stop();
+		await db.delete(mediaSources).where(eq(mediaSources.id, sourceId));
 	}
 });

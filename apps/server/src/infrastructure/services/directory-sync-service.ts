@@ -1,7 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { refreshChangedMedia } from "./refresh-changed-media";
 import { beginScan, type Scan, type PathChange } from "./source-sync-lease";
-import { reserveImportFiles, runImportSubmission } from "./import-submission";
+import {
+	reserveImportFiles,
+	claimDirectoryRegistrations,
+} from "./import-submission";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
@@ -47,6 +50,7 @@ type MonitoringSyncScope = {
 const activeSyncs = new Map<string, Promise<DirectorySyncResult>>();
 const PublicDirectorySyncFailureMessage = "Directory sync failed";
 const DirectorySyncConcurrencyLimit = 5;
+const REGISTRATION_BACKLOG_WAVES = 8;
 
 function publishSyncStatus(
 	mediaSourceId: string,
@@ -178,6 +182,8 @@ async function processAdditions(
 	result: SyncCounts,
 	reservations?: string[],
 ): Promise<number> {
+	const registrations =
+		reservations && claimDirectoryRegistrations(mediaSourceId, reservations);
 	let failures = 0;
 	await Promise.all(
 		filesToAdd.map(async (fileToAdd, index) => {
@@ -196,14 +202,10 @@ async function processAdditions(
 								mediaSourceId,
 								fileToAdd,
 							);
-				if (reservations)
-					await runImportSubmission(
-						mediaSourceId,
-						reservations[index],
-						"import_register",
-						register,
-					);
-				else await register();
+				if (registrations && reservations) {
+					const run = await registrations;
+					await run(reservations[index], register);
+				} else await register();
 				result.added++;
 			} catch (error) {
 				logger.error(
@@ -407,25 +409,33 @@ export const DirectorySyncService = {
 					additions.push(relativePath.split("/").join(path.sep));
 				}
 				await scan.renew();
-				const reservations =
+				const batch =
 					additions.length > 1
-						? (
-								await reserveImportFiles(
-									mediaSourceId,
-									additions,
-									"import_register",
-								)
-							).reservations
+						? await reserveImportFiles(
+								mediaSourceId,
+								additions,
+								"import_register",
+							)
 						: undefined;
 				let failures = 0;
-				for (let offset = 0; offset < additions.length; offset += concurrency) {
-					await scan.renew();
+				for (let offset = 0; offset < additions.length;) {
+					const processed = batch
+						? await scan.registrationProgress(batch.jobId)
+						: 0;
+					// Let the worker fill its pool first. When several waves are
+					// queued, keep registration moving with less DB contention.
+					const queued = offset - failures - processed;
+					const width =
+						processed > 0 && queued > concurrency * REGISTRATION_BACKLOG_WAVES
+							? Math.max(1, concurrency - 1)
+							: concurrency;
 					failures += await processAdditions(
 						mediaSourceId,
-						additions.slice(offset, offset + concurrency),
+						additions.slice(offset, offset + width),
 						result,
-						reservations?.slice(offset, offset + concurrency),
+						batch?.reservations.slice(offset, offset + width),
 					);
+					offset += width;
 				}
 
 				for (const { id, change } of changes) {
