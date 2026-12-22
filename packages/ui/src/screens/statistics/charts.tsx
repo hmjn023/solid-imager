@@ -1,3 +1,5 @@
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Check from "@lucide/solid/icons/check";
 import { getLocale, t } from "@solid-imager/i18n";
 import type { MediaType } from "@solid-imager/core/media";
 import type { LibraryStatistics } from "@solid-imager/core/statistics";
@@ -55,11 +57,13 @@ export function ImportTrend(props: {
 	selected?: string;
 	select: (bucket: string) => void;
 }) {
-	const total = createMemo(() =>
-		props.cumulative
-			? (props.trend.at(-1)?.cumulative ?? 0)
-			: props.trend.reduce((sum, item) => sum + item.count, 0),
+	const imports = createMemo(() =>
+		props.trend.reduce((sum, item) => sum + item.count, 0),
 	);
+	const total = () =>
+		props.cumulative ? (props.trend.at(-1)?.cumulative ?? 0) : imports();
+	const average = () =>
+		props.trend.length ? imports() / props.trend.length : 0;
 	const peak = createMemo(() =>
 		props.trend.reduce<LibraryStatistics["trend"][number] | undefined>(
 			(largest, item) => (item.count > (largest?.count ?? 0) ? item : largest),
@@ -96,7 +100,7 @@ export function ImportTrend(props: {
 					</ToggleGroupItem>
 				</ToggleGroup>
 			</div>
-			<div class="flex flex-wrap items-end justify-between gap-3">
+			<div class="flex flex-wrap items-center gap-x-6 gap-y-3">
 				<div>
 					<p class="text-xs text-muted-foreground">
 						{props.monthly ? t("charts.monthly") : t("charts.daily")} ·{" "}
@@ -105,7 +109,7 @@ export function ImportTrend(props: {
 							: t("charts.periodTotal")}
 					</p>
 					<p class="mt-1 flex items-baseline gap-1.5">
-						<strong class="text-3xl font-semibold tracking-tight tabular-nums">
+						<strong class="text-4xl font-semibold tracking-tight tabular-nums">
 							{total().toLocaleString()}
 						</strong>
 						<span class="text-xs text-muted-foreground">
@@ -113,26 +117,57 @@ export function ImportTrend(props: {
 						</span>
 					</p>
 				</div>
-				<div class="border-l border-border pl-3 text-xs">
-					<p class="text-muted-foreground">
-						{props.monthly ? t("charts.busiestMonth") : t("charts.busiestDay")}
-					</p>
-					<Show when={peak()} fallback={<span>{t("charts.noImports")}</span>}>
-						{(item) => (
-							<p class="mt-1 font-medium tabular-nums">
-								{t("charts.valueValueItems", {
-									value0: String(label(item().bucket)),
-									value1: String(item().count.toLocaleString()),
+				<div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:ml-auto">
+					<Show when={!props.cumulative}>
+						<div>
+							<p class="flex items-center gap-1.5 text-muted-foreground">
+								<span
+									aria-hidden="true"
+									class="w-4 border-t-2 border-dashed border-muted-foreground"
+								/>
+								{props.monthly
+									? t("charts.monthlyAverage")
+									: t("charts.dailyAverage")}
+							</p>
+							<p class="mt-1 font-semibold tabular-nums">
+								{t("charts.valueItems", {
+									value0: average().toLocaleString(getLocale(), {
+										maximumFractionDigits: 1,
+									}),
 								})}
 							</p>
-						)}
+						</div>
 					</Show>
+					<div>
+						<p class="flex items-center gap-1.5 text-muted-foreground">
+							<Show when={!props.cumulative && !props.selected}>
+								<span aria-hidden="true" class="size-2 rounded-sm bg-primary" />
+							</Show>
+							{props.monthly
+								? t("charts.busiestMonth")
+								: t("charts.busiestDay")}
+						</p>
+						<Show when={peak()} fallback={<span>{t("charts.noImports")}</span>}>
+							{(item) => (
+								<p class="mt-1 font-semibold tabular-nums">
+									{t("charts.valueValueItems", {
+										value0: label(item().bucket),
+										value1: item().count.toLocaleString(),
+									})}
+								</p>
+							)}
+						</Show>
+					</div>
 				</div>
 			</div>
-			<div class="min-h-48">
+			<div class="min-h-56">
 				<ClientOnly>
 					<Loading>
-						<TrendGraph {...props} />
+						<TrendGraph
+							{...props}
+							average={average()}
+							peakBucket={peak()?.bucket}
+						/>
 					</Loading>
 				</ClientOnly>
 			</div>
@@ -210,11 +245,11 @@ export function MediaComposition(props: {
 					fallback={
 						<div
 							aria-hidden="true"
-							class="mx-auto h-36 w-36 rounded-full border-12 border-muted"
+							class="mx-auto size-44 rounded-full border-24 border-muted"
 						/>
 					}
 				>
-					<div class="min-h-36">
+					<div class="min-h-44">
 						<ClientOnly>
 							<Loading>
 								<CompositionGraph counts={counts()} />
@@ -224,7 +259,13 @@ export function MediaComposition(props: {
 				</Show>
 				<div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
 					<span class="text-xs text-muted-foreground">{t("charts.total")}</span>
-					<strong class="text-2xl font-semibold tracking-tight tabular-nums">
+					<strong
+						class={
+							total() >= 1000000
+								? "text-lg font-semibold tracking-tight tabular-nums"
+								: "text-2xl font-semibold tracking-tight tabular-nums"
+						}
+					>
 						{total().toLocaleString()}
 					</strong>
 				</div>
@@ -242,7 +283,7 @@ export function MediaComposition(props: {
 									value0: String(item.count.toLocaleString()),
 								})}
 							</span>
-							<span class="w-12 text-right tabular-nums text-muted-foreground">
+							<span class="w-14 rounded-md bg-muted px-1.5 py-1 text-right font-medium tabular-nums">
 								{total()
 									? ((100 * item.count) / total()).toLocaleString(getLocale(), {
 											maximumFractionDigits: 1,
@@ -261,6 +302,7 @@ export function MediaComposition(props: {
 export function Ranking(props: {
 	kind: "ip" | "character";
 	periodLabel: string;
+	ipName?: string;
 	items: LibraryStatistics["ips"];
 	selected?: string;
 	select: (id: string) => void;
@@ -281,10 +323,17 @@ export function Ranking(props: {
 			</div>
 			<p class="px-4 pt-2 text-xs text-muted-foreground sm:px-5">
 				{t("charts.countsDirectAssociationsForMediaRegisteredInValue", {
-					value0: String(props.periodLabel),
+					value0: props.periodLabel,
 				})}
 			</p>
-			<ol class="px-2 py-2 sm:px-3">
+			<Show when={props.ipName}>
+				{(name) => (
+					<p class="break-words px-4 pt-1 text-xs font-medium text-primary sm:px-5">
+						{t("charts.charactersInIP", { name: name() })}
+					</p>
+				)}
+			</Show>
+			<ol class="divide-y divide-border px-2 py-2 sm:px-3">
 				<For
 					each={props.items}
 					fallback={
@@ -296,7 +345,8 @@ export function Ranking(props: {
 					{(item, index) => (
 						<li>
 							<Toggle
-								class="h-auto min-h-11 w-full items-start justify-start gap-3 px-2 py-2 text-left hover:bg-muted hover:text-foreground data-[pressed]:bg-accent data-[pressed]:text-primary data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-primary data-[pressed]:hover:bg-accent [&_svg]:h-1.5 [&_svg]:w-full"
+								class="h-auto min-h-11 w-full items-center justify-start gap-2 px-2 py-2.5 text-left sm:gap-3 hover:bg-muted hover:text-foreground data-[pressed]:bg-accent data-[pressed]:text-primary data-[pressed]:ring-1 data-[pressed]:ring-inset data-[pressed]:ring-primary data-[pressed]:hover:bg-accent"
+								data-ranking={`${props.kind}-${item.id}`}
 								onChange={() => props.select(item.id)}
 								pressed={props.selected === item.id}
 							>
@@ -320,7 +370,7 @@ export function Ranking(props: {
 										aria-hidden="true"
 										height="5"
 										width="100%"
-										class="overflow-hidden rounded-sm bg-muted"
+										class="h-1.5 w-full overflow-hidden rounded-sm bg-muted"
 									>
 										<rect
 											width={`${(100 * item.count) / props.items[0].count}%`}
@@ -329,6 +379,24 @@ export function Ranking(props: {
 											class="fill-primary"
 										/>
 									</svg>
+								</span>
+								<span class="flex shrink-0 items-center justify-end gap-1 text-xs text-primary @lg:w-28">
+									<Show
+										when={props.selected === item.id}
+										fallback={
+											<>
+												<span class="sr-only @lg:not-sr-only">
+													{t("statisticsScreen.viewMedia")}
+												</span>
+												<ChevronRight aria-hidden="true" size={16} />
+											</>
+										}
+									>
+										<span class="sr-only @lg:not-sr-only">
+											{t("actions.clear")}
+										</span>
+										<Check aria-hidden="true" size={16} />
+									</Show>
 								</span>
 							</Toggle>
 						</li>

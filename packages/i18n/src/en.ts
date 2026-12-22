@@ -421,14 +421,16 @@ export const en = defineMessages({
 	"charts.busiestDay": "Busiest day",
 	"charts.busiestMonth": "Busiest month",
 	"charts.characterRankings": "Character rankings",
+	"charts.charactersInIP": "Ranked within media associated with {name}",
 	"charts.count": "Count",
 	"charts.countsDirectAssociationsForMediaRegisteredInValue":
-		"Counts direct associations for media registered in {value0}",
+		"Direct matches · {value0}. Select a row to view media.",
 	"charts.countsMediaCurrentlyInTheLibraryByDatabaseRegistration":
 		"Counts media currently in the library by database registration date. Cumulative totals also include registrations before the displayed period.",
 	"charts.cumulative": "Cumulative",
 	"charts.cumulativeMediaInLibrary": "Cumulative media in library",
 	"charts.daily": "Daily",
+	"charts.dailyAverage": "Daily average",
 	"charts.favoritesByGenerationModel": "Favorites by generation model",
 	"charts.images": "Images",
 	"charts.imageVideoAndAudioDistribution":
@@ -443,6 +445,7 @@ export const en = defineMessages({
 	"charts.mediaInTheReportingPeriod": "Media in the reporting period",
 	"charts.mediaMatchingTheFilter": "Media matching the filter",
 	"charts.monthly": "Monthly",
+	"charts.monthlyAverage": "Monthly average",
 	"charts.noAssociatedMedia": "No associated media.",
 	"charts.noImports": "No imports",
 	"charts.noMediaWithARecordedGenerationModelInThis":
@@ -2054,6 +2057,8 @@ export const en = defineMessages({
 	"sourceMediaScreen.syncLoadedItems": "Sync loaded items",
 	"sourceMediaScreen.updatingMediaList": "Updating media list...",
 	"statisticsScreen.allTime": "All time",
+	"statisticsScreen.backToCharacters": "Back to character rankings",
+	"statisticsScreen.backToIPs": "Back to IP rankings",
 	"statisticsScreen.clearFilter": "Clear filter",
 	"statisticsScreen.collection": "Collection",
 	"statisticsScreen.couldNotLoadStatistics": "Could not load statistics",
@@ -2069,6 +2074,7 @@ export const en = defineMessages({
 		"Review import trends and breakdowns. Select a date or ranking to filter matching media.",
 	"statisticsScreen.selectedCharacter": "Selected character",
 	"statisticsScreen.selectedIP": "Selected IP",
+	"statisticsScreen.viewMedia": "View media",
 	"status.cancelled": "Cancelled",
 	"status.checking": "Checking...",
 	"status.completed": "Completed",
