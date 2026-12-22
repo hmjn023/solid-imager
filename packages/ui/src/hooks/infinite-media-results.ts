@@ -1,3 +1,4 @@
+import { createPresentedResults } from "../media/media-transition";
 import type { MediaSearchResponse } from "@solid-imager/core/media";
 import type {
 	FetchNextPageOptions,
@@ -86,7 +87,7 @@ export function createInfiniteMediaResults(
 	});
 	// The Query 6 data accessor participates in Solid transitions. Read committed
 	// cache entries here so the grid can stay mounted through a query-key change.
-	const rendered = createMemo((previous: typeof initial) => {
+	const resolved = createMemo((previous: typeof initial) => {
 		if (isServer) return initial;
 		const { queryKey, meta } = options();
 		const status = query().status;
@@ -102,6 +103,7 @@ export function createInfiniteMediaResults(
 			return previous;
 	});
 
+	const rendered = createPresentedResults(resolved);
 	const data = () => rendered()?.data;
 	const results = createStableMediaResults(data);
 	// Track the actual pagination command without reading the query's async

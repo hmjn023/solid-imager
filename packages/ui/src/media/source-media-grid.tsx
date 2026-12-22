@@ -1,3 +1,4 @@
+import { thumbnailTransitionName } from "./media-transition";
 import Check from "@lucide/solid/icons/check";
 import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
@@ -176,7 +177,15 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 					const bulkActive = () => Boolean(props.isBulkSelectMode?.());
 
 					return (
-						<div class="group/tile relative min-w-0">
+						<div
+							data-motion-image={
+								media.mediaType === "image" ? media.id : undefined
+							}
+							style={{
+								"--thumbnail-transition": thumbnailTransitionName(media.id),
+							}}
+							class="group/tile relative min-w-0"
+						>
 							{tile}
 							<Show when={hasQuickSelect()}>
 								<button

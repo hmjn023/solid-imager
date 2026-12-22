@@ -92,6 +92,7 @@ export function Sidebar(props: SidebarProps) {
 					: "h-full overflow-y-auto overscroll-contain scrollbar-stable",
 				props.class,
 			)}
+			data-workspace-sidebar
 			data-state={props.expanded ? "expanded" : "collapsed"}
 		>
 			<SidebarHeader>
@@ -118,12 +119,7 @@ export function Sidebar(props: SidebarProps) {
 							<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
 								<Image aria-hidden="true" size={17} />
 							</span>
-							<strong
-								class={cn(
-									"min-w-0 flex-1 truncate font-semibold text-base text-foreground",
-									{ hidden: !props.expanded },
-								)}
-							>
+							<strong class="workspace-nav-label min-w-0 flex-1 truncate font-semibold text-base text-foreground">
 								{t("sidebar.solidImager")}
 							</strong>
 						</TooltipTrigger>
@@ -177,11 +173,7 @@ export function Sidebar(props: SidebarProps) {
 								variant="outline"
 							>
 								<Search aria-hidden="true" class="shrink-0" size={15} />
-								<span
-									class={cn("min-w-0 flex-1 truncate text-left text-xs", {
-										hidden: !props.expanded,
-									})}
-								>
+								<span class="workspace-nav-label min-w-0 flex-1 truncate text-left text-xs">
 									{t("sidebar.quickActions")}
 								</span>
 								<Show when={props.expanded}>

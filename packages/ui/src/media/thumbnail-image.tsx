@@ -49,6 +49,16 @@ export interface ThumbnailImageProps {
 
 type ThumbnailPresentationProps = Omit<ThumbnailImageProps, "source">;
 
+function revealThumbnail(image: HTMLImageElement | undefined) {
+	if (
+		!image ||
+		!image.closest("[data-media-results]") ||
+		image.dataset.revealed !== undefined
+	)
+		return;
+	image.dataset.revealed = "";
+}
+
 function cancelPendingImage(image: HTMLImageElement | undefined) {
 	if (!image || image.complete) return;
 	image.removeAttribute("srcset");
@@ -119,8 +129,12 @@ export function StaticThumbnailImage(
 	const clearTimer = () => clearTimeout(timer);
 	const onLoad = () => {
 		const source = current();
-		if (props.cancelOnUnmount && source) {
-			const key = thumbnailDisplayKey(source, props.sizes);
+		const key =
+			source && props.cancelOnUnmount
+				? thumbnailDisplayKey(source, props.sizes)
+				: undefined;
+		if (!key || !displayedThumbnails.has(key)) revealThumbnail(image);
+		if (key) {
 			if (
 				displayedThumbnails.size >= DISPLAYED_THUMBNAIL_LIMIT &&
 				!displayedThumbnails.has(key)
@@ -407,7 +421,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 							props.showLoadingShimmer
 								? cn(
 										props.class,
-										"transition-opacity duration-200",
+										"motion-safe:transition-opacity motion-safe:duration-200",
 										isLoaded() ? "opacity-100" : "opacity-0",
 									)
 								: props.class
@@ -421,6 +435,8 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 						onError={(event) => handleError(event.currentTarget, load)}
 						onLoad={(event) => {
 							if (!isActive(event.currentTarget, load)) return;
+							if (!props.showLoadingShimmer)
+								revealThumbnail(event.currentTarget);
 							setLoadedUrl(load.url);
 							load.settle();
 							if (!("url" in source)) source.onLoad?.();

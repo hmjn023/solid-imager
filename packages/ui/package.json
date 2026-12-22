@@ -43,6 +43,7 @@
     "./media-grid-item-link": "./src/media/media-grid-item-link.tsx",
     "./media-runtime": "./src/media/media-runtime-context.tsx",
     "./media-sidebar-content": "./src/media/media-sidebar-content.tsx",
+    "./media-transition": "./src/media/media-transition.ts",
     "./media-viewer": "./src/media/media-viewer.tsx",
     "./move-copy-media-dialog": "./src/media/move-copy-media-dialog.tsx",
     "./oppai-oracle-modal": "./src/media/oppai-oracle-modal.tsx",

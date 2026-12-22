@@ -1,3 +1,4 @@
+import { thumbnailTransitionName } from "../media-transition";
 import type { Media } from "@solid-imager/core/media";
 import { getLocale, t } from "@solid-imager/i18n";
 import type { Accessor } from "solid-js";
@@ -247,7 +248,19 @@ export function SourceMediaListRow(props: {
 			<Show when={props.gridProps.renderListThumbnail}>
 				{(renderThumbnail) => (
 					<TableCell class="w-14 px-2 py-1.5">
-						<div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-label-xs text-muted-foreground [&_img]:h-full [&_img]:w-full [&_img]:object-cover">
+						<div
+							data-motion-image={
+								props.media().mediaType === "image"
+									? props.media().id
+									: undefined
+							}
+							style={{
+								"--thumbnail-transition": thumbnailTransitionName(
+									props.media().id,
+								),
+							}}
+							class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-label-xs text-muted-foreground [&_img]:h-full [&_img]:w-full [&_img]:object-cover"
+						>
 							<Show
 								fallback={
 									<span aria-hidden="true">

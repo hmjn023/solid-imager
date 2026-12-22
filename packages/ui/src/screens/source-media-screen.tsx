@@ -248,6 +248,13 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 			<div class="flex min-h-0 flex-1 overflow-hidden">
 				<div
 					class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 scrollbar-stable"
+					data-media-results
+					data-results-updating={
+						!page().resultsCurrent() &&
+						page().contentState().fetchState === "background-fetching"
+							? ""
+							: undefined
+					}
 					data-media-scroll={page().mediaSourceId() ?? "source-media"}
 				>
 					<Show
