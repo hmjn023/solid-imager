@@ -3,6 +3,7 @@ import type { MediaType } from "@solid-imager/core/media";
 import type { LibraryStatistics } from "@solid-imager/core/statistics";
 import {
 	barY,
+	ruleY,
 	defineChart,
 	type ChartHostOptions,
 	type ChartValue,
@@ -25,7 +26,7 @@ import {
 const chartPrimary = "hsl(var(--primary))";
 const chartTheme = {
 	foreground: "hsl(var(--foreground))",
-	muted: "hsl(var(--muted-foreground))",
+	muted: "hsl(var(--foreground))",
 	grid: "hsl(var(--border))",
 	background: "hsl(var(--card))",
 };
@@ -69,6 +70,8 @@ function Chart<TDatum, TXValue extends ChartValue, TYValue extends ChartValue>(
 export type TrendGraphProps = {
 	trend: LibraryStatistics["trend"];
 	monthly: boolean;
+	average: number;
+	peakBucket?: string;
 	cumulative: boolean;
 	selected?: string;
 	select: (bucket: string) => void;
@@ -82,27 +85,59 @@ export function TrendGraph(props: TrendGraphProps) {
 			count,
 			cumulative,
 		}));
-		const { cumulative, monthly, selected } = props;
+		const { cumulative, monthly, selected, peakBucket, average } = props;
 		return defineChart({
+			gradients: [
+				{
+					id: "trend",
+					x1: 0,
+					x2: 0,
+					y1: 0,
+					y2: 1,
+					stops: [
+						{
+							offset: 0,
+							color: chartPrimary,
+							opacity: cumulative ? 0.28 : 0.78,
+						},
+						{
+							offset: 1,
+							color: chartPrimary,
+							opacity: cumulative ? 0.01 : 0.42,
+						},
+					],
+				},
+			],
 			marks: cumulative
-				? cumulativeMarks(trend, chartPrimary)
+				? cumulativeMarks(trend, chartPrimary, selected)
 				: [
 						barY(trend, {
 							id: t("charts.imports"),
 							x: "bucket",
 							y: "count",
 							maxThickness: 46,
-							radius: [3, 3, 0, 0],
-							fill: (item) =>
-								selected && selected !== item.bucket
-									? "color-mix(in srgb, hsl(var(--primary)) 30%, hsl(var(--card)))"
-									: chartPrimary,
+							radius: [5, 5, 0, 0],
+							fill: (item) => {
+								if (selected)
+									return selected === item.bucket
+										? chartPrimary
+										: "color-mix(in srgb, hsl(var(--primary)) 25%, hsl(var(--card)))";
+								return item.bucket === peakBucket
+									? chartPrimary
+									: "url(#trend)";
+							},
+						}),
+						ruleY([average], {
+							stroke: "hsl(var(--muted-foreground))",
+							strokeWidth: 1.5,
+							strokeDasharray: "5 4",
 						}),
 					],
 			scales: {
 				x: {
-					scale: () => scaleBand<string>().padding(0.22),
+					scale: () => scaleBand<string>().padding(0.26),
 					axis: {
+						line: false,
 						ticks: {
 							format: (value) => (monthly ? value.slice(0, 7) : value.slice(5)),
 						},
@@ -112,8 +147,9 @@ export function TrendGraph(props: TrendGraphProps) {
 				y: {
 					scale: scaleLinear,
 					nice: true,
-					grid: true,
+					grid: { strokeDasharray: "2 4", strokeOpacity: 0.85 },
 					axis: {
+						line: false,
 						ticks: {
 							count: 4,
 							format: (n) => (Number.isInteger(n) ? n.toLocaleString() : ""),
@@ -133,7 +169,7 @@ export function TrendGraph(props: TrendGraphProps) {
 					: t("charts.mediaImported")
 			}
 			definition={chart()}
-			height={192}
+			height={224}
 			onSelect={(point) => {
 				if (point) props.select(point.datum.bucket);
 			}}
@@ -159,9 +195,9 @@ export function CompositionGraph(props: {
 						radialArc(slices, {
 							key: "type",
 							z: "label",
-							innerRadius: ({ radius }) => radius * 0.75,
+							innerRadius: ({ radius }) => radius * 0.7,
 							fill: (slice) => slice.fill,
-							cornerRadius: 2,
+							cornerRadius: 4,
 						}),
 					],
 				}),
@@ -174,7 +210,7 @@ export function CompositionGraph(props: {
 		<Chart
 			ariaLabel={t("charts.imageVideoAndAudioDistribution")}
 			definition={chart()}
-			height={144}
+			height={176}
 		/>
 	);
 }
