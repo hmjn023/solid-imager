@@ -137,7 +137,8 @@ export function SourceList(props: SourceListProps) {
 				>
 					<Database aria-hidden="true" class="shrink-0" size={18} />
 					<span
-						class={cn("min-w-0 flex-1 truncate", { hidden: !props.expanded })}
+						class="workspace-nav-label min-w-0 flex-1 truncate"
+						aria-hidden={props.expanded ? undefined : "true"}
 					>
 						{t("sourceList.sources")}
 					</span>

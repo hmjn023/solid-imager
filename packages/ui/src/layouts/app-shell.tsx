@@ -142,7 +142,7 @@ export function AppShell(props: AppShellProps) {
 		return (
 			<PendingDownloadsProvider>
 				<SidebarProvider
-					class={`workspace-theme grid h-dvh min-h-0 overflow-hidden bg-background text-foreground ${
+					class={`workspace-theme workspace-columns grid h-dvh min-h-0 overflow-hidden bg-background text-foreground ${
 						sidebarExpanded()
 							? "md:grid-cols-app-sidebar"
 							: "md:grid-cols-app-sidebar-collapsed"

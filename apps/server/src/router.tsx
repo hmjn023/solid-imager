@@ -1,3 +1,4 @@
+import { mediaViewTransition } from "@solid-imager/ui/media-transition";
 import { isTransientApiError } from "@solid-imager/client";
 import { createAppQueryClientConfig } from "@solid-imager/ui/query";
 import { RouteErrorScreen } from "@solid-imager/ui/router-status";
@@ -68,6 +69,7 @@ export function getRouter() {
 			routeTree,
 			context: { queryClient },
 			scrollRestoration: true,
+			defaultViewTransition: mediaViewTransition(),
 			// Loader-heavy routes opt into intent preloading individually. Keeping the
 			// global default disabled avoids stale matches from aborted preloads.
 			defaultPreload: false,

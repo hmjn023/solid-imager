@@ -1,3 +1,4 @@
+import Heart from "@lucide/solid/icons/heart";
 import Star from "@lucide/solid/icons/star";
 import { getLocale, t } from "@solid-imager/i18n";
 import type {
@@ -49,6 +50,26 @@ export function ActivityControlsSection(props: {
 	visitError?: { onRetry: () => void };
 }) {
 	const ratingLabelId = createUniqueId();
+	let heart: SVGSVGElement | undefined;
+	let initialized = false;
+	createEffect(
+		() => props.favorite,
+		(favorite) => {
+			const added = initialized && favorite;
+			initialized = true;
+			if (
+				!added ||
+				!heart ||
+				matchMedia("(prefers-reduced-motion: reduce)").matches
+			)
+				return;
+			const animation = heart.animate(
+				[{ scale: 0.8 }, { scale: 1.28, offset: 0.42 }, { scale: 1 }],
+				{ duration: 240, easing: "ease-out" },
+			);
+			return () => animation.cancel();
+		},
+	);
 	const saveRating = (score: number | null) => {
 		const nextRating = score ?? 0;
 		if (nextRating !== props.rating) props.onRatingChange(nextRating);
@@ -68,7 +89,14 @@ export function ActivityControlsSection(props: {
 					title={t("mediaActivityControls.favoriteShortcutHint")}
 					variant="outline"
 				>
-					<span aria-hidden="true">{props.favorite ? "♥" : "♡"}</span>{" "}
+					<Heart
+						aria-hidden="true"
+						ref={(element) => {
+							heart = element;
+						}}
+						class="size-4"
+						fill={props.favorite ? "currentColor" : "none"}
+					/>
 					<span>{t("mediaActivityControls.favorite")}</span>
 					<kbd
 						aria-hidden="true"
