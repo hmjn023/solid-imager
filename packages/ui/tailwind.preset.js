@@ -140,7 +140,6 @@ const solidUiPreset = {
 			"settings-sidebar": "12rem minmax(0, 1fr)",
 			"workspace-sidebar": "minmax(0, 1fr) clamp(20rem, 26vw, 26rem)",
 			"detail-sidebar": "minmax(0, 1fr) 22rem",
-			"jobs-inspector": "22rem minmax(0, 1fr)",
 			"manager-sidebar": "minmax(0, 1fr) 20rem",
 			"compact-sidebar": "minmax(0, 1fr) 15rem",
 			"media-table": "2fr 1fr 1fr 5rem",

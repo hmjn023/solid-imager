@@ -102,6 +102,7 @@ function BatchTargetThumbnail(props: {
 
 export function BatchTargetList(props: {
 	active: boolean;
+	onOpenMedia: (mediaSourceId: string, mediaId: string) => void;
 	buildThumbnailUrl: (args: BuildThumbnailUrlArgs) => string;
 	id: string;
 	load: LoadTargets;
@@ -183,12 +184,6 @@ export function BatchTargetList(props: {
 
 								<TableHeader class="sticky top-0 z-10 border-border border-b bg-muted text-xs text-muted-foreground">
 									<TableRow class="hover:bg-transparent">
-										<TableHead
-											class="h-auto w-16 py-2.5 font-medium"
-											scope="col"
-										>
-											<span class="sr-only">{t("jobsScreen.targetMedia")}</span>
-										</TableHead>
 										<TableHead class="h-auto py-2.5 font-medium" scope="col">
 											{t("jobsScreen.target")}
 										</TableHead>
@@ -211,7 +206,7 @@ export function BatchTargetList(props: {
 										each={data().items}
 										fallback={
 											<TableRow>
-												<TableCell colspan={4}>
+												<TableCell colspan={3}>
 													{t("jobsScreen.noRecordedTargets")}
 												</TableCell>
 											</TableRow>
@@ -219,14 +214,34 @@ export function BatchTargetList(props: {
 									>
 										{(item) => (
 											<TableRow>
-												<TableCell class="px-2">
-													<BatchTargetThumbnail
-														target={item}
-														buildUrl={props.buildThumbnailUrl}
-													/>
-												</TableCell>
-												<TableCell class="wrap-anywhere">
-													<span class="block">{item.label}</span>
+												<TableCell class="wrap-anywhere px-2">
+													<Show
+														when={item.mediaSourceId && item.mediaId}
+														fallback={<span>{item.label}</span>}
+													>
+														<button
+															type="button"
+															class="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded text-left text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+															aria-label={t("jobsScreen.openTargetMedia", {
+																name: item.label,
+															})}
+															onClick={() => {
+																if (item.mediaSourceId && item.mediaId)
+																	props.onOpenMedia(
+																		item.mediaSourceId,
+																		item.mediaId,
+																	);
+															}}
+														>
+															<BatchTargetThumbnail
+																target={item}
+																buildUrl={props.buildThumbnailUrl}
+															/>
+															<span class="min-w-0 wrap-anywhere">
+																{item.label}
+															</span>
+														</button>
+													</Show>
 													<Show when={item.stage}>
 														{(stage) => (
 															<div class="mt-1 text-xs text-muted-foreground @xl:hidden">

@@ -27,7 +27,12 @@ export type MediaDetailHeaderProps = {
 function isCollectionRoute(path: string): boolean {
 	try {
 		const url = new URL(path, "http://solid-imager.invalid");
-		return url.pathname === "/search" || url.pathname.startsWith("/sources/");
+		return (
+			url.origin === "http://solid-imager.invalid" &&
+			(url.pathname === "/jobs" ||
+				url.pathname === "/search" ||
+				url.pathname.startsWith("/sources/"))
+		);
 	} catch {
 		return false;
 	}
