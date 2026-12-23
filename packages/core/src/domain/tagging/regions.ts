@@ -12,7 +12,8 @@ export const regionKinds = [
 	"project",
 	"collection",
 ] as const;
-export const regionKindSchema = z.enum(regionKinds);
+// Pass a copy so @ark/aot can statically evaluate regionKinds in region-output.ts.
+export const regionKindSchema = z.enum([...regionKinds]);
 export const regionStateSchema = z.enum([
 	"candidate",
 	"registered",

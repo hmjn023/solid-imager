@@ -1,3 +1,18 @@
+import { OutputSchema } from "./output-schema";
+import {
+	regionTargetsOutput,
+	regionsOutput,
+	regionSearchOutput,
+} from "../tagging/region-output";
+import {
+	embeddingOutput,
+	distancesOutput,
+	vectorStatusOutput,
+	healthOutput,
+	targetCountOutput,
+	startJobOutput,
+	mediaCcipOutput,
+} from "../tagging/ai-output";
 import {
 	regionSchema,
 	regionSimilarityStatusSchema,
@@ -84,7 +99,12 @@ export const aiContract = {
 			}),
 		)
 		.input(regionSearchSchema)
-		.output(z.array(regionSchema.extend({ mediaSourceId: z.uuid() }))),
+		.output(
+			new OutputSchema(
+				z.array(regionSchema.extend({ mediaSourceId: z.uuid() })),
+				regionSearchOutput,
+			),
+		),
 	materializeRegion: oc
 		.meta(
 			openapi({
@@ -117,7 +137,7 @@ export const aiContract = {
 			}),
 		)
 		.input(z.object({ kind: regionKindSchema, query: z.string().max(200) }))
-		.output(z.array(regionTargetSchema)),
+		.output(new OutputSchema(z.array(regionTargetSchema), regionTargetsOutput)),
 	changeRegion: oc
 		.meta(
 			openapi({
@@ -128,7 +148,7 @@ export const aiContract = {
 			}),
 		)
 		.input(regionChangeSchema)
-		.output(z.array(regionSchema)),
+		.output(new OutputSchema(z.array(regionSchema), regionsOutput)),
 	listRegions: oc
 		.meta(
 			openapi({
@@ -139,7 +159,7 @@ export const aiContract = {
 			}),
 		)
 		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(regionSchema)),
+		.output(new OutputSchema(z.array(regionSchema), regionsOutput)),
 	offload: oc
 		.meta(
 			openapi({
@@ -163,7 +183,9 @@ export const aiContract = {
 			}),
 		)
 		.input(ccipExtractionRequestSchema)
-		.output(startCcipExtractionResponseSchema),
+		.output(
+			new OutputSchema(startCcipExtractionResponseSchema, startJobOutput),
+		),
 	embeddingImage: oc
 		.meta(
 			openapi({
@@ -174,7 +196,7 @@ export const aiContract = {
 			}),
 		)
 		.input(z.object({ file: z.file() }))
-		.output(embeddingResponseSchema),
+		.output(new OutputSchema(embeddingResponseSchema, embeddingOutput)),
 	embeddingText: oc
 		.meta(
 			openapi({
@@ -185,7 +207,7 @@ export const aiContract = {
 			}),
 		)
 		.input(embeddingTextRequestSchema)
-		.output(embeddingResponseSchema),
+		.output(new OutputSchema(embeddingResponseSchema, embeddingOutput)),
 	scanBatchEmbeddingTargets: oc
 		.meta(
 			openapi({
@@ -196,7 +218,9 @@ export const aiContract = {
 			}),
 		)
 		.input(batchCcipExtractionRequestSchema)
-		.output(batchTargetCountResponseSchema),
+		.output(
+			new OutputSchema(batchTargetCountResponseSchema, targetCountOutput),
+		),
 	startBatchEmbeddingExtraction: oc
 		.meta(
 			openapi({
@@ -209,7 +233,9 @@ export const aiContract = {
 			}),
 		)
 		.input(batchCcipExtractionRequestSchema)
-		.output(startCcipExtractionResponseSchema),
+		.output(
+			new OutputSchema(startCcipExtractionResponseSchema, startJobOutput),
+		),
 	health: oc
 		.meta(
 			openapi({
@@ -221,7 +247,7 @@ export const aiContract = {
 					"画像解析やタグ付けに使うAIサービスが稼働しているか確認します。各AI機能の利用前に接続状態を確認できます。",
 			}),
 		)
-		.output(aiHealthResponseSchema),
+		.output(new OutputSchema(aiHealthResponseSchema, healthOutput)),
 	tag: oc
 		.meta(
 			openapi({
@@ -291,7 +317,7 @@ export const aiContract = {
 		)
 
 		.input(ccipDistancesRequestSchema)
-		.output(ccipDistancesResponseSchema),
+		.output(new OutputSchema(ccipDistancesResponseSchema, distancesOutput)),
 
 	ccipVectorStatus: oc
 		.meta(
@@ -308,7 +334,7 @@ export const aiContract = {
 		.input(
 			ccipExtractionRequestSchema.pick({ mediaSourceId: true, mediaId: true }),
 		)
-		.output(ccipVectorStatusSchema),
+		.output(new OutputSchema(ccipVectorStatusSchema, vectorStatusOutput)),
 
 	startCcipExtraction: oc
 		.meta(
@@ -330,7 +356,7 @@ export const aiContract = {
 					.describe("Keep an inspectable job history entry for this request."),
 			}),
 		)
-		.output(mediaCcipResponseSchema),
+		.output(new OutputSchema(mediaCcipResponseSchema, mediaCcipOutput)),
 
 	scanBatchCcipTargets: oc
 		.meta(
@@ -345,7 +371,9 @@ export const aiContract = {
 		)
 
 		.input(batchCcipExtractionRequestSchema)
-		.output(batchTargetCountResponseSchema),
+		.output(
+			new OutputSchema(batchTargetCountResponseSchema, targetCountOutput),
+		),
 
 	startBatchCcipExtraction: oc
 		.meta(
@@ -360,7 +388,9 @@ export const aiContract = {
 		)
 
 		.input(batchCcipExtractionRequestSchema)
-		.output(startCcipExtractionResponseSchema),
+		.output(
+			new OutputSchema(startCcipExtractionResponseSchema, startJobOutput),
+		),
 
 	scanBatchTaggingTargets: oc
 		.meta(
@@ -375,7 +405,9 @@ export const aiContract = {
 		)
 
 		.input(batchTaggingRequestSchema)
-		.output(batchTargetCountResponseSchema),
+		.output(
+			new OutputSchema(batchTargetCountResponseSchema, targetCountOutput),
+		),
 
 	startBatchTagging: oc
 		.meta(
@@ -390,7 +422,7 @@ export const aiContract = {
 		)
 
 		.input(batchTaggingRequestSchema)
-		.output(startBatchTaggingResponseSchema),
+		.output(new OutputSchema(startBatchTaggingResponseSchema, startJobOutput)),
 
 	segmentRegion: oc
 		.meta(
