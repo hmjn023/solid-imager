@@ -61,7 +61,10 @@ export class NativeInferenceProcess {
 
 	private start() {
 		const child = spawn(
-			process.execPath,
+			// A compiled server would start another HTTP listener instead of evaluating -e.
+			typeof Bun !== "undefined" && Bun.isStandaloneExecutable
+				? "bun"
+				: process.execPath,
 			["-e", childSource, resolveDghsImgutilsPath()],
 			{
 				// Reserve fd 3 for replies. Native libraries can write logs directly to stdout.

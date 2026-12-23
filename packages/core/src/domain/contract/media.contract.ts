@@ -1,4 +1,6 @@
 import { openapi } from "@orpc/openapi";
+import { OutputSchema } from "./output-schema";
+import { mediaOutput, mediaSearchOutput } from "../media/media-output";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { binaryResponseBody } from "./binary-response";
@@ -149,7 +151,7 @@ export const mediaContract = {
 				params: mediaSearchRequestSchema,
 			}),
 		)
-		.output(mediaSearchResponseSchema),
+		.output(new OutputSchema(mediaSearchResponseSchema, mediaSearchOutput)),
 
 	searchSimilar: oc
 		.meta(omitFromMcp)
@@ -178,7 +180,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(mediaSchema),
+		.output(new OutputSchema(mediaSchema, mediaOutput)),
 
 	getDetails: oc
 		.meta(
@@ -342,7 +344,7 @@ export const mediaContract = {
 				data: updateMediaRequestSchema,
 			}),
 		)
-		.output(mediaSchema),
+		.output(new OutputSchema(mediaSchema, mediaOutput)),
 
 	sync: oc
 		.meta(

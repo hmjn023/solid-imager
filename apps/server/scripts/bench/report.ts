@@ -56,6 +56,7 @@ export class Report {
 		engine: string,
 		readonly seconds = 30,
 		readonly signal = new AbortController().signal,
+		readonly runtime?: "bun" | "aot",
 	) {
 		const batches = ["jobs", "import", "embedding", "tagging", "all"].includes(
 			suite,
@@ -88,7 +89,7 @@ export class Report {
 			cores: cpus().length,
 			memory: totalmem(),
 			bun: Bun.version,
-			build: "production",
+			build: runtime ? "prebuilt" : "production",
 			browser: "",
 			...(suite === "memory" ? memoryPlan(smoke) : {}),
 			...(suite === "web" || suite === "tauri" || suite === "all"
@@ -116,6 +117,7 @@ export class Report {
 		};
 		const manifest = {
 			conditions: this.conditions,
+			runtime: this.runtime ?? "bun",
 			commit: git("rev-parse", "HEAD"),
 			dirty: git("status", "--porcelain") !== "",
 			valid,

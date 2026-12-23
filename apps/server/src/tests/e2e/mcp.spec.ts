@@ -585,6 +585,64 @@ test("WebMCP reports a failed visible search and can recover", async ({
 	});
 });
 
+test("media_search returns the same dates and cursor over HTTP, MCP and WebMCP", async ({
+	page,
+	request,
+}) => {
+	const current = await apiRequest(request, "config/get", {});
+	const initial: McpConfig = (await current.json()).mcp;
+	const input = {
+		sourceId: E2E_SOURCE_ID,
+		params: { limit: 1, pagination: "cursor" },
+	};
+	try {
+		const enabled = await apiRequest(request, "config/update", {
+			mcp: { http: ["media_search"], web: ["media_search"] },
+		});
+		expect(enabled.ok()).toBe(true);
+		const response = await apiRequest(request, "media/search", input);
+		expect(response.ok()).toBe(true);
+		const expected = await response.json();
+		expect(expected.media).toHaveLength(1);
+		expect(expected.media[0].createdAt).toEqual(expect.any(String));
+		expect(expected.nextCursor).toMatchObject({ id: expected.media[0].id });
+
+		const list = await rpc(request, "tools/list", {});
+		expect(list.tools).toMatchObject([
+			{
+				name: "media_search",
+				outputSchema: {
+					properties: {
+						media: {
+							items: {
+								properties: {
+									createdAt: { type: "string", format: "date-time" },
+								},
+							},
+						},
+					},
+				},
+			},
+		]);
+		const result = await rpc(request, "tools/call", {
+			name: "media_search",
+			arguments: input,
+		});
+		expect(result.structuredContent).toEqual(expected);
+		await page.goto("/search");
+		await waitForAppHydration(page);
+		await expect
+			.poll(async () => (await page.webmcp.tools()).map((tool) => tool.name))
+			.toEqual(["media_search"]);
+		expect(await page.webmcp.callTool("media_search", input)).toEqual(expected);
+	} finally {
+		const restored = await apiRequest(request, "config/update", {
+			mcp: initial,
+		});
+		expect(restored.ok()).toBe(true);
+	}
+});
+
 test("settings publish oRPC data tools independently and revoke cached calls", async ({
 	page,
 	request,

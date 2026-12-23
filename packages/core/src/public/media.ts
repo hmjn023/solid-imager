@@ -34,6 +34,7 @@ export type {
 	UpdateMediaRequestInput,
 	UpdatePositiveMediaTags,
 } from "../domain/media/schemas";
+export { parseMediaSearchResponse } from "../domain/media/media-output";
 export { ugoiraMetadataSchema } from "../domain/media/ugoira-schemas";
 export type { UgoiraMetadata } from "../domain/media/ugoira-schemas";
 export {

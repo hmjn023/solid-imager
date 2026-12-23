@@ -8,8 +8,10 @@
     "bench": "bun scripts/bench/main.ts",
     "dev": "bun --bun run vite dev",
     "build": "bun --bun run vite build",
+    "build:aot": "bun run build && bun build .output/server/index.mjs --compile --aot --compile-in-place --compile-autoload-dotenv --compile-autoload-bunfig --outfile .output/server/imager-aot",
     "preview": "bun --bun run vite preview",
     "start": "bun --bun .output/server/index.mjs",
+    "start:aot": "./.output/server/imager-aot",
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:migrate": "bun scripts/migrate.ts",
@@ -73,6 +75,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ark/aot": "3.0.11",
     "@fontsource/noto-sans": "5.3.1",
     "@playwright/test": "^1.66.1",
     "@solidjs/vite-plugin": "3.0.1",

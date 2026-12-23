@@ -33,7 +33,7 @@ import {
 	type MediaSearchResponse,
 	type MediaTag,
 	type MediaUrl,
-	mediaSearchResponseSchema,
+	parseMediaSearchResponse,
 	type UpdateMediaRequest,
 	type IMediaRepository,
 } from "@solid-imager/core/media";
@@ -1241,7 +1241,7 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 		}
 		const result = cursorMode ? rows.slice(0, limit) : rows;
 		const last = result.at(-1);
-		return mediaSearchResponseSchema.parse({
+		return parseMediaSearchResponse({
 			media: result.map((row) => mapToMedia(row.media)),
 			total,
 			...(cursorMode && {

@@ -10,7 +10,7 @@ import {
 	ResponseHeadersHandlerPlugin,
 	type ResponseHeadersHandlerPluginContext,
 } from "@orpc/server/plugins";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { schemaConverter } from "./schema-converter";
 import { API_PREFIX } from "@solid-imager/core/http";
 import { handleMcpRequest } from "../mcp/http-handler";
 import { appRouter } from "./app-router";
@@ -68,7 +68,7 @@ const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 	plugins: [
 		new ResponseHeadersHandlerPlugin(),
 		new SmartCoercionHandlerPlugin({
-			converters: [new ZodToJsonSchemaConverter()],
+			converters: [schemaConverter],
 		}),
 	],
 	interceptors: [

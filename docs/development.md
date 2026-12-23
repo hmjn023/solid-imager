@@ -122,6 +122,25 @@ ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle 
 bun run --cwd apps/server test:postgres-recovery
 ```
 
+## メディア検索の出力検証
+
+メディアの取得・更新・検索では、oRPC の `OutputSchema` に公開用の Zod スキーマと実行時検証用の ArkType スキーマを渡す。DB リポジトリの検索結果も同じ ArkType スキーマで検証する。サーバーの Vite ビルドで `@ark/aot` を適用するため、通常版と Bun AOT 版の両方で事前コンパイルした検証処理を使う。
+
+公開フィールドを変更するときは `packages/core/src/domain/media/` の `schemas.ts` と `media-output.ts` を一緒に更新し、`media-output.test.ts` で日付変換や余分なキーの除去を照合する。OpenAPI・HTTP・MCP・WebMCP は共通の `schemaConverter` で公開用スキーマを参照する。`bun run --cwd apps/server openapi:generate` の差分と `mcp.spec.ts` の検索結果を確認する。
+
+## Bun 1.5 の実験的な AOT でサーバーを起動
+
+通常のセットアップと DB マイグレーションを済ませ、リポジトリルートで実行する。
+
+```bash
+bun run --cwd apps/server build:aot
+bun run --cwd apps/server start:aot
+```
+
+`build:aot` は通常の本番ビルド後に Nitro のエントリーをコンパイルする。`--compile-in-place` を使うため、生成した `apps/server/.output/server/imager-aot` はビルドしたマシンの同じ場所で実行する。静的ファイルやネイティブ依存も使うため、`.output` と依存パッケージを残しておく。通常の `build` で `.output` を作り直した場合は `build:aot` を再実行する。
+
+AI 推論は通常版と同じく別プロセスでネイティブモジュールを実行する。AOT 版では子プロセス用に `PATH` から `bun` を起動できるようにしておく。CPU での動作確認にはモデルキャッシュを用意し、`bun run bench tagging --smoke --prebuilt aot` と `bun run bench embedding --smoke --prebuilt aot` を使う。比較時は `aot` を `bun` に変更する。
+
 ## mise でサービスを起動
 
 Linux で mise 2026.11.10 以降、Docker または Podman、`curl` を用意します。ルートの `.env` に `DB_HOST=127.0.0.1`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` を設定します。作成済みの DB には初期化時の認証情報を指定します。従来の `DB_DATABASE`、`DB_USER`、`DB_PASSWORD` を使っていた場合は、mise の PostgreSQL 用に同じ値を `POSTGRES_*` に移します。初回とアプリのコード変更後は、リポジトリルートでサーバーをビルドします。
@@ -171,6 +190,18 @@ bun run bench jobs
 bun run bench compare <変更前の結果ディレクトリ> <変更後の結果ディレクトリ>
 ```
 
+通常版と AOT 版は、同じ `build:aot` で生成したサーバーを使って比較できる。
+
+```sh
+bun run --cwd apps/server build:aot
+bun run bench jobs --prebuilt bun
+bun run bench jobs --prebuilt aot
+bun run bench api --postgres --prebuilt bun --size 1000 --seconds 1
+bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
+```
+
+`--prebuilt` はサーバーの再ビルドを省略する。ソースを変更したら計測前に再ビルドする。DB とメディアは各回で一時領域に用意し、実行方式は `manifest.json` の `runtime` に記録する。`api`、`import`、`web`、`memory` などにも指定できる。`db` と `vector` はサーバーを通らないため対象外。
+
 `all` は db、api、web、jobs の順に実行する。計測ごとに一時領域を作り、専用の DB、設定、画像、サムネイルを使う。サーバーは本番ビルドを loopback で起動し、初期同期を待つ。普段使っている DB の接続情報は不要。比較時は他の負荷を止め、同じマシンで同じコマンドを実行する。合成画像は16種類の単純な図形を使うため、実際の写真や大きなイラストの処理時間とは差が出る。
 
 | コマンド | 計測区間と条件 |
@@ -187,7 +218,7 @@ bun run bench compare <変更前の結果ディレクトリ> <変更後の結果
 以下は `all` に含まれない。個別に `--smoke` を指定できる。
 
 - `bun run bench vector` は固定の768次元ベクトルを登録して既知の近傍10件を検証する。推論は含めない。
-- `bun run bench db --postgres` と `bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
+- `bun run bench api --postgres`、`bun run bench db --postgres`、`bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。`api --postgres` ではサーバーも同じ一時クラスターに Bun.SQL で接続し、既存の DB や mise デーモンは使用しない。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
 - `bun run bench memory --size 10000 --seed 42` はビューアー開閉、隣の画像との往復、検索一覧と詳細の往復を別々の Chromium コンテキストで実行する。5回の予熱後、0〜100回を10回ごとに500ms待って強制GCを2回実行し、JSヒープ、DOMノード数、イベントリスナー数、ドキュメント数、LinuxではサーバーのRSSも記録する。`samples.jsonl` は時系列、`.delta` は最終値と予熱後の差。`--smoke` は予熱1回、計測2回。
 - `bun run bench tauri` は E2E の Tauri SPA を Chromium で実行する。ネイティブ WebView と IPC の時間は含まない。
 - `bun run bench import` は新規ローカルソース登録から初期同期完了までを測り、ファイル名と件数を確認する。後続ジョブの完了時間は含まない。

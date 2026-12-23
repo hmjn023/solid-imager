@@ -5,19 +5,28 @@ import { appContract } from "@solid-imager/core/contract";
 import { ensureProductionBuild } from "../e2e-build-cache";
 import { serverEnvironment } from "../server-environment";
 import { prepareRuntimeDirectory } from "../isolated-runtime";
-import { withDatabase, type Dataset } from "./data";
+import type { DrizzleExecutor } from "@solid-imager/db";
+import { seedDatabase, withDatabase, type Dataset } from "./data";
 
 function connect(url: string) {
 	return createClient(appContract, { url });
 }
 export type Client = ReturnType<typeof connect>;
 
+export interface BenchmarkPostgres {
+	db: DrizzleExecutor;
+	port: string;
+	password: string;
+}
+
 export async function serve(
 	dir: string,
 	data: Dataset,
 	profile: string,
+	runtime: "bun" | "aot" | undefined,
 	signal: AbortSignal,
 	run: (client: Client, url: string, pid: number) => Promise<void>,
+	postgres?: BenchmarkPostgres,
 ) {
 	const root = resolve(import.meta.dir, "../..");
 	const { routeTreePath } = await prepareRuntimeDirectory(dir);
@@ -32,7 +41,7 @@ export async function serve(
 	);
 	env.E2E_HMR_PORT = port;
 
-	const outputDir = env.E2E_OUTPUT_DIR;
+	const outputDir = runtime ? join(root, ".output") : env.E2E_OUTPUT_DIR;
 	const spawn = (args: string[]) =>
 		Bun.spawn([process.execPath, ...args], {
 			cwd: root,
@@ -41,15 +50,28 @@ export async function serve(
 			stderr: "inherit",
 			signal,
 		});
-	await ensureProductionBuild({
-		appRoot: root,
-		outputDir,
-		environment: env,
-		build: async () => {
-			if (await spawn(["run", "build"]).exited) throw Error("Build failed");
-		},
-	});
-	await withDatabase(dir, data, "web");
+	if (!runtime)
+		await ensureProductionBuild({
+			appRoot: root,
+			outputDir,
+			environment: env,
+			build: async () => {
+				if (await spawn(["run", "build"]).exited) throw Error("Build failed");
+			},
+		});
+	if (postgres) {
+		await seedDatabase(postgres.db, dir, data, "web");
+		Object.assign(env, {
+			NODE_ENV: "production",
+			VITEST: "false",
+			DB_HOST: "127.0.0.1",
+			PGPORT: postgres.port,
+			POSTGRES_DB: "postgres",
+			POSTGRES_USER: "postgres",
+			POSTGRES_PASSWORD: postgres.password,
+			DB_POSTGRES_DRIVER: "bun-sql",
+		});
+	} else await withDatabase(dir, data, "web");
 	if (profile === "embedding" || profile === "tagging") {
 		env.E2E_FRESH = "1";
 		env.HF_HUB_OFFLINE = "1";
@@ -60,11 +82,15 @@ export async function serve(
 	}
 	signal.throwIfAborted();
 	const server = Bun.spawn(
-		[
-			process.execPath,
-			"--preload=" + join(root, "scripts/e2e-bun-preload.ts"),
-			join(outputDir, "server/index.mjs"),
-		],
+		runtime === "aot"
+			? [join(outputDir, "server/imager-aot")]
+			: [
+					process.execPath,
+					...(runtime
+						? []
+						: ["--preload=" + join(root, "scripts/e2e-bun-preload.ts")]),
+					join(outputDir, "server/index.mjs"),
+				],
 		{ cwd: root, env, signal, stdout: "ignore", stderr: "inherit" },
 	);
 	const url = "http://127.0.0.1:" + port;
