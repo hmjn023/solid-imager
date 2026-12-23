@@ -1,6 +1,13 @@
 import { openapi } from "@orpc/openapi";
 import { OutputSchema } from "./output-schema";
-import { mediaOutput, mediaSearchOutput } from "../media/media-output";
+import {
+	relatedMediaOutput,
+	similarMediaOutput,
+	mediaActivityOutput,
+	bulkMediaOutput,
+	mediaOutput,
+	mediaSearchOutput,
+} from "../media/media-output";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import { binaryResponseBody } from "./binary-response";
@@ -80,7 +87,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(relatedMediaRequestSchema)
-		.output(relatedMediaResponseSchema),
+		.output(new OutputSchema(relatedMediaResponseSchema, relatedMediaOutput)),
 	statistics: oc
 		.meta(
 			openapi({
@@ -106,7 +113,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema.extend({ data: mediaPreferencesPatchSchema }))
-		.output(mediaActivitySchema),
+		.output(new OutputSchema(mediaActivitySchema, mediaActivityOutput)),
 	recordView: oc
 		.meta(
 			openapi({
@@ -119,7 +126,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema.extend({ viewId: z.uuid() }))
-		.output(mediaActivitySchema),
+		.output(new OutputSchema(mediaActivitySchema, mediaActivityOutput)),
 	searchSemantic: oc
 		.meta(omitFromMcp)
 		.meta(
@@ -133,7 +140,9 @@ export const mediaContract = {
 			}),
 		)
 		.input(semanticSearchRequestSchema)
-		.output(similarMediaSearchResponseSchema),
+		.output(
+			new OutputSchema(similarMediaSearchResponseSchema, similarMediaOutput),
+		),
 	search: oc
 		.meta(
 			openapi({
@@ -166,7 +175,9 @@ export const mediaContract = {
 			}),
 		)
 		.input(similarMediaRequestSchema)
-		.output(similarMediaSearchResponseSchema),
+		.output(
+			new OutputSchema(similarMediaSearchResponseSchema, similarMediaOutput),
+		),
 
 	get: oc
 		.meta(
@@ -522,7 +533,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkMoveMediaRequestSchema)
-		.output(bulkMediaOperationResultSchema),
+		.output(new OutputSchema(bulkMediaOperationResultSchema, bulkMediaOutput)),
 
 	updatePositiveTags: oc
 		.meta(
@@ -561,7 +572,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkCopyToSourceMediaRequestSchema)
-		.output(bulkMediaOperationResultSchema),
+		.output(new OutputSchema(bulkMediaOperationResultSchema, bulkMediaOutput)),
 
 	bulkMoveToSource: oc
 		.meta(
@@ -575,5 +586,5 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkMoveToSourceMediaRequestSchema)
-		.output(bulkMediaOperationResultSchema),
+		.output(new OutputSchema(bulkMediaOperationResultSchema, bulkMediaOutput)),
 };

@@ -3,8 +3,19 @@ import {
 	mediaOutput,
 	mediaSearchOutput,
 	parseMediaSearchResponse,
+	relatedMediaOutput,
+	similarMediaOutput,
+	mediaActivityOutput,
+	bulkMediaOutput,
 } from "./media-output";
-import { mediaSchema, mediaSearchResponseSchema } from "./schemas";
+import {
+	relatedMediaResponseSchema,
+	similarMediaSearchResponseSchema,
+	mediaActivitySchema,
+	bulkMediaOperationResultSchema,
+	mediaSchema,
+	mediaSearchResponseSchema,
+} from "./schemas";
 
 const id = "0192d9ad-90b7-7bf3-b101-e923456789ab";
 const row = {
@@ -65,4 +76,68 @@ it("rejects malformed records and cursors on both validation paths", async () =>
 			(await mediaSearchOutput["~standard"].validate(input)).issues,
 		).toBeDefined();
 	}
+});
+
+it("strips private paths from both related media lists and requires a reason", () => {
+	const item = { media: row, reasons: ["ip", "tag"] };
+	const response = {
+		items: [item],
+		recommendations: [item],
+		similarityStatus: "available",
+	};
+	const actual = relatedMediaOutput.assert(response);
+	expect(actual).toStrictEqual(relatedMediaResponseSchema.parse(response));
+	expect(actual.items[0].media).not.toHaveProperty("filePath");
+	expect(actual.recommendations[0].media).not.toHaveProperty("filePath");
+	expect(() =>
+		relatedMediaOutput.assert({
+			...response,
+			items: [{ media: row, reasons: [] }],
+		}),
+	).toThrow();
+});
+
+it("preserves scores, nullable dates and individual bulk outcomes", () => {
+	const score = {
+		mediaId: id,
+		cosineDistance: 0.5,
+		matchedRegionId: null,
+		matchedKind: "full",
+	};
+	const page = { media: [row], total: 1, scores: [score] };
+	expect(similarMediaOutput.assert(page)).toStrictEqual(
+		similarMediaSearchResponseSchema.parse(page),
+	);
+	expect(() =>
+		similarMediaOutput.assert({
+			...page,
+			scores: [{ ...score, matchedKind: "bad" }],
+		}),
+	).toThrow();
+	for (const lastViewedAt of [null, 12345, row.createdAt]) {
+		const activity = { rating: 5, favorite: false, viewCount: 1, lastViewedAt };
+		expect(mediaActivityOutput.assert(activity)).toStrictEqual(
+			mediaActivitySchema.parse(activity),
+		);
+		expect(() =>
+			mediaActivityOutput.assert({ ...activity, rating: 6 }),
+		).toThrow();
+	}
+	const result = {
+		success: false,
+		items: [
+			{ mediaId: id, status: "succeeded", error: "remove" },
+			{ mediaId: id, status: "failed", error: "reason", retryable: false },
+			{ mediaId: id, status: "not_processed", error: "reason" },
+		],
+	};
+	expect(bulkMediaOutput.assert(result)).toStrictEqual(
+		bulkMediaOperationResultSchema.parse(result),
+	);
+	expect(() =>
+		bulkMediaOutput.assert({
+			success: false,
+			items: [{ mediaId: id, status: "failed" }],
+		}),
+	).toThrow();
 });
