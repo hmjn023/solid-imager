@@ -18,27 +18,27 @@ import {
 	ResourceNotFoundError,
 	ValidationError,
 } from "@solid-imager/core/errors";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { logger } from "~/infrastructure/logger";
 
-const summaryFileSchema = z
+const summaryFileSchema = ark
 	.object({
-		formatVersion: z.literal(1),
-		implementation: z.string().default("python"),
-		points: z.number().int().positive(),
-		clusters: z.number().int().nonnegative(),
-		clustered: z.number().int().nonnegative(),
-		noise: z.number().int().nonnegative(),
-		parameters: z.object({
-			neighbors: z.number().int().positive(),
-			minClusterSize: z.number().int().min(2),
-			minSamples: z.number().int().positive(),
-			selectionMethod: z.enum(["eom", "leaf"]),
+		formatVersion: ark.literal(1),
+		implementation: ark.string().default("python"),
+		points: ark.number().int().positive(),
+		clusters: ark.number().int().nonnegative(),
+		clustered: ark.number().int().nonnegative(),
+		noise: ark.number().int().nonnegative(),
+		parameters: ark.object({
+			neighbors: ark.number().int().positive(),
+			minClusterSize: ark.number().int().min(2),
+			minSamples: ark.number().int().positive(),
+			selectionMethod: ark.enum(["eom", "leaf"]),
 		}),
-		graphSnapshot: z.object({
-			soloOnly: z.boolean().default(false),
-			checksums: z.object({
-				"media.jsonl": z.string().regex(/^[a-f0-9]{64}$/),
+		graphSnapshot: ark.object({
+			soloOnly: ark.boolean().default(false),
+			checksums: ark.object({
+				"media.jsonl": ark.string().regex(/^[a-f0-9]{64}$/),
 			}),
 		}),
 	})
@@ -171,10 +171,10 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 		for (const id of await this.directories()) {
 			try {
 				const filename = await this.safeFile(`${id}/graph.json`);
-				const graph = z
+				const graph = ark
 					.object({
-						status: z.literal("complete"),
-						checksums: z.object({ "media.jsonl": z.string() }),
+						status: ark.literal("complete"),
+						checksums: ark.object({ "media.jsonl": ark.string() }),
 					})
 					.safeParse(JSON.parse(await readFile(filename, "utf8")));
 				if (graph.success && graph.data.checksums["media.jsonl"] === cohortId)

@@ -1,23 +1,23 @@
 import { t } from "@solid-imager/i18n";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 export const createSourceFormSchema = (requireSecrets: boolean) =>
-	z
+	ark
 		.object({
-			name: z.string().trim().min(1, t("form.nameRequired")),
-			description: z.string(),
-			type: z.enum(["local", "sftp", "s3"]),
-			path: z.string(),
-			host: z.string(),
-			port: z.number().or(z.nan()),
-			username: z.string(),
-			password: z.string(),
-			remotePath: z.string(),
-			bucket: z.string(),
-			region: z.string(),
-			accessKeyId: z.string(),
-			secretAccessKey: z.string(),
-			prefix: z.string(),
+			name: ark.string().trim().min(1, t("form.nameRequired")),
+			description: ark.string(),
+			type: ark.enum(["local", "sftp", "s3"]),
+			path: ark.string(),
+			host: ark.string(),
+			port: ark.number().or(ark.nan()),
+			username: ark.string(),
+			password: ark.string(),
+			remotePath: ark.string(),
+			bucket: ark.string(),
+			region: ark.string(),
+			accessKeyId: ark.string(),
+			secretAccessKey: ark.string(),
+			prefix: ark.string(),
 		})
 		.superRefine((value, context) => {
 			const requireField = (
@@ -60,15 +60,15 @@ export const createSourceFormSchema = (requireSecrets: boolean) =>
 			}
 		});
 
-export type SourceFormValues = z.infer<
+export type SourceFormValues = ark.Output<
 	ReturnType<typeof createSourceFormSchema>
 >;
 
-export const uploadFormSchema = z.object({
-	filename: z.string().trim(),
-	description: z.string(),
-	sourceUrl: z.url(t("formSchemas.enterAValidURL")).or(z.literal("")),
-	conflictResolution: z.enum(["overwrite", "skip", "rename"]),
+export const uploadFormSchema = ark.object({
+	filename: ark.string().trim(),
+	description: ark.string(),
+	sourceUrl: ark.url(t("formSchemas.enterAValidURL")).or(ark.literal("")),
+	conflictResolution: ark.enum(["overwrite", "skip", "rename"]),
 });
 
-export type UploadFormValues = z.infer<typeof uploadFormSchema>;
+export type UploadFormValues = ark.Output<typeof uploadFormSchema>;

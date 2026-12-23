@@ -1,5 +1,5 @@
 import type { TagDictionaryStatus } from "@solid-imager/core/tags";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { apiPathPattern, apiRequest, apiRequestMatches } from "./support/api";
 import {
 	E2E_SIMILAR_MEDIA_ID,
@@ -285,7 +285,7 @@ test("confirms manual migration and keeps the tag attached to the media after re
 		.getByRole("heading", { name: "タグ", exact: true })
 		.locator("..")
 		.locator("..");
-	const tagSchema = z.object({ id: z.uuid(), name: z.string() });
+	const tagSchema = ark.object({ id: ark.uuid(), name: ark.string() });
 	const assignedTags = async () => {
 		const response = await apiRequest(request, "media/getTags", {
 			sourceId: E2E_SOURCE_ID,

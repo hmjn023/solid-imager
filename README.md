@@ -81,7 +81,7 @@ UI: Solid UI + UI SDK + Tailwind CSS
 Notifications: UI SDK Toast
 Database: PostgreSQL / PGlite
 ORM: Drizzle ORM
-Validation: Zod
+Validation: ArkType
 AI/ML: dghs-imgutils-rs
 Testing: Vitest / Playwright
 Tooling: Vite / Oxlint / Oxfmt
@@ -93,7 +93,7 @@ Tooling: Vite / Oxlint / Oxfmt
 - `apps/tauri/`: Tauri アプリ。`src/` はWebと共通のワークスペース部品を使う独立 SPA、`src-tauri/` は Rust 実装。
 - `apps/cli/`: メディア管理・同期用CLIツール。
 - `apps/xtracter/`: メディア収集用ブラウザ拡張機能。
-- `packages/core/`: ドメインモデル、Zodスキーマ、contract、各種 port。
+- `packages/core/`: ドメインモデル、ArkTypeスキーマ、contract、各種 port。
 - `packages/application/`: ユースケース・アプリケーションサービス。
 - `packages/db/`: Drizzle schema、DB repository 実装、transaction manager。
 - `packages/ui/`: 共通UIコンポーネントライブラリ。

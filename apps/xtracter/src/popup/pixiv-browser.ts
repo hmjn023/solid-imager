@@ -7,7 +7,7 @@ import {
 	type PixivBrowserFailure,
 	type PixivBrowserResult,
 } from "@solid-imager/core/external-viewer";
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 import { t } from "../i18n";
 import {
 	PIXIV_BROWSER_PORT,
@@ -29,7 +29,7 @@ function pixivError(code: PixivBrowserFailure) {
 function exchange<T>(
 	port: chrome.runtime.Port,
 	message: PixivBrowserMessage,
-	schema: z.ZodType<T>,
+	schema: ark.Schema<T, unknown>,
 	signal: AbortSignal,
 ) {
 	return new Promise<T>((resolve, reject) => {

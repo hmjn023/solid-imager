@@ -1,72 +1,73 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
-export const tagDataSchema = z.object({
-	name: z.string(),
-	description: z.string().optional(),
-	attribute: z.string().optional(),
-	color: z.string().optional(),
-	source: z.string().optional(),
+export const tagDataSchema = ark.object({
+	name: ark.string(),
+	description: ark.string().optional(),
+	attribute: ark.string().optional(),
+	color: ark.string().optional(),
+	source: ark.string().optional(),
 });
-export type TagData = z.infer<typeof tagDataSchema>;
+export type TagData = ark.Output<typeof tagDataSchema>;
 
-export const TagsSchema = z.object({
-	positiveTags: z.array(tagDataSchema),
-	negativeTags: z.array(tagDataSchema),
+export const TagsSchema = ark.object({
+	positiveTags: ark.array(tagDataSchema),
+	negativeTags: ark.array(tagDataSchema),
 });
 
-export type Tags = z.infer<typeof TagsSchema>;
+export type Tags = ark.Output<typeof TagsSchema>;
 
-const nodeId = z.union([z.string(), z.number()]);
+const nodeId = ark.union([ark.string(), ark.number()]);
 // Match ComfyUI's parseInt-based slot check without rewriting saved strings.
-const slotIndex = z.union([
-	z.number().int(),
-	z.string().refine((value) => !Number.isNaN(Number.parseInt(value))),
+const slotIndex = ark.union([
+	ark.number().int(),
+	ark.string().refine((value) => !Number.isNaN(Number.parseInt(value))),
 ]);
-const linkSchema = z.union([
-	z.tuple([nodeId, nodeId, slotIndex, nodeId, slotIndex, z.unknown()]),
-	z.looseObject({
+const linkSchema = ark.union([
+	ark.tuple([nodeId, nodeId, slotIndex, nodeId, slotIndex, ark.unknown()]),
+	ark.looseObject({
 		id: nodeId,
 		origin_id: nodeId,
 		origin_slot: slotIndex,
 		target_id: nodeId,
 		target_slot: slotIndex,
-		type: z.unknown(),
+		type: ark.unknown(),
 	}),
 ]);
 
-const inputValues = z.record(z.string(), z.unknown());
-const inputSlot = z.looseObject({
-	name: z.string(),
+const inputValues = ark.record(ark.string(), ark.unknown());
+const inputSlot = ark.looseObject({
+	name: ark.string(),
 	link: nodeId.nullish(),
-	type: z.unknown().optional(),
-	widget: z.unknown().optional(),
+	type: ark.unknown().optional(),
+	widget: ark.unknown().optional(),
 });
-const outputSlot = z.looseObject({
-	type: z.unknown().optional(),
-	links: z.array(nodeId).nullish(),
+const outputSlot = ark.looseObject({
+	type: ark.unknown().optional(),
+	links: ark.array(nodeId).nullish(),
 });
 
 // Older embedded graphs can omit IDs and version or store inputs by name.
-const uiNodeSchema = z.looseObject({
+const uiNodeSchema = ark.looseObject({
 	id: nodeId.optional(),
-	type: z.string(),
-	title: z.string().optional(),
-	_meta: z.looseObject({ title: z.string().optional() }).optional(),
-	mode: z.number().optional(),
+	type: ark.string(),
+	title: ark.string().optional(),
+	_meta: ark.looseObject({ title: ark.string().optional() }).optional(),
+	mode: ark.number().optional(),
 	properties: inputValues.optional(),
-	widgets_values: z.union([z.array(z.unknown()), inputValues]).optional(),
-	inputs: z.union([z.array(inputSlot), inputValues]).optional(),
-	outputs: z.array(outputSlot).optional(),
+	widgets_values: ark.union([ark.array(ark.unknown()), inputValues]).optional(),
+	inputs: ark.union([ark.array(inputSlot), inputValues]).optional(),
+	outputs: ark.array(outputSlot).optional(),
 });
 
-const apiNodeSchema = z.looseObject({
-	class_type: z.string(),
+const apiNodeSchema = ark.looseObject({
+	class_type: ark.string(),
+	title: ark.unknown().optional(),
 	inputs: inputValues,
-	_meta: z.looseObject({ title: z.string().optional() }).optional(),
+	_meta: ark.looseObject({ title: ark.string().optional() }).optional(),
 });
 
-export const workflowNodeSchema = z.union([uiNodeSchema, apiNodeSchema]);
-export type WorkflowNode = z.infer<typeof workflowNodeSchema>;
+export const workflowNodeSchema = ark.union([uiNodeSchema, apiNodeSchema]);
+export type WorkflowNode = ark.Output<typeof workflowNodeSchema>;
 
 const counters = {
 	last_node_id: nodeId.optional(),
@@ -75,63 +76,64 @@ const counters = {
 	lastLinkId: nodeId.optional(),
 };
 
-// Subgraphs can use a different link representation from the parent graph.
-const definitionsSchema = z.looseObject({
-	get subgraphs(): z.ZodOptional<z.ZodArray<typeof uiGraphSchema>> {
-		return z.array(uiGraphSchema).optional();
-	},
-});
-
-const uiGraphSchema = z.looseObject({
+const baseGraphSchema = ark.looseObject({
 	...counters,
-	id: z.string().optional(),
-	version: z.number().optional(),
-	state: z.looseObject(counters).optional(),
-	nodes: z.array(uiNodeSchema),
-	links: z.array(linkSchema).optional(),
-	definitions: definitionsSchema.optional(),
+	id: ark.string().optional(),
+	version: ark.number().optional(),
+	state: ark.looseObject(counters).optional(),
+	nodes: ark.array(uiNodeSchema),
+	links: ark.array(linkSchema).optional(),
 });
 
-export type UiGraph = z.infer<typeof uiGraphSchema>;
+export type UiGraph = ark.Output<typeof baseGraphSchema> & {
+	definitions?: { subgraphs?: UiGraph[] };
+};
+const uiGraphSchema: ark.Schema<UiGraph, unknown> = ark.lazy(() =>
+	baseGraphSchema.extend({
+		definitions: ark
+			.looseObject({ subgraphs: ark.array(uiGraphSchema).optional() })
+			.optional(),
+	}),
+);
 
-export const apiPromptSchema = z
-	.record(z.string(), apiNodeSchema)
+export const apiPromptSchema = ark
+	.record(ark.string(), apiNodeSchema)
 	.refine((nodes) => Object.keys(nodes).length > 0);
-export const workflowSchema = z.union([uiGraphSchema, apiPromptSchema]);
-export type Workflow = z.infer<typeof workflowSchema>;
+export const workflowSchema = ark.union([uiGraphSchema, apiPromptSchema]);
+export type Workflow = ark.Output<typeof workflowSchema>;
 
 export function isUiGraph(workflow: Workflow): workflow is UiGraph {
 	return Array.isArray(workflow.nodes);
 }
 
 export const newTagSchema = tagDataSchema.extend({
-	name: z.string().min(1, "Tag name cannot be empty"),
+	name: ark.string().min(1, "Tag name cannot be empty"),
 });
-export type NewTag = z.infer<typeof newTagSchema>;
+export type NewTag = ark.Output<typeof newTagSchema>;
 
 export const updateTagSchema = tagDataSchema.partial();
-export type UpdateTag = z.infer<typeof updateTagSchema>;
+export type UpdateTag = ark.Output<typeof updateTagSchema>;
 
 /**
- * Zod schema for tag API response (frontend)
+ * ArkType schema for tag API response (frontend)
  * Used for validating tag data returned from the API
  */
-export const tagResponseSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	attribute: z.string().nullable(),
-	color: z.string().nullable(),
-	source: z.string(),
-	authorId: z.uuid().nullable(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+export const tagResponseSchema = ark.object({
+	id: ark.uuid(),
+	name: ark.string(),
+	description: ark.string().nullable(),
+	attribute: ark.string().nullable(),
+	color: ark.string().nullable(),
+	source: ark.string(),
+	authorId: ark.uuid().nullable(),
+	createdAt: ark.coerce.date(),
+	updatedAt: ark.coerce.date(),
 });
 
-export type TagResponse = z.infer<typeof tagResponseSchema>;
+export type TagResponse = ark.Output<typeof tagResponseSchema>;
 
 /**
- * Zod schema for tag list API response
+ * ArkType schema for tag list API response
  */
-export const tagListResponseSchema = z.array(tagResponseSchema);
-export type TagListResponse = z.infer<typeof tagListResponseSchema>;
+export const tagListResponseSchema = ark.array(tagResponseSchema);
+export type TagListResponse = ark.Output<typeof tagListResponseSchema>;

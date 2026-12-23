@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import pino from "pino";
-import { ZodError } from "zod";
+import { ValidationError } from "@solid-imager/core/validation";
 import { fit } from "./character-clustering/fit";
 import { compareRuns } from "./character-clustering/compare";
 import { extract } from "./character-clustering/extract";
@@ -78,7 +78,7 @@ try {
 	await main();
 } catch (error) {
 	const logger = pino({ level: "error" }, pino.destination(2));
-	if (error instanceof ZodError)
+	if (error instanceof ValidationError)
 		logger.error(
 			{ issues: error.issues.slice(0, 5), issueCount: error.issues.length },
 			"Invalid clustering input",

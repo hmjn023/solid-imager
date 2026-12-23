@@ -2,7 +2,7 @@ import { OutputSchema } from "./output-schema";
 import { projectOutput, projectListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	newProjectSchema,
 	projectSchema,
@@ -20,7 +20,7 @@ export const projectsContract = {
 				description: "登録済みのプロジェクトを一覧で取得します。",
 			}),
 		)
-		.output(new OutputSchema(z.array(projectSchema), projectListOutput)),
+		.output(new OutputSchema(ark.array(projectSchema), projectListOutput)),
 
 	get: oc
 		.meta(
@@ -32,7 +32,7 @@ export const projectsContract = {
 				description: "UUIDで指定したプロジェクトの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(ark.object({ id: ark.uuid() }))
 		.output(new OutputSchema(projectSchema, projectOutput)),
 
 	create: oc
@@ -59,8 +59,8 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			ark.object({
+				id: ark.uuid(),
 				data: updateProjectSchema,
 			}),
 		)
@@ -76,7 +76,7 @@ export const projectsContract = {
 				description: "UUIDで指定したプロジェクトを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(ark.object({ id: ark.uuid() })),
 
 	listForMedia: oc
 		.meta(
@@ -89,8 +89,8 @@ export const projectsContract = {
 					"指定したメディアに関連付けられているプロジェクトを一覧で取得します。",
 			}),
 		)
-		.input(z.object({ mediaId: z.uuid() }))
-		.output(new OutputSchema(z.array(projectSchema), projectListOutput)),
+		.input(ark.object({ mediaId: ark.uuid() }))
+		.output(new OutputSchema(ark.array(projectSchema), projectListOutput)),
 
 	addToMedia: oc
 		.meta(
@@ -103,9 +103,9 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				projectId: z.uuid(),
+			ark.object({
+				mediaId: ark.uuid(),
+				projectId: ark.uuid(),
 			}),
 		),
 
@@ -120,9 +120,9 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				projectId: z.uuid(),
+			ark.object({
+				mediaId: ark.uuid(),
+				projectId: ark.uuid(),
 			}),
 		),
 };

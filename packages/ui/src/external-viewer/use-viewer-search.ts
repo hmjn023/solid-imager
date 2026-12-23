@@ -23,7 +23,7 @@ import {
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { toQueryUiState } from "../shared/query-state";
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { SEARCH_APPLY_DEBOUNCE_MS } from "../workspace/search-composer-utils";
@@ -37,14 +37,14 @@ import {
 	viewerSearchKey,
 } from "./query-options";
 
-const authorSchema = z.object({
-	id: z
+const authorSchema = ark.object({
+	id: ark
 		.string()
 		.regex(/^[1-9]\d*$/)
 		.max(30),
-	name: z.string(),
+	name: ark.string(),
 });
-const pixivCollectionSchema = pixivFeedSchema.or(z.literal("bookmarks"));
+const pixivCollectionSchema = pixivFeedSchema.or(ark.literal("bookmarks"));
 const defaultBookmarkFilter: PixivBookmarkFilter = {
 	visibility: "public",
 	tag: "",
@@ -54,13 +54,13 @@ const session = externalSearchSchema.extend({
 	bookmarkFilter: pixivBookmarkFilterSchema.optional(),
 	author: authorSchema.optional(),
 	provider: viewerProviderSchema.optional(),
-	literalPixivTag: z.boolean().default(false),
-	draft: z.string().default(""),
-	scrollTop: z.number().nonnegative().default(0),
-	choices: z.record(z.string(), z.string()).default({}),
-	scope: z.string().optional(),
-	anchor: z
-		.object({ index: z.number().int().nonnegative(), offset: z.number() })
+	literalPixivTag: ark.boolean().default(false),
+	draft: ark.string().default(""),
+	scrollTop: ark.number().nonnegative().default(0),
+	choices: ark.record(ark.string(), ark.string()).default({}),
+	scope: ark.string().optional(),
+	anchor: ark
+		.object({ index: ark.number().int().nonnegative(), offset: ark.number() })
 		.optional(),
 	detailPage: externalSearchSchema.shape.page.unwrap().optional(),
 });
@@ -124,7 +124,7 @@ export function createViewerSearch<T extends ViewerPage>(
 	const client = useQueryClient();
 	const key = `${LEGACY_SESSION_KEY}:${provider}`;
 	const initialScope = () => JSON.stringify(identity?.scope() ?? []);
-	const [author, setAuthor] = createSignal<z.infer<typeof authorSchema>>();
+	const [author, setAuthor] = createSignal<ark.Output<typeof authorSchema>>();
 	const [literalPixivTag, setLiteralPixivTag] = createSignal(false);
 	const [pixivFeed, setPixivFeed] = createSignal<PixivCollection>("daily");
 	const [bookmarkFilter, setBookmarkFilter] = createSignal(
@@ -574,7 +574,7 @@ export function createViewerSearch<T extends ViewerPage>(
 		word: string,
 		mappings: Record<string, string>,
 		literal = false,
-		nextAuthor?: z.infer<typeof authorSchema>,
+		nextAuthor?: ark.Output<typeof authorSchema>,
 		feed = pixivFeed(),
 		bookmark = bookmarkFilter(),
 	) {

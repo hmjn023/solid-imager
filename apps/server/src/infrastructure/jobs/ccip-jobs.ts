@@ -12,7 +12,7 @@ import {
 	CCIP_MODEL,
 } from "@solid-imager/application/ccip";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { db } from "~/infrastructure/db";
 import {
 	readImportBatch,
@@ -26,9 +26,9 @@ import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
 
-const dispatchedChildPayloadSchema = z.union([
-	z.object({ mediaId: z.uuid() }),
-	z.object({ mediaIds: z.array(z.uuid()) }),
+const dispatchedChildPayloadSchema = ark.union([
+	ark.object({ mediaId: ark.uuid() }),
+	ark.object({ mediaIds: ark.array(ark.uuid()) }),
 ]);
 
 const CHILD_INSERT_CHUNK = 500;

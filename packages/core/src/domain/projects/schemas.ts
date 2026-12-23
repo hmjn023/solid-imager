@@ -1,28 +1,28 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
-export const newProjectSchema = z.object({
-	name: z.string().min(1, "Project name is required"),
-	description: z.string().optional(),
+export const newProjectSchema = ark.object({
+	name: ark.string().min(1, "Project name is required"),
+	description: ark.string().optional(),
 });
 
 /** Partial project update; null archivedAt clears the archive timestamp. */
-export const updateProjectSchema = z.object({
-	name: z.string().min(1, "Project name is required").optional(),
-	description: z.string().optional(),
-	archivedAt: z.coerce.date().nullable().optional(),
+export const updateProjectSchema = ark.object({
+	name: ark.string().min(1, "Project name is required").optional(),
+	description: ark.string().optional(),
+	archivedAt: ark.coerce.date().nullable().optional(),
 });
 
-export type NewProject = z.infer<typeof newProjectSchema>;
-export type UpdateProject = z.infer<typeof updateProjectSchema>;
+export type NewProject = ark.Output<typeof newProjectSchema>;
+export type UpdateProject = ark.Output<typeof updateProjectSchema>;
 
-export const projectSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	archivedAt: z.coerce.date().nullable(),
-	mediaCount: z.number().int().nonnegative().optional(),
+export const projectSchema = ark.object({
+	id: ark.uuid(),
+	name: ark.string(),
+	description: ark.string().nullable(),
+	createdAt: ark.coerce.date(),
+	updatedAt: ark.coerce.date(),
+	archivedAt: ark.coerce.date().nullable(),
+	mediaCount: ark.number().int().nonnegative().optional(),
 });
 
-export type Project = z.infer<typeof projectSchema>;
+export type Project = ark.Output<typeof projectSchema>;

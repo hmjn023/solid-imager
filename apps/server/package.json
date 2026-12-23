@@ -43,7 +43,6 @@
     "@orpc/mcp": "2.0.0-beta.55",
     "@orpc/openapi": "2.0.0-beta.55",
     "@orpc/server": "2.0.0-beta.55",
-    "@orpc/zod": "2.0.0-beta.55",
     "@scalar/api-reference": "1.89.0",
     "@solid-imager/application": "workspace:*",
     "@solid-imager/client": "workspace:*",
@@ -71,8 +70,7 @@
     "solid-js": "2.0.5",
     "tar-stream": "^3.3.0",
     "uuid": "^14.0.3",
-    "yauzl": "^3.4.0",
-    "zod": "^4.6.7"
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@ark/aot": "3.0.11",

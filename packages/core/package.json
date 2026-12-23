@@ -34,7 +34,8 @@
     "./tags": "./src/public/tags.ts",
     "./thumbnails": "./src/public/thumbnails.ts",
     "./users": "./src/public/users.ts",
-    "./utils": "./src/utils/index.ts"
+    "./utils": "./src/utils/index.ts",
+    "./validation": "./src/validation/index.ts"
   },
   "scripts": {
     "check": "oxlint --fix ./src && oxfmt --write ./src",
@@ -46,8 +47,7 @@
   "dependencies": {
     "@orpc/contract": "2.0.0-beta.55",
     "@orpc/openapi": "2.0.0-beta.55",
-    "arktype": "3.0.11",
-    "zod": "^4.6.7"
+    "arktype": "3.0.11"
   },
   "devDependencies": {
     "@tanstack/oracles": "0.0.7",

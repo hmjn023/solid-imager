@@ -548,7 +548,7 @@ export const BackupService = {
 		let skippedCount = 0;
 
 		for (const item of items) {
-			// Zod Validation
+			// ArkType Validation
 			const result = mediaDumpItemSchema.safeParse(item);
 			if (!result.success) {
 				skippedCount++;

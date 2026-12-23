@@ -1,14 +1,14 @@
 import { createEffect, createSignal, onSettled, type Accessor } from "solid-js";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 export function createViewerRecentHistory<Entry>(
 	prefix: string,
 	scope: Accessor<string | undefined>,
-	schema: z.ZodType<Entry>,
+	schema: ark.Schema<Entry, unknown>,
 	identify: (entry: Entry) => string | number,
 	limit: number,
 ) {
-	const historySchema = z.array(schema).max(limit);
+	const historySchema = ark.array(schema).max(limit);
 	function readHistory(key: string): Entry[] | undefined {
 		try {
 			const raw = localStorage.getItem(key);

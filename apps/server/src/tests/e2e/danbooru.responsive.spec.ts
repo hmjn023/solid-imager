@@ -6,7 +6,7 @@ import {
 	type DanbooruSearch,
 } from "@solid-imager/core/danbooru";
 import { pendingImportJobSchema } from "@solid-imager/core/media";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -165,7 +165,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 	).toBeDisabled();
 	await page.getByRole("button", { name: "通知を閉じる" }).click();
 	const pending = await apiRequest(page.request, "imports/listPending");
-	const jobs = z.array(pendingImportJobSchema).parse(await pending.json());
+	const jobs = ark.array(pendingImportJobSchema).parse(await pending.json());
 	const job = jobs.find((entry) => entry.item.targetUrl === videoPost.fileUrl);
 	expect(job).toBeDefined();
 	expect(job?.item.previewUrl).toBe(videoPost.previewUrl);
@@ -196,7 +196,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 	await add.click();
 	await readded;
 	const list = await apiRequest(page.request, "imports/listPending");
-	const readdedJobs = z
+	const readdedJobs = ark
 		.array(pendingImportJobSchema)
 		.parse(await list.json())
 		.filter((entry) => entry.item.targetUrl === videoPost.fileUrl);
@@ -242,8 +242,8 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	);
 	await add.click();
 	const { createdRequests } = await (await submitted).json();
-	const jobIds = z
-		.array(z.object({ id: z.uuid() }))
+	const jobIds = ark
+		.array(ark.object({ id: ark.uuid() }))
 		.parse(createdRequests)
 		.map(({ id }) => id);
 	expect(jobIds).toHaveLength(1);
@@ -420,7 +420,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 	).toBeDisabled();
 	await page.getByRole("button", { name: "通知を閉じる" }).click();
 	const pending = await apiRequest(page.request, "imports/listPending");
-	const jobs = z.array(pendingImportJobSchema).parse(await pending.json());
+	const jobs = ark.array(pendingImportJobSchema).parse(await pending.json());
 	const item = jobs.find((job) => job.item.targetUrl === post(201).fileUrl);
 	expect(item?.item.authors?.[0].accountId).toBe("test_artist");
 	expect(item?.item.characters?.[0].name).toBe("test_character");

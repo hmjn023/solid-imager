@@ -10,7 +10,7 @@ import {
 	regionProcessingStates,
 } from "@solid-imager/db/schema";
 import { and, sql, type SQL } from "drizzle-orm";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 type Search = {
 	space: "ccip" | "gemma2";
@@ -26,13 +26,13 @@ type Search = {
 	limit: number;
 	offset: number;
 };
-const rowsSchema = z.array(
-	z.object({
-		mediaId: z.uuid(),
-		matchedRegionId: z.uuid().nullable(),
-		matchedKind: z.enum(["full", "manual", "person"]),
-		cosineDistance: z.coerce.number(),
-		total: z.coerce.number().int(),
+const rowsSchema = ark.array(
+	ark.object({
+		mediaId: ark.uuid(),
+		matchedRegionId: ark.uuid().nullable(),
+		matchedKind: ark.enum(["full", "manual", "person"]),
+		cosineDistance: ark.coerce.number(),
+		total: ark.coerce.number().int(),
 	}),
 );
 

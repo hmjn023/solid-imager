@@ -1,15 +1,15 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { TAG_DICTIONARY_JOB } from "../tags/dictionary-job";
 import { importWorkProgressSchema } from "./import-batch";
 
-export const jobStatusSchema = z.enum([
+export const jobStatusSchema = ark.enum([
 	"pending",
 	"in_progress",
 	"completed",
 	"failed",
 	"cancelled",
 ]);
-export type JobStatus = z.infer<typeof jobStatusSchema>;
+export type JobStatus = ark.Output<typeof jobStatusSchema>;
 
 /** Retry only work with repeatable, claim-guarded writes. */
 export const AUTO_RETRY_TYPES = [
@@ -26,24 +26,24 @@ export const CONFIG_RETRY_TICKET_TYPES = [
 export const MAX_JOB_RETRIES = 3;
 
 /** A processor's proposed outcome; cancellation is resolved atomically in storage. */
-export const jobAttemptOutcomeSchema = z.discriminatedUnion("status", [
-	z.object({ status: z.literal("completed"), result: z.unknown() }),
-	z.object({
-		status: z.literal("failed"),
-		error: z.string(),
-		retryable: z.boolean().optional(),
+export const jobAttemptOutcomeSchema = ark.discriminatedUnion("status", [
+	ark.object({ status: ark.literal("completed"), result: ark.unknown() }),
+	ark.object({
+		status: ark.literal("failed"),
+		error: ark.string(),
+		retryable: ark.boolean().optional(),
 		// Only the worker preflight may retry a non-idempotent handler that never ran.
-		beforeStart: z.literal(true).optional(),
+		beforeStart: ark.literal(true).optional(),
 	}),
-	z.object({ status: z.literal("cancelled") }),
+	ark.object({ status: ark.literal("cancelled") }),
 ]);
-export type JobAttemptOutcome = z.infer<typeof jobAttemptOutcomeSchema>;
-export const jobTerminalStatusSchema = z.enum([
+export type JobAttemptOutcome = ark.Output<typeof jobAttemptOutcomeSchema>;
+export const jobTerminalStatusSchema = ark.enum([
 	"completed",
 	"failed",
 	"cancelled",
 ]);
-export type JobTerminalStatus = z.infer<typeof jobTerminalStatusSchema>;
+export type JobTerminalStatus = ark.Output<typeof jobTerminalStatusSchema>;
 
 /** Job types whose progress is aggregated from child jobs. */
 export const batchParentJobTypes = [
@@ -112,16 +112,16 @@ export function canRetryJob(job: {
 }
 
 /** Batch counts, or null when progress is unavailable for the job. */
-const jobProgressCountsSchema = z.object({
-	processed: z.number().int().nonnegative(),
-	failed: z.number().int().nonnegative(),
-	cancelled: z.number().int().nonnegative().optional(),
-	total: z.number().int().nonnegative(),
+const jobProgressCountsSchema = ark.object({
+	processed: ark.number().int().nonnegative(),
+	failed: ark.number().int().nonnegative(),
+	cancelled: ark.number().int().nonnegative().optional(),
+	total: ark.number().int().nonnegative(),
 });
 
 export const jobProgressSchema = jobProgressCountsSchema
 	.extend({
-		itemized: z.boolean().optional(),
+		itemized: ark.boolean().optional(),
 		importWork: importWorkProgressSchema
 			.optional()
 			.describe("Work counts and overall progress for an active import."),
@@ -132,80 +132,80 @@ export const jobProgressSchema = jobProgressCountsSchema
  * Public job representation. Raw payload/result JSON is deliberately omitted
  * because job payloads may contain local paths or other implementation data.
  */
-export const jobDtoSchema = z.object({
-	id: z.uuid(),
-	type: z.string(),
-	mediaSourceId: z.uuid().nullable(),
+export const jobDtoSchema = ark.object({
+	id: ark.uuid(),
+	type: ark.string(),
+	mediaSourceId: ark.uuid().nullable(),
 	status: jobStatusSchema,
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	parentId: z.uuid().nullable(),
-	error: z.string().nullable(),
-	cancelRequestedAt: z.coerce.date().nullable(),
-	cancelledAt: z.coerce.date().nullable(),
-	attemptCount: z.number().int().nonnegative(),
-	startedAt: z.coerce.date().nullable(),
-	finishedAt: z.coerce.date().nullable(),
-	targetMediaId: z.uuid().nullable(),
-	targetMediaModifiedAt: z.coerce.date().nullable(),
+	createdAt: ark.coerce.date(),
+	updatedAt: ark.coerce.date(),
+	parentId: ark.uuid().nullable(),
+	error: ark.string().nullable(),
+	cancelRequestedAt: ark.coerce.date().nullable(),
+	cancelledAt: ark.coerce.date().nullable(),
+	attemptCount: ark.number().int().nonnegative(),
+	startedAt: ark.coerce.date().nullable(),
+	finishedAt: ark.coerce.date().nullable(),
+	targetMediaId: ark.uuid().nullable(),
+	targetMediaModifiedAt: ark.coerce.date().nullable(),
 	progress: jobProgressSchema,
-	artifact: z
+	artifact: ark
 		.object({
-			fileName: z.string(),
-			contentType: z.string(),
-			size: z.number().int().nonnegative().nullable(),
+			fileName: ark.string(),
+			contentType: ark.string(),
+			size: ark.number().int().nonnegative().nullable(),
 		})
 		.nullable(),
 });
-export type JobDto = z.infer<typeof jobDtoSchema>;
+export type JobDto = ark.Output<typeof jobDtoSchema>;
 
 /** Job listing filtered before pagination and counting. Active includes queued and running jobs. */
-export const jobListRequestSchema = z.object({
-	status: jobStatusSchema.or(z.literal("active")).optional(),
-	type: z.string().min(1).optional(),
-	limit: z.number().int().min(1).max(200).default(50),
-	offset: z.number().int().min(0).default(0),
+export const jobListRequestSchema = ark.object({
+	status: jobStatusSchema.or(ark.literal("active")).optional(),
+	type: ark.string().min(1).optional(),
+	limit: ark.number().int().min(1).max(200).default(50),
+	offset: ark.number().int().min(0).default(0),
 });
-export type JobListRequest = z.infer<typeof jobListRequestSchema>;
+export type JobListRequest = ark.Output<typeof jobListRequestSchema>;
 
-export const jobListResponseSchema = z.object({
-	items: z.array(jobDtoSchema),
-	total: z.number().int().nonnegative(),
+export const jobListResponseSchema = ark.object({
+	items: ark.array(jobDtoSchema),
+	total: ark.number().int().nonnegative(),
 });
-export type JobListResponse = z.infer<typeof jobListResponseSchema>;
+export type JobListResponse = ark.Output<typeof jobListResponseSchema>;
 
-export const jobIdRequestSchema = z.object({
-	id: z.uuid(),
+export const jobIdRequestSchema = ark.object({
+	id: ark.uuid(),
 });
 export const retryJobRequestSchema = jobIdRequestSchema.extend({
-	replacementUploadId: z.uuid().optional(),
+	replacementUploadId: ark.uuid().optional(),
 });
-export type JobIdRequest = z.infer<typeof jobIdRequestSchema>;
+export type JobIdRequest = ark.Output<typeof jobIdRequestSchema>;
 
 /** Export format and whether image files should be included. */
-export const sourceExportJobPayloadSchema = z.object({
-	mode: z.enum(["ndjson", "tar"]),
-	includeImages: z.boolean(),
+export const sourceExportJobPayloadSchema = ark.object({
+	mode: ark.enum(["ndjson", "tar"]),
+	includeImages: ark.boolean(),
 });
-export type SourceExportJobPayload = z.infer<
+export type SourceExportJobPayload = ark.Output<
 	typeof sourceExportJobPayloadSchema
 >;
 
 /** Restore format and server-side path to the input archive or dump. */
-export const sourceRestoreJobPayloadSchema = z.object({
-	mode: z.enum(["ndjson", "tar"]),
-	inputPath: z.string().min(1),
+export const sourceRestoreJobPayloadSchema = ark.object({
+	mode: ark.enum(["ndjson", "tar"]),
+	inputPath: ark.string().min(1),
 });
-export type SourceRestoreJobPayload = z.infer<
+export type SourceRestoreJobPayload = ark.Output<
 	typeof sourceRestoreJobPayloadSchema
 >;
 
 export const batchTargetsInputSchema = jobIdRequestSchema.extend({
-	limit: z.number().int().min(1).max(200).default(25),
-	offset: z.number().int().nonnegative().default(0),
+	limit: ark.number().int().min(1).max(200).default(25),
+	offset: ark.number().int().nonnegative().default(0),
 });
 
-export const importStageTypeSchema = z.enum([
+export const importStageTypeSchema = ark.enum([
 	"downloadImage",
 	"import_upload",
 	"import_register",
@@ -217,30 +217,30 @@ export const importStageTypeSchema = z.enum([
 
 const importStageProgressSchema = jobProgressCountsSchema.extend({
 	type: importStageTypeSchema,
-	pending: z.number().int().nonnegative(),
-	running: z.number().int().nonnegative(),
-	cancelled: z.number().int().nonnegative(),
+	pending: ark.number().int().nonnegative(),
+	running: ark.number().int().nonnegative(),
+	cancelled: ark.number().int().nonnegative(),
 });
 
-export const batchTargetsSchema = z.object({
-	items: z.array(
-		z.object({
-			label: z.string(),
-			mediaId: z.uuid().nullable(),
-			mediaSourceId: z.uuid().nullable(),
-			mediaModifiedAt: z.coerce.date().nullable(),
+export const batchTargetsSchema = ark.object({
+	items: ark.array(
+		ark.object({
+			label: ark.string(),
+			mediaId: ark.uuid().nullable(),
+			mediaSourceId: ark.uuid().nullable(),
+			mediaModifiedAt: ark.coerce.date().nullable(),
 			status: jobStatusSchema.nullable(),
-			skipped: z.boolean(),
-			stage: z.string().nullable(),
-			uploadReservationId: z.uuid().nullish(),
+			skipped: ark.boolean(),
+			stage: ark.string().nullable(),
+			uploadReservationId: ark.uuid().nullish(),
 		}),
 	),
-	total: z.number().int().nonnegative(),
-	stages: z
+	total: ark.number().int().nonnegative(),
+	stages: ark
 		.array(importStageProgressSchema)
 		.optional()
 		.describe(
 			"Counts of scheduled work across the entire import batch, independent of target pagination.",
 		),
 });
-export type BatchTargets = z.infer<typeof batchTargetsSchema>;
+export type BatchTargets = ark.Output<typeof batchTargetsSchema>;

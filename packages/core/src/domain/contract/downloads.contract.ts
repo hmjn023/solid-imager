@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import { bulkDownloadRequestSchema } from "../media/schemas";
 
 export const downloadsContract = {
@@ -17,12 +17,12 @@ export const downloadsContract = {
 		)
 		.input(bulkDownloadRequestSchema)
 		.output(
-			z.object({
-				success: z.boolean(),
-				jobCount: z.number(),
-				batchId: z.uuid().optional(),
-				skippedCount: z.number(),
-				message: z.string(),
+			ark.object({
+				success: ark.boolean(),
+				jobCount: ark.number(),
+				batchId: ark.uuid().optional(),
+				skippedCount: ark.number(),
+				message: ark.string(),
 			}),
 		),
 };

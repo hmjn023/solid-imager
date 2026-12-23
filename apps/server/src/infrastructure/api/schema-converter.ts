@@ -2,24 +2,27 @@ import {
 	StandardJsonSchemaConverter,
 	type JsonSchemaConverter,
 } from "@orpc/json-schema";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import type { AnySchema } from "@orpc/contract";
 import { OutputSchema } from "@solid-imager/core/contract";
 
-const zod = new ZodToJsonSchemaConverter({ cache: true });
+function isOutputSchema(
+	schema: AnySchema | undefined,
+): schema is OutputSchema<AnySchema> {
+	return schema instanceof OutputSchema;
+}
+
+function publishedSchema(schema: AnySchema | undefined) {
+	return isOutputSchema(schema) ? schema.wireSchema : schema;
+}
+
 const standard = new StandardJsonSchemaConverter();
 
 // Use the same metadata for OpenAPI, request coercion, MCP and WebMCP.
-// Zod's converter also preserves native types that plain JSON Schema loses.
 export const schemaConverter: JsonSchemaConverter = {
 	condition(schema, direction) {
-		const source = schema instanceof OutputSchema ? schema.wireSchema : schema;
-		return (
-			zod.condition(source, direction) || standard.condition(source, direction)
-		);
+		return standard.condition(publishedSchema(schema), direction);
 	},
 	convert(schema, direction) {
-		const source = schema instanceof OutputSchema ? schema.wireSchema : schema;
-		const converter = zod.condition(source, direction) ? zod : standard;
-		return converter.convert(source, direction);
+		return standard.convert(publishedSchema(schema), direction);
 	},
 };

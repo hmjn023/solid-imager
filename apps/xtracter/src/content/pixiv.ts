@@ -1,6 +1,6 @@
 import type { DownloadItem } from "@ext/schema";
 import { ugoiraMetadataSchema } from "@solid-imager/core/media";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 const ARTWORK_PATH = /^\/(?:[a-z]{2}(?:-[A-Za-z]{2})?\/)?artworks\/(\d+)\/?$/;
 const IMAGE_FILENAME =
@@ -12,27 +12,29 @@ const ARTWORK_PREVIEW_FILENAME =
 const ANIMATION_PLAYER_SELECTOR =
 	"main figure canvas, main figure video, article figure canvas, article figure video";
 const UGOIRA_ZIP_FILENAME = /\/(\d+)(?:-[a-z0-9]+)?_ugoira\d+x\d+\.zip$/;
-const pixivArtworkResponseSchema = z.object({
-	error: z.literal(false),
-	body: z.object({
-		id: z.string().regex(/^\d+$/),
-		illustType: z.union([z.literal(0), z.literal(1), z.literal(2)]),
-		pageCount: z.number().int().positive(),
-		title: z.string(),
-		description: z.string(),
-		userId: z.string().regex(/^\d+$/),
-		userName: z.string().min(1),
-		createDate: z.iso.datetime({ offset: true }),
-		tags: z.object({ tags: z.array(z.object({ tag: z.string() })) }),
+const pixivArtworkResponseSchema = ark.object({
+	error: ark.literal(false),
+	body: ark.object({
+		id: ark.string().regex(/^\d+$/),
+		illustType: ark.union([ark.literal(0), ark.literal(1), ark.literal(2)]),
+		pageCount: ark.number().int().positive(),
+		title: ark.string(),
+		description: ark.string(),
+		userId: ark.string().regex(/^\d+$/),
+		userName: ark.string().min(1),
+		createDate: ark.iso.datetime({ offset: true }),
+		tags: ark.object({ tags: ark.array(ark.object({ tag: ark.string() })) }),
 	}),
 });
-const pixivPagesResponseSchema = z.object({
-	error: z.literal(false),
-	body: z.array(z.object({ urls: z.object({ original: z.url() }) })).min(1),
+const pixivPagesResponseSchema = ark.object({
+	error: ark.literal(false),
+	body: ark
+		.array(ark.object({ urls: ark.object({ original: ark.url() }) }))
+		.min(1),
 });
-const pixivUgoiraResponseSchema = z.object({
-	error: z.literal(false),
-	body: ugoiraMetadataSchema.and(z.object({ originalSrc: z.url() })),
+const pixivUgoiraResponseSchema = ark.object({
+	error: ark.literal(false),
+	body: ugoiraMetadataSchema.and(ark.object({ originalSrc: ark.url() })),
 });
 
 interface ImageControl {
@@ -155,7 +157,7 @@ export function parsePixivMetadata(
 }
 
 function buildMetadata(
-	body: z.infer<typeof pixivArtworkResponseSchema>["body"],
+	body: ark.Output<typeof pixivArtworkResponseSchema>["body"],
 	targetUrl: string,
 ): DownloadItem {
 	const description = [body.title, descriptionText(body.description)]

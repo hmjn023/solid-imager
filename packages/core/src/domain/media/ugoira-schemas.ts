@@ -1,14 +1,14 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 /** Frame names are local archive entries, never paths or FFmpeg directives. */
-const ugoiraFrameSchema = z.object({
-	file: z.string().regex(/^\d+\.(?:jpe?g|png|gif)$/i),
-	delay: z.number().int().min(1).max(60_000),
+const ugoiraFrameSchema = ark.object({
+	file: ark.string().regex(/^\d+\.(?:jpe?g|png|gif)$/i),
+	delay: ark.number().int().min(1).max(60_000),
 });
 
-export const ugoiraMetadataSchema = z
+export const ugoiraMetadataSchema = ark
 	.object({
-		frames: z.array(ugoiraFrameSchema).min(1).max(10_000),
+		frames: ark.array(ugoiraFrameSchema).min(1).max(10_000),
 	})
 	.superRefine(({ frames }, ctx) => {
 		if (new Set(frames.map(({ file }) => file)).size !== frames.length) {
@@ -27,4 +27,4 @@ export const ugoiraMetadataSchema = z
 		}
 	});
 
-export type UgoiraMetadata = z.infer<typeof ugoiraMetadataSchema>;
+export type UgoiraMetadata = ark.Output<typeof ugoiraMetadataSchema>;

@@ -1,34 +1,34 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { requireNewOutput } from "./fit";
 import { assignmentSchema } from "./schemas";
 import { writeJson } from "./snapshot";
 
-const savedSummarySchema = z.object({
-	points: z.number().int().positive(),
-	clusters: z.number().int().nonnegative(),
-	clustered: z.number().int().nonnegative(),
-	noise: z.number().int().nonnegative(),
-	fitSeconds: z.number().nonnegative(),
-	peakRssMiB: z.number().nonnegative(),
-	implementation: z.string().optional(),
-	parameters: z.object({
-		neighbors: z.number().int(),
-		minClusterSize: z.number().int(),
-		minSamples: z.number().int(),
-		selectionMethod: z.enum(["eom", "leaf"]),
+const savedSummarySchema = ark.object({
+	points: ark.number().int().positive(),
+	clusters: ark.number().int().nonnegative(),
+	clustered: ark.number().int().nonnegative(),
+	noise: ark.number().int().nonnegative(),
+	fitSeconds: ark.number().nonnegative(),
+	peakRssMiB: ark.number().nonnegative(),
+	implementation: ark.string().optional(),
+	parameters: ark.object({
+		neighbors: ark.number().int(),
+		minClusterSize: ark.number().int(),
+		minSamples: ark.number().int(),
+		selectionMethod: ark.enum(["eom", "leaf"]),
 	}),
-	graphSnapshot: z.object({
-		checksums: z.object({
-			"media.jsonl": z.string(),
-			"indices.npy": z.string(),
-			"distances.npy": z.string(),
+	graphSnapshot: ark.object({
+		checksums: ark.object({
+			"media.jsonl": ark.string(),
+			"indices.npy": ark.string(),
+			"distances.npy": ark.string(),
 		}),
 	}),
-	existingLabelAudit: z.object({
-		pairPrecision: z.number().nullable(),
-		pairRecall: z.number().nullable(),
+	existingLabelAudit: ark.object({
+		pairPrecision: ark.number().nullable(),
+		pairRecall: ark.number().nullable(),
 	}),
 });
 

@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	downloadItemSchema,
 	mediaDumpItemSchema,
@@ -22,8 +22,8 @@ export const importsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				items: z.array(
+			ark.object({
+				items: ark.array(
 					downloadItemSchema.extend({
 						authors: mediaDumpItemSchema.shape.authors,
 						regions: mediaDumpItemSchema.shape.regions,
@@ -32,16 +32,16 @@ export const importsContract = {
 			}),
 		)
 		.output(
-			z.object({
-				addedCount: z.number().int().nonnegative(),
-				skippedCount: z.number().int().nonnegative(),
-				restoredCount: z.number().int().nonnegative(),
-				warnings: z.array(z.string()).optional(),
-				createdRequests: z
+			ark.object({
+				addedCount: ark.number().int().nonnegative(),
+				skippedCount: ark.number().int().nonnegative(),
+				restoredCount: ark.number().int().nonnegative(),
+				warnings: ark.array(ark.string()).optional(),
+				createdRequests: ark
 					.array(
-						z.object({
-							id: z.uuid(),
-							targetUrl: z.url(),
+						ark.object({
+							id: ark.uuid(),
+							targetUrl: ark.url(),
 						}),
 					)
 					.optional(),
@@ -58,7 +58,7 @@ export const importsContract = {
 				description: "処理待ちになっているインポートジョブを一覧で取得します。",
 			}),
 		)
-		.output(z.array(pendingImportJobSchema)),
+		.output(ark.array(pendingImportJobSchema)),
 
 	countPending: oc
 		.meta(
@@ -83,8 +83,8 @@ export const importsContract = {
 					"指定された ID のうち、現在も存在するインポート受付を返します。",
 			}),
 		)
-		.input(z.object({ jobIds: z.array(z.uuid()) }))
-		.output(z.array(z.uuid())),
+		.input(ark.object({ jobIds: ark.array(ark.uuid()) }))
+		.output(ark.array(ark.uuid())),
 
 	process: oc
 		.meta(
@@ -98,16 +98,16 @@ export const importsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				jobIds: z.array(z.uuid()),
-				targetSourceId: z.uuid(),
+			ark.object({
+				jobIds: ark.array(ark.uuid()),
+				targetSourceId: ark.uuid(),
 			}),
 		)
 		.output(
-			z.object({
-				success: z.boolean(),
-				processedCount: z.number(),
-				batchId: z.uuid().optional(),
+			ark.object({
+				success: ark.boolean(),
+				processedCount: ark.number(),
+				batchId: ark.uuid().optional(),
 			}),
 		),
 
@@ -122,8 +122,8 @@ export const importsContract = {
 					"pendingのインポート受付のみを取り消します。投入済み受付や他の種類のジョブは変更しません。",
 			}),
 		)
-		.input(z.object({ jobIds: z.array(z.uuid()) }))
-		.output(z.object({ success: z.boolean() })),
+		.input(ark.object({ jobIds: ark.array(ark.uuid()) }))
+		.output(ark.object({ success: ark.boolean() })),
 
 	events: oc
 		.meta(

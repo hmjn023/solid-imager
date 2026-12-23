@@ -1,52 +1,52 @@
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import type { DownloadItem } from "@solid-imager/core/media";
 
-const photoSchema = z.object({
-	media_key: z.string(),
-	type: z.string(),
-	url: z.url().optional(),
+const photoSchema = ark.object({
+	media_key: ark.string(),
+	type: ark.string(),
+	url: ark.url().optional(),
 });
 
-export const likeEventSchema = z.object({
-	data: z.object({
-		event_uuid: z.string(),
-		event_type: z.literal("like.create"),
-		payload: z.object({
-			liked_tweet_id: z.string(),
-			liked_tweet_author_id: z.string(),
-			liking_user_id: z.string(),
+export const likeEventSchema = ark.object({
+	data: ark.object({
+		event_uuid: ark.string(),
+		event_type: ark.literal("like.create"),
+		payload: ark.object({
+			liked_tweet_id: ark.string(),
+			liked_tweet_author_id: ark.string(),
+			liking_user_id: ark.string(),
 		}),
-		includes: z
+		includes: ark
 			.object({
-				tweets: z
+				tweets: ark
 					.array(
-						z.object({
-							id: z.string(),
-							author_id: z.string().optional(),
-							text: z.string().optional(),
-							created_at: z.iso.datetime().optional(),
-							attachments: z
-								.object({ media_keys: z.array(z.string()).optional() })
+						ark.object({
+							id: ark.string(),
+							author_id: ark.string().optional(),
+							text: ark.string().optional(),
+							created_at: ark.iso.datetime().optional(),
+							attachments: ark
+								.object({ media_keys: ark.array(ark.string()).optional() })
 								.optional(),
 						}),
 					)
 					.default([]),
-				users: z
+				users: ark
 					.array(
-						z.object({
-							id: z.string(),
-							username: z.string().optional(),
-							name: z.string().optional(),
+						ark.object({
+							id: ark.string(),
+							username: ark.string().optional(),
+							name: ark.string().optional(),
 						}),
 					)
 					.default([]),
-				media: z.array(photoSchema).default([]),
+				media: ark.array(photoSchema).default([]),
 			})
 			.default({ tweets: [], users: [], media: [] }),
 	}),
 });
 
-export type LikeEvent = z.infer<typeof likeEventSchema>;
+export type LikeEvent = ark.Output<typeof likeEventSchema>;
 
 /** Only import media explicitly attached to the liked Post, preserving its author's identity. */
 export function downloadsFromLike(

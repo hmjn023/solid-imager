@@ -6,7 +6,7 @@ import {
 	type PixivBrowserOperation,
 	type PixivBrowserResult,
 } from "@solid-imager/core/external-viewer";
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 
 const POLL_MS = 5_000;
 const BROWSER_IDLE_MS = 45_000;
@@ -77,7 +77,7 @@ export class PixivBrowserConnection {
 
 	async call<T>(
 		request: PixivBrowserOperation,
-		output: z.ZodType<T>,
+		output: ark.Schema<T, unknown>,
 		signal?: AbortSignal,
 	): Promise<T> {
 		if (!this.available() || !this.connected) throw pixivBrowserOffline();

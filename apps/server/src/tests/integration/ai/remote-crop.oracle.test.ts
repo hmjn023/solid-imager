@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { aiContract } from "@solid-imager/core/contract";
 import { call, implement } from "@orpc/server";
 import { defaultAppConfig } from "@solid-imager/core/config";
@@ -65,7 +65,7 @@ const handler = new OpenAPIHandler(
 	{
 		plugins: [
 			new SmartCoercionHandlerPlugin({
-				converters: [new ZodToJsonSchemaConverter()],
+				converters: [new StandardJsonSchemaConverter()],
 			}),
 		],
 	},

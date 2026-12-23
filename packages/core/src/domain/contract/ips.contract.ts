@@ -2,7 +2,7 @@ import { OutputSchema } from "./output-schema";
 import { ipOutput, ipListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import { ipSchema } from "../ips/schemas";
 
 export const ipsContract = {
@@ -16,7 +16,7 @@ export const ipsContract = {
 				description: "登録済みのIPを一覧で取得します。",
 			}),
 		)
-		.output(new OutputSchema(z.array(ipSchema), ipListOutput)),
+		.output(new OutputSchema(ark.array(ipSchema), ipListOutput)),
 
 	get: oc
 		.meta(
@@ -28,7 +28,7 @@ export const ipsContract = {
 				description: "UUIDで指定したIPの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(ark.object({ id: ark.uuid() }))
 		.output(new OutputSchema(ipSchema, ipOutput)),
 
 	create: oc
@@ -42,9 +42,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				name: z.string(),
-				description: z.string().optional(),
+			ark.object({
+				name: ark.string(),
+				description: ark.string().optional(),
 			}),
 		)
 		.output(new OutputSchema(ipSchema, ipOutput)),
@@ -60,11 +60,11 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
-				data: z.object({
-					name: z.string().optional(),
-					description: z.string().optional(),
+			ark.object({
+				id: ark.uuid(),
+				data: ark.object({
+					name: ark.string().optional(),
+					description: ark.string().optional(),
 				}),
 			}),
 		)
@@ -80,7 +80,7 @@ export const ipsContract = {
 				description: "UUIDで指定したIPを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(ark.object({ id: ark.uuid() })),
 
 	listForMedia: oc
 		.meta(
@@ -93,8 +93,8 @@ export const ipsContract = {
 					"指定したメディアに関連付けられているIPを一覧で取得します。",
 			}),
 		)
-		.input(z.object({ mediaId: z.uuid() }))
-		.output(new OutputSchema(z.array(ipSchema), ipListOutput)),
+		.input(ark.object({ mediaId: ark.uuid() }))
+		.output(new OutputSchema(ark.array(ipSchema), ipListOutput)),
 
 	addToMedia: oc
 		.meta(
@@ -107,9 +107,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				ipId: z.uuid(),
+			ark.object({
+				mediaId: ark.uuid(),
+				ipId: ark.uuid(),
 			}),
 		),
 
@@ -124,9 +124,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				ipId: z.uuid(),
+			ark.object({
+				mediaId: ark.uuid(),
+				ipId: ark.uuid(),
 			}),
 		),
 };

@@ -11,8 +11,7 @@
   },
   "dependencies": {
     "@orpc/client": "2.0.0-beta.55",
-    "@solid-imager/core": "workspace:*",
-    "zod": "^4.6.7"
+    "@solid-imager/core": "workspace:*"
   },
   "devDependencies": {
     "typescript": "7.1.2"

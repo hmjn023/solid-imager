@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	resolveDghsImgutilsPath,
 	type DghsImgutilsModule,
@@ -28,10 +28,10 @@ lines.on("line", async line => {
 });
 `;
 
-const responseSchema = z.object({
-	id: z.number(),
-	error: z.string().optional(),
-	value: z.unknown().optional(),
+const responseSchema = ark.object({
+	id: ark.number(),
+	error: ark.string().optional(),
+	value: ark.unknown().optional(),
 });
 type Method =
 	| "getPixaiTags"

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ZodError } from "zod";
+import { ValidationError } from "@solid-imager/core/validation";
 import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import type { NewMedia } from "~/infrastructure/db/schema";
@@ -64,17 +64,17 @@ describe("getMedia Integration", () => {
 		).rejects.toThrow(MEDIA_NOT_FOUND_PATTERN);
 	});
 
-	it("should throw a ZodError for an invalid mediaId format", async () => {
+	it("should throw a ValidationError for an invalid mediaId format", async () => {
 		const invalidMediaId = "invalid-uuid";
 		await expect(
 			MediaService.getMedia(mediaSourceId, invalidMediaId),
-		).rejects.toBeInstanceOf(ZodError);
+		).rejects.toBeInstanceOf(ValidationError);
 	});
 
-	it("should throw a ZodError for an invalid mediaSourceId format", async () => {
+	it("should throw a ValidationError for an invalid mediaSourceId format", async () => {
 		const invalidSourceId = "invalid-uuid";
 		await expect(
 			MediaService.getMedia(invalidSourceId, testMediaId),
-		).rejects.toBeInstanceOf(ZodError);
+		).rejects.toBeInstanceOf(ValidationError);
 	});
 });

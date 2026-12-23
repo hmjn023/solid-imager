@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import type * as ark from "../../validation";
 import type { conflictSchema } from "../media/upload-schemas";
 
 /** File storage operations used by application services. */
@@ -19,7 +19,7 @@ export type IStorageService = {
 		size: number;
 		createdAt: Date;
 		modifiedAt: Date;
-		conflict?: z.infer<typeof conflictSchema>;
+		conflict?: ark.Output<typeof conflictSchema>;
 	}>;
 
 	deleteFile(basePath: string, filePath: string): Promise<void>;
@@ -52,6 +52,6 @@ export type IStorageService = {
 		size: number;
 		createdAt: Date;
 		modifiedAt: Date;
-		conflict?: z.infer<typeof conflictSchema>;
+		conflict?: ark.Output<typeof conflictSchema>;
 	}>;
 };

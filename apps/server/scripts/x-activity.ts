@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { createClient } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
 import { logger } from "../src/infrastructure/logger";
@@ -25,27 +25,29 @@ Set X_CLIENT_ID for auth/listen and IMAGER_SOURCE_ID for importing.
 See scripts/x-activity/README.md for setup and payload inspection.
 `;
 
-const subscriptionSchema = z.object({
-	subscription_id: z.string(),
-	event_type: z.string(),
-	tag: z.string().optional(),
-	webhook_id: z.string().nullish(),
-	expires_at: z.string().nullish(),
-	filter: z.object({
-		user_id: z.string().optional(),
-		keyword: z.string().optional(),
-		direction: z.string().optional(),
-		qualifiers: z.record(z.string(), z.string()).optional(),
+const subscriptionSchema = ark.object({
+	subscription_id: ark.string(),
+	event_type: ark.string(),
+	tag: ark.string().optional(),
+	webhook_id: ark.string().nullish(),
+	expires_at: ark.string().nullish(),
+	filter: ark.object({
+		user_id: ark.string().optional(),
+		keyword: ark.string().optional(),
+		direction: ark.string().optional(),
+		qualifiers: ark.record(ark.string(), ark.string()).optional(),
 	}),
 });
-const subscriptionsSchema = z.object({
-	data: z.array(subscriptionSchema).default([]),
-	meta: z.object({ next_token: z.string().optional() }).optional(),
+const subscriptionsSchema = ark.object({
+	data: ark.array(subscriptionSchema).default([]),
+	meta: ark.object({ next_token: ark.string().optional() }).optional(),
 });
-const userSchema = z.object({
-	data: z.object({ id: z.string(), username: z.string() }),
+const userSchema = ark.object({
+	data: ark.object({ id: ark.string(), username: ark.string() }),
 });
-const apiErrorsSchema = z.object({ errors: z.array(z.unknown()).optional() });
+const apiErrorsSchema = ark.object({
+	errors: ark.array(ark.unknown()).optional(),
+});
 
 function required(name: string): string {
 	const value = process.env[name];
@@ -166,7 +168,7 @@ async function main(): Promise<void> {
 		throw new Error("Specify an events.ndjson file to replay.");
 	let sourceId: string | undefined;
 	if (!values.capture) {
-		sourceId = z.uuid().parse(required("IMAGER_SOURCE_ID"));
+		sourceId = ark.uuid().parse(required("IMAGER_SOURCE_ID"));
 		const sources = await client.sources.list();
 		if (!sources.some((source) => source.id === sourceId))
 			throw new Error(

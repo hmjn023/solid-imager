@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { apiRequest } from "./api";
 import {
 	E2E_PRIMARY_MEDIA_ID,
@@ -9,7 +9,7 @@ import {
 } from "./fixture";
 import { expect } from "./test";
 
-const createdEntitySchema = z.object({ id: z.uuid() });
+const createdEntitySchema = ark.object({ id: ark.uuid() });
 
 export async function selectRelatedMediaTab(page: Page): Promise<void> {
 	if (await page.evaluate(() => !matchMedia("(min-width: 1024px)").matches)) {

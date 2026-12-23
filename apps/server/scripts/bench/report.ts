@@ -7,12 +7,12 @@ import {
 import { join, resolve } from "node:path";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-const metrics = z.record(z.string(), z.number());
-const summary = z.object({
-	valid: z.boolean(),
-	conditions: z.record(z.string(), z.json()),
+const metrics = ark.record(ark.string(), ark.number());
+const summary = ark.object({
+	valid: ark.boolean(),
+	conditions: ark.record(ark.string(), ark.json()),
 	metrics,
 });
 export function quantiles(values: number[]) {
@@ -169,8 +169,8 @@ export class Report {
 }
 
 export function difference(
-	base: z.infer<typeof summary>,
-	candidate: z.infer<typeof summary>,
+	base: ark.Output<typeof summary>,
+	candidate: ark.Output<typeof summary>,
 ) {
 	if (
 		!Object.keys(base.metrics).length ||

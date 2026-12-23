@@ -1,59 +1,61 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
-export const MediaAddedEventSchema = z.object({
-	filePath: z.string(),
-	mediaId: z.string().optional(),
-	timestamp: z.string().optional(),
+export const MediaAddedEventSchema = ark.object({
+	filePath: ark.string(),
+	mediaId: ark.string().optional(),
+	timestamp: ark.string().optional(),
 });
-export type MediaAddedEvent = z.infer<typeof MediaAddedEventSchema>;
+export type MediaAddedEvent = ark.Output<typeof MediaAddedEventSchema>;
 
-export const MediaDeletedEventSchema = z.object({
-	filePath: z.string(),
-	timestamp: z.string().optional(),
+export const MediaDeletedEventSchema = ark.object({
+	filePath: ark.string(),
+	timestamp: ark.string().optional(),
 });
-export type MediaDeletedEvent = z.infer<typeof MediaDeletedEventSchema>;
+export type MediaDeletedEvent = ark.Output<typeof MediaDeletedEventSchema>;
 
-export const MediaChangedEventSchema = z.object({
-	filePath: z.string(),
-	mediaId: z.string().optional(),
-	timestamp: z.string().optional(),
+export const MediaChangedEventSchema = ark.object({
+	filePath: ark.string(),
+	mediaId: ark.string().optional(),
+	timestamp: ark.string().optional(),
 });
-export type MediaChangedEvent = z.infer<typeof MediaChangedEventSchema>;
+export type MediaChangedEvent = ark.Output<typeof MediaChangedEventSchema>;
 
-export const MediaCopiedEventSchema = z.object({
-	sourceId: z.string(),
-	media: z.unknown(),
-	timestamp: z.string(),
+export const MediaCopiedEventSchema = ark.object({
+	sourceId: ark.string(),
+	media: ark.unknown(),
+	timestamp: ark.string(),
 });
-export type MediaCopiedEvent = z.infer<typeof MediaCopiedEventSchema>;
+export type MediaCopiedEvent = ark.Output<typeof MediaCopiedEventSchema>;
 
 /** Move notification: type identifies the source or target side of the move. */
-export const MediaMovedEventSchema = z.object({
-	type: z.enum(["source", "target"]),
-	mediaId: z.string().optional(),
-	targetId: z.string().optional(),
-	media: z.unknown().optional(),
-	sourceId: z.string().optional(),
-	timestamp: z.string(),
+export const MediaMovedEventSchema = ark.object({
+	type: ark.enum(["source", "target"]),
+	mediaId: ark.string().optional(),
+	targetId: ark.string().optional(),
+	media: ark.unknown().optional(),
+	sourceId: ark.string().optional(),
+	timestamp: ark.string(),
 });
-export type MediaMovedEvent = z.infer<typeof MediaMovedEventSchema>;
+export type MediaMovedEvent = ark.Output<typeof MediaMovedEventSchema>;
 
-export const ThumbnailGeneratedEventSchema = z.object({
-	mediaId: z.string(),
+export const ThumbnailGeneratedEventSchema = ark.object({
+	mediaId: ark.string(),
 });
-export type ThumbnailGeneratedEvent = z.infer<
+export type ThumbnailGeneratedEvent = ark.Output<
 	typeof ThumbnailGeneratedEventSchema
 >;
 
-export const AllJobsCompletedEventSchema = z.object({
-	processed: z.number(),
+export const AllJobsCompletedEventSchema = ark.object({
+	processed: ark.number(),
 });
-export type AllJobsCompletedEvent = z.infer<typeof AllJobsCompletedEventSchema>;
+export type AllJobsCompletedEvent = ark.Output<
+	typeof AllJobsCompletedEventSchema
+>;
 
-export const WatcherErrorEventSchema = z.object({
-	error: z.string().optional(),
+export const WatcherErrorEventSchema = ark.object({
+	error: ark.string().optional(),
 });
-export type WatcherErrorEvent = z.infer<typeof WatcherErrorEventSchema>;
+export type WatcherErrorEvent = ark.Output<typeof WatcherErrorEventSchema>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

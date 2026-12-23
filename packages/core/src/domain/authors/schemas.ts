@@ -1,96 +1,96 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
-export const authorPlatformSchema = z.enum([
+export const authorPlatformSchema = ark.enum([
 	"twitter",
 	"pixiv-fanbox",
 	"danbooru",
 	"pixiv",
 ]);
-export type AuthorPlatform = z.infer<typeof authorPlatformSchema>;
+export type AuthorPlatform = ark.Output<typeof authorPlatformSchema>;
 
 /** An observed platform account; accountId is a mutable handle and remoteId is the platform identity. */
-export const authorAccountSchema = z.object({
-	id: z.uuid(),
-	authorId: z.uuid(),
+export const authorAccountSchema = ark.object({
+	id: ark.uuid(),
+	authorId: ark.uuid(),
 	// Null means that the platform of legacy metadata is unknown.
 	platform: authorPlatformSchema.nullable(),
 	// Legacy accountId denotes the mutable handle/creator slug, never a Twitter user ID.
-	accountId: z.string().min(1),
-	remoteId: z.string().nullable(),
-	displayName: z.string().nullable(),
-	profileUrl: z.url().nullable(),
-	observedAt: z.coerce.date().nullable(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+	accountId: ark.string().min(1),
+	remoteId: ark.string().nullable(),
+	displayName: ark.string().nullable(),
+	profileUrl: ark.url().nullable(),
+	observedAt: ark.coerce.date().nullable(),
+	createdAt: ark.coerce.date(),
+	updatedAt: ark.coerce.date(),
 });
-export type AuthorAccount = z.infer<typeof authorAccountSchema>;
+export type AuthorAccount = ark.Output<typeof authorAccountSchema>;
 
 /** Trims a Twitter handle, removes a leading @, and validates its 1–15 character form. */
-export const twitterUsernameSchema = z
+export const twitterUsernameSchema = ark
 	.string()
 	.trim()
 	.transform((value) => value.replace(/^@/, ""))
 	.pipe(
-		z
+		ark
 			.string()
 			.regex(/^[A-Za-z0-9_]{1,15}$/, "Xのユーザー名を指定してください。"),
 	);
 /** A Twitter profile observation with a numeric stable user ID. */
-export const twitterProfileSchema = z.object({
-	remoteId: z.string().regex(/^[0-9]+$/),
+export const twitterProfileSchema = ark.object({
+	remoteId: ark.string().regex(/^[0-9]+$/),
 	username: twitterUsernameSchema,
-	displayName: z.string().trim().min(1).max(200),
+	displayName: ark.string().trim().min(1).max(200),
 });
-export type TwitterProfile = z.infer<typeof twitterProfileSchema>;
+export type TwitterProfile = ark.Output<typeof twitterProfileSchema>;
 /** Starts a profile verification for an author and optionally an existing account. */
-export const beginAuthorAccountVerificationSchema = z.object({
-	authorId: z.uuid(),
-	accountId: z.uuid().nullable(),
+export const beginAuthorAccountVerificationSchema = ark.object({
+	authorId: ark.uuid(),
+	accountId: ark.uuid().nullable(),
 	username: twitterUsernameSchema,
 });
-export type BeginAuthorAccountVerificationInput = z.infer<
+export type BeginAuthorAccountVerificationInput = ark.Output<
 	typeof beginAuthorAccountVerificationSchema
 >;
-export const authorAccountVerificationIdSchema = z.object({
-	verificationId: z.uuid(),
+export const authorAccountVerificationIdSchema = ark.object({
+	verificationId: ark.uuid(),
 });
 export const submitAuthorAccountVerificationSchema =
 	authorAccountVerificationIdSchema.extend({ profile: twitterProfileSchema });
 /** Verification state returned to the client, including its expiry and observed profile. */
-export const authorAccountVerificationSchema = z.object({
-	verificationId: z.uuid(),
-	profileUrl: z.url(),
-	expiresAt: z.coerce.date(),
+export const authorAccountVerificationSchema = ark.object({
+	verificationId: ark.uuid(),
+	profileUrl: ark.url(),
+	expiresAt: ark.coerce.date(),
 	profile: twitterProfileSchema.nullable(),
-	confirmed: z.boolean(),
-	error: z.string().nullable(),
+	confirmed: ark.boolean(),
+	error: ark.string().nullable(),
 });
-export type AuthorAccountVerification = z.infer<
+export type AuthorAccountVerification = ark.Output<
 	typeof authorAccountVerificationSchema
 >;
 /** Confirms an observed profile using the author version from the server-side preview. */
 export const confirmAuthorAccountSchema = beginAuthorAccountVerificationSchema
 	.omit({ username: true })
 	.extend({
-		expectedUpdatedAt: z.coerce.date(),
+		expectedUpdatedAt: ark.coerce.date(),
 		profile: twitterProfileSchema,
-		observedAt: z.coerce.date(),
+		observedAt: ark.coerce.date(),
 	});
-export type ConfirmAuthorAccountInput = z.infer<
+export type ConfirmAuthorAccountInput = ark.Output<
 	typeof confirmAuthorAccountSchema
 >;
 
 /** Author and optional accounts; accountId is a compatibility projection derived from accounts. */
-export const authorSchema = z.object({
-	id: z.uuid(),
-	name: z.string().min(1),
+export const authorSchema = ark.object({
+	id: ark.uuid(),
+	name: ark.string().min(1),
 	// Compatibility projection, derived from accounts; not stored on authors.
-	accountId: z.string().nullable(),
-	accounts: z.array(authorAccountSchema).optional(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+	accountId: ark.string().nullable(),
+	accounts: ark.array(authorAccountSchema).optional(),
+	createdAt: ark.coerce.date(),
+	updatedAt: ark.coerce.date(),
 });
-export type Author = z.infer<typeof authorSchema>;
+export type Author = ark.Output<typeof authorSchema>;
 
 /** Account input requiring platform for stable IDs and numeric IDs for Twitter. */
 export const authorAccountInputSchema = authorAccountSchema
@@ -112,81 +112,91 @@ export const authorAccountInputSchema = authorAccountSchema
 			/^[0-9]+$/.test(value.remoteId),
 		{ error: "Twitterの固定IDには数値のユーザーIDを指定してください。" },
 	);
-export type AuthorAccountInput = z.infer<typeof authorAccountInputSchema>;
+export type AuthorAccountInput = ark.Output<typeof authorAccountInputSchema>;
 
 /** Author input supporting account arrays and legacy top-level account fields. */
-export const newAuthorSchema = z
-	.object({
-		name: z.string().trim().min(1),
-		accounts: z.array(authorAccountInputSchema).max(100).optional(),
-		accountId: z.string().trim().min(1).nullable().optional(),
-		platform: authorPlatformSchema.optional(),
-		remoteId: z.string().trim().min(1).nullable().optional(),
-		profileUrl: z.url().nullable().optional(),
-		observedAt: z.coerce.date().optional(),
-	})
-	.refine(
-		(value) => !value.remoteId || Boolean(value.platform && value.accountId),
-		{
-			error: "固定IDにはプラットフォームとユーザー名が必要です。",
-		},
-	)
-	.refine(
-		(value) =>
-			value.platform !== "twitter" ||
-			!value.remoteId ||
-			/^[0-9]+$/.test(value.remoteId),
-		{
-			error: "Twitterの固定IDには数値のユーザーIDを指定してください。",
-		},
-	);
-export type NewAuthor = z.infer<typeof newAuthorSchema>;
+const newAuthorFields = ark.object({
+	name: ark.string().trim().min(1),
+	accounts: ark.array(authorAccountInputSchema).max(100).optional(),
+	accountId: ark.string().trim().min(1).nullable().optional(),
+	platform: authorPlatformSchema.optional(),
+	remoteId: ark.string().trim().min(1).nullable().optional(),
+	profileUrl: ark.url().nullable().optional(),
+	observedAt: ark.coerce.date().optional(),
+});
+function authorInput<O extends ark.Output<typeof newAuthorFields>, I>(
+	fields: ark.Schema<O, I>,
+) {
+	return fields
+		.refine(
+			(value) => !value.remoteId || Boolean(value.platform && value.accountId),
+			{
+				error: "固定IDにはプラットフォームとユーザー名が必要です。",
+			},
+		)
+		.refine(
+			(value) =>
+				value.platform !== "twitter" ||
+				!value.remoteId ||
+				/^[0-9]+$/.test(value.remoteId),
+			{
+				error: "Twitterの固定IDには数値のユーザーIDを指定してください。",
+			},
+		);
+}
+export const newAuthorSchema = authorInput(newAuthorFields);
+export const importedAuthorSchema = authorInput(
+	newAuthorFields.extend({ id: ark.uuid().optional() }),
+);
+export type NewAuthor = ark.Output<typeof newAuthorSchema>;
 
-export const authorMediaListInputSchema = z.object({
-	authorId: z.uuid(),
-	mediaSourceId: z.uuid().optional(),
-	offset: z.number().int().min(0).default(0),
-	limit: z.number().int().min(1).max(100).default(50),
+export const authorMediaListInputSchema = ark.object({
+	authorId: ark.uuid(),
+	mediaSourceId: ark.uuid().optional(),
+	offset: ark.number().int().min(0).default(0),
+	limit: ark.number().int().min(1).max(100).default(50),
 });
-export type AuthorMediaListInput = z.infer<typeof authorMediaListInputSchema>;
-export const authorMediaSchema = z.object({
-	id: z.uuid(),
-	mediaSourceId: z.uuid(),
-	fileName: z.string(),
-	modifiedAt: z.coerce.date(),
-	authors: z.array(authorSchema),
-	sourceUrls: z.array(z.string()),
+export type AuthorMediaListInput = ark.Output<
+	typeof authorMediaListInputSchema
+>;
+export const authorMediaSchema = ark.object({
+	id: ark.uuid(),
+	mediaSourceId: ark.uuid(),
+	fileName: ark.string(),
+	modifiedAt: ark.coerce.date(),
+	authors: ark.array(authorSchema),
+	sourceUrls: ark.array(ark.string()),
 });
-export type AuthorMedia = z.infer<typeof authorMediaSchema>;
-export const authorMediaPageSchema = z.object({
-	items: z.array(authorMediaSchema),
-	total: z.number().int(),
+export type AuthorMedia = ark.Output<typeof authorMediaSchema>;
+export const authorMediaPageSchema = ark.object({
+	items: ark.array(authorMediaSchema),
+	total: ark.number().int(),
 });
-export type AuthorMediaPage = z.infer<typeof authorMediaPageSchema>;
+export type AuthorMediaPage = ark.Output<typeof authorMediaPageSchema>;
 /** Replaces or removes an author on 1–100 media items; source and target must differ. */
-export const correctMediaAuthorsSchema = z
+export const correctMediaAuthorsSchema = ark
 	.object({
-		mediaIds: z.array(z.uuid()).min(1).max(100),
-		sourceAuthorId: z.uuid(),
-		targetAuthorId: z.uuid().nullable(),
+		mediaIds: ark.array(ark.uuid()).min(1).max(100),
+		sourceAuthorId: ark.uuid(),
+		targetAuthorId: ark.uuid().nullable(),
 	})
 	.refine((value) => value.sourceAuthorId !== value.targetAuthorId, {
 		error: "修正前後の作者を別々に指定してください。",
 	});
-export type CorrectMediaAuthorsInput = z.infer<
+export type CorrectMediaAuthorsInput = ark.Output<
 	typeof correctMediaAuthorsSchema
 >;
 /** Identifies distinct source and target authors for a merge. */
-export const mergeAuthorsSchema = z
-	.object({ sourceAuthorId: z.uuid(), targetAuthorId: z.uuid() })
+export const mergeAuthorsSchema = ark
+	.object({ sourceAuthorId: ark.uuid(), targetAuthorId: ark.uuid() })
 	.refine((value) => value.sourceAuthorId !== value.targetAuthorId, {
 		error: "統合前後の作者を別々に指定してください。",
 	});
-export type MergeAuthorsInput = z.infer<typeof mergeAuthorsSchema>;
-export const updateAuthorNameSchema = z.object({
-	id: z.uuid(),
-	name: z.string().trim().min(1),
+export type MergeAuthorsInput = ark.Output<typeof mergeAuthorsSchema>;
+export const updateAuthorNameSchema = ark.object({
+	id: ark.uuid(),
+	name: ark.string().trim().min(1),
 });
-export const authorChangeResultSchema = z.object({
-	changedCount: z.number().int().min(0),
+export const authorChangeResultSchema = ark.object({
+	changedCount: ark.number().int().min(0),
 });

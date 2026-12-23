@@ -12,7 +12,7 @@ import {
 	type TagDictionaryTagRow,
 	type TagDictionaryWikiRow,
 } from "@solid-imager/core/tags";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 const TAGS_URL =
 	"https://raw.githubusercontent.com/PYU224/tagdb-updater/main/dist/";
@@ -24,25 +24,25 @@ export const WIKI_VERSION = "2026-06-01";
 export const ATTRIBUTES_VERSION = "2026-08-20";
 const BATCH_SIZE = 1000;
 
-const tagsMetadataSchema = z.object({
-	generated_at: z.iso.datetime(),
-	tag_count_total: z.number().int().positive().max(1_000_000),
+const tagsMetadataSchema = ark.object({
+	generated_at: ark.iso.datetime(),
+	tag_count_total: ark.number().int().positive().max(1_000_000),
 });
-const tagsSchema = z.array(
-	z.object({
-		t: z.string().trim().min(1),
+const tagsSchema = ark.array(
+	ark.object({
+		t: ark.string().trim().min(1),
 		c: tagDictionaryCategorySchema,
-		cnt: z.number().int().nonnegative().max(2_147_483_647),
-		ja: z.string().optional(),
-		a: z.array(z.string()).optional(),
+		cnt: ark.number().int().nonnegative().max(2_147_483_647),
+		ja: ark.string().optional(),
+		a: ark.array(ark.string()).optional(),
 	}),
 );
-const wikiSchema = z.object({
-	title: z.string().trim().min(1),
-	body: z.string(),
-	other_names: z.array(z.string()),
-	is_deleted: z.boolean(),
-	updated_at: z.iso.datetime({ offset: true }),
+const wikiSchema = ark.object({
+	title: ark.string().trim().min(1),
+	body: ark.string(),
+	other_names: ark.array(ark.string()),
+	is_deleted: ark.boolean(),
+	updated_at: ark.iso.datetime({ offset: true }),
 });
 
 async function download(url: string, timeout = 30_000) {
@@ -74,7 +74,7 @@ export async function fetchDictionaryTags(expectedCount: number) {
 }
 
 function* tagBatches(
-	tags: z.infer<typeof tagsSchema>,
+	tags: ark.Output<typeof tagsSchema>,
 ): Generator<TagDictionaryTagRow[]> {
 	type Row = Omit<TagDictionaryTagRow, "searchText">;
 	const unique = new Map<string, Row>();

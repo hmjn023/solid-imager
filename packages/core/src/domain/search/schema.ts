@@ -1,49 +1,49 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { mediaSortSchema } from "./sort";
 import { searchGroupSchema } from "./criteria";
 import { similarityModelSchema, similarityScopeSchema } from "./embedding";
 
 /** Search UI state shared across simple, advanced and similarity search modes. */
-export const searchStateSchema = z.object({
+export const searchStateSchema = ark.object({
 	// Modes
-	mode: z.enum(["simple", "pro"]),
-	activePresetId: z.number().nullable(),
+	mode: ark.enum(["simple", "pro"]),
+	activePresetId: ark.number().nullable(),
 
 	// Filters (Simple Mode)
-	searchQuery: z.string(),
-	selectedTags: z.array(z.string()),
-	excludeTags: z.array(z.string()),
-	tagMode: z.enum(["and", "or"]),
-	selectedSource: z.string(),
-	selectedProjects: z.array(z.string()),
-	selectedIps: z.array(z.string()),
-	selectedCharacters: z.array(z.string()),
-	selectedAuthors: z.array(z.string()),
+	searchQuery: ark.string(),
+	selectedTags: ark.array(ark.string()),
+	excludeTags: ark.array(ark.string()),
+	tagMode: ark.enum(["and", "or"]),
+	selectedSource: ark.string(),
+	selectedProjects: ark.array(ark.string()),
+	selectedIps: ark.array(ark.string()),
+	selectedCharacters: ark.array(ark.string()),
+	selectedAuthors: ark.array(ark.string()),
 
 	// Filters (Pro Mode)
 	advancedCondition: searchGroupSchema.nullable(),
 
 	// Similarity ordering
-	similarityAnchorMediaId: z.uuid().nullable(),
-	similarityAnchorRegionId: z.uuid().nullable().default(null),
-	similarityTopK: z.number().int().min(1),
+	similarityAnchorMediaId: ark.uuid().nullable(),
+	similarityAnchorRegionId: ark.uuid().nullable().default(null),
+	similarityTopK: ark.number().int().min(1),
 	similarityModel: similarityModelSchema.default("ccip"),
 	similarityScope: similarityScopeSchema.default("all"),
-	semanticQuery: z.string().max(2000).default(""),
+	semanticQuery: ark.string().max(2000).default(""),
 
 	// Pagination
-	limit: z.number(),
-	offset: z.number(),
+	limit: ark.number(),
+	offset: ark.number(),
 
 	// Sorting
 	sortBy: mediaSortSchema,
-	sortOrder: z.enum(["asc", "desc"]),
+	sortOrder: ark.enum(["asc", "desc"]),
 
 	// Scroll Position
-	scrollY: z.number(),
+	scrollY: ark.number(),
 });
 
-export type SearchState = z.infer<typeof searchStateSchema>;
+export type SearchState = ark.Output<typeof searchStateSchema>;
 
 /** Default number of similarity candidates considered before pagination. */
 export const DEFAULT_SIMILARITY_TOP_K = 1000;

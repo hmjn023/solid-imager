@@ -72,7 +72,7 @@ describe("source form schema", () => {
 });
 
 describe("upload form schema", () => {
-	test("validates filename and optional URL through Zod Standard Schema", () => {
+	test("validates filename and optional URL through ArkType Standard Schema", () => {
 		expect(
 			uploadFormSchema.safeParse({
 				filename: "image.png",

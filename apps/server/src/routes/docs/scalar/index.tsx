@@ -1,19 +1,19 @@
 import { createFileRoute } from "@tanstack/solid-router";
 import page from "~/infrastructure/api/scalar.html?raw";
 import openApi from "../../../../public/openapi.json?raw";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { createServerOnlyFn } from "@tanstack/solid-start";
 
 const render = createServerOnlyFn(() => {
 	const document = JSON.parse(openApi);
-	const outline = z
+	const outline = ark
 		.object({
-			info: z.object({
-				title: z.string(),
-				version: z.string(),
-				description: z.string(),
+			info: ark.object({
+				title: ark.string(),
+				version: ark.string(),
+				description: ark.string(),
 			}),
-			paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+			paths: ark.record(ark.string(), ark.record(ark.string(), ark.unknown())),
 		})
 		.parse(document);
 	const methods = new Set([

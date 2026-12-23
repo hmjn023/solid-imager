@@ -5,7 +5,7 @@ import {
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
 import { createSignal, onSettled, type Setter } from "solid-js";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { toast } from "../primitives/toast";
 import type {
 	SourceMediaPageActions,
@@ -76,7 +76,9 @@ export function useSourceMediaUploadIntake(options: {
 					t("useSourceMediaPage.theJSONFileMustBeAnArrayOfItems"),
 				);
 			}
-			const parsedItems = z.array(downloadItemSchema).safeParse(candidateItems);
+			const parsedItems = ark
+				.array(downloadItemSchema)
+				.safeParse(candidateItems);
 			if (!parsedItems.success) {
 				throw new Error(
 					t("useSourceMediaPage.theJSONFileContainsInvalidDownloadData"),
@@ -167,7 +169,7 @@ export function useSourceMediaUploadIntake(options: {
 				item.getAsString((str) => resolve(str));
 			});
 			const normalizedText = text?.trim();
-			if (normalizedText && z.url().safeParse(normalizedText).success) {
+			if (normalizedText && ark.url().safeParse(normalizedText).success) {
 				setPastedUrl(normalizedText);
 				setShowUploadModal(true);
 				e.preventDefault();

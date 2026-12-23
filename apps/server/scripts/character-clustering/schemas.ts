@@ -1,36 +1,36 @@
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	clusteringSnapshotMediaSchema,
 	clusteringAssignmentSchema,
 } from "@solid-imager/core/characters";
 
-export const optionsSchema = z.object({
-	neighbors: z.number().int().min(1).optional(),
-	minClusterSize: z.number().int().min(2).default(5),
-	minSamples: z.number().int().min(1).default(3),
-	selectionMethod: z.enum(["eom", "leaf"]).default("leaf"),
+export const optionsSchema = ark.object({
+	neighbors: ark.number().int().min(1).optional(),
+	minClusterSize: ark.number().int().min(2).default(5),
+	minSamples: ark.number().int().min(1).default(3),
+	selectionMethod: ark.enum(["eom", "leaf"]).default("leaf"),
 });
 
-export const graphManifestSchema = z
+export const graphManifestSchema = ark
 	.object({
-		formatVersion: z.literal(1),
-		status: z.enum(["extracting", "failed", "complete"]),
-		metric: z.literal("cosine"),
-		model: z.string(),
-		embeddingVersion: z.number().int(),
-		points: z.number().int().min(2),
-		neighbors: z.number().int().min(1),
-		checksums: z.object({
-			"media.jsonl": z.string(),
-			"indices.npy": z.string(),
-			"distances.npy": z.string(),
+		formatVersion: ark.literal(1),
+		status: ark.enum(["extracting", "failed", "complete"]),
+		metric: ark.literal("cosine"),
+		model: ark.string(),
+		embeddingVersion: ark.number().int(),
+		points: ark.number().int().min(2),
+		neighbors: ark.number().int().min(1),
+		checksums: ark.object({
+			"media.jsonl": ark.string(),
+			"indices.npy": ark.string(),
+			"distances.npy": ark.string(),
 		}),
 	})
 	.loose();
 
 export const mediaRecordSchema = clusteringSnapshotMediaSchema;
-export type MediaRecord = z.infer<typeof mediaRecordSchema>;
+export type MediaRecord = ark.Output<typeof mediaRecordSchema>;
 
 export const assignmentSchema = clusteringAssignmentSchema;
 
-export type ClusteringOptions = z.infer<typeof optionsSchema>;
+export type ClusteringOptions = ark.Output<typeof optionsSchema>;

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { searchStateSchema } from "./schema";
 
 /**
@@ -15,19 +15,19 @@ export const searchSnapshotStateSchema = searchStateSchema.omit({
 	scrollY: true,
 });
 
-export type SearchSnapshotState = z.infer<typeof searchSnapshotStateSchema>;
+export type SearchSnapshotState = ark.Output<typeof searchSnapshotStateSchema>;
 
-export const searchSnapshotVersionSchema = z.literal(1);
+export const searchSnapshotVersionSchema = ark.literal(1);
 
-export const searchSnapshotSchema = z.object({
-	id: z.uuid(),
+export const searchSnapshotSchema = ark.object({
+	id: ark.uuid(),
 	version: searchSnapshotVersionSchema,
-	fingerprint: z.string().min(1),
+	fingerprint: ark.string().min(1),
 	state: searchSnapshotStateSchema,
-	createdAt: z.coerce.date(),
+	createdAt: ark.coerce.date(),
 });
 
-export type SearchSnapshot = z.infer<typeof searchSnapshotSchema>;
+export type SearchSnapshot = ark.Output<typeof searchSnapshotSchema>;
 
 /**
  * Explicitly public search state returned by the history API.
@@ -58,38 +58,38 @@ export const safeSearchSnapshotStateSchema = searchSnapshotStateSchema.pick({
 	sortOrder: true,
 });
 
-export type SafeSearchSnapshotState = z.infer<
+export type SafeSearchSnapshotState = ark.Output<
 	typeof safeSearchSnapshotStateSchema
 >;
 
-export const safeSearchSnapshotSchema = z.object({
-	id: z.uuid(),
+export const safeSearchSnapshotSchema = ark.object({
+	id: ark.uuid(),
 	version: searchSnapshotVersionSchema,
 	state: safeSearchSnapshotStateSchema,
 });
 
-export type SafeSearchSnapshot = z.infer<typeof safeSearchSnapshotSchema>;
+export type SafeSearchSnapshot = ark.Output<typeof safeSearchSnapshotSchema>;
 
-export const captureSearchSnapshotRequestSchema = z.object({
+export const captureSearchSnapshotRequestSchema = ark.object({
 	state: searchSnapshotStateSchema,
 });
 
-export type CaptureSearchSnapshotRequest = z.infer<
+export type CaptureSearchSnapshotRequest = ark.Output<
 	typeof captureSearchSnapshotRequestSchema
 >;
 
-export const captureSearchSnapshotResponseSchema = z.object({
-	id: z.uuid(),
+export const captureSearchSnapshotResponseSchema = ark.object({
+	id: ark.uuid(),
 });
 
-export type CaptureSearchSnapshotResponse = z.infer<
+export type CaptureSearchSnapshotResponse = ark.Output<
 	typeof captureSearchSnapshotResponseSchema
 >;
 
-export const getSearchSnapshotRequestSchema = z.object({
-	id: z.uuid(),
+export const getSearchSnapshotRequestSchema = ark.object({
+	id: ark.uuid(),
 });
 
-export type GetSearchSnapshotRequest = z.infer<
+export type GetSearchSnapshotRequest = ark.Output<
 	typeof getSearchSnapshotRequestSchema
 >;

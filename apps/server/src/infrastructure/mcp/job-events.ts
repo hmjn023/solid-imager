@@ -1,9 +1,9 @@
 import { EventsExtension } from "@modelcontextprotocol/server/ext/events";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { RealtimeEventBus } from "../events/realtime-event-bus";
 import { logger } from "../logger";
 
-const payloadSchema = z.object({ jobId: z.uuid() });
+const payloadSchema = ark.object({ jobId: ark.uuid() });
 
 // Share one extension across the per-request MCP servers and one live bus
 // listener per active event type. Never replay notifications from before access.

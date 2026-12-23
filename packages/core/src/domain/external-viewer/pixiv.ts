@@ -1,10 +1,10 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { pixivBookmarkVisibilitySchema, tagMappingSchema } from "./search";
 import type { DownloadItem } from "../media/schemas";
 import { ugoiraMetadataSchema } from "../media/ugoira-schemas";
 
 /** Constrain the CDN relay to pixiv artwork images (including thumbnails). */
-export const pixivImageUrlSchema = z.url().refine((value) => {
+export const pixivImageUrlSchema = ark.url().refine((value) => {
 	const url = URL.parse(value);
 	return (
 		!!url &&
@@ -16,62 +16,62 @@ export const pixivImageUrlSchema = z.url().refine((value) => {
 		)
 	);
 });
-export const pixivCardSchema = z.object({
-	id: z.number().int().positive(),
-	title: z.string(),
-	author: z.string(),
+export const pixivCardSchema = ark.object({
+	id: ark.number().int().positive(),
+	title: ark.string(),
+	author: ark.string(),
 	thumbnail: pixivImageUrlSchema.nullable(),
-	pageCount: z.number().int().positive(),
+	pageCount: ark.number().int().positive(),
 });
-export const pixivRelatedRequestSchema = z.object({
-	id: z.number().int().positive(),
-	ids: z.array(z.number().int().positive()).min(1).max(18).optional(),
+export const pixivRelatedRequestSchema = ark.object({
+	id: ark.number().int().positive(),
+	ids: ark.array(ark.number().int().positive()).min(1).max(18).optional(),
 });
-export const pixivRelatedPageSchema = z.object({
-	posts: z.array(pixivCardSchema),
-	nextIds: z.array(z.number().int().positive()),
+export const pixivRelatedPageSchema = ark.object({
+	posts: ark.array(pixivCardSchema),
+	nextIds: ark.array(ark.number().int().positive()),
 });
-export type PixivRelatedPage = z.infer<typeof pixivRelatedPageSchema>;
-export type PixivCard = z.infer<typeof pixivCardSchema>;
-export const pixivBookmarkStateSchema = z.object({
+export type PixivRelatedPage = ark.Output<typeof pixivRelatedPageSchema>;
+export type PixivCard = ark.Output<typeof pixivCardSchema>;
+export const pixivBookmarkStateSchema = ark.object({
 	visibility: pixivBookmarkVisibilitySchema.nullable(),
-	canAdd: z.boolean(),
+	canAdd: ark.boolean(),
 });
-export type PixivBookmarkState = z.infer<typeof pixivBookmarkStateSchema>;
+export type PixivBookmarkState = ark.Output<typeof pixivBookmarkStateSchema>;
 export const pixivBookmarkChangeSchema = pixivBookmarkStateSchema
 	.pick({ visibility: true })
 	.extend({
 		id: pixivCardSchema.shape.id,
 	});
-export type PixivBookmarkChange = z.infer<typeof pixivBookmarkChangeSchema>;
+export type PixivBookmarkChange = ark.Output<typeof pixivBookmarkChangeSchema>;
 export const pixivArtworkSchema = pixivCardSchema.extend({
-	userId: z.string().regex(/^\d+$/),
-	tags: z.array(z.string()),
-	createdAt: z.iso.datetime({ offset: true }),
-	pages: z
+	userId: ark.string().regex(/^\d+$/),
+	tags: ark.array(ark.string()),
+	createdAt: ark.iso.datetime({ offset: true }),
+	pages: ark
 		.array(
-			z.object({
+			ark.object({
 				preview: pixivImageUrlSchema,
 				original: pixivImageUrlSchema.nullable(),
-				width: z.number().int().positive(),
-				height: z.number().int().positive(),
+				width: ark.number().int().positive(),
+				height: ark.number().int().positive(),
 			}),
 		)
 		.min(1),
-	isAnimation: z.boolean(),
-	animation: z
-		.object({ zip: z.url(), metadata: ugoiraMetadataSchema })
+	isAnimation: ark.boolean(),
+	animation: ark
+		.object({ zip: ark.url(), metadata: ugoiraMetadataSchema })
 		.optional(),
 });
-export type PixivArtwork = z.infer<typeof pixivArtworkSchema>;
-export const pixivSearchResultSchema = z.object({
-	provider: z.literal("pixiv"),
-	posts: z.array(pixivCardSchema),
-	hasNextPage: z.boolean(),
-	word: z.string(),
-	mappings: z.array(tagMappingSchema),
+export type PixivArtwork = ark.Output<typeof pixivArtworkSchema>;
+export const pixivSearchResultSchema = ark.object({
+	provider: ark.literal("pixiv"),
+	posts: ark.array(pixivCardSchema),
+	hasNextPage: ark.boolean(),
+	word: ark.string(),
+	mappings: ark.array(tagMappingSchema),
 });
-export type PixivSearchResult = z.infer<typeof pixivSearchResultSchema>;
+export type PixivSearchResult = ark.Output<typeof pixivSearchResultSchema>;
 export function pixivDownloadItem(
 	post: PixivArtwork,
 	page: number,

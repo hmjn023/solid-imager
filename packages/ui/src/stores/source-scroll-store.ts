@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { getSessionStorage, readUiStorageValue } from "../shared/ui-storage";
 
 // Shared browser scroll state for the web and Tauri source pages.
@@ -12,8 +12,8 @@ const defaultState: SourcesState = {
 	scrollPositions: {},
 };
 
-const sourcesStateSchema = z.object({
-	scrollPositions: z.record(z.string(), z.number()),
+const sourcesStateSchema = ark.object({
+	scrollPositions: ark.record(ark.string(), ark.number()),
 });
 
 const STORAGE_KEY = "solid-imager-scroll-positions";

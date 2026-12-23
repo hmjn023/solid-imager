@@ -1,5 +1,5 @@
 import type { MediaTaskKind } from "@solid-imager/core/processing";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { startCharacterClusteringSchema } from "@solid-imager/core/characters";
 import {
 	sourceExportJobPayloadSchema,
@@ -17,50 +17,50 @@ import {
 } from "@solid-imager/core/tagging";
 import { tagDictionaryJobPayloadSchema } from "@solid-imager/core/tags";
 import { generateThumbnailJobPayloadSchema } from "@solid-imager/core/thumbnails";
-export const autoTaggingPayloadSchema = z.object({
-	mediaId: z.uuid(),
-	force: z.boolean().optional(),
+export const autoTaggingPayloadSchema = ark.object({
+	mediaId: ark.uuid(),
+	force: ark.boolean().optional(),
 });
 
-export const bulkTaggingDispatchPayloadSchema = z.object({
-	force: z.boolean().optional(),
-	batchSize: z.number().int().positive().optional(),
-	mediaSourceId: z.uuid().optional(),
+export const bulkTaggingDispatchPayloadSchema = ark.object({
+	force: ark.boolean().optional(),
+	batchSize: ark.number().int().positive().optional(),
+	mediaSourceId: ark.uuid().optional(),
 });
 
-const singleExtractionPayloadSchema = z.object({
-	mediaIds: z.never().optional(),
-	mediaId: z.uuid(),
-	force: z.boolean().default(false),
+const singleExtractionPayloadSchema = ark.object({
+	mediaIds: ark.never().optional(),
+	mediaId: ark.uuid(),
+	force: ark.boolean().default(false),
 });
 
-const batchExtractionPayloadSchema = z.object({
-	mediaId: z.never().optional(),
-	mediaIds: z.array(z.uuid()).min(1).max(25),
-	force: z.boolean().default(false),
+const batchExtractionPayloadSchema = ark.object({
+	mediaId: ark.never().optional(),
+	mediaIds: ark.array(ark.uuid()).min(1).max(25),
+	force: ark.boolean().default(false),
 });
 
-export const extractionPayloadSchema = z.union([
+export const extractionPayloadSchema = ark.union([
 	singleExtractionPayloadSchema,
 	batchExtractionPayloadSchema,
 ]);
 
-export const batchCcipDispatchPayloadSchema = z.object({
-	force: z.boolean().default(false),
-	batchSize: z.number().int().min(1).max(5000).optional(),
-	mediaSourceId: z.uuid().optional(),
+export const batchCcipDispatchPayloadSchema = ark.object({
+	force: ark.boolean().default(false),
+	batchSize: ark.number().int().min(1).max(5000).optional(),
+	mediaSourceId: ark.uuid().optional(),
 });
 
 export const batchPayloadSchema = batchCcipExtractionRequestSchema.extend({
-	cursor: z.uuid().optional(),
-	processed: z.number().int().nonnegative().default(0),
-	failed: z.number().int().nonnegative().default(0),
-	total: z.number().int().nonnegative().default(0),
+	cursor: ark.uuid().optional(),
+	processed: ark.number().int().nonnegative().default(0),
+	failed: ark.number().int().nonnegative().default(0),
+	total: ark.number().int().nonnegative().default(0),
 });
 
 // Older Bun.SQL writers stored this one nested object as JSON text.
 // Decode one layer only, then validate exactly like a new checkpoint.
-const uploadInputSchema = z.preprocess(
+const uploadInputSchema = ark.preprocess(
 	(value) => {
 		if (typeof value !== "string") return value;
 		try {
@@ -70,16 +70,16 @@ const uploadInputSchema = z.preprocess(
 			return value;
 		}
 	},
-	z.object({
-		attempt: z.number().int().positive(),
-		expiresAt: z.number(),
-		name: z.string(),
-		mime: z.string(),
+	ark.object({
+		attempt: ark.number().int().positive(),
+		expiresAt: ark.number(),
+		name: ark.string(),
+		mime: ark.string(),
 		options: uploadMediaRequestSchema,
 	}),
 );
-export const retryPayload = z.object({
-	relativePath: z.string().optional(),
+export const retryPayload = ark.object({
+	relativePath: ark.string().optional(),
 	uploadInput: uploadInputSchema.optional(),
 });
 
@@ -92,7 +92,7 @@ type Operations = {
 	submitImport(): Promise<unknown>;
 	download(): Promise<unknown>;
 	tagRegion(
-		payload: z.output<typeof regionJobSchema>,
+		payload: ark.Output<typeof regionJobSchema>,
 		sourceId: string,
 	): Promise<unknown>;
 	tag(): Promise<unknown>;
@@ -114,18 +114,18 @@ export type MediaTicketPlan = {
 
 function workerJob<T extends string, P extends object>(
 	type: T,
-	payload: z.ZodType<P>,
+	payload: ark.Schema<P, unknown>,
 	execute: (operations: Operations, payload: P) => Promise<unknown>,
 	options: {
 		global?: boolean;
 		mediaPlan?: (payload: P) => MediaTicketPlan;
 	} = {},
 ) {
-	return z
+	return ark
 		.object({
-			type: z.literal(type),
+			type: ark.literal(type),
 			payload,
-			mediaSourceId: options.global ? z.uuid().nullable() : z.uuid(),
+			mediaSourceId: options.global ? ark.uuid().nullable() : ark.uuid(),
 		})
 		.transform((data) => ({
 			...data,
@@ -135,8 +135,8 @@ function workerJob<T extends string, P extends object>(
 }
 
 // Keep the raw payload for durable metadata (import ownership, saved downloads,
-// vector revisions). Zod's parsed objects strip fields outside each handler's input.
-export const workerJobSchema = z.discriminatedUnion("type", [
+// vector revisions). Parsed objects strip fields outside each handler's input.
+export const workerJobSchema = ark.discriminatedUnion("type", [
 	workerJob(
 		"tag_dictionary_refresh",
 		tagDictionaryJobPayloadSchema,
@@ -151,10 +151,10 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 	),
 	workerJob(
 		"processMedia",
-		z.object({
-			mediaId: z.uuid(),
-			sourcePath: z.string().min(1),
-			skipMetadataExtraction: z.boolean().optional(),
+		ark.object({
+			mediaId: ark.uuid(),
+			sourcePath: ark.string().min(1),
+			skipMetadataExtraction: ark.boolean().optional(),
 		}),
 		(ops, payload) => ops.prepareMedia(payload.mediaId),
 		{
@@ -220,10 +220,10 @@ export const workerJobSchema = z.discriminatedUnion("type", [
 			},
 		},
 	),
-	z
+	ark
 		.object({
-			type: z.literal("region_tagging"),
-			mediaSourceId: z.uuid(),
+			type: ark.literal("region_tagging"),
+			mediaSourceId: ark.uuid(),
 			payload: regionJobSchema,
 		})
 		.transform((data) => ({

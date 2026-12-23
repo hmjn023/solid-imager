@@ -1,7 +1,7 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 export function binaryResponseBody(mediaType: string) {
-	return z.instanceof(ReadableStream<Uint8Array>).meta({
+	return ark.instanceof(ReadableStream<Uint8Array>).meta({
 		type: "string",
 		format: "binary",
 		contentMediaType: mediaType,

@@ -1,70 +1,70 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
-export const UuidSchema = z.uuid();
-export type UUID = z.infer<typeof UuidSchema>;
+export const UuidSchema = ark.uuid();
+export type UUID = ark.Output<typeof UuidSchema>;
 
 /** Extensible shared configuration; unknown top-level fields are retained. */
-export const appConfigSchema = z
+export const appConfigSchema = ark
 	.object({
-		server: z
+		server: ark
 			.object({
-				port: z.number().optional(),
-				host: z.string().optional(),
+				port: ark.number().optional(),
+				host: ark.string().optional(),
 			})
 			.optional(),
-		media: z
+		media: ark
 			.object({
-				supportedFormats: z.array(z.string()).optional(),
-				thumbnailSizes: z.array(z.number()).optional(),
-				cacheDirectory: z.string().optional(),
-				autoGenerate: z.boolean().optional(),
-				maxConcurrentJobs: z.number().optional(),
+				supportedFormats: ark.array(ark.string()).optional(),
+				thumbnailSizes: ark.array(ark.number()).optional(),
+				cacheDirectory: ark.string().optional(),
+				autoGenerate: ark.boolean().optional(),
+				maxConcurrentJobs: ark.number().optional(),
 			})
 			.optional(),
-		upload: z
+		upload: ark
 			.object({
-				maxFileSize: z.number().optional(),
-				allowOverwrite: z.boolean().optional(),
+				maxFileSize: ark.number().optional(),
+				allowOverwrite: ark.boolean().optional(),
 			})
 			.optional(),
 	})
 	.loose(); // Allow for future expansion
-export type AppConfig = z.infer<typeof appConfigSchema>;
+export type AppConfig = ark.Output<typeof appConfigSchema>;
 
 /** Extensible search options with date strings coerced to Date values. */
-export const searchOptionsSchema = z
+export const searchOptionsSchema = ark
 	.object({
-		tags: z.array(z.string()).optional(),
-		filename: z.string().optional(),
-		dateRange: z
+		tags: ark.array(ark.string()).optional(),
+		filename: ark.string().optional(),
+		dateRange: ark
 			.object({
-				from: z.coerce.date().optional(),
-				to: z.coerce.date().optional(),
+				from: ark.coerce.date().optional(),
+				to: ark.coerce.date().optional(),
 			})
 			.optional(),
 	})
 	.loose(); // Allow for future expansion
-export type SearchOptions = z.infer<typeof searchOptionsSchema>;
+export type SearchOptions = ark.Output<typeof searchOptionsSchema>;
 
-export const importDataSchema = z.object({
-	url: z.string().optional(),
-	file: z.any().optional(), // File type is complex, using z.any() for now
-	data: z.any().optional(), // Using z.any() for direct data payload
+export const importDataSchema = ark.object({
+	url: ark.string().optional(),
+	file: ark.unknown().optional(), // File type is complex, using ark.unknown() for now
+	data: ark.unknown().optional(), // Using ark.unknown() for direct data payload
 });
-export type ImportData = z.infer<typeof importDataSchema>;
+export type ImportData = ark.Output<typeof importDataSchema>;
 
 /** User input that may contain a password and should be handled as sensitive data. */
-export const userDataSchema = z.object({
-	name: z.string(),
-	email: z.email(),
-	password: z.string().optional(),
+export const userDataSchema = ark.object({
+	name: ark.string(),
+	email: ark.email(),
+	password: ark.string().optional(),
 });
-export type UserData = z.infer<typeof userDataSchema>;
+export type UserData = ark.Output<typeof userDataSchema>;
 
-export const collectionDataSchema = z.object({
-	userId: z.uuid(),
+export const collectionDataSchema = ark.object({
+	userId: ark.uuid(),
 	// Assuming UUID for userId
-	name: z.string(),
-	description: z.string().optional(),
+	name: ark.string(),
+	description: ark.string().optional(),
 });
-export type CollectionData = z.infer<typeof collectionDataSchema>;
+export type CollectionData = ark.Output<typeof collectionDataSchema>;

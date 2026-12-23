@@ -1,5 +1,5 @@
 import type { mediaSourceInfoSchema } from "@solid-imager/core/sources";
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 import { client } from "~/orpc-client";
 
 export function fetchMediaSources() {
@@ -10,13 +10,15 @@ export function fetchMediaSource(id: string) {
 	return client.sources.get({ id });
 }
 
-export function createMediaSource(data: z.infer<typeof mediaSourceInfoSchema>) {
+export function createMediaSource(
+	data: ark.Output<typeof mediaSourceInfoSchema>,
+) {
 	return client.sources.create(data);
 }
 
 export function updateMediaSource(
 	id: string,
-	data: Partial<z.infer<typeof mediaSourceInfoSchema>>,
+	data: Partial<ark.Output<typeof mediaSourceInfoSchema>>,
 ) {
 	return client.sources.update({ id, data });
 }

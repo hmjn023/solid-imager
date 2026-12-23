@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import type { TagMapping, ViewerTag } from "@solid-imager/core/external-viewer";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { danbooruService } from "./danbooru-service";
 
 // This public snapshot contains Wiki other_names, rather than machine-translated display names.
@@ -17,8 +17,8 @@ async function snapshot() {
 					signal: AbortSignal.timeout(8000),
 				});
 				if (!response.ok) throw new Error("Unavailable tag snapshot");
-				cachedSnapshot = z
-					.record(z.string(), z.array(z.string()))
+				cachedSnapshot = ark
+					.record(ark.string(), ark.array(ark.string()))
 					.parse(await response.json());
 				refreshAfter = Date.now() + 86_400_000;
 			} catch {

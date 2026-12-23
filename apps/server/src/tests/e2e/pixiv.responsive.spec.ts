@@ -14,7 +14,7 @@ import {
 	type PixivArtwork,
 } from "@solid-imager/core/external-viewer";
 import { pendingImportJobSchema } from "@solid-imager/core/media";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -137,7 +137,7 @@ async function mockPixivDetail(page: Page, work: PixivArtwork) {
 async function pendingImports(page: Page) {
 	const response = await apiRequest(page.request, "imports/listPending");
 	expect(response.ok()).toBe(true);
-	return z.array(pendingImportJobSchema).parse(await response.json());
+	return ark.array(pendingImportJobSchema).parse(await response.json());
 }
 
 function waitForViewerSearch(
@@ -158,7 +158,7 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 }, info) => {
 	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
 	await mockPixivImage(page);
-	const requests: z.infer<typeof viewerRequestSchema>[] = [];
+	const requests: ark.Output<typeof viewerRequestSchema>[] = [];
 	await routeViewer(page, async (route, procedure) => {
 		if (procedure === "pixivRelatedPage") {
 			await route.fulfill({ json: { posts: [], nextIds: [] } });
@@ -424,7 +424,7 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 	page,
 }, info) => {
 	await mockPixivImage(page);
-	const inputs: z.infer<typeof viewerRequestSchema>[] = [];
+	const inputs: ark.Output<typeof viewerRequestSchema>[] = [];
 	const code = "C".repeat(22);
 	const token = "D".repeat(43);
 	await routeViewer(page, async (route, method) => {
@@ -1289,7 +1289,7 @@ test("searches for the exact artwork tag from Pixiv detail", async ({
 	page,
 }, info) => {
 	const tag = "Re:ゼロ";
-	const requests: z.infer<typeof viewerRequestSchema>[] = [];
+	const requests: ark.Output<typeof viewerRequestSchema>[] = [];
 	await mockPixivDetail(page, { ...artwork, tags: [tag] });
 	await routeApi(page, "viewer/search", (route) => {
 		const input = viewerRequestSchema.parse(route.request().postDataJSON());
@@ -1390,7 +1390,7 @@ test("reapplies Pixiv search history with operators and exact tags after reload"
 	page,
 }, info) => {
 	await mockPixivDetail(page, { ...artwork, tags: ["Re:ゼロ"] });
-	const searches: z.infer<typeof viewerRequestSchema>[] = [];
+	const searches: ark.Output<typeof viewerRequestSchema>[] = [];
 	await routeApi(page, "viewer/search", (route) => {
 		const input = viewerRequestSchema.parse(route.request().postDataJSON());
 		searches.push(input);
@@ -1902,7 +1902,7 @@ test("pixiv keeps the ranking on a failed append, retries the same page and star
 	browserHealth,
 }, info) => {
 	const viewport = page.viewportSize();
-	const requests: z.infer<typeof viewerRequestSchema>[] = [];
+	const requests: ark.Output<typeof viewerRequestSchema>[] = [];
 	let failAppend = true;
 	browserHealth.allowResponseFailure(apiPathPattern("viewer/search"));
 	browserHealth.allowConsole(

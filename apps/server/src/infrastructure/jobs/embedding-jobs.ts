@@ -14,7 +14,7 @@ import {
 } from "@solid-imager/core/search";
 import { batchCcipExtractionRequestSchema } from "@solid-imager/core/tagging";
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 import { db } from "~/infrastructure/db";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { activeRuns as jobs } from "@solid-imager/db";
@@ -29,7 +29,7 @@ import { services } from "~/infrastructure/service-registry";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
 
 function targetQuery(
-	input: z.infer<typeof batchCcipExtractionRequestSchema>,
+	input: ark.Output<typeof batchCcipExtractionRequestSchema>,
 	cursor?: string,
 ) {
 	return db
@@ -69,7 +69,7 @@ function targetQuery(
 }
 
 export async function countEmbeddingTargets(
-	input: z.infer<typeof batchCcipExtractionRequestSchema>,
+	input: ark.Output<typeof batchCcipExtractionRequestSchema>,
 ): Promise<number> {
 	const [row] = await db
 		.select({ count: sql<number>`count(*)::int` })
@@ -79,7 +79,7 @@ export async function countEmbeddingTargets(
 
 /** One snapshot fixes the target list even when media are added or updated during indexing. */
 export async function queueEmbeddingBatch(
-	input: z.infer<typeof batchCcipExtractionRequestSchema>,
+	input: ark.Output<typeof batchCcipExtractionRequestSchema>,
 ) {
 	return db.transaction((tx) =>
 		createFixedMediaBatch(

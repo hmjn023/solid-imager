@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	pixivCardSchema,
 	pixivBookmarkChangeSchema,
@@ -21,46 +21,49 @@ const pageSchema = externalSearchSchema.shape.page;
 
 // The extension accepts Viewer operations; upstream paths, headers and methods
 // are selected by the packaged Pixiv client within the Pixiv tab.
-const operationSchema = z.discriminatedUnion("operation", [
-	z.object({ operation: z.literal("account") }),
-	z.object({ operation: z.literal("artwork"), input: artworkIdSchema }),
-	z.object({
-		operation: z.literal("related"),
+const operationSchema = ark.discriminatedUnion("operation", [
+	ark.object({ operation: ark.literal("account") }),
+	ark.object({ operation: ark.literal("artwork"), input: artworkIdSchema }),
+	ark.object({
+		operation: ark.literal("related"),
 		input: pixivRelatedRequestSchema,
 	}),
-	z.object({
-		operation: z.literal("search"),
-		input: z.object({
-			word: z.string().max(4000),
+	ark.object({
+		operation: ark.literal("search"),
+		input: ark.object({
+			word: ark.string().max(4000),
 			page: pageSchema,
 			feed: pixivFeedSchema.optional(),
 		}),
 	}),
-	z.object({
-		operation: z.literal("userWorks"),
-		input: z.object({ userId: pixivUserIdSchema, page: pageSchema }),
+	ark.object({
+		operation: ark.literal("userWorks"),
+		input: ark.object({ userId: pixivUserIdSchema, page: pageSchema }),
 	}),
-	z.object({
-		operation: z.literal("bookmarks"),
+	ark.object({
+		operation: ark.literal("bookmarks"),
 		input: pixivBookmarksRequestSchema,
 	}),
-	z.object({
-		operation: z.literal("bookmarkTags"),
-		input: z.object({ visibility: pixivBookmarkVisibilitySchema }),
+	ark.object({
+		operation: ark.literal("bookmarkTags"),
+		input: ark.object({ visibility: pixivBookmarkVisibilitySchema }),
 	}),
-	z.object({ operation: z.literal("bookmarkState"), input: artworkIdSchema }),
-	z.object({
-		operation: z.literal("setBookmark"),
+	ark.object({
+		operation: ark.literal("bookmarkState"),
+		input: artworkIdSchema,
+	}),
+	ark.object({
+		operation: ark.literal("setBookmark"),
 		input: pixivBookmarkChangeSchema,
 	}),
 ]);
-export type PixivBrowserOperation = z.infer<typeof operationSchema>;
-export const pixivBrowserTaskSchema = z.object({
-	id: z.uuid(),
+export type PixivBrowserOperation = ark.Output<typeof operationSchema>;
+export const pixivBrowserTaskSchema = ark.object({
+	id: ark.uuid(),
 	request: operationSchema,
 });
 
-export const pixivBrowserFailureSchema = z.enum([
+export const pixivBrowserFailureSchema = ark.enum([
 	"UNAUTHORIZED",
 	"BLOCKED",
 	"TOO_MANY_REQUESTS",
@@ -69,7 +72,7 @@ export const pixivBrowserFailureSchema = z.enum([
 	"CONFLICT",
 	"BAD_GATEWAY",
 ]);
-export type PixivBrowserFailure = z.infer<typeof pixivBrowserFailureSchema>;
+export type PixivBrowserFailure = ark.Output<typeof pixivBrowserFailureSchema>;
 export function endsPixivBrowserConnection(code: PixivBrowserFailure) {
 	return (
 		code === "UNAUTHORIZED" ||
@@ -78,23 +81,25 @@ export function endsPixivBrowserConnection(code: PixivBrowserFailure) {
 	);
 }
 
-export const pixivBrowserResultSchema = z.object({
-	id: z.uuid(),
-	result: z.discriminatedUnion("ok", [
-		z.object({ ok: z.literal(true), data: z.unknown() }),
-		z.object({ ok: z.literal(false), code: pixivBrowserFailureSchema }),
+export const pixivBrowserResultSchema = ark.object({
+	id: ark.uuid(),
+	result: ark.discriminatedUnion("ok", [
+		ark.object({ ok: ark.literal(true), data: ark.unknown() }),
+		ark.object({ ok: ark.literal(false), code: pixivBrowserFailureSchema }),
 	]),
 });
-export type PixivBrowserResult = z.infer<typeof pixivBrowserResultSchema>;
+export type PixivBrowserResult = ark.Output<typeof pixivBrowserResultSchema>;
 
-export const pixivBrowserIssueSchema = z.object({ userId: pixivUserIdSchema });
+export const pixivBrowserIssueSchema = ark.object({
+	userId: pixivUserIdSchema,
+});
 export const pixivBrowserCredentialsSchema = pixivCodeSchema.extend({
 	key: pixivSessionSecretSchema,
 });
-export const pixivBrowserPollInputSchema = z.object({
+export const pixivBrowserPollInputSchema = ark.object({
 	result: pixivBrowserResultSchema.optional(),
 });
-export const pixivBrowserPollOutputSchema = z.object({
-	state: z.enum(["waiting", "connected", "closed"]),
+export const pixivBrowserPollOutputSchema = ark.object({
+	state: ark.enum(["waiting", "connected", "closed"]),
 	task: pixivBrowserTaskSchema.nullable(),
 });

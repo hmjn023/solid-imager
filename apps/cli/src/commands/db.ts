@@ -1,8 +1,10 @@
+import { commandSchema } from "../command-schema";
 import { renderDump } from "./human-output";
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
 import path from "node:path";
-import { Cli, z } from "incur";
+import { Cli } from "incur";
+import * as ark from "@solid-imager/core/validation";
 import { getErrorMessage } from "../utils.ts";
 
 /**
@@ -102,17 +104,19 @@ export const dbCmd = Cli.create("db", {
 	.command("dump", {
 		description: "Dump the local database",
 		render: renderDump,
-		options: z.object({
-			format: z
-				.enum(["sql", "json", "zip"])
-				.default("sql")
-				.describe("Dump format"),
-			output: z.string().default("./dump.sql").describe("Output file path"),
-			docker: z
-				.boolean()
-				.default(true)
-				.describe("Use docker exec to dump from running container"),
-		}),
+		options: commandSchema(
+			ark.object({
+				format: ark
+					.enum(["sql", "json", "zip"])
+					.default("sql")
+					.describe("Dump format"),
+				output: ark.string().default("./dump.sql").describe("Output file path"),
+				docker: ark
+					.boolean()
+					.default(true)
+					.describe("Use docker exec to dump from running container"),
+			}),
+		),
 		run: async (c) => {
 			if (c.options.format !== "sql") {
 				return c.error({
@@ -145,13 +149,15 @@ export const dbCmd = Cli.create("db", {
 	})
 	.command("restore", {
 		description: "Restore the local database",
-		args: z.object({ filepath: z.string() }),
-		options: z.object({
-			docker: z
-				.boolean()
-				.default(true)
-				.describe("Use docker exec to restore to running container"),
-		}),
+		args: commandSchema(ark.object({ filepath: ark.string() })),
+		options: commandSchema(
+			ark.object({
+				docker: ark
+					.boolean()
+					.default(true)
+					.describe("Use docker exec to restore to running container"),
+			}),
+		),
 		run: async (c) => {
 			try {
 				const inputPath = validatePath(c.args.filepath, c.agent);

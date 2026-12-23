@@ -1,10 +1,12 @@
+import { commandSchema } from "../command-schema";
 import { renderSearch } from "./human-output";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { mediaContentPath, resolveServerUrl } from "@solid-imager/core/http";
-import { Cli, z } from "incur";
+import { Cli } from "incur";
+import * as ark from "@solid-imager/core/validation";
 import { getClient } from "../orpc-client";
 import { getErrorMessage, getServerBaseUrl, globalOptions } from "../utils";
 
@@ -72,20 +74,20 @@ function ensureExtension(filename: string, contentType: string | null): string {
 	return ext ? `${filename}.${ext}` : filename;
 }
 
-const getArgs = z.object({ id: z.string() });
+const getArgs = ark.object({ id: ark.string() });
 const searchOptions = globalOptions.extend({
-	query: z.string().optional().describe("Search query text"),
-	limit: z.coerce.number().default(20).describe("Max results"),
-	offset: z.coerce.number().default(0).describe("Pagination offset"),
+	query: ark.string().optional().describe("Search query text"),
+	limit: ark.coerce.number().default(20).describe("Max results"),
+	offset: ark.coerce.number().default(0).describe("Pagination offset"),
 });
-const viewArgs = z.object({ id: z.string() });
+const viewArgs = ark.object({ id: ark.string() });
 const viewOptions = globalOptions.extend({
-	width: z.string().default("auto").describe("Width (e.g. 50%, 400px)"),
-	height: z.string().default("auto").describe("Height (e.g. auto, 400px)"),
+	width: ark.string().default("auto").describe("Width (e.g. 50%, 400px)"),
+	height: ark.string().default("auto").describe("Height (e.g. auto, 400px)"),
 });
-const downloadArgs = z.object({ id: z.string() });
+const downloadArgs = ark.object({ id: ark.string() });
 const downloadOptions = globalOptions.extend({
-	output: z.string().optional().describe("Output file path (optional)"),
+	output: ark.string().optional().describe("Output file path (optional)"),
 });
 
 export interface BasicContext<
@@ -103,7 +105,7 @@ export interface BasicContext<
 }
 
 export const getHandler = async (
-	c: BasicContext<z.infer<typeof getArgs>, z.infer<typeof globalOptions>>,
+	c: BasicContext<ark.Output<typeof getArgs>, ark.Output<typeof globalOptions>>,
 ) => {
 	const rpc = getClient(c.options.remote);
 	const sourceId = c.options.source;
@@ -122,7 +124,7 @@ export const getHandler = async (
 };
 
 export const searchHandler = async (
-	c: BasicContext<Record<string, never>, z.infer<typeof searchOptions>>,
+	c: BasicContext<Record<string, never>, ark.Output<typeof searchOptions>>,
 ) => {
 	const rpc = getClient(c.options.remote);
 	try {
@@ -156,7 +158,7 @@ export const searchHandler = async (
 };
 
 export const viewHandler = async (
-	c: BasicContext<z.infer<typeof viewArgs>, z.infer<typeof viewOptions>>,
+	c: BasicContext<ark.Output<typeof viewArgs>, ark.Output<typeof viewOptions>>,
 ) => {
 	try {
 		const width = validateDimension(c.options.width);
@@ -212,8 +214,8 @@ export const viewHandler = async (
 
 export const downloadHandler = async (
 	c: BasicContext<
-		z.infer<typeof downloadArgs>,
-		z.infer<typeof downloadOptions>
+		ark.Output<typeof downloadArgs>,
+		ark.Output<typeof downloadOptions>
 	>,
 ) => {
 	try {
@@ -285,26 +287,26 @@ export const downloadHandler = async (
 export const mediaCmd = Cli.create("media", { description: "Media operations" })
 	.command("get", {
 		description: "Get media metadata by ID",
-		args: getArgs,
-		options: globalOptions,
+		args: commandSchema(getArgs),
+		options: commandSchema(globalOptions),
 		run: getHandler,
 	})
 	.command("search", {
 		description: "Search media",
-		options: searchOptions,
+		options: commandSchema(searchOptions),
 		run: searchHandler,
 		render: renderSearch,
 	})
 	.command("view", {
 		description:
 			"View an image directly in the terminal (Requires iTerm2/Kitty/WezTerm)",
-		args: viewArgs,
-		options: viewOptions,
+		args: commandSchema(viewArgs),
+		options: commandSchema(viewOptions),
 		run: viewHandler,
 	})
 	.command("download", {
 		description: "Download media file by ID",
-		args: downloadArgs,
-		options: downloadOptions,
+		args: commandSchema(downloadArgs),
+		options: commandSchema(downloadOptions),
 		run: downloadHandler,
 	});

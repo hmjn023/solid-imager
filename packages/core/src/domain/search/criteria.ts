@@ -1,8 +1,8 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 // Search schemas
 /** Operators supported by a search criterion. */
-export const filterOperatorSchema = z.enum([
+export const filterOperatorSchema = ark.enum([
 	"equals", // 完全一致
 	"contains", // 部分一致 (LIKE %val%)
 	"startsWith", // 前方一致 (LIKE val%)
@@ -18,7 +18,7 @@ export const filterOperatorSchema = z.enum([
 ]);
 
 /** Media fields and related entities addressable by search criteria. */
-export const filterTargetSchema = z.enum([
+export const filterTargetSchema = ark.enum([
 	"keyword", // 全文検索 (ファイル名, パス, 説明, プロンプト等)
 	"fileName",
 	"filePath",
@@ -49,40 +49,43 @@ export const filterTargetSchema = z.enum([
  * false. Operator/value compatibility is checked by the application layer:
  * empty checks ignore the value, while `in` and `notIn` expect an array.
  */
-export const searchCriterionSchema = z.object({
-	type: z.literal("criterion"),
+export const searchCriterionSchema = ark.object({
+	type: ark.literal("criterion"),
 	target: filterTargetSchema,
 	operator: filterOperatorSchema.default("equals"),
-	value: z
+	value: ark
 		.union([
-			z.string(),
-			z.number(),
-			z.boolean(),
-			z.array(z.string()),
-			z.array(z.number()),
+			ark.string(),
+			ark.number(),
+			ark.boolean(),
+			ark.array(ark.string()),
+			ark.array(ark.number()),
 		])
 		.nullable(),
-	negate: z.boolean().default(false).optional(), // NOT条件
+	negate: ark.boolean().default(false).optional(), // NOT条件
 });
 
-export type SearchCriterion = z.infer<typeof searchCriterionSchema>;
+export type SearchCriterion = ark.Output<typeof searchCriterionSchema>;
 
 // 条件グループノード (AND/OR)
 /** Recursive AND/OR search expression; negate inverts the group when set. */
 export type SearchGroup = {
 	type: "group";
 	operator: "and" | "or";
-	children: (SearchGroup | z.infer<typeof searchCriterionSchema>)[];
+	children: (SearchGroup | ark.Output<typeof searchCriterionSchema>)[];
 	negate?: boolean;
 };
 
 /** Validates recursive search expressions. Empty groups are treated as having no condition. */
-export const searchGroupSchema: z.ZodType<SearchGroup> = z.lazy(() =>
-	z.object({
-		type: z.literal("group"),
-		operator: z.enum(["and", "or"]),
-		// children が空の場合、このグループは条件なしとして扱われる（無視される）
-		children: z.array(z.union([searchGroupSchema, searchCriterionSchema])),
-		negate: z.boolean().default(false).optional(),
-	}),
+export const searchGroupSchema: ark.Schema<SearchGroup, unknown> = ark.lazy(
+	() =>
+		ark.object({
+			type: ark.literal("group"),
+			operator: ark.enum(["and", "or"]),
+			// children が空の場合、このグループは条件なしとして扱われる（無視される）
+			children: ark.array(
+				ark.union([searchGroupSchema, searchCriterionSchema]),
+			),
+			negate: ark.boolean().default(false).optional(),
+		}),
 );

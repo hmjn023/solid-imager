@@ -1,7 +1,7 @@
 import { seedPrimarySearch } from "./support/library";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Page } from "@playwright/test";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { apiPathPattern, apiRequestInput, apiRoute } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
 import {
@@ -177,9 +177,9 @@ test("tag recommendations retain their seed on Back and reload, and refresh with
 	page,
 }) => {
 	await withRelatedMediaTag(page.request, async () => {
-		const requestSchema = z.object({
-			mediaId: z.string(),
-			seed: z.string().min(1),
+		const requestSchema = ark.object({
+			mediaId: ark.string(),
+			seed: ark.string().min(1),
 		});
 		const seeds: string[] = [];
 		page.on("request", (request) => {
@@ -271,8 +271,8 @@ test(
 			const seeds: string[] = [];
 			let failing = true;
 			await page.route(relatedEndpoint, async (route) => {
-				const { seed } = z
-					.object({ seed: z.string() })
+				const { seed } = ark
+					.object({ seed: ark.string() })
 					.parse(apiRequestInput(route.request(), "media/getRelated"));
 				seeds.push(seed);
 				if (!failing) return route.continue();

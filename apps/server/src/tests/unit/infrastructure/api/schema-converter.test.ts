@@ -1,17 +1,17 @@
 import { mediaContract } from "@solid-imager/core/contract";
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { expect, it } from "vitest";
 import { schemaConverter } from "~/infrastructure/api/schema-converter";
 
 it("keeps the search contract's native date metadata while validating through ArkType", () => {
 	const output = mediaContract.search["~orpc"].outputSchemas?.[0];
 	expect(output?.["~standard"].vendor).toBe("arktype");
-	const zod = new ZodToJsonSchemaConverter();
+	const standard = new StandardJsonSchemaConverter();
 	for (const direction of ["input", "output"] as const) {
 		expect(schemaConverter.condition(output, direction)).toBe(true);
 		expect(schemaConverter.convert(output, direction)).toStrictEqual(
-			zod.convert(mediaSearchResponseSchema, direction),
+			standard.convert(mediaSearchResponseSchema, direction),
 		);
 	}
 });

@@ -4,7 +4,7 @@ Bun / TypeScriptだけで、保存済みCCIPの近傍抽出・疎なグラフの
 
 ## 実行
 
-`apps/server` をカレントディレクトリにする。通常の `bun install` で導入済みの `pg`・Zod・Pinoを使用し、新しいNode依存は追加していない。
+`apps/server` をカレントディレクトリにする。通常の `bun install` で導入済みの `pg`・ArkType・Pinoを使用し、新しいNode依存は追加していない。
 
 ```sh
 bun scripts/cluster-characters.ts extract \

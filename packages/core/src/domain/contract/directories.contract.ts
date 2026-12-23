@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 
 export const directoriesContract = {
 	list: oc
@@ -15,9 +15,9 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				path: z.string().default(""),
+			ark.object({
+				sourceId: ark.uuid(),
+				path: ark.string().default(""),
 			}),
 		),
 
@@ -33,10 +33,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				path: z.string(),
-				name: z.string(),
+			ark.object({
+				sourceId: ark.uuid(),
+				path: ark.string(),
+				name: ark.string(),
 			}),
 		),
 
@@ -52,10 +52,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				path: z.string(),
-				force: z.boolean().optional(),
+			ark.object({
+				sourceId: ark.uuid(),
+				path: ark.string(),
+				force: ark.boolean().optional(),
 			}),
 		),
 
@@ -71,10 +71,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				oldPath: z.string(),
-				newPath: z.string(),
+			ark.object({
+				sourceId: ark.uuid(),
+				oldPath: ark.string(),
+				newPath: ark.string(),
 			}),
 		),
 };

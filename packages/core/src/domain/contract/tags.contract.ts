@@ -2,7 +2,7 @@ import { OutputSchema } from "./output-schema";
 import { tagOutput, tagListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	tagDictionaryDetailSchema,
 	tagDictionaryLegacyResultSchema,
@@ -40,7 +40,7 @@ export const tagsContract = {
 				summary: "Danbooruタグ辞書の詳細",
 			}),
 		)
-		.input(z.object({ name: z.string().trim().min(1).max(200) }))
+		.input(ark.object({ name: ark.string().trim().min(1).max(200) }))
 		.output(tagDictionaryDetailSchema.nullable()),
 
 	dictionaryStatus: oc
@@ -63,7 +63,7 @@ export const tagsContract = {
 				summary: "タグ辞書の更新を予約",
 			}),
 		)
-		.output(z.object({ jobId: z.uuid().nullable() })),
+		.output(ark.object({ jobId: ark.uuid().nullable() })),
 
 	dictionaryLegacy: oc
 		.meta(
@@ -87,7 +87,7 @@ export const tagsContract = {
 			}),
 		)
 		.input(tagDictionaryMigrationSchema)
-		.output(z.object({ success: z.literal(true) })),
+		.output(ark.object({ success: ark.literal(true) })),
 
 	list: oc
 		.meta(
@@ -99,7 +99,7 @@ export const tagsContract = {
 				description: "登録済みのタグを一覧で取得します。",
 			}),
 		)
-		.output(new OutputSchema(z.array(tagResponseSchema), tagListOutput)),
+		.output(new OutputSchema(ark.array(tagResponseSchema), tagListOutput)),
 
 	get: oc
 		.meta(
@@ -111,7 +111,7 @@ export const tagsContract = {
 				description: "UUIDで指定したタグの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(ark.object({ id: ark.uuid() }))
 		.output(new OutputSchema(tagResponseSchema, tagOutput)),
 
 	create: oc
@@ -138,8 +138,8 @@ export const tagsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			ark.object({
+				id: ark.uuid(),
 				data: updateTagSchema,
 			}),
 		)
@@ -155,6 +155,6 @@ export const tagsContract = {
 				description: "UUIDで指定したタグを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
-		.output(z.object({ success: z.boolean() })),
+		.input(ark.object({ id: ark.uuid() }))
+		.output(ark.object({ success: ark.boolean() })),
 };

@@ -6,7 +6,7 @@ import {
 } from "@solid-imager/application/ccip";
 import { Client } from "pg";
 import pino from "pino";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { readPostgresConfig } from "../../src/infrastructure/db/postgres-config";
 import { mediaRecordSchema } from "./schemas";
 import { checksum, encodeNpy, writeJson } from "./snapshot";
@@ -16,14 +16,14 @@ const logger = pino(
 	pino.destination(2),
 );
 const INDEX_NAME = "idx_ccip_embeddings_embedding_cosine";
-export const extractionOptionsSchema = z
+export const extractionOptionsSchema = ark
 	.object({
-		neighbors: z.number().int().min(2).max(1000).default(64),
-		efSearch: z.number().int().min(2).max(1000).default(256),
-		batchSize: z.number().int().min(1).max(4096).default(128),
-		recallSamples: z.number().int().min(0).max(1000).default(16),
-		soloOnly: z.boolean().default(true),
-		sourceId: z.uuid().optional(),
+		neighbors: ark.number().int().min(2).max(1000).default(64),
+		efSearch: ark.number().int().min(2).max(1000).default(256),
+		batchSize: ark.number().int().min(1).max(4096).default(128),
+		recallSamples: ark.number().int().min(0).max(1000).default(16),
+		soloOnly: ark.boolean().default(true),
+		sourceId: ark.uuid().optional(),
 	})
 	.refine(
 		(value) => value.efSearch >= value.neighbors,
@@ -81,11 +81,11 @@ export function containsIndex(value: unknown): boolean {
 	);
 }
 
-const neighborRowsSchema = z.array(
-	z.object({
-		anchor_id: z.uuid(),
-		neighbor_id: z.uuid(),
-		distance: z.number().min(-1e-6).max(2.000001),
+const neighborRowsSchema = ark.array(
+	ark.object({
+		anchor_id: ark.uuid(),
+		neighbor_id: ark.uuid(),
+		distance: ark.number().min(-1e-6).max(2.000001),
 	}),
 );
 
@@ -113,7 +113,7 @@ export async function extract(output: string, request: object) {
 	const { port, ...databaseConfig } = readPostgresConfig();
 	const client = new Client({
 		...databaseConfig,
-		port: z.coerce.number().int().min(1).max(65535).parse(port),
+		port: ark.coerce.number().int().min(1).max(65535).parse(port),
 		application_name: "solid-imager-hdbscan-ts",
 		connectionTimeoutMillis: 10_000,
 	});
@@ -127,14 +127,14 @@ export async function extract(output: string, request: object) {
 		]);
 		await client.query("SET LOCAL hnsw.iterative_scan='strict_order'");
 		await client.query("SET LOCAL statement_timeout='120s'");
-		const snapshot = z
-			.object({ value: z.string() })
+		const snapshot = ark
+			.object({ value: ark.string() })
 			.parse(
 				(await client.query("SELECT pg_current_snapshot()::text AS value"))
 					.rows[0],
 			).value;
-		const pgvectorVersion = z
-			.object({ extversion: z.string() })
+		const pgvectorVersion = ark
+			.object({ extversion: ark.string() })
 			.parse(
 				(
 					await client.query(
@@ -151,7 +151,7 @@ export async function extract(output: string, request: object) {
 			COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name) ORDER BY c.id)
 			FROM media_characters mc JOIN characters c ON c.id=mc.character_id WHERE mc.media_id=m.id),'[]'::json) AS characters
 			${JOINS} WHERE ${condition} ORDER BY e.id`;
-		const records = z
+		const records = ark
 			.array(mediaRecordSchema)
 			.parse((await client.query(metadataQuery, parameters)).rows);
 		if (records.length < 2)

@@ -122,11 +122,15 @@ ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle 
 bun run --cwd apps/server test:postgres-recovery
 ```
 
-## ArkType による出力検証
+## ArkType による検証
 
-メディア検索・関連メディア・一括操作、作者・キャラクター・IP・プロジェクト・タグ、AI のベクトルや領域などの出力では、oRPC 契約の `OutputSchema` に公開用の Zod スキーマと実行時検証用の ArkType スキーマを渡す。DB リポジトリの検索結果も同じ ArkType スキーマで検証する。サーバーの Vite ビルドで `@ark/aot` を適用するため、通常版と Bun AOT 版の両方で事前コンパイルした検証処理を使う。
+アプリの入力・出力・設定・ジョブには `@solid-imager/core/validation` を使う。Core 内では相対 import する。型は `ark.Input<typeof schema>` と `ark.Output<typeof schema>` から導出する。共通モジュールは初回利用時に ArkType の検証処理を組み立てて再利用し、Standard Schema と JSON Schema の両方を提供する。日付やバイナリの公開形式、入力の既定値、未知キーの扱いは `packages/core/src/validation/schema.test.ts` で確認できる。
 
-公開フィールドを変更するときは、契約の `new OutputSchema(...)` から公開定義と検証処理をたどり、両方を更新する。各領域の `*-output.test.ts` で Zod と ArkType の変換結果と拒否条件を比較する。メディア検索の場合は `packages/core/src/domain/media/` の `schemas.ts` と `media-output.ts` を一緒に更新し、`media-output.test.ts` で日付変換や余分なキーの除去を照合する。OpenAPI・HTTP・MCP・WebMCP は共通の `schemaConverter` で公開用スキーマを参照する。`bun run --cwd apps/server openapi:generate` の差分と `mcp.spec.ts` の検索結果を確認する。
+メディア検索などの出力は `new OutputSchema(公開用スキーマ, 検証用スキーマ)` で事前コンパイルした検証処理に切り替える。サーバーの Vite ビルドでは `packages/core/src/domain/` 配下で `arktype` を直接 import する定義を `@ark/aot` で変換する。通常版と Bun AOT 版がこの処理を共有する。再帰や動的な合成が必要な共通モジュールは ArkType のランタイムを使う。
+
+公開フィールドを変更するときは契約から両方の定義をたどり、各領域の `*-output.test.ts` で変換結果と拒否条件を照合する。メディア検索の場合は `packages/core/src/domain/media/` の `schemas.ts` と `media-output.ts` を一緒に更新する。OpenAPI・HTTP・MCP・WebMCP は共通の `schemaConverter` を使う。`bun run --cwd apps/server openapi:generate` の差分と `mcp.spec.ts` の検索結果も確認する。
+
+CLI の引数定義は `apps/cli/src/command-schema.ts` が JSON Schema から Incur 用に変換する。Incur と MCP SDK は内部で Zod を使うため、推移的依存はロックファイルに残る。
 
 ## Bun 1.5 の実験的な AOT でサーバーを起動
 

@@ -1,6 +1,6 @@
 import type { DownloadItem } from "@ext/schema";
 import { danbooruMediaUrlSchema } from "@solid-imager/core/danbooru";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 const DANBOORU_ORIGIN = "https://danbooru.donmai.us";
 const PROCESSED_IMAGE_CLASS = "xtracter-image-processed";
@@ -9,17 +9,17 @@ const POSTS_PER_API_REQUEST = 200;
 const TWITTER_REGEX =
 	/^https?:\/\/(?:(?:[a-z0-9-]+\.)?(?:twitter\.com|x\.com|vxtwitter\.com|fxtwitter\.com))\/(?:@)?([a-zA-Z0-9_]+)/i;
 
-const danbooruApiPostSchema = z.object({
-	id: z.number().int().positive().optional(),
-	file_url: z.string().nullish(),
-	preview_file_url: z.string().nullish(),
-	source: z.string().nullish(),
-	tag_string_artist: z.string().optional(),
-	tag_string_copyright: z.string().optional(),
-	tag_string_character: z.string().optional(),
-	tag_string_general: z.string().optional(),
-	tag_string_meta: z.string().optional(),
-	created_at: z.string().optional(),
+const danbooruApiPostSchema = ark.object({
+	id: ark.number().int().positive().optional(),
+	file_url: ark.string().nullish(),
+	preview_file_url: ark.string().nullish(),
+	source: ark.string().nullish(),
+	tag_string_artist: ark.string().optional(),
+	tag_string_copyright: ark.string().optional(),
+	tag_string_character: ark.string().optional(),
+	tag_string_general: ark.string().optional(),
+	tag_string_meta: ark.string().optional(),
+	created_at: ark.string().optional(),
 });
 
 function getTwitterIdFromUrl(url: string): string | null {

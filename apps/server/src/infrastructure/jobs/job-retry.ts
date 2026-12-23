@@ -34,7 +34,8 @@ export function transient(error: unknown, depth = 0): boolean {
 			error.errors.length > 0 &&
 			error.errors.every((item: unknown) => transient(item, depth + 1))
 		);
-	if (error.name === "AbortError" || error.name === "ZodError") return false;
+	if (error.name === "AbortError" || error.name === "SchemaValidationError")
+		return false;
 	if (
 		error instanceof DictionarySnapshotChangedError ||
 		error instanceof MediaConfigurationChangedError ||

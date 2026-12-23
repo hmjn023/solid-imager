@@ -21,19 +21,19 @@ import {
 	type DrizzleExecutor,
 } from "@solid-imager/db";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { tryCurrentRegionVectorProfile } from "../jobs/region-vectors";
 
 const FULL_REGION_KIND = "full";
 
-const recordRowSchema = z.object({
-	mediaId: z.uuid(),
-	mediaSourceId: z.uuid(),
-	vector: z.array(z.number()).length(CCIP_VECTOR_DIMENSIONS),
-	model: z.string(),
-	embeddingVersion: z.number().int(),
-	mediaModifiedAt: z.coerce.date(),
-	extractedAt: z.coerce.date(),
+const recordRowSchema = ark.object({
+	mediaId: ark.uuid(),
+	mediaSourceId: ark.uuid(),
+	vector: ark.array(ark.number()).length(CCIP_VECTOR_DIMENSIONS),
+	model: ark.string(),
+	embeddingVersion: ark.number().int(),
+	mediaModifiedAt: ark.coerce.date(),
+	extractedAt: ark.coerce.date(),
 });
 
 const metadataRowSchema = recordRowSchema.omit({ vector: true });

@@ -10,7 +10,7 @@ import {
 } from "@solid-imager/core/media";
 import type { ImportEvent } from "@solid-imager/core/events";
 import { and, count, eq, inArray, sql, desc, ne } from "drizzle-orm";
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 import { db } from "~/infrastructure/db";
 import {
 	activeRuns,
@@ -37,11 +37,14 @@ type BulkAddResult = Awaited<
  * Helper to classify items into Restore (file exists) and Import (URL available)
  */
 async function classifyBulkAddItems(
-	items: z.infer<typeof downloadItemSchema>[],
+	items: ark.Output<typeof downloadItemSchema>[],
 	backupService: typeof BackupService,
 ) {
-	const restoreGroups = new Map<string, z.infer<typeof downloadItemSchema>[]>();
-	const importItems: z.infer<typeof downloadItemSchema>[] = [];
+	const restoreGroups = new Map<
+		string,
+		ark.Output<typeof downloadItemSchema>[]
+	>();
+	const importItems: ark.Output<typeof downloadItemSchema>[] = [];
 	let skippedCount = 0;
 
 	for (const item of items) {
@@ -87,7 +90,7 @@ async function classifyBulkAddItems(
 export const bulkAddHandler = async ({
 	input,
 }: {
-	input: { items: z.infer<typeof downloadItemSchema>[] };
+	input: { items: ark.Output<typeof downloadItemSchema>[] };
 }) => {
 	const { items } = input;
 	if (items.length === 0) {

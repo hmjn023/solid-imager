@@ -2,7 +2,6 @@ import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
 import type { IConfigService } from "@solid-imager/core/ports";
 import {
 	type AppConfig,
@@ -92,7 +91,7 @@ export class ServerConfigService implements IConfigService {
 				this.generation++;
 				this.config = result.data;
 			} else {
-				const errors = z.treeifyError(result.error);
+				const errors = result.error.issues;
 				logger.error(
 					{ errors },
 					"Invalid configuration detected. Using fallback/defaults where possible.",
@@ -127,7 +126,7 @@ export class ServerConfigService implements IConfigService {
 
 		const result = AppConfigSchema.safeParse(merged);
 		if (!result.success) {
-			const errors = z.treeifyError(result.error);
+			const errors = result.error.issues;
 			throw new Error(
 				`Invalid configuration update: ${JSON.stringify(errors)}`,
 			);

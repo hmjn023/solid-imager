@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 import { mcpConfigSchema, mcpConfigUpdateSchema } from "./mcp";
 
@@ -9,19 +9,19 @@ const MIN_JOBS_POLL_INTERVAL = 100;
 const DEFAULT_AUTO_TAGGING = false;
 const DEFAULT_AUTO_CCIP_EXTRACTION = false;
 
-export const JobsConfigSchema = z.object({
-	concurrency: z
+export const JobsConfigSchema = ark.object({
+	concurrency: ark
 		.number()
 		.min(MIN_JOBS_CONCURRENCY)
 		.default(DEFAULT_JOBS_CONCURRENCY),
-	aiConcurrency: z.number().min(MIN_JOBS_CONCURRENCY).default(1),
-	pollIntervalMs: z
+	aiConcurrency: ark.number().min(MIN_JOBS_CONCURRENCY).default(1),
+	pollIntervalMs: ark
 		.number()
 		.min(MIN_JOBS_POLL_INTERVAL)
 		.default(DEFAULT_JOBS_POLL_INTERVAL),
-	enableAutoTagging: z.boolean().default(DEFAULT_AUTO_TAGGING),
-	enableAutoCcipExtraction: z.boolean().default(DEFAULT_AUTO_CCIP_EXTRACTION),
-	enableAutoEmbeddingExtraction: z.boolean().default(false),
+	enableAutoTagging: ark.boolean().default(DEFAULT_AUTO_TAGGING),
+	enableAutoCcipExtraction: ark.boolean().default(DEFAULT_AUTO_CCIP_EXTRACTION),
+	enableAutoEmbeddingExtraction: ark.boolean().default(false),
 });
 
 const DEFAULT_JOBS_CONFIG = {
@@ -50,19 +50,19 @@ export const AI_PROVIDER_VALUES = [
 	"openvino",
 ] as const;
 
-export const AiProviderSchema = z.enum(AI_PROVIDER_VALUES);
-export type AiProvider = z.infer<typeof AiProviderSchema>;
+export const AiProviderSchema = ark.enum(AI_PROVIDER_VALUES);
+export type AiProvider = ark.Output<typeof AiProviderSchema>;
 
 const DEFAULT_AI_PROVIDER: AiProvider = "auto";
 
-export const AiConfigSchema = z.object({
-	baseUrl: z.string().default(DEFAULT_AI_BASE_URL),
-	timeoutMs: z.number().min(MIN_AI_TIMEOUT).default(DEFAULT_AI_TIMEOUT),
+export const AiConfigSchema = ark.object({
+	baseUrl: ark.string().default(DEFAULT_AI_BASE_URL),
+	timeoutMs: ark.number().min(MIN_AI_TIMEOUT).default(DEFAULT_AI_TIMEOUT),
 	provider: AiProviderSchema.default(DEFAULT_AI_PROVIDER),
-	device: z.string().trim().max(64).optional(),
+	device: ark.string().trim().max(64).optional(),
 });
 
-export type AiConfig = z.infer<typeof AiConfigSchema>;
+export type AiConfig = ark.Output<typeof AiConfigSchema>;
 
 const DEFAULT_AI_CONFIG = {
 	baseUrl: DEFAULT_AI_BASE_URL,
@@ -74,9 +74,9 @@ const DEFAULT_DOWNLOAD_RATE_LIMIT_ENABLED = true;
 const DEFAULT_DOWNLOAD_REQUEST_INTERVAL_MS = 1_000;
 const MAX_DOWNLOAD_REQUEST_INTERVAL_MS = 60_000;
 
-export const DownloadsConfigSchema = z.object({
-	rateLimitEnabled: z.boolean().default(DEFAULT_DOWNLOAD_RATE_LIMIT_ENABLED),
-	requestIntervalMs: z
+export const DownloadsConfigSchema = ark.object({
+	rateLimitEnabled: ark.boolean().default(DEFAULT_DOWNLOAD_RATE_LIMIT_ENABLED),
+	requestIntervalMs: ark
 		.number()
 		.min(0)
 		.max(MAX_DOWNLOAD_REQUEST_INTERVAL_MS)
@@ -96,14 +96,14 @@ const MAX_THUMB_SIZE = 4096;
 const MIN_THUMB_QUALITY = 1;
 const MAX_THUMB_QUALITY = 100;
 
-export const StorageConfigSchema = z.object({
-	thumbnailDir: z.string().default(DEFAULT_THUMB_DIR),
-	thumbnailSize: z
+export const StorageConfigSchema = ark.object({
+	thumbnailDir: ark.string().default(DEFAULT_THUMB_DIR),
+	thumbnailSize: ark
 		.number()
 		.min(MIN_THUMB_SIZE)
 		.max(MAX_THUMB_SIZE)
 		.default(DEFAULT_THUMB_SIZE),
-	thumbnailQuality: z
+	thumbnailQuality: ark
 		.number()
 		.min(MIN_THUMB_QUALITY)
 		.max(MAX_THUMB_QUALITY)
@@ -116,12 +116,12 @@ const DEFAULT_STORAGE_CONFIG = {
 	thumbnailQuality: DEFAULT_THUMB_QUALITY,
 } as const;
 
-export const ComfyUiTagExtractionSchema = z.object({
-	positiveNodeTypes: z
-		.array(z.string())
+export const ComfyUiTagExtractionSchema = ark.object({
+	positiveNodeTypes: ark
+		.array(ark.string())
 		.default(["CLIPTextEncode", "CR Combine Prompt"]),
-	negativeKeywords: z.array(z.string()).default(["negative"]),
-	negativeTags: z.array(z.string()).default(["lowres"]),
+	negativeKeywords: ark.array(ark.string()).default(["negative"]),
+	negativeTags: ark.array(ark.string()).default(["lowres"]),
 });
 
 const DEFAULT_COMFYUI_TAG_EXTRACTION = {
@@ -130,7 +130,7 @@ const DEFAULT_COMFYUI_TAG_EXTRACTION = {
 	negativeTags: ["lowres"],
 };
 
-export const TagExtractionConfigSchema = z.object({
+export const TagExtractionConfigSchema = ark.object({
 	comfyui: ComfyUiTagExtractionSchema.default(DEFAULT_COMFYUI_TAG_EXTRACTION),
 });
 
@@ -144,12 +144,12 @@ const DEFAULT_TAG_EXTRACTION_CONFIG = {
 	comfyui: DEFAULT_COMFYUI_TAG_EXTRACTION,
 };
 
-export const MediaConfigSchema = z.object({
-	supportedExtensions: z
+export const MediaConfigSchema = ark.object({
+	supportedExtensions: ark
 		.object({
-			image: z.array(z.string()).default(DEFAULT_EXTENSIONS.image),
-			video: z.array(z.string()).default(DEFAULT_EXTENSIONS.video),
-			audio: z.array(z.string()).default(DEFAULT_EXTENSIONS.audio),
+			image: ark.array(ark.string()).default(DEFAULT_EXTENSIONS.image),
+			video: ark.array(ark.string()).default(DEFAULT_EXTENSIONS.video),
+			audio: ark.array(ark.string()).default(DEFAULT_EXTENSIONS.audio),
 		})
 		.default(DEFAULT_EXTENSIONS),
 	tagExtraction: TagExtractionConfigSchema.default(
@@ -168,12 +168,12 @@ const DEFAULT_MEDIA_CONFIG = {
 	},
 };
 
-const TagDictionaryConfigSchema = z.object({
-	fetchMissingWiki: z.boolean(),
+const TagDictionaryConfigSchema = ark.object({
+	fetchMissingWiki: ark.boolean(),
 });
 
-export const LoggingConfigSchema = z.object({
-	level: z
+export const LoggingConfigSchema = ark.object({
+	level: ark
 		.enum(["trace", "debug", "info", "warn", "error", "fatal"])
 		.default("info"),
 });
@@ -182,8 +182,8 @@ const DEFAULT_LOGGING_CONFIG = {
 	level: "info",
 } as const;
 
-export const AppConfigSchema = z.object({
-	version: z.string().default("1.0.0"),
+export const AppConfigSchema = ark.object({
+	version: ark.string().default("1.0.0"),
 	mcp: mcpConfigSchema.prefault({}),
 	jobs: JobsConfigSchema.default(DEFAULT_JOBS_CONFIG),
 	ai: AiConfigSchema.default(DEFAULT_AI_CONFIG),
@@ -195,9 +195,9 @@ export const AppConfigSchema = z.object({
 });
 
 // Defaults belong to file loading. Omitting a section in an update must preserve it.
-export const AppConfigUpdateSchema = z
+export const AppConfigUpdateSchema = ark
 	.object({
-		version: z.string(),
+		version: ark.string(),
 		mcp: mcpConfigUpdateSchema,
 		jobs: JobsConfigSchema,
 		ai: AiConfigSchema,
@@ -208,7 +208,7 @@ export const AppConfigUpdateSchema = z
 		logging: LoggingConfigSchema,
 	})
 	.partial();
-export type AppConfigUpdate = z.infer<typeof AppConfigUpdateSchema>;
-export type AppConfig = z.infer<typeof AppConfigSchema>;
+export type AppConfigUpdate = ark.Output<typeof AppConfigUpdateSchema>;
+export type AppConfig = ark.Output<typeof AppConfigSchema>;
 
 export const defaultAppConfig = AppConfigSchema.parse({});

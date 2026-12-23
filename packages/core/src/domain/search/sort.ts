@@ -1,7 +1,7 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 /** Sort keys supported by media collections and saved search presets. */
-export const mediaSortSchema = z.enum([
+export const mediaSortSchema = ark.enum([
 	"date",
 	"modifiedAt",
 	"indexedAt",
@@ -11,4 +11,4 @@ export const mediaSortSchema = z.enum([
 	"rating",
 	"viewCount",
 ]);
-export type MediaSort = z.infer<typeof mediaSortSchema>;
+export type MediaSort = ark.Output<typeof mediaSortSchema>;

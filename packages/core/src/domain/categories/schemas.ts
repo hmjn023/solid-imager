@@ -5,16 +5,16 @@
  * This file serves as a placeholder for future category domain schemas
  */
 
-import { z } from "zod";
+import * as ark from "../../validation";
 
-export const newCategorySchema = z.object({
-	name: z.string().min(1),
-	description: z.string().optional(),
-	color: z.string().optional(),
-	parentId: z.uuid().optional(),
+export const newCategorySchema = ark.object({
+	name: ark.string().min(1),
+	description: ark.string().optional(),
+	color: ark.string().optional(),
+	parentId: ark.uuid().optional(),
 });
 
 export const updateCategorySchema = newCategorySchema.partial();
 
-export type NewCategory = z.infer<typeof newCategorySchema>;
-export type UpdateCategory = z.infer<typeof updateCategorySchema>;
+export type NewCategory = ark.Output<typeof newCategorySchema>;
+export type UpdateCategory = ark.Output<typeof updateCategorySchema>;

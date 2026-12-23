@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { authorAccountInputSchema } from "../authors/schemas";
 import {
 	similarityModelSchema,
@@ -13,131 +13,134 @@ export const regionKinds = [
 	"collection",
 ] as const;
 // Pass a copy so @ark/aot can statically evaluate regionKinds in region-output.ts.
-export const regionKindSchema = z.enum([...regionKinds]);
-export const regionStateSchema = z.enum([
+export const regionKindSchema = ark.enum([...regionKinds]);
+export const regionStateSchema = ark.enum([
 	"candidate",
 	"registered",
 	"excluded",
 ]);
-export const regionBoxSchema = z
+export const regionBoxSchema = ark
 	.object({
-		x: z.number().min(0),
-		y: z.number().min(0),
-		width: z.number().positive(),
-		height: z.number().positive(),
+		x: ark.number().min(0),
+		y: ark.number().min(0),
+		width: ark.number().positive(),
+		height: ark.number().positive(),
 	})
 	.refine((b) => b.x + b.width <= 1.0000001 && b.y + b.height <= 1.0000001);
-export const regionTargetSchema = z.object({
+export const regionTargetSchema = ark.object({
 	kind: regionKindSchema,
-	id: z.uuid(),
-	name: z.string(),
+	id: ark.uuid(),
+	name: ark.string(),
 });
-export const regionMetaSchema = z.object({
-	label: z.string().max(256),
-	description: z.string().max(10000),
-	favorite: z.boolean(),
-	rating: z.int().min(0).max(5),
+export const regionMetaSchema = ark.object({
+	label: ark.string().max(256),
+	description: ark.string().max(10000),
+	favorite: ark.boolean(),
+	rating: ark.int().min(0).max(5),
 });
 export const regionSchema = regionMetaSchema.extend({
-	id: z.uuid(),
-	mediaId: z.uuid(),
-	revision: z.int().positive(),
+	id: ark.uuid(),
+	mediaId: ark.uuid(),
+	revision: ark.int().positive(),
 	state: regionStateSchema,
-	kind: z.enum(["person", "manual"]),
+	kind: ark.enum(["person", "manual"]),
 	box: regionBoxSchema,
-	stale: z.boolean(),
-	sourceWidth: z.int(),
-	sourceHeight: z.int(),
-	score: z.number().nullable(),
-	detector: z.string().nullable(),
-	detectorVersion: z.string().nullable(),
-	manualReason: z.string().nullable(),
-	viewedAt: z.string().nullable(),
-	links: z.array(
+	stale: ark.boolean(),
+	sourceWidth: ark.int(),
+	sourceHeight: ark.int(),
+	score: ark.number().nullable(),
+	detector: ark.string().nullable(),
+	detectorVersion: ark.string().nullable(),
+	manualReason: ark.string().nullable(),
+	viewedAt: ark.string().nullable(),
+	links: ark.array(
 		regionTargetSchema.extend({
-			origin: z.enum(["ai", "manual"]),
-			confidence: z.number().nullable(),
+			origin: ark.enum(["ai", "manual"]),
+			confidence: ark.number().nullable(),
 		}),
 	),
 });
-export const regionRefSchema = z.object({
-	mediaId: z.uuid(),
-	id: z.uuid(),
-	revision: z.int().positive(),
+export const regionRefSchema = ark.object({
+	mediaId: ark.uuid(),
+	id: ark.uuid(),
+	revision: ark.int().positive(),
 });
-export const regionExtractionSchema = z.object({
-	ccip: z.boolean(),
-	gemma2: z.boolean(),
-	pixai: z.boolean(),
+export const regionExtractionSchema = ark.object({
+	ccip: ark.boolean(),
+	gemma2: ark.boolean(),
+	pixai: ark.boolean(),
 });
-export type RegionExtraction = z.infer<typeof regionExtractionSchema>;
-export const queueRegionsSchema = z.object({
-	targets: z.array(regionRefSchema).min(1).max(200),
-	register: z.boolean().optional(),
+export type RegionExtraction = ark.Output<typeof regionExtractionSchema>;
+export const queueRegionsSchema = ark.object({
+	targets: ark.array(regionRefSchema).min(1).max(200),
+	register: ark.boolean().optional(),
 	extraction: regionExtractionSchema.optional(),
 });
-export type QueueRegions = z.infer<typeof queueRegionsSchema>;
+export type QueueRegions = ark.Output<typeof queueRegionsSchema>;
 export const regionJobSchema = regionRefSchema.extend({
 	// Legacy jobs only have the optimistic revision and must match it exactly.
-	cropKey: z.string().optional(),
+	cropKey: ark.string().optional(),
 	extraction: regionExtractionSchema
 		.refine((value) => value.ccip || value.gemma2 || value.pixai)
 		.optional(),
 });
-export type RegionJob = z.infer<typeof regionJobSchema>;
+export type RegionJob = ark.Output<typeof regionJobSchema>;
 
-export const regionChangeSchema = z.discriminatedUnion("action", [
-	z.object({
-		action: z.literal("add"),
-		mediaId: z.uuid(),
+export const regionChangeSchema = ark.discriminatedUnion("action", [
+	ark.object({
+		action: ark.literal("add"),
+		mediaId: ark.uuid(),
 		box: regionBoxSchema,
-		reason: z.string().min(1).max(256),
+		reason: ark.string().min(1).max(256),
 	}),
 	regionRefSchema.extend({
-		action: z.literal("edit"),
+		action: ark.literal("edit"),
 		box: regionBoxSchema,
-		reason: z.string().min(1).max(256),
+		reason: ark.string().min(1).max(256),
 	}),
 	regionRefSchema.extend({
-		action: z.literal("state"),
+		action: ark.literal("state"),
 		state: regionStateSchema,
 	}),
 	regionRefSchema.extend({
-		action: z.literal("metadata"),
+		action: ark.literal("metadata"),
 		metadata: regionMetaSchema,
 	}),
 	regionRefSchema.extend({
-		action: z.literal("link"),
+		action: ark.literal("link"),
 		kind: regionKindSchema,
-		targetId: z.uuid(),
-		remove: z.boolean(),
+		targetId: ark.uuid(),
+		remove: ark.boolean(),
 	}),
 	regionRefSchema.extend({
-		action: z.literal("tags"),
-		expected: z.array(z.object({ id: z.uuid(), name: z.string() })),
-		entries: z.array(
-			z.object({ name: z.string().trim().min(1), fromDictionary: z.boolean() }),
+		action: ark.literal("tags"),
+		expected: ark.array(ark.object({ id: ark.uuid(), name: ark.string() })),
+		entries: ark.array(
+			ark.object({
+				name: ark.string().trim().min(1),
+				fromDictionary: ark.boolean(),
+			}),
 		),
 	}),
-	regionRefSchema.extend({ action: z.literal("promote") }),
-	regionRefSchema.extend({ action: z.literal("view") }),
-	regionRefSchema.extend({ action: z.literal("delete") }),
-	regionRefSchema.extend({ action: z.literal("tag") }),
+	regionRefSchema.extend({ action: ark.literal("promote") }),
+	regionRefSchema.extend({ action: ark.literal("view") }),
+	regionRefSchema.extend({ action: ark.literal("delete") }),
+	regionRefSchema.extend({ action: ark.literal("tag") }),
 ]);
-export const regionSearchSchema = z.object({
-	targets: z.array(regionTargetSchema.omit({ name: true })).max(20),
-	sameRegion: z.boolean(),
-	groupByMedia: z.boolean().optional(),
-	limit: z.int().min(1).max(25).optional(),
-	offset: z.int().min(0),
-	favorite: z.boolean(),
-	rating: z.int().min(0).max(5),
+export const regionSearchSchema = ark.object({
+	targets: ark.array(regionTargetSchema.omit({ name: true })).max(20),
+	sameRegion: ark.boolean(),
+	groupByMedia: ark.boolean().optional(),
+	limit: ark.int().min(1).max(25).optional(),
+	offset: ark.int().min(0),
+	favorite: ark.boolean(),
+	rating: ark.int().min(0).max(5),
 });
-export type MediaRegion = z.infer<typeof regionSchema>;
-export type RegionRef = z.infer<typeof regionRefSchema>;
-export type RegionChange = z.infer<typeof regionChangeSchema>;
-export type RegionTarget = z.infer<typeof regionTargetSchema>;
-export type RegionSearch = z.infer<typeof regionSearchSchema>;
+export type MediaRegion = ark.Output<typeof regionSchema>;
+export type RegionRef = ark.Output<typeof regionRefSchema>;
+export type RegionChange = ark.Output<typeof regionChangeSchema>;
+export type RegionTarget = ark.Output<typeof regionTargetSchema>;
+export type RegionSearch = ark.Output<typeof regionSearchSchema>;
 
 // Legacy region authors remain round-trippable, but authors are managed on media only.
 export const archivedRegionKinds = [...regionKinds, "author"] as const;
@@ -147,26 +150,26 @@ export const archivedRegionSchema = regionSchema
 	.omit({ mediaId: true, stale: true, links: true })
 	.extend({
 		originalBox: regionBoxSchema.nullable(),
-		originalDigest: z
+		originalDigest: ark
 			.string()
 			.regex(/^[0-9a-f]{64}$/)
 			.nullable(),
-		links: z.array(
+		links: ark.array(
 			regionTargetSchema.extend({
-				kind: z.enum(archivedRegionKinds),
+				kind: ark.enum(archivedRegionKinds),
 				// Absent in legacy archives. Never serialize user credentials.
-				collection: z
-					.object({ userId: z.uuid(), description: z.string().nullable() })
+				collection: ark
+					.object({ userId: ark.uuid(), description: ark.string().nullable() })
 					.optional(),
-				accounts: z.array(authorAccountInputSchema).max(100).optional(),
-				origin: z.enum(["ai", "manual", "rejected"]),
-				confidence: z.number().nullable(),
+				accounts: ark.array(authorAccountInputSchema).max(100).optional(),
+				origin: ark.enum(["ai", "manual", "rejected"]),
+				confidence: ark.number().nullable(),
 			}),
 		),
 	});
-export type ArchivedRegion = z.infer<typeof archivedRegionSchema>;
+export type ArchivedRegion = ark.Output<typeof archivedRegionSchema>;
 
-export const similarRegionsPolicyVersionSchema = z.enum([
+export const similarRegionsPolicyVersionSchema = ark.enum([
 	"crop-ccip-v1",
 	"media-ccip-v1",
 	"all-ccip-v1",
@@ -175,45 +178,47 @@ export const similarRegionsPolicyVersionSchema = z.enum([
 	"all-gemma2-v1",
 ]);
 
-export const regionSimilarityStatusSchema = z.discriminatedUnion("status", [
-	z.object({ status: z.literal("ready"), model: similarityModelSchema }),
-	z.object({ status: z.enum(["pending", "missing", "failed"]) }),
+export const regionSimilarityStatusSchema = ark.discriminatedUnion("status", [
+	ark.object({ status: ark.literal("ready"), model: similarityModelSchema }),
+	ark.object({ status: ark.enum(["pending", "missing", "failed"]) }),
 ]);
-export type RegionSimilarityStatus = z.infer<
+export type RegionSimilarityStatus = ark.Output<
 	typeof regionSimilarityStatusSchema
 >;
 
 export const similarRegionsInputSchema = regionRefSchema.extend({
-	topK: z.int().min(1).max(48),
+	topK: ark.int().min(1).max(48),
 	model: similarityModelSchema.optional(),
 	scope: similarityScopeSchema.optional(),
-	allSources: z.boolean().optional(),
+	allSources: ark.boolean().optional(),
 });
-export const similarRegionsResultSchema = z.object({
-	status: z.enum(["ready", "unavailable"]),
+export const similarRegionsResultSchema = ark.object({
+	status: ark.enum(["ready", "unavailable"]),
 	scope: similarityScopeSchema,
 	model: similarityModelSchema,
-	policy: z
+	policy: ark
 		.object({
 			version: similarRegionsPolicyVersionSchema,
-			model: z.string(),
-			embeddingVersion: z.int(),
-			modelRevision: z.string(),
-			rendererVersion: z.int(),
-			transparent: z.literal(false),
-			metric: z.literal("cosine"),
+			model: ark.string(),
+			embeddingVersion: ark.int(),
+			modelRevision: ark.string(),
+			rendererVersion: ark.int(),
+			transparent: ark.literal(false),
+			metric: ark.literal("cosine"),
 		})
 		.nullable(),
-	matches: z.array(
+	matches: ark.array(
 		regionRefSchema.extend({
-			mediaSourceId: z.uuid(),
-			mediaType: z.enum(["image", "video"]).optional(),
-			kind: z.enum(["full", "manual", "person"]),
+			mediaSourceId: ark.uuid(),
+			mediaType: ark.enum(["image", "video"]).optional(),
+			kind: ark.enum(["full", "manual", "person"]),
 			box: regionBoxSchema.nullable(),
-			label: z.string(),
-			cosineDistance: z.number(),
+			label: ark.string(),
+			cosineDistance: ark.number(),
 		}),
 	),
 });
-export type SimilarRegionsInput = z.infer<typeof similarRegionsInputSchema>;
-export type SimilarRegionsResult = z.infer<typeof similarRegionsResultSchema>;
+export type SimilarRegionsInput = ark.Output<typeof similarRegionsInputSchema>;
+export type SimilarRegionsResult = ark.Output<
+	typeof similarRegionsResultSchema
+>;

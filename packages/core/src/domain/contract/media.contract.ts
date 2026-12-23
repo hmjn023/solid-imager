@@ -10,7 +10,7 @@ import {
 	mediaSearchOutput,
 } from "../media/media-output";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import { binaryResponseBody } from "./binary-response";
 import { MEDIA_CONTENT_ROUTE, MEDIA_THUMBNAIL_ROUTE } from "./http-paths";
 import { omitFromMcp } from "./publication";
@@ -48,31 +48,31 @@ import {
 	statisticsResponseSchema,
 } from "../media/statistics";
 
-const mediaContentRequestHeadersSchema = z.object({
-	range: z.string().optional(),
-	"if-range": z.string().optional(),
-	"if-none-match": z.string().optional(),
+const mediaContentRequestHeadersSchema = ark.object({
+	range: ark.string().optional(),
+	"if-range": ark.string().optional(),
+	"if-none-match": ark.string().optional(),
 });
-const mediaContentQuerySchema = z.object({
-	t: z.string().optional(),
-	mtime: z.string().optional(),
+const mediaContentQuerySchema = ark.object({
+	t: ark.string().optional(),
+	mtime: ark.string().optional(),
 });
-const mediaContentHeadersSchema = z.object({
-	etag: z.string().optional(),
-	"content-security-policy": z.string().optional(),
-	"x-content-type-options": z.string().optional(),
-	"accept-ranges": z.string().optional(),
-	"cache-control": z.string().optional(),
-	"content-length": z.string().optional(),
-	"content-range": z.string().optional(),
-	"content-type": z.string().optional(),
+const mediaContentHeadersSchema = ark.object({
+	etag: ark.string().optional(),
+	"content-security-policy": ark.string().optional(),
+	"x-content-type-options": ark.string().optional(),
+	"accept-ranges": ark.string().optional(),
+	"cache-control": ark.string().optional(),
+	"content-length": ark.string().optional(),
+	"content-range": ark.string().optional(),
+	"content-type": ark.string().optional(),
 });
 
-const thumbnailHeadersSchema = z.object({
-	etag: z.string().optional(),
-	"cache-control": z.string().optional(),
-	"content-type": z.string().optional(),
-	"x-thumbnail-fallback": z.string().optional(),
+const thumbnailHeadersSchema = ark.object({
+	etag: ark.string().optional(),
+	"cache-control": ark.string().optional(),
+	"content-type": ark.string().optional(),
+	"x-thumbnail-fallback": ark.string().optional(),
 });
 
 export const mediaContract = {
@@ -126,7 +126,7 @@ export const mediaContract = {
 					"詳細を開いた際の閲覧を記録します。同じ閲覧IDの再送は1回として扱います。",
 			}),
 		)
-		.input(mediaLocationSchema.extend({ viewId: z.uuid() }))
+		.input(mediaLocationSchema.extend({ viewId: ark.uuid() }))
 		.output(new OutputSchema(mediaActivitySchema, mediaActivityOutput)),
 	searchSemantic: oc
 		.meta(omitFromMcp)
@@ -156,8 +156,8 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid().nullish(),
+			ark.object({
+				sourceId: ark.uuid().nullish(),
 				params: mediaSearchRequestSchema,
 			}),
 		)
@@ -235,7 +235,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
+			ark.object({
 				params: mediaLocationSchema,
 				headers: mediaContentRequestHeadersSchema.optional(),
 				query: mediaContentQuerySchema.optional(),
@@ -245,14 +245,14 @@ export const mediaContract = {
 			RANGE_NOT_SATISFIABLE: { message: "Requested range is not satisfiable" },
 		})
 		.output(
-			z.union([
-				z.object({
-					status: z.union([z.literal(200), z.literal(206)]),
+			ark.union([
+				ark.object({
+					status: ark.union([ark.literal(200), ark.literal(206)]),
 					headers: mediaContentHeadersSchema,
 					body: binaryResponseBody("*/*"),
 				}),
-				z.object({
-					status: z.literal(304),
+				ark.object({
+					status: ark.literal(304),
 					headers: mediaContentHeadersSchema,
 				}),
 			]),
@@ -276,14 +276,14 @@ export const mediaContract = {
 		)
 		.input(mediaLocationSchema.extend(mediaContentQuerySchema.shape))
 		.output(
-			z.union([
-				z.object({
-					status: z.literal(200),
+			ark.union([
+				ark.object({
+					status: ark.literal(200),
 					headers: mediaContentHeadersSchema,
-					body: z.instanceof(ReadableStream<Uint8Array>),
+					body: ark.instanceof(ReadableStream<Uint8Array>),
 				}),
-				z.object({
-					status: z.literal(304),
+				ark.object({
+					status: ark.literal(304),
 					headers: mediaContentHeadersSchema,
 				}),
 			]),
@@ -303,22 +303,22 @@ export const mediaContract = {
 		.input(
 			mediaLocationSchema.extend({
 				size: thumbnailSizeSchema.optional(),
-				t: z.string().optional(),
+				t: ark.string().optional(),
 			}),
 		)
 		.output(
-			z.union([
-				z.object({
-					status: z.literal(200),
+			ark.union([
+				ark.object({
+					status: ark.literal(200),
 					headers: thumbnailHeadersSchema,
 					body: binaryResponseBody("image/webp"),
 				}),
-				z.object({
-					status: z.literal(304),
+				ark.object({
+					status: ark.literal(304),
 					headers: thumbnailHeadersSchema,
 				}),
-				z.object({
-					status: z.literal(204),
+				ark.object({
+					status: ark.literal(204),
 					headers: thumbnailHeadersSchema,
 				}),
 			]),
@@ -336,7 +336,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(new OutputSchema(z.array(tagSchema), mediaTagListOutput)),
+		.output(new OutputSchema(ark.array(tagSchema), mediaTagListOutput)),
 
 	update: oc
 		.meta(
@@ -350,9 +350,9 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				mediaId: z.uuid(),
+			ark.object({
+				sourceId: ark.uuid(),
+				mediaId: ark.uuid(),
 				data: updateMediaRequestSchema,
 			}),
 		)
@@ -370,18 +370,18 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				mediaIds: z.array(z.uuid()),
+			ark.object({
+				sourceId: ark.uuid(),
+				mediaIds: ark.array(ark.uuid()),
 			}),
 		)
 		.output(
-			z.object({
-				results: z.array(
-					z.object({
-						id: z.string(),
-						success: z.boolean(),
-						error: z.string().optional(),
+			ark.object({
+				results: ark.array(
+					ark.object({
+						id: ark.string(),
+						success: ark.boolean(),
+						error: ark.string().optional(),
 					}),
 				),
 			}),
@@ -399,7 +399,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(ark.object({ success: ark.boolean() })),
 
 	copy: oc
 		.meta(
@@ -412,12 +412,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				targetSourceId: z.uuid(),
+			ark.object({
+				mediaId: ark.uuid(),
+				targetSourceId: ark.uuid(),
 			}),
 		)
-		.output(z.object({ success: z.boolean() })),
+		.output(ark.object({ success: ark.boolean() })),
 
 	move: oc
 		.meta(
@@ -430,12 +430,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				targetSourceId: z.uuid(),
+			ark.object({
+				mediaId: ark.uuid(),
+				targetSourceId: ark.uuid(),
 			}),
 		)
-		.output(z.object({ success: z.boolean() })),
+		.output(ark.object({ success: ark.boolean() })),
 
 	reserveUploads: oc
 		.meta(
@@ -447,12 +447,14 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				filenames: z.array(z.string().min(1)).min(1),
+			ark.object({
+				sourceId: ark.uuid(),
+				filenames: ark.array(ark.string().min(1)).min(1),
 			}),
 		)
-		.output(z.object({ jobId: z.uuid(), reservations: z.array(z.uuid()) })),
+		.output(
+			ark.object({ jobId: ark.uuid(), reservations: ark.array(ark.uuid()) }),
+		),
 	upload: oc
 		.errors({
 			BATCH_CANCELLED: { status: 410, message: "Upload batch cancelled" },
@@ -468,15 +470,15 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				file: z.file(),
-				reservationId: z.uuid().optional(),
-				filename: z.string().optional(),
-				description: z.string().optional(),
-				sourceUrl: z.string().optional(),
-				overwrite: z.string().optional(),
-				autoIncrement: z.string().optional(),
+			ark.object({
+				sourceId: ark.uuid(),
+				file: ark.file(),
+				reservationId: ark.uuid().optional(),
+				filename: ark.string().optional(),
+				description: ark.string().optional(),
+				sourceUrl: ark.string().optional(),
+				overwrite: ark.string().optional(),
+				autoIncrement: ark.string().optional(),
 			}),
 		)
 		.output(uploadResponseSchema),
@@ -507,7 +509,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkDeleteMediaRequestSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(ark.object({ success: ark.boolean() })),
 
 	bulkEdit: oc
 		.meta(
@@ -520,7 +522,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkEditMediaRequestSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(ark.object({ success: ark.boolean() })),
 
 	bulkMove: oc
 		.meta(
@@ -546,7 +548,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(updatePositiveMediaTagsSchema)
-		.output(z.object({ success: z.literal(true) })),
+		.output(ark.object({ success: ark.literal(true) })),
 
 	bulkTag: oc
 		.meta(
@@ -559,7 +561,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkTagMediaRequestSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(ark.object({ success: ark.boolean() })),
 
 	bulkCopyToSource: oc
 		.meta(

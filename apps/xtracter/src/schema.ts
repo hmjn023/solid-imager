@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	downloadItemSchema as coreDownloadItemSchema,
 	ugoiraMetadataSchema,
@@ -10,174 +10,174 @@ import {
 
 export const submitAccountVerificationMessageSchema =
 	submitAuthorAccountVerificationSchema.extend({
-		type: z.literal("SUBMIT_ACCOUNT_VERIFICATION"),
+		type: ark.literal("SUBMIT_ACCOUNT_VERIFICATION"),
 	});
 
-export const authorSchema = z.object({
-	name: z.string(),
-	accountId: z.string().nullable().optional(),
-	remoteId: z.string().nullable().optional(),
-	profileUrl: z.url().optional(),
-	observedAt: z.iso.datetime().optional(),
+export const authorSchema = ark.object({
+	name: ark.string(),
+	accountId: ark.string().nullable().optional(),
+	remoteId: ark.string().nullable().optional(),
+	profileUrl: ark.url().optional(),
+	observedAt: ark.iso.datetime().optional(),
 	platform: authorPlatformSchema.optional(),
 });
 
-export type Author = z.infer<typeof authorSchema>;
+export type Author = ark.Output<typeof authorSchema>;
 
-export const downloadItemSchema = z.object({
+export const downloadItemSchema = ark.object({
 	// Required for download
-	targetUrl: z.string(),
+	targetUrl: ark.string(),
 	previewUrl: coreDownloadItemSchema.shape.previewUrl,
 
 	// Metadata
-	description: z.string().nullable().optional(),
-	createdAt: z.string().optional(),
+	description: ark.string().nullable().optional(),
+	createdAt: ark.string().optional(),
 	ugoira: ugoiraMetadataSchema.optional(),
 
 	// Relations
-	sourceUrls: z.array(z.string()).optional(),
-	authors: z.array(authorSchema).optional(),
-	tags: z
+	sourceUrls: ark.array(ark.string()).optional(),
+	authors: ark.array(authorSchema).optional(),
+	tags: ark
 		.array(
-			z.object({
-				name: z.string(),
-				type: z.enum(["positive", "negative"]).optional(),
-				confidence: z.number().optional(),
-				source: z.string().optional(),
+			ark.object({
+				name: ark.string(),
+				type: ark.enum(["positive", "negative"]).optional(),
+				confidence: ark.number().optional(),
+				source: ark.string().optional(),
 			}),
 		)
 		.optional(),
-	characters: z
+	characters: ark
 		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-				confidence: z.number().optional(),
-				linkedIps: z.array(z.string()).optional(),
-				source: z.string().optional(),
+			ark.object({
+				name: ark.string(),
+				description: ark.string().nullable().optional(),
+				confidence: ark.number().optional(),
+				linkedIps: ark.array(ark.string()).optional(),
+				source: ark.string().optional(),
 			}),
 		)
 		.optional(),
-	ips: z
+	ips: ark
 		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-				confidence: z.number().optional(),
-				source: z.string().optional(),
+			ark.object({
+				name: ark.string(),
+				description: ark.string().nullable().optional(),
+				confidence: ark.number().optional(),
+				source: ark.string().optional(),
 			}),
 		)
 		.optional(),
 
 	// Technical
-	cookies: z.array(z.any()).optional(),
-	userAgent: z.string().optional(),
+	cookies: ark.array(ark.unknown()).optional(),
+	userAgent: ark.string().optional(),
 });
 
-export type DownloadItem = z.infer<typeof downloadItemSchema>;
+export type DownloadItem = ark.Output<typeof downloadItemSchema>;
 
-export const downloadMessageSchema = z.object({
-	type: z.literal("DOWNLOAD"),
+export const downloadMessageSchema = ark.object({
+	type: ark.literal("DOWNLOAD"),
 	data: downloadItemSchema,
 });
 
-export type DownloadMessage = z.infer<typeof downloadMessageSchema>;
+export type DownloadMessage = ark.Output<typeof downloadMessageSchema>;
 
-export const downloadBulkMessageSchema = z.object({
-	type: z.literal("DOWNLOAD_BULK"),
-	data: z.array(downloadItemSchema),
+export const downloadBulkMessageSchema = ark.object({
+	type: ark.literal("DOWNLOAD_BULK"),
+	data: ark.array(downloadItemSchema),
 });
 
-export type DownloadBulkMessage = z.infer<typeof downloadBulkMessageSchema>;
+export type DownloadBulkMessage = ark.Output<typeof downloadBulkMessageSchema>;
 
-export const postDownloadMessageSchema = z.object({
-	type: z.literal("POST_DOWNLOAD"),
+export const postDownloadMessageSchema = ark.object({
+	type: ark.literal("POST_DOWNLOAD"),
 	data: downloadItemSchema,
 });
 
-export type PostDownloadMessage = z.infer<typeof postDownloadMessageSchema>;
+export type PostDownloadMessage = ark.Output<typeof postDownloadMessageSchema>;
 
-export const postBulkMessageSchema = z.object({
-	type: z.literal("POST_BULK"),
-	data: z.array(downloadItemSchema),
+export const postBulkMessageSchema = ark.object({
+	type: ark.literal("POST_BULK"),
+	data: ark.array(downloadItemSchema),
 });
 
-export type PostBulkMessage = z.infer<typeof postBulkMessageSchema>;
+export type PostBulkMessage = ark.Output<typeof postBulkMessageSchema>;
 
-export const mediaSourceSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	type: z.string(),
+export const mediaSourceSchema = ark.object({
+	id: ark.string(),
+	name: ark.string(),
+	type: ark.string(),
 });
 
-export type MediaSource = z.infer<typeof mediaSourceSchema>;
+export type MediaSource = ark.Output<typeof mediaSourceSchema>;
 
 /** One persisted settings object prevents the active URL and server selections tearing apart. */
-export const connectionSettingsSchema = z.object({
-	apiUrl: z
+export const connectionSettingsSchema = ark.object({
+	apiUrl: ark
 		.url()
 		.refine((url) => ["http:", "https:"].includes(new URL(url).protocol)),
-	generation: z.number().int().nonnegative(),
-	selectedSourceIds: z.record(z.string(), z.string()),
+	generation: ark.number().int().nonnegative(),
+	selectedSourceIds: ark.record(ark.string(), ark.string()),
 });
-export type ConnectionSettings = z.infer<typeof connectionSettingsSchema>;
-export const sourcesResponseSchema = z.discriminatedUnion("success", [
-	z.object({
-		success: z.literal(true),
-		apiUrl: z.string(),
-		generation: z.number().int().nonnegative(),
-		sources: z.array(mediaSourceSchema),
-		selectedSourceId: z.string().nullable(),
+export type ConnectionSettings = ark.Output<typeof connectionSettingsSchema>;
+export const sourcesResponseSchema = ark.discriminatedUnion("success", [
+	ark.object({
+		success: ark.literal(true),
+		apiUrl: ark.string(),
+		generation: ark.number().int().nonnegative(),
+		sources: ark.array(mediaSourceSchema),
+		selectedSourceId: ark.string().nullable(),
 	}),
-	z.object({ success: z.literal(false), error: z.string() }),
+	ark.object({ success: ark.literal(false), error: ark.string() }),
 ]);
-export type SourcesResponse = z.infer<typeof sourcesResponseSchema>;
-export const setApiUrlMessageSchema = z.object({
-	type: z.literal("SET_API_URL"),
+export type SourcesResponse = ark.Output<typeof sourcesResponseSchema>;
+export const setApiUrlMessageSchema = ark.object({
+	type: ark.literal("SET_API_URL"),
 	apiUrl: connectionSettingsSchema.shape.apiUrl,
 });
-export const setSourceMessageSchema = z.object({
-	type: z.literal("SET_SOURCE"),
+export const setSourceMessageSchema = ark.object({
+	type: ark.literal("SET_SOURCE"),
 	apiUrl: connectionSettingsSchema.shape.apiUrl,
-	generation: z.number().int().nonnegative(),
-	sourceId: z.string(),
+	generation: ark.number().int().nonnegative(),
+	sourceId: ark.string(),
 });
 
-export const getSourcesMessageSchema = z.object({
-	type: z.literal("GET_SOURCES"),
+export const getSourcesMessageSchema = ark.object({
+	type: ark.literal("GET_SOURCES"),
 });
 
-export type GetSourcesMessage = z.infer<typeof getSourcesMessageSchema>;
+export type GetSourcesMessage = ark.Output<typeof getSourcesMessageSchema>;
 
-export const getCookiesMessageSchema = z.object({
-	type: z.literal("GET_COOKIES"),
-	url: z.string(),
+export const getCookiesMessageSchema = ark.object({
+	type: ark.literal("GET_COOKIES"),
+	url: ark.string(),
 });
 
-export type GetCookiesMessage = z.infer<typeof getCookiesMessageSchema>;
+export type GetCookiesMessage = ark.Output<typeof getCookiesMessageSchema>;
 
-export const getMetadataMessageSchema = z.object({
-	type: z.literal("GET_METADATA"),
+export const getMetadataMessageSchema = ark.object({
+	type: ark.literal("GET_METADATA"),
 });
 
-export type GetMetadataMessage = z.infer<typeof getMetadataMessageSchema>;
+export type GetMetadataMessage = ark.Output<typeof getMetadataMessageSchema>;
 
-export const downloadJsonMessageSchema = z.object({
-	type: z.literal("DOWNLOAD_JSON_FROM_POPUP"),
+export const downloadJsonMessageSchema = ark.object({
+	type: ark.literal("DOWNLOAD_JSON_FROM_POPUP"),
 });
 
-export type DownloadJsonMessage = z.infer<typeof downloadJsonMessageSchema>;
+export type DownloadJsonMessage = ark.Output<typeof downloadJsonMessageSchema>;
 
-export const messageSchema = z.discriminatedUnion("type", [
+export const messageSchema = ark.discriminatedUnion("type", [
 	downloadMessageSchema,
 	downloadBulkMessageSchema,
 	postDownloadMessageSchema,
 	postBulkMessageSchema,
 ]);
 
-export type Message = z.infer<typeof messageSchema>;
+export type Message = ark.Output<typeof messageSchema>;
 
-export const extendedMessageSchema = z.discriminatedUnion("type", [
+export const extendedMessageSchema = ark.discriminatedUnion("type", [
 	submitAccountVerificationMessageSchema,
 	downloadMessageSchema,
 	downloadBulkMessageSchema,
@@ -191,4 +191,4 @@ export const extendedMessageSchema = z.discriminatedUnion("type", [
 	getCookiesMessageSchema,
 ]);
 
-export type ExtendedMessage = z.infer<typeof extendedMessageSchema>;
+export type ExtendedMessage = ark.Output<typeof extendedMessageSchema>;

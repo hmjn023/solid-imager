@@ -1,22 +1,22 @@
 import { pixivRelatedPageSchema } from "@solid-imager/core/external-viewer";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { readUiStorageValue, removeUiStorageValue } from "../shared/ui-storage";
 
 const prefix = "solid-imager:pixiv-related-history:v1:";
-const snapshotSchema = z.object({
-	data: z
+const snapshotSchema = ark.object({
+	data: ark
 		.object({
-			pages: z.array(pixivRelatedPageSchema).min(1),
-			pageParams: z
+			pages: ark.array(pixivRelatedPageSchema).min(1),
+			pageParams: ark
 				.array(pixivRelatedPageSchema.shape.nextIds.nullish())
 				.transform((params) => params.map((param) => param ?? undefined)),
 		})
 		.refine((data) => data.pages.length === data.pageParams.length),
-	scrollTop: z.number().nonnegative(),
-	focusId: z.number().int().positive().optional(),
+	scrollTop: ark.number().nonnegative(),
+	focusId: ark.number().int().positive().optional(),
 });
 
-export type PixivRelatedSnapshot = z.infer<typeof snapshotSchema>;
+export type PixivRelatedSnapshot = ark.Output<typeof snapshotSchema>;
 
 export function readPixivRelatedSnapshot(
 	key: string,

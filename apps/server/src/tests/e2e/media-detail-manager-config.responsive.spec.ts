@@ -13,7 +13,7 @@ import {
 	encodeSearchSession,
 	getSearchConditionFromState,
 } from "@solid-imager/core/search";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
@@ -35,7 +35,7 @@ import {
 } from "./support/settings-navigation";
 
 const mobileProjects = ["responsive-320", "responsive-390"];
-const entityResponse = z.object({ id: z.uuid() });
+const entityResponse = ark.object({ id: ark.uuid() });
 
 test.beforeEach(({ browserHealth }) => {
 	// Leaving a detail aborts its in-flight recommendation request.

@@ -1,14 +1,14 @@
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
-import { z } from "incur";
+import * as ark from "@solid-imager/core/validation";
 
 // Filenames and local paths may contain terminal control characters.
 function singleLine(value: string) {
 	return value.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ");
 }
 
-const searchDisplay = z.object({
+const searchDisplay = ark.object({
 	total: mediaSearchResponseSchema.shape.total,
-	items: z.array(
+	items: ark.array(
 		mediaSearchResponseSchema.shape.media.element.pick({
 			id: true,
 			fileName: true,
@@ -47,10 +47,10 @@ export function renderSearch(data: unknown) {
 	].join("\n");
 }
 
-const statusDisplay = z.object({
-	details: z.object({
-		mode: z.enum(["local", "remote"]),
-		latencyMs: z.number().nullable(),
+const statusDisplay = ark.object({
+	details: ark.object({
+		mode: ark.enum(["local", "remote"]),
+		latencyMs: ark.number().nullable(),
 	}),
 });
 export function renderStatus(data: unknown) {
@@ -60,7 +60,10 @@ export function renderStatus(data: unknown) {
 	return `AI online (${mode})${latencyMs === null ? "" : ` · ${latencyMs} ms`}`;
 }
 
-const dumpDisplay = z.object({ file: z.string(), format: z.literal("sql") });
+const dumpDisplay = ark.object({
+	file: ark.string(),
+	format: ark.literal("sql"),
+});
 export function renderDump(data: unknown) {
 	const result = dumpDisplay.safeParse(data);
 	return result.success

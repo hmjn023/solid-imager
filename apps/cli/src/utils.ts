@@ -1,5 +1,5 @@
 import { getErrorMessage } from "@solid-imager/core/utils";
-import { z } from "incur";
+import * as ark from "@solid-imager/core/validation";
 
 export { getErrorMessage };
 
@@ -12,10 +12,10 @@ export function getServerBaseUrl(url: string): string {
 /**
  * Shared global options for commands
  */
-export const globalOptions = z.object({
-	remote: z
+export const globalOptions = ark.object({
+	remote: ark
 		.string()
 		.default("http://localhost:3000")
 		.describe("Remote server URL"),
-	source: z.uuid().optional().describe("Media source ID (UUID)"),
+	source: ark.uuid().optional().describe("Media source ID (UUID)"),
 });

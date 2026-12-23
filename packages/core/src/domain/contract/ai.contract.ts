@@ -28,7 +28,7 @@ import {
 import { characterCropSchema } from "../tagging/schemas";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	embeddingResponseSchema,
 	embeddingTextRequestSchema,
@@ -64,7 +64,7 @@ export const aiContract = {
 			}),
 		)
 		.input(queueRegionsSchema)
-		.output(z.object({ jobIds: z.array(z.uuid()) })),
+		.output(ark.object({ jobIds: ark.array(ark.uuid()) })),
 	regionSimilarityStatus: oc
 		.meta(
 			openapi({
@@ -101,7 +101,7 @@ export const aiContract = {
 		.input(regionSearchSchema)
 		.output(
 			new OutputSchema(
-				z.array(regionSchema.extend({ mediaSourceId: z.uuid() })),
+				ark.array(regionSchema.extend({ mediaSourceId: ark.uuid() })),
 				regionSearchOutput,
 			),
 		),
@@ -114,8 +114,8 @@ export const aiContract = {
 				summary: "materializeRegion",
 			}),
 		)
-		.input(regionRefSchema.extend({ transparent: z.boolean() }))
-		.output(z.object({ mediaId: z.uuid() })),
+		.input(regionRefSchema.extend({ transparent: ark.boolean() }))
+		.output(ark.object({ mediaId: ark.uuid() })),
 	renderRegion: oc
 		.meta(
 			openapi({
@@ -125,7 +125,7 @@ export const aiContract = {
 				summary: "renderRegion",
 			}),
 		)
-		.input(regionRefSchema.extend({ transparent: z.boolean() }))
+		.input(regionRefSchema.extend({ transparent: ark.boolean() }))
 		.output(characterCropSchema),
 	regionTargets: oc
 		.meta(
@@ -136,8 +136,10 @@ export const aiContract = {
 				summary: "regionTargets",
 			}),
 		)
-		.input(z.object({ kind: regionKindSchema, query: z.string().max(200) }))
-		.output(new OutputSchema(z.array(regionTargetSchema), regionTargetsOutput)),
+		.input(ark.object({ kind: regionKindSchema, query: ark.string().max(200) }))
+		.output(
+			new OutputSchema(ark.array(regionTargetSchema), regionTargetsOutput),
+		),
 	changeRegion: oc
 		.meta(
 			openapi({
@@ -148,7 +150,7 @@ export const aiContract = {
 			}),
 		)
 		.input(regionChangeSchema)
-		.output(new OutputSchema(z.array(regionSchema), regionsOutput)),
+		.output(new OutputSchema(ark.array(regionSchema), regionsOutput)),
 	listRegions: oc
 		.meta(
 			openapi({
@@ -158,8 +160,8 @@ export const aiContract = {
 				summary: "listRegions",
 			}),
 		)
-		.input(z.object({ mediaId: z.uuid() }))
-		.output(new OutputSchema(z.array(regionSchema), regionsOutput)),
+		.input(ark.object({ mediaId: ark.uuid() }))
+		.output(new OutputSchema(ark.array(regionSchema), regionsOutput)),
 	offload: oc
 		.meta(
 			openapi({
@@ -169,8 +171,8 @@ export const aiContract = {
 				summary: "実行中の推論終了後にモデルを解放",
 			}),
 		)
-		.input(z.object({}))
-		.output(z.object({})),
+		.input(ark.object({}))
+		.output(ark.object({})),
 	startEmbeddingExtraction: oc
 		.meta(
 			openapi({
@@ -195,7 +197,7 @@ export const aiContract = {
 				summary: "EmbeddingGemma 2 画像特徴抽出",
 			}),
 		)
-		.input(z.object({ file: z.file() }))
+		.input(ark.object({ file: ark.file() }))
 		.output(new OutputSchema(embeddingResponseSchema, embeddingOutput)),
 	embeddingText: oc
 		.meta(
@@ -260,7 +262,7 @@ export const aiContract = {
 			}),
 		)
 
-		.input(z.union([z.object({ file: z.file() }), tagImageRequestSchema]))
+		.input(ark.union([ark.object({ file: ark.file() }), tagImageRequestSchema]))
 		.output(taggingResponseSchema),
 
 	tagOppaiOracle: oc
@@ -275,7 +277,7 @@ export const aiContract = {
 			}),
 		)
 
-		.input(z.union([z.object({ file: z.file() }), tagImageRequestSchema]))
+		.input(ark.union([ark.object({ file: ark.file() }), tagImageRequestSchema]))
 		.output(oppaiOracleResponseSchema),
 
 	ccipFeature: oc
@@ -289,7 +291,9 @@ export const aiContract = {
 					"画像ファイルまたはローカルソースのメディアIDからCCIP特徴量を計算します。動画は代表サムネイル1枚を使い、キャラクター類似検索や比較に利用できます。",
 			}),
 		)
-		.input(z.union([z.object({ file: z.file() }), ccipFeatureRequestSchema])),
+		.input(
+			ark.union([ark.object({ file: ark.file() }), ccipFeatureRequestSchema]),
+		),
 
 	ccipDifference: oc
 		.meta(
@@ -350,7 +354,7 @@ export const aiContract = {
 
 		.input(
 			ccipExtractionRequestSchema.extend({
-				trackJob: z
+				trackJob: ark
 					.boolean()
 					.optional()
 					.describe("Keep an inspectable job history entry for this request."),
@@ -435,8 +439,8 @@ export const aiContract = {
 					"アップロードされた領域を再検出せず、このサーバーで背景を透過して同じサイズのPNGを返します。",
 			}),
 		)
-		.input(z.object({ file: z.file() }))
-		.output(z.object({ imageBase64: z.base64().min(1) })),
+		.input(ark.object({ file: ark.file() }))
+		.output(ark.object({ imageBase64: ark.base64().min(1) })),
 
 	detectAndCropCharacters: oc
 		.meta(
@@ -451,18 +455,20 @@ export const aiContract = {
 		)
 
 		.input(
-			z.union([
-				z.object({
-					mediaId: z.uuid(),
-					transparent: z.boolean().optional().default(false),
+			ark.union([
+				ark.object({
+					mediaId: ark.uuid(),
+					transparent: ark.boolean().optional().default(false),
 				}),
-				z.object({
-					file: z.file(),
+				ark.object({
+					file: ark.file(),
 					// Multipart sends booleans as text. Never coerce the string "false" by truthiness.
-					transparent: z
+					transparent: ark
 						.union([
-							z.boolean(),
-							z.enum(["true", "false"]).transform((value) => value === "true"),
+							ark.boolean(),
+							ark
+								.enum(["true", "false"])
+								.transform((value) => value === "true"),
 						])
 						.optional()
 						.default(false),

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { waitForDownloadRateLimit } from "~/infrastructure/jobs/download-rate-limiter";
 
 const TWITTER_HOSTS = new Set([
@@ -14,18 +14,18 @@ const TWITTER_HOSTS = new Set([
 ]);
 const POST_PATH =
 	/^\/(?:\w+\/status|i\/web\/status)\/(\d+)(?:\/video\/(\d+))?(?:\/|$)/;
-const postSchema = z.object({
-	tweetID: z.string(),
-	text: z.string().optional(),
-	date_epoch: z.number().int().nonnegative().max(8_640_000_000_000),
-	media_extended: z.array(
-		z.object({
-			type: z.string(),
-			url: z.string(),
-			size: z
+const postSchema = ark.object({
+	tweetID: ark.string(),
+	text: ark.string().optional(),
+	date_epoch: ark.number().int().nonnegative().max(8_640_000_000_000),
+	media_extended: ark.array(
+		ark.object({
+			type: ark.string(),
+			url: ark.string(),
+			size: ark
 				.object({
-					width: z.number().int().positive(),
-					height: z.number().int().positive(),
+					width: ark.number().int().positive(),
+					height: ark.number().int().positive(),
 				})
 				.nullish(),
 		}),

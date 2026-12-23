@@ -1,38 +1,38 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-// Define Zod schemas for connection details
-const PgliteConnectionDetailsSchema = z.object({
-	path: z.string().optional(),
-	inMemory: z.boolean().default(false),
+// Define ArkType schemas for connection details
+const PgliteConnectionDetailsSchema = ark.object({
+	path: ark.string().optional(),
+	inMemory: ark.boolean().default(false),
 });
 
-const DockerComposePostgresConnectionDetailsSchema = z.object({
-	host: z.string(),
-	port: z.number().int().positive(),
-	user: z.string(),
-	password: z.string(),
-	database: z.string(),
+const DockerComposePostgresConnectionDetailsSchema = ark.object({
+	host: ark.string(),
+	port: ark.number().int().positive(),
+	user: ark.string(),
+	password: ark.string(),
+	database: ark.string(),
 });
 
-// Define Zod schema for the overall database configuration
-const DatabaseConfigSchema = z.discriminatedUnion("databaseType", [
-	z.object({
-		databaseType: z.literal("pglite"),
+// Define ArkType schema for the overall database configuration
+const DatabaseConfigSchema = ark.discriminatedUnion("databaseType", [
+	ark.object({
+		databaseType: ark.literal("pglite"),
 		pglite: PgliteConnectionDetailsSchema,
 	}),
-	z.object({
-		databaseType: z.literal("docker-compose-postgres"),
+	ark.object({
+		databaseType: ark.literal("docker-compose-postgres"),
 		dockerComposePostgres: DockerComposePostgresConnectionDetailsSchema,
 	}),
 ]);
 
-export type DatabaseConfig = z.infer<typeof DatabaseConfigSchema>;
-export type PgliteConnectionDetails = z.infer<
+export type DatabaseConfig = ark.Output<typeof DatabaseConfigSchema>;
+export type PgliteConnectionDetails = ark.Output<
 	typeof PgliteConnectionDetailsSchema
 >;
-export type DockerComposePostgresConnectionDetails = z.infer<
+export type DockerComposePostgresConnectionDetails = ark.Output<
 	typeof DockerComposePostgresConnectionDetailsSchema
 >;
 
@@ -47,7 +47,7 @@ export function loadDatabaseConfig(
 		const config: unknown = JSON.parse(configFileContent);
 		return DatabaseConfigSchema.parse(config);
 	} catch (error) {
-		if (error instanceof z.ZodError) {
+		if (error instanceof ark.ValidationError) {
 			throw new Error("Invalid database configuration file format.");
 		}
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") {

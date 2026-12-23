@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import { mcpToolInfoSchema, webToolInfoSchema } from "../config/mcp";
 import {
 	AppConfigSchema,
@@ -18,7 +18,7 @@ export const configContract = {
 				summary: "MCP 公開候補一覧",
 			}),
 		)
-		.output(z.array(mcpToolInfoSchema)),
+		.output(ark.array(mcpToolInfoSchema)),
 	webTools: oc
 		.meta(
 			openapi({
@@ -28,7 +28,7 @@ export const configContract = {
 				summary: "公開中の WebMCP ツール",
 			}),
 		)
-		.output(z.array(webToolInfoSchema)),
+		.output(ark.array(webToolInfoSchema)),
 	callWebTool: oc
 		.meta(
 			openapi({
@@ -39,12 +39,12 @@ export const configContract = {
 			}),
 		)
 		.input(
-			z.object({
-				name: z.string(),
-				arguments: z.record(z.string(), z.unknown()),
+			ark.object({
+				name: ark.string(),
+				arguments: ark.record(ark.string(), ark.unknown()),
 			}),
 		)
-		.output(z.unknown()),
+		.output(ark.unknown()),
 	get: oc
 		.meta(
 			openapi({

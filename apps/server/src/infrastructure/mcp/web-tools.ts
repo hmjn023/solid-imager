@@ -13,7 +13,7 @@ import { sourcesQueryKeys } from "@solid-imager/ui/query";
 import { searchState } from "@solid-imager/ui/search/state";
 import { toast } from "@solid-imager/ui/toast";
 import type { QueryClient } from "@tanstack/solid-query";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import type { WorkspaceNavigation } from "~/presentation/workspace-navigation";
 import {
@@ -30,13 +30,16 @@ import {
 	readWorkspaceView,
 } from "~/presentation/workspace-view";
 
-function defineTool<Schema extends z.ZodObject, Result extends object>(
+function defineTool<
+	Schema extends ark.Schema<object, unknown>,
+	Result extends object,
+>(
 	name: string,
 	description: string,
 	readOnly: boolean,
 	inputSchema: Schema,
 	run: (
-		input: z.output<Schema>,
+		input: ark.Output<Schema>,
 		signal: AbortSignal,
 		origin: string,
 	) => Promise<Result>,
@@ -51,9 +54,9 @@ function defineTool<Schema extends z.ZodObject, Result extends object>(
 	};
 }
 
-const pageSchema = z.strictObject({
-	limit: z.int().min(1).max(5).default(5),
-	offset: z.int().nonnegative().default(0),
+const pageSchema = ark.strictObject({
+	limit: ark.int().min(1).max(5).default(5),
+	offset: ark.int().nonnegative().default(0),
 });
 
 function pageOf<T>(items: T[], offset = 0, limit = 5, total = items.length) {
@@ -196,8 +199,8 @@ export async function registerWebTools(
 			"select_search_source",
 			"Change the source in the open search filters. Use to narrow the current search while preserving other filters. Leave the filters open for review.",
 			false,
-			z.strictObject({
-				sourceId: z
+			ark.strictObject({
+				sourceId: ark
 					.uuid()
 					.nullable()
 					.describe("Source ID, or null for all sources."),
@@ -284,7 +287,7 @@ export async function registerWebTools(
 			"Queue CCIP feature extraction for an image. Set showJob when the user wants to follow progress in this tab. Returns the queued job ID.",
 			false,
 			ccipExtractionRequestSchema.extend({
-				showJob: z
+				showJob: ark
 					.boolean()
 					.default(false)
 					.describe("Open the queued job in this tab."),
@@ -440,7 +443,7 @@ export async function registerWebTools(
 				{
 					name: tool.name,
 					description: tool.description,
-					inputSchema: z.toJSONSchema(tool.inputSchema, { io: "input" }),
+					inputSchema: ark.toJSONSchema(tool.inputSchema, { io: "input" }),
 					annotations: {
 						...(tool.readOnly ? { readOnlyHint: true } : {}),
 						...(tool.name !== "edit_media_tags" &&
@@ -494,14 +497,14 @@ export async function registerWebTools(
 							return {
 								error: canceled
 									? "Operation canceled. Inspect the current view before retrying; completed changes may remain."
-									: error instanceof z.ZodError
-										? z.prettifyError(error).slice(0, 1000)
+									: error instanceof ark.ValidationError
+										? error.message.slice(0, 1000)
 										: error instanceof ViewActionError
 											? error.message
 											: `Could not finish ${tool.name}. Inspect the current view and check IDs and the server connection before retrying; completed changes may remain.`,
 								code: canceled
 									? "CANCELED"
-									: error instanceof z.ZodError
+									: error instanceof ark.ValidationError
 										? "INVALID_INPUT"
 										: error instanceof ViewActionError
 											? error.code

@@ -1,8 +1,8 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { externalSearchSchema } from "../external-viewer/search";
 
 /** Only Danbooru's HTTPS media hosts may be used by the remote viewer. */
-export const danbooruMediaUrlSchema = z.url().refine((value) => {
+export const danbooruMediaUrlSchema = ark.url().refine((value) => {
 	const url = URL.parse(value);
 	return (
 		url !== null &&
@@ -27,48 +27,50 @@ export const danbooruThumbnailUrlSchema = danbooruMediaUrlSchema.refine(
 	},
 );
 
-export const danbooruPostSchema = z.object({
-	id: z.number().int().positive(),
+export const danbooruPostSchema = ark.object({
+	id: ark.number().int().positive(),
 	previewUrl: danbooruMediaUrlSchema.nullable(),
 	sampleUrl: danbooruMediaUrlSchema.nullable(),
 	fileUrl: danbooruMediaUrlSchema.nullable(),
-	fileExt: z.string(),
-	width: z.number().int().nonnegative(),
-	height: z.number().int().nonnegative(),
-	fileSize: z.number().int().nonnegative(),
-	rating: z.string(),
-	score: z.number().int(),
-	createdAt: z.iso.datetime({ offset: true }),
-	source: z.string(),
-	tags: z.object({
-		general: z.array(z.string()),
-		artist: z.array(z.string()),
-		copyright: z.array(z.string()),
-		character: z.array(z.string()),
-		meta: z.array(z.string()),
+	fileExt: ark.string(),
+	width: ark.number().int().nonnegative(),
+	height: ark.number().int().nonnegative(),
+	fileSize: ark.number().int().nonnegative(),
+	rating: ark.string(),
+	score: ark.number().int(),
+	createdAt: ark.iso.datetime({ offset: true }),
+	source: ark.string(),
+	tags: ark.object({
+		general: ark.array(ark.string()),
+		artist: ark.array(ark.string()),
+		copyright: ark.array(ark.string()),
+		character: ark.array(ark.string()),
+		meta: ark.array(ark.string()),
 	}),
 });
-export type DanbooruPost = z.infer<typeof danbooruPostSchema>;
+export type DanbooruPost = ark.Output<typeof danbooruPostSchema>;
 
 export const danbooruSearchSchema = externalSearchSchema.extend({
-	limit: z.number().int().min(1).max(100).default(40),
+	limit: ark.number().int().min(1).max(100).default(40),
 });
-export type DanbooruSearch = z.infer<typeof danbooruSearchSchema>;
-export const danbooruSearchResultSchema = z.object({
-	posts: z.array(danbooruPostSchema),
-	hasNextPage: z.boolean(),
+export type DanbooruSearch = ark.Output<typeof danbooruSearchSchema>;
+export const danbooruSearchResultSchema = ark.object({
+	posts: ark.array(danbooruPostSchema),
+	hasNextPage: ark.boolean(),
 });
-export type DanbooruSearchResult = z.infer<typeof danbooruSearchResultSchema>;
+export type DanbooruSearchResult = ark.Output<
+	typeof danbooruSearchResultSchema
+>;
 
-export const danbooruTagSchema = z.object({
-	name: z.string(),
-	category: z.number().int(),
-	postCount: z.number().int().nonnegative(),
+export const danbooruTagSchema = ark.object({
+	name: ark.string(),
+	category: ark.number().int(),
+	postCount: ark.number().int().nonnegative(),
 });
-export type DanbooruTag = z.infer<typeof danbooruTagSchema>;
-export const danbooruTagSearchSchema = z.object({
-	query: z.string().trim().min(1).max(100),
+export type DanbooruTag = ark.Output<typeof danbooruTagSchema>;
+export const danbooruTagSearchSchema = ark.object({
+	query: ark.string().trim().min(1).max(100),
 });
-export const danbooruPostRequestSchema = z.object({
-	id: z.number().int().positive(),
+export const danbooruPostRequestSchema = ark.object({
+	id: ark.number().int().positive(),
 });

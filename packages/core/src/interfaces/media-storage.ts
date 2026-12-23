@@ -1,6 +1,6 @@
 import type { Transaction } from "../domain/interfaces/transaction-manager";
 import type { PublicationIntent } from "../domain/media/publication";
-import type { z } from "zod";
+import type * as ark from "../validation";
 import type { conflictSchema } from "../domain/media/upload-schemas";
 
 /** Stored file metadata and an optional name conflict. */
@@ -12,7 +12,7 @@ export type MediaStorageResult = {
 	size: number;
 	createdAt: Date;
 	modifiedAt: Date;
-	conflict?: z.infer<typeof conflictSchema>;
+	conflict?: ark.Output<typeof conflictSchema>;
 };
 
 /** Minimal file input supported by media storage implementations. */

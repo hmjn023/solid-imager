@@ -1,31 +1,31 @@
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-const downloadMetadataSchema = z.object({
-	description: z.string().optional(),
-	title: z.string().optional(),
-	width: z.number().optional(),
-	height: z.number().optional(),
-	dateEpoch: z.number().optional(),
+const downloadMetadataSchema = ark.object({
+	description: ark.string().optional(),
+	title: ark.string().optional(),
+	width: ark.number().optional(),
+	height: ark.number().optional(),
+	dateEpoch: ark.number().optional(),
 	// Older in-flight jobs checkpointed the date as YYYYMMDD.
-	upload_date: z.string().optional(),
+	upload_date: ark.string().optional(),
 });
 
-const downloadOutputsSchema = z.array(
-	z.object({
-		filePath: z.string(),
-		targetPath: z.string(),
+const downloadOutputsSchema = ark.array(
+	ark.object({
+		filePath: ark.string(),
+		targetPath: ark.string(),
 		metadata: downloadMetadataSchema,
-		identity: z.string().optional(),
-		publishedIdentity: z.string().optional(),
-		stageId: z.uuid().optional(),
+		identity: ark.string().optional(),
+		publishedIdentity: ark.string().optional(),
+		stageId: ark.uuid().optional(),
 	}),
 );
 
-export type DownloadOutput = z.infer<typeof downloadOutputsSchema>[number];
+export type DownloadOutput = ark.Output<typeof downloadOutputsSchema>[number];
 
-export const videoCheckpointSchema = z.object({
+export const videoCheckpointSchema = ark.object({
 	downloadOutputs: downloadOutputsSchema.optional(),
-	nextOutput: z.number().int().nonnegative().default(0),
-	videoSet: z.string().optional(),
-	videoCount: z.number().int().positive().optional(),
+	nextOutput: ark.number().int().nonnegative().default(0),
+	videoSet: ark.string().optional(),
+	videoCount: ark.number().int().positive().optional(),
 });

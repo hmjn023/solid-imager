@@ -1,5 +1,5 @@
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-export const searchHistoryQuerySchema = z.object({
-	search: z.uuid().optional(),
+export const searchHistoryQuerySchema = ark.object({
+	search: ark.uuid().optional(),
 });

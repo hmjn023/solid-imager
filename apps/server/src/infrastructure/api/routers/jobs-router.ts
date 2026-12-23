@@ -26,7 +26,7 @@ import {
 } from "@solid-imager/core/jobs";
 import type { JobEvent } from "@solid-imager/core/events";
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	createJobArtifactHeaders,
 	resolveJobArtifact,
@@ -63,7 +63,7 @@ function readTargetMediaId(payload: unknown): string | null {
 	if (!isRecord(payload)) {
 		return null;
 	}
-	const result = z.uuid().safeParse(payload.mediaId);
+	const result = ark.uuid().safeParse(payload.mediaId);
 	return result.success ? result.data : null;
 }
 

@@ -3,53 +3,53 @@ import {
 	type DanbooruPost,
 	type DanbooruSearch,
 } from "@solid-imager/core/danbooru";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-const remotePostSchema = z.object({
-	id: z.number().int().positive(),
-	file_url: z.string().nullish(),
-	large_file_url: z.string().nullish(),
-	preview_file_url: z.string().nullish(),
-	file_ext: z.string().default(""),
-	image_width: z.number().int().nonnegative().default(0),
-	image_height: z.number().int().nonnegative().default(0),
-	file_size: z.number().int().nonnegative().default(0),
-	rating: z.string(),
-	score: z.number().int().default(0),
-	created_at: z.iso.datetime({ offset: true }),
-	source: z.string().default(""),
-	tag_string_general: z.string().default(""),
-	tag_string_artist: z.string().default(""),
-	tag_string_copyright: z.string().default(""),
-	tag_string_character: z.string().default(""),
-	tag_string_meta: z.string().default(""),
+const remotePostSchema = ark.object({
+	id: ark.number().int().positive(),
+	file_url: ark.string().nullish(),
+	large_file_url: ark.string().nullish(),
+	preview_file_url: ark.string().nullish(),
+	file_ext: ark.string().default(""),
+	image_width: ark.number().int().nonnegative().default(0),
+	image_height: ark.number().int().nonnegative().default(0),
+	file_size: ark.number().int().nonnegative().default(0),
+	rating: ark.string(),
+	score: ark.number().int().default(0),
+	created_at: ark.iso.datetime({ offset: true }),
+	source: ark.string().default(""),
+	tag_string_general: ark.string().default(""),
+	tag_string_artist: ark.string().default(""),
+	tag_string_copyright: ark.string().default(""),
+	tag_string_character: ark.string().default(""),
+	tag_string_meta: ark.string().default(""),
 });
-const remotePostsSchema = z.array(remotePostSchema);
+const remotePostsSchema = ark.array(remotePostSchema);
 const POST_FIELDS = Object.keys(remotePostSchema.shape).join(",");
-const remoteTagsSchema = z.array(
-	z.object({
-		name: z.string(),
-		category: z.number().int(),
-		post_count: z.number().int().nonnegative(),
+const remoteTagsSchema = ark.array(
+	ark.object({
+		name: ark.string(),
+		category: ark.number().int(),
+		post_count: ark.number().int().nonnegative(),
 	}),
 );
 const TAG_FIELDS = Object.keys(remoteTagsSchema.element.shape).join(",");
-const remoteWikiNamesSchema = z.array(
-	z.object({ title: z.string(), other_names: z.array(z.string()) }),
+const remoteWikiNamesSchema = ark.array(
+	ark.object({ title: ark.string(), other_names: ark.array(ark.string()) }),
 );
-const remoteWikiPagesSchema = z.array(
-	z.object({
-		title: z.string(),
-		body: z.string(),
-		other_names: z.array(z.string()),
-		updated_at: z.iso.datetime({ offset: true }),
+const remoteWikiPagesSchema = ark.array(
+	ark.object({
+		title: ark.string(),
+		body: ark.string(),
+		other_names: ark.array(ark.string()),
+		updated_at: ark.iso.datetime({ offset: true }),
 	}),
 );
-const remoteAutocompleteSchema = z.array(
-	z.object({
-		value: z.string(),
+const remoteAutocompleteSchema = ark.array(
+	ark.object({
+		value: ark.string(),
 		tag: remoteTagsSchema.element
-			.extend({ is_deprecated: z.boolean().optional() })
+			.extend({ is_deprecated: ark.boolean().optional() })
 			.nullish(),
 	}),
 );
@@ -60,7 +60,7 @@ function mediaUrl(value: string | null | undefined): string | null {
 	return parsed.success ? parsed.data : null;
 }
 
-function mapPost(post: z.infer<typeof remotePostSchema>): DanbooruPost {
+function mapPost(post: ark.Output<typeof remotePostSchema>): DanbooruPost {
 	return {
 		id: post.id,
 		fileUrl: mediaUrl(post.file_url),
@@ -114,7 +114,7 @@ export function createDanbooruService(
 	async function request<T>(
 		path: string,
 		params: URLSearchParams,
-		schema: z.ZodType<T>,
+		schema: ark.Schema<T, unknown>,
 		ttl = 30_000,
 	): Promise<T> {
 		const url = new URL(path, "https://danbooru.donmai.us");

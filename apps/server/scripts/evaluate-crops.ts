@@ -1,18 +1,18 @@
 import { bestParents } from "@solid-imager/core/tagging";
 import { readFile } from "node:fs/promises";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-const id = z.string().min(1);
-const ratio = z.number().min(0).max(1);
-const candidate = z.strictObject({
+const id = ark.string().min(1);
+const ratio = ark.number().min(0).max(1);
+const candidate = ark.strictObject({
 	mediaId: id,
 	regionId: id,
-	kind: z.enum(["manual", "person", "full"]),
+	kind: ark.enum(["manual", "person", "full"]),
 	coverage: ratio.positive(),
 	score: ratio.nullable(),
-	cosine: z.number().min(0).max(2),
-	sameCharacter: z.boolean(),
-	scenario: z.enum([
+	cosine: ark.number().min(0).max(2),
+	sameCharacter: ark.boolean(),
+	scenario: ark.enum([
 		"ordinary",
 		"falseDetection",
 		"small",
@@ -20,30 +20,30 @@ const candidate = z.strictObject({
 		"multiple",
 	]),
 });
-const query = z
+const query = ark
 	.strictObject({
 		anchorMediaId: id,
 		anchorRegionId: id,
-		candidates: z.array(candidate).min(1),
+		candidates: ark.array(candidate).min(1),
 	})
 	.refine(
 		(q) =>
 			new Set(q.candidates.map((c) => c.regionId)).size === q.candidates.length,
 		"Duplicate candidate region",
 	);
-export const evaluationSchema = z.strictObject({
+export const evaluationSchema = ark.strictObject({
 	dataset: id,
-	synthetic: z.boolean(),
+	synthetic: ark.boolean(),
 	model: id,
 	modelRevision: id,
-	embeddingVersion: z.number().int().positive(),
+	embeddingVersion: ark.number().int().positive(),
 	renderProfile: id,
 	policyVersion: id,
 	minCoverage: ratio,
 	minScore: ratio,
-	thresholds: z.array(z.number().nonnegative()).min(1).max(100),
-	topK: z.number().int().min(1).max(100),
-	queries: z.array(query).min(1),
+	thresholds: ark.array(ark.number().nonnegative()).min(1).max(100),
+	topK: ark.number().int().min(1).max(100),
+	queries: ark.array(query).min(1),
 });
 
 export function evaluateCrops(input: unknown) {

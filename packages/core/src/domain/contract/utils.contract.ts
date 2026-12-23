@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 
 export const utilsContract = {
 	fetchUrl: oc
@@ -13,9 +13,9 @@ export const utilsContract = {
 				description: "指定URLの内容をサーバーから取得し、Blobとして返します。",
 			}),
 		)
-		.input(z.object({ url: z.url() }))
+		.input(ark.object({ url: ark.url() }))
 		.output(
-			z
+			ark
 				.instanceof(Blob)
 				.meta({ type: "string", format: "binary", contentMediaType: "*/*" }),
 		),

@@ -1,18 +1,18 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { mediaTypeSchema } from "./schemas";
 
-export const statisticsPeriodSchema = z.enum(["recent", "all"]);
+export const statisticsPeriodSchema = ark.enum(["recent", "all"]);
 /** Filters and page selection for library statistics. */
-export const statisticsSelectionSchema = z.object({
+export const statisticsSelectionSchema = ark.object({
 	period: statisticsPeriodSchema.optional(),
-	bucket: z.iso.date().optional(),
-	ipId: z.uuid().optional(),
-	characterId: z.uuid().optional(),
-	page: z.int().min(0).max(1_000_000).optional(),
+	bucket: ark.iso.date().optional(),
+	ipId: ark.uuid().optional(),
+	characterId: ark.uuid().optional(),
+	page: ark.int().min(0).max(1_000_000).optional(),
 });
 /** Statistics selection with an IANA time-zone name; defaults to UTC. */
 export const statisticsRequestSchema = statisticsSelectionSchema.extend({
-	timeZone: z
+	timeZone: ark
 		.string()
 		.max(100)
 		.refine((zone) => {
@@ -29,35 +29,45 @@ export const statisticsRequestSchema = statisticsSelectionSchema.extend({
 		.default("UTC"),
 });
 
-const countSchema = z.int().nonnegative();
-const rankedEntitySchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
+const countSchema = ark.int().nonnegative();
+const rankedEntitySchema = ark.object({
+	id: ark.uuid(),
+	name: ark.string(),
 	count: countSchema,
 });
 /** Number of media entries returned per statistics page. */
 export const STATISTICS_PAGE_SIZE = 20;
 /** Trend, rankings and the selected page of media for the requested filters. */
-export const statisticsResponseSchema = z.object({
-	trend: z.array(
-		z.object({
-			bucket: z.iso.date(),
+export const statisticsResponseSchema = ark.object({
+	trend: ark.array(
+		ark.object({
+			bucket: ark.iso.date(),
 			count: countSchema,
 			cumulative: countSchema,
 		}),
 	),
-	models: z.array(
-		z.object({ name: z.string(), count: countSchema, favorites: countSchema }),
+	models: ark.array(
+		ark.object({
+			name: ark.string(),
+			count: countSchema,
+			favorites: countSchema,
+		}),
 	),
-	mediaTypes: z.array(z.object({ type: mediaTypeSchema, count: countSchema })),
-	ips: z.array(rankedEntitySchema),
-	characters: z.array(rankedEntitySchema),
-	media: z.array(
-		z.object({ id: z.uuid(), mediaSourceId: z.uuid(), fileName: z.string() }),
+	mediaTypes: ark.array(
+		ark.object({ type: mediaTypeSchema, count: countSchema }),
 	),
-	hasMore: z.boolean(),
+	ips: ark.array(rankedEntitySchema),
+	characters: ark.array(rankedEntitySchema),
+	media: ark.array(
+		ark.object({
+			id: ark.uuid(),
+			mediaSourceId: ark.uuid(),
+			fileName: ark.string(),
+		}),
+	),
+	hasMore: ark.boolean(),
 });
 
-export type StatisticsSelection = z.infer<typeof statisticsSelectionSchema>;
-export type StatisticsRequest = z.infer<typeof statisticsRequestSchema>;
-export type LibraryStatistics = z.infer<typeof statisticsResponseSchema>;
+export type StatisticsSelection = ark.Output<typeof statisticsSelectionSchema>;
+export type StatisticsRequest = ark.Output<typeof statisticsRequestSchema>;
+export type LibraryStatistics = ark.Output<typeof statisticsResponseSchema>;

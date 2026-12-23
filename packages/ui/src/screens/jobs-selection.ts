@@ -3,9 +3,9 @@ import {
 	jobIdRequestSchema,
 	type JobDto,
 } from "@solid-imager/core/jobs";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-export const jobSelectionSearchSchema = z.object({
+export const jobSelectionSearchSchema = ark.object({
 	jobId: jobIdRequestSchema.shape.id.optional(),
 });
 

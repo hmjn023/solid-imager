@@ -15,7 +15,7 @@ import {
 	taggingResponseSchema,
 } from "@solid-imager/core/tagging";
 import ffmpegPath from "ffmpeg-static";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { apiPathPattern, apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -24,10 +24,10 @@ import {
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-const jobResultSchema = z.object({
+const jobResultSchema = ark.object({
 	status: jobStatusSchema,
-	type: z.string(),
-	error: z.string().nullable(),
+	type: ark.string(),
+	error: ark.string().nullable(),
 });
 
 test("indexes real video thumbnails for tags, character similarity and semantic search", async ({
@@ -144,7 +144,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 				120_000,
 			),
 		);
-		const savedTags = z.array(z.object({ name: z.string() })).parse(
+		const savedTags = ark.array(ark.object({ name: ark.string() })).parse(
 			await callApi("media/getTags", {
 				sourceId,
 				mediaId: videoId,

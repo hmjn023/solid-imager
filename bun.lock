@@ -31,7 +31,6 @@
         "@solid-imager/client": "workspace:*",
         "@solid-imager/core": "workspace:*",
         "incur": "0.12.1",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@types/bun": "1.5.0",
@@ -52,7 +51,6 @@
         "@orpc/mcp": "2.0.0-beta.55",
         "@orpc/openapi": "2.0.0-beta.55",
         "@orpc/server": "2.0.0-beta.55",
-        "@orpc/zod": "2.0.0-beta.55",
         "@scalar/api-reference": "1.89.0",
         "@solid-imager/application": "workspace:*",
         "@solid-imager/client": "workspace:*",
@@ -81,7 +79,6 @@
         "tar-stream": "^3.3.0",
         "uuid": "^14.0.3",
         "yauzl": "^3.4.0",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@ark/aot": "3.0.11",
@@ -135,7 +132,6 @@
         "@tauri-apps/plugin-sql": "^2.7.0",
         "@tauri-apps/plugin-store": "^2.5.1",
         "solid-js": "2.0.5",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@solidjs/vite-plugin": "3.0.1",
@@ -157,7 +153,6 @@
         "@solid-imager/core": "workspace:*",
         "@solid-imager/i18n": "workspace:*",
         "@solid-imager/pixiv-client": "workspace:*",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@solidjs/vite-plugin": "3.0.1",
@@ -203,7 +198,6 @@
         "@orpc/contract": "2.0.0-beta.55",
         "@orpc/openapi": "2.0.0-beta.55",
         "arktype": "3.0.11",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@tanstack/oracles": "0.0.7",
@@ -242,7 +236,6 @@
       "dependencies": {
         "@orpc/client": "2.0.0-beta.55",
         "@solid-imager/core": "workspace:*",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "typescript": "7.1.2",
@@ -271,7 +264,6 @@
         "tailwind-merge": "^3.7.3",
         "tailwindcss-animate": "^1.0.7",
         "uuid": "^14.0.3",
-        "zod": "^4.6.7",
       },
       "devDependencies": {
         "@solidjs/vite-plugin": "3.0.1",
@@ -597,8 +589,6 @@
     "@orpc/server": ["@orpc/server@2.0.0-beta.55", "", { "dependencies": { "@orpc/client": "2.0.0-beta.55", "@orpc/contract": "2.0.0-beta.55", "@orpc/shared": "2.0.0-beta.55", "@standard-server/aws-lambda": "~0.16.0", "@standard-server/core": "~0.16.0", "@standard-server/fastify": "~0.16.0", "@standard-server/fetch": "~0.16.0", "@standard-server/node": "~0.16.0", "@standard-server/peer": "~0.16.0", "cookie": "^2.0.1" }, "peerDependencies": { "crossws": ">=0.3.4", "fastify": ">=5.6.1" }, "optionalPeers": ["crossws", "fastify"] }, "sha512-9bkUW7czuO8r9mNvEUBM8hNE7a875n0xYGuPejUX5r4u5OKAUf8f08skZ2pGJknr/rMy1NIembTHu2o6qgjeoQ=="],
 
     "@orpc/shared": ["@orpc/shared@2.0.0-beta.55", "", { "dependencies": { "@standard-server/shared": "~0.16.0", "type-fest": "^5.10.0" } }, "sha512-lVLkr2lWjTT6McS0Wkip5Kj8PXyDpeJrOnIVBpkFFxKrOQYWj0qazz6jQRY0+WLEN1kDSO6RpwZPcV/w583uhw=="],
-
-    "@orpc/zod": ["@orpc/zod@2.0.0-beta.55", "", { "dependencies": { "@orpc/json-schema": "2.0.0-beta.55" }, "peerDependencies": { "zod": ">=4.5.0" } }, "sha512-lNrIQiZ2T2XLOcdvRA1wCEAPgfU7bTPl/Vhhdku/7tuJpUofUaHx7uLV7+AOjpT0dwUQJgk7fSKiXbP8sKkbnA=="],
 
     "@oxc-parser/binding-android-arm-eabi": ["@oxc-parser/binding-android-arm-eabi@0.148.0", "", { "os": "android", "cpu": "arm" }, "sha512-pHASv9g5pASxb7akHERZNSkrEqPhFaUix98o7d9hbTpolnnFWl7UiRrcMhCsV1+iVO4/cJwKsbKRJTFNs2tdBQ=="],
 

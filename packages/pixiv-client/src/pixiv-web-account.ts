@@ -1,18 +1,18 @@
 import { ORPCError } from "@orpc/client";
 import { pixivUserIdSchema } from "@solid-imager/core/external-viewer";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 const PIXIV_ACCOUNT_URL = "https://www.pixiv.net/ajax/user/self";
-const accountResponse = z.object({
-	userData: z
+const accountResponse = ark.object({
+	userData: ark
 		.object({
-			id: z
-				.union([z.string(), z.number().int().positive()])
+			id: ark
+				.union([ark.string(), ark.number().int().positive()])
 				.transform(String)
 				.pipe(pixivUserIdSchema),
 		})
 		.nullable(),
-	token: z
+	token: ark
 		.string()
 		.regex(/^[\x21-\x7e]{1,512}$/)
 		.optional()

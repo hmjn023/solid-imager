@@ -1,184 +1,197 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { importWorkProgressSchema } from "../jobs/import-batch";
 import { thumbnailSizeSchema } from "../thumbnails/schemas";
 import { mediaSourceSyncStateSchema } from "./schemas";
 
-const sourceScopedEventSchema = z.object({
-	mediaSourceId: z.uuid().optional(),
-	filePath: z.string(),
-	mediaId: z.uuid().optional(),
-	timestamp: z.string().optional(),
+const sourceScopedEventSchema = ark.object({
+	mediaSourceId: ark.uuid().optional(),
+	filePath: ark.string(),
+	mediaId: ark.uuid().optional(),
+	timestamp: ark.string().optional(),
 });
 
 export const mediaAddedEventSchema = sourceScopedEventSchema;
-export type MediaAddedEvent = z.infer<typeof mediaAddedEventSchema>;
+export type MediaAddedEvent = ark.Output<typeof mediaAddedEventSchema>;
 
 export const mediaDeletedEventSchema = sourceScopedEventSchema.extend({
-	mediaId: z.uuid(),
+	mediaId: ark.uuid(),
 });
-export type MediaDeletedEvent = z.infer<typeof mediaDeletedEventSchema>;
+export type MediaDeletedEvent = ark.Output<typeof mediaDeletedEventSchema>;
 
 export const mediaChangedEventSchema = sourceScopedEventSchema;
-export type MediaChangedEvent = z.infer<typeof mediaChangedEventSchema>;
+export type MediaChangedEvent = ark.Output<typeof mediaChangedEventSchema>;
 
-export const mediaCopiedEventSchema = z.object({
-	sourceId: z.uuid().optional(),
-	targetId: z.uuid().optional(),
-	sourceMediaId: z.uuid().optional(),
-	mediaId: z.uuid().optional(),
-	media: z.unknown().optional(),
-	timestamp: z.string().optional(),
+export const mediaCopiedEventSchema = ark.object({
+	sourceId: ark.uuid().optional(),
+	targetId: ark.uuid().optional(),
+	sourceMediaId: ark.uuid().optional(),
+	mediaId: ark.uuid().optional(),
+	media: ark.unknown().optional(),
+	timestamp: ark.string().optional(),
 });
-export type MediaCopiedEvent = z.infer<typeof mediaCopiedEventSchema>;
+export type MediaCopiedEvent = ark.Output<typeof mediaCopiedEventSchema>;
 
 /** Move notification; type identifies the source or target side. */
-export const mediaMovedEventSchema = z.object({
-	type: z.enum(["source", "target"]),
-	sourceId: z.uuid().optional(),
-	targetId: z.uuid().optional(),
-	mediaId: z.uuid().optional(),
-	media: z.unknown().optional(),
-	timestamp: z.string().optional(),
+export const mediaMovedEventSchema = ark.object({
+	type: ark.enum(["source", "target"]),
+	sourceId: ark.uuid().optional(),
+	targetId: ark.uuid().optional(),
+	mediaId: ark.uuid().optional(),
+	media: ark.unknown().optional(),
+	timestamp: ark.string().optional(),
 });
-export type MediaMovedEvent = z.infer<typeof mediaMovedEventSchema>;
+export type MediaMovedEvent = ark.Output<typeof mediaMovedEventSchema>;
 
-export const thumbnailGeneratedEventSchema = z.object({
-	mediaSourceId: z.uuid().optional(),
-	mediaId: z.uuid(),
-	filePath: z.string().optional(),
-	timestamp: z.string().optional(),
+export const thumbnailGeneratedEventSchema = ark.object({
+	mediaSourceId: ark.uuid().optional(),
+	mediaId: ark.uuid(),
+	filePath: ark.string().optional(),
+	timestamp: ark.string().optional(),
 	size: thumbnailSizeSchema.optional(),
 });
-export type ThumbnailGeneratedEvent = z.infer<
+export type ThumbnailGeneratedEvent = ark.Output<
 	typeof thumbnailGeneratedEventSchema
 >;
 
-export const allJobsCompletedEventSchema = z.object({
-	mediaSourceId: z.uuid().optional(),
-	processed: z.number(),
+export const allJobsCompletedEventSchema = ark.object({
+	mediaSourceId: ark.uuid().optional(),
+	processed: ark.number(),
 });
-export type AllJobsCompletedEvent = z.infer<typeof allJobsCompletedEventSchema>;
+export type AllJobsCompletedEvent = ark.Output<
+	typeof allJobsCompletedEventSchema
+>;
 
-export const watcherErrorEventSchema = z.object({
-	mediaSourceId: z.uuid().optional(),
-	error: z.string().optional(),
-	timestamp: z.string().optional(),
+export const watcherErrorEventSchema = ark.object({
+	mediaSourceId: ark.uuid().optional(),
+	error: ark.string().optional(),
+	timestamp: ark.string().optional(),
 });
-export type WatcherErrorEvent = z.infer<typeof watcherErrorEventSchema>;
+export type WatcherErrorEvent = ark.Output<typeof watcherErrorEventSchema>;
 
 /** Reports the current synchronization state of a media source. */
-export const sourceSyncStatusEventSchema = z.object({
-	mediaSourceId: z.uuid(),
+export const sourceSyncStatusEventSchema = ark.object({
+	mediaSourceId: ark.uuid(),
 	status: mediaSourceSyncStateSchema,
-	message: z.string().optional(),
-	timestamp: z.string().optional(),
+	message: ark.string().optional(),
+	timestamp: ark.string().optional(),
 });
-export type SourceSyncStatusEvent = z.infer<typeof sourceSyncStatusEventSchema>;
+export type SourceSyncStatusEvent = ark.Output<
+	typeof sourceSyncStatusEventSchema
+>;
 
 /** Progress counts for a job, with an optional job identifier. */
-export const jobProgressEventSchema = z.object({
-	jobId: z.string().optional(),
-	created: z.boolean().optional(),
-	processed: z.number(),
-	total: z.number(),
-	failed: z.number().int().nonnegative().optional(),
-	cancelled: z.number().int().nonnegative().optional(),
+export const jobProgressEventSchema = ark.object({
+	jobId: ark.string().optional(),
+	created: ark.boolean().optional(),
+	processed: ark.number(),
+	total: ark.number(),
+	failed: ark.number().int().nonnegative().optional(),
+	cancelled: ark.number().int().nonnegative().optional(),
 	importWork: importWorkProgressSchema.optional(),
 });
-export type JobProgressEvent = z.infer<typeof jobProgressEventSchema>;
+export type JobProgressEvent = ark.Output<typeof jobProgressEventSchema>;
 
-export const jobCompletedEventSchema = z.object({
+export const jobCompletedEventSchema = ark.object({
 	/** Internal import work updates its parent instead of refreshing the job list. */
-	importBatchId: z.uuid().optional(),
-	jobId: z.string().optional(),
-	message: z.string().optional(),
+	importBatchId: ark.uuid().optional(),
+	jobId: ark.string().optional(),
+	message: ark.string().optional(),
 });
-export type JobCompletedEvent = z.infer<typeof jobCompletedEventSchema>;
+export type JobCompletedEvent = ark.Output<typeof jobCompletedEventSchema>;
 
-export const jobRetriedEventSchema = z.object({
-	jobId: z.string().optional(),
-	message: z.string().optional(),
+export const jobRetriedEventSchema = ark.object({
+	jobId: ark.string().optional(),
+	message: ark.string().optional(),
 });
-export type JobRetriedEvent = z.infer<typeof jobRetriedEventSchema>;
+export type JobRetriedEvent = ark.Output<typeof jobRetriedEventSchema>;
 
-export const jobFailedEventSchema = z.object({
+export const jobFailedEventSchema = ark.object({
 	/** Internal import work updates its parent instead of refreshing the job list. */
-	importBatchId: z.uuid().optional(),
-	jobId: z.string().optional(),
-	error: z.string().optional(),
+	importBatchId: ark.uuid().optional(),
+	jobId: ark.string().optional(),
+	error: ark.string().optional(),
 });
-export type JobFailedEvent = z.infer<typeof jobFailedEventSchema>;
+export type JobFailedEvent = ark.Output<typeof jobFailedEventSchema>;
 
-export const jobCancelledEventSchema = z.object({
+export const jobCancelledEventSchema = ark.object({
 	/** Internal import work updates its parent instead of refreshing the job list. */
-	importBatchId: z.uuid().optional(),
-	jobId: z.string().optional(),
-	message: z.string().optional(),
+	importBatchId: ark.uuid().optional(),
+	jobId: ark.string().optional(),
+	message: ark.string().optional(),
 });
-export type JobCancelledEvent = z.infer<typeof jobCancelledEventSchema>;
+export type JobCancelledEvent = ark.Output<typeof jobCancelledEventSchema>;
 
-export const downloadErrorEventSchema = z.object({
-	url: z.string(),
-	error: z.string(),
+export const downloadErrorEventSchema = ark.object({
+	url: ark.string(),
+	error: ark.string(),
 });
-export type DownloadErrorEvent = z.infer<typeof downloadErrorEventSchema>;
+export type DownloadErrorEvent = ark.Output<typeof downloadErrorEventSchema>;
 
-export const importRequestCreatedEventSchema = z.object({
-	count: z.number(),
+export const importRequestCreatedEventSchema = ark.object({
+	count: ark.number(),
 });
-export type ImportRequestCreatedEvent = z.infer<
+export type ImportRequestCreatedEvent = ark.Output<
 	typeof importRequestCreatedEventSchema
 >;
 
-export const importRequestProcessedEventSchema = z.object({
-	processedCount: z.number(),
+export const importRequestProcessedEventSchema = ark.object({
+	processedCount: ark.number(),
 });
-export type ImportRequestProcessedEvent = z.infer<
+export type ImportRequestProcessedEvent = ark.Output<
 	typeof importRequestProcessedEventSchema
 >;
 
-export const importRequestDeletedEventSchema = z.object({
-	jobIds: z.array(z.uuid()),
+export const importRequestDeletedEventSchema = ark.object({
+	jobIds: ark.array(ark.uuid()),
 });
-export type ImportRequestDeletedEvent = z.infer<
+export type ImportRequestDeletedEvent = ark.Output<
 	typeof importRequestDeletedEventSchema
 >;
 
 /** Source-scoped event envelope, discriminated by event name. */
-export const sourceEventSchema = z.discriminatedUnion("event", [
-	z.object({ event: z.literal("media-added"), data: mediaAddedEventSchema }),
-	z.object({
-		event: z.literal("media-deleted"),
+export const sourceEventSchema = ark.discriminatedUnion("event", [
+	ark.object({
+		event: ark.literal("media-added"),
+		data: mediaAddedEventSchema,
+	}),
+	ark.object({
+		event: ark.literal("media-deleted"),
 		data: mediaDeletedEventSchema,
 	}),
-	z.object({
-		event: z.literal("media-changed"),
+	ark.object({
+		event: ark.literal("media-changed"),
 		data: mediaChangedEventSchema,
 	}),
-	z.object({ event: z.literal("media-copied"), data: mediaCopiedEventSchema }),
-	z.object({ event: z.literal("media-moved"), data: mediaMovedEventSchema }),
-	z.object({
-		event: z.literal("thumbnail-generated"),
+	ark.object({
+		event: ark.literal("media-copied"),
+		data: mediaCopiedEventSchema,
+	}),
+	ark.object({
+		event: ark.literal("media-moved"),
+		data: mediaMovedEventSchema,
+	}),
+	ark.object({
+		event: ark.literal("thumbnail-generated"),
 		data: thumbnailGeneratedEventSchema,
 	}),
-	z.object({
-		event: z.literal("all-jobs-completed"),
+	ark.object({
+		event: ark.literal("all-jobs-completed"),
 		data: allJobsCompletedEventSchema,
 	}),
-	z.object({
-		event: z.literal("watcher-error"),
+	ark.object({
+		event: ark.literal("watcher-error"),
 		data: watcherErrorEventSchema,
 	}),
-	z.object({
-		event: z.literal("source-sync-status"),
+	ark.object({
+		event: ark.literal("source-sync-status"),
 		data: sourceSyncStatusEventSchema,
 	}),
-	z.object({
-		event: z.literal("download-error"),
+	ark.object({
+		event: ark.literal("download-error"),
 		data: downloadErrorEventSchema,
 	}),
 ]);
-export type SourceEvent = z.infer<typeof sourceEventSchema>;
+export type SourceEvent = ark.Output<typeof sourceEventSchema>;
 export type SourceEventName = SourceEvent["event"];
 /** Payload associated with a particular source event name. */
 export type SourceEventData<TName extends SourceEventName> = Extract<
@@ -200,24 +213,30 @@ export type SourceEventCommand = {
 }[SourceEventName];
 
 /** Job event envelope, discriminated by event name. */
-export const jobEventSchema = z.discriminatedUnion("event", [
-	z.object({ event: z.literal("job-progress"), data: jobProgressEventSchema }),
-	z.object({ event: z.literal("job-retried"), data: jobRetriedEventSchema }),
-	z.object({
-		event: z.literal("job-cancellation-requested"),
+export const jobEventSchema = ark.discriminatedUnion("event", [
+	ark.object({
+		event: ark.literal("job-progress"),
+		data: jobProgressEventSchema,
+	}),
+	ark.object({
+		event: ark.literal("job-retried"),
+		data: jobRetriedEventSchema,
+	}),
+	ark.object({
+		event: ark.literal("job-cancellation-requested"),
 		data: jobCancelledEventSchema,
 	}),
-	z.object({
-		event: z.literal("job-completed"),
+	ark.object({
+		event: ark.literal("job-completed"),
 		data: jobCompletedEventSchema,
 	}),
-	z.object({ event: z.literal("job-failed"), data: jobFailedEventSchema }),
-	z.object({
-		event: z.literal("job-cancelled"),
+	ark.object({ event: ark.literal("job-failed"), data: jobFailedEventSchema }),
+	ark.object({
+		event: ark.literal("job-cancelled"),
 		data: jobCancelledEventSchema,
 	}),
 ]);
-export type JobEvent = z.infer<typeof jobEventSchema>;
+export type JobEvent = ark.Output<typeof jobEventSchema>;
 export type JobEventName = JobEvent["event"];
 /** Payload associated with a particular job event name. */
 export type JobEventData<TName extends JobEventName> = Extract<
@@ -226,21 +245,21 @@ export type JobEventData<TName extends JobEventName> = Extract<
 >["data"];
 
 /** Import request event envelope, discriminated by event name. */
-export const importEventSchema = z.discriminatedUnion("event", [
-	z.object({
-		event: z.literal("import-request:created"),
+export const importEventSchema = ark.discriminatedUnion("event", [
+	ark.object({
+		event: ark.literal("import-request:created"),
 		data: importRequestCreatedEventSchema,
 	}),
-	z.object({
-		event: z.literal("import-request:processed"),
+	ark.object({
+		event: ark.literal("import-request:processed"),
 		data: importRequestProcessedEventSchema,
 	}),
-	z.object({
-		event: z.literal("import-request:deleted"),
+	ark.object({
+		event: ark.literal("import-request:deleted"),
 		data: importRequestDeletedEventSchema,
 	}),
 ]);
-export type ImportEvent = z.infer<typeof importEventSchema>;
+export type ImportEvent = ark.Output<typeof importEventSchema>;
 export type ImportEventName = ImportEvent["event"];
 /** Payload associated with a particular import event name. */
 export type ImportEventData<TName extends ImportEventName> = Extract<

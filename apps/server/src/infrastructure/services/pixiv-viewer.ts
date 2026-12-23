@@ -10,14 +10,14 @@ import {
 	type PixivBookmarksRequest,
 	type PixivFeed,
 } from "@solid-imager/core/external-viewer";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { pixivSessions, readPixivBookmarkToken } from "./pixiv-sessions";
 
 const cardsSchema = pixivSearchResultSchema.pick({
 	posts: true,
 	hasNextPage: true,
 });
-const bookmarkTagsSchema = z.array(z.string());
+const bookmarkTagsSchema = ark.array(ark.string());
 
 export function pixivViewerService(token?: string, signal?: AbortSignal) {
 	const account = token ? pixivSessions.account(token) : undefined;

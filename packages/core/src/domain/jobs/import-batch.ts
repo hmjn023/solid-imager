@@ -1,16 +1,16 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import type { Job } from "./run-ports";
 
-export const importBatchContextSchema = z.object({
-	importBatchId: z.uuid(),
-	importTargetId: z.uuid(),
+export const importBatchContextSchema = ark.object({
+	importBatchId: ark.uuid(),
+	importTargetId: ark.uuid(),
 });
-export type ImportBatchContext = z.infer<typeof importBatchContextSchema>;
+export type ImportBatchContext = ark.Output<typeof importBatchContextSchema>;
 
-export const importWorkProgressSchema = z.object({
-	settled: z.number().int().nonnegative(),
-	total: z.number().int().nonnegative(),
-	completionRatio: z
+export const importWorkProgressSchema = ark.object({
+	settled: ark.number().int().nonnegative(),
+	total: ark.number().int().nonnegative(),
+	completionRatio: ark
 		.number()
 		.min(0)
 		.max(1)
@@ -19,7 +19,7 @@ export const importWorkProgressSchema = z.object({
 			"Target progress, with a fixed share reserved for each possible stage.",
 		),
 });
-export type ImportWorkProgress = z.infer<typeof importWorkProgressSchema>;
+export type ImportWorkProgress = ark.Output<typeof importWorkProgressSchema>;
 
 export function readImportBatch(job: Pick<Job, "payload" | "parentId">) {
 	if (!job.parentId) return undefined;

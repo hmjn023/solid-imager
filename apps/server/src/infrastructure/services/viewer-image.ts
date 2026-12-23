@@ -1,10 +1,10 @@
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 import { logger } from "~/infrastructure/logger";
 
 export async function serveViewerImage(
 	url: string,
 	signal: AbortSignal | undefined,
-	urlSchema: z.ZodType<string>,
+	urlSchema: ark.Schema<string, unknown>,
 	headers: Record<string, string>,
 	fetchImage: typeof fetch = fetch,
 ) {

@@ -44,4 +44,4 @@ git grep -nE '(from[[:space:]]+|import\([[:space:]]*)"@solid-imager/(core/domain
 | `MediaMaintenanceRepository` | メタデータ欠落・インデックス・パスの列挙 | 起動時の保守は欠落メタデータとサムネイルの対象を列挙する |
 | `MediaBulkRepository` | 一括更新・削除・移動・タグ付け | server の一括操作は `findByIds` で所属ソースを確認してから書き込む |
 
-server は `createMediaService` が返す `IMediaService` を利用する。検索・アップロード・転送のクラスとその依存型は application 内に置く。facade の検索と更新は Zod の入力型を受け取り、ユースケースで検証する。repository が受け取るのは既定値の入った検索条件や `Date` に変換済みの更新データになる。
+server は `createMediaService` が返す `IMediaService` を利用する。検索・アップロード・転送のクラスとその依存型は application 内に置く。facade の検索と更新は ArkType の入力型を受け取り、ユースケースで検証する。repository が受け取るのは既定値の入った検索条件や `Date` に変換済みの更新データになる。

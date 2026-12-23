@@ -1,23 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { configureClientValidationLocale } from "./validation-locale";
 
-const originalConfig = { ...z.config() };
+const originalConfig = ark.getLocale();
 afterEach(() => {
-	z.config(originalConfig);
+	ark.setLocale(originalConfig);
 	vi.unstubAllGlobals();
 });
 
 describe("validation language", () => {
 	it("keeps SSR validation configuration request-independent", () => {
-		const initial = z.config().localeError;
+		const initial = ark.getLocale();
 		configureClientValidationLocale("ja");
-		expect(z.config().localeError).toBe(initial);
+		expect(ark.getLocale()).toBe(initial);
 	});
 
 	it("formats the same client-side constraint in the selected language", () => {
 		vi.stubGlobal("document", {});
-		const schema = z.number().min(1);
+		const schema = ark.number().min(1);
 		configureClientValidationLocale("ja");
 		const japanese = schema.safeParse(0).error?.issues[0].message ?? "";
 		expect(japanese).toMatch(/[ぁ-んァ-ヶ一-龠]/);

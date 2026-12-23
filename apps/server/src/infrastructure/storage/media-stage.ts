@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq, sql, or } from "drizzle-orm";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { activeRuns, bindJsonb } from "@solid-imager/db";
 import { mediaPublications } from "@solid-imager/db/schema";
 import { db } from "../db";
@@ -10,9 +10,9 @@ import { videoCheckpointSchema } from "./video-checkpoint";
 
 export const STAGE_DIRECTORY =
 	/^\.(?:solid-imager|xtracter-ugoira)-[a-zA-Z0-9]{6}$/;
-const stageIntent = z.object({
-	kind: z.literal("staging"),
-	owner: z.object({ jobId: z.uuid(), token: z.uuid() }).optional(),
+const stageIntent = ark.object({
+	kind: ark.literal("staging"),
+	owner: ark.object({ jobId: ark.uuid(), token: ark.uuid() }).optional(),
 });
 const staging = (id: string) =>
 	and(eq(mediaPublications.id, id), sql`intent->>'kind' = 'staging'`);

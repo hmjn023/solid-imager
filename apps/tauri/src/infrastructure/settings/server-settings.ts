@@ -5,7 +5,7 @@ import {
 	SCALAR_DOCS_PATH,
 } from "@solid-imager/core/http";
 import { Store } from "@tauri-apps/plugin-store";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { getBuildTimeServerUrl } from "~/infrastructure/api-base";
 import { removeDatabaseFile } from "~/infrastructure/db/database-files";
 import { replacePersistence } from "~/infrastructure/db/persistence";
@@ -15,13 +15,13 @@ const SETTINGS_FILE = "settings.json";
 const SETTINGS_KEY = "serverSettings";
 const SETTINGS_VERSION = 1;
 
-const serverConnectionSchema = z.object({
-	id: z.string().trim().min(1),
-	name: z.string().trim().min(1).max(100),
-	baseUrl: z
+const serverConnectionSchema = ark.object({
+	id: ark.string().trim().min(1),
+	name: ark.string().trim().min(1).max(100),
+	baseUrl: ark
 		.string()
 		.trim()
-		.pipe(z.url())
+		.pipe(ark.url())
 		.refine(
 			(value) => {
 				const parsed = new URL(value);
@@ -37,16 +37,16 @@ const serverConnectionSchema = z.object({
 		),
 });
 
-const serverSettingsSchema = z.object({
-	schemaVersion: z.literal(SETTINGS_VERSION),
-	activeServerId: z.string().trim().min(1).nullable(),
-	servers: z.array(serverConnectionSchema),
+const serverSettingsSchema = ark.object({
+	schemaVersion: ark.literal(SETTINGS_VERSION),
+	activeServerId: ark.string().trim().min(1).nullable(),
+	servers: ark.array(serverConnectionSchema),
 });
 
 /** A named server profile with a normalized HTTP(S) URL and stable cache identity. */
-export type ServerConnection = z.infer<typeof serverConnectionSchema>;
+export type ServerConnection = ark.Output<typeof serverConnectionSchema>;
 /** Persisted server profiles and the selected profile, if any. */
-export type ServerSettings = z.infer<typeof serverSettingsSchema>;
+export type ServerSettings = ark.Output<typeof serverSettingsSchema>;
 
 let settings: ServerSettings | null = null;
 let storePromise: Promise<Store> | null = null;

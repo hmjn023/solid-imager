@@ -1,13 +1,13 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 /** Internal user record containing a password; do not expose directly as an API response. */
-export const userSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	email: z.email(),
-	password: z.string(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+export const userSchema = ark.object({
+	id: ark.uuid(),
+	name: ark.string(),
+	email: ark.email(),
+	password: ark.string(),
+	createdAt: ark.coerce.date(),
+	updatedAt: ark.coerce.date(),
 });
 
 export const newUserSchema = userSchema.omit({
@@ -18,6 +18,6 @@ export const newUserSchema = userSchema.omit({
 
 export const updateUserSchema = newUserSchema.partial();
 
-export type User = z.infer<typeof userSchema>;
-export type NewUser = z.infer<typeof newUserSchema>;
-export type UpdateUser = z.infer<typeof updateUserSchema>;
+export type User = ark.Output<typeof userSchema>;
+export type NewUser = ark.Output<typeof newUserSchema>;
+export type UpdateUser = ark.Output<typeof updateUserSchema>;

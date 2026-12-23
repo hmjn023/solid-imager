@@ -3,7 +3,7 @@ import { retryPayload } from "~/infrastructure/jobs/job-payloads";
 import { bindJsonb, activeClaim, jobClock } from "@solid-imager/db";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	importWorkOwner,
 	readImportBatch,
@@ -122,7 +122,9 @@ export async function replayImportSubmission(job: Job) {
 		if (!relativePath) {
 			// Older scan reservations stored only the basename. Resolve it only if unique.
 			const target = await JobRepository.findById(owner.importTargetId);
-			const { label } = z.object({ label: z.string() }).parse(target?.payload);
+			const { label } = ark
+				.object({ label: ark.string() })
+				.parse(target?.payload);
 			const { scanFiles } = await import("./directory-sync-service");
 			for await (const candidate of scanFiles(basePath)) {
 				if (path.basename(candidate) !== label) continue;

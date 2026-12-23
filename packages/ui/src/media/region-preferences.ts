@@ -1,10 +1,10 @@
 import { regionExtractionSchema } from "@solid-imager/core/tagging";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { createSignal } from "solid-js";
 const key = "solid-imager.region-preferences.v1";
 const schema = regionExtractionSchema.extend({
-	transparent: z.boolean(),
-	showExcluded: z.boolean(),
+	transparent: ark.boolean(),
+	showExcluded: ark.boolean(),
 });
 const defaults = {
 	ccip: false,

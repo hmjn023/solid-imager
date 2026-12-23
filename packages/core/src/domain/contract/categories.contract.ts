@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import { newCategorySchema, updateCategorySchema } from "../categories/schemas";
 
 export const categoriesContract = {
@@ -24,7 +24,7 @@ export const categoriesContract = {
 				description: "UUIDで指定したカテゴリの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(ark.object({ id: ark.uuid() })),
 
 	create: oc
 		.meta(
@@ -49,8 +49,8 @@ export const categoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			ark.object({
+				id: ark.uuid(),
 				data: updateCategorySchema,
 			}),
 		),
@@ -65,6 +65,6 @@ export const categoriesContract = {
 				description: "UUIDで指定したカテゴリを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
-		.output(z.object({ success: z.boolean() })),
+		.input(ark.object({ id: ark.uuid() }))
+		.output(ark.object({ success: ark.boolean() })),
 };

@@ -5,27 +5,27 @@ import type {
 	S3Connection,
 	SftpConnection,
 } from "@solid-imager/core/sources";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
 // すべての接続情報の方をまとめたUnion型
 export type ConnectionInfo = LocalConnection | SftpConnection | S3Connection;
 
 // ファイルやディレクトリの基本的な情報
-export const mediaSourceEntrySchema = z.object({
+export const mediaSourceEntrySchema = ark.object({
 	// フルパス
-	path: z.string(),
+	path: ark.string(),
 	// ディレクトリかどうか
-	isDirectory: z.boolean(),
+	isDirectory: ark.boolean(),
 	// ファイルサイズ
-	size: z.number(),
+	size: ark.number(),
 	// 更新日時
-	lastModified: z.date(),
+	lastModified: ark.date(),
 });
 
 /**
  * Represents basic information about a file or directory within a media source.
  */
-export type MediaSourceEntry = z.infer<typeof mediaSourceEntrySchema>;
+export type MediaSourceEntry = ark.Output<typeof mediaSourceEntrySchema>;
 
 // ドライバのインターフェース定義 (メソッドを持つため TypeScript の type のまま残す)
 /**

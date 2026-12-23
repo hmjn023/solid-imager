@@ -8,7 +8,7 @@ import {
 	mediaDumpItemSchema,
 	mediaSearchResponseSchema,
 } from "@solid-imager/core/media";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { apiPathPattern, apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -18,12 +18,12 @@ import {
 import { expect, test, waitForAppHydration } from "./support/test";
 
 const run = promisify(execFile);
-const restoreJobSchema = z.object({
-	id: z.uuid(),
-	type: z.literal("source_restore"),
-	mediaSourceId: z.uuid(),
+const restoreJobSchema = ark.object({
+	id: ark.uuid(),
+	type: ark.literal("source_restore"),
+	mediaSourceId: ark.uuid(),
 	status: jobStatusSchema,
-	error: z.string().nullable(),
+	error: ark.string().nullable(),
 });
 
 test("restores an archive's original media and metadata into the selected source", async ({
@@ -93,8 +93,8 @@ test("restores an archive's original media and metadata into the selected source
 		const readSourceCount = async () => {
 			const listed = await apiRequest(request, "sources/list");
 			await expect(listed).toBeOK();
-			return z
-				.array(z.object({ id: z.uuid(), mediaCount: z.number() }))
+			return ark
+				.array(ark.object({ id: ark.uuid(), mediaCount: ark.number() }))
 				.parse(await listed.json())
 				.find((source) => source.id === sourceId)?.mediaCount;
 		};

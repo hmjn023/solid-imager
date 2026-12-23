@@ -1,52 +1,54 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { pixivUserIdSchema } from "./pixiv-session";
 
-export const pixivFeedSchema = z.enum([
+export const pixivFeedSchema = ark.enum([
 	"daily",
 	"weekly",
 	"monthly",
 	"rookie",
 	"follow",
 ]);
-export type PixivFeed = z.infer<typeof pixivFeedSchema>;
+export type PixivFeed = ark.Output<typeof pixivFeedSchema>;
 
-export const pixivBookmarkVisibilitySchema = z.enum(["public", "private"]);
-export const pixivBookmarkFilterSchema = z.object({
+export const pixivBookmarkVisibilitySchema = ark.enum(["public", "private"]);
+export const pixivBookmarkFilterSchema = ark.object({
 	visibility: pixivBookmarkVisibilitySchema,
-	tag: z.string().max(200).default(""),
+	tag: ark.string().max(200).default(""),
 });
-export type PixivBookmarkFilter = z.infer<typeof pixivBookmarkFilterSchema>;
+export type PixivBookmarkFilter = ark.Output<typeof pixivBookmarkFilterSchema>;
 
-export const externalSearchSchema = z.object({
+export const externalSearchSchema = ark.object({
 	pixivFeed: pixivFeedSchema.optional(),
-	tags: z.string().trim().max(1000).default(""),
-	page: z.number().int().min(1).max(1000).default(1),
+	tags: ark.string().trim().max(1000).default(""),
+	page: ark.number().int().min(1).max(1000).default(1),
 });
-export const viewerProviderSchema = z.enum(["danbooru", "pixiv"]);
-export type ViewerProvider = z.infer<typeof viewerProviderSchema>;
-export type ExternalSearch = z.infer<typeof externalSearchSchema>;
+export const viewerProviderSchema = ark.enum(["danbooru", "pixiv"]);
+export type ViewerProvider = ark.Output<typeof viewerProviderSchema>;
+export type ExternalSearch = ark.Output<typeof externalSearchSchema>;
 export const pixivBookmarksRequestSchema = pixivBookmarkFilterSchema.extend({
 	page: externalSearchSchema.shape.page,
 });
-export type PixivBookmarksRequest = z.infer<typeof pixivBookmarksRequestSchema>;
+export type PixivBookmarksRequest = ark.Output<
+	typeof pixivBookmarksRequestSchema
+>;
 export const viewerRequestSchema = externalSearchSchema.extend({
 	provider: viewerProviderSchema,
-	literalPixivTag: z.boolean().optional(),
+	literalPixivTag: ark.boolean().optional(),
 	pixivUserId: pixivUserIdSchema.optional(),
-	choices: z
-		.record(z.string().min(1).max(200), z.string().min(1).max(200))
+	choices: ark
+		.record(ark.string().min(1).max(200), ark.string().min(1).max(200))
 		.optional(),
 });
-export const viewerTagSchema = z.object({
-	name: z.string(),
-	category: z.number().int().nullable(),
-	postCount: z.number().int().nonnegative().nullable(),
+export const viewerTagSchema = ark.object({
+	name: ark.string(),
+	category: ark.number().int().nullable(),
+	postCount: ark.number().int().nonnegative().nullable(),
 });
-export type ViewerTag = z.infer<typeof viewerTagSchema>;
-export const tagMappingSchema = z.object({
-	tag: z.string(),
-	names: z.array(z.string()),
-	selected: z.string(),
-	source: z.enum(["wiki", "snapshot", "literal"]),
+export type ViewerTag = ark.Output<typeof viewerTagSchema>;
+export const tagMappingSchema = ark.object({
+	tag: ark.string(),
+	names: ark.array(ark.string()),
+	selected: ark.string(),
+	source: ark.enum(["wiki", "snapshot", "literal"]),
 });
-export type TagMapping = z.infer<typeof tagMappingSchema>;
+export type TagMapping = ark.Output<typeof tagMappingSchema>;

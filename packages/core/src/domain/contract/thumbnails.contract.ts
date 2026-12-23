@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	generateThumbnailsRequestSchema,
 	generateThumbnailsResponseSchema,
@@ -32,5 +32,5 @@ export const thumbnailsContract = {
 					"指定したメディアソースのサムネイルキャッシュを削除します。",
 			}),
 		)
-		.input(z.object({ sourceId: z.uuid() })),
+		.input(ark.object({ sourceId: ark.uuid() })),
 };

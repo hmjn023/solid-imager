@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { searchGroupSchema } from "./criteria";
 import {
 	getSearchConditionFromState,
@@ -8,14 +8,14 @@ import { defaultState, searchStateSchema, type SearchState } from "./schema";
 
 // Keep the existing storage keys and accept sessions written before the
 // source, mode, and similarity fields were recorded.
-const searchSessionSchema = z.object({
+const searchSessionSchema = ark.object({
 	value: searchGroupSchema,
 	mode: searchStateSchema.shape.mode.optional(),
 	sort: searchStateSchema.shape.sortBy.optional(),
 	order: searchStateSchema.shape.sortOrder.optional(),
-	selectedSource: z.string().optional().catch(undefined),
-	similarityAnchorMediaId: z.string().nullable().catch(null),
-	similarityAnchorRegionId: z.uuid().nullable().catch(null),
+	selectedSource: ark.string().optional().catch(undefined),
+	similarityAnchorMediaId: ark.string().nullable().catch(null),
+	similarityAnchorRegionId: ark.uuid().nullable().catch(null),
 	similarityTopK: searchStateSchema.shape.similarityTopK.catch(
 		defaultState.similarityTopK,
 	),
@@ -25,14 +25,14 @@ const searchSessionSchema = z.object({
 	similarityScope: searchStateSchema.shape.similarityScope.catch(
 		defaultState.similarityScope,
 	),
-	semanticQuery: z
+	semanticQuery: ark
 		.string()
 		.transform((query) => query.slice(0, 2000))
 		.catch(defaultState.semanticQuery),
 });
 
 export function encodeSearchSession(state: SearchState): string {
-	const data: z.output<typeof searchSessionSchema> = {
+	const data: ark.Output<typeof searchSessionSchema> = {
 		value: getSearchConditionFromState(state) ?? {
 			type: "group",
 			operator: "and",

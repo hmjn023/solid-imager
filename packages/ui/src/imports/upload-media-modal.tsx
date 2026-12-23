@@ -2,7 +2,7 @@ import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
 import type { FileInputValueChangeDetails } from "@ui-sdk/solid/file-input";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { Button } from "../primitives/button";
 import {
 	Dialog,
@@ -192,7 +192,7 @@ export function UploadMediaModalContent(props: UploadMediaModalContentProps) {
 				open &&
 				canFetch &&
 				url &&
-				z.url().safeParse(url).success &&
+				ark.url().safeParse(url).success &&
 				url !== draft.lastFetchedUrl()
 			)
 				void handleUrlFetch(url);

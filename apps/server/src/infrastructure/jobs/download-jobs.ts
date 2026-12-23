@@ -33,7 +33,7 @@ import {
 	getMediaTypeFromExtension,
 } from "@solid-imager/core/media/files";
 import { asyncPool, isRecord } from "@solid-imager/core/utils";
-import type { z } from "zod";
+import type * as ark from "@solid-imager/core/validation";
 import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
@@ -71,7 +71,7 @@ const MEDIA_EXTENSION_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
 	"video/webm": ".webm",
 };
 
-type DownloadRegistration = z.infer<typeof savedDownloadRegistration>;
+type DownloadRegistration = ark.Output<typeof savedDownloadRegistration>;
 
 type PostReference = NonNullable<ReturnType<typeof getTwitterPostReference>>;
 

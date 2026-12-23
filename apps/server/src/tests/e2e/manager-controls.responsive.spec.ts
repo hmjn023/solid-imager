@@ -1,6 +1,6 @@
 import { apiPathPattern, apiRequest } from "./support/api";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { E2E_SOURCE_NAME } from "./support/fixture";
 import {
 	editSelectedManagerItem,
@@ -8,7 +8,7 @@ import {
 } from "./support/manager-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-const entityIdResponse = z.object({ id: z.uuid() });
+const entityIdResponse = ark.object({ id: ark.uuid() });
 
 test("manager source selectors expose all sources only where supported", async ({
 	page,

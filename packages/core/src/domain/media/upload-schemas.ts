@@ -1,49 +1,49 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 /** Existing file and suggested alternative name when an upload conflicts. */
-export const conflictSchema = z.object({
-	existingFile: z.string(),
-	suggestedName: z.string(),
+export const conflictSchema = ark.object({
+	existingFile: ark.string(),
+	suggestedName: ark.string(),
 });
-export type Conflict = z.infer<typeof conflictSchema>;
+export type Conflict = ark.Output<typeof conflictSchema>;
 
 // Base schema definition for shared fields
 const baseUploadFields = {
-	description: z.string().optional(),
+	description: ark.string().optional(),
 	// Allow valid URL or empty string (which acts as "no URL")
-	sourceUrl: z.url("Invalid URL format").or(z.literal("")).optional(),
+	sourceUrl: ark.url("Invalid URL format").or(ark.literal("")).optional(),
 };
 
 /** UI form values; an empty source URL means no source URL. */
-export const uploadMediaFormSchema = z.object({
-	description: z.string(),
+export const uploadMediaFormSchema = ark.object({
+	description: ark.string(),
 	// Allow valid URL or empty string (which acts as "no URL")
-	sourceUrl: z.url("Invalid URL format").or(z.literal("")),
-	filename: z.string().min(1, "Filename is required"),
-	overwrite: z.boolean(),
-	autoIncrement: z.boolean(),
+	sourceUrl: ark.url("Invalid URL format").or(ark.literal("")),
+	filename: ark.string().min(1, "Filename is required"),
+	overwrite: ark.boolean(),
+	autoIncrement: ark.boolean(),
 });
-export type UploadMediaFormData = z.infer<typeof uploadMediaFormSchema>;
+export type UploadMediaFormData = ark.Output<typeof uploadMediaFormSchema>;
 
 /**
  * FormData fields for upload. Boolean options are true only when their
  * stringified value equals `true` case-insensitively; an empty source URL is allowed.
  */
-export const uploadMediaRequestSchema = z.object({
+export const uploadMediaRequestSchema = ark.object({
 	...baseUploadFields,
-	filename: z.string().optional(),
-	autoIncrement: z
-		.preprocess((val) => String(val).toLowerCase() === "true", z.boolean())
+	filename: ark.string().optional(),
+	autoIncrement: ark
+		.preprocess((val) => String(val).toLowerCase() === "true", ark.boolean())
 		.optional(),
-	overwrite: z
-		.preprocess((val) => String(val).toLowerCase() === "true", z.boolean())
+	overwrite: ark
+		.preprocess((val) => String(val).toLowerCase() === "true", ark.boolean())
 		.optional(),
 });
-export type UploadMediaRequest = z.infer<typeof uploadMediaRequestSchema>;
+export type UploadMediaRequest = ark.Output<typeof uploadMediaRequestSchema>;
 
-export const uploadResponseSchema = z.object({
-	success: z.boolean(),
-	filePath: z.string(),
+export const uploadResponseSchema = ark.object({
+	success: ark.boolean(),
+	filePath: ark.string(),
 	conflict: conflictSchema.optional(),
 });
-export type UploadResponse = z.infer<typeof uploadResponseSchema>;
+export type UploadResponse = ark.Output<typeof uploadResponseSchema>;

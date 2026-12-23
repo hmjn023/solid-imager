@@ -1,19 +1,21 @@
+import { commandSchema } from "../command-schema";
 import { renderStatus } from "./human-output";
-import { Cli, z } from "incur";
+import { Cli } from "incur";
+import * as ark from "@solid-imager/core/validation";
 import { getClient } from "../orpc-client.ts";
 import { getErrorMessage, globalOptions } from "../utils.ts";
 
 import type { BasicContext } from "./media.ts";
 
-const tagArgs = z.object({ mediaId: z.string() });
+const tagArgs = ark.object({ mediaId: ark.string() });
 const tagOptions = globalOptions.extend({
-	mediaSourceId: z
+	mediaSourceId: ark
 		.string()
 		.describe("The source ID of the media (required by API)"),
 });
 
 export const tagHandler = async (
-	c: BasicContext<z.infer<typeof tagArgs>, z.infer<typeof tagOptions>>,
+	c: BasicContext<ark.Output<typeof tagArgs>, ark.Output<typeof tagOptions>>,
 ) => {
 	const rpc = getClient(c.options.remote);
 	try {
@@ -28,7 +30,7 @@ export const tagHandler = async (
 };
 
 export const statusHandler = async (
-	c: BasicContext<Record<string, never>, z.infer<typeof globalOptions>>,
+	c: BasicContext<Record<string, never>, ark.Output<typeof globalOptions>>,
 ) => {
 	try {
 		const details = await getClient(c.options.remote)
@@ -49,13 +51,13 @@ export const statusHandler = async (
 export const aiCmd = Cli.create("ai", { description: "AI processing tools" })
 	.command("tag", {
 		description: "Trigger AI tagging for a remote media file",
-		args: tagArgs,
-		options: tagOptions,
+		args: commandSchema(tagArgs),
+		options: commandSchema(tagOptions),
 		run: tagHandler,
 	})
 	.command("status", {
 		description: "Check AI service health",
-		options: globalOptions,
+		options: commandSchema(globalOptions),
 		run: statusHandler,
 		render: renderStatus,
 	});

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 const defaultHttpTools = [
 	"list_sources",
@@ -18,28 +18,28 @@ const defaultWebTools = [
 	"get_current_view",
 	"open_media",
 ];
-const toolNames = z.array(z.string().min(1));
+const toolNames = ark.array(ark.string().min(1));
 /** Partial replacement of the enabled HTTP and web tool name lists. */
-export const mcpConfigUpdateSchema = z
+export const mcpConfigUpdateSchema = ark
 	.object({ http: toolNames, web: toolNames })
 	.partial();
 /** Enabled tool names per transport, with defaults applied to omitted lists. */
-export const mcpConfigSchema = z.object({
+export const mcpConfigSchema = ark.object({
 	http: toolNames.default(defaultHttpTools),
 	web: toolNames.default(defaultWebTools),
 });
-export type McpConfig = z.infer<typeof mcpConfigSchema>;
-export const mcpToolInfoSchema = z.object({
-	name: z.string(),
-	title: z.string(),
-	group: z.string(),
-	webOnly: z.boolean(),
+export type McpConfig = ark.Output<typeof mcpConfigSchema>;
+export const mcpToolInfoSchema = ark.object({
+	name: ark.string(),
+	title: ark.string(),
+	group: ark.string(),
+	webOnly: ark.boolean(),
 });
-export type McpToolInfo = z.infer<typeof mcpToolInfoSchema>;
+export type McpToolInfo = ark.Output<typeof mcpToolInfoSchema>;
 /** Web-exposed tool metadata, including its input schema and read-only annotation. */
 export const webToolInfoSchema = mcpToolInfoSchema.extend({
-	description: z.string(),
-	inputSchema: z.record(z.string(), z.unknown()),
-	readOnly: z.boolean(),
+	description: ark.string(),
+	inputSchema: ark.record(ark.string(), ark.unknown()),
+	readOnly: ark.boolean(),
 });
-export type WebToolInfo = z.infer<typeof webToolInfoSchema>;
+export type WebToolInfo = ark.Output<typeof webToolInfoSchema>;

@@ -1,20 +1,20 @@
 import { similarityModelSchema } from "@solid-imager/core/search";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import {
 	readUiStorageValue,
 	removeUiStorageValue,
 	UI_STORAGE_KEYS,
 } from "../shared/ui-storage";
 
-const managerBatchRunSchema = z.object({
-	jobId: z.uuid(),
-	tab: z.enum(["tagging", "vectors", "thumbnails"]),
+const managerBatchRunSchema = ark.object({
+	jobId: ark.uuid(),
+	tab: ark.enum(["tagging", "vectors", "thumbnails"]),
 	vectorModel: similarityModelSchema,
-	mediaSourceId: z.uuid().optional(),
-	force: z.boolean(),
+	mediaSourceId: ark.uuid().optional(),
+	force: ark.boolean(),
 });
 
-export type ManagerBatchRun = z.infer<typeof managerBatchRunSchema>;
+export type ManagerBatchRun = ark.Output<typeof managerBatchRunSchema>;
 
 /**
  * Reads the resumable batch from storage; malformed or outdated data is removed.

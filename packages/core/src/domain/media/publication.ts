@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { addMediaRequestSchema } from "./schemas";
 import { uploadMediaRequestSchema } from "./upload-schemas";
 
@@ -9,24 +9,24 @@ export const savedDownloadRegistration = addMediaRequestSchema.pick({
 	sourceUrls: true,
 });
 
-const claim = z.object({
-	workId: z.uuid(),
-	claimToken: z.uuid(),
-	attempt: z.number().int().positive(),
+const claim = ark.object({
+	workId: ark.uuid(),
+	claimToken: ark.uuid(),
+	attempt: ark.number().int().positive(),
 });
 
 /** Only the fields needed to resume registration or recover the producer checkpoint. */
-export const publicationIntentSchema = z.discriminatedUnion("kind", [
+export const publicationIntentSchema = ark.discriminatedUnion("kind", [
 	uploadMediaRequestSchema
 		.pick({ description: true, sourceUrl: true })
-		.extend({ kind: z.literal("upload") }),
-	claim.extend({ kind: z.literal("import_upload") }),
+		.extend({ kind: ark.literal("upload") }),
+	claim.extend({ kind: ark.literal("import_upload") }),
 	claim.extend({
-		kind: z.literal("downloadImage"),
+		kind: ark.literal("downloadImage"),
 		savedDownload: savedDownloadRegistration,
 	}),
 ]);
-export type PublicationIntent = z.infer<typeof publicationIntentSchema>;
+export type PublicationIntent = ark.Output<typeof publicationIntentSchema>;
 
 /** After publication, an interrupted reservation can resume without another client submission. */
 export function uploadCheckpoint(savedUploadPath: string) {

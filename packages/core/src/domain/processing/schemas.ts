@@ -1,153 +1,157 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { mediaTypeSchema } from "../media/schemas";
 
-const version = z.number().int().positive();
+const version = ark.number().int().positive();
 const ai = {
-	model: z.string().min(1),
-	modelRevision: z.string().min(1),
-	provider: z.string().min(1),
-	device: z.string().nullable(),
+	model: ark.string().min(1),
+	modelRevision: ark.string().min(1),
+	provider: ark.string().min(1),
+	device: ark.string().nullable(),
 };
-export const mediaTaskSchema = z.discriminatedUnion("kind", [
-	z.strictObject({
-		kind: z.literal("metadata"),
+export const mediaTaskSchema = ark.discriminatedUnion("kind", [
+	ark.strictObject({
+		kind: ark.literal("metadata"),
 		schemaVersion: version,
-		positiveNodeTypes: z.array(z.string()),
-		negativeKeywords: z.array(z.string()),
-		negativeTags: z.array(z.string()),
+		positiveNodeTypes: ark.array(ark.string()),
+		negativeKeywords: ark.array(ark.string()),
+		negativeTags: ark.array(ark.string()),
 	}),
-	z.strictObject({
-		kind: z.literal("thumbnail"),
+	ark.strictObject({
+		kind: ark.literal("thumbnail"),
 		schemaVersion: version,
-		directory: z.string().min(1),
+		directory: ark.string().min(1),
 		size: version,
-		quality: z.number().int().min(1).max(100),
+		quality: ark.number().int().min(1).max(100),
 	}),
-	z.strictObject({
-		kind: z.literal("tagging"),
+	ark.strictObject({
+		kind: ark.literal("tagging"),
 		schemaVersion: version,
 		...ai,
-		threshold: z.number().min(0).max(1).nullable(),
+		threshold: ark.number().min(0).max(1).nullable(),
 	}),
-	z.strictObject({
-		kind: z.literal("ccip"),
+	ark.strictObject({
+		kind: ark.literal("ccip"),
 		schemaVersion: version,
 		...ai,
 		embeddingVersion: version,
 		dimensions: version,
 	}),
 ]);
-export type MediaTask = z.infer<typeof mediaTaskSchema>;
+export type MediaTask = ark.Output<typeof mediaTaskSchema>;
 export type MediaTaskKind = MediaTask["kind"];
 
-export const mediaTaskInputSchema = z.strictObject({
-	mediaId: z.uuid(),
-	sourceId: z.uuid(),
-	sourcePath: z.string().min(1),
-	filePath: z.string().min(1),
+export const mediaTaskInputSchema = ark.strictObject({
+	mediaId: ark.uuid(),
+	sourceId: ark.uuid(),
+	sourcePath: ark.string().min(1),
+	filePath: ark.string().min(1),
 	mediaType: mediaTypeSchema,
-	fileSize: z.number().int().nonnegative().nullable(),
-	modifiedAtEpoch: z.string().min(1),
+	fileSize: ark.number().int().nonnegative().nullable(),
+	modifiedAtEpoch: ark.string().min(1),
 	task: mediaTaskSchema,
 });
-export type MediaTaskInput = z.infer<typeof mediaTaskInputSchema>;
+export type MediaTaskInput = ark.Output<typeof mediaTaskInputSchema>;
 
-// Strict, fixed-shape Zod objects emit keys in schema order, including nested task fields.
+// Strict, fixed-shape ArkType objects emit keys in schema order, including nested task fields.
 // Preserve array order: a different evaluation order can change extraction results.
 export function serializeMediaTaskInput(input: MediaTaskInput) {
 	return JSON.stringify(mediaTaskInputSchema.parse(input));
 }
 
-export const mediaProcessingStateSchema = z.object({
+export const mediaProcessingStateSchema = ark.object({
 	input: mediaTaskInputSchema,
-	ticketId: z.uuid().nullable(),
-	status: z.enum(["pending", "in_progress", "ready", "failed", "unverified"]),
-	requestedRevision: z.string().min(1),
-	completedRevision: z.string().min(1).nullable(),
-	claimToken: z.uuid().nullable(),
-	claimedAt: z.date().nullable(),
-	heartbeatAt: z.date().nullable(),
-	leaseExpiresAt: z.date().nullable(),
-	attemptCount: z.number().int().nonnegative(),
-	availableAt: z.date().nullable(),
-	lastError: z.string().nullable(),
-	updatedAt: z.date(),
+	ticketId: ark.uuid().nullable(),
+	status: ark.enum(["pending", "in_progress", "ready", "failed", "unverified"]),
+	requestedRevision: ark.string().min(1),
+	completedRevision: ark.string().min(1).nullable(),
+	claimToken: ark.uuid().nullable(),
+	claimedAt: ark.date().nullable(),
+	heartbeatAt: ark.date().nullable(),
+	leaseExpiresAt: ark.date().nullable(),
+	attemptCount: ark.number().int().nonnegative(),
+	availableAt: ark.date().nullable(),
+	lastError: ark.string().nullable(),
+	updatedAt: ark.date(),
 });
-export type MediaProcessingState = z.infer<typeof mediaProcessingStateSchema>;
+export type MediaProcessingState = ark.Output<
+	typeof mediaProcessingStateSchema
+>;
 export const mediaProcessingClaimSchema = mediaProcessingStateSchema.extend({
-	status: z.literal("in_progress"),
-	claimToken: z.uuid(),
-	claimedAt: z.date(),
-	heartbeatAt: z.date(),
-	leaseExpiresAt: z.date(),
+	status: ark.literal("in_progress"),
+	claimToken: ark.uuid(),
+	claimedAt: ark.date(),
+	heartbeatAt: ark.date(),
+	leaseExpiresAt: ark.date(),
 });
-export type MediaProcessingClaim = z.infer<typeof mediaProcessingClaimSchema>;
+export type MediaProcessingClaim = ark.Output<
+	typeof mediaProcessingClaimSchema
+>;
 
-const kindSchema = z.enum([
+const kindSchema = ark.enum([
 	"metadata",
 	"thumbnail",
 	"tagging",
 	"ccip",
 	"gemma2",
 ]);
-export const processingListSchema = z.object({
+export const processingListSchema = ark.object({
 	status: mediaProcessingStateSchema.shape.status.optional(),
 	kind: kindSchema.optional(),
-	regions: z.boolean().optional(),
-	mediaId: z.uuid().optional(),
-	offset: z.number().int().nonnegative().default(0),
+	regions: ark.boolean().optional(),
+	mediaId: ark.uuid().optional(),
+	offset: ark.number().int().nonnegative().default(0),
 });
-export const processingTargetSchema = z.object({
-	mediaId: z.uuid(),
+export const processingTargetSchema = ark.object({
+	mediaId: ark.uuid(),
 	kind: kindSchema,
-	regionId: z.uuid().optional(),
-	revision: z.string().regex(/^[a-f0-9]{64}$/),
+	regionId: ark.uuid().optional(),
+	revision: ark.string().regex(/^[a-f0-9]{64}$/),
 });
-const attentionCounts = z.object({
-	failed: z.int().nonnegative(),
-	unverified: z.int().nonnegative(),
+const attentionCounts = ark.object({
+	failed: ark.int().nonnegative(),
+	unverified: ark.int().nonnegative(),
 });
-export const processingSummarySchema = z.object({
+export const processingSummarySchema = ark.object({
 	media: attentionCounts,
 	regions: attentionCounts,
 });
-export const processingPageSchema = z.object({
-	items: z.array(
+export const processingPageSchema = ark.object({
+	items: ark.array(
 		processingTargetSchema.extend({
-			fileName: z.string(),
+			fileName: ark.string(),
 			status: mediaProcessingStateSchema.shape.status,
-			attemptCount: z.number().int(),
-			availableAt: z.coerce.date().nullable(),
-			updatedAt: z.coerce.date(),
-			ticketId: z.uuid().nullable(),
-			failure: z
+			attemptCount: ark.number().int(),
+			availableAt: ark.coerce.date().nullable(),
+			updatedAt: ark.coerce.date(),
+			ticketId: ark.uuid().nullable(),
+			failure: ark
 				.enum(["cancelled", "expired", "changed", "processing"])
 				.nullable(),
 		}),
 	),
-	hasMore: z.boolean(),
+	hasMore: ark.boolean(),
 });
-export type ProcessingPage = z.infer<typeof processingPageSchema>;
-export type ProcessingTarget = z.infer<typeof processingTargetSchema>;
-export type ProcessingList = z.infer<typeof processingListSchema>;
+export type ProcessingPage = ark.Output<typeof processingPageSchema>;
+export type ProcessingTarget = ark.Output<typeof processingTargetSchema>;
+export type ProcessingList = ark.Output<typeof processingListSchema>;
 
-export const regionVectorKindSchema = z.enum(["ccip", "gemma2"]);
-export type RegionVectorKind = z.infer<typeof regionVectorKindSchema>;
-export const regionVectorInputSchema = z.strictObject({
-	regionId: z.uuid(),
-	mediaId: z.uuid(),
-	sourceId: z.uuid(),
-	sourceRevision: z.string().min(1),
+export const regionVectorKindSchema = ark.enum(["ccip", "gemma2"]);
+export type RegionVectorKind = ark.Output<typeof regionVectorKindSchema>;
+export const regionVectorInputSchema = ark.strictObject({
+	regionId: ark.uuid(),
+	mediaId: ark.uuid(),
+	sourceId: ark.uuid(),
+	sourceRevision: ark.string().min(1),
 	revision: version,
-	box: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+	box: ark.tuple([ark.number(), ark.number(), ark.number(), ark.number()]),
 	kind: regionVectorKindSchema,
 	...ai,
 	embeddingVersion: version,
 	rendererVersion: version,
-	transparent: z.literal(false),
+	transparent: ark.literal(false),
 });
-export type RegionVectorInput = z.infer<typeof regionVectorInputSchema>;
+export type RegionVectorInput = ark.Output<typeof regionVectorInputSchema>;
 export const regionClaimSchema = mediaProcessingClaimSchema
 	.omit({ ticketId: true })
 	.extend({ input: regionVectorInputSchema });
-export type RegionClaim = z.infer<typeof regionClaimSchema>;
+export type RegionClaim = ark.Output<typeof regionClaimSchema>;

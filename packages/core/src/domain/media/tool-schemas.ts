@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	localConnectionSchema,
 	mediaSourceIdSchema,
@@ -16,8 +16,8 @@ import {
 	tagSchema,
 } from "./schemas";
 const pagination = {
-	limit: z.int().min(1).max(100).default(20),
-	offset: z.int().nonnegative().default(0),
+	limit: ark.int().min(1).max(100).default(20),
+	offset: ark.int().nonnegative().default(0),
 };
 const generationSummary = mediaGenerationInfoSchema
 	.pick({
@@ -35,7 +35,7 @@ const namedItem = tagSchema.pick({ id: true, name: true });
 const sourceSummarySchema = mediaSourceInfoSchema
 	.pick({ name: true, type: true })
 	.extend({ id: mediaSourceIdSchema });
-const deliveryUrlSchema = z.url({ protocol: /^https?$/ });
+const deliveryUrlSchema = ark.url({ protocol: /^https?$/ });
 const searchMediaItemSchema = mediaSafeSchema
 	.pick({
 		id: true,
@@ -46,9 +46,9 @@ const searchMediaItemSchema = mediaSafeSchema
 		height: true,
 	})
 	.extend({ thumbnailUrl: deliveryUrlSchema });
-const rankedMediaSearchSchema = z.object({
-	total: z.number(),
-	media: z.array(
+const rankedMediaSearchSchema = ark.object({
+	total: ark.number(),
+	media: ark.array(
 		searchMediaItemSchema.extend({
 			cosineDistance: similarMediaScoreSchema.shape.cosineDistance,
 		}),
@@ -56,51 +56,51 @@ const rankedMediaSearchSchema = z.object({
 });
 
 export const mediaToolInputs = {
-	list_sources: z.strictObject({
+	list_sources: ark.strictObject({
 		path: localConnectionSchema.shape.path.optional(),
 		...pagination,
 	}),
-	create_local_source: z.strictObject({
+	create_local_source: ark.strictObject({
 		name: mediaSourceInfoSchema.shape.name.trim().min(1),
 		path: localConnectionSchema.shape.path,
 		description: mediaSourceInfoSchema.shape.description.default(null),
 	}),
-	search_media: z.strictObject({
-		sourceId: z.uuid().optional(),
-		query: z.string().trim().max(500).default(""),
-		tags: z.array(z.string().trim().min(1)).max(20).default([]),
+	search_media: ark.strictObject({
+		sourceId: ark.uuid().optional(),
+		query: ark.string().trim().max(500).default(""),
+		tags: ark.array(ark.string().trim().min(1)).max(20).default([]),
 		...pagination,
 	}),
 	search_similar_media: similarMediaRequestSchema,
 	search_semantic_media: semanticSearchRequestSchema,
 	get_media_details: mediaLocationSchema.strict(),
-	find_tags: z.strictObject({
-		query: z.string().trim().max(500).default(""),
+	find_tags: ark.strictObject({
+		query: ark.string().trim().max(500).default(""),
 		...pagination,
 	}),
 	edit_media_tags: mediaLocationSchema.strict().extend({
-		action: z.enum(["add", "remove"]),
-		tagIds: z.array(z.uuid()).min(1).max(100),
+		action: ark.enum(["add", "remove"]),
+		tagIds: ark.array(ark.uuid()).min(1).max(100),
 	}),
 };
 
 export const mediaToolOutputs = {
-	list_sources: z.object({
-		sources: z.array(
+	list_sources: ark.object({
+		sources: ark.array(
 			sourceSummarySchema.extend({
 				directory: localConnectionSchema.shape.path.optional(),
 			}),
 		),
-		total: z.int().nonnegative(),
-		nextOffset: z.int().nonnegative().nullable(),
+		total: ark.int().nonnegative(),
+		nextOffset: ark.int().nonnegative().nullable(),
 	}),
-	create_local_source: z.object({
-		source: sourceSummarySchema.extend({ type: z.literal("local") }),
-		scan: z.literal("scheduled"),
+	create_local_source: ark.object({
+		source: sourceSummarySchema.extend({ type: ark.literal("local") }),
+		scan: ark.literal("scheduled"),
 	}),
-	search_media: z.object({
-		total: z.number(),
-		media: z.array(searchMediaItemSchema),
+	search_media: ark.object({
+		total: ark.number(),
+		media: ark.array(searchMediaItemSchema),
 	}),
 	search_similar_media: rankedMediaSearchSchema,
 	search_semantic_media: rankedMediaSearchSchema,
@@ -108,11 +108,11 @@ export const mediaToolOutputs = {
 		thumbnailUrl: deliveryUrlSchema,
 		contentUrl: deliveryUrlSchema,
 		generationInfo: generationSummary,
-		tags: z.array(tagSchema.pick({ id: true, name: true, type: true })),
-		authors: z.array(namedItem),
-		characters: z.array(namedItem),
-		ips: z.array(namedItem),
+		tags: ark.array(tagSchema.pick({ id: true, name: true, type: true })),
+		authors: ark.array(namedItem),
+		characters: ark.array(namedItem),
+		ips: ark.array(namedItem),
 	}),
-	find_tags: z.object({ total: z.number(), tags: z.array(namedItem) }),
-	edit_media_tags: z.object({ success: z.boolean() }),
+	find_tags: ark.object({ total: ark.number(), tags: ark.array(namedItem) }),
+	edit_media_tags: ark.object({ success: ark.boolean() }),
 };

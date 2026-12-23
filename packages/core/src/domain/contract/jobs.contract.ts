@@ -1,6 +1,6 @@
 import { openapi } from "@orpc/openapi";
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import { z } from "zod";
+import * as ark from "../../validation";
 import {
 	jobDtoSchema,
 	batchTargetsInputSchema,
@@ -32,7 +32,7 @@ export const jobsContract = {
 				summary: "メディアと領域の失敗・未検証の処理件数",
 			}),
 		)
-		.input(z.object({}))
+		.input(ark.object({}))
 		.output(processingSummarySchema),
 	processing: oc
 		.meta(omitFromMcp)
@@ -57,7 +57,7 @@ export const jobsContract = {
 			}),
 		)
 		.input(processingTargetSchema)
-		.output(z.boolean()),
+		.output(ark.boolean()),
 	types: oc
 		.meta(
 			openapi({
@@ -67,7 +67,7 @@ export const jobsContract = {
 				summary: "ジョブ一覧で選択できる種類",
 			}),
 		)
-		.output(z.array(z.string())),
+		.output(ark.array(ark.string())),
 	targets: oc
 		.meta(
 			openapi({
@@ -88,8 +88,8 @@ export const jobsContract = {
 				summary: "Managerの実行中バッチ一覧",
 			}),
 		)
-		.input(z.object({}))
-		.output(z.array(jobDtoSchema)),
+		.input(ark.object({}))
+		.output(ark.array(jobDtoSchema)),
 	badge: oc
 		.meta(omitFromMcp)
 		.meta(
@@ -101,9 +101,9 @@ export const jobsContract = {
 			}),
 		)
 		.output(
-			z.object({
-				active: z.number().int().nonnegative(),
-				failed: z.number().int().nonnegative(),
+			ark.object({
+				active: ark.number().int().nonnegative(),
+				failed: ark.number().int().nonnegative(),
 			}),
 		),
 	list: oc
@@ -185,9 +185,9 @@ export const jobsContract = {
 			}),
 		)
 		.input(
-			z
+			ark
 				.object({
-					replaySince: z
+					replaySince: ark
 						.number()
 						.int()
 						.nonnegative()

@@ -1,33 +1,36 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 
 /** Supported thumbnail dimensions in pixels. */
-export const thumbnailSizeSchema = z.union([z.literal(256), z.literal(512)]);
-export type ThumbnailSize = z.infer<typeof thumbnailSizeSchema>;
+export const thumbnailSizeSchema = ark.union([
+	ark.literal(256),
+	ark.literal(512),
+]);
+export type ThumbnailSize = ark.Output<typeof thumbnailSizeSchema>;
 
 /** Starts source-wide generation; defaults to size 512 and includes existing thumbnails. */
-export const generateThumbnailsRequestSchema = z.object({
-	sourceId: z.uuid(),
+export const generateThumbnailsRequestSchema = ark.object({
+	sourceId: ark.uuid(),
 	size: thumbnailSizeSchema.optional().default(512),
-	missingOnly: z.boolean().optional().default(false),
+	missingOnly: ark.boolean().optional().default(false),
 });
-export type GenerateThumbnailsRequest = z.infer<
+export type GenerateThumbnailsRequest = ark.Output<
 	typeof generateThumbnailsRequestSchema
 >;
 
-export const generateThumbnailsResponseSchema = z.object({
-	success: z.boolean(),
-	count: z.number().int().nonnegative(),
-	jobId: z.uuid().optional(),
-	message: z.string(),
+export const generateThumbnailsResponseSchema = ark.object({
+	success: ark.boolean(),
+	count: ark.number().int().nonnegative(),
+	jobId: ark.uuid().optional(),
+	message: ark.string(),
 });
-export type GenerateThumbnailsResponse = z.infer<
+export type GenerateThumbnailsResponse = ark.Output<
 	typeof generateThumbnailsResponseSchema
 >;
 
-export const generateThumbnailJobPayloadSchema = z.object({
-	mediaId: z.uuid(),
+export const generateThumbnailJobPayloadSchema = ark.object({
+	mediaId: ark.uuid(),
 	size: thumbnailSizeSchema,
 });
-export type GenerateThumbnailJobPayload = z.infer<
+export type GenerateThumbnailJobPayload = ark.Output<
 	typeof generateThumbnailJobPayloadSchema
 >;

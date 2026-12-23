@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as ark from "../../validation";
 import { jobStatusSchema } from "../jobs/schemas";
 
 export {
@@ -6,83 +6,87 @@ export {
 	tagDictionaryJobPayloadSchema,
 } from "./dictionary-job";
 export const TAG_DICTIONARY_PAGE_SIZE = 30;
-export const tagDictionaryCategorySchema = z.union([
-	z.literal(0),
-	z.literal(1),
-	z.literal(3),
-	z.literal(4),
-	z.literal(5),
+export const tagDictionaryCategorySchema = ark.union([
+	ark.literal(0),
+	ark.literal(1),
+	ark.literal(3),
+	ark.literal(4),
+	ark.literal(5),
 ]);
-export const tagDictionarySourceSchema = z.enum(["tags", "wiki", "attributes"]);
-export type TagDictionarySource = z.infer<typeof tagDictionarySourceSchema>;
+export const tagDictionarySourceSchema = ark.enum([
+	"tags",
+	"wiki",
+	"attributes",
+]);
+export type TagDictionarySource = ark.Output<typeof tagDictionarySourceSchema>;
 
-export const tagDictionaryEntrySchema = z.object({
-	name: z.string(),
+export const tagDictionaryEntrySchema = ark.object({
+	name: ark.string(),
 	category: tagDictionaryCategorySchema,
-	postCount: z.number().int().nonnegative(),
-	japanese: z.string().nullable(),
-	aliases: z.array(z.string()),
-	wikiNames: z.array(z.string()),
-	attributes: z.array(z.string()),
+	postCount: ark.number().int().nonnegative(),
+	japanese: ark.string().nullable(),
+	aliases: ark.array(ark.string()),
+	wikiNames: ark.array(ark.string()),
+	attributes: ark.array(ark.string()),
 });
 export const tagDictionaryDetailSchema = tagDictionaryEntrySchema.extend({
-	body: z.string().nullable(),
-	wikiUpdatedAt: z.iso.datetime().nullable(),
-	wikiSource: z.enum(["snapshot", "danbooru"]).nullable(),
+	body: ark.string().nullable(),
+	wikiUpdatedAt: ark.iso.datetime().nullable(),
+	wikiSource: ark.enum(["snapshot", "danbooru"]).nullable(),
 });
-export const tagDictionarySearchSchema = z.object({
-	query: z.string().trim().max(200).default(""),
+export const tagDictionarySearchSchema = ark.object({
+	query: ark.string().trim().max(200).default(""),
 	category: tagDictionaryCategorySchema.optional(),
-	offset: z.number().int().min(0).max(1_000_000).default(0),
+	offset: ark.number().int().min(0).max(1_000_000).default(0),
 });
-export const tagDictionarySearchResultSchema = z.object({
-	items: z.array(tagDictionaryEntrySchema),
-	hasMore: z.boolean(),
+export const tagDictionarySearchResultSchema = ark.object({
+	items: ark.array(tagDictionaryEntrySchema),
+	hasMore: ark.boolean(),
 });
 export const tagDictionaryLegacySearchSchema = tagDictionarySearchSchema.omit({
 	category: true,
 });
-export const tagDictionaryLegacyResultSchema = z.object({
-	items: z.array(z.object({ id: z.uuid(), name: z.string() })),
-	hasMore: z.boolean(),
+export const tagDictionaryLegacyResultSchema = ark.object({
+	items: ark.array(ark.object({ id: ark.uuid(), name: ark.string() })),
+	hasMore: ark.boolean(),
 });
-export const tagDictionaryMigrationSchema = z.object({
-	tagId: z.uuid(),
-	sourceName: z.string().min(1),
-	target: z.string().trim().min(1).max(200),
+export const tagDictionaryMigrationSchema = ark.object({
+	tagId: ark.uuid(),
+	sourceName: ark.string().min(1),
+	target: ark.string().trim().min(1).max(200),
 });
-export const tagDictionarySnapshotSchema = z.object({
+export const tagDictionarySnapshotSchema = ark.object({
 	source: tagDictionarySourceSchema,
-	version: z.string(),
-	count: z.number().int().nonnegative(),
-	installedAt: z.iso.datetime(),
+	version: ark.string(),
+	count: ark.number().int().nonnegative(),
+	installedAt: ark.iso.datetime(),
 });
-export const tagDictionaryStatusSchema = z.object({
-	snapshots: z.array(tagDictionarySnapshotSchema),
-	job: z
+export const tagDictionaryStatusSchema = ark.object({
+	snapshots: ark.array(tagDictionarySnapshotSchema),
+	job: ark
 		.object({
-			id: z.uuid(),
+			id: ark.uuid(),
 			status: jobStatusSchema,
-			updatedAt: z.iso.datetime(),
-			error: z.string().nullable(),
+			updatedAt: ark.iso.datetime(),
+			error: ark.string().nullable(),
 		})
 		.nullable(),
 });
 
-export type TagDictionaryEntry = z.infer<typeof tagDictionaryEntrySchema>;
-export type TagDictionaryDetail = z.infer<typeof tagDictionaryDetailSchema>;
-export type TagDictionarySearch = z.input<typeof tagDictionarySearchSchema>;
-export type TagDictionarySearchResult = z.infer<
+export type TagDictionaryEntry = ark.Output<typeof tagDictionaryEntrySchema>;
+export type TagDictionaryDetail = ark.Output<typeof tagDictionaryDetailSchema>;
+export type TagDictionarySearch = ark.Input<typeof tagDictionarySearchSchema>;
+export type TagDictionarySearchResult = ark.Output<
 	typeof tagDictionarySearchResultSchema
 >;
-export type TagDictionaryStatus = z.infer<typeof tagDictionaryStatusSchema>;
-export type TagDictionaryLegacySearch = z.input<
+export type TagDictionaryStatus = ark.Output<typeof tagDictionaryStatusSchema>;
+export type TagDictionaryLegacySearch = ark.Input<
 	typeof tagDictionaryLegacySearchSchema
 >;
-export type TagDictionaryLegacyResult = z.infer<
+export type TagDictionaryLegacyResult = ark.Output<
 	typeof tagDictionaryLegacyResultSchema
 >;
-export type TagDictionaryMigration = z.infer<
+export type TagDictionaryMigration = ark.Output<
 	typeof tagDictionaryMigrationSchema
 >;
 type TagDictionaryAttempt = {
@@ -131,14 +135,14 @@ export type TagDictionaryRepository = {
 			| { trigger: "automatic"; completedBefore: Date; retryBefore: Date },
 	) => Promise<string | null>;
 	search: (
-		input: z.output<typeof tagDictionarySearchSchema>,
+		input: ark.Output<typeof tagDictionarySearchSchema>,
 	) => Promise<TagDictionarySearchResult>;
 	detail: (name: string) => Promise<TagDictionaryDetail | null>;
 	matchNames: (
 		names: readonly string[],
 	) => Promise<ReadonlyMap<string, string>>;
 	listLegacy: (
-		input: z.output<typeof tagDictionaryLegacySearchSchema>,
+		input: ark.Output<typeof tagDictionaryLegacySearchSchema>,
 	) => Promise<TagDictionaryLegacyResult>;
 	migrateLegacy: (input: TagDictionaryMigration) => Promise<boolean>;
 	reconcileLegacy: (attempt: TagDictionaryAttempt) => Promise<void>;

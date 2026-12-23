@@ -11,88 +11,88 @@ import {
 	type PixivRelatedPage,
 } from "@solid-imager/core/external-viewer";
 import { ugoiraMetadataSchema } from "@solid-imager/core/media";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 
-const id = z.coerce.number().int().positive();
-const count = z.coerce.number().int().positive();
-const searchRows = z.object({
-	illustManga: z.object({
-		lastPage: z.number().int().nonnegative(),
-		data: z.array(z.unknown()),
+const id = ark.coerce.number().int().positive();
+const count = ark.coerce.number().int().positive();
+const searchRows = ark.object({
+	illustManga: ark.object({
+		lastPage: ark.number().int().nonnegative(),
+		data: ark.array(ark.unknown()),
 	}),
 });
-const searchCard = z.object({
+const searchCard = ark.object({
 	id,
-	title: z.string(),
-	userName: z.string(),
-	url: z.string().nullish(),
+	title: ark.string(),
+	userName: ark.string(),
+	url: ark.string().nullish(),
 	pageCount: count,
 });
-const bookmarkedWorks = z.object({
-	works: z.array(z.unknown()),
-	total: z.coerce.number().int().nonnegative(),
+const bookmarkedWorks = ark.object({
+	works: ark.array(ark.unknown()),
+	total: ark.coerce.number().int().nonnegative(),
 });
-const artworkBookmark = z.object({
+const artworkBookmark = ark.object({
 	illustId: id,
-	isBookmarkable: z.boolean(),
-	bookmarkData: z
+	isBookmarkable: ark.boolean(),
+	bookmarkData: ark
 		.object({
-			id: z.union([
-				z.string().regex(/^[1-9]\d*$/),
-				z.number().int().positive().transform(String),
+			id: ark.union([
+				ark.string().regex(/^[1-9]\d*$/),
+				ark.number().int().positive().transform(String),
 			]),
-			private: z.boolean(),
+			private: ark.boolean(),
 		})
 		.nullable(),
 });
 const changingBookmarks = new Set<string>();
-const bookmarkTagList = z.array(
-	z.object({
-		tag: z.string().min(1).max(200),
-		cnt: z.coerce.number().int().nonnegative(),
+const bookmarkTagList = ark.array(
+	ark.object({
+		tag: ark.string().min(1).max(200),
+		cnt: ark.coerce.number().int().nonnegative(),
 	}),
 );
-const bookmarkTags = z.object({
+const bookmarkTags = ark.object({
 	public: bookmarkTagList.default([]),
 	private: bookmarkTagList.default([]),
 });
-const bookmarkTagResponse = z
-	.union([z.object({ tags: bookmarkTags }), bookmarkTags])
+const bookmarkTagResponse = ark
+	.union([ark.object({ tags: bookmarkTags }), bookmarkTags])
 	.transform((body) => ("tags" in body ? body.tags : body));
-const ranking = z.object({
-	contents: z.array(
-		z.object({
+const ranking = ark.object({
+	contents: ark.array(
+		ark.object({
 			illust_id: id,
-			title: z.string(),
-			user_name: z.string(),
-			url: z.string(),
+			title: ark.string(),
+			user_name: ark.string(),
+			url: ark.string(),
 			illust_page_count: count,
-			is_masked: z.boolean().optional(),
+			is_masked: ark.boolean().optional(),
 		}),
 	),
-	next: z.union([z.number(), z.literal(false), z.null()]),
+	next: ark.union([ark.number(), ark.literal(false), ark.null()]),
 });
-const artwork = z.object({
+const artwork = ark.object({
 	id,
-	title: z.string(),
-	userId: z.string(),
-	userName: z.string(),
-	createDate: z.iso.datetime({ offset: true }),
-	illustType: z.number(),
+	title: ark.string(),
+	userId: ark.string(),
+	userName: ark.string(),
+	createDate: ark.iso.datetime({ offset: true }),
+	illustType: ark.number(),
 	pageCount: count,
 	width: count,
 	height: count,
-	urls: z.object({
+	urls: ark.object({
 		regular: pixivImageUrlSchema,
 		small: pixivImageUrlSchema.nullish(),
 		original: pixivImageUrlSchema.nullish().catch(null),
 	}),
-	tags: z.object({ tags: z.array(z.object({ tag: z.string() })) }),
+	tags: ark.object({ tags: ark.array(ark.object({ tag: ark.string() })) }),
 });
-const pageList = z
+const pageList = ark
 	.array(
-		z.object({
-			urls: z.object({
+		ark.object({
+			urls: ark.object({
 				regular: pixivImageUrlSchema,
 				original: pixivImageUrlSchema.nullish(),
 			}),
@@ -101,7 +101,7 @@ const pageList = z
 		}),
 	)
 	.min(1);
-const envelope = z.object({ error: z.boolean(), body: z.unknown() });
+const envelope = ark.object({ error: ark.boolean(), body: ark.unknown() });
 const unavailable = (message: string) =>
 	new ORPCError("BAD_GATEWAY", { message });
 function thumb(value: string | null | undefined) {
@@ -199,7 +199,7 @@ export function createPixivService(
 		return data;
 	}
 	function bookmarkState(
-		data: z.infer<typeof artworkBookmark>,
+		data: ark.Output<typeof artworkBookmark>,
 	): PixivBookmarkState {
 		return {
 			visibility: data.bookmarkData
@@ -329,10 +329,10 @@ export function createPixivService(
 		async related(postId: number, ids?: number[]): Promise<PixivRelatedPage> {
 			const params = new URLSearchParams({ limit: "18", lang: "ja" });
 			for (const id of ids ?? []) params.append("illust_ids[]", String(id));
-			const data = z
+			const data = ark
 				.object({
-					illusts: z.array(z.unknown()),
-					nextIds: z.array(id).default([]),
+					illusts: ark.array(ark.unknown()),
+					nextIds: ark.array(id).default([]),
 				})
 				.parse(
 					await request(
@@ -371,18 +371,18 @@ export function createPixivService(
 			};
 		},
 		async userWorks(userId: string, page: number) {
-			const directory = z
+			const directory = ark
 				.object({
-					illusts: z
+					illusts: ark
 						.union([
-							z.record(z.string().regex(/^\d+$/), z.null()),
-							z.array(z.never()),
+							ark.record(ark.string().regex(/^\d+$/), ark.null()),
+							ark.array(ark.never()),
 						])
 						.nullish(),
-					manga: z
+					manga: ark
 						.union([
-							z.record(z.string().regex(/^\d+$/), z.null()),
-							z.array(z.never()),
+							ark.record(ark.string().regex(/^\d+$/), ark.null()),
+							ark.array(ark.never()),
 						])
 						.nullish(),
 				})
@@ -407,8 +407,8 @@ export function createPixivService(
 				lang: "ja",
 			});
 			for (const id of selected) params.append("ids[]", id);
-			const data = z
-				.object({ works: z.record(z.string(), z.unknown()) })
+			const data = ark
+				.object({ works: ark.record(ark.string(), ark.unknown()) })
 				.parse(
 					await request("/ajax/user/" + userId + "/profile/illusts", params),
 				);
@@ -421,7 +421,7 @@ export function createPixivService(
 					("isMasked" in raw && raw.isMasked === true)
 				)
 					continue;
-				const row = searchCard.extend({ userId: z.string() }).parse(raw);
+				const row = searchCard.extend({ userId: ark.string() }).parse(raw);
 				if (row.userId !== userId || String(row.id) !== id)
 					throw unavailable("pixiv の作者と作品が一致しません。");
 				posts.push({
@@ -442,10 +442,10 @@ export function createPixivService(
 				throw new ORPCError("UNAUTHORIZED", {
 					message: "フォロー新着を見るには pixiv にログインしてください。",
 				});
-			const data = z
+			const data = ark
 				.object({
-					page: z.object({ isLastPage: z.boolean() }),
-					thumbnails: z.object({ illust: z.array(z.unknown()) }),
+					page: ark.object({ isLastPage: ark.boolean() }),
+					thumbnails: ark.object({ illust: ark.array(ark.unknown()) }),
 				})
 				.parse(
 					await request(
@@ -587,7 +587,7 @@ export function createPixivService(
 				});
 				if (!data) return pixivArtworkSchema.parse(poster);
 				const meta = ugoiraMetadataSchema
-					.and(z.object({ originalSrc: z.url() }))
+					.and(ark.object({ originalSrc: ark.url() }))
 					.parse(data);
 				const archive = new URL(meta.originalSrc);
 				if (

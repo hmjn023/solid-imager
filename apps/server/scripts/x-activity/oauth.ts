@@ -2,19 +2,19 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
+import * as ark from "@solid-imager/core/validation";
 import { logger } from "../../src/infrastructure/logger";
 
-const tokenSchema = z.object({
-	access_token: z.string(),
-	refresh_token: z.string().optional(),
-	expires_in: z.number().positive(),
+const tokenSchema = ark.object({
+	access_token: ark.string(),
+	refresh_token: ark.string().optional(),
+	expires_in: ark.number().positive(),
 });
 const savedTokenSchema = tokenSchema.omit({ expires_in: true }).extend({
-	expiresAt: z.number(),
-	clientId: z.string(),
+	expiresAt: ark.number(),
+	clientId: ark.string(),
 });
-type SavedToken = z.infer<typeof savedTokenSchema>;
+type SavedToken = ark.Output<typeof savedTokenSchema>;
 
 export class XOAuth {
 	private token?: SavedToken;
