@@ -7,6 +7,7 @@ import { apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
+	E2E_SIMILAR_FILE_NAME,
 	E2E_SIMILAR_MEDIA_ID,
 	sourcePath,
 } from "./support/fixture";
@@ -106,3 +107,32 @@ for (const [name, path] of [
 		}
 	});
 }
+
+test("a direct library visit hydrates the visible grid and accepts a new search", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const grid = page.locator('[data-media-scroll="search"]');
+	// The static document has only 36 tiles. A detached client grid can fetch
+	// more pages successfully without ever updating this visible scroller.
+	await expect
+		.poll(() =>
+			grid.evaluate((el) => {
+				el.scrollTop = 1200;
+				return el.scrollTop;
+			}),
+		)
+		.toBeGreaterThan(1000);
+	const input = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await input.fill(E2E_SIMILAR_FILE_NAME);
+	await input.press("Enter");
+	await expect(grid.locator("[data-media-id]")).toHaveCount(1);
+	await expect(
+		grid.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"] img`),
+	).toBeVisible();
+});

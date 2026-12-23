@@ -1181,30 +1181,42 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 			// join and sort of all matches before LIMIT. Skip the scan for zero hits.
 			const member = inArray(medias.id, client.select().from(matched));
 			const membership = sql`(${member}) is true`;
+			const boundedTagPage =
+				single &&
+				!source &&
+				(!params.sort || params.sort === "date") &&
+				limit <= 100 &&
+				!params.offset;
 			const pageFilter = bitmap
 				? bitmap.contains(membership)
-				: single &&
-					  !source &&
-					  (!params.sort || params.sort === "date") &&
-					  limit <= 100 &&
-					  !params.offset
+				: boundedTagPage
 					? sql`case when ${totals.total} > ${TAG_CURSOR_MATCH_LIMIT} then ${single.probe()} else ${membership} end`
 					: membership;
 			const slice = readPage(and(gt(totals.total, 0), pageFilter)).as("slice");
 			// Preserve the count when OFFSET goes past the last matching row.
-			const data = await client
-				.with(matched, ...(bitmap ? [bitmap.blocks] : []))
-				.select({
-					total: totals.total,
-					media: slice.media,
-					cursorValue: slice.cursorValue,
-				})
-				.from(totals)
-				.leftJoinLateral(slice, sql`true`)
-				.orderBy(
-					direction(sql.identifier("sort_value")),
-					direction(slice.media.id),
-				);
+			const readMatches = (executor: DrizzleExecutor) =>
+				executor
+					.with(matched, ...(bitmap ? [bitmap.blocks] : []))
+					.select({
+						total: totals.total,
+						media: slice.media,
+						cursorValue: slice.cursorValue,
+					})
+					.from(totals)
+					.leftJoinLateral(slice, sql`true`)
+					.orderBy(
+						direction(sql.identifier("sort_value")),
+						direction(slice.media.id),
+					);
+			// PostgreSQL may spend hundreds of milliseconds compiling this bounded
+			// tag probe. Keep the setting local and leave caller-owned transactions alone.
+			const data =
+				boundedTagPage && !tx
+					? await client.transaction(async (local) => {
+							await local.execute(sql`set local jit = off`);
+							return readMatches(local);
+						})
+					: await readMatches(client);
 			total = data[0].total;
 			rows = data.flatMap(({ media, cursorValue }) =>
 				media ? [{ media, cursorValue }] : [],
