@@ -1,45 +1,8 @@
 import * as ark from "../../validation";
+import { operators, targets, flatGroup } from "./flat-group";
 
-// Search schemas
-/** Operators supported by a search criterion. */
-export const filterOperatorSchema = ark.enum([
-	"equals", // 完全一致
-	"contains", // 部分一致 (LIKE %val%)
-	"startsWith", // 前方一致 (LIKE val%)
-	"endsWith", // 後方一致 (LIKE %val)
-	"gt", // Greater than (>)
-	"gte", // Greater than or equal (>=)
-	"lt", // Less than (<)
-	"lte", // Less than or equal (<=)
-	"in", // 配列に含まれる (IN)
-	"notIn", // 配列に含まれない (NOT IN)
-	"isEmpty", // 空またはNULL
-	"isNotEmpty", // 空でない
-]);
-
-/** Media fields and related entities addressable by search criteria. */
-export const filterTargetSchema = ark.enum([
-	"keyword", // 全文検索 (ファイル名, パス, 説明, プロンプト等)
-	"fileName",
-	"filePath",
-	"description",
-	"mediaType",
-	"width",
-	"height",
-	"fileSize",
-	"createdAt",
-	"rating",
-	"favorite",
-	"viewCount",
-	"aiGenerated",
-	// 関連テーブル
-	"tag", // タグ名またはID
-	"author", // 作者名またはID
-	"project", // プロジェクト名またはID
-	"ip", // IP名またはID
-	"character", // キャラクター名またはID
-	"folder", // ディレクトリパス (前方一致など)
-]);
+export const filterOperatorSchema = ark.enum([...operators]);
+export const filterTargetSchema = ark.enum([...targets]);
 
 // 単一の検索条件ノード
 // 注意: operator と value の整合性はアプリケーション層で検証する
@@ -88,4 +51,5 @@ export const searchGroupSchema: ark.Schema<SearchGroup, unknown> = ark.lazy(
 			),
 			negate: ark.boolean().default(false).optional(),
 		}),
+	flatGroup.allows,
 );

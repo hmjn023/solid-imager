@@ -128,6 +128,8 @@ bun run --cwd apps/server test:postgres-recovery
 
 メディア検索などの出力は `new OutputSchema(公開用スキーマ, 検証用スキーマ)` で事前コンパイルした検証処理に切り替える。サーバーの Vite ビルドでは `packages/core/src/domain/` 配下で `arktype` を直接 import する定義を `@ark/aot` で変換する。通常版と Bun AOT 版がこの処理を共有する。再帰や動的な合成が必要な共通モジュールは ArkType のランタイムを使う。
 
+検索条件では、入れ子がなく既定値がすべて指定されたグループを `domain/search/flat-group.ts` の事前コンパイル済みスキーマで検証する。省略値・余分なキー・入れ子・不正な値があるときは `criteria.ts` の再帰処理に戻り、既定値の補完やエラーの位置を維持する。条件の形式を変更するときは `criteria.test.ts` で両経路の結果を照合する。
+
 公開フィールドを変更するときは契約から両方の定義をたどり、各領域の `*-output.test.ts` で変換結果と拒否条件を照合する。メディア検索の場合は `packages/core/src/domain/media/` の `schemas.ts` と `media-output.ts` を一緒に更新する。OpenAPI・HTTP・MCP・WebMCP は共通の `schemaConverter` を使う。`bun run --cwd apps/server openapi:generate` の差分と `mcp.spec.ts` の検索結果も確認する。
 
 CLI の引数定義は `apps/cli/src/command-schema.ts` が JSON Schema から Incur 用に変換する。Incur と MCP SDK は内部で Zod を使うため、推移的依存はロックファイルに残る。

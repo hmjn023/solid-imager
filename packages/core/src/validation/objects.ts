@@ -196,11 +196,17 @@ export function tuple<const S extends readonly Node[]>(items: S) {
 		}),
 	);
 }
-export function lazy<O>(fn: () => Schema<O, unknown>): Schema<O, unknown> {
+export function lazy<O>(
+	fn: () => Schema<O, unknown>,
+	isNormalized?: (value: unknown) => value is O,
+): Schema<O, unknown> {
 	let cached: Schema<O, unknown> | undefined;
 	const resolve = () => (cached ??= fn());
 	const node: Schema<O, unknown> = new Schema(
-		() => arkType.unknown.pipe((value, ctx) => apply(resolve(), value, ctx)),
+		() =>
+			arkType.unknown.pipe((value, ctx) =>
+				isNormalized?.(value) ? value : apply(resolve(), value, ctx),
+			),
 		(ctx) => {
 			let name = ctx.refs.get(node);
 			if (!name) {
