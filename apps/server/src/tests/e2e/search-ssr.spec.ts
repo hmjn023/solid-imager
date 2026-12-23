@@ -161,3 +161,31 @@ test("a direct library visit hydrates the visible grid and accepts a new search"
 		grid.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"] img`),
 	).toBeVisible();
 });
+
+test("library loads filter suggestions on first search focus", async ({
+	page,
+}) => {
+	const endpoints = [
+		"/api/authors",
+		"/api/characters",
+		"/api/ips",
+		"/api/projects",
+	];
+	const requested = new Set<string>();
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (endpoints.includes(path)) requested.add(path);
+	});
+
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const input = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await expect(input).toBeVisible();
+	expect(requested.size).toBe(0);
+
+	await input.focus();
+	await expect.poll(() => [...requested].sort()).toEqual(endpoints);
+});

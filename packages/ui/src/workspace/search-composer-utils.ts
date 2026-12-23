@@ -250,7 +250,10 @@ export function parseSimilarityAnchor(value: string): string | undefined {
 	return parsed.success ? parsed.data : undefined;
 }
 
-type SuggestionSource = Exclude<keyof SearchPageFilterData, "requestTags">;
+type SuggestionSource = Exclude<
+	keyof SearchPageFilterData,
+	"requestTags" | "requestFilters"
+>;
 
 type SuggestionConfig = {
 	key: SearchArrayKey;

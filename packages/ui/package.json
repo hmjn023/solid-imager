@@ -23,6 +23,8 @@
     "./collections": "./src/public/collections.ts",
     "./combobox": "./src/primitives/combobox.tsx",
     "./command": "./src/primitives/command.tsx",
+    "./connected-media/grid-item": "./src/media/connected-media-grid-item.tsx",
+    "./query/statistics": "./src/query-options/statistics-query.ts",
     "./connected-media": "./src/media/connected-media.tsx",
     "./context-menu": "./src/primitives/context-menu.tsx",
     "./dialog": "./src/primitives/dialog.tsx",

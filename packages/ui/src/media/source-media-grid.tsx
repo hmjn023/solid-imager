@@ -10,7 +10,7 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
-import { cn } from "../utils/cn";
+
 import { MediaGridSelectionControlContext } from "./media-grid-item";
 import { createMediaPreviewSelectHandler } from "./media-preview-selection";
 import { MediaTileGrid } from "./media-tile-grid";
@@ -198,14 +198,14 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 												})
 									}
 									aria-pressed={selected() ? "true" : "false"}
-									class={cn(
+									class={[
 										"absolute top-1.5 left-1.5 z-20 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs outline-none motion-safe:transition-all focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
 										selected()
 											? "border-primary bg-primary text-primary-foreground opacity-100"
 											: bulkActive()
 												? "border-white/90 bg-black/45 text-white opacity-100 hover:bg-black/65"
 												: "border-white/90 bg-black/45 text-white opacity-0 hover:bg-black/65 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100",
-									)}
+									]}
 									data-media-select-button={media.id}
 									onClick={(event) => {
 										event.preventDefault();
@@ -231,12 +231,12 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 										stroke="currentColor"
 										stroke-linecap="round"
 										stroke-linejoin="round"
-										class={cn(
+										class={[
 											"motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
 											selected()
 												? "opacity-100"
 												: "opacity-80 motion-safe:scale-75",
-										)}
+										]}
 										stroke-width={selected() ? 2.75 : 2}
 									>
 										<path d="M20 6 9 17l-5-5" />

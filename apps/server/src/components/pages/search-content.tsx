@@ -1,4 +1,4 @@
-import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media";
+import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media/grid-item";
 import { searchSnapshotStateSchema } from "@solid-imager/core/search";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
 import {

@@ -6,9 +6,9 @@ import {
 } from "@solid-imager/core/statistics";
 import {
 	STATISTICS_TIME_ZONE_COOKIE,
-	StatisticsScreen,
 	statisticsQueryOptions,
-} from "@solid-imager/ui/screens/statistics";
+} from "@solid-imager/ui/query/statistics";
+import { StatisticsScreen } from "@solid-imager/ui/screens/statistics";
 import type { JSX } from "@solidjs/web";
 import { isServer } from "@solidjs/web";
 import { createFileRoute, useLoaderData } from "@tanstack/solid-router";

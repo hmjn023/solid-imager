@@ -85,6 +85,7 @@ export type SearchToolbarProps = {
 	context: "global" | "source";
 	filterData: {
 		requestTags?: () => void;
+		requestFilters?: () => void;
 		authors: import("@solid-imager/core/authors").Author[] | undefined;
 		characters: import("@solid-imager/core/characters").Character[] | undefined;
 		ips: import("@solid-imager/core/ips").Ip[] | undefined;
@@ -600,11 +601,17 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					)}
 				</p>
 			</Show>
-			<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+			<div
+				class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2"
+				onFocusIn={() => props.filterData.requestFilters?.()}
+			>
 				<SearchComposer
 					draft={draft()}
 					filterData={props.filterData}
-					onDraftChange={(value) => setDraft(value)}
+					onDraftChange={(value) => {
+						props.filterData.requestFilters?.();
+						setDraft(value);
+					}}
 					onRemoveToken={removeSingleToken}
 					onSelectSuggestion={selectSuggestion}
 					onSubmit={submitDraft}
@@ -620,6 +627,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						onOpenChange={(open) => {
 							if (open) {
 								filtersOnOpen = encodeSearchSession(state());
+								props.filterData.requestFilters?.();
 								props.filterData.requestTags?.();
 								setFilterOpen(true);
 							} else {

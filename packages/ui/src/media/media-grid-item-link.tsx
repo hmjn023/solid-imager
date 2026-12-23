@@ -28,14 +28,15 @@ type CollectionLink = {
 	preload: () => void;
 };
 
-const MediaGridLinks = createContext<WeakMap<
-	HTMLAnchorElement,
-	CollectionLink
-> | null>(null);
+const MediaGridLinks = createContext<{
+	links: WeakMap<HTMLAnchorElement, CollectionLink>;
+	router: ReturnType<typeof useRouter>;
+} | null>(null);
 
 export function MediaGridLinkScope(
 	props: ParentProps<{ isScrolling: () => boolean }>,
 ) {
+	const router = useRouter();
 	const links = new WeakMap<HTMLAnchorElement, CollectionLink>();
 	let pending: HTMLAnchorElement | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -78,7 +79,7 @@ export function MediaGridLinkScope(
 	onCleanup(cancelIntent);
 
 	return (
-		<MediaGridLinks value={links}>
+		<MediaGridLinks value={{ links, router }}>
 			{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Delegate clicks for native tile anchors. */}
 			<div
 				class="contents"
@@ -142,8 +143,9 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 		tileRef?.focus({ preventScroll: true });
 	});
 
-	const links = useContext(MediaGridLinks);
-	const router = links ? useRouter() : undefined;
+	const scope = useContext(MediaGridLinks);
+	const links = scope?.links;
+	const router = scope?.router;
 	const history = router?.history as RouterHistory | undefined;
 	const to = "/sources/$mediaSourceId/$mediaId" as const;
 	const params = () => ({

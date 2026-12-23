@@ -14,7 +14,6 @@ import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
 import { useLocation } from "@tanstack/solid-router";
 import { type Accessor, createMemo, merge } from "solid-js";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
-import { logger } from "~/infrastructure/logger";
 
 export type {
 	AllJobsCompletedEvent,
@@ -168,7 +167,7 @@ export function createServerTransport(
 				() => id,
 				(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),
 				(err, retryCount, delay) => {
-					logger.error(
+					console.error(
 						{ err, retryCount, delay },
 						"Event stream error, retrying",
 					);
@@ -183,7 +182,7 @@ export function createServerTransport(
 						try {
 							listener(event);
 						} catch (err) {
-							logger.error({ err }, "Source event listener failed");
+							console.error({ err }, "Source event listener failed");
 						}
 					}
 				}),

@@ -24,7 +24,7 @@ import {
 	SheetTitle,
 } from "../primitives/sheet";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
-import { SidebarProvider } from "../primitives/sidebar";
+import { SidebarProvider, useIsMobile } from "../primitives/sidebar";
 import { SourceDeleteModal } from "../sources/source-delete-modal";
 
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
@@ -81,11 +81,23 @@ export function AppShell(props: AppShellProps) {
 		(previous?: boolean) => previous || props.sourcePage.showFormModal(),
 	);
 	const [sidebarExpanded, setSidebarExpanded] = createSignal(true);
-	const [sidebarPreferenceReady, setSidebarPreferenceReady] =
-		createSignal(false);
+	let lastExpanded = true;
 	const mobileMenu = createDialogController();
 	const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false);
 	const [shortcutHelpOpen, setShortcutHelpOpen] = createSignal(false);
+
+	// Keep dialogs mounted after the first request for exit animations and focus return.
+	const isMobile = useIsMobile();
+	const drawerRequested = createMemo(
+		(previous?: boolean) => previous || isMobile(),
+	);
+	const deleteRequested = createMemo(
+		(previous?: boolean) => previous || props.sourcePage.showDeleteModal(),
+	);
+	const commandsRequested = createMemo(
+		(previous?: boolean) =>
+			previous || commandPaletteOpen() || shortcutHelpOpen(),
+	);
 
 	const toggleSidebar = () => setSidebarExpanded((expanded) => !expanded);
 	const navigate = () => mobileMenu.close();
@@ -113,24 +125,21 @@ export function AppShell(props: AppShellProps) {
 				localStorage,
 				UI_STORAGE_KEYS.sidebarExpanded,
 			);
-			if (storedPreference === "false") setSidebarExpanded(false);
-			if (storedPreference === "true") setSidebarExpanded(true);
+			lastExpanded = storedPreference !== "false";
+			setSidebarExpanded(lastExpanded);
 		} catch {
 			// Storage can be unavailable in hardened browser contexts.
 		}
-		setSidebarPreferenceReady(true);
 	});
-	createEffect(
-		() => (sidebarPreferenceReady() ? sidebarExpanded() : undefined),
-		(expanded) => {
-			if (expanded === undefined) return;
-			try {
-				localStorage.setItem(UI_STORAGE_KEYS.sidebarExpanded, String(expanded));
-			} catch {
-				// Storage can be unavailable in hardened browser contexts.
-			}
-		},
-	);
+	createEffect(sidebarExpanded, (expanded) => {
+		if (expanded === lastExpanded) return;
+		lastExpanded = expanded;
+		try {
+			localStorage.setItem(UI_STORAGE_KEYS.sidebarExpanded, String(expanded));
+		} catch {
+			// Storage can be unavailable in hardened browser contexts.
+		}
+	});
 
 	const inheritedJobsCounts = useContext(JobsBadgeContext);
 	const resolvedJobsCounts = () =>
@@ -204,39 +213,41 @@ export function AppShell(props: AppShellProps) {
 						</main>
 					</div>
 
-					<Sheet controller={mobileMenu}>
-						<SheetContent
-							class="workspace-theme overflow-hidden p-0"
-							position="left"
-						>
-							<SheetHeader class="sr-only">
-								<SheetTitle>{t("appShell.navigation")}</SheetTitle>
-								<SheetDescription>
-									{t("appShell.chooseAScreenAndMediaSource")}
-								</SheetDescription>
-							</SheetHeader>
-							<Sidebar
-								apiDocsHref={props.apiDocsHref}
-								expanded
-								inDrawer
-								jobsCounts={resolvedJobsCounts()}
-								mediaSources={props.mediaSources()}
-								onAddSource={sourcePage.handleAddSource}
-								onCollapseToggle={undefined}
-								onDeleteSource={sourcePage.handleDeleteSource}
-								onEditSource={sourcePage.handleEditSource}
-								onNavigate={navigate}
-								onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-								onSyncSource={(source) =>
-									void sourcePage.handleSyncSource(source)
-								}
-								renderPendingDownloadsIndicator={
-									props.renderPendingDownloadsIndicator
-								}
-								serverConnectionsHref={props.serverConnectionsHref}
-							/>
-						</SheetContent>
-					</Sheet>
+					<Show when={drawerRequested()}>
+						<Sheet controller={mobileMenu}>
+							<SheetContent
+								class="workspace-theme overflow-hidden p-0"
+								position="left"
+							>
+								<SheetHeader class="sr-only">
+									<SheetTitle>{t("appShell.navigation")}</SheetTitle>
+									<SheetDescription>
+										{t("appShell.chooseAScreenAndMediaSource")}
+									</SheetDescription>
+								</SheetHeader>
+								<Sidebar
+									apiDocsHref={props.apiDocsHref}
+									expanded
+									inDrawer
+									jobsCounts={resolvedJobsCounts()}
+									mediaSources={props.mediaSources()}
+									onAddSource={sourcePage.handleAddSource}
+									onCollapseToggle={undefined}
+									onDeleteSource={sourcePage.handleDeleteSource}
+									onEditSource={sourcePage.handleEditSource}
+									onNavigate={navigate}
+									onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+									onSyncSource={(source) =>
+										void sourcePage.handleSyncSource(source)
+									}
+									renderPendingDownloadsIndicator={
+										props.renderPendingDownloadsIndicator
+									}
+									serverConnectionsHref={props.serverConnectionsHref}
+								/>
+							</SheetContent>
+						</Sheet>
+					</Show>
 
 					<Show when={formRequested()}>
 						<Loading>
@@ -248,23 +259,27 @@ export function AppShell(props: AppShellProps) {
 							/>
 						</Loading>
 					</Show>
-					<SourceDeleteModal
-						isDeleting={sourcePage.isDeleting()}
-						isOpen={sourcePage.showDeleteModal()}
-						onClose={() => sourcePage.setShowDeleteModal(false)}
-						onConfirm={(event) => {
-							void sourcePage.handleDeleteConfirm(event);
-						}}
-						sourceToDelete={sourcePage.deletingSource()}
-					/>
-					<CommandCenter
-						helpOpen={shortcutHelpOpen()}
-						onAddSource={sourcePage.handleAddSource}
-						onHelpOpenChange={setShortcutHelpOpen}
-						onPaletteOpenChange={setCommandPaletteOpen}
-						onToggleSidebar={toggleSidebar}
-						paletteOpen={commandPaletteOpen()}
-					/>
+					<Show when={deleteRequested()}>
+						<SourceDeleteModal
+							isDeleting={sourcePage.isDeleting()}
+							isOpen={sourcePage.showDeleteModal()}
+							onClose={() => sourcePage.setShowDeleteModal(false)}
+							onConfirm={(event) => {
+								void sourcePage.handleDeleteConfirm(event);
+							}}
+							sourceToDelete={sourcePage.deletingSource()}
+						/>
+					</Show>
+					<Show when={commandsRequested()}>
+						<CommandCenter
+							helpOpen={shortcutHelpOpen()}
+							onAddSource={sourcePage.handleAddSource}
+							onHelpOpenChange={setShortcutHelpOpen}
+							onPaletteOpenChange={setCommandPaletteOpen}
+							onToggleSidebar={toggleSidebar}
+							paletteOpen={commandPaletteOpen()}
+						/>
+					</Show>
 				</SidebarProvider>
 			</PendingDownloadsProvider>
 		);
