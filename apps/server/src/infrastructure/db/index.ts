@@ -63,6 +63,8 @@ export function createBunSqlDatabase(client: SQL) {
 	return drizzleBunSql({ client, relations, jit: true });
 }
 
+const RAW_DB = Symbol.for("solid-imager.rawDb");
+
 /**
  * Initializes and returns the Drizzle ORM database instance.
  * This function ensures that the database connection is established only once.
@@ -134,6 +136,9 @@ function initializeDb() {
 			username: dbUser,
 			password: dbPassword,
 			database: dbName,
+			// Short OLTP queries (tag probes, related media) suffer 100-250ms LLVM
+			// compilation stalls when PostgreSQL JIT triggers on large libraries.
+			connection: { jit: "off" },
 		});
 		queryClient = client;
 		database = createBunSqlDatabase(client);
@@ -144,6 +149,7 @@ function initializeDb() {
 			user: dbUser,
 			password: dbPassword,
 			database: dbName,
+			options: "-c jit=off",
 		});
 		queryClient = client;
 		database = drizzleNodePg({ client, relations });
@@ -164,6 +170,7 @@ function initializeDb() {
 export const db = new Proxy({} as DbInstance, {
 	get(_target, prop) {
 		const instance = initializeDb();
+		if (prop === RAW_DB) return instance;
 		const value = instance[prop as keyof typeof instance];
 		// Bun.SQL is itself a callable object and is exposed by Drizzle as the
 		// own `$client` property. Bind prototype methods, but preserve callable

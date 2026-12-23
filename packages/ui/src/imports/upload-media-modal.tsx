@@ -4,6 +4,8 @@ import type { FileInputValueChangeDetails } from "@ui-sdk/solid/file-input";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import * as ark from "@solid-imager/core/validation";
 import { Button } from "../primitives/button";
+
+const urlSchema = ark.url();
 import {
 	Dialog,
 	DialogContent,
@@ -192,7 +194,7 @@ export function UploadMediaModalContent(props: UploadMediaModalContentProps) {
 				open &&
 				canFetch &&
 				url &&
-				ark.url().safeParse(url).success &&
+				urlSchema.safeParse(url).success &&
 				url !== draft.lastFetchedUrl()
 			)
 				void handleUrlFetch(url);

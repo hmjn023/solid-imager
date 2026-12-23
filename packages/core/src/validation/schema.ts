@@ -1,17 +1,24 @@
-import { type Traversal, ArkErrors, type as arkType } from "arktype";
-
 export type Document = Record<string, unknown>;
 export interface Context {
 	io: "input" | "output";
 	definitions: Record<string, Document>;
 	refs: Map<Node, string>;
 }
-export type Runtime = ReturnType<typeof arkType.raw>;
+export type Issue = { message: string; path: PropertyKey[] };
+export const INVALID = Symbol("invalid");
+export type Runner = (
+	value: unknown,
+	issues: Issue[],
+	path: PropertyKey[],
+) => unknown;
+
 export interface Node {
-	readonly validator: Runtime;
+	readonly runner: Runner;
 	readonly inputOptional: boolean;
 	readonly outputOptional: boolean;
 	readonly fallback?: () => unknown;
+	readonly literalValues?: readonly unknown[];
+	readonly discriminator?: (key: string) => readonly unknown[] | undefined;
 	readonly render: (context: Context) => Document;
 	readonly "~standard": {
 		readonly types?: { input: unknown; output: unknown };
@@ -23,7 +30,7 @@ export type Output<T extends Node> = NonNullable<
 export type Input<T extends Node> = NonNullable<
 	T["~standard"]["types"]
 >["input"];
-export type Issue = { message: string; path: PropertyKey[] };
+
 export class ValidationError extends Error {
 	constructor(readonly issues: Issue[]) {
 		super(
@@ -55,10 +62,12 @@ export function messageOf(message?: Message) {
 		? message
 		: (message?.error ?? message?.message);
 }
-type Flags = {
+export type Flags = {
 	inputOptional?: boolean;
 	outputOptional?: boolean;
 	fallback?: () => unknown;
+	literalValues?: readonly unknown[];
+	discriminator?: (key: string) => readonly unknown[] | undefined;
 };
 type Parsing<T> =
 	| { success: true; data: T; error?: never }
@@ -83,23 +92,83 @@ export function unionDocument(options: Document[]): Document {
 	return { anyOf: options };
 }
 
-// Materialize each ArkType graph on first use. The JSON Schema projection is
+export function pushIssue(
+	issues: Issue[],
+	path: PropertyKey[],
+	message: string,
+): typeof INVALID {
+	issues.push({ message, path: path.slice() });
+	return INVALID;
+}
+
+const sharedIssues: Issue[] = [];
+const sharedPath: PropertyKey[] = [];
+let sharedInUse = false;
+
+function runValidation(
+	runner: Runner,
+	value: unknown,
+): { ok: true; data: unknown } | { ok: false; issues: Issue[] } {
+	if (!sharedInUse) {
+		sharedInUse = true;
+		sharedIssues.length = 0;
+		sharedPath.length = 0;
+		try {
+			const result = runner(value, sharedIssues, sharedPath);
+			if (result !== INVALID && sharedIssues.length === 0) {
+				return { ok: true, data: result };
+			}
+			const issues = sharedIssues.slice();
+			if (issues.length === 0) {
+				issues.push({ message: "Invalid input", path: [] });
+			}
+			return { ok: false, issues };
+		} finally {
+			sharedIssues.length = 0;
+			sharedPath.length = 0;
+			sharedInUse = false;
+		}
+	}
+	const issues: Issue[] = [];
+	const path: PropertyKey[] = [];
+	const result = runner(value, issues, path);
+	if (result !== INVALID && issues.length === 0) {
+		return { ok: true, data: result };
+	}
+	if (issues.length === 0) {
+		issues.push({ message: "Invalid input", path: [] });
+	}
+	return { ok: false, issues };
+}
+
+function cloneDefault<T>(value: T): T {
+	return value !== null && typeof value === "object"
+		? structuredClone(value)
+		: value;
+}
+
+// Materialize static AOT-friendly validators on first use so Bun AOT compiles
+// them directly without runtime code generation. The JSON Schema projection is
 // separate because input coercion, dates and binary bodies have wire metadata.
 export class Schema<O, I = O> implements Node {
-	private compiled?: Runtime;
+	private compiled?: Runner;
 	readonly inputOptional: boolean;
 	readonly outputOptional: boolean;
 	readonly fallback?: () => unknown;
+	readonly literalValues?: readonly unknown[];
+	readonly discriminator?: (key: string) => readonly unknown[] | undefined;
 	constructor(
-		private readonly build: () => Runtime,
+		private readonly build: () => Runner,
 		readonly render: (context: Context) => Document,
 		flags: Flags = {},
 	) {
 		this.inputOptional = flags.inputOptional ?? false;
 		this.outputOptional = flags.outputOptional ?? false;
 		this.fallback = flags.fallback;
+		this.literalValues = flags.literalValues;
+		this.discriminator = flags.discriminator;
 	}
-	get validator(): Runtime {
+	get runner(): Runner {
 		return (this.compiled ??= this.build());
 	}
 	readonly "~standard": import("@orpc/contract").Schema<I, O>["~standard"] & {
@@ -109,10 +178,11 @@ export class Schema<O, I = O> implements Node {
 		vendor: "arktype",
 
 		validate: (value: unknown) => {
-			const parsed = this.safeParse(value);
-			return parsed.success
-				? { value: parsed.data }
-				: { issues: parsed.error.issues };
+			const outcome = runValidation(this.runner, value);
+			// The generic runner erases its output type at the validation boundary.
+			return outcome.ok
+				? { value: outcome.data as O }
+				: { issues: outcome.issues };
 		},
 		jsonSchema: {
 			input: () => jsonSchema(this, "input"),
@@ -120,52 +190,55 @@ export class Schema<O, I = O> implements Node {
 		},
 	};
 	safeParse(value: unknown): Parsing<O> {
-		const result: unknown = this.validator(value);
-		if (result instanceof ArkErrors) {
+		const outcome = runValidation(this.runner, value);
+		if (!outcome.ok) {
 			return {
 				success: false,
-				error: new ValidationError(
-					result.issues.map((issue) => ({
-						message: issue.message,
-						path: [...issue.path],
-					})),
-				),
+				error: new ValidationError(outcome.issues),
 			};
 		}
-		// The dynamic ArkType parser erases its output type at the library boundary.
-		return { success: true, data: result as O };
+		// The generic runner erases its output type at the validation boundary.
+		return { success: true, data: outcome.data as O };
 	}
 	parse(value: unknown): O {
-		const parsed = this.safeParse(value);
-		if (!parsed.success) throw parsed.error;
-		return parsed.data;
+		const outcome = runValidation(this.runner, value);
+		if (!outcome.ok) throw new ValidationError(outcome.issues);
+		// The generic runner erases its output type at the validation boundary.
+		return outcome.data as O;
 	}
 	optional() {
 		return new Optional(this);
 	}
 	nullable(): Schema<O | null, I | null> {
 		return new Schema(
-			() => branch(this, null),
+			() => {
+				const inner = this.runner;
+				return (value, issues, path) =>
+					value === null ? null : inner(value, issues, path);
+			},
 			(ctx) => unionDocument([this.render(ctx), { type: "null" }]),
-			this,
+			{
+				inputOptional: this.inputOptional,
+				outputOptional: this.outputOptional,
+				fallback: this.fallback,
+			},
 		);
 	}
 	nullish() {
 		return this.nullable().optional();
 	}
 	default(value: Exclude<O, undefined>) {
-		const fallback = () =>
-			value !== null && typeof value === "object"
-				? structuredClone(value)
-				: value;
+		const isObject = value !== null && typeof value === "object";
+		const fallback = isObject ? () => structuredClone(value) : () => value;
 		// Multipart booleans can arrive as text. Their union is documented without
 		// a default because the transform has no single encoded representation.
 		return Object.assign(
 			new Schema<Exclude<O, undefined>, I | undefined>(
-				() =>
-					arkType.unknown.pipe((data, ctx) =>
-						data === undefined ? fallback() : apply(this, data, ctx),
-					),
+				() => {
+					const inner = this.runner;
+					return (data, issues, path) =>
+						data === undefined ? fallback() : inner(data, issues, path);
+				},
 				(ctx) => {
 					const doc = this.render(ctx);
 					return "anyOf" in doc && typeof value === "boolean"
@@ -178,16 +251,15 @@ export class Schema<O, I = O> implements Node {
 		);
 	}
 	prefault(value: I) {
-		const fallback = () =>
-			value !== null && typeof value === "object"
-				? structuredClone(value)
-				: value;
+		const isObject = value !== null && typeof value === "object";
+		const fallback = isObject ? () => structuredClone(value) : () => value;
 		return Object.assign(
 			new Schema<O, I | undefined>(
-				() =>
-					arkType.unknown.pipe((data, ctx) =>
-						apply(this, data === undefined ? fallback() : data, ctx),
-					),
+				() => {
+					const inner = this.runner;
+					return (data, issues, path) =>
+						inner(data === undefined ? fallback() : data, issues, path);
+				},
 				(ctx) => ({
 					...(ctx.io === "input" ? { default: value } : {}),
 					...this.render(ctx),
@@ -198,26 +270,43 @@ export class Schema<O, I = O> implements Node {
 		);
 	}
 	catch(value: O) {
+		const fallback = () => cloneDefault(value);
 		return new Schema<O, I>(
-			() =>
-				arkType.unknown.pipe((data) => {
-					const result: unknown = this.validator(data);
-					return result instanceof ArkErrors ? structuredClone(value) : result;
-				}),
+			() => {
+				const inner = this.runner;
+				return (data, _issues, path) => {
+					const scratch: Issue[] = [];
+					const result = inner(data, scratch, path);
+					return result === INVALID || scratch.length > 0 ? fallback() : result;
+				};
+			},
 			(ctx) => ({ default: value, ...this.render(ctx) }),
 			{
 				inputOptional: this.inputOptional,
 				outputOptional: this.outputOptional,
-				fallback: () => structuredClone(value),
+				fallback,
 			},
 		);
 	}
 	and<S extends Node>(other: S) {
 		return new Schema<O & Output<S>, I & Input<S>>(
-			() =>
-				arkType.unknown.pipe((value, ctx) =>
-					Object.assign({}, apply(this, value, ctx), apply(other, value, ctx)),
-				),
+			() => {
+				const leftRun = this.runner;
+				const rightRun = other.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const left = leftRun(value, issues, path);
+					const right = rightRun(value, issues, path);
+					if (
+						left === INVALID ||
+						right === INVALID ||
+						issues.length !== before
+					) {
+						return INVALID;
+					}
+					return Object.assign({}, left, right);
+				};
+			},
 			(ctx) => ({ allOf: [this.render(ctx), other.render(ctx)] }),
 		);
 	}
@@ -229,49 +318,88 @@ export class Schema<O, I = O> implements Node {
 	}
 	transform<T>(fn: (value: O) => T) {
 		return new Schema<T, I>(
-			() => this.validator.pipe(fn),
+			() => {
+				const inner = this.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const parsed = inner(value, issues, path);
+					if (parsed === INVALID || issues.length !== before) return INVALID;
+					return fn(parsed as O);
+				};
+			},
 			(ctx) => (ctx.io === "input" ? this.render(ctx) : {}),
 			this,
 		);
 	}
 	pipe<T extends Node>(other: T) {
 		return new Schema<Output<T>, I>(
-			() => this.validator.to(other.validator),
+			() => {
+				const first = this.runner;
+				const second = other.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const parsed = first(value, issues, path);
+					if (parsed === INVALID || issues.length !== before) return INVALID;
+					return second(parsed, issues, path);
+				};
+			},
 			(ctx) => (ctx.io === "input" ? this.render(ctx) : other.render(ctx)),
 			this,
 		);
 	}
 	superRefine(check: Refinement<O>): Schema<O, I> {
 		return new Schema(
-			() =>
-				this.validator.pipe((data: O, ctx) => {
-					check(data, {
+			() => {
+				const inner = this.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const parsed = inner(value, issues, path);
+					if (parsed === INVALID || issues.length !== before) return INVALID;
+					const afterParse = issues.length;
+					check(parsed as O, {
 						addIssue: (issue) => {
-							ctx.error({
+							issues.push({
 								message: issue.message,
-								relativePath: issue.path ?? [],
+								path: issue.path?.length
+									? [...path, ...issue.path]
+									: path.slice(),
 							});
 						},
 					});
-					return data;
-				}),
+					return issues.length > afterParse ? INVALID : parsed;
+				};
+			},
 			this.render,
 			this,
 		);
 	}
 	refine(check: (value: O) => unknown, message?: Message): Schema<O, I> {
-		return this.superRefine((value, ctx) => {
-			if (!check(value))
-				ctx.addIssue({
-					code: "custom",
-					message: messageOf(message) ?? "Invalid input",
-					path: typeof message === "object" ? message.path : [],
-				});
-		});
+		const msg = messageOf(message) ?? "Invalid input";
+		const extraPath = typeof message === "object" ? message.path : undefined;
+		return new Schema(
+			() => {
+				const inner = this.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const parsed = inner(value, issues, path);
+					if (parsed === INVALID || issues.length !== before) return INVALID;
+					if (!check(parsed as O)) {
+						issues.push({
+							message: msg,
+							path: extraPath?.length ? [...path, ...extraPath] : path.slice(),
+						});
+						return INVALID;
+					}
+					return parsed;
+				};
+			},
+			this.render,
+			this,
+		);
 	}
 	meta(info: Document) {
 		return new Schema<O, I>(
-			() => this.validator,
+			() => this.runner,
 			(ctx) => ({ ...this.render(ctx), ...info }),
 			this,
 		);
@@ -279,7 +407,7 @@ export class Schema<O, I = O> implements Node {
 	describe(description: string) {
 		return Object.assign(
 			new Schema<O, I>(
-				() => this.validator,
+				() => this.runner,
 				(ctx) => ({ description, ...this.render(ctx) }),
 				this,
 			),
@@ -297,15 +425,20 @@ export class Schema<O, I = O> implements Node {
 		info: Document,
 		message?: Message,
 	): Schema<O, I> {
+		const explicit = messageOf(message);
 		return new Schema(
-			() =>
-				this.validator.narrow(
-					(value: O, ctx) =>
-						test(value) ||
-						ctx.reject({
-							message: messageOf(message) ?? constraintMessage(info),
-						}),
-				),
+			() => {
+				const inner = this.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const parsed = inner(value, issues, path);
+					if (parsed === INVALID || issues.length !== before) return INVALID;
+					if (!test(parsed as O)) {
+						return pushIssue(issues, path, explicit ?? constraintMessage(info));
+					}
+					return parsed;
+				};
+			},
 			(ctx) => {
 				const doc = { ...this.render(ctx), ...info };
 				const {
@@ -375,7 +508,7 @@ export class Schema<O, I = O> implements Node {
 			msg,
 		);
 		return new Schema<O, I>(
-			() => schema.validator,
+			() => schema.runner,
 			(ctx) => {
 				const { minimum: _, maximum, ...rest } = schema.render(ctx);
 				return maximum === undefined ? rest : { ...rest, maximum };
@@ -388,7 +521,15 @@ export class Schema<O, I = O> implements Node {
 	}
 	trim() {
 		return new Schema<string, I>(
-			() => this.validator.pipe((value: string) => value.trim()),
+			() => {
+				const inner = this.runner;
+				return (value, issues, path) => {
+					const before = issues.length;
+					const parsed = inner(value, issues, path);
+					if (parsed === INVALID || issues.length !== before) return INVALID;
+					return (parsed as string).trim();
+				};
+			},
 			this.render,
 			this,
 		);
@@ -449,19 +590,6 @@ function constraintMessage(info: Document) {
 	);
 }
 
-type ErrorContext = Traversal;
-export function apply(node: Node, value: unknown, ctx: ErrorContext) {
-	const parsed: unknown = node.validator(value);
-	if (!(parsed instanceof ArkErrors)) return parsed;
-	for (const issue of parsed.issues)
-		ctx.error({ message: issue.message, relativePath: issue.path });
-	return ctx.errors;
-}
-function branch(node: Node, empty: null | undefined): Runtime {
-	return arkType.unknown.pipe((value, ctx) =>
-		value === empty ? value : apply(node, value, ctx),
-	);
-}
 export class Optional<S extends Node> extends Schema<
 	Output<S> | undefined,
 	Input<S> | undefined
@@ -469,7 +597,12 @@ export class Optional<S extends Node> extends Schema<
 	readonly optionalField = true;
 	constructor(private readonly inner: S) {
 		super(
-			() => (inner.fallback ? inner.validator : branch(inner, undefined)),
+			() => {
+				const innerRun = inner.runner;
+				if (inner.fallback) return innerRun;
+				return (value, issues, path) =>
+					value === undefined ? undefined : innerRun(value, issues, path);
+			},
 			inner.render,
 			{ inputOptional: true, outputOptional: true, fallback: inner.fallback },
 		);
@@ -481,7 +614,26 @@ export class Optional<S extends Node> extends Schema<
 export class List<S extends Node> extends Schema<Output<S>[], Input<S>[]> {
 	constructor(readonly element: S) {
 		super(
-			() => element.validator.array(),
+			() => {
+				const elemRun = element.runner;
+				return (value, issues, path) => {
+					if (!Array.isArray(value)) {
+						return pushIssue(issues, path, "must be an array");
+					}
+					const len = value.length;
+					const out: unknown[] = [];
+					const before = issues.length;
+					let failed = false;
+					for (let i = 0; i < len; i++) {
+						path.push(i);
+						const item = elemRun(value[i], issues, path);
+						path.pop();
+						if (item === INVALID) failed = true;
+						else out.push(item);
+					}
+					return failed || issues.length !== before ? INVALID : out;
+				};
+			},
 			(ctx) => ({ type: "array", items: element.render(ctx) }),
 		);
 	}
@@ -489,35 +641,98 @@ export class List<S extends Node> extends Schema<Output<S>[], Input<S>[]> {
 export function array<S extends Node>(element: S) {
 	return new List(element);
 }
+
+function collectUnionLiterals(items: readonly Node[]): unknown[] | undefined {
+	const values: unknown[] = [];
+	for (const item of items) {
+		if (!item.literalValues) return undefined;
+		for (const v of item.literalValues) values.push(v);
+	}
+	return values;
+}
+
+function buildDiscriminatorMap(
+	key: string,
+	items: readonly Node[],
+): Map<unknown, Node> | undefined {
+	const map = new Map<unknown, Node>();
+	for (const item of items) {
+		const values = item.discriminator?.(key);
+		if (!values || values.length === 0) return undefined;
+		for (const val of values) {
+			if (map.has(val)) return undefined;
+			map.set(val, item);
+		}
+	}
+	return map;
+}
+
 export function union<const S extends readonly Node[]>(
 	items: S,
 	discriminator?: string,
 ): Schema<Output<S[number]>, Input<S[number]>> {
+	const literalValues = discriminator ? undefined : collectUnionLiterals(items);
 	return new Schema(
-		() =>
-			arkType.unknown.pipe((value, ctx) => {
-				const failures: ArkErrors[] = [];
-				for (const item of items) {
-					const result: unknown = item.validator(value);
-					if (!(result instanceof ArkErrors)) return result;
-					failures.push(result);
+		() => {
+			if (discriminator) {
+				const branchMap = buildDiscriminatorMap(discriminator, items);
+				if (branchMap) {
+					const runners = new Map<unknown, Runner>();
+					return (value, issues, path) => {
+						if (
+							typeof value !== "object" ||
+							value === null ||
+							Array.isArray(value)
+						) {
+							return pushIssue(issues, path, "must be an object");
+						}
+						const tag = (value as Record<string, unknown>)[discriminator];
+						let run = runners.get(tag);
+						if (!run) {
+							const branch = branchMap.get(tag);
+							if (!branch) {
+								path.push(discriminator);
+								pushIssue(issues, path, "Invalid discriminator value");
+								path.pop();
+								return INVALID;
+							}
+							run = branch.runner;
+							runners.set(tag, run);
+						}
+						return run(value, issues, path);
+					};
+				}
+			}
+			const branchRunners = items.map((item) => item.runner);
+			return (value, issues, path) => {
+				const failures: Issue[][] = [];
+				for (const run of branchRunners) {
+					const branchIssues: Issue[] = [];
+					const result = run(value, branchIssues, path);
+					if (result !== INVALID && branchIssues.length === 0) return result;
+					failures.push(branchIssues);
 					if (
 						discriminator &&
-						!result.issues.some((issue) => issue.path[0] === discriminator)
+						!branchIssues.some(
+							(issue) => issue.path[path.length] === discriminator,
+						)
 					) {
 						failures.splice(0, failures.length - 1);
 						break;
 					}
 				}
-				for (const failure of discriminator ? failures.slice(0, 1) : failures)
-					for (const issue of failure.issues)
-						ctx.error({ message: issue.message, relativePath: issue.path });
-				return ctx.errors;
-			}),
+				const reported = discriminator ? failures.slice(0, 1) : failures;
+				for (const list of reported) {
+					for (const issue of list) issues.push(issue);
+				}
+				return INVALID;
+			};
+		},
 		(ctx) => {
 			const variants = items.map((item) => item.render(ctx));
 			return discriminator ? { oneOf: variants } : unionDocument(variants);
 		},
+		{ literalValues },
 	);
 }
 export function discriminatedUnion<const S extends readonly Node[]>(

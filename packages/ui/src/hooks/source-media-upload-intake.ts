@@ -7,6 +7,8 @@ import { t } from "@solid-imager/i18n";
 import { createSignal, onSettled, type Setter } from "solid-js";
 import * as ark from "@solid-imager/core/validation";
 import { toast } from "../primitives/toast";
+
+const urlSchema = ark.url();
 import type {
 	SourceMediaPageActions,
 	UploadOptions,
@@ -169,7 +171,7 @@ export function useSourceMediaUploadIntake(options: {
 				item.getAsString((str) => resolve(str));
 			});
 			const normalizedText = text?.trim();
-			if (normalizedText && ark.url().safeParse(normalizedText).success) {
+			if (normalizedText && urlSchema.safeParse(normalizedText).success) {
 				setPastedUrl(normalizedText);
 				setShowUploadModal(true);
 				e.preventDefault();

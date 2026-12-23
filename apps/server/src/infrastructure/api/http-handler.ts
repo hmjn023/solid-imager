@@ -3,7 +3,6 @@ import {
 	invalidateLibraryReads,
 	sourceMediaCountsCache,
 } from "../services/library-read-cache";
-import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { ORPCError } from "@orpc/server";
 import {
@@ -11,11 +10,12 @@ import {
 	type ResponseHeadersHandlerPluginContext,
 } from "@orpc/server/plugins";
 import { schemaConverter } from "./schema-converter";
+import { LazySmartCoercionHandlerPlugin } from "./smart-coercion-plugin";
 import { API_PREFIX } from "@solid-imager/core/http";
 import { handleMcpRequest } from "../mcp/http-handler";
 import { appRouter } from "./app-router";
 import { API_ERROR_STATUS } from "./http-errors";
-import { API_PUBLIC_ORIGIN, resolvePublicOrigin } from "./public-origin";
+import { API_PUBLIC_ORIGIN } from "./public-origin";
 
 interface ApiContext extends ResponseHeadersHandlerPluginContext {
 	initialize: () => void;
@@ -25,7 +25,7 @@ interface ApiContext extends ResponseHeadersHandlerPluginContext {
 	pixivAuthorization?: string;
 }
 
-function canSendWriteRequest(request: Request): boolean {
+function canSendWriteRequest(request: Request, requestOrigin: string): boolean {
 	const origin = request.headers.get("origin");
 	const site = request.headers.get("sec-fetch-site");
 	// A Chrome extension with host permission can already send requests to this server.
@@ -35,7 +35,7 @@ function canSendWriteRequest(request: Request): boolean {
 		site === "same-origin" ||
 		origin === null ||
 		origin === API_PUBLIC_ORIGIN ||
-		origin === new URL(request.url).origin
+		origin === requestOrigin
 	);
 }
 
@@ -67,7 +67,7 @@ const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 	},
 	plugins: [
 		new ResponseHeadersHandlerPlugin(),
-		new SmartCoercionHandlerPlugin({
+		new LazySmartCoercionHandlerPlugin({
 			converters: [schemaConverter],
 		}),
 	],
@@ -128,7 +128,8 @@ export async function handleApiRequest(
 	request: Request,
 	initialize: () => void,
 ): Promise<Response> {
-	const pathname = new URL(request.url).pathname;
+	const parsedUrl = new URL(request.url);
+	const pathname = parsedUrl.pathname;
 	if (pathname === `${API_PREFIX}/mcp` || pathname === `${API_PREFIX}/mcp/`) {
 		return handleMcpRequest(request, initialize);
 	}
@@ -136,9 +137,9 @@ export async function handleApiRequest(
 		prefix: API_PREFIX,
 		context: {
 			initialize,
-			allowWrite: canSendWriteRequest(request),
+			allowWrite: canSendWriteRequest(request, parsedUrl.origin),
 			headers: request.headers,
-			mediaOrigin: resolvePublicOrigin(request),
+			mediaOrigin: API_PUBLIC_ORIGIN ?? parsedUrl.origin,
 			pixivAuthorization: request.headers.get("authorization") ?? undefined,
 		},
 	});

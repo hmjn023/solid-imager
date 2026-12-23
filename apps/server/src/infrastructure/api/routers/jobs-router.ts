@@ -59,11 +59,13 @@ function readNonNegativeInteger(value: unknown): number | undefined {
 		: undefined;
 }
 
+const mediaIdSchema = ark.uuid();
+
 function readTargetMediaId(payload: unknown): string | null {
 	if (!isRecord(payload)) {
 		return null;
 	}
-	const result = ark.uuid().safeParse(payload.mediaId);
+	const result = mediaIdSchema.safeParse(payload.mediaId);
 	return result.success ? result.data : null;
 }
 
@@ -106,30 +108,15 @@ async function findTargetMediaModifiedAt(
 }
 
 async function findTargetMediaModifiedAtById(
-	jobs: ReadonlyArray<Pick<Job, "payload">>,
+	targetMediaIdsByRow: ReadonlyArray<string | null>,
 ): Promise<ReadonlyMap<string, Date>> {
 	const targetMediaIds = [
-		...new Set(
-			jobs.flatMap((job) => {
-				const targetMediaId = readTargetMediaId(job.payload);
-				return targetMediaId ? [targetMediaId] : [];
-			}),
-		),
+		...new Set(targetMediaIdsByRow.filter((id): id is string => id !== null)),
 	];
 	if (targetMediaIds.length === 0) return new Map<string, Date>();
 
 	const media = await MediaRepository.findByIds(targetMediaIds);
 	return new Map(media.map((item) => [item.id, item.modifiedAt]));
-}
-
-function getTargetMediaModifiedAt(
-	job: Pick<Job, "payload">,
-	targetMediaModifiedAtById: ReadonlyMap<string, Date>,
-): Date | null {
-	const targetMediaId = readTargetMediaId(job.payload);
-	return targetMediaId
-		? (targetMediaModifiedAtById.get(targetMediaId) ?? null)
-		: null;
 }
 
 function isActiveImport(job: Job) {
@@ -140,6 +127,7 @@ export function toJobDto(
 	job: Job,
 	targetMediaModifiedAt: Date | null = null,
 	importWork?: ImportWorkProgress,
+	targetMediaId: string | null = readTargetMediaId(job.payload),
 ) {
 	const progress = readProgress(job.payload);
 	return {
@@ -156,7 +144,7 @@ export function toJobDto(
 		attemptCount: job.attemptCount ?? 0,
 		startedAt: job.startedAt ?? null,
 		finishedAt: job.finishedAt ?? null,
-		targetMediaId: readTargetMediaId(job.payload),
+		targetMediaId,
 		targetMediaModifiedAt,
 		progress: progress && { ...progress, ...(importWork && { importWork }) },
 		artifact:
@@ -272,19 +260,24 @@ export const jobsRouter = os.router({
 			db.select({ total: count() }).from(jobs).where(where),
 		]);
 
+		const targetMediaIds = rows.map((job) => readTargetMediaId(job.payload));
 		const [targetMediaModifiedAtById, importWork] = await Promise.all([
-			findTargetMediaModifiedAtById(rows),
+			findTargetMediaModifiedAtById(targetMediaIds),
 			listImportWorkProgress(rows.filter(isActiveImport).map((job) => job.id)),
 		]);
 
 		return {
-			items: rows.map((job) =>
-				toJobDto(
+			items: rows.map((job, index) => {
+				const targetMediaId = targetMediaIds[index];
+				return toJobDto(
 					job,
-					getTargetMediaModifiedAt(job, targetMediaModifiedAtById),
+					targetMediaId
+						? (targetMediaModifiedAtById.get(targetMediaId) ?? null)
+						: null,
 					importWork.get(job.id),
-				),
-			),
+					targetMediaId,
+				);
+			}),
 			total: Number(totalRows[0]?.total ?? 0),
 		};
 	}),

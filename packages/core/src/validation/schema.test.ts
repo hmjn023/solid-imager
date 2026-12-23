@@ -69,3 +69,51 @@ it("reports the fields of each failed union alternative and selects tagged branc
 			.error?.issues.map((issue) => issue.path),
 	).toEqual([["mediaIds"]]);
 });
+
+it("handles discriminated unions with transforms, finite numbers, json values, and optional keys", () => {
+	const tagged = ark.discriminatedUnion("type", [
+		ark
+			.object({ type: ark.literal("a"), value: ark.number() })
+			.transform((v) => ({ ...v, scaled: v.value * 2 })),
+		ark.object({ type: ark.enum(["b", "c"]), label: ark.string() }),
+	]);
+	expect(tagged.parse({ type: "a", value: 3 })).toEqual({
+		type: "a",
+		value: 3,
+		scaled: 6,
+	});
+	expect(tagged.parse({ type: "c", label: "ok" })).toEqual({
+		type: "c",
+		label: "ok",
+	});
+	expect(tagged.safeParse({ type: "unknown" }).error?.issues[0]?.path).toEqual([
+		"type",
+	]);
+	expect(tagged.safeParse(null).success).toBe(false);
+
+	expect(ark.number().safeParse(Number.NaN).success).toBe(false);
+	expect(ark.number().safeParse(Number.POSITIVE_INFINITY).success).toBe(false);
+	expect(ark.nan().safeParse(Number.NaN).success).toBe(true);
+	expect(ark.nan().safeParse(1).success).toBe(false);
+
+	const optionalObj = ark.object({
+		a: ark.string(),
+		b: ark.string().optional(),
+	});
+	const absent = optionalObj.parse({ a: "x" });
+	expect(Object.hasOwn(absent, "b")).toBe(false);
+	const explicit = optionalObj.parse({ a: "x", b: undefined });
+	expect(Object.hasOwn(explicit, "b")).toBe(true);
+	expect(explicit.b).toBeUndefined();
+
+	const jsonSchema = ark.json();
+	expect(
+		jsonSchema.safeParse({ ok: [1, "a", true, null, { nested: 2 }] }).success,
+	).toBe(true);
+	expect(jsonSchema.safeParse({ bad: Number.NaN }).success).toBe(false);
+	expect(jsonSchema.safeParse({ bad: new Date() }).success).toBe(false);
+
+	const date = new Date("2026-01-01T00:00:00.000Z");
+	expect(ark.coerce.date().parse(date)).toBe(date);
+	expect(ark.coerce.date().safeParse(new Date("invalid")).success).toBe(false);
+});

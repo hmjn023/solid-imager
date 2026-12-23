@@ -316,6 +316,8 @@ const mediaSearchCursorSchema = ark.object({
 });
 export type MediaSearchCursor = ark.Output<typeof mediaSearchCursorSchema>;
 
+const localDatetimeSchema = ark.iso.datetime({ local: true });
+
 function validCursorValue(
 	sort: ark.Output<typeof mediaSortSchema>,
 	value: string | null,
@@ -323,7 +325,7 @@ function validCursorValue(
 	if (value === null) return sort === "size";
 	if (sort === "name") return !value.includes("\0");
 	if (sort === "date" || sort === "modifiedAt" || sort === "indexedAt")
-		return ark.iso.datetime({ local: true }).safeParse(value).success;
+		return localDatetimeSchema.safeParse(value).success;
 	if (!/^-?\d{1,19}$/.test(value)) return false;
 	const number = BigInt(value);
 	const limit =

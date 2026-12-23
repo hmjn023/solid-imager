@@ -1,14 +1,14 @@
-import { type as arkType } from "arktype";
 import {
+	INVALID,
 	Schema,
 	Optional,
-	apply,
+	pushIssue,
 	type Input,
 	type Output,
 	type Node,
 	type Document,
 	type Context,
-	type Runtime,
+	type Runner,
 } from "./schema";
 
 type Shape = Record<string, Node>;
@@ -53,38 +53,95 @@ function isRecord(value: object) {
 	const prototype: unknown = Object.getPrototypeOf(value);
 	return prototype === null || prototype === Object.prototype;
 }
-function objectValidator(shape: Shape, mode: Mode): Runtime {
-	const definition: Document = { "+": mode };
-	const defaults: string[] = [];
-	for (const [key, node] of Object.entries(shape)) {
-		if (node.fallback) defaults.push(key);
-		definition[key + (node.inputOptional ? "?" : "")] = node.validator;
-	}
-	const validator = arkType.raw(definition);
-	// Query objects from oRPC can have a custom prototype. Accept them while
-	// keeping arrays out of object schemas, including shapes with no required keys.
-	const record = arkType.object.narrow((value) => !Array.isArray(value));
-	const result = defaults.length
-		? record
-				.pipe((value) => {
-					const copy: Document = { ...value };
-					for (const key of defaults)
-						if (!Object.hasOwn(copy, key)) copy[key] = undefined;
-					return copy;
-				})
-				.to(validator)
-		: record.pipe(validator);
-	if (mode !== "reject") return result;
-	// Strict processing tickets are serialized in declaration order for revisions.
-	const keys = Object.keys(shape);
-	return result.pipe((value: Document) =>
-		Object.fromEntries(
-			keys
-				.filter((key) => Object.hasOwn(value, key))
-				.map((key) => [key, value[key]]),
-		),
-	);
+
+interface FieldEntry {
+	readonly key: string;
+	readonly run: Runner;
+	readonly inputOptional: boolean;
+	readonly hasFallback: boolean;
 }
+
+function objectRunner(shape: Shape, mode: Mode): Runner {
+	const entries: FieldEntry[] = Object.entries(shape).map(([key, node]) => ({
+		key,
+		run: node.runner,
+		inputOptional: node.inputOptional,
+		hasFallback: node.fallback !== undefined,
+	}));
+	const knownKeys =
+		mode === "delete" ? undefined : new Set(entries.map((e) => e.key));
+	return (value, issues, path) => {
+		if (typeof value !== "object" || value === null || Array.isArray(value)) {
+			return pushIssue(issues, path, "must be an object");
+		}
+		const record = value as Record<string, unknown>;
+		const out: Document = {};
+		const before = issues.length;
+		let failed = false;
+		let matched = 0;
+
+		for (let i = 0; i < entries.length; i++) {
+			const entry = entries[i];
+			const key = entry.key;
+			if (Object.hasOwn(record, key)) {
+				matched++;
+				const propVal = record[key];
+				if (
+					propVal === undefined &&
+					entry.inputOptional &&
+					!entry.hasFallback
+				) {
+					out[key] = undefined;
+					continue;
+				}
+				path.push(key);
+				const parsed = entry.run(propVal, issues, path);
+				path.pop();
+				if (parsed === INVALID) failed = true;
+				else out[key] = parsed;
+			} else if (entry.hasFallback) {
+				path.push(key);
+				const parsed = entry.run(undefined, issues, path);
+				path.pop();
+				if (parsed === INVALID) failed = true;
+				else out[key] = parsed;
+			} else if (!entry.inputOptional) {
+				path.push(key);
+				pushIssue(issues, path, "must be present");
+				path.pop();
+				failed = true;
+			}
+		}
+
+		if (mode === "reject" && knownKeys) {
+			const ownKeys = Object.keys(record);
+			if (ownKeys.length > matched) {
+				for (let i = 0; i < ownKeys.length; i++) {
+					const k = ownKeys[i];
+					if (!knownKeys.has(k)) {
+						path.push(k);
+						pushIssue(issues, path, "must be removed");
+						path.pop();
+						failed = true;
+					}
+				}
+			}
+		} else if (mode === "ignore" && knownKeys) {
+			const ownKeys = Object.keys(record);
+			if (ownKeys.length > matched) {
+				for (let i = 0; i < ownKeys.length; i++) {
+					const k = ownKeys[i];
+					if (!knownKeys.has(k)) {
+						out[k] = record[k];
+					}
+				}
+			}
+		}
+
+		return failed || issues.length !== before ? INVALID : out;
+	};
+}
+
 export class ObjectSchema<S extends Shape> extends Schema<
 	Struct<S, "output">,
 	Struct<S, "input">
@@ -94,8 +151,12 @@ export class ObjectSchema<S extends Shape> extends Schema<
 		private readonly mode: Mode = "delete",
 	) {
 		super(
-			() => objectValidator(shape, mode),
+			() => objectRunner(shape, mode),
 			(ctx) => objectDoc(shape, mode, ctx),
+			{
+				discriminator: (key) =>
+					Object.hasOwn(shape, key) ? shape[key].literalValues : undefined,
+			},
 		);
 	}
 	extend<U extends Shape>(more: U) {
@@ -165,16 +226,39 @@ export function looseObject<S extends Shape>(shape: S) {
 }
 export function record<V extends Node>(key: Node, value: V) {
 	return new Schema<Record<string, Output<V>>, Record<string, Input<V>>>(
-		() =>
-			arkType.object
-				.narrow(
-					(obj) =>
-						isRecord(obj) &&
-						Object.keys(obj).every(
-							(k) => k !== "__proto__" && key.validator.allows(k),
-						),
-				)
-				.pipe(arkType.raw({ "[string]": value.validator })),
+		() => {
+			const keyRun = key.runner;
+			const valRun = value.runner;
+			return (input, issues, path) => {
+				if (typeof input !== "object" || input === null || !isRecord(input)) {
+					return pushIssue(issues, path, "must be an object");
+				}
+				const obj = input as Record<string, unknown>;
+				const keys = Object.keys(obj);
+				const out: Record<string, unknown> = {};
+				const before = issues.length;
+				let failed = false;
+				for (let i = 0; i < keys.length; i++) {
+					const k = keys[i];
+					if (k === "__proto__") {
+						return pushIssue(issues, path, "Invalid key");
+					}
+					const keyIssues: typeof issues = [];
+					const parsedKey = keyRun(k, keyIssues, path);
+					if (parsedKey === INVALID || keyIssues.length > 0) {
+						for (const issue of keyIssues) issues.push(issue);
+						failed = true;
+						continue;
+					}
+					path.push(k);
+					const parsedVal = valRun(obj[k], issues, path);
+					path.pop();
+					if (parsedVal === INVALID) failed = true;
+					else out[k] = parsedVal;
+				}
+				return failed || issues.length !== before ? INVALID : out;
+			};
+		},
 		(ctx) => ({
 			type: "object",
 			propertyNames: key.render(ctx),
@@ -187,7 +271,29 @@ export function tuple<const S extends readonly Node[]>(items: S) {
 		{ -readonly [K in keyof S]: Output<S[K]> },
 		{ -readonly [K in keyof S]: Input<S[K]> }
 	>(
-		() => arkType.raw(items.map((item) => item.validator)),
+		() => {
+			const runners = items.map((item) => item.runner);
+			const len = runners.length;
+			return (value, issues, path) => {
+				if (!Array.isArray(value)) {
+					return pushIssue(issues, path, "must be an array");
+				}
+				if (value.length !== len) {
+					return pushIssue(issues, path, `must have length ${len}`);
+				}
+				const out: unknown[] = [];
+				const before = issues.length;
+				let failed = false;
+				for (let i = 0; i < len; i++) {
+					path.push(i);
+					const item = runners[i](value[i], issues, path);
+					path.pop();
+					if (item === INVALID) failed = true;
+					else out.push(item);
+				}
+				return failed || issues.length !== before ? INVALID : out;
+			};
+		},
 		(ctx) => ({
 			type: "array",
 			prefixItems: items.map((item) => item.render(ctx)),
@@ -203,10 +309,8 @@ export function lazy<O>(
 	let cached: Schema<O, unknown> | undefined;
 	const resolve = () => (cached ??= fn());
 	const node: Schema<O, unknown> = new Schema(
-		() =>
-			arkType.unknown.pipe((value, ctx) =>
-				isNormalized?.(value) ? value : apply(resolve(), value, ctx),
-			),
+		() => (value, issues, path) =>
+			isNormalized?.(value) ? value : resolve().runner(value, issues, path),
 		(ctx) => {
 			let name = ctx.refs.get(node);
 			if (!name) {
