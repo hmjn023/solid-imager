@@ -43,17 +43,25 @@ for (const width of [375, 1024, 1440]) {
 		await expect(table.getByRole("progressbar")).toHaveCount(3);
 		expect(await geometry()).toEqual(before);
 		releaseThumbnails();
-		await expect(table.locator("img")).toHaveCount(1);
-		await expect
-			.poll(() =>
-				table
-					.locator("img")
-					.evaluate(
-						(image: HTMLImageElement) =>
-							image.complete && image.naturalWidth > 0,
-					),
-			)
-			.toBe(true);
+		if (width === 375) {
+			// The target column is hidden here, so Chromium defers lazy image requests.
+			await expect(
+				table.getByRole("columnheader", { name: "対象", exact: true }),
+			).toBeHidden();
+			await expect(table.locator("img:visible")).toHaveCount(0);
+		} else {
+			await expect(table.locator("img")).toHaveCount(1);
+			await expect
+				.poll(() =>
+					table
+						.locator("img")
+						.evaluate(
+							(image: HTMLImageElement) =>
+								image.complete && image.naturalWidth > 0,
+						),
+				)
+				.toBe(true);
+		}
 		expect(await geometry()).toEqual(before);
 		await page.getByRole("button", { name: "Advance jobs" }).click();
 		await expect(table.getByRole("progressbar").first()).toHaveAttribute(
@@ -153,8 +161,8 @@ test("bulk retry controls fit after returning to the job list", async ({
 	await expect(
 		page.getByRole("complementary", { name: "ジョブの詳細" }),
 	).toBeVisible();
-	await page.getByRole("button", { name: "一覧へ戻る" }).click();
-	const selectAll = page.getByText("失敗したジョブをすべて選択", {
+	await page.getByRole("button", { name: "ジョブの詳細を閉じる" }).click();
+	const selectAll = page.getByText("対象をすべて選択", {
 		exact: true,
 	});
 	const apply = page.getByRole("button", { name: "適用", exact: true });
@@ -162,7 +170,7 @@ test("bulk retry controls fit after returning to the job list", async ({
 	await expect(apply).toBeInViewport({ ratio: 1 });
 	expect((await selectAll.boundingBox())?.height).toBeLessThan(32);
 	await selectAll.click();
-	await expect(page.getByText("失敗した1件中1件を選択")).toBeVisible();
+	await expect(page.getByText("3件中3件を選択")).toBeVisible();
 	await page.getByRole("combobox", { name: "ジョブの一括操作" }).click();
 	await page.getByRole("option", { name: "失敗したジョブを再試行" }).click();
 	await expect(apply).toBeEnabled();
@@ -191,6 +199,13 @@ for (const width of [390, 1440]) {
 		const targets = detail.getByRole("table", { name: "バッチの処理対象" });
 		await expect(targets.locator("tbody tr")).toHaveCount(25);
 		const firstRow = targets.locator("tbody tr").first();
+		if (width === 390) {
+			await page.getByRole("dialog").evaluate(async (panel) => {
+				await Promise.all(
+					panel.getAnimations().map((animation) => animation.finished),
+				);
+			});
+		}
 		const beforeImage = await firstRow.boundingBox();
 		releaseImages();
 		const thumbnail = firstRow.locator("img");
@@ -228,7 +243,7 @@ for (const width of [390, 1440]) {
 				.getByText("00000000-0000-4000-8000-000000000000", { exact: true })
 				.first(),
 		).toBeVisible();
-		await detail.getByRole("button", { name: "一覧へ戻る" }).click();
+		await detail.getByRole("button", { name: "ジョブの詳細を閉じる" }).click();
 		await expect(detail).toBeHidden();
 		const selected = page.getByRole("button", { name: /一括取り込みジョブ/ });
 		await expect(selected).toBeFocused();

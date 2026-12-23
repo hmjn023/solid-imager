@@ -306,10 +306,69 @@ test("returns to the scrolled job and restores focus on a phone", async ({
 	await selected.click();
 	const detail = page.getByRole("complementary", { name: "ジョブの詳細" });
 	await expect(detail).toBeVisible();
-	await expect(scrollArea).toBeHidden();
-	await detail.getByRole("button", { name: "一覧へ戻る" }).click();
+	await expect(
+		page.getByRole("dialog", { name: "ジョブの詳細" }),
+	).toBeVisible();
+	await detail.getByRole("button", { name: "ジョブの詳細を閉じる" }).click();
 	await expect(selected).toBeFocused();
 	expect(await scrollArea.evaluate((element) => element.scrollTop)).toBe(
 		offset,
 	);
+});
+
+test("restores the filtered jobs sidebar and scroll position after media detail", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1600, height: 900 });
+	const items = jobs.slice(0, 60).map((job) => ({
+		...job,
+		type: "auto_tagging",
+		mediaSourceId: E2E_SOURCE_ID,
+		targetMediaId: E2E_PRIMARY_MEDIA_ID,
+	}));
+	await routeApi(page, "jobs/types", (route) =>
+		route.fulfill({ json: ["auto_tagging"] }),
+	);
+	await routeApi(page, "jobs/list", (route) =>
+		route.fulfill({ json: { items, total: items.length } }),
+	);
+	await routeApi(page, "jobs/get", (route) =>
+		route.fulfill({ json: items[35] }),
+	);
+	await openJobsFromWorkspace(page);
+	const first = page.getByRole("button", { name: new RegExp(items[0].id) });
+	await expect(first).toHaveAttribute("aria-pressed", "true");
+	await page.getByRole("button", { name: "メディア詳細を開く" }).click();
+	await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
+	await expect(first).toHaveAttribute("aria-pressed", "true");
+	await expect(page).toHaveURL(new RegExp(items[0].id));
+	const completed = page.getByRole("tab", { name: /^完了/ });
+	await completed.click();
+	const type = page.getByRole("combobox", { name: "ジョブの種類で絞り込む" });
+	await type.click();
+	await page.getByRole("option", { name: "AIタグ付け", exact: true }).click();
+	const row = page.getByRole("button", { name: new RegExp(items[35].id) });
+	await row.scrollIntoViewIfNeeded();
+	await row.click();
+	const scroll = page.locator('[data-scroll-restoration-id="jobs-list"]');
+	const top = () => scroll.evaluate((el) => el.scrollTop);
+	await expect.poll(top).toBeGreaterThan(100);
+	const offset = await top();
+	for (const back of ["toolbar", "browser"]) {
+		await page.getByRole("button", { name: "メディア詳細を開く" }).click();
+		const button = page.getByRole("button", {
+			name: "一覧に戻る",
+			exact: true,
+		});
+		await expect(button).toBeVisible();
+		if (back === "toolbar") await button.click();
+		else await page.goBack();
+		await expect(row).toHaveAttribute("aria-pressed", "true");
+		await expect(
+			page.getByRole("complementary", { name: "ジョブの詳細" }),
+		).toHaveAttribute("data-job-id", items[35].id);
+		await expect(completed).toHaveAttribute("aria-selected", "true");
+		await expect(type).toHaveText("AIタグ付け");
+		await expect.poll(top).toBe(offset);
+	}
 });

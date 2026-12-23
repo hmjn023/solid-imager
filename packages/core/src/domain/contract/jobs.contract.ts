@@ -160,6 +160,20 @@ export const jobsContract = {
 		)
 		.input(retryJobRequestSchema)
 		.output(jobDtoSchema),
+	delete: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "DELETE",
+				path: "/jobs/{id}",
+				tags: ["Jobs"],
+				summary: "ジョブ履歴の削除",
+				description:
+					"終了済みのジョブと配下の履歴を削除します。メディアや取り込み承認記録は削除しません。",
+			}),
+		)
+		.input(jobIdRequestSchema)
+		.output(jobIdRequestSchema),
 	cancel: oc
 		.meta(
 			openapi({

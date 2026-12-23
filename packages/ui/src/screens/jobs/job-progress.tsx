@@ -21,6 +21,7 @@ export function JobStatusBadge(props: { status: JobDto["status"] }) {
 export function JobProgress(props: {
 	progress: JobDto["progress"];
 	label?: string;
+	barOnly?: boolean;
 }) {
 	const finished = () =>
 		props.progress
@@ -44,12 +45,15 @@ export function JobProgress(props: {
 		>
 			{(progress) => (
 				<div class="min-w-20 space-y-1">
-					<div class="flex items-center justify-between gap-2 whitespace-nowrap text-xs tabular-nums">
-						<span>{Math.round(percent())}%</span>
-						<span class="text-muted-foreground">
-							{finished().toLocaleString()}/{progress().total.toLocaleString()}
-						</span>
-					</div>
+					<Show when={!props.barOnly}>
+						<div class="flex items-center justify-between gap-2 whitespace-nowrap text-xs tabular-nums">
+							<span>{Math.round(percent())}%</span>
+							<span class="text-muted-foreground">
+								{finished().toLocaleString()}/
+								{progress().total.toLocaleString()}
+							</span>
+						</div>
+					</Show>
 					<Progress
 						aria-label={
 							props.label ??
@@ -124,11 +128,19 @@ export function JobThumbnail(props: {
 	requestedSize?: ThumbnailRequestSize;
 	width: number;
 }) {
+	// Progress events replace the job row without changing the thumbnail.
+	const mediaId = createMemo(() => props.job.targetMediaId);
+	const sourceId = createMemo(() => props.job.mediaSourceId);
+	const modified = createMemo(() => props.job.targetMediaModifiedAt?.getTime());
 	const source = createMemo(() => {
-		const targetMediaId = props.job.targetMediaId;
-		const mediaSourceId = props.job.mediaSourceId;
-		const targetMediaModifiedAt = props.job.targetMediaModifiedAt;
-		if (!targetMediaId || !mediaSourceId || !targetMediaModifiedAt) {
+		const targetMediaId = mediaId();
+		const mediaSourceId = sourceId();
+		const targetMediaModifiedAt = modified();
+		if (
+			!targetMediaId ||
+			!mediaSourceId ||
+			targetMediaModifiedAt === undefined
+		) {
 			return undefined;
 		}
 
@@ -137,7 +149,7 @@ export function JobThumbnail(props: {
 			defaultSize: props.requestedSize ?? 256,
 			mediaId: targetMediaId,
 			mediaSourceId,
-			modifiedAt: targetMediaModifiedAt,
+			modifiedAt: new Date(targetMediaModifiedAt),
 		});
 	});
 

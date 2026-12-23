@@ -68,11 +68,18 @@ export type LoadTargets = (
 	signal: AbortSignal,
 ) => Promise<BatchTargets>;
 
-export const JOB_BULK_ACTIONS = ["retry"] as const;
+export const JOB_BULK_ACTIONS = ["retry", "cancel", "delete"] as const;
 export type JobBulkAction = (typeof JOB_BULK_ACTIONS)[number];
 
 export function jobBulkActionLabel(action: JobBulkAction): string {
-	return action === "retry" ? t("jobsScreen.retryFailedJobs") : action;
+	switch (action) {
+		case "retry":
+			return t("jobsScreen.retryFailedJobs");
+		case "cancel":
+			return t("jobsScreen.cancelJob");
+		case "delete":
+			return t("jobsScreen.deleteJob");
+	}
 }
 
 export function statusLabel(status: JobDto["status"]): string {

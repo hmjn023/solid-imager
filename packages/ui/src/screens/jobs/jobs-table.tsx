@@ -4,6 +4,8 @@ import {
 	FileText,
 	Layers,
 } from "../../workspace/icons";
+import { canSelectJob } from "../jobs-selection";
+import type { JobBulkAction } from "./jobs-filters";
 import type { JobDto } from "@solid-imager/core/jobs";
 import { t } from "@solid-imager/i18n";
 import { createProjection, For, Repeat, Show, snapshot } from "solid-js";
@@ -174,7 +176,7 @@ function shouldIgnoreRowClick(target: EventTarget | null): boolean {
 }
 
 export function JobsTable(props: {
-	compact: boolean;
+	bulkAction?: JobBulkAction | null;
 	jobs: JobDto[];
 	onSelect: (job: JobDto) => void;
 	onToggleSelect: (jobId: string) => void;
@@ -197,20 +199,11 @@ export function JobsTable(props: {
 				</TableCaption>
 				<TableHeader class="border-border border-b bg-muted text-xs text-muted-foreground">
 					<TableRow class="hover:bg-transparent">
-						<TableHead
-							class={
-								props.compact ? "hidden" : "h-auto w-10 px-2 py-2.5 text-center"
-							}
-							scope="col"
-						>
+						<TableHead class="h-auto w-10 px-2 py-2.5 text-center" scope="col">
 							<span class="sr-only">{t("jobsScreen.select")}</span>
 						</TableHead>
 						<TableHead
-							class={
-								props.compact
-									? "hidden"
-									: "hidden h-auto w-16 px-2 py-2.5 @sm/jobs-list:table-cell @2xl/jobs-list:w-20"
-							}
+							class="hidden h-auto w-16 px-2 py-2.5 @sm/jobs-list:table-cell @2xl/jobs-list:w-20"
 							scope="col"
 						>
 							{t("jobsScreen.target")}
@@ -219,31 +212,19 @@ export function JobsTable(props: {
 							{t("jobsScreen.type")}
 						</TableHead>
 						<TableHead
-							class={
-								props.compact
-									? "h-auto w-24 px-2 py-2.5"
-									: "h-auto w-24 px-2 py-2.5 @lg/jobs-list:w-28 @lg/jobs-list:px-3"
-							}
+							class="h-auto w-24 px-2 py-2.5 @lg/jobs-list:w-28 @lg/jobs-list:px-3"
 							scope="col"
 						>
 							{t("jobsScreen.status")}
 						</TableHead>
 						<TableHead
-							class={
-								props.compact
-									? "hidden"
-									: "hidden h-auto w-28 px-2 py-2.5 @2xl/jobs-list:table-cell @3xl/jobs-list:w-36 @3xl/jobs-list:px-3"
-							}
+							class="hidden h-auto w-28 px-2 py-2.5 @2xl/jobs-list:table-cell @3xl/jobs-list:w-36 @3xl/jobs-list:px-3"
 							scope="col"
 						>
 							{t("jobsScreen.progress")}
 						</TableHead>
 						<TableHead
-							class={
-								props.compact
-									? "hidden"
-									: "hidden h-auto w-36 px-2 py-2.5 @lg/jobs-list:table-cell @2xl/jobs-list:w-40 @2xl/jobs-list:px-3"
-							}
+							class="hidden h-auto w-36 px-2 py-2.5 @lg/jobs-list:table-cell @2xl/jobs-list:w-40 @2xl/jobs-list:px-3"
 							scope="col"
 						>
 							{t("jobsScreen.updated")}
@@ -274,13 +255,7 @@ export function JobsTable(props: {
 										props.onSelect(job);
 									}}
 								>
-									<TableCell
-										class={
-											props.compact
-												? "hidden"
-												: "px-2 py-2 text-center [&:has([role=checkbox])]:pr-2"
-										}
-									>
+									<TableCell class="px-2 py-2 text-center [&:has([role=checkbox])]:pr-2">
 										<Show
 											fallback={
 												<span
@@ -290,7 +265,7 @@ export function JobsTable(props: {
 													—
 												</span>
 											}
-											when={job.status === "failed"}
+											when={canSelectJob(job, props.bulkAction ?? null)}
 										>
 											<Checkbox
 												aria-label={t("jobsScreen.selectValueJob", {
@@ -309,13 +284,7 @@ export function JobsTable(props: {
 											</Checkbox>
 										</Show>
 									</TableCell>
-									<TableCell
-										class={
-											props.compact
-												? "hidden"
-												: "hidden px-2 py-2 @sm/jobs-list:table-cell"
-										}
-									>
+									<TableCell class="hidden px-2 py-2 @sm/jobs-list:table-cell">
 										<div class="flex min-h-11 items-center justify-center">
 											<JobTargetSummary
 												buildThumbnailUrl={props.buildThumbnailUrl}
@@ -348,30 +317,19 @@ export function JobsTable(props: {
 											</span>
 										</Button>
 									</TableCell>
-									<TableCell
-										class={
-											props.compact
-												? "px-2 py-2.5 whitespace-nowrap"
-												: "px-2 py-2.5 whitespace-nowrap @lg/jobs-list:px-3"
-										}
-									>
+									<TableCell class="px-2 py-2.5 whitespace-nowrap @lg/jobs-list:px-3">
 										<JobStatusBadge status={job.status} />
+										<div class="mt-1 h-1.5 @2xl/jobs-list:hidden">
+											<Show when={job.progress}>
+												<JobProgress progress={job.progress} barOnly />
+											</Show>
+										</div>
 									</TableCell>
-									<TableCell
-										class={
-											props.compact
-												? "hidden"
-												: "hidden px-2 py-2.5 @2xl/jobs-list:table-cell @3xl/jobs-list:px-3"
-										}
-									>
+									<TableCell class="hidden px-2 py-2.5 @2xl/jobs-list:table-cell @3xl/jobs-list:px-3">
 										<JobProgress progress={job.progress} />
 									</TableCell>
 									<TableCell
-										class={
-											props.compact
-												? "hidden"
-												: "hidden truncate px-2 py-2.5 whitespace-nowrap text-muted-foreground text-xs tabular-nums @lg/jobs-list:table-cell @2xl/jobs-list:px-3"
-										}
+										class="hidden truncate px-2 py-2.5 whitespace-nowrap text-muted-foreground text-xs tabular-nums @lg/jobs-list:table-cell @2xl/jobs-list:px-3"
 										title={formatDate(job.updatedAt, { includeTime: true })}
 									>
 										{formatDate(job.updatedAt, { includeTime: true })}

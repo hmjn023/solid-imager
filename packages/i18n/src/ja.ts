@@ -895,7 +895,9 @@ export const ja = defineLocale({
 	"processing.reason.expired": "処理期限切れ",
 	"processing.reason.changed": "入力が変更されました",
 	"processing.reason.processing": "処理結果を保存できませんでした",
-	"jobsScreen.backToList": "一覧へ戻る",
+	"jobsScreen.closeDetails": "ジョブの詳細を閉じる",
+	"jobsScreen.openMedia": "メディア詳細を開く",
+	"jobsScreen.openTargetMedia": "{name} のメディア詳細を開く",
 	"jobsScreen.executionInfo": "実行情報・ジョブID",
 	"jobsScreen.currentStage": "現在の工程",
 	"jobsScreen.batchSummary":
@@ -910,6 +912,17 @@ export const ja = defineLocale({
 	"jobsScreen.allJobs": "すべての処理",
 	"jobsScreen.attempts": "試行回数",
 	"jobsScreen.bulkJobAction": "ジョブの一括操作",
+	"jobsScreen.selectAllJobs": "対象をすべて選択",
+	"jobsScreen.selectedJobs": "{value1}件中{value0}件を選択",
+	"jobsScreen.applying": "適用中…",
+	"jobsScreen.deleteJob": "ジョブを削除",
+	"jobsScreen.confirmDelete": "{value0}件のジョブを削除しますか？",
+	"jobsScreen.deleteDescription":
+		"ジョブと配下の処理履歴が削除され、元に戻せません。エクスポートの成果物もダウンロードできなくなります。画像や動画は残ります。",
+	"jobs.bulkActionFailed":
+		"{value1}件中{value0}件のジョブに操作を適用できませんでした",
+	"jobs.cancellationsRequested": "{value0}件のジョブのキャンセルを依頼しました",
+	"jobs.jobsDeleted": "{value0}件のジョブを削除しました",
 	"jobsScreen.cancelJob": "ジョブをキャンセル",
 	"jobsScreen.cancellationRequestedAtValue": "キャンセル依頼日時: {value0}。",
 	"jobsScreen.cancelledJobs": "キャンセルされた処理",
@@ -917,7 +930,6 @@ export const ja = defineLocale({
 	"jobsScreen.checkYourConnectionAndTryAgain":
 		"接続を確認して、もう一度お試しください。",
 	"jobsScreen.chooseAction": "操作を選択",
-	"jobsScreen.clearFailedSelection": "失敗項目の選択を解除",
 	"jobsScreen.couldNotLoadJobs": "ジョブ一覧を取得できませんでした",
 	"jobsScreen.couldNotLoadTheSelectedJob":
 		"選択したジョブを取得できませんでした",
@@ -965,7 +977,6 @@ export const ja = defineLocale({
 	"jobsScreen.select": "選択",
 	"jobsScreen.selectAJobToSeeItsTargetAndStatus":
 		"一覧からジョブを選択すると、対象と実行状態を表示します。",
-	"jobsScreen.selectAllFailedJobs": "失敗したジョブをすべて選択",
 	"jobsScreen.selectValueJob": "{value0}ジョブを選択",
 	"jobsScreen.showingValueValueOfValueValueJobs":
 		"全{value3}件中{value1}件を表示  ",
@@ -981,8 +992,6 @@ export const ja = defineLocale({
 	"jobsScreen.valueComplete": "{value0}%完了",
 	"jobsScreen.valueJobs": "{value0}件のジョブ",
 	"jobsScreen.valueJobValue": "{value0}ジョブ {value1}",
-	"jobsScreen.valueOfValueValueFailedJobsSelected":
-		"失敗した{value2}件中{value0}件を選択 ",
 	"jobStatus.batchProgress": "一括処理の進捗",
 	"jobStatus.batchRequest": "一括処理の依頼",
 	"jobStatus.currentRun": "現在の実行",

@@ -1,4 +1,5 @@
-import ArrowLeft from "@lucide/solid/icons/arrow-left";
+import X from "@lucide/solid/icons/x";
+import ArrowUpRight from "@lucide/solid/icons/arrow-up-right";
 import Ban from "@lucide/solid/icons/ban";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import Download from "@lucide/solid/icons/download";
@@ -23,10 +24,7 @@ import {
 } from "../../primitives/collapsible";
 import { jobTypeLabel } from "../../shared/display-labels";
 import type { BuildThumbnailUrlArgs } from "../../media/thumbnail-source";
-import {
-	MANAGEMENT_CONTENT_PADDING,
-	ManagementScrollArea,
-} from "../../workspace/management-layout";
+import { ManagementScrollArea } from "../../workspace/management-layout";
 import { formatDate } from "../manager/utils";
 import { BatchTargetList } from "./batch-target-list";
 import { JobProgress, JobStatusBadge, JobThumbnail } from "./job-progress";
@@ -41,7 +39,8 @@ export function JobsInspector(props: {
 		file: File,
 	) => Promise<unknown>;
 	buildThumbnailUrl: (args: BuildThumbnailUrlArgs) => string;
-	onBack: () => void;
+	onClose: () => void;
+	onOpenMedia: (mediaSourceId: string, mediaId: string) => void;
 	job: JobDto | undefined;
 	onCancel: (jobId: string) => void | Promise<void>;
 	onDownload: (job: JobDto) => void | Promise<void>;
@@ -108,20 +107,24 @@ export function JobsInspector(props: {
 			<Show when={props.job}>
 				{(job) => (
 					<>
-						<header class="shrink-0 border-b border-border bg-surface-subtle px-4 py-4 sm:px-6">
-							<Button
-								variant="ghost"
-								size="sm"
-								class="mb-2 -ml-2 min-h-11 sm:min-h-8"
-								onClick={props.onBack}
-							>
-								<ArrowLeft aria-hidden="true" size={16} />
-								{t("jobsScreen.backToList")}
-							</Button>
-							<div class="flex flex-wrap items-center justify-between gap-2">
-								<h2 class="font-semibold text-xl">
-									{jobTypeLabel(job().type)}
+						<header class="shrink-0 border-b border-border bg-surface-subtle p-4">
+							<div class="flex items-center justify-between gap-2">
+								<h2 class="text-base font-semibold">
+									{t("jobsScreen.jobDetails")}
 								</h2>
+								<Button
+									variant="ghost"
+									size="icon"
+									aria-label={t("jobsScreen.closeDetails")}
+									onClick={props.onClose}
+								>
+									<X aria-hidden="true" size={18} />
+								</Button>
+							</div>
+							<div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+								<h3 class="min-w-0 wrap-anywhere text-sm font-medium">
+									{jobTypeLabel(job().type)}
+								</h3>
 								<JobStatusBadge status={job().status} />
 							</div>
 							<Show when={job().progress}>
@@ -228,7 +231,7 @@ export function JobsInspector(props: {
 								</div>
 							</div>
 						</header>
-						<ManagementScrollArea class={MANAGEMENT_CONTENT_PADDING}>
+						<ManagementScrollArea class="px-3 py-4">
 							<Show when={job().error}>
 								{(error) => (
 									<Alert class="mt-3" variant="destructive">
@@ -262,6 +265,7 @@ export function JobsInspector(props: {
 									<Show when={props.loadTargets}>
 										{(load) => (
 											<BatchTargetList
+												onOpenMedia={props.onOpenMedia}
 												active={
 													job().status === "pending" ||
 													job().status === "in_progress"
@@ -294,7 +298,16 @@ export function JobsInspector(props: {
 								)}
 							</Show>
 							<Show when={job().targetMediaId && job().mediaSourceId}>
-								<div class="mt-4 overflow-hidden rounded-md border border-border bg-card">
+								<button
+									type="button"
+									class="group mt-2 block w-full cursor-pointer overflow-hidden rounded-md border border-border bg-card hover:border-primary focus-visible:outline-2 focus-visible:outline-ring"
+									onClick={() => {
+										const { mediaSourceId, targetMediaId } = job();
+										if (mediaSourceId && targetMediaId)
+											props.onOpenMedia(mediaSourceId, targetMediaId);
+									}}
+									aria-label={t("jobsScreen.openMedia")}
+								>
 									<JobThumbnail
 										alt={t("jobsScreen.targetMediaForValueJob", {
 											value0: String(jobTypeLabel(job().type)),
@@ -306,10 +319,11 @@ export function JobsInspector(props: {
 										requestedSize={512}
 										width={256}
 									/>
-									<p class="border-border border-t px-3 py-2 text-xs text-muted-foreground">
-										{t("jobsScreen.targetMedia")}
-									</p>
-								</div>
+									<span class="flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-sm font-medium text-primary group-hover:underline">
+										{t("jobsScreen.openMedia")}
+										<ArrowUpRight aria-hidden="true" size={16} />
+									</span>
+								</button>
 							</Show>
 
 							<Collapsible class="mt-6 border-t border-border pt-4">
@@ -322,7 +336,7 @@ export function JobsInspector(props: {
 									/>
 								</CollapsibleTrigger>
 								<CollapsibleContent>
-									<dl class="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+									<dl class="mt-3 grid gap-3 text-xs">
 										<div class="flex justify-between gap-3">
 											<dt class="text-muted-foreground">
 												{t("jobsScreen.status")}
