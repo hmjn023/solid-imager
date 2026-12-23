@@ -1,3 +1,5 @@
+import { OutputSchema } from "./output-schema";
+import { tagOutput, tagListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -97,7 +99,7 @@ export const tagsContract = {
 				description: "登録済みのタグを一覧で取得します。",
 			}),
 		)
-		.output(z.array(tagResponseSchema)),
+		.output(new OutputSchema(z.array(tagResponseSchema), tagListOutput)),
 
 	get: oc
 		.meta(
@@ -110,7 +112,7 @@ export const tagsContract = {
 			}),
 		)
 		.input(z.object({ id: z.uuid() }))
-		.output(tagResponseSchema),
+		.output(new OutputSchema(tagResponseSchema, tagOutput)),
 
 	create: oc
 		.meta(
@@ -123,7 +125,7 @@ export const tagsContract = {
 			}),
 		)
 		.input(newTagSchema)
-		.output(tagResponseSchema),
+		.output(new OutputSchema(tagResponseSchema, tagOutput)),
 
 	update: oc
 		.meta(
@@ -141,7 +143,7 @@ export const tagsContract = {
 				data: updateTagSchema,
 			}),
 		)
-		.output(tagResponseSchema),
+		.output(new OutputSchema(tagResponseSchema, tagOutput)),
 
 	delete: oc
 		.meta(

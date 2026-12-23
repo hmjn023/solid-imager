@@ -1,3 +1,10 @@
+import { OutputSchema } from "./output-schema";
+import {
+	authorOutput,
+	authorListOutput,
+	authorMediaPageOutput,
+	authorChangeOutput,
+} from "../authors/author-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import {
@@ -69,7 +76,7 @@ export const authorsContract = {
 			}),
 		)
 		.input(authorAccountVerificationIdSchema)
-		.output(authorSchema),
+		.output(new OutputSchema(authorSchema, authorOutput)),
 	list: authorProcedure
 		.meta(
 			openapi({
@@ -80,7 +87,7 @@ export const authorsContract = {
 				description: "外部アカウントを含む作者一覧を取得します。",
 			}),
 		)
-		.output(authorSchema.array()),
+		.output(new OutputSchema(authorSchema.array(), authorListOutput)),
 	create: authorProcedure
 		.meta(
 			openapi({
@@ -91,7 +98,7 @@ export const authorsContract = {
 			}),
 		)
 		.input(newAuthorSchema)
-		.output(authorSchema),
+		.output(new OutputSchema(authorSchema, authorOutput)),
 	updateName: authorProcedure
 		.meta(
 			openapi({
@@ -102,7 +109,7 @@ export const authorsContract = {
 			}),
 		)
 		.input(updateAuthorNameSchema)
-		.output(authorSchema),
+		.output(new OutputSchema(authorSchema, authorOutput)),
 	listMedia: authorProcedure
 		.meta(
 			openapi({
@@ -113,7 +120,7 @@ export const authorsContract = {
 			}),
 		)
 		.input(authorMediaListInputSchema)
-		.output(authorMediaPageSchema),
+		.output(new OutputSchema(authorMediaPageSchema, authorMediaPageOutput)),
 	correctMedia: authorProcedure
 		.meta(
 			openapi({
@@ -125,7 +132,7 @@ export const authorsContract = {
 			}),
 		)
 		.input(correctMediaAuthorsSchema)
-		.output(authorChangeResultSchema),
+		.output(new OutputSchema(authorChangeResultSchema, authorChangeOutput)),
 	merge: authorProcedure
 		.meta(
 			openapi({
@@ -138,5 +145,5 @@ export const authorsContract = {
 			}),
 		)
 		.input(mergeAuthorsSchema)
-		.output(authorChangeResultSchema),
+		.output(new OutputSchema(authorChangeResultSchema, authorChangeOutput)),
 };

@@ -1,3 +1,5 @@
+import { OutputSchema } from "./output-schema";
+import { projectOutput, projectListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -18,7 +20,7 @@ export const projectsContract = {
 				description: "登録済みのプロジェクトを一覧で取得します。",
 			}),
 		)
-		.output(z.array(projectSchema)),
+		.output(new OutputSchema(z.array(projectSchema), projectListOutput)),
 
 	get: oc
 		.meta(
@@ -31,7 +33,7 @@ export const projectsContract = {
 			}),
 		)
 		.input(z.object({ id: z.uuid() }))
-		.output(projectSchema),
+		.output(new OutputSchema(projectSchema, projectOutput)),
 
 	create: oc
 		.meta(
@@ -44,7 +46,7 @@ export const projectsContract = {
 			}),
 		)
 		.input(newProjectSchema)
-		.output(projectSchema),
+		.output(new OutputSchema(projectSchema, projectOutput)),
 
 	update: oc
 		.meta(
@@ -62,7 +64,7 @@ export const projectsContract = {
 				data: updateProjectSchema,
 			}),
 		)
-		.output(projectSchema),
+		.output(new OutputSchema(projectSchema, projectOutput)),
 
 	delete: oc
 		.meta(
@@ -88,7 +90,7 @@ export const projectsContract = {
 			}),
 		)
 		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(projectSchema)),
+		.output(new OutputSchema(z.array(projectSchema), projectListOutput)),
 
 	addToMedia: oc
 		.meta(

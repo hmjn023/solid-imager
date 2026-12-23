@@ -1,3 +1,4 @@
+import { mediaTagListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { OutputSchema } from "./output-schema";
 import {
@@ -335,7 +336,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(z.array(tagSchema)),
+		.output(new OutputSchema(z.array(tagSchema), mediaTagListOutput)),
 
 	update: oc
 		.meta(

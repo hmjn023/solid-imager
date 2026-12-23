@@ -1,3 +1,5 @@
+import { OutputSchema } from "./output-schema";
+import { characterOutput, characterListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -74,7 +76,7 @@ export const charactersContract = {
 				description: "登録済みのキャラクターを一覧で取得します。",
 			}),
 		)
-		.output(z.array(characterSchema)),
+		.output(new OutputSchema(z.array(characterSchema), characterListOutput)),
 
 	get: oc
 		.meta(
@@ -87,7 +89,7 @@ export const charactersContract = {
 			}),
 		)
 		.input(z.object({ id: z.uuid() }))
-		.output(characterSchema),
+		.output(new OutputSchema(characterSchema, characterOutput)),
 
 	create: oc
 		.meta(
@@ -100,7 +102,7 @@ export const charactersContract = {
 			}),
 		)
 		.input(newCharacterSchema)
-		.output(characterSchema),
+		.output(new OutputSchema(characterSchema, characterOutput)),
 
 	update: oc
 		.meta(
@@ -118,7 +120,7 @@ export const charactersContract = {
 				data: updateCharacterSchema,
 			}),
 		)
-		.output(characterSchema),
+		.output(new OutputSchema(characterSchema, characterOutput)),
 
 	delete: oc
 		.meta(
@@ -144,7 +146,7 @@ export const charactersContract = {
 			}),
 		)
 		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(characterSchema)),
+		.output(new OutputSchema(z.array(characterSchema), characterListOutput)),
 
 	addToMedia: oc
 		.meta(

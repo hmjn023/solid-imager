@@ -1,3 +1,5 @@
+import { OutputSchema } from "./output-schema";
+import { ipOutput, ipListOutput } from "./entity-output";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import { z } from "zod";
@@ -14,7 +16,7 @@ export const ipsContract = {
 				description: "登録済みのIPを一覧で取得します。",
 			}),
 		)
-		.output(z.array(ipSchema)),
+		.output(new OutputSchema(z.array(ipSchema), ipListOutput)),
 
 	get: oc
 		.meta(
@@ -27,7 +29,7 @@ export const ipsContract = {
 			}),
 		)
 		.input(z.object({ id: z.uuid() }))
-		.output(ipSchema),
+		.output(new OutputSchema(ipSchema, ipOutput)),
 
 	create: oc
 		.meta(
@@ -45,7 +47,7 @@ export const ipsContract = {
 				description: z.string().optional(),
 			}),
 		)
-		.output(ipSchema),
+		.output(new OutputSchema(ipSchema, ipOutput)),
 
 	update: oc
 		.meta(
@@ -66,7 +68,7 @@ export const ipsContract = {
 				}),
 			}),
 		)
-		.output(ipSchema),
+		.output(new OutputSchema(ipSchema, ipOutput)),
 
 	delete: oc
 		.meta(
@@ -92,7 +94,7 @@ export const ipsContract = {
 			}),
 		)
 		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(ipSchema)),
+		.output(new OutputSchema(z.array(ipSchema), ipListOutput)),
 
 	addToMedia: oc
 		.meta(
