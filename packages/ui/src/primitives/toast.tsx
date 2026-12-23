@@ -160,7 +160,18 @@ function ToastIcon(props: { type: ToastType }) {
 export function Toaster() {
 	const [mounted, setMounted] = createSignal(false);
 	onSettled(() => {
-		setMounted(true);
+		// Opening an empty popover forces layout during hydration. Mount once,
+		// then leave the region in charge of dismissal and focus restoration.
+		if (notificationQueue.toasts().length) {
+			setMounted(true);
+			return;
+		}
+		const unsubscribe = notificationQueue.subscribe(() => {
+			if (!notificationQueue.toasts().length) return;
+			unsubscribe();
+			setMounted(true);
+		});
+		return unsubscribe;
 	});
 	return (
 		<Show when={mounted()}>

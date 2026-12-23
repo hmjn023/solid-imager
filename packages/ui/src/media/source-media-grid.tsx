@@ -1,5 +1,4 @@
 import { thumbnailTransitionName } from "./media-transition";
-import Check from "@lucide/solid/icons/check";
 import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import {
@@ -222,17 +221,26 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 									}}
 									type="button"
 								>
-									<Check
+									{/* Keep the repeated tile controls static during hydration. */}
+									<svg
 										aria-hidden="true"
+										width="14"
+										height="14"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-linecap="round"
+										stroke-linejoin="round"
 										class={cn(
 											"motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
 											selected()
 												? "opacity-100"
 												: "opacity-80 motion-safe:scale-75",
 										)}
-										size={14}
 										stroke-width={selected() ? 2.75 : 2}
-									/>
+									>
+										<path d="M20 6 9 17l-5-5" />
+									</svg>
 								</button>
 							</Show>
 							<Show when={!disableContextMenu() && menus.hasActions(media)}>
