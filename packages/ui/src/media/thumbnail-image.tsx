@@ -127,13 +127,14 @@ export function StaticThumbnailImage(
 		return state?.source === source ? state.replacement : source;
 	};
 	const clearTimer = () => clearTimeout(timer);
-	const onLoad = () => {
+	const settleImage = (alreadyVisible: boolean) => {
 		const source = current();
 		const key =
-			source && props.cancelOnUnmount
+			source && (props.cancelOnUnmount || alreadyVisible)
 				? thumbnailDisplayKey(source, props.sizes)
 				: undefined;
-		if (!key || !displayedThumbnails.has(key)) revealThumbnail(image);
+		if (!alreadyVisible && (!key || !displayedThumbnails.has(key)))
+			revealThumbnail(image);
 		if (key) {
 			if (
 				displayedThumbnails.size >= DISPLAYED_THUMBNAIL_LIMIT &&
@@ -177,7 +178,9 @@ export function StaticThumbnailImage(
 	const hydrating = isHydrating();
 	onSettled(() => {
 		if (!hydrating || !image?.currentSrc || !image.complete) return;
-		if (image.naturalWidth) onLoad();
+		// The SSR image is already visible. Replaying the reveal would hide it
+		// again, including when the grid switches to virtual rows.
+		if (image.naturalWidth) settleImage(true);
 		else onError();
 	});
 	onCleanup(clearTimer);
@@ -202,7 +205,7 @@ export function StaticThumbnailImage(
 						height={props.height ?? undefined}
 						loading={props.loading}
 						onError={onError}
-						onLoad={onLoad}
+						onLoad={() => settleImage(false)}
 						ref={(element) => {
 							image = element;
 						}}

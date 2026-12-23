@@ -108,6 +108,31 @@ for (const [name, path] of [
 	});
 }
 
+test("hydration keeps a decoded server thumbnail visible without replaying its reveal", async ({
+	page,
+}) => {
+	const scripts = Promise.withResolvers<void>();
+	await page.route("**/*", async (route) => {
+		if (route.request().resourceType() === "script") await scripts.promise;
+		await route.fallback();
+	});
+	const first = page.locator("#main-content [data-media-id] img").first();
+	try {
+		await page.goto("/search", { waitUntil: "commit" });
+		await expect(first).toBeVisible();
+		await first.evaluate((image: HTMLImageElement) => image.decode());
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-hydrated",
+			"false",
+		);
+	} finally {
+		scripts.resolve();
+	}
+	await waitForAppHydration(page);
+	await expect(first).toBeVisible();
+	await expect(first).not.toHaveAttribute("data-revealed");
+});
+
 test("a direct library visit hydrates the visible grid and accepts a new search", async ({
 	page,
 }) => {

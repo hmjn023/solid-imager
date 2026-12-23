@@ -407,13 +407,12 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	onSettled(() => {
 		const initialFrame = requestAnimationFrame(() => setFirstFrame(true));
-		setRootFontSizePx(getRootFontSizePx());
 		setWindowWidth(window.innerWidth);
-		setScrollElement(resolveScrollElement());
-		updateMediaGridMetrics();
+		// Coalesce the initial layout read with the frame requested by the ref.
+		// Reading computed styles during hydration forces layout for every tile.
+		scheduleMediaGridMetrics();
 
 		const handleResize = () => {
-			setRootFontSizePx(getRootFontSizePx());
 			setWindowWidth(window.innerWidth);
 			scheduleMediaGridMetrics();
 		};
