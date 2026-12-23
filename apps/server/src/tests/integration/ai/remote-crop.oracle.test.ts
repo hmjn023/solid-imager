@@ -14,10 +14,10 @@ import { mediaProcessingStates } from "@solid-imager/db/schema";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
-import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { aiContract } from "@solid-imager/core/contract";
+import { schemaConverter } from "~/infrastructure/api/schema-converter";
+import { LazySmartCoercionHandlerPlugin } from "~/infrastructure/api/smart-coercion-plugin";
 import { call, implement } from "@orpc/server";
 import { defaultAppConfig } from "@solid-imager/core/config";
 import {
@@ -64,8 +64,8 @@ const handler = new OpenAPIHandler(
 	},
 	{
 		plugins: [
-			new SmartCoercionHandlerPlugin({
-				converters: [new StandardJsonSchemaConverter()],
+			new LazySmartCoercionHandlerPlugin({
+				converters: [schemaConverter],
 			}),
 		],
 	},

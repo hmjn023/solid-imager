@@ -69,6 +69,26 @@ describe("source form schema", () => {
 			}).success,
 		).toBe(false);
 	});
+
+	test("reports all SFTP connection errors even when name fails its min-length constraint", () => {
+		const result = createSourceFormSchema(true).safeParse({
+			...validSourceValues,
+			name: "",
+			type: "sftp",
+			host: "",
+			port: 0,
+			username: "",
+			remotePath: "",
+		});
+		expect(result.success).toBe(false);
+		expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+			["name"],
+			["port"],
+			["host"],
+			["username"],
+			["remotePath"],
+		]);
+	});
 });
 
 describe("upload form schema", () => {

@@ -1,12 +1,17 @@
 import {
 	Schema,
+	formatMessage,
+	instanceMessage,
+	literalMessage,
 	messageOf,
 	pushIssue,
+	validationMessage,
 	type Output,
 	type Node,
 	type Message,
 	type Runner,
 } from "./schema";
+import { toDate } from "./date";
 import * as formats from "./formats";
 export * from "./schema";
 export * from "./objects";
@@ -14,35 +19,37 @@ export * from "./objects";
 const runString: Runner = (value, issues, path) =>
 	typeof value === "string"
 		? value
-		: pushIssue(issues, path, "must be a string");
+		: pushIssue(issues, path, validationMessage("string"));
 
 const runNumber: Runner = (value, issues, path) =>
 	typeof value === "number" && Number.isFinite(value)
 		? value
-		: pushIssue(issues, path, "must be a number");
+		: pushIssue(issues, path, validationMessage("number"));
 
 const runBoolean: Runner = (value, issues, path) =>
 	typeof value === "boolean"
 		? value
-		: pushIssue(issues, path, "must be a boolean");
+		: pushIssue(issues, path, validationMessage("boolean"));
 
 const runUnknown: Runner = (value) => value;
 
 const runNever: Runner = (_value, issues, path) =>
-	pushIssue(issues, path, "must be never");
+	pushIssue(issues, path, validationMessage("never"));
 
 const runNan: Runner = (value, issues, path) =>
 	typeof value === "number" && Number.isNaN(value)
 		? value
-		: pushIssue(issues, path, "must be NaN");
+		: pushIssue(issues, path, validationMessage("nan"));
 
 const runDate: Runner = (value, issues, path) =>
 	value instanceof Date && !Number.isNaN(value.getTime())
 		? value
-		: pushIssue(issues, path, "must be a valid Date");
+		: pushIssue(issues, path, validationMessage("date"));
 
 const runFile: Runner = (value, issues, path) =>
-	value instanceof File ? value : pushIssue(issues, path, "must be a File");
+	value instanceof File
+		? value
+		: pushIssue(issues, path, validationMessage("file"));
 
 function isPlainObject(value: object): boolean {
 	const proto: unknown = Object.getPrototypeOf(value);
@@ -71,7 +78,26 @@ function isJsonValue(value: unknown): boolean {
 }
 
 const runJson: Runner = (value, issues, path) =>
-	isJsonValue(value) ? value : pushIssue(issues, path, "must be a JSON value");
+	isJsonValue(value)
+		? value
+		: pushIssue(issues, path, validationMessage("json"));
+
+function coerceNumber(value: unknown): number {
+	if (typeof value === "number") return value;
+	if (
+		typeof value === "string" ||
+		typeof value === "boolean" ||
+		value === null ||
+		typeof value === "bigint"
+	) {
+		return Number(value);
+	}
+	try {
+		return Number(value);
+	} catch {
+		return Number.NaN;
+	}
+}
 
 export const string = () =>
 	new Schema<string>(
@@ -119,9 +145,7 @@ export function literal<const T extends string | number | boolean | null>(
 ) {
 	return new Schema<T>(
 		() => (input, issues, path) =>
-			input === value
-				? input
-				: pushIssue(issues, path, `must be ${String(value)}`),
+			input === value ? input : pushIssue(issues, path, literalMessage(value)),
 		() =>
 			value === null ? { type: "null" } : { type: typeof value, const: value },
 		{ literalValues: [value] },
@@ -133,7 +157,7 @@ function instance<T>(ctor: abstract new (...args: never[]) => T) {
 		() => (input, issues, path) =>
 			input instanceof ctor
 				? input
-				: pushIssue(issues, path, `must be an instance of ${ctor.name}`),
+				: pushIssue(issues, path, instanceMessage(ctor.name)),
 		() => ({}),
 	);
 }
@@ -157,14 +181,14 @@ function enumeration<const T extends readonly string[]>(values: T) {
 						) {
 							return input;
 						}
-						return pushIssue(issues, path, "Invalid enum value");
+						return pushIssue(issues, path, validationMessage("enum"));
 					};
 				}
 				const set = new Set<string>(values);
 				return (input, issues, path) =>
 					typeof input === "string" && set.has(input)
 						? input
-						: pushIssue(issues, path, "Invalid enum value");
+						: pushIssue(issues, path, validationMessage("enum"));
 			},
 			() => ({ type: "string", enum: values }),
 			{ literalValues: values },
@@ -175,25 +199,41 @@ function enumeration<const T extends readonly string[]>(values: T) {
 export { nullType as null, instance as instanceof, enumeration as enum };
 
 function formatted(format: string, pattern: RegExp, msg?: Message) {
-	const error = messageOf(msg) ?? "Invalid " + format;
+	const explicit = messageOf(msg);
 	return new Schema<string>(
-		() => (input, issues, path) =>
-			typeof input === "string" && pattern.test(input)
-				? input
-				: pushIssue(issues, path, error),
+		() => (input, issues, path) => {
+			if (typeof input !== "string") {
+				return pushIssue(issues, path, validationMessage("string"));
+			}
+			if (!pattern.test(input)) {
+				issues.push({
+					message: explicit ?? formatMessage(format),
+					path: path.slice(),
+				});
+			}
+			return input;
+		},
 		() => ({ type: "string", format, pattern: pattern.source }),
 	);
 }
 export const email = (msg?: Message) =>
 	formatted("email", formats.emailPattern, msg);
 export const uuid = (msg?: Message) =>
-	formatted("uuid", formats.uuidPattern, msg ?? "Invalid UUID");
+	formatted("uuid", formats.uuidPattern, msg);
 export const base64 = () =>
 	new Schema<string>(
-		() => (input, issues, path) =>
-			typeof input === "string" && formats.base64Pattern.test(input)
-				? input
-				: pushIssue(issues, path, "Invalid format"),
+		() => (input, issues, path) => {
+			if (typeof input !== "string") {
+				return pushIssue(issues, path, validationMessage("string"));
+			}
+			if (!formats.base64Pattern.test(input)) {
+				issues.push({
+					message: validationMessage("invalidFormat"),
+					path: path.slice(),
+				});
+			}
+			return input;
+		},
 		() => ({
 			type: "string",
 			format: "base64",
@@ -204,18 +244,21 @@ export const base64 = () =>
 export function url(msg?: Message | { protocol: RegExp }) {
 	const protocol =
 		typeof msg === "object" && "protocol" in msg ? msg.protocol : undefined;
-	const error =
-		messageOf(typeof msg === "object" && "protocol" in msg ? undefined : msg) ??
-		"Invalid URL";
+	const explicit = messageOf(
+		typeof msg === "object" && "protocol" in msg ? undefined : msg,
+	);
 	return string()
 		.trim()
-		.refine((value) => {
-			const parsed = URL.parse(value);
-			return (
-				parsed !== null &&
-				(!protocol || protocol.test(parsed.protocol.slice(0, -1)))
-			);
-		}, error)
+		.refine(
+			(value) => {
+				const parsed = URL.parse(value);
+				return (
+					parsed !== null &&
+					(!protocol || protocol.test(parsed.protocol.slice(0, -1)))
+				);
+			},
+			explicit ?? (() => validationMessage("url")),
+		)
 		.meta({ format: "uri" });
 }
 export const iso = {
@@ -237,7 +280,15 @@ export function preprocess<S extends Node>(
 	return new Schema<Output<S>, unknown>(
 		() => {
 			const nextRun = next.runner;
-			return (value, issues, path) => nextRun(fn(value), issues, path);
+			return (value, issues, path) => {
+				let processed: unknown;
+				try {
+					processed = fn(value);
+				} catch {
+					return pushIssue(issues, path, validationMessage("invalidInput"));
+				}
+				return nextRun(processed, issues, path);
+			};
 		},
 		next.render,
 		next,
@@ -247,25 +298,20 @@ export const coerce = {
 	number: () =>
 		new Schema<number, unknown>(
 			() => (value, issues, path) => {
-				const num = typeof value === "number" ? value : Number(value);
+				const num = coerceNumber(value);
 				return Number.isFinite(num)
 					? num
-					: pushIssue(issues, path, "must be a number");
+					: pushIssue(issues, path, validationMessage("number"));
 			},
 			() => ({ type: "number" }),
 		),
 	date: () =>
 		new Schema<Date, unknown>(
 			() => (value, issues, path) => {
-				if (value instanceof Date) {
-					return !Number.isNaN(value.getTime())
-						? value
-						: pushIssue(issues, path, "must be a valid Date");
-				}
-				const d = new Date(typeof value === "string" ? value : Number(value));
+				const d = toDate(value);
 				return !Number.isNaN(d.getTime())
 					? d
-					: pushIssue(issues, path, "must be a valid Date");
+					: pushIssue(issues, path, validationMessage("date"));
 			},
 			() => ({
 				type: "string",

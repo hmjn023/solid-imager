@@ -1,10 +1,7 @@
 import { type } from "arktype";
+import { toDate } from "../../validation/date";
 
-// Match z.coerce.date() for Date objects, timestamps and JSON strings.
-export function toDate(value: unknown) {
-	if (value instanceof Date) return value;
-	return new Date(typeof value === "string" ? value : Number(value));
-}
+export { toDate };
 
 export const date = type("unknown").pipe(toDate).to("Date");
 export const nullableDate = type("unknown")

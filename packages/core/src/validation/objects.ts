@@ -3,6 +3,8 @@ import {
 	Schema,
 	Optional,
 	pushIssue,
+	tupleLengthMessage,
+	validationMessage,
 	type Input,
 	type Output,
 	type Node,
@@ -72,11 +74,10 @@ function objectRunner(shape: Shape, mode: Mode): Runner {
 		mode === "delete" ? undefined : new Set(entries.map((e) => e.key));
 	return (value, issues, path) => {
 		if (typeof value !== "object" || value === null || Array.isArray(value)) {
-			return pushIssue(issues, path, "must be an object");
+			return pushIssue(issues, path, validationMessage("object"));
 		}
 		const record = value as Record<string, unknown>;
 		const out: Document = {};
-		const before = issues.length;
 		let failed = false;
 		let matched = 0;
 
@@ -107,7 +108,7 @@ function objectRunner(shape: Shape, mode: Mode): Runner {
 				else out[key] = parsed;
 			} else if (!entry.inputOptional) {
 				path.push(key);
-				pushIssue(issues, path, "must be present");
+				pushIssue(issues, path, validationMessage("required"));
 				path.pop();
 				failed = true;
 			}
@@ -120,9 +121,8 @@ function objectRunner(shape: Shape, mode: Mode): Runner {
 					const k = ownKeys[i];
 					if (!knownKeys.has(k)) {
 						path.push(k);
-						pushIssue(issues, path, "must be removed");
+						pushIssue(issues, path, validationMessage("extraKey"));
 						path.pop();
-						failed = true;
 					}
 				}
 			}
@@ -132,13 +132,20 @@ function objectRunner(shape: Shape, mode: Mode): Runner {
 				for (let i = 0; i < ownKeys.length; i++) {
 					const k = ownKeys[i];
 					if (!knownKeys.has(k)) {
+						if (k === "__proto__") {
+							path.push(k);
+							pushIssue(issues, path, validationMessage("invalidKey"));
+							path.pop();
+							failed = true;
+							continue;
+						}
 						out[k] = record[k];
 					}
 				}
 			}
 		}
 
-		return failed || issues.length !== before ? INVALID : out;
+		return failed ? INVALID : out;
 	};
 }
 
@@ -231,17 +238,16 @@ export function record<V extends Node>(key: Node, value: V) {
 			const valRun = value.runner;
 			return (input, issues, path) => {
 				if (typeof input !== "object" || input === null || !isRecord(input)) {
-					return pushIssue(issues, path, "must be an object");
+					return pushIssue(issues, path, validationMessage("object"));
 				}
 				const obj = input as Record<string, unknown>;
 				const keys = Object.keys(obj);
 				const out: Record<string, unknown> = {};
-				const before = issues.length;
 				let failed = false;
 				for (let i = 0; i < keys.length; i++) {
 					const k = keys[i];
 					if (k === "__proto__") {
-						return pushIssue(issues, path, "Invalid key");
+						return pushIssue(issues, path, validationMessage("invalidKey"));
 					}
 					const keyIssues: typeof issues = [];
 					const parsedKey = keyRun(k, keyIssues, path);
@@ -256,7 +262,7 @@ export function record<V extends Node>(key: Node, value: V) {
 					if (parsedVal === INVALID) failed = true;
 					else out[k] = parsedVal;
 				}
-				return failed || issues.length !== before ? INVALID : out;
+				return failed ? INVALID : out;
 			};
 		},
 		(ctx) => ({
@@ -276,13 +282,12 @@ export function tuple<const S extends readonly Node[]>(items: S) {
 			const len = runners.length;
 			return (value, issues, path) => {
 				if (!Array.isArray(value)) {
-					return pushIssue(issues, path, "must be an array");
+					return pushIssue(issues, path, validationMessage("array"));
 				}
 				if (value.length !== len) {
-					return pushIssue(issues, path, `must have length ${len}`);
+					return pushIssue(issues, path, tupleLengthMessage(len));
 				}
 				const out: unknown[] = [];
-				const before = issues.length;
 				let failed = false;
 				for (let i = 0; i < len; i++) {
 					path.push(i);
@@ -291,7 +296,7 @@ export function tuple<const S extends readonly Node[]>(items: S) {
 					if (item === INVALID) failed = true;
 					else out.push(item);
 				}
-				return failed || issues.length !== before ? INVALID : out;
+				return failed ? INVALID : out;
 			};
 		},
 		(ctx) => ({

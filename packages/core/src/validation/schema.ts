@@ -56,11 +56,21 @@ export function toJSONSchema(node: Node, { io }: { io: Context["io"] }) {
 
 export type Message =
 	| string
+	| (() => string)
 	| { error?: string; message?: string; path?: PropertyKey[] };
 export function messageOf(message?: Message) {
-	return typeof message === "string"
-		? message
-		: (message?.error ?? message?.message);
+	if (typeof message === "string") return message;
+	if (typeof message === "function") return message();
+	return message?.error ?? message?.message;
+}
+function resolveMessage(
+	message: Message | undefined,
+	fallback: () => string,
+): () => string {
+	if (typeof message === "string") return () => message;
+	if (typeof message === "function") return message;
+	const explicit = message?.error ?? message?.message;
+	return explicit !== undefined ? () => explicit : fallback;
 }
 export type Flags = {
 	inputOptional?: boolean;
@@ -120,7 +130,7 @@ function runValidation(
 			}
 			const issues = sharedIssues.slice();
 			if (issues.length === 0) {
-				issues.push({ message: "Invalid input", path: [] });
+				issues.push({ message: validationMessage("invalidInput"), path: [] });
 			}
 			return { ok: false, issues };
 		} finally {
@@ -136,7 +146,7 @@ function runValidation(
 		return { ok: true, data: result };
 	}
 	if (issues.length === 0) {
-		issues.push({ message: "Invalid input", path: [] });
+		issues.push({ message: validationMessage("invalidInput"), path: [] });
 	}
 	return { ok: false, issues };
 }
@@ -294,14 +304,9 @@ export class Schema<O, I = O> implements Node {
 				const leftRun = this.runner;
 				const rightRun = other.runner;
 				return (value, issues, path) => {
-					const before = issues.length;
 					const left = leftRun(value, issues, path);
 					const right = rightRun(value, issues, path);
-					if (
-						left === INVALID ||
-						right === INVALID ||
-						issues.length !== before
-					) {
+					if (left === INVALID || right === INVALID) {
 						return INVALID;
 					}
 					return Object.assign({}, left, right);
@@ -352,10 +357,8 @@ export class Schema<O, I = O> implements Node {
 			() => {
 				const inner = this.runner;
 				return (value, issues, path) => {
-					const before = issues.length;
 					const parsed = inner(value, issues, path);
-					if (parsed === INVALID || issues.length !== before) return INVALID;
-					const afterParse = issues.length;
+					if (parsed === INVALID) return INVALID;
 					check(parsed as O, {
 						addIssue: (issue) => {
 							issues.push({
@@ -366,7 +369,7 @@ export class Schema<O, I = O> implements Node {
 							});
 						},
 					});
-					return issues.length > afterParse ? INVALID : parsed;
+					return parsed;
 				};
 			},
 			this.render,
@@ -374,21 +377,24 @@ export class Schema<O, I = O> implements Node {
 		);
 	}
 	refine(check: (value: O) => unknown, message?: Message): Schema<O, I> {
-		const msg = messageOf(message) ?? "Invalid input";
-		const extraPath = typeof message === "object" ? message.path : undefined;
+		const getMsg = resolveMessage(message, () =>
+			validationMessage("invalidInput"),
+		);
+		const extraPath =
+			typeof message === "object" && message !== null
+				? message.path
+				: undefined;
 		return new Schema(
 			() => {
 				const inner = this.runner;
 				return (value, issues, path) => {
-					const before = issues.length;
 					const parsed = inner(value, issues, path);
-					if (parsed === INVALID || issues.length !== before) return INVALID;
+					if (parsed === INVALID) return INVALID;
 					if (!check(parsed as O)) {
 						issues.push({
-							message: msg,
+							message: getMsg(),
 							path: extraPath?.length ? [...path, ...extraPath] : path.slice(),
 						});
-						return INVALID;
 					}
 					return parsed;
 				};
@@ -425,16 +431,15 @@ export class Schema<O, I = O> implements Node {
 		info: Document,
 		message?: Message,
 	): Schema<O, I> {
-		const explicit = messageOf(message);
+		const getMsg = resolveMessage(message, () => constraintMessage(info));
 		return new Schema(
 			() => {
 				const inner = this.runner;
 				return (value, issues, path) => {
-					const before = issues.length;
 					const parsed = inner(value, issues, path);
-					if (parsed === INVALID || issues.length !== before) return INVALID;
+					if (parsed === INVALID) return INVALID;
 					if (!test(parsed as O)) {
-						return pushIssue(issues, path, explicit ?? constraintMessage(info));
+						issues.push({ message: getMsg(), path: path.slice() });
 					}
 					return parsed;
 				};
@@ -483,7 +488,9 @@ export class Schema<O, I = O> implements Node {
 				const size =
 					typeof value === "string" || Array.isArray(value)
 						? value.length
-						: Number(value);
+						: typeof value === "number"
+							? value
+							: Number.NaN;
 				return kind === "min" ? size >= n : size <= n;
 			},
 			{ [kind + suffix]: n },
@@ -503,7 +510,7 @@ export class Schema<O, I = O> implements Node {
 	}
 	positive(msg?: Message) {
 		const schema = this.rule(
-			(value) => Number(value) > 0,
+			(value) => typeof value === "number" && value > 0,
 			{ exclusiveMinimum: 0 },
 			msg,
 		);
@@ -524,9 +531,8 @@ export class Schema<O, I = O> implements Node {
 			() => {
 				const inner = this.runner;
 				return (value, issues, path) => {
-					const before = issues.length;
 					const parsed = inner(value, issues, path);
-					if (parsed === INVALID || issues.length !== before) return INVALID;
+					if (parsed === INVALID) return INVALID;
 					return (parsed as string).trim();
 				};
 			},
@@ -536,7 +542,7 @@ export class Schema<O, I = O> implements Node {
 	}
 	regex(pattern: RegExp, msg?: Message) {
 		return this.rule(
-			(value) => pattern.test(String(value)),
+			(value) => typeof value === "string" && pattern.test(value),
 			{ pattern: pattern.source },
 			msg,
 		);
@@ -550,6 +556,66 @@ export function setLocale(value: "en" | "ja") {
 export function getLocale() {
 	return locale;
 }
+
+const DEFAULT_MESSAGES = {
+	string: ["文字列を入力してください", "must be a string"],
+	number: ["数値を入力してください", "must be a number"],
+	boolean: ["真偽値を指定してください", "must be a boolean"],
+	never: ["入力できません", "must be never"],
+	nan: ["NaN を指定してください", "must be NaN"],
+	date: ["有効な日時を入力してください", "must be a valid Date"],
+	file: ["ファイルを指定してください", "must be a File"],
+	json: ["有効な JSON 値を入力してください", "must be a JSON value"],
+	array: ["配列を指定してください", "must be an array"],
+	object: ["オブジェクトを指定してください", "must be an object"],
+	required: ["必須項目です", "must be present"],
+	extraKey: ["余分な項目は指定できません", "must be removed"],
+	invalidKey: ["無効なキーです", "Invalid key"],
+	enum: ["有効な選択肢を選んでください", "Invalid enum value"],
+	discriminator: [
+		"有効な種別を指定してください",
+		"Invalid discriminator value",
+	],
+	invalidInput: ["入力内容を確認してください", "Invalid input"],
+	invalidFormat: ["入力形式を確認してください", "Invalid format"],
+	uuid: ["有効な UUID を入力してください", "Invalid UUID"],
+	email: ["有効なメールアドレスを入力してください", "Invalid email"],
+	url: ["有効な URL を入力してください", "Invalid URL"],
+	dateFormat: ["有効な日付を入力してください", "Invalid date"],
+	datetimeFormat: ["有効な日時を入力してください", "Invalid date-time"],
+} as const;
+
+export type ValidationMessageKey = keyof typeof DEFAULT_MESSAGES;
+
+export function validationMessage(key: ValidationMessageKey): string {
+	return DEFAULT_MESSAGES[key][locale === "ja" ? 0 : 1];
+}
+
+export function literalMessage(value: unknown): string {
+	const text = String(value);
+	return locale === "ja" ? `${text} を指定してください` : `must be ${text}`;
+}
+
+export function instanceMessage(name: string): string {
+	return locale === "ja"
+		? `${name} のインスタンスを指定してください`
+		: `must be an instance of ${name}`;
+}
+
+export function tupleLengthMessage(length: number): string {
+	return locale === "ja"
+		? `${length} 件の要素を指定してください`
+		: `must have length ${length}`;
+}
+
+export function formatMessage(format: string): string {
+	if (format === "email") return validationMessage("email");
+	if (format === "uuid") return validationMessage("uuid");
+	if (format === "date") return validationMessage("dateFormat");
+	if (format === "date-time") return validationMessage("datetimeFormat");
+	return locale === "ja" ? "入力形式を確認してください" : "Invalid " + format;
+}
+
 function constraintMessage(info: Document) {
 	const [key, value] = Object.entries(info)[0];
 	const bound = String(value);
@@ -618,11 +684,10 @@ export class List<S extends Node> extends Schema<Output<S>[], Input<S>[]> {
 				const elemRun = element.runner;
 				return (value, issues, path) => {
 					if (!Array.isArray(value)) {
-						return pushIssue(issues, path, "must be an array");
+						return pushIssue(issues, path, validationMessage("array"));
 					}
 					const len = value.length;
 					const out: unknown[] = [];
-					const before = issues.length;
 					let failed = false;
 					for (let i = 0; i < len; i++) {
 						path.push(i);
@@ -631,7 +696,7 @@ export class List<S extends Node> extends Schema<Output<S>[], Input<S>[]> {
 						if (item === INVALID) failed = true;
 						else out.push(item);
 					}
-					return failed || issues.length !== before ? INVALID : out;
+					return failed ? INVALID : out;
 				};
 			},
 			(ctx) => ({ type: "array", items: element.render(ctx) }),
@@ -684,7 +749,7 @@ export function union<const S extends readonly Node[]>(
 							value === null ||
 							Array.isArray(value)
 						) {
-							return pushIssue(issues, path, "must be an object");
+							return pushIssue(issues, path, validationMessage("object"));
 						}
 						const tag = (value as Record<string, unknown>)[discriminator];
 						let run = runners.get(tag);
@@ -692,7 +757,7 @@ export function union<const S extends readonly Node[]>(
 							const branch = branchMap.get(tag);
 							if (!branch) {
 								path.push(discriminator);
-								pushIssue(issues, path, "Invalid discriminator value");
+								pushIssue(issues, path, validationMessage("discriminator"));
 								path.pop();
 								return INVALID;
 							}

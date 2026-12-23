@@ -1,4 +1,11 @@
+import * as fc from "fast-check";
 import { expect, it } from "vitest";
+import {
+	mediaDumpItemSchema,
+	mediaSearchRequestSchema,
+} from "../domain/media/schemas";
+import { extractDataFromComments } from "../domain/media/utils/metadata-utils";
+import { workflowSchema } from "../domain/tags/schemas";
 import * as ark from "./index";
 
 it("projects input defaults, native dates and strict outputs without materializing separate domain types", () => {
@@ -34,6 +41,10 @@ it("checks unknown keys at every level and preserves strict serialization order"
 	expect(strict.safeParse({ ...item, extra: true }).success).toBe(false);
 	const loose = ark.looseObject({ item: strict });
 	expect(loose.parse({ item, extra: true })).toEqual({ item, extra: true });
+	expect(
+		loose.safeParse(JSON.parse('{"item":{"id":"abc","value":1},"__proto__":1}'))
+			.success,
+	).toBe(false);
 	expect(ark.object({}).safeParse([]).success).toBe(false);
 	const record = ark.record(ark.string(), ark.number());
 	expect(record.safeParse(new Date()).success).toBe(false);
@@ -116,4 +127,153 @@ it("handles discriminated unions with transforms, finite numbers, json values, a
 	const date = new Date("2026-01-01T00:00:00.000Z");
 	expect(ark.coerce.date().parse(date)).toBe(date);
 	expect(ark.coerce.date().safeParse(new Date("invalid")).success).toBe(false);
+});
+
+it("returns validation errors instead of throwing on non-convertible coercion inputs and rejects malformed dates", () => {
+	const uncoercible: unknown[] = [
+		{ toString: 1 },
+		{ valueOf: null, toString: null },
+		Object.create(null),
+		Symbol("bad"),
+	];
+	for (const bad of uncoercible) {
+		expect(ark.coerce.number().safeParse(bad).success).toBe(false);
+		expect(ark.coerce.date().safeParse(bad).success).toBe(false);
+		expect(mediaSearchRequestSchema.safeParse({ limit: bad }).success).toBe(
+			false,
+		);
+	}
+
+	// Arrays, objects, booleans, and null must never coerce to Unix epoch dates.
+	for (const badDate of [[], [2025], {}, true, false, null, undefined, ""]) {
+		expect(ark.coerce.date().safeParse(badDate).success).toBe(false);
+	}
+	for (const badDate of [[], [2025], {}, true, false, null, ""]) {
+		expect(
+			mediaDumpItemSchema.safeParse({
+				fileName: "a.png",
+				filePath: "a.png",
+				createdAt: badDate,
+			}).success,
+		).toBe(false);
+	}
+	expect(
+		mediaDumpItemSchema.parse({
+			fileName: "a.png",
+			filePath: "a.png",
+			createdAt: undefined,
+		}).createdAt,
+	).toBeUndefined();
+	expect(ark.coerce.date().parse(0).toISOString()).toBe(
+		"1970-01-01T00:00:00.000Z",
+	);
+	expect(
+		ark.coerce.date().parse("2025-01-01T00:00:00.000Z").toISOString(),
+	).toBe("2025-01-01T00:00:00.000Z");
+});
+
+it("keeps superRefine running on constraint failures while skipping it on structural type failures", () => {
+	let calls = 0;
+	const schema = ark
+		.object({
+			name: ark.string().trim().min(1, "name required"),
+			host: ark.string(),
+		})
+		.superRefine((value, ctx) => {
+			calls++;
+			if (!value.host.trim()) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["host"],
+					message: "host required",
+				});
+			}
+		});
+
+	const constraintFailure = schema.safeParse({ name: "", host: "" });
+	expect(constraintFailure.success).toBe(false);
+	expect(calls).toBe(1);
+	expect(constraintFailure.error?.issues.map((i) => i.path)).toEqual([
+		["name"],
+		["host"],
+	]);
+
+	const typeFailure = schema.safeParse({ name: 123, host: "" });
+	expect(typeFailure.success).toBe(false);
+	expect(calls).toBe(1);
+});
+
+it("blocks prototype pollution through looseObject workflows while keeping normal extra keys", () => {
+	const pollutedJson =
+		'{"nodes":[{"type":"CLIPTextEncode","widgets_values":["sky"],"__proto__":{"title":42}}]}';
+	const polluted = JSON.parse(pollutedJson);
+	expect(workflowSchema.safeParse(polluted).success).toBe(false);
+	expect(() =>
+		extractDataFromComments([{ keyword: "workflow", text: pollutedJson }]),
+	).not.toThrow();
+
+	const withExtra = {
+		nodes: [
+			{
+				type: "CLIPTextEncode",
+				widgets_values: ["sky"],
+				customExtension: { enabled: true },
+			},
+		],
+		extraRootFlag: "preserved",
+	};
+	const parsed = workflowSchema.parse(withExtra);
+	expect(parsed).toMatchObject({ extraRootFlag: "preserved" });
+	expect(
+		(parsed as { nodes: Record<string, unknown>[] }).nodes[0]?.customExtension,
+	).toEqual({ enabled: true });
+});
+
+it("never throws from safeParse for arbitrary JSON values across schema combinators", async () => {
+	const schemas: ark.Schema<unknown, unknown>[] = [
+		ark.coerce.number().int().positive(),
+		ark.coerce.date(),
+		ark.string().trim().min(1).max(10),
+		ark.number().min(0).max(100),
+		ark.boolean(),
+		ark.uuid(),
+		ark.email(),
+		ark.url(),
+		ark.iso.datetime(),
+		ark.json(),
+		ark.enum(["a", "b", "c"]),
+		ark.strictObject({ id: ark.uuid(), count: ark.coerce.number().default(1) }),
+		ark.looseObject({ name: ark.string().min(1) }),
+		ark.record(ark.string(), ark.coerce.number()),
+		ark.tuple([ark.string(), ark.number()]),
+		ark.array(ark.string().min(1)).min(1),
+		ark.discriminatedUnion("kind", [
+			ark.object({ kind: ark.literal("x"), value: ark.coerce.number() }),
+			ark.object({ kind: ark.literal("y"), when: ark.coerce.date() }),
+		]),
+		mediaSearchRequestSchema,
+		mediaDumpItemSchema,
+		workflowSchema,
+	];
+
+	const adversarial = fc.oneof(
+		fc.jsonValue(),
+		fc.constant({ toString: 1 }),
+		fc.constant({ valueOf: null, toString: null }),
+		fc.constant(JSON.parse('{"__proto__":{"title":42}}')),
+		fc.constant(Object.create(null)),
+	);
+
+	await fc.assert(
+		fc.property(adversarial, (input) => {
+			for (const schema of schemas) {
+				const result = schema.safeParse(input);
+				expect(typeof result.success).toBe("boolean");
+				if (!result.success) {
+					expect(result.error.issues.length).toBeGreaterThan(0);
+				}
+			}
+		}),
+		{ numRuns: 100 },
+	);
 });
