@@ -10,6 +10,8 @@ import {
 	type Accessor,
 	createEffect,
 	createMemo,
+	onSettled,
+	untrack,
 	createSignal,
 	createUniqueId,
 	For,
@@ -22,6 +24,8 @@ import {
 	ErrorState,
 	OfflineState,
 } from "../primitives/async-state";
+import { Sheet, SheetContent, SheetTitle } from "../primitives/sheet";
+import { LoadingRegion, Skeleton } from "../primitives/skeleton";
 import { Button } from "../primitives/button";
 import type { useJobInspection } from "../hooks/use-job-inspection";
 import type { QueryUiState } from "../shared/query-state";
@@ -29,8 +33,6 @@ import { Tabs, TabsList, TabsTrigger } from "../primitives/tabs";
 import type { BuildThumbnailUrlArgs } from "../media/thumbnail-source";
 import {
 	CategoryLabel,
-	MANAGEMENT_CATEGORY_GRID,
-	MANAGEMENT_CATEGORY_LIST,
 	MANAGEMENT_CONTENT_PADDING,
 	ManagementScreen,
 	ManagementScrollArea,
@@ -46,6 +48,7 @@ import { JobsInspector } from "./jobs/jobs-inspector";
 import { JobsLoadMore } from "./jobs/jobs-load-more";
 import { JobsTable, JobsTableSkeleton } from "./jobs/jobs-table";
 import {
+	canSelectJob,
 	getRetryableJobIds,
 	toggleAllJobSelection,
 	toggleJobSelection,
@@ -56,6 +59,13 @@ import {
 	type ProcessingClient,
 } from "./jobs/media-processing";
 export type JobsScreenProps = {
+	initialScrollTop?: number;
+	onOpenMedia: (
+		mediaSourceId: string,
+		mediaId: string,
+		jobId: string,
+		scrollTop: number,
+	) => void;
 	processingClient?: ProcessingClient;
 	loadTargets?: LoadTargets;
 	onUploadTarget?: (
@@ -74,7 +84,10 @@ export type JobsScreenProps = {
 		jobId: string,
 		replacementUploadId?: string,
 	) => void | Promise<void>;
-	onRetryMany: (jobIds: string[]) => void | Promise<void>;
+	onBulkAction: (
+		action: JobBulkAction,
+		jobIds: string[],
+	) => void | Promise<void>;
 	onCancel: (jobId: string) => void | Promise<void>;
 	onDownload: (job: JobDto) => void | Promise<void>;
 	status: Accessor<JobListRequest["status"]>;
@@ -102,54 +115,139 @@ export function JobsScreen(props: JobsScreenProps) {
 	const [bulkAction, setBulkAction] = createSignal<JobBulkAction | null>(null);
 	const [isApplyingBulkAction, setIsApplyingBulkAction] = createSignal(false);
 
-	const selectedJob = createMemo(() =>
-		props.inspection
-			? props.inspection.job()
-			: props.jobs().find((job) => job.id === localSelection()),
+	const [narrow, setNarrow] = createSignal<boolean>();
+	const [dismissed, setDismissed] = createSignal(false);
+	const explicitId = () =>
+		props.inspection ? props.inspection.id() : localSelection();
+	// Keep the initial row stable across live insertions until its filter changes.
+	const automatic = createMemo(
+		(previous?: {
+			status: JobListRequest["status"];
+			type: string | undefined;
+			job: JobDto;
+		}) => {
+			if (narrow() !== false || dismissed() || explicitId()) return;
+			const status = props.status();
+			const type = props.type();
+			const rows = props.jobs();
+			const current =
+				previous && previous.status === status && previous.type === type
+					? rows.find((row) => row.id === previous.job.id)
+					: undefined;
+			const job = current ?? rows[0];
+			return job ? { status, type, job } : undefined;
+		},
 	);
-	const [detailOpen, setDetailOpen] = createSignal(false);
+	const selectedJob = createMemo(() => {
+		const id = explicitId();
+		if (id)
+			return props.inspection
+				? props.inspection.job()
+				: props.jobs().find((job) => job.id === id);
+		return automatic()?.job;
+	});
+	let restoreTop = untrack(() => props.initialScrollTop) ?? 0;
+	createEffect(
+		() => ({
+			root: scrollRoot(),
+			phase: props.state().phase,
+			rows: props.jobs().length,
+			more: props.hasMore(),
+			busy: props.isRefreshing() || props.isLoadingMore(),
+			failed: props.loadMoreError(),
+		}),
+		({ root, phase, rows, more, busy, failed }) => {
+			if (!restoreTop || !root || phase !== "data" || !rows) return;
+			root.scrollTop = restoreTop;
+			if (root.scrollTop + 1 >= restoreTop || !more || failed) restoreTop = 0;
+			else if (!busy) untrack(() => props.onLoadMore());
+		},
+	);
+	onSettled(() => {
+		const viewport = window.matchMedia("(width < 64rem)");
+		const update = () => setNarrow(viewport.matches);
+		update();
+		viewport.addEventListener("change", update);
+		return () => viewport.removeEventListener("change", update);
+	});
+	const closeInspector = () => {
+		setDismissed(true);
+		if (!explicitId()) return;
+		if (props.inspection) props.inspection.clear();
+		else setLocalSelection(null);
+	};
 
 	const selectJob = (job: JobDto) => {
-		setDetailOpen(true);
+		setDismissed(false);
 		if (props.inspection) props.inspection.select(job.id);
 		else setLocalSelection(job.id);
 	};
 	const selectedId = createMemo(() => selectedJob()?.id);
-	createEffect(selectedId, (id) => {
-		if (id) setDetailOpen(true);
-	});
-	const retryableJobIds = createMemo(() => getRetryableJobIds(props.jobs()));
-	const selectedRetryableJobIds = createMemo(() =>
-		retryableJobIds().filter((jobId) => selectedJobIds().has(jobId)),
+	createEffect(
+		() => ({ id: selectedId(), root: scrollRoot() }),
+		({ id, root }, previous) => {
+			const previousId = previous?.id;
+			if (id || !previousId) return;
+			root
+				?.querySelector<HTMLButtonElement>(
+					`button[data-job-id="${CSS.escape(previousId)}"]`,
+				)
+				?.focus({ preventScroll: true });
+		},
+	);
+	const eligibleIds = (action: JobBulkAction | null) => {
+		const jobs = props.jobs();
+		if (action === "retry") return getRetryableJobIds(jobs);
+		return jobs.filter((job) => canSelectJob(job, action)).map((job) => job.id);
+	};
+	const selectableJobIds = createMemo(() => eligibleIds(bulkAction()));
+	const changeBulkAction = (action: JobBulkAction | null) => {
+		setBulkAction(action);
+		const ids = eligibleIds(action);
+		setSelectedJobIds(
+			(current) => new Set(ids.filter((id) => current.has(id))),
+		);
+	};
+	const selectedEligibleIds = createMemo(() =>
+		selectableJobIds().filter((jobId) => selectedJobIds().has(jobId)),
 	);
 	const clearBulkSelection = () => {
 		setSelectedJobIds(new Set<string>());
 		setBulkAction(null);
 	};
+	const resetFilteredList = () => {
+		restoreTop = 0;
+		setDismissed(false);
+		if (explicitId()) {
+			if (props.inspection) props.inspection.clear();
+			else setLocalSelection(null);
+		}
+		scrollRoot()?.scrollTo({ top: 0 });
+		clearBulkSelection();
+	};
 	const changeStatus = (value: string) => {
 		const filter = JOB_FILTERS.find((item) => item.value === value);
 		if (!filter) return;
 		props.onStatusChange(filter.value === "all" ? undefined : filter.value);
-		scrollRoot()?.scrollTo({ top: 0 });
-		clearBulkSelection();
+		resetFilteredList();
 	};
 	const toggleJob = (jobId: string) => {
 		setSelectedJobIds((current) => toggleJobSelection(current, jobId));
 	};
 	const toggleAllJobs = () => {
 		setSelectedJobIds((current) =>
-			toggleAllJobSelection(current, retryableJobIds()),
+			toggleAllJobSelection(current, selectableJobIds()),
 		);
 	};
 	const applyBulkAction = async () => {
 		const action = bulkAction();
-		const jobIds = selectedRetryableJobIds();
-		if (action !== "retry" || jobIds.length === 0 || isApplyingBulkAction()) {
+		const jobIds = selectedEligibleIds();
+		if (!action || jobIds.length === 0 || isApplyingBulkAction()) {
 			return;
 		}
 		setIsApplyingBulkAction(true);
 		try {
-			await props.onRetryMany(jobIds);
+			await props.onBulkAction(action, jobIds);
 			clearBulkSelection();
 		} catch {
 			// The route reports mutation failures; keep any remaining selection visible.
@@ -161,6 +259,24 @@ export function JobsScreen(props: JobsScreenProps) {
 		await props.onRefresh();
 	};
 
+	const Inspector = () => (
+		<JobsInspector
+			loadTargets={props.loadTargets}
+			onUploadTarget={props.onUploadTarget}
+			buildThumbnailUrl={props.buildThumbnailUrl}
+			job={selectedJob()}
+			onClose={closeInspector}
+			onOpenMedia={(source, media) => {
+				const id = selectedId();
+				if (id)
+					props.onOpenMedia(source, media, id, scrollRoot()?.scrollTop ?? 0);
+			}}
+			onCancel={props.onCancel}
+			onDownload={props.onDownload}
+			onRetry={props.onRetry}
+			sourceNames={props.sourceNames}
+		/>
+	);
 	return (
 		<ManagementScreen
 			header={
@@ -202,20 +318,11 @@ export function JobsScreen(props: JobsScreenProps) {
 				</header>
 			}
 		>
-			<div
-				class={
-					detailOpen() && selectedJob()
-						? "grid min-h-0 min-w-0 flex-1 lg:grid-cols-jobs-inspector"
-						: "grid min-h-0 min-w-0 flex-1"
-				}
-			>
+			<div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-workspace-sidebar">
 				<ManagementScrollArea
+					data-scroll-restoration-id="jobs-list"
 					ref={setScrollRoot}
-					class={
-						detailOpen() && selectedJob()
-							? "hidden px-3 py-4 sm:px-4 lg:block"
-							: MANAGEMENT_CONTENT_PADDING
-					}
+					class={`@container/jobs-pane ${MANAGEMENT_CONTENT_PADDING}`}
 				>
 					<Show when={props.processingClient}>
 						{(client) => <MediaProcessingPanel client={client()} />}
@@ -230,14 +337,14 @@ export function JobsScreen(props: JobsScreenProps) {
 						/>
 					</Show>
 					<Tabs
-						class={detailOpen() ? "grid gap-4" : MANAGEMENT_CATEGORY_GRID}
+						class="grid w-full min-w-0 gap-6 @3xl/jobs-pane:grid-cols-settings-sidebar @5xl/jobs-pane:gap-8"
 						onChange={changeStatus}
 						orientation="vertical"
 						value={activeFilter()}
 					>
 						<TabsList
 							aria-label={t("jobsScreen.jobStatusFilter")}
-							class={`hidden h-auto justify-start gap-1 rounded-none bg-transparent p-0 ${detailOpen() ? "" : `${MANAGEMENT_CATEGORY_LIST} lg:flex lg:flex-col lg:border-r lg:border-border lg:pr-4`}`}
+							class="hidden h-auto justify-start gap-1 rounded-none bg-transparent p-0 @3xl/jobs-pane:sticky @3xl/jobs-pane:top-5 @3xl/jobs-pane:flex @3xl/jobs-pane:flex-col @3xl/jobs-pane:self-start @3xl/jobs-pane:border-r @3xl/jobs-pane:border-border @3xl/jobs-pane:pr-4"
 						>
 							<For each={JOB_FILTERS}>
 								{(filter) => {
@@ -268,15 +375,13 @@ export function JobsScreen(props: JobsScreenProps) {
 						>
 							<JobsFilterControls
 								activeFilter={activeFilter()}
-								detailOpen={detailOpen()}
 								hasJobTypesError={Boolean(props.jobTypes().error)}
 								jobTypes={props.jobTypes().data ?? []}
 								onRetryTypes={props.onRetryTypes}
 								onStatusChange={changeStatus}
 								onTypeChange={(type) => {
 									props.onTypeChange(type);
-									clearBulkSelection();
-									scrollRoot()?.scrollTo({ top: 0 });
+									resetFilteredList();
 								}}
 								type={props.type()}
 							/>
@@ -323,24 +428,23 @@ export function JobsScreen(props: JobsScreenProps) {
 										}
 										when={props.jobs().length > 0}
 									>
-										<Show when={!detailOpen() && retryableJobIds().length > 0}>
-											<JobsBulkActions
-												action={bulkAction()}
-												allSelected={
-													selectedRetryableJobIds().length ===
-													retryableJobIds().length
-												}
-												hasSelection={selectedRetryableJobIds().length > 0}
-												isApplying={isApplyingBulkAction()}
-												onActionChange={setBulkAction}
-												onApply={applyBulkAction}
-												onToggleAll={toggleAllJobs}
-												selectableCount={retryableJobIds().length}
-												selectedCount={selectedRetryableJobIds().length}
-											/>
-										</Show>
+										<JobsBulkActions
+											action={bulkAction()}
+											allSelected={
+												selectableJobIds().length > 0 &&
+												selectedEligibleIds().length ===
+													selectableJobIds().length
+											}
+											hasSelection={selectedEligibleIds().length > 0}
+											isApplying={isApplyingBulkAction()}
+											onActionChange={changeBulkAction}
+											onApply={applyBulkAction}
+											onToggleAll={toggleAllJobs}
+											selectableCount={selectableJobIds().length}
+											selectedCount={selectedEligibleIds().length}
+										/>
 										<JobsTable
-											compact={detailOpen()}
+											bulkAction={bulkAction()}
 											buildThumbnailUrl={props.buildThumbnailUrl}
 											jobs={props.jobs()}
 											onSelect={selectJob}
@@ -377,32 +481,66 @@ export function JobsScreen(props: JobsScreenProps) {
 					</Tabs>
 				</ManagementScrollArea>
 
-				<Show when={detailOpen() && selectedJob()}>
-					<JobsInspector
-						loadTargets={props.loadTargets}
-						onUploadTarget={props.onUploadTarget}
-						buildThumbnailUrl={props.buildThumbnailUrl}
-						job={selectedJob()}
-						onBack={() => {
-							const id = selectedId();
-							setDetailOpen(false);
-							if (props.inspection) props.inspection.clear?.();
-							else setLocalSelection(null);
-							if (!id) return;
-							queueMicrotask(() =>
-								scrollRoot()
-									?.querySelector<HTMLButtonElement>(
-										`button[data-job-id="${CSS.escape(id)}"]`,
-									)
-									?.focus({ preventScroll: true }),
-							);
+				<Show when={narrow() && selectedId()} keyed>
+					<Sheet
+						open={true}
+						onOpenChange={(open) => {
+							if (!open) closeInspector();
 						}}
-						onCancel={props.onCancel}
-						onDownload={props.onDownload}
-						onRetry={props.onRetry}
-						sourceNames={props.sourceNames}
-					/>
+					>
+						<SheetContent
+							side="right"
+							class="workspace-theme w-11/12 bg-surface-subtle p-0"
+							showCloseButton={false}
+						>
+							<SheetTitle class="sr-only">
+								{t("jobsScreen.jobDetails")}
+							</SheetTitle>
+							<Inspector />
+						</SheetContent>
+					</Sheet>
 				</Show>
+				<div class="hidden min-h-0 min-w-0 bg-surface-subtle lg:block">
+					<Show
+						when={narrow() === false && selectedId()}
+						keyed
+						fallback={
+							<div class="h-full border-l border-border p-4">
+								<h2 class="mb-5 font-semibold text-base">
+									{t("jobsScreen.jobDetails")}
+								</h2>
+								<Show
+									when={
+										narrow() === undefined ||
+										props.state().phase === "pending" ||
+										(explicitId() && !props.inspection?.failed())
+									}
+									fallback={
+										<p class="text-sm text-muted-foreground">
+											{t(
+												props.state().phase === "empty"
+													? "jobsScreen.noMatchingJobs"
+													: "jobsScreen.selectAJobToSeeItsTargetAndStatus",
+											)}
+										</p>
+									}
+								>
+									<LoadingRegion
+										label={t("jobsScreen.loadingJobs")}
+										class="space-y-4"
+									>
+										<Skeleton class="h-6 w-2/3" />
+										<Skeleton class="h-2 w-full" />
+										<Skeleton class="h-9 w-32" />
+										<Skeleton class="h-48 w-full" />
+									</LoadingRegion>
+								</Show>
+							</div>
+						}
+					>
+						<Inspector />
+					</Show>
+				</div>
 			</div>
 		</ManagementScreen>
 	);

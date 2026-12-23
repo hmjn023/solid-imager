@@ -901,7 +901,9 @@ export const en = defineMessages({
 	"processing.reason.expired": "Worker lease expired",
 	"processing.reason.changed": "Input changed",
 	"processing.reason.processing": "Output could not be saved",
-	"jobsScreen.backToList": "Back to jobs",
+	"jobsScreen.closeDetails": "Close job details",
+	"jobsScreen.openMedia": "View media details",
+	"jobsScreen.openTargetMedia": "View media details for {name}",
 	"jobsScreen.executionInfo": "Execution details and job ID",
 	"jobsScreen.currentStage": "Current stage",
 	"jobsScreen.batchSummary":
@@ -915,6 +917,17 @@ export const en = defineMessages({
 	"jobsScreen.allJobs": "All jobs",
 	"jobsScreen.attempts": "Attempts",
 	"jobsScreen.bulkJobAction": "Bulk job action",
+	"jobsScreen.selectAllJobs": "Select all eligible jobs",
+	"jobsScreen.selectedJobs": "{value0} of {value1} jobs selected",
+	"jobsScreen.applying": "Applying…",
+	"jobsScreen.deleteJob": "Delete jobs",
+	"jobsScreen.confirmDelete": "Delete {value0} jobs?",
+	"jobsScreen.deleteDescription":
+		"This permanently deletes the selected jobs and their processing history. Export downloads will no longer be available. Images and videos will be kept.",
+	"jobs.bulkActionFailed":
+		"Could not apply the action to {value0} of {value1} jobs",
+	"jobs.cancellationsRequested": "Requested cancellation of {value0} jobs",
+	"jobs.jobsDeleted": "Deleted {value0} jobs",
 	"jobsScreen.cancelJob": "Cancel job",
 	"jobsScreen.cancellationRequestedAtValue":
 		"Cancellation requested at {value0}.",
@@ -923,7 +936,6 @@ export const en = defineMessages({
 	"jobsScreen.checkYourConnectionAndTryAgain":
 		"Check your connection and try again.",
 	"jobsScreen.chooseAction": "Choose action",
-	"jobsScreen.clearFailedSelection": "Clear failed selection",
 	"jobsScreen.couldNotLoadJobs": "Could not load jobs",
 	"jobsScreen.couldNotLoadTheSelectedJob": "Could not load the selected job",
 	"jobsScreen.created": "Created",
@@ -970,7 +982,6 @@ export const en = defineMessages({
 	"jobsScreen.select": "Select",
 	"jobsScreen.selectAJobToSeeItsTargetAndStatus":
 		"Select a job to see its target and status.",
-	"jobsScreen.selectAllFailedJobs": "Select all failed jobs",
 	"jobsScreen.selectValueJob": "Select {value0} job",
 	"jobsScreen.showingValueValueOfValueValueJobs":
 		"Showing {value1} of {value3} jobs",
@@ -986,8 +997,6 @@ export const en = defineMessages({
 	"jobsScreen.valueComplete": "{value0}% complete",
 	"jobsScreen.valueJobs": "{value0} jobs",
 	"jobsScreen.valueJobValue": "{value0} job {value1}",
-	"jobsScreen.valueOfValueValueFailedJobsSelected":
-		"{value0} of {value2} failed jobs selected",
 	"jobStatus.batchProgress": "Batch progress",
 	"jobStatus.batchRequest": "Batch request",
 	"jobStatus.currentRun": "Current run",

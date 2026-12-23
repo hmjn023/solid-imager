@@ -1,8 +1,11 @@
 import {
 	canRetryJob,
+	canCancelJobType,
+	canDeleteJob,
 	jobIdRequestSchema,
 	type JobDto,
 } from "@solid-imager/core/jobs";
+import type { JobBulkAction } from "./jobs/jobs-filters";
 import { z } from "zod";
 
 export const jobSelectionSearchSchema = z.object({
@@ -16,6 +19,23 @@ export function getRetryableJobIds(
 	jobs: readonly JobSelectionCandidate[],
 ): string[] {
 	return jobs.filter(canRetryJob).map((job) => job.id);
+}
+
+export function canSelectJob(job: JobDto, action: JobBulkAction | null) {
+	const cancellable =
+		(job.status === "pending" || job.status === "in_progress") &&
+		!job.cancelRequestedAt &&
+		canCancelJobType(job.type, job.progress);
+	switch (action) {
+		case "retry":
+			return canRetryJob(job);
+		case "cancel":
+			return cancellable;
+		case "delete":
+			return canDeleteJob(job);
+		case null:
+			return cancellable || canRetryJob(job) || canDeleteJob(job);
+	}
 }
 
 export function toggleJobSelection(
@@ -33,18 +53,18 @@ export function toggleJobSelection(
 
 export function toggleAllJobSelection(
 	selectedJobIds: ReadonlySet<string>,
-	retryableJobIds: readonly string[],
+	selectableJobIds: readonly string[],
 ): Set<string> {
-	const allRetryableJobsSelected =
-		retryableJobIds.length > 0 &&
-		retryableJobIds.every((jobId) => selectedJobIds.has(jobId));
+	const allSelectableJobsSelected =
+		selectableJobIds.length > 0 &&
+		selectableJobIds.every((jobId) => selectedJobIds.has(jobId));
 
-	if (allRetryableJobsSelected) {
-		const retryableJobIdSet = new Set(retryableJobIds);
+	if (allSelectableJobsSelected) {
+		const selectableJobIdSet = new Set(selectableJobIds);
 		return new Set(
-			[...selectedJobIds].filter((jobId) => !retryableJobIdSet.has(jobId)),
+			[...selectedJobIds].filter((jobId) => !selectableJobIdSet.has(jobId)),
 		);
 	}
 
-	return new Set([...selectedJobIds, ...retryableJobIds]);
+	return new Set([...selectedJobIds, ...selectableJobIds]);
 }

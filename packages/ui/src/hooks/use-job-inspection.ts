@@ -5,8 +5,9 @@ import { createMemo, type Accessor } from "solid-js";
 import { jobsQueryKeys } from "../query-options/jobs-query";
 
 export type JobInspection = {
+	id: Accessor<string | undefined>;
 	select: (jobId: string) => void;
-	clear?: () => void;
+	clear: () => void;
 	job: () => JobDto | undefined;
 	failed: () => boolean;
 	retry: () => void;
@@ -19,7 +20,7 @@ export function useJobInspection(
 	list: { data: JobListResponse | undefined; isPending: boolean },
 	getJob: (id: string, signal: AbortSignal) => Promise<JobDto>,
 	select: (jobId: string) => void,
-	clear?: () => void,
+	clear: () => void,
 ): JobInspection {
 	const row = createMemo(() => list.data?.items.find((job) => job.id === id()));
 	const detail = useQuery(() => {
@@ -34,6 +35,7 @@ export function useJobInspection(
 		};
 	});
 	return {
+		id,
 		select,
 		clear,
 		job: () =>

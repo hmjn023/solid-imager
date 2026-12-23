@@ -13,7 +13,6 @@ import { JOB_FILTERS, type JobFilter } from "./jobs-filters";
 
 export function JobsFilterControls(props: {
 	activeFilter: string;
-	detailOpen: boolean;
 	hasJobTypesError: boolean;
 	jobTypes: string[];
 	onRetryTypes: () => void;
@@ -24,7 +23,7 @@ export function JobsFilterControls(props: {
 	return (
 		<div class="mb-4 flex flex-wrap items-end gap-2">
 			<Select<string>
-				class={`min-w-0 flex-1 basis-32 ${props.detailOpen ? "" : "sm:max-w-64"}`}
+				class="min-w-0 flex-1 basis-32 sm:max-w-64"
 				placeholder={t("jobsScreen.allTypes")}
 				options={["", ...props.jobTypes]}
 				value={props.type ?? ""}
@@ -55,7 +54,7 @@ export function JobsFilterControls(props: {
 				<SelectContent />
 			</Select>
 			<Select<JobFilter>
-				class={`min-w-0 flex-1 basis-32 ${props.detailOpen ? "" : "sm:max-w-64 lg:hidden"}`}
+				class="min-w-0 flex-1 basis-32 sm:max-w-64 @3xl/jobs-pane:hidden"
 				disallowEmptySelection
 				options={[...JOB_FILTERS]}
 				optionTextValue="label"

@@ -4,8 +4,9 @@ import type { QueryClient } from "@tanstack/solid-query";
 import { jobsQueryKeys } from "../query-options/jobs-query";
 import { toast } from "../primitives/toast";
 import { triggerBlobDownload } from "../utils/browser-download";
+import type { JobBulkAction } from "../screens/jobs/jobs-filters";
 
-const BULK_RETRY_CONCURRENCY = 8;
+const BULK_CONCURRENCY = 8;
 
 export type JobsPageActionsClient = {
 	jobs: {
@@ -17,6 +18,7 @@ export type JobsPageActionsClient = {
 			id: string;
 			replacementUploadId?: string;
 		}) => Promise<unknown>;
+		delete: (input: { id: string }) => Promise<unknown>;
 		cancel: (input: { id: string }) => Promise<unknown>;
 	};
 	media: {
@@ -73,18 +75,14 @@ export function useJobsPageActions(options: UseJobsPageActionsOptions) {
 			}
 		},
 
-		onRetryMany: async (jobIds: string[]) => {
+		onBulkAction: async (action: JobBulkAction, jobIds: string[]) => {
 			let failedCount = 0;
 			let firstError: unknown;
-			for (
-				let index = 0;
-				index < jobIds.length;
-				index += BULK_RETRY_CONCURRENCY
-			) {
+			for (let index = 0; index < jobIds.length; index += BULK_CONCURRENCY) {
 				const results = await Promise.allSettled(
 					jobIds
-						.slice(index, index + BULK_RETRY_CONCURRENCY)
-						.map((jobId) => options.client.jobs.retry({ id: jobId })),
+						.slice(index, index + BULK_CONCURRENCY)
+						.map((jobId) => options.client.jobs[action]({ id: jobId })),
 				);
 				for (const result of results) {
 					if (result.status === "rejected") {
@@ -97,22 +95,30 @@ export function useJobsPageActions(options: UseJobsPageActionsOptions) {
 			}
 			await invalidateJobs();
 			if (failedCount > 0) {
-				toast.error(
-					t("jobs.valueOfValueJobsFailedToQueueForRetry", {
+				const message = t(
+					action === "retry"
+						? "jobs.valueOfValueJobsFailedToQueueForRetry"
+						: "jobs.bulkActionFailed",
+					{
 						value0: String(failedCount),
 						value1: String(jobIds.length),
-					}),
-					{
-						description:
-							firstError instanceof Error ? firstError.message : undefined,
 					},
 				);
-				throw firstError instanceof Error
-					? firstError
-					: new Error(t("jobs.failedToRetrySomeJobs"));
+				toast.error(message, {
+					description:
+						firstError instanceof Error ? firstError.message : undefined,
+				});
+				throw firstError instanceof Error ? firstError : new Error(message);
 			}
 			toast.success(
-				t("jobs.valueJobsQueuedForRetry", { value0: String(jobIds.length) }),
+				t(
+					action === "retry"
+						? "jobs.valueJobsQueuedForRetry"
+						: action === "cancel"
+							? "jobs.cancellationsRequested"
+							: "jobs.jobsDeleted",
+					{ value0: String(jobIds.length) },
+				),
 			);
 		},
 

@@ -1,10 +1,16 @@
 import type { AppContractClient } from "@solid-imager/core/contract";
-import type { JobListRequest } from "@solid-imager/core/jobs";
+import {
+	jobListRequestSchema,
+	type JobListRequest,
+} from "@solid-imager/core/jobs";
 import {
 	useInfiniteQuery,
 	useIsFetching,
 	useQuery,
 } from "@tanstack/solid-query";
+import { useRouter, type RouterHistory } from "@tanstack/solid-router";
+import { z } from "zod";
+import { saveMediaContext } from "../media/media-context";
 import { createMemo, createSignal } from "solid-js";
 import {
 	buildInfiniteJobsQueryOptions,
@@ -24,12 +30,48 @@ export function jobTypesQueryOptions(
 	};
 }
 
+const jobsHistorySchema = z.object({
+	jobsView: jobListRequestSchema.pick({ status: true, type: true }).extend({
+		scrollTop: z.number().nonnegative(),
+	}),
+});
+
 /** Shared Web/Tauri list: server filters, matching totals, and independently cached pages. */
 export function useJobsList(
 	client: Pick<AppContractClient["jobs"], "list" | "types">,
 ) {
-	const [status, setStatus] = createSignal<JobListRequest["status"]>();
-	const [type, setType] = createSignal<string>();
+	const router = useRouter();
+	const history = router.history as RouterHistory;
+	const restored = jobsHistorySchema.safeParse(history.location.state).data
+		?.jobsView;
+	const [status, setStatus] = createSignal<JobListRequest["status"]>(
+		restored?.status,
+	);
+	const [type, setType] = createSignal<string | undefined>(restored?.type);
+	const openMedia = async (
+		mediaSourceId: string,
+		mediaId: string,
+		jobId: string,
+		scrollTop: number,
+	) => {
+		// Pin the automatic first selection too, even if new jobs arrive while away.
+		const jobsView = { status: status(), type: type(), scrollTop };
+		await router.navigate({
+			to: "/jobs",
+			search: { jobId },
+			replace: true,
+			resetScroll: false,
+			state: (state: RouterHistory["location"]["state"]) => ({
+				...state,
+				jobsView,
+			}),
+		});
+		saveMediaContext(history.location.href, [{ mediaSourceId, id: mediaId }]);
+		await router.navigate({
+			to: "/sources/$mediaSourceId/$mediaId",
+			params: { mediaSourceId, mediaId },
+		});
+	};
 	const options = () =>
 		buildInfiniteJobsQueryOptions(
 			{ status: status(), type: type() },
@@ -63,6 +105,8 @@ export function useJobsList(
 		query,
 		list,
 		screen: {
+			initialScrollTop: restored?.scrollTop,
+			onOpenMedia: openMedia,
 			status,
 			onStatusChange: setStatus,
 			type,
