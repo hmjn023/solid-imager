@@ -1,4 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import {
 	importWorkOwner,
@@ -197,9 +198,10 @@ export async function processMediaTicket(
 	if (!errors.length || grouped) {
 		const checkTask = (task: MediaProcessingClaim["input"]["task"]) => {
 			if (
-				JSON.stringify(
-					mediaTaskSchema.parse(mediaTask(task.kind, config())),
-				) !== JSON.stringify(task)
+				!isDeepStrictEqual(
+					mediaTaskSchema.assert(mediaTask(task.kind, config())),
+					task,
+				)
 			)
 				throw new MediaConfigurationChangedError(
 					"Processing configuration changed",

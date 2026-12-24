@@ -30,7 +30,7 @@ for (const [name, path] of [
 			state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
 		});
 		await expect(response).toBeOK();
-		const { id } = captureSearchSnapshotResponseSchema.parse(
+		const { id } = captureSearchSnapshotResponseSchema.assert(
 			await response.json(),
 		);
 		const savedPath = `${path}?search=${id}`;
@@ -42,7 +42,7 @@ for (const [name, path] of [
 		let firstPageRequests = 0;
 		page.on("request", (request) => {
 			if (new URL(request.url()).pathname !== searchEndpoint) return;
-			const params = mediaSearchRequestSchema.parse(
+			const params = mediaSearchRequestSchema.assert(
 				request.postDataJSON()?.params,
 			);
 			if (!params.cursor) firstPageRequests += 1;

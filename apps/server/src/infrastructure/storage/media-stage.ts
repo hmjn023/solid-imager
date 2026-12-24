@@ -1,7 +1,8 @@
+import "@solid-imager/core/ark-config";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq, sql, or } from "drizzle-orm";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { activeRuns, bindJsonb } from "@solid-imager/db";
 import { mediaPublications } from "@solid-imager/db/schema";
 import { db } from "../db";
@@ -10,9 +11,9 @@ import { videoCheckpointSchema } from "./video-checkpoint";
 
 export const STAGE_DIRECTORY =
 	/^\.(?:solid-imager|xtracter-ugoira)-[a-zA-Z0-9]{6}$/;
-const stageIntent = ark.object({
-	kind: ark.literal("staging"),
-	owner: ark.object({ jobId: ark.uuid(), token: ark.uuid() }).optional(),
+const stageIntent = type({
+	kind: "'staging'",
+	"owner?": { jobId: "string.uuid", token: "string.uuid" },
 });
 const staging = (id: string) =>
 	and(eq(mediaPublications.id, id), sql`intent->>'kind' = 'staging'`);
@@ -48,7 +49,7 @@ export async function reserveStage(
 			filePath: path.relative(base, dir),
 			stage: path.basename(dir),
 			identity,
-			intent: sql`${bindJsonb(stageIntent.parse({ kind: "staging", owner }))} || jsonb_build_object('expires',${stageDeadline})`,
+			intent: sql`${bindJsonb(stageIntent.assert({ kind: "staging", owner }))} || jsonb_build_object('expires',${stageDeadline})`,
 		})
 		.returning({ id: mediaPublications.id });
 	return row.id;
@@ -89,7 +90,7 @@ export async function collectStage(
 	row: typeof mediaPublications.$inferSelect,
 	dir: string,
 ) {
-	const { owner } = stageIntent.parse(row.intent);
+	const { owner } = stageIntent.assert(row.intent);
 	if (path.basename(dir) !== row.stage || !STAGE_DIRECTORY.test(row.stage))
 		throw new Error("Invalid media stage");
 	const claimed = await db.transaction(async (tx) => {
@@ -108,7 +109,7 @@ export async function collectStage(
 					downloadOutputs = [],
 					videoCount,
 					nextOutput,
-				} = videoCheckpointSchema.parse(job.payload);
+				} = videoCheckpointSchema.assert(job.payload);
 				if (
 					downloadOutputs
 						.slice(nextOutput)

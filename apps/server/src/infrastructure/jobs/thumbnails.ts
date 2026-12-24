@@ -498,7 +498,7 @@ export async function processThumbnailGenerationJob(
 	job: Job,
 	output?: JobOutput,
 ): Promise<void> {
-	const payload = generateThumbnailJobPayloadSchema.parse(job.payload);
+	const payload = generateThumbnailJobPayloadSchema.assert(job.payload);
 	if (!job.mediaSourceId) {
 		throw new Error("Thumbnail generation job is missing mediaSourceId");
 	}

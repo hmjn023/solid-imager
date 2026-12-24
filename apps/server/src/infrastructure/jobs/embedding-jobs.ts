@@ -12,9 +12,8 @@ import {
 	EMBEDDING_GEMMA_VERSION,
 	embeddingExtractionPayloadSchema,
 } from "@solid-imager/core/search";
-import { batchCcipExtractionRequestSchema } from "@solid-imager/core/tagging";
+import type { batchCcipExtractionRequestSchema } from "@solid-imager/core/tagging";
 import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
-import type * as ark from "@solid-imager/core/validation";
 import { db } from "~/infrastructure/db";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { activeRuns as jobs } from "@solid-imager/db";
@@ -29,7 +28,7 @@ import { services } from "~/infrastructure/service-registry";
 import { getEmbeddingSearchService } from "~/infrastructure/services/embedding-search-service";
 
 function targetQuery(
-	input: ark.Output<typeof batchCcipExtractionRequestSchema>,
+	input: typeof batchCcipExtractionRequestSchema.infer,
 	cursor?: string,
 ) {
 	return db
@@ -69,7 +68,7 @@ function targetQuery(
 }
 
 export async function countEmbeddingTargets(
-	input: ark.Output<typeof batchCcipExtractionRequestSchema>,
+	input: typeof batchCcipExtractionRequestSchema.infer,
 ): Promise<number> {
 	const [row] = await db
 		.select({ count: sql<number>`count(*)::int` })
@@ -79,7 +78,7 @@ export async function countEmbeddingTargets(
 
 /** One snapshot fixes the target list even when media are added or updated during indexing. */
 export async function queueEmbeddingBatch(
-	input: ark.Output<typeof batchCcipExtractionRequestSchema>,
+	input: typeof batchCcipExtractionRequestSchema.infer,
 ) {
 	return db.transaction((tx) =>
 		createFixedMediaBatch(
@@ -99,7 +98,7 @@ export async function processEmbeddingBatchJob(
 	signal?: AbortSignal,
 ): Promise<void> {
 	const startedAt = performance.now();
-	const payload = batchPayloadSchema.parse(job.payload);
+	const payload = batchPayloadSchema.assert(job.payload);
 	const service = getEmbeddingSearchService();
 	const repository = services.getJobRepository();
 	const total = payload.total || (await countEmbeddingTargets(payload));
@@ -264,7 +263,7 @@ export async function processEmbeddingExtractionJob(
 	job: Job,
 	output?: JobOutput,
 ): Promise<void> {
-	const input = embeddingExtractionPayloadSchema.parse(job.payload);
+	const input = embeddingExtractionPayloadSchema.assert(job.payload);
 	if (!job.mediaSourceId)
 		throw new Error("Embedding extraction requires a media source");
 	const context = {

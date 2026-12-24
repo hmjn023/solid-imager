@@ -48,7 +48,7 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 	if (
 		!source ||
 		source.type !== "local" ||
-		path.resolve(localConnectionSchema.parse(source.connectionInfo).path) !==
+		path.resolve(localConnectionSchema.assert(source.connectionInfo).path) !==
 			base
 	)
 		throw new Error("Publication source changed");
@@ -58,7 +58,7 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 	);
 	if (isRecord(row.intent) && row.intent.kind === "staging")
 		return collectStage(row, target);
-	const intent = publicationIntentSchema.parse(row.intent);
+	const intent = publicationIntentSchema.assert(row.intent);
 	const metadata =
 		!row.committed &&
 		intent.kind === "upload" &&

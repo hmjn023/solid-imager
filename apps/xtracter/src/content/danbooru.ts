@@ -1,6 +1,7 @@
+import "@solid-imager/core/ark-config";
 import type { DownloadItem } from "@ext/schema";
 import { danbooruMediaUrlSchema } from "@solid-imager/core/danbooru";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 
 const DANBOORU_ORIGIN = "https://danbooru.donmai.us";
 const PROCESSED_IMAGE_CLASS = "xtracter-image-processed";
@@ -9,17 +10,17 @@ const POSTS_PER_API_REQUEST = 200;
 const TWITTER_REGEX =
 	/^https?:\/\/(?:(?:[a-z0-9-]+\.)?(?:twitter\.com|x\.com|vxtwitter\.com|fxtwitter\.com))\/(?:@)?([a-zA-Z0-9_]+)/i;
 
-const danbooruApiPostSchema = ark.object({
-	id: ark.number().int().positive().optional(),
-	file_url: ark.string().nullish(),
-	preview_file_url: ark.string().nullish(),
-	source: ark.string().nullish(),
-	tag_string_artist: ark.string().optional(),
-	tag_string_copyright: ark.string().optional(),
-	tag_string_character: ark.string().optional(),
-	tag_string_general: ark.string().optional(),
-	tag_string_meta: ark.string().optional(),
-	created_at: ark.string().optional(),
+const danbooruApiPostSchema = type({
+	"id?": "1 <= number.integer <= 9007199254740991",
+	"file_url?": "string | null",
+	"preview_file_url?": "string | null",
+	"source?": "string | null",
+	"tag_string_artist?": "string",
+	"tag_string_copyright?": "string",
+	"tag_string_character?": "string",
+	"tag_string_general?": "string",
+	"tag_string_meta?": "string",
+	"created_at?": "string",
 });
 
 function getTwitterIdFromUrl(url: string): string | null {
@@ -51,7 +52,9 @@ function getCardPostId(card: Element): string | null {
 
 function getMediaUrl(value: string | null | undefined): string | null {
 	const url = value?.trim() ? URL.parse(value, DANBOORU_ORIGIN)?.href : null;
-	return url && danbooruMediaUrlSchema.safeParse(url).success ? url : null;
+	return url && !(danbooruMediaUrlSchema(url) instanceof type.errors)
+		? url
+		: null;
 }
 
 function getSourceUrl(source: string | null | undefined): string | null {
@@ -128,9 +131,8 @@ export function parseDanbooruApiMetadata(
 	data: unknown,
 	postId: string,
 ): DownloadItem | null {
-	const parsed = danbooruApiPostSchema.safeParse(data);
-	if (!parsed.success || !POST_ID.test(postId)) return null;
-	const post = parsed.data;
+	const post = danbooruApiPostSchema(data);
+	if (post instanceof type.errors || !POST_ID.test(postId)) return null;
 	if (post.id !== undefined && String(post.id) !== postId) return null;
 	const targetUrl = getMediaUrl(post.file_url);
 	if (!targetUrl) return null;

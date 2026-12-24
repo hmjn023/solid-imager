@@ -1,25 +1,21 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 import type { Job } from "./run-ports";
 
-export const importBatchContextSchema = ark.object({
-	importBatchId: ark.uuid(),
-	importTargetId: ark.uuid(),
+export const importBatchContextSchema = type({
+	importBatchId: "string.uuid",
+	importTargetId: "string.uuid",
 });
-export type ImportBatchContext = ark.Output<typeof importBatchContextSchema>;
+export type ImportBatchContext = typeof importBatchContextSchema.infer;
 
-export const importWorkProgressSchema = ark.object({
-	settled: ark.number().int().nonnegative(),
-	total: ark.number().int().nonnegative(),
-	completionRatio: ark
-		.number()
-		.min(0)
-		.max(1)
-		.optional()
-		.describe(
-			"Target progress, with a fixed share reserved for each possible stage.",
-		),
+export const importWorkProgressSchema = type({
+	settled: "0 <= number.integer <= 9007199254740991",
+	total: "0 <= number.integer <= 9007199254740991",
+	"completionRatio?": type("0 <= number <= 1").describe(
+		"Target progress, with a fixed share reserved for each possible stage.",
+	),
 });
-export type ImportWorkProgress = ark.Output<typeof importWorkProgressSchema>;
+export type ImportWorkProgress = typeof importWorkProgressSchema.infer;
 
 export function readImportBatch(job: Pick<Job, "payload" | "parentId">) {
 	if (!job.parentId) return undefined;
@@ -31,9 +27,10 @@ export function readImportBatch(job: Pick<Job, "payload" | "parentId">) {
 			return undefined;
 		}
 	}
-	const parsed = importBatchContextSchema.safeParse(payload);
-	return parsed.success && parsed.data.importTargetId === job.parentId
-		? parsed.data
+	const parsed = importBatchContextSchema(payload);
+	return !(parsed instanceof type.errors) &&
+		parsed.importTargetId === job.parentId
+		? parsed
 		: undefined;
 }
 

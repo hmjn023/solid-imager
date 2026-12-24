@@ -460,7 +460,7 @@ it("keeps every cursor page in offset order across NULLs, ties and sub-milliseco
 						let cursor: MediaSearchCursor | undefined;
 						const received: string[] = [];
 						for (let page = 0; page < 5; page++) {
-							const result = mediaSearchResponseSchema.parse(
+							const result = mediaSearchResponseSchema.assert(
 								await repository.search(sourceIds.first, {
 									sort,
 									order,

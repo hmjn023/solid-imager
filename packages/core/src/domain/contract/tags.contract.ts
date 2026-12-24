@@ -1,8 +1,8 @@
-import { OutputSchema } from "./output-schema";
-import { tagOutput, tagListOutput } from "./entity-output";
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 import {
 	tagDictionaryDetailSchema,
 	tagDictionaryLegacyResultSchema,
@@ -40,8 +40,8 @@ export const tagsContract = {
 				summary: "Danbooruタグ辞書の詳細",
 			}),
 		)
-		.input(ark.object({ name: ark.string().trim().min(1).max(200) }))
-		.output(tagDictionaryDetailSchema.nullable()),
+		.input(type({ name: type("string.trim").to("1 <= string <= 200") }))
+		.output(tagDictionaryDetailSchema.or("null")),
 
 	dictionaryStatus: oc
 		.meta(
@@ -63,7 +63,7 @@ export const tagsContract = {
 				summary: "タグ辞書の更新を予約",
 			}),
 		)
-		.output(ark.object({ jobId: ark.uuid().nullable() })),
+		.output(type({ jobId: uuidSchema.or("null") })),
 
 	dictionaryLegacy: oc
 		.meta(
@@ -87,7 +87,7 @@ export const tagsContract = {
 			}),
 		)
 		.input(tagDictionaryMigrationSchema)
-		.output(ark.object({ success: ark.literal(true) })),
+		.output(type({ success: "true" })),
 
 	list: oc
 		.meta(
@@ -99,7 +99,7 @@ export const tagsContract = {
 				description: "登録済みのタグを一覧で取得します。",
 			}),
 		)
-		.output(new OutputSchema(ark.array(tagResponseSchema), tagListOutput)),
+		.output(tagResponseSchema.array()),
 
 	get: oc
 		.meta(
@@ -111,8 +111,8 @@ export const tagsContract = {
 				description: "UUIDで指定したタグの情報を取得します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
-		.output(new OutputSchema(tagResponseSchema, tagOutput)),
+		.input(type({ id: uuidSchema }))
+		.output(tagResponseSchema),
 
 	create: oc
 		.meta(
@@ -125,7 +125,7 @@ export const tagsContract = {
 			}),
 		)
 		.input(newTagSchema)
-		.output(new OutputSchema(tagResponseSchema, tagOutput)),
+		.output(tagResponseSchema),
 
 	update: oc
 		.meta(
@@ -138,12 +138,12 @@ export const tagsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.uuid(),
+			type({
+				id: uuidSchema,
 				data: updateTagSchema,
 			}),
 		)
-		.output(new OutputSchema(tagResponseSchema, tagOutput)),
+		.output(tagResponseSchema),
 
 	delete: oc
 		.meta(
@@ -155,6 +155,6 @@ export const tagsContract = {
 				description: "UUIDで指定したタグを削除します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
-		.output(ark.object({ success: ark.boolean() })),
+		.input(type({ id: uuidSchema }))
+		.output(type({ success: "boolean" })),
 };

@@ -5,6 +5,7 @@ import {
 	type StartCharacterClustering,
 } from "@solid-imager/core/characters";
 import { useMutation } from "@tanstack/solid-query";
+import { type } from "arktype";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../../primitives/button";
 import {
@@ -33,14 +34,16 @@ export function CharacterClusteringStart(props: {
 	);
 	const mutation = useMutation(() => ({
 		mutationFn: async () => {
-			const parsed = startCharacterClusteringSchema.safeParse({
+			const parsed = startCharacterClusteringSchema({
 				neighbors: Number(neighbors()),
 				minClusterSize: Number(minClusterSize()),
 				minSamples: Number(minSamples()),
 				selectionMethod: selectionMethod(),
 			});
-			if (!parsed.success) throw new Error(parsed.error.issues[0].message);
-			return props.start(parsed.data);
+			if (parsed instanceof type.errors) {
+				throw new Error(parsed.issues[0].message);
+			}
+			return props.start(parsed);
 		},
 	}));
 	return (

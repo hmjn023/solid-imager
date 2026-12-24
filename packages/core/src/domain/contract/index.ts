@@ -1,5 +1,4 @@
 import type { RouterContractClient } from "@orpc/contract";
-export { OutputSchema } from "./output-schema";
 export { aiContract } from "./ai.contract";
 export { authorsContract } from "./authors.contract";
 export { categoriesContract } from "./categories.contract";

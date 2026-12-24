@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { describe, expect, it, vi } from "vitest";
 import { call, ORPCError } from "@orpc/server";
 import {
@@ -28,7 +29,7 @@ describe("pixiv account connection", () => {
 			() => now,
 		);
 		const code = await store.issue("session-A");
-		expect(pixivCodeSchema.parse(code)).toEqual(code);
+		expect(pixivCodeSchema.assert(code)).toEqual(code);
 		const a = store.login(code.code);
 		expect(a.userId).toBe("42");
 		expect(() => store.login(code.code)).toThrow();
@@ -266,7 +267,7 @@ describe("pixiv account connection", () => {
 		])
 			expect(canTransferPixivSession(new URL(url))).toBe(false);
 		for (const cookie of ["", "123; another=value", "123\r\nother"])
-			expect(pixivWebSessionSchema.safeParse(cookie).success).toBe(false);
+			expect(pixivWebSessionSchema(cookie) instanceof type.errors).toBe(true);
 	});
 
 	it("uses the connected account to add and remove bookmarks without exposing credentials or overwriting an existing bookmark", async () => {

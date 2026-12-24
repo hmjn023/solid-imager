@@ -1,18 +1,20 @@
+import "@solid-imager/core/ark-config";
 import {
 	type DownloadItem,
 	downloadItemSchema,
 } from "@solid-imager/core/media";
+import { urlSchema } from "@solid-imager/core/primitives";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
+import { type } from "arktype";
 import { createSignal, onSettled, type Setter } from "solid-js";
-import * as ark from "@solid-imager/core/validation";
 import { toast } from "../primitives/toast";
-
-const urlSchema = ark.url();
 import type {
 	SourceMediaPageActions,
 	UploadOptions,
 } from "./source-media-page.types";
+
+const downloadItemsSchema = downloadItemSchema.array();
 
 export function useSourceMediaUploadIntake(options: {
 	sourceId: () => string | undefined;
@@ -78,15 +80,13 @@ export function useSourceMediaUploadIntake(options: {
 					t("useSourceMediaPage.theJSONFileMustBeAnArrayOfItems"),
 				);
 			}
-			const parsedItems = ark
-				.array(downloadItemSchema)
-				.safeParse(candidateItems);
-			if (!parsedItems.success) {
+			const parsedItems = downloadItemsSchema(candidateItems);
+			if (parsedItems instanceof type.errors) {
 				throw new Error(
 					t("useSourceMediaPage.theJSONFileContainsInvalidDownloadData"),
 				);
 			}
-			const items: DownloadItem[] = parsedItems.data;
+			const items: DownloadItem[] = parsedItems;
 			if (items.length === 0) {
 				throw new Error(
 					t("useSourceMediaPage.theJSONFileContainsNoItemsToDownload"),
@@ -171,7 +171,10 @@ export function useSourceMediaUploadIntake(options: {
 				item.getAsString((str) => resolve(str));
 			});
 			const normalizedText = text?.trim();
-			if (normalizedText && urlSchema.safeParse(normalizedText).success) {
+			if (
+				normalizedText &&
+				!(urlSchema(normalizedText) instanceof type.errors)
+			) {
 				setPastedUrl(normalizedText);
 				setShowUploadModal(true);
 				e.preventDefault();

@@ -104,7 +104,7 @@ it("replays region collections only for the original owner and remaps account-ba
 			.values({ ...account, authorId: replacement.id });
 		const restore = () =>
 			BackupService.restoreSource(source.id, [JSON.parse(dump)]);
-		const item = mediaDumpItemSchema.parse(JSON.parse(dump));
+		const item = mediaDumpItemSchema.assert(JSON.parse(dump));
 		expect(await call(importsRouter.bulkAdd, { items: [item] })).toMatchObject({
 			restoredCount: 1,
 			skippedCount: 0,

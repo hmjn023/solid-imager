@@ -1,3 +1,5 @@
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
 import type { processMediaTicket } from "../jobs/media-tickets";
 import { isRecord } from "@solid-imager/core/utils";
 import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
@@ -49,24 +51,25 @@ export async function processJob(
 	runTicket?: typeof processMediaTicket,
 ) {
 	signal?.throwIfAborted();
-	const parsed = workerJobSchema.safeParse(job);
-	if (!parsed.success) {
-		const issues = parsed.error.issues;
-		if (issues.some((issue) => issue.path[0] === "type"))
+	const parsed = workerJobSchema(job);
+	if (parsed instanceof type.errors) {
+		const issues = parsed.issues;
+		if (issues.some((issue) => issue.path?.[0] === "type"))
 			throw new Error("Unsupported job type");
-		if (issues.some((issue) => issue.path[0] === "mediaSourceId"))
+		if (issues.some((issue) => issue.path?.[0] === "mediaSourceId"))
 			throw new Error(`Job ${job.id} missing mediaSourceId or invalid source`);
-		throw parsed.error;
+		parsed.throw();
+		throw new Error(parsed.summary);
 	}
 	if (
 		output &&
 		runTicket &&
-		"mediaPlan" in parsed.data &&
-		parsed.data.mediaPlan &&
-		(await runTicket(job, output, parsed.data.mediaPlan, signal))
+		"mediaPlan" in parsed &&
+		parsed.mediaPlan &&
+		(await runTicket(job, output, parsed.mediaPlan, signal))
 	)
 		return;
-	return parsed.data.execute({
+	return parsed.execute({
 		async refreshDictionary() {
 			const { processTagDictionaryRefresh } =
 				await import("./tag-dictionary-service");

@@ -1,20 +1,22 @@
+import "@solid-imager/core/ark-config";
+import { uuidSchema } from "@solid-imager/core/primitives";
 import { similarityModelSchema } from "@solid-imager/core/search";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import {
 	readUiStorageValue,
 	removeUiStorageValue,
 	UI_STORAGE_KEYS,
 } from "../shared/ui-storage";
 
-const managerBatchRunSchema = ark.object({
-	jobId: ark.uuid(),
-	tab: ark.enum(["tagging", "vectors", "thumbnails"]),
+const managerBatchRunSchema = type({
+	jobId: uuidSchema,
+	tab: "'tagging' | 'vectors' | 'thumbnails'",
 	vectorModel: similarityModelSchema,
-	mediaSourceId: ark.uuid().optional(),
-	force: ark.boolean(),
+	"mediaSourceId?": uuidSchema,
+	force: "boolean",
 });
 
-export type ManagerBatchRun = ark.Output<typeof managerBatchRunSchema>;
+export type ManagerBatchRun = typeof managerBatchRunSchema.infer;
 
 /**
  * Reads the resumable batch from storage; malformed or outdated data is removed.
@@ -26,8 +28,8 @@ export function readManagerBatchRun(storage: Storage): ManagerBatchRun | null {
 	const raw = readUiStorageValue(storage, UI_STORAGE_KEYS.managerBatchRun);
 	if (!raw) return null;
 	try {
-		const result = managerBatchRunSchema.safeParse(JSON.parse(raw));
-		if (result.success) return result.data;
+		const result = managerBatchRunSchema(JSON.parse(raw));
+		if (!(result instanceof type.errors)) return result;
 	} catch {
 		// Invalid optional UI state must not break Manager.
 	}

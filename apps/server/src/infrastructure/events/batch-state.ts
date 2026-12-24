@@ -1,4 +1,6 @@
+import "@solid-imager/core/ark-config";
 import { jobProgressSchema, type RunControl } from "@solid-imager/core/jobs";
+import { type } from "arktype";
 import { logger } from "~/infrastructure/logger";
 import { readImportProgress } from "~/infrastructure/services/job-batch-targets";
 import { notifyJob } from "./state-notifications";
@@ -76,9 +78,9 @@ export async function notifyBatchState(
 				? await refreshImportProgress(repo, id)
 				: { payload: job.payload, importWork: undefined };
 		if (!snapshot) return;
-		const progress = jobProgressSchema.safeParse(snapshot.payload);
-		if (!progress.success || !progress.data) return;
-		const { processed, total, failed, cancelled } = progress.data;
+		const progress = jobProgressSchema(snapshot.payload);
+		if (progress instanceof type.errors || !progress) return;
+		const { processed, total, failed, cancelled } = progress;
 		notifyJob("job-progress", {
 			jobId: id,
 			...options,

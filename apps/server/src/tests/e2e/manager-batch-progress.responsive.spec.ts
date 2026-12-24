@@ -308,7 +308,7 @@ test("shows another client's batch on Manager and after reload", async ({
 		mediaSourceId: emptySourceId,
 	});
 	await expect(started).toBeOK();
-	const { jobId } = startCcipExtractionResponseSchema.parse(
+	const { jobId } = startCcipExtractionResponseSchema.assert(
 		await started.json(),
 	);
 	await expect(bar).toHaveAttribute("aria-valuenow", "50");

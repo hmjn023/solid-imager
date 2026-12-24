@@ -1,13 +1,13 @@
-import { OutputSchema } from "./output-schema";
-import { projectOutput, projectListOutput } from "./entity-output";
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
 import {
 	newProjectSchema,
 	projectSchema,
 	updateProjectSchema,
 } from "../projects/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const projectsContract = {
 	list: oc
@@ -20,7 +20,7 @@ export const projectsContract = {
 				description: "登録済みのプロジェクトを一覧で取得します。",
 			}),
 		)
-		.output(new OutputSchema(ark.array(projectSchema), projectListOutput)),
+		.output(projectSchema.array()),
 
 	get: oc
 		.meta(
@@ -32,8 +32,8 @@ export const projectsContract = {
 				description: "UUIDで指定したプロジェクトの情報を取得します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
-		.output(new OutputSchema(projectSchema, projectOutput)),
+		.input(type({ id: uuidSchema }))
+		.output(projectSchema),
 
 	create: oc
 		.meta(
@@ -46,7 +46,7 @@ export const projectsContract = {
 			}),
 		)
 		.input(newProjectSchema)
-		.output(new OutputSchema(projectSchema, projectOutput)),
+		.output(projectSchema),
 
 	update: oc
 		.meta(
@@ -59,12 +59,12 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.uuid(),
+			type({
+				id: uuidSchema,
 				data: updateProjectSchema,
 			}),
 		)
-		.output(new OutputSchema(projectSchema, projectOutput)),
+		.output(projectSchema),
 
 	delete: oc
 		.meta(
@@ -76,7 +76,7 @@ export const projectsContract = {
 				description: "UUIDで指定したプロジェクトを削除します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() })),
+		.input(type({ id: uuidSchema })),
 
 	listForMedia: oc
 		.meta(
@@ -89,8 +89,8 @@ export const projectsContract = {
 					"指定したメディアに関連付けられているプロジェクトを一覧で取得します。",
 			}),
 		)
-		.input(ark.object({ mediaId: ark.uuid() }))
-		.output(new OutputSchema(ark.array(projectSchema), projectListOutput)),
+		.input(type({ mediaId: uuidSchema }))
+		.output(projectSchema.array()),
 
 	addToMedia: oc
 		.meta(
@@ -103,9 +103,9 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				mediaId: ark.uuid(),
-				projectId: ark.uuid(),
+			type({
+				mediaId: uuidSchema,
+				projectId: uuidSchema,
 			}),
 		),
 
@@ -120,9 +120,9 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				mediaId: ark.uuid(),
-				projectId: ark.uuid(),
+			type({
+				mediaId: uuidSchema,
+				projectId: uuidSchema,
 			}),
 		),
 };

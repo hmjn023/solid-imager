@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import type { Stats } from "node:fs";
 import type { Readable } from "node:stream";
 import type {
@@ -5,27 +6,27 @@ import type {
 	S3Connection,
 	SftpConnection,
 } from "@solid-imager/core/sources";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 
 // すべての接続情報の方をまとめたUnion型
 export type ConnectionInfo = LocalConnection | SftpConnection | S3Connection;
 
 // ファイルやディレクトリの基本的な情報
-export const mediaSourceEntrySchema = ark.object({
+export const mediaSourceEntrySchema = type({
 	// フルパス
-	path: ark.string(),
+	path: "string",
 	// ディレクトリかどうか
-	isDirectory: ark.boolean(),
+	isDirectory: "boolean",
 	// ファイルサイズ
-	size: ark.number(),
+	size: "number",
 	// 更新日時
-	lastModified: ark.date(),
+	lastModified: "Date",
 });
 
 /**
  * Represents basic information about a file or directory within a media source.
  */
-export type MediaSourceEntry = ark.Output<typeof mediaSourceEntrySchema>;
+export type MediaSourceEntry = typeof mediaSourceEntrySchema.infer;
 
 // ドライバのインターフェース定義 (メソッドを持つため TypeScript の type のまま残す)
 /**

@@ -1,13 +1,14 @@
-import * as ark from "../../validation";
-import { pixivBookmarkVisibilitySchema, tagMappingSchema } from "./search";
+import "../../ark.config";
+import { type } from "arktype";
 import type { DownloadItem } from "../media/schemas";
 import { ugoiraMetadataSchema } from "../media/ugoira-schemas";
+import { isoDatetimeOffsetSchema, urlSchema } from "../shared/primitives";
+import { pixivBookmarkVisibilitySchema, tagMappingSchema } from "./search";
 
-/** Constrain the CDN relay to pixiv artwork images (including thumbnails). */
-export const pixivImageUrlSchema = ark.url().refine((value) => {
+function isPixivImageUrl(value: string): boolean {
 	const url = URL.parse(value);
 	return (
-		!!url &&
+		url !== null &&
 		url.origin === "https://i.pximg.net" &&
 		!url.username &&
 		!url.password &&
@@ -15,63 +16,78 @@ export const pixivImageUrlSchema = ark.url().refine((value) => {
 			url.pathname,
 		)
 	);
+}
+
+/** Constrain the CDN relay to pixiv artwork images (including thumbnails). */
+export const pixivImageUrlSchema = type("string.trim")
+	.to(urlSchema)
+	.narrow(
+		(value, ctx) =>
+			isPixivImageUrl(value) || ctx.mustBe("a valid Pixiv image URL"),
+	)
+	.configure({ jsonSchema: { type: "string", format: "uri" } });
+
+export const pixivCardIdSchema = type(
+	"1 <= number.integer <= 9007199254740991",
+);
+export const pixivRelatedNextIdsSchema = pixivCardIdSchema.array();
+
+export const pixivCardSchema = type({
+	id: pixivCardIdSchema,
+	title: "string",
+	author: "string",
+	thumbnail: pixivImageUrlSchema.or("null"),
+	pageCount: "1 <= number.integer <= 9007199254740991",
 });
-export const pixivCardSchema = ark.object({
-	id: ark.number().int().positive(),
-	title: ark.string(),
-	author: ark.string(),
-	thumbnail: pixivImageUrlSchema.nullable(),
-	pageCount: ark.number().int().positive(),
+export const pixivRelatedRequestSchema = type({
+	id: pixivCardIdSchema,
+	"ids?": pixivCardIdSchema.array().atLeastLength(1).atMostLength(18),
 });
-export const pixivRelatedRequestSchema = ark.object({
-	id: ark.number().int().positive(),
-	ids: ark.array(ark.number().int().positive()).min(1).max(18).optional(),
+export const pixivRelatedPageSchema = type({
+	posts: pixivCardSchema.array(),
+	nextIds: pixivRelatedNextIdsSchema,
 });
-export const pixivRelatedPageSchema = ark.object({
-	posts: ark.array(pixivCardSchema),
-	nextIds: ark.array(ark.number().int().positive()),
+export type PixivRelatedPage = typeof pixivRelatedPageSchema.infer;
+export type PixivCard = typeof pixivCardSchema.infer;
+export const pixivBookmarkStateSchema = type({
+	visibility: pixivBookmarkVisibilitySchema.or("null"),
+	canAdd: "boolean",
 });
-export type PixivRelatedPage = ark.Output<typeof pixivRelatedPageSchema>;
-export type PixivCard = ark.Output<typeof pixivCardSchema>;
-export const pixivBookmarkStateSchema = ark.object({
-	visibility: pixivBookmarkVisibilitySchema.nullable(),
-	canAdd: ark.boolean(),
-});
-export type PixivBookmarkState = ark.Output<typeof pixivBookmarkStateSchema>;
+export type PixivBookmarkState = typeof pixivBookmarkStateSchema.infer;
 export const pixivBookmarkChangeSchema = pixivBookmarkStateSchema
-	.pick({ visibility: true })
-	.extend({
-		id: pixivCardSchema.shape.id,
+	.pick("visibility")
+	.merge({
+		id: pixivCardIdSchema,
 	});
-export type PixivBookmarkChange = ark.Output<typeof pixivBookmarkChangeSchema>;
-export const pixivArtworkSchema = pixivCardSchema.extend({
-	userId: ark.string().regex(/^\d+$/),
-	tags: ark.array(ark.string()),
-	createdAt: ark.iso.datetime({ offset: true }),
-	pages: ark
-		.array(
-			ark.object({
-				preview: pixivImageUrlSchema,
-				original: pixivImageUrlSchema.nullable(),
-				width: ark.number().int().positive(),
-				height: ark.number().int().positive(),
-			}),
-		)
-		.min(1),
-	isAnimation: ark.boolean(),
-	animation: ark
-		.object({ zip: ark.url(), metadata: ugoiraMetadataSchema })
-		.optional(),
+export type PixivBookmarkChange = typeof pixivBookmarkChangeSchema.infer;
+
+const pixivArtworkPageSchema = type({
+	preview: pixivImageUrlSchema,
+	original: pixivImageUrlSchema.or("null"),
+	width: "1 <= number.integer <= 9007199254740991",
+	height: "1 <= number.integer <= 9007199254740991",
 });
-export type PixivArtwork = ark.Output<typeof pixivArtworkSchema>;
-export const pixivSearchResultSchema = ark.object({
-	provider: ark.literal("pixiv"),
-	posts: ark.array(pixivCardSchema),
-	hasNextPage: ark.boolean(),
-	word: ark.string(),
-	mappings: ark.array(tagMappingSchema),
+
+export const pixivArtworkSchema = pixivCardSchema.merge({
+	userId: /^\d+$/,
+	tags: "string[]",
+	createdAt: isoDatetimeOffsetSchema,
+	pages: pixivArtworkPageSchema.array().atLeastLength(1),
+	isAnimation: "boolean",
+	"animation?": {
+		zip: urlSchema,
+		metadata: ugoiraMetadataSchema,
+	},
 });
-export type PixivSearchResult = ark.Output<typeof pixivSearchResultSchema>;
+export type PixivArtwork = typeof pixivArtworkSchema.infer;
+export const pixivSearchResultSchema = type({
+	provider: "'pixiv'",
+	posts: pixivCardSchema.array(),
+	hasNextPage: "boolean",
+	word: "string",
+	mappings: tagMappingSchema.array(),
+});
+export type PixivSearchResult = typeof pixivSearchResultSchema.infer;
 export function pixivDownloadItem(
 	post: PixivArtwork,
 	page: number,

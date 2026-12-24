@@ -1,36 +1,32 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 
 /** Supported thumbnail dimensions in pixels. */
-export const thumbnailSizeSchema = ark.union([
-	ark.literal(256),
-	ark.literal(512),
-]);
-export type ThumbnailSize = ark.Output<typeof thumbnailSizeSchema>;
+export const thumbnailSizeSchema = type("256 | 512");
+export type ThumbnailSize = typeof thumbnailSizeSchema.infer;
 
 /** Starts source-wide generation; defaults to size 512 and includes existing thumbnails. */
-export const generateThumbnailsRequestSchema = ark.object({
-	sourceId: ark.uuid(),
-	size: thumbnailSizeSchema.optional().default(512),
-	missingOnly: ark.boolean().optional().default(false),
+export const generateThumbnailsRequestSchema = type({
+	sourceId: uuidSchema,
+	size: thumbnailSizeSchema.default(512),
+	missingOnly: "boolean = false",
 });
-export type GenerateThumbnailsRequest = ark.Output<
-	typeof generateThumbnailsRequestSchema
->;
+export type GenerateThumbnailsRequest =
+	typeof generateThumbnailsRequestSchema.infer;
 
-export const generateThumbnailsResponseSchema = ark.object({
-	success: ark.boolean(),
-	count: ark.number().int().nonnegative(),
-	jobId: ark.uuid().optional(),
-	message: ark.string(),
+export const generateThumbnailsResponseSchema = type({
+	success: "boolean",
+	count: "0 <= number.integer <= 9007199254740991",
+	"jobId?": uuidSchema,
+	message: "string",
 });
-export type GenerateThumbnailsResponse = ark.Output<
-	typeof generateThumbnailsResponseSchema
->;
+export type GenerateThumbnailsResponse =
+	typeof generateThumbnailsResponseSchema.infer;
 
-export const generateThumbnailJobPayloadSchema = ark.object({
-	mediaId: ark.uuid(),
+export const generateThumbnailJobPayloadSchema = type({
+	mediaId: uuidSchema,
 	size: thumbnailSizeSchema,
 });
-export type GenerateThumbnailJobPayload = ark.Output<
-	typeof generateThumbnailJobPayloadSchema
->;
+export type GenerateThumbnailJobPayload =
+	typeof generateThumbnailJobPayloadSchema.infer;

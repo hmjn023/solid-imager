@@ -34,7 +34,11 @@ export function transient(error: unknown, depth = 0): boolean {
 			error.errors.length > 0 &&
 			error.errors.every((item: unknown) => transient(item, depth + 1))
 		);
-	if (error.name === "AbortError" || error.name === "SchemaValidationError")
+	if (
+		error.name === "AbortError" ||
+		error.name === "SchemaValidationError" ||
+		error.name === "TraversalError"
+	)
 		return false;
 	if (
 		error instanceof DictionarySnapshotChangedError ||

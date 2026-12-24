@@ -46,7 +46,7 @@ export async function publishWithJournal(
 		.set({
 			filePath: info.filePath,
 			identity,
-			intent: sql`${bindJsonb(publicationIntentSchema.parse(recovery.intent(info)))} || jsonb_build_object('expires',${stageDeadline})`,
+			intent: sql`${bindJsonb(publicationIntentSchema.assert(recovery.intent(info)))} || jsonb_build_object('expires',${stageDeadline})`,
 		})
 		.where(
 			and(

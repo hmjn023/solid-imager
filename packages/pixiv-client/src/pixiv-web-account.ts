@@ -1,22 +1,26 @@
+import "@solid-imager/core/ark-config";
 import { ORPCError } from "@orpc/client";
 import { pixivUserIdSchema } from "@solid-imager/core/external-viewer";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 
 const PIXIV_ACCOUNT_URL = "https://www.pixiv.net/ajax/user/self";
-const accountResponse = ark.object({
-	userData: ark
-		.object({
-			id: ark
-				.union([ark.string(), ark.number().int().positive()])
-				.transform(String)
-				.pipe(pixivUserIdSchema),
-		})
-		.nullable(),
-	token: ark
-		.string()
-		.regex(/^[\x21-\x7e]{1,512}$/)
-		.optional()
-		.catch(undefined),
+const csrfTokenPattern = /^[\x21-\x7e]{1,512}$/;
+
+function parseOptionalCsrfToken(value: unknown): string | undefined {
+	return typeof value === "string" && csrfTokenPattern.test(value)
+		? value
+		: undefined;
+}
+
+const accountUserDataSchema = type({
+	id: type("string | (1 <= number.integer <= 9007199254740991)")
+		.pipe(String)
+		.to(pixivUserIdSchema),
+});
+
+const accountResponse = type({
+	userData: accountUserDataSchema.or("null"),
+	"token?": type("unknown").pipe(parseOptionalCsrfToken),
 });
 
 export async function readPixivWebAccount(
@@ -54,15 +58,13 @@ export async function readPixivWebAccount(
 			},
 		);
 	}
-	const data = accountResponse.safeParse(
-		await response.json().catch(() => undefined),
-	);
-	if (!data.success)
+	const data = accountResponse(await response.json().catch(() => undefined));
+	if (data instanceof type.errors)
 		throw new ORPCError("BAD_GATEWAY", {
 			message:
 				"pixiv の応答からログイン状態とユーザー ID を確認できませんでした。",
 		});
-	const { userData, token } = data.data;
+	const { userData, token } = data;
 	if (userData === null) throw new ORPCError("UNAUTHORIZED");
 	return { userId: userData.id, csrfToken: token };
 }

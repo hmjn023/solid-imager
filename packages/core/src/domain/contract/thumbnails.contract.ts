@@ -1,6 +1,8 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 import {
 	generateThumbnailsRequestSchema,
 	generateThumbnailsResponseSchema,
@@ -32,5 +34,5 @@ export const thumbnailsContract = {
 					"指定したメディアソースのサムネイルキャッシュを削除します。",
 			}),
 		)
-		.input(ark.object({ sourceId: ark.uuid() })),
+		.input(type({ sourceId: uuidSchema })),
 };

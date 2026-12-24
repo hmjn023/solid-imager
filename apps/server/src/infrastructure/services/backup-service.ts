@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { exportRegions, restoreRegions } from "./region-backup";
 import type { Job } from "@solid-imager/core/jobs";
 import { lockCurrentJob } from "../jobs/claim-guard";
@@ -9,6 +10,7 @@ import type { NewAuthor, AuthorPlatform } from "@solid-imager/core/authors";
 import { createReadStream, createWriteStream, type Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { type } from "arktype";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
@@ -374,7 +376,7 @@ async function verifyTarOriginals(
 	try {
 		for await (const line of lines) {
 			if (!line.trim()) continue;
-			const { filePath, fileName } = mediaDumpItemSchema.parse(
+			const { filePath, fileName } = mediaDumpItemSchema.assert(
 				JSON.parse(line),
 			);
 			if (!filePath || !fileName)
@@ -417,11 +419,11 @@ export const BackupService = {
 		});
 
 		for (const source of localSources) {
-			const parsed = localConnectionSchema.safeParse(source.connectionInfo);
-			if (!parsed.success) {
+			const parsed = localConnectionSchema(source.connectionInfo);
+			if (parsed instanceof type.errors) {
 				continue;
 			}
-			const fullPath = path.join(parsed.data.path, filePath);
+			const fullPath = path.join(parsed.path, filePath);
 
 			try {
 				await fs.access(fullPath);
@@ -537,10 +539,9 @@ export const BackupService = {
 		items: unknown[],
 		mediaSource: { type: string; connectionInfo: unknown },
 	) {
-		const parsedConnection = localConnectionSchema.safeParse(
-			mediaSource.connectionInfo,
-		);
-		const basePath = parsedConnection.success ? parsedConnection.data.path : "";
+		const parsedConnection = localConnectionSchema(mediaSource.connectionInfo);
+		const basePath =
+			parsedConnection instanceof type.errors ? "" : parsedConnection.path;
 		const isLocal = mediaSource.type === "local";
 
 		const validItems: MediaDumpItem[] = [];
@@ -549,14 +550,14 @@ export const BackupService = {
 
 		for (const item of items) {
 			// ArkType Validation
-			const result = mediaDumpItemSchema.safeParse(item);
-			if (!result.success) {
+			const result = mediaDumpItemSchema(item);
+			if (result instanceof type.errors) {
 				skippedCount++;
-				errorMessages.push(`Validation failed: ${result.error.message}`);
+				errorMessages.push(`Validation failed: ${result.summary}`);
 				continue;
 			}
 
-			const validItem = result.data;
+			const validItem = result;
 
 			// Ensure filePath and fileName
 			if (!(validItem.filePath && validItem.fileName)) {
@@ -1161,7 +1162,7 @@ export const BackupService = {
 				ndjsonPath,
 				includesOriginals
 					? imagesDir
-					: localConnectionSchema.parse(mediaSource.connectionInfo).path,
+					: localConnectionSchema.assert(mediaSource.connectionInfo).path,
 				includesOriginals,
 			);
 

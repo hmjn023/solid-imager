@@ -1,6 +1,8 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 
 export const directoriesContract = {
 	list: oc
@@ -15,9 +17,9 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				path: ark.string().default(""),
+			type({
+				sourceId: uuidSchema,
+				path: "string = ''",
 			}),
 		),
 
@@ -33,10 +35,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				path: ark.string(),
-				name: ark.string(),
+			type({
+				sourceId: uuidSchema,
+				path: "string",
+				name: "string",
 			}),
 		),
 
@@ -52,10 +54,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				path: ark.string(),
-				force: ark.boolean().optional(),
+			type({
+				sourceId: uuidSchema,
+				path: "string",
+				"force?": "boolean",
 			}),
 		),
 
@@ -71,10 +73,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				oldPath: ark.string(),
-				newPath: ark.string(),
+			type({
+				sourceId: uuidSchema,
+				oldPath: "string",
+				newPath: "string",
 			}),
 		),
 };

@@ -1,10 +1,5 @@
 import { expect, it } from "vitest";
 import {
-	authorListOutput,
-	authorMediaPageOutput,
-	authorChangeOutput,
-} from "../authors/author-output";
-import {
 	authorSchema,
 	authorMediaPageSchema,
 	authorChangeResultSchema,
@@ -14,13 +9,6 @@ import { ipSchema } from "../ips/schemas";
 import { projectSchema } from "../projects/schemas";
 import { tagResponseSchema } from "../tags/schemas";
 import { tagSchema } from "../media/schemas";
-import {
-	characterListOutput,
-	ipListOutput,
-	projectListOutput,
-	tagListOutput,
-	mediaTagListOutput,
-} from "./entity-output";
 
 const id = "0192d9ad-90b7-7bf3-b101-e923456789ab";
 const named = {
@@ -33,28 +21,34 @@ const named = {
 };
 
 it("keeps counts, default IPs and nullable project dates compatible", () => {
+	const characterList = characterSchema.array();
 	for (const extra of [
 		{},
 		{ ips: undefined },
 		{ ips: [{ id, name: "ip", source: "strip" }], mediaCount: 0 },
 	]) {
 		const rows = [{ ...named, ...extra }];
-		expect(characterListOutput.assert(rows)).toStrictEqual(
-			characterSchema.array().parse(rows),
-		);
+		const parsed = characterList.assert(rows);
+		expect(parsed[0]).not.toHaveProperty("extra");
+		expect(parsed[0].createdAt).toStrictEqual(new Date(12345));
+		expect(parsed[0].updatedAt).toStrictEqual(new Date(named.updatedAt));
+		if (Array.isArray(extra.ips)) {
+			expect(parsed[0].ips).toStrictEqual([{ id, name: "ip" }]);
+		}
 	}
 	const ips = [{ ...named, source: "manual", mediaCount: undefined }];
-	expect(ipListOutput.assert(ips)).toStrictEqual(ipSchema.array().parse(ips));
+	const parsedIps = ipSchema.array().assert(ips);
+	expect(parsedIps[0]).not.toHaveProperty("extra");
 	for (const archivedAt of [null, named.updatedAt]) {
 		const projects = [{ ...named, archivedAt, mediaCount: 10 }];
-		expect(projectListOutput.assert(projects)).toStrictEqual(
-			projectSchema.array().parse(projects),
+		const parsedProjects = projectSchema.array().assert(projects);
+		expect(parsedProjects[0]).not.toHaveProperty("extra");
+		expect(parsedProjects[0].archivedAt).toStrictEqual(
+			archivedAt === null ? null : new Date(archivedAt),
 		);
 	}
 	for (const mediaCount of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1])
-		expect(() =>
-			characterListOutput.assert([{ ...named, mediaCount }]),
-		).toThrow();
+		expect(() => characterList.assert([{ ...named, mediaCount }])).toThrow();
 });
 
 it("distinguishes tag records and media assignments", () => {
@@ -67,13 +61,12 @@ it("distinguishes tag records and media assignments", () => {
 		confidence: 0.9,
 	};
 	const records = [{ ...tag, authorId: null }];
-	expect(tagListOutput.assert(records)).toStrictEqual(
-		tagResponseSchema.array().parse(records),
-	);
-	expect(() => tagListOutput.assert([tag])).toThrow();
-	expect(mediaTagListOutput.assert([tag])).toStrictEqual(
-		tagSchema.array().parse([tag]),
-	);
+	const parsedRecords = tagResponseSchema.array().assert(records);
+	expect(parsedRecords[0]).not.toHaveProperty("extra");
+	expect(parsedRecords[0].authorId).toBeNull();
+	expect(() => tagResponseSchema.array().assert([tag])).toThrow();
+	const parsedMediaTags = tagSchema.array().assert([tag]);
+	expect(parsedMediaTags[0]).not.toHaveProperty("extra");
 });
 
 it("preserves nested author accounts and rejects invalid profile URLs", () => {
@@ -101,19 +94,19 @@ it("preserves nested author accounts and rejects invalid profile URLs", () => {
 		],
 		total: 1,
 	};
-	expect(authorMediaPageOutput.assert(page)).toStrictEqual(
-		authorMediaPageSchema.parse(page),
+	const parsedPage = authorMediaPageSchema.assert(page);
+	expect(parsedPage.items[0].authors[0].accounts?.[0].profileUrl).toBe(
+		"https://example.com",
 	);
-	expect(authorListOutput.assert([author])).toStrictEqual(
-		authorSchema.array().parse([author]),
-	);
+	const parsedAuthors = authorSchema.array().assert([author]);
+	expect(parsedAuthors[0]).not.toHaveProperty("extra");
 	expect(() =>
-		authorListOutput.assert([
-			{ ...author, accounts: [{ ...account, profileUrl: "bad" }] },
-		]),
+		authorSchema
+			.array()
+			.assert([{ ...author, accounts: [{ ...account, profileUrl: "bad" }] }]),
 	).toThrow();
 	const result = { changedCount: 1, extra: true };
-	expect(authorChangeOutput.assert(result)).toStrictEqual(
-		authorChangeResultSchema.parse(result),
-	);
+	expect(authorChangeResultSchema.assert(result)).toStrictEqual({
+		changedCount: 1,
+	});
 });

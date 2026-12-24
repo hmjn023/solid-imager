@@ -1,218 +1,263 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 import {
 	similarityModelSchema,
 	similarityScopeSchema,
 } from "../search/embedding";
+import {
+	coercedDateSchema,
+	isSafeRecord,
+	strictDateSchema,
+	toDate,
+} from "../shared/primitives";
+
+const numberRecordSchema = type({
+	"+": "ignore",
+	"[string]": "number",
+}).narrow(isSafeRecord);
+
+const stringRecordSchema = type({
+	"+": "ignore",
+	"[string]": "string",
+}).narrow(isSafeRecord);
+
+const stringArrayRecordSchema = type({
+	"+": "ignore",
+	"[string]": "string[]",
+})
+	.narrow(isSafeRecord)
+	.to({ "+": "ignore", "[string]": "string[]" });
+
+const optionalCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDate(value)))
+	.to(strictDateSchema.or("undefined"))
+	.configure({
+		jsonSchema: {
+			type: "string",
+			format: "date-time",
+			"x-native-type": "date",
+		},
+	});
 
 /** AI service availability, connection mode, latency and check time. */
-export const aiHealthResponseSchema = ark.object({
-	status: ark.enum(["available", "unavailable"]),
-	mode: ark.enum(["local", "remote"]),
-	latencyMs: ark.number().int().nonnegative().nullable(),
-	message: ark.string().nullable(),
-	checkedAt: ark.coerce.date(),
+export const aiHealthResponseSchema = type({
+	status: "'available' | 'unavailable'",
+	mode: "'local' | 'remote'",
+	latencyMs: "0 <= number.integer <= 9007199254740991 | null",
+	message: "string | null",
+	checkedAt: coercedDateSchema,
 });
-export type AiHealthResponse = ark.Output<typeof aiHealthResponseSchema>;
+export type AiHealthResponse = typeof aiHealthResponseSchema.infer;
 
 /** Model scores grouped by general, rating and tag categories. */
-export const oppaiOracleResponseSchema = ark.object({
-	general: ark.record(ark.string(), ark.number()),
-	rating: ark.record(ark.string(), ark.number()),
-	tag: ark.record(ark.string(), ark.number()),
+export const oppaiOracleResponseSchema = type({
+	general: numberRecordSchema,
+	rating: numberRecordSchema,
+	tag: numberRecordSchema,
 });
 
-export type OppaiOracleResponse = ark.Output<typeof oppaiOracleResponseSchema>;
+export type OppaiOracleResponse = typeof oppaiOracleResponseSchema.infer;
 
 /** Predicted tag scores, attributes, IP names and their tag mappings. */
-export const taggingResponseSchema = ark.object({
-	general: ark.record(ark.string(), ark.number()),
-	character: ark.record(ark.string(), ark.number()),
+export const taggingResponseSchema = type({
+	general: numberRecordSchema,
+	character: numberRecordSchema,
 	/** Maps each detected tag name to its model-provided category. */
-	attributes: ark.record(ark.string(), ark.string()).default({}),
-	ips: ark.array(ark.string()),
-	ips_mapping: ark.record(ark.string(), ark.array(ark.string())),
+	attributes: stringRecordSchema.default(() => ({})),
+	ips: "string[]",
+	ips_mapping: stringArrayRecordSchema,
 });
 
-export type TaggingResponse = ark.Output<typeof taggingResponseSchema>;
+export type TaggingResponse = typeof taggingResponseSchema.infer;
 
 /** CCIP feature vector extracted from an image. */
-export const ccipFeatureResponseSchema = ark.object({
-	feature: ark.array(ark.number()),
+export const ccipFeatureResponseSchema = type({
+	feature: "number[]",
 });
 
-export type CcipFeatureResponse = ark.Output<typeof ccipFeatureResponseSchema>;
+export type CcipFeatureResponse = typeof ccipFeatureResponseSchema.infer;
 
 /** Difference calculated between two CCIP features. */
-export const ccipDifferenceResponseSchema = ark.object({
-	difference: ark.number(),
+export const ccipDifferenceResponseSchema = type({
+	difference: "number",
 });
 
-export type CcipDifferenceResponse = ark.Output<
-	typeof ccipDifferenceResponseSchema
->;
+export type CcipDifferenceResponse = typeof ccipDifferenceResponseSchema.infer;
 
 // Request schemas for API
-export const tagImageRequestSchema = ark.object({
-	mediaSourceId: ark.string().optional(),
-	mediaId: ark.string().optional(),
+export const tagImageRequestSchema = type({
+	"mediaSourceId?": "string",
+	"mediaId?": "string",
 });
 
-export const ccipFeatureRequestSchema = ark.object({
-	mediaSourceId: ark.string().optional(),
-	mediaId: ark.string().optional(),
+export const ccipFeatureRequestSchema = type({
+	"mediaSourceId?": "string",
+	"mediaId?": "string",
 });
 
-export const ccipDifferenceRequestSchema = ark.object({
-	feature1: ark.array(ark.number()),
-	feature2: ark.array(ark.number()),
+export const ccipDifferenceRequestSchema = type({
+	feature1: "number[]",
+	feature2: "number[]",
 });
+
+const ccipFeatureVectorSchema = type("number[] == 768");
 
 /** A 768-dimensional feature and candidate vectors to compare against it. */
-export const ccipDistancesRequestSchema = ark.object({
-	feature: ark.array(ark.number()).length(768),
-	candidates: ark.array(ark.array(ark.number()).length(768)),
+export const ccipDistancesRequestSchema = type({
+	feature: ccipFeatureVectorSchema,
+	candidates: ccipFeatureVectorSchema.array(),
 });
 
 /** Distances corresponding to the request candidates. */
-export const ccipDistancesResponseSchema = ark.object({
-	distances: ark.array(ark.number()),
+export const ccipDistancesResponseSchema = type({
+	distances: "number[]",
 });
 
 /** Extraction status and optional job, model, timestamp or failure details. */
-export const ccipVectorStatusSchema = ark.object({
-	status: ark.enum(["missing", "processing", "ready", "stale", "failed"]),
-	jobId: ark.uuid().optional(),
-	model: ark.string().optional(),
-	extractedAt: ark.coerce.date().optional(),
-	error: ark.string().optional(),
+export const ccipVectorStatusSchema = type({
+	status: "'missing' | 'processing' | 'ready' | 'stale' | 'failed'",
+	"jobId?": "string.uuid",
+	"model?": "string",
+	"extractedAt?": optionalCoercedDateSchema,
+	"error?": "string",
 });
 
-export type CcipVectorStatus = ark.Output<typeof ccipVectorStatusSchema>;
+export type CcipVectorStatus = typeof ccipVectorStatusSchema.infer;
 
 /** Requests extraction for one media item; force defaults to false. */
-export const ccipExtractionRequestSchema = ark.object({
-	mediaSourceId: ark.uuid(),
-	mediaId: ark.uuid(),
-	force: ark.boolean().default(false),
+export const ccipExtractionRequestSchema = type({
+	mediaSourceId: "string.uuid",
+	mediaId: "string.uuid",
+	force: "boolean = false",
 });
 
 /** Requests extraction across sources or within an optional source. */
-export const batchCcipExtractionRequestSchema = ark.object({
-	force: ark.boolean().default(false),
-	mediaSourceId: ark.uuid().optional(),
+export const batchCcipExtractionRequestSchema = type({
+	force: "boolean = false",
+	"mediaSourceId?": "string.uuid",
 });
 
-export const startCcipExtractionResponseSchema = ark.object({
-	success: ark.boolean(),
-	message: ark.string(),
-	jobId: ark.uuid(),
+export const startCcipExtractionResponseSchema = type({
+	success: "boolean",
+	message: "string",
+	jobId: "string.uuid",
 });
 
 export const mediaCcipResponseSchema =
-	startCcipExtractionResponseSchema.partial({ jobId: true });
-export type MediaCcipResponse = ark.Output<typeof mediaCcipResponseSchema>;
-export type StartCcipExtractionResponse = ark.Output<
-	typeof startCcipExtractionResponseSchema
->;
+	startCcipExtractionResponseSchema.partial("jobId");
+export type MediaCcipResponse = typeof mediaCcipResponseSchema.infer;
+export type StartCcipExtractionResponse =
+	typeof startCcipExtractionResponseSchema.infer;
+
+const similarMediaRequestOutputSchema = type({
+	model: similarityModelSchema,
+	"scope?": similarityScopeSchema,
+	"anchorMediaId?": "string.uuid",
+	"anchorRegionId?": "string.uuid",
+	"mediaSourceId?": "string.uuid",
+	topK: "1 <= number.integer <= 9007199254740991",
+	limit: "1 <= number.integer <= 200",
+	offset: "0 <= number.integer <= 9007199254740991",
+});
 
 /**
  * Similarity search options. The model defaults to CCIP, `topK` to 1000,
  * `limit` to 20 (maximum 200), and `offset` to zero.
  */
-export const similarMediaRequestSchema = ark
-	.object({
-		model: similarityModelSchema.default("ccip"),
-		scope: similarityScopeSchema.optional(),
-		anchorMediaId: ark.uuid().optional(),
-		anchorRegionId: ark.uuid().optional(),
-		mediaSourceId: ark.uuid().optional(),
-		topK: ark.number().int().min(1).default(1000),
-		limit: ark.number().int().min(1).max(200).default(20),
-		offset: ark.number().int().nonnegative().default(0),
-	})
-	.refine((input) => Boolean(input.anchorMediaId || input.anchorRegionId), {
-		error: "Either anchorMediaId or anchorRegionId is required",
-	});
+export const similarMediaRequestSchema = type({
+	model: similarityModelSchema.default("ccip"),
+	"scope?": similarityScopeSchema,
+	"anchorMediaId?": "string.uuid",
+	"anchorRegionId?": "string.uuid",
+	"mediaSourceId?": "string.uuid",
+	topK: "1 <= number.integer <= 9007199254740991 = 1000",
+	limit: "1 <= number.integer <= 200 = 20",
+	offset: "0 <= number.integer <= 9007199254740991 = 0",
+})
+	.narrow(
+		(input, ctx) =>
+			Boolean(input.anchorMediaId || input.anchorRegionId) ||
+			ctx.reject({
+				message: "Either anchorMediaId or anchorRegionId is required",
+			}),
+	)
+	.to(similarMediaRequestOutputSchema);
 
 /** Cosine distance and optional region match details for a media item in similarity search results. */
-export const similarMediaScoreSchema = ark.object({
-	mediaId: ark.uuid(),
-	cosineDistance: ark.number(),
-	matchedRegionId: ark.uuid().nullable().optional(),
-	matchedKind: ark.enum(["full", "manual", "person"]).optional(),
+export const similarMediaScoreSchema = type({
+	mediaId: "string.uuid",
+	cosineDistance: "number",
+	"matchedRegionId?": "string.uuid | null",
+	"matchedKind?": "'full' | 'manual' | 'person'",
 });
 
-export type SimilarMediaScore = ark.Output<typeof similarMediaScoreSchema>;
+export type SimilarMediaScore = typeof similarMediaScoreSchema.infer;
 
-export const batchTaggingRequestSchema = ark.object({
-	force: ark.boolean().optional(),
-	batchSize: ark.number().optional(),
-	mediaSourceId: ark.string().optional(),
+export const batchTaggingRequestSchema = type({
+	"force?": "boolean",
+	"batchSize?": "number",
+	"mediaSourceId?": "string",
 });
 
-export const napiBBoxSchema = ark.object({
-	x1: ark.number(),
-	y1: ark.number(),
-	x2: ark.number(),
-	y2: ark.number(),
+export const napiBBoxSchema = type({
+	x1: "number",
+	y1: "number",
+	x2: "number",
+	y2: "number",
 });
 
-export type NapiBBox = ark.Output<typeof napiBBoxSchema>;
+export type NapiBBox = typeof napiBBoxSchema.infer;
 
 /** Detected character crop, its bounding box, score and encoded image. */
-export const characterCropSchema = ark.object({
-	regionId: ark.uuid().optional(),
-	index: ark.number(),
+export const characterCropSchema = type({
+	"regionId?": "string.uuid",
+	index: "number",
 	bbox: napiBBoxSchema,
-	label: ark.string(),
-	score: ark.number(),
-	imageBase64: ark.string(),
-	width: ark.number(),
-	height: ark.number(),
-	format: ark.enum(["webp", "png"]).optional(),
+	label: "string",
+	score: "number",
+	imageBase64: "string",
+	width: "number",
+	height: "number",
+	"format?": "'webp' | 'png'",
 });
 
-export type CharacterCrop = ark.Output<typeof characterCropSchema>;
+export type CharacterCrop = typeof characterCropSchema.infer;
 
 /** Requests character crops for a media item; transparent output defaults to false. */
-export const detectAndCropRequestSchema = ark.object({
-	mediaId: ark.uuid(),
-	transparent: ark.boolean().optional().default(false),
+export const detectAndCropRequestSchema = type({
+	mediaId: "string.uuid",
+	transparent: "boolean = false",
 });
 
-export const detectAndCropResponseSchema = ark.object({
-	detections: ark.array(characterCropSchema),
+export const detectAndCropResponseSchema = type({
+	detections: characterCropSchema.array(),
 });
 
-export type DetectAndCropResponse = ark.Output<
-	typeof detectAndCropResponseSchema
->;
+export type DetectAndCropResponse = typeof detectAndCropResponseSchema.infer;
 
-export const startBatchTaggingResponseSchema = ark.object({
-	success: ark.boolean(),
-	message: ark.string(),
-	jobId: ark.uuid(),
+export const startBatchTaggingResponseSchema = type({
+	success: "boolean",
+	message: "string",
+	jobId: "string.uuid",
 });
 
-export type StartBatchTaggingResponse = ark.Output<
-	typeof startBatchTaggingResponseSchema
->;
+export type StartBatchTaggingResponse =
+	typeof startBatchTaggingResponseSchema.infer;
 
-export const batchTargetCountResponseSchema = ark.object({
-	count: ark.number().int().nonnegative(),
+export const batchTargetCountResponseSchema = type({
+	count: "0 <= number.integer <= 9007199254740991",
 });
 
-export type BatchTargetCountResponse = ark.Output<
-	typeof batchTargetCountResponseSchema
->;
+export type BatchTargetCountResponse =
+	typeof batchTargetCountResponseSchema.infer;
 
 /** Progress counters and options stored for a parent batch job. */
-export const batchParentPayloadSchema = ark.object({
-	total: ark.number().int().nonnegative(),
-	processed: ark.number().int().nonnegative(),
-	failed: ark.number().int().nonnegative(),
-	mediaSourceId: ark.string().optional(),
-	force: ark.boolean().optional(),
+export const batchParentPayloadSchema = type({
+	total: "0 <= number.integer <= 9007199254740991",
+	processed: "0 <= number.integer <= 9007199254740991",
+	failed: "0 <= number.integer <= 9007199254740991",
+	"mediaSourceId?": "string",
+	"force?": "boolean",
 });
 
-export type BatchParentPayload = ark.Output<typeof batchParentPayloadSchema>;
+export type BatchParentPayload = typeof batchParentPayloadSchema.infer;

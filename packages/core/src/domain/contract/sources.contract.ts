@@ -1,7 +1,9 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
 import { jobDtoSchema } from "../jobs/schemas";
+import { fileSchema, uuidSchema } from "../shared/primitives";
 import { sourceEventSchema } from "../sources/events";
 import {
 	sourceSyncResultSchema,
@@ -11,7 +13,7 @@ import {
 } from "../sources/schemas";
 
 /** Per-source outcome, retaining completed counts when a scan partially fails. */
-export type SourceSyncResult = ark.Output<typeof sourceSyncResultSchema>;
+export type SourceSyncResult = typeof sourceSyncResultSchema.infer;
 
 export const sourcesContract = {
 	list: oc
@@ -25,7 +27,7 @@ export const sourcesContract = {
 					"登録されているメディアソースの一覧を取得します。接続情報に含まれる機密情報は除外されます。",
 			}),
 		)
-		.output(ark.array(safeMediaSourceSchema)),
+		.output(safeMediaSourceSchema.array()),
 
 	get: oc
 		.meta(
@@ -38,7 +40,7 @@ export const sourcesContract = {
 					"UUIDで指定したメディアソースの情報を取得します。機密情報はレスポンスから除外されます。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(safeMediaSourceSchema),
 
 	create: oc
@@ -66,8 +68,8 @@ export const sourcesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.uuid(),
+			type({
+				id: uuidSchema,
 				data: mediaSourceInfoSchema.partial(),
 			}),
 		)
@@ -84,8 +86,8 @@ export const sourcesContract = {
 					"メディアソースを登録から削除し、そのソースのファイル監視を停止します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
-		.output(ark.object({ success: ark.boolean() })),
+		.input(type({ id: uuidSchema }))
+		.output(type({ success: "boolean" })),
 
 	sync: oc
 		.meta(
@@ -98,10 +100,10 @@ export const sourcesContract = {
 					"指定したメディアソースを走査し、ファイルシステムとデータベースの登録内容を同期します。ソースごとの成功・失敗と、部分成功を含む追加・削除・失敗件数を返します。失敗時のfailureKindは、走査完了後の個別ファイル失敗をpartial、同期継続不能をfatalとして区別します。partialではファイル監視を継続します。",
 			}),
 		)
-		.input(ark.object({ ids: ark.array(ark.uuid()) }))
+		.input(type({ ids: uuidSchema.array() }))
 		.output(
-			ark.object({
-				results: ark.array(sourceSyncResultSchema),
+			type({
+				results: sourceSyncResultSchema.array(),
 			}),
 		),
 
@@ -117,10 +119,10 @@ export const sourcesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.uuid(),
-				mode: ark.enum(["ndjson", "tar"]).default("ndjson"),
-				includeImages: ark.boolean().default(false),
+			type({
+				id: uuidSchema,
+				mode: "'ndjson' | 'tar' = 'ndjson'",
+				includeImages: "boolean = false",
 			}),
 		)
 		.output(jobDtoSchema),
@@ -137,10 +139,10 @@ export const sourcesContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.uuid(),
-				mode: ark.enum(["ndjson", "tar"]),
-				file: ark.file(),
+			type({
+				id: uuidSchema,
+				mode: "'ndjson' | 'tar'",
+				file: fileSchema,
 			}),
 		)
 		.output(jobDtoSchema),
@@ -156,7 +158,7 @@ export const sourcesContract = {
 					"メディアソースの走査状態、進捗、ファイル数などの統計情報を取得します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(mediaSourceStatusSchema),
 
 	events: oc
@@ -170,6 +172,6 @@ export const sourcesContract = {
 					"指定したメディアソース、または全ソースの状態変化をリアルタイムに受け取るイベントストリームを開始します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid().or(ark.literal("*")) }))
+		.input(type({ id: uuidSchema.or("'*'") }))
 		.output(asyncIteratorObject(sourceEventSchema)),
 };

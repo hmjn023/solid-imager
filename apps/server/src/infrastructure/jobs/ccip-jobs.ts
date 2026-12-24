@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { prepareVectorAttempt } from "./vector-attempt";
 import { insertDispatchPage } from "./claim-guard";
 import {
@@ -12,7 +13,7 @@ import {
 	CCIP_MODEL,
 } from "@solid-imager/application/ccip";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { db } from "~/infrastructure/db";
 import {
 	readImportBatch,
@@ -26,10 +27,9 @@ import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
 
-const dispatchedChildPayloadSchema = ark.union([
-	ark.object({ mediaId: ark.uuid() }),
-	ark.object({ mediaIds: ark.array(ark.uuid()) }),
-]);
+const dispatchedChildPayloadSchema = type({ mediaId: "string.uuid" }).or({
+	mediaIds: "string.uuid[]",
+});
 
 const CHILD_INSERT_CHUNK = 500;
 
@@ -43,15 +43,14 @@ function extractDispatchedMediaIds(payload: unknown): string[] {
 		}
 	}
 
-	const parsedPayload =
-		dispatchedChildPayloadSchema.safeParse(normalizedPayload);
-	if (!parsedPayload.success) {
+	const parsedPayload = dispatchedChildPayloadSchema(normalizedPayload);
+	if (parsedPayload instanceof type.errors) {
 		return [];
 	}
 
-	return "mediaId" in parsedPayload.data
-		? [parsedPayload.data.mediaId]
-		: parsedPayload.data.mediaIds;
+	return "mediaId" in parsedPayload
+		? [parsedPayload.mediaId]
+		: parsedPayload.mediaIds;
 }
 
 async function finalizeBatchParent(
@@ -80,7 +79,7 @@ export async function processBatchCcipDispatchJob(
 	signal?: AbortSignal,
 	output?: JobOutput,
 ): Promise<void> {
-	const payload = batchCcipDispatchPayloadSchema.parse(job.payload);
+	const payload = batchCcipDispatchPayloadSchema.assert(job.payload);
 	const force = payload.force ?? false;
 	const batchSize = payload.batchSize ?? 1000;
 	const mediaSourceId = payload.mediaSourceId;
@@ -233,7 +232,7 @@ export async function processCcipExtractionJob(
 	job: Job,
 	output?: JobOutput,
 ): Promise<void> {
-	const payload = extractionPayloadSchema.parse(job.payload);
+	const payload = extractionPayloadSchema.assert(job.payload);
 	if (!job.mediaSourceId) {
 		throw new Error("CCIP extraction job is missing mediaSourceId");
 	}

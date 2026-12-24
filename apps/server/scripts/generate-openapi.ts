@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { writeFile } from "node:fs/promises";
 import { OpenAPIGenerator } from "@orpc/openapi";
 import { schemaConverter } from "../src/infrastructure/api/schema-converter";

@@ -1,30 +1,34 @@
-import { pixivRelatedPageSchema } from "@solid-imager/core/external-viewer";
-import * as ark from "@solid-imager/core/validation";
+import "@solid-imager/core/ark-config";
+import {
+	pixivRelatedNextIdsSchema,
+	pixivRelatedPageSchema,
+} from "@solid-imager/core/external-viewer";
+import { type } from "arktype";
 import { readUiStorageValue, removeUiStorageValue } from "../shared/ui-storage";
 
 const prefix = "solid-imager:pixiv-related-history:v1:";
-const snapshotSchema = ark.object({
-	data: ark
-		.object({
-			pages: ark.array(pixivRelatedPageSchema).min(1),
-			pageParams: ark
-				.array(pixivRelatedPageSchema.shape.nextIds.nullish())
-				.transform((params) => params.map((param) => param ?? undefined)),
-		})
-		.refine((data) => data.pages.length === data.pageParams.length),
-	scrollTop: ark.number().nonnegative(),
-	focusId: ark.number().int().positive().optional(),
+const pageParamSchema = pixivRelatedNextIdsSchema.or("null | undefined");
+const snapshotDataSchema = type({
+	pages: pixivRelatedPageSchema.array().atLeastLength(1),
+	pageParams: pageParamSchema
+		.array()
+		.pipe((params) => params.map((param) => param ?? undefined)),
+}).narrow((data) => data.pages.length === data.pageParams.length);
+const snapshotSchema = type({
+	data: snapshotDataSchema,
+	scrollTop: "number >= 0",
+	"focusId?": "1 <= number.integer <= 9007199254740991",
 });
 
-export type PixivRelatedSnapshot = ark.Output<typeof snapshotSchema>;
+export type PixivRelatedSnapshot = typeof snapshotSchema.infer;
 
 export function readPixivRelatedSnapshot(
 	key: string,
 ): PixivRelatedSnapshot | undefined {
 	try {
 		const raw = readUiStorageValue(sessionStorage, prefix + key);
-		const parsed = snapshotSchema.safeParse(raw ? JSON.parse(raw) : undefined);
-		return parsed.success ? parsed.data : undefined;
+		const parsed = snapshotSchema(raw ? JSON.parse(raw) : undefined);
+		return parsed instanceof type.errors ? undefined : parsed;
 	} catch {
 		return undefined;
 	}

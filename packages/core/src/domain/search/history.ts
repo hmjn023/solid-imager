@@ -1,4 +1,6 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema } from "../shared/primitives";
 import { searchStateSchema } from "./schema";
 
 /**
@@ -9,25 +11,25 @@ import { searchStateSchema } from "./schema";
  * across different list surfaces and prevents scrolling from creating a new
  * search history item.
  */
-export const searchSnapshotStateSchema = searchStateSchema.omit({
-	activePresetId: true,
-	offset: true,
-	scrollY: true,
-});
+export const searchSnapshotStateSchema = searchStateSchema.omit(
+	"activePresetId",
+	"offset",
+	"scrollY",
+);
 
-export type SearchSnapshotState = ark.Output<typeof searchSnapshotStateSchema>;
+export type SearchSnapshotState = typeof searchSnapshotStateSchema.infer;
 
-export const searchSnapshotVersionSchema = ark.literal(1);
+export const searchSnapshotVersionSchema = type("1");
 
-export const searchSnapshotSchema = ark.object({
-	id: ark.uuid(),
+export const searchSnapshotSchema = type({
+	id: "string.uuid",
 	version: searchSnapshotVersionSchema,
-	fingerprint: ark.string().min(1),
+	fingerprint: "string >= 1",
 	state: searchSnapshotStateSchema,
-	createdAt: ark.coerce.date(),
+	createdAt: coercedDateSchema,
 });
 
-export type SearchSnapshot = ark.Output<typeof searchSnapshotSchema>;
+export type SearchSnapshot = typeof searchSnapshotSchema.infer;
 
 /**
  * Explicitly public search state returned by the history API.
@@ -35,61 +37,57 @@ export type SearchSnapshot = ark.Output<typeof searchSnapshotSchema>;
  * Keep this list separate from the persistence schema so adding an internal
  * snapshot field cannot implicitly expose it to clients.
  */
-export const safeSearchSnapshotStateSchema = searchSnapshotStateSchema.pick({
-	mode: true,
-	searchQuery: true,
-	selectedTags: true,
-	excludeTags: true,
-	tagMode: true,
-	selectedSource: true,
-	selectedProjects: true,
-	selectedIps: true,
-	selectedCharacters: true,
-	selectedAuthors: true,
-	advancedCondition: true,
-	similarityAnchorMediaId: true,
-	similarityAnchorRegionId: true,
-	similarityTopK: true,
-	similarityModel: true,
-	similarityScope: true,
-	semanticQuery: true,
-	limit: true,
-	sortBy: true,
-	sortOrder: true,
-});
+export const safeSearchSnapshotStateSchema = searchSnapshotStateSchema.pick(
+	"mode",
+	"searchQuery",
+	"selectedTags",
+	"excludeTags",
+	"tagMode",
+	"selectedSource",
+	"selectedProjects",
+	"selectedIps",
+	"selectedCharacters",
+	"selectedAuthors",
+	"advancedCondition",
+	"similarityAnchorMediaId",
+	"similarityAnchorRegionId",
+	"similarityTopK",
+	"similarityModel",
+	"similarityScope",
+	"semanticQuery",
+	"limit",
+	"sortBy",
+	"sortOrder",
+);
 
-export type SafeSearchSnapshotState = ark.Output<
-	typeof safeSearchSnapshotStateSchema
->;
+export type SafeSearchSnapshotState =
+	typeof safeSearchSnapshotStateSchema.infer;
 
-export const safeSearchSnapshotSchema = ark.object({
-	id: ark.uuid(),
+export const safeSearchSnapshotSchema = type({
+	id: "string.uuid",
 	version: searchSnapshotVersionSchema,
 	state: safeSearchSnapshotStateSchema,
 });
 
-export type SafeSearchSnapshot = ark.Output<typeof safeSearchSnapshotSchema>;
+export type SafeSearchSnapshot = typeof safeSearchSnapshotSchema.infer;
 
-export const captureSearchSnapshotRequestSchema = ark.object({
+export const captureSearchSnapshotRequestSchema = type({
 	state: searchSnapshotStateSchema,
 });
 
-export type CaptureSearchSnapshotRequest = ark.Output<
-	typeof captureSearchSnapshotRequestSchema
->;
+export type CaptureSearchSnapshotRequest =
+	typeof captureSearchSnapshotRequestSchema.infer;
 
-export const captureSearchSnapshotResponseSchema = ark.object({
-	id: ark.uuid(),
+export const captureSearchSnapshotResponseSchema = type({
+	id: "string.uuid",
 });
 
-export type CaptureSearchSnapshotResponse = ark.Output<
-	typeof captureSearchSnapshotResponseSchema
->;
+export type CaptureSearchSnapshotResponse =
+	typeof captureSearchSnapshotResponseSchema.infer;
 
-export const getSearchSnapshotRequestSchema = ark.object({
-	id: ark.uuid(),
+export const getSearchSnapshotRequestSchema = type({
+	id: "string.uuid",
 });
 
-export type GetSearchSnapshotRequest = ark.Output<
-	typeof getSearchSnapshotRequestSchema
->;
+export type GetSearchSnapshotRequest =
+	typeof getSearchSnapshotRequestSchema.infer;

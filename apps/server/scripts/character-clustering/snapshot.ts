@@ -99,7 +99,7 @@ export async function writeJson(
 }
 
 export async function loadSnapshot(directory: string) {
-	const manifest = graphManifestSchema.parse(
+	const manifest = graphManifestSchema.assert(
 		JSON.parse(await readFile(path.join(directory, "graph.json"), "utf8")),
 	);
 	if (manifest.status !== "complete")
@@ -117,7 +117,7 @@ export async function loadSnapshot(directory: string) {
 		.toString("utf8")
 		.trim()
 		.split("\n")
-		.map((line) => mediaRecordSchema.parse(JSON.parse(line)));
+		.map((line) => mediaRecordSchema.assert(JSON.parse(line)));
 	const indices = decodeNpy(indicesFile);
 	const distances = decodeNpy(distancesFile);
 	if (

@@ -1,13 +1,15 @@
+import "@solid-imager/core/ark-config";
 import { relatedMediaRequestSchema } from "@solid-imager/core/media";
+import { type } from "arktype";
 import { UI_STORAGE_KEYS } from "../shared/ui-storage";
 
 const MAX_SAVED_SEEDS = 100;
-const entrySchema = relatedMediaRequestSchema.pick({
-	sourceId: true,
-	mediaId: true,
-	seed: true,
-});
-const savedSeedsSchema = entrySchema.array().max(MAX_SAVED_SEEDS);
+const entrySchema = relatedMediaRequestSchema.pick(
+	"sourceId",
+	"mediaId",
+	"seed",
+);
+const savedSeedsSchema = entrySchema.array().atMostLength(MAX_SAVED_SEEDS);
 
 /** Creates a fresh sampling seed, including in browsers without randomUUID. */
 export function createRelatedMediaSeed(): string {
@@ -22,14 +24,14 @@ export function createRelatedMediaSeedStore(
 	storage?: Pick<Storage, "getItem" | "setItem">,
 	createSeed: () => string = createRelatedMediaSeed,
 ) {
-	const entries = new Map<string, ReturnType<typeof entrySchema.parse>>();
+	const entries = new Map<string, typeof entrySchema.infer>();
 	const keyFor = (sourceId: string, mediaId: string) =>
 		`${sourceId}/${mediaId}`;
 	try {
 		const stored = storage?.getItem(UI_STORAGE_KEYS.relatedMediaSeeds);
-		const parsed = savedSeedsSchema.safeParse(stored ? JSON.parse(stored) : []);
-		if (parsed.success) {
-			for (const entry of parsed.data) {
+		const parsed = savedSeedsSchema(stored ? JSON.parse(stored) : []);
+		if (!(parsed instanceof type.errors)) {
+			for (const entry of parsed) {
 				entries.set(keyFor(entry.sourceId, entry.mediaId), entry);
 			}
 		}

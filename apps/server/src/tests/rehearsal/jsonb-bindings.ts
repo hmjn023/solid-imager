@@ -113,7 +113,7 @@ export async function checkJsonbBindings(root: string) {
 			includeTypes: ["import_upload"],
 		});
 		assert.equal(reopened.id, id);
-		const upload = retryPayload.parse(reopened.payload).uploadInput;
+		const upload = retryPayload.assert(reopened.payload).uploadInput;
 		assert.equal(upload?.options.filename, filename);
 		assert.equal(upload?.options.overwrite, true);
 		console.log(

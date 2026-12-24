@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { describe, expect, test } from "vitest";
 import {
 	createSourceFormSchema,
@@ -25,17 +26,17 @@ const validSourceValues: SourceFormValues = {
 describe("source form schema", () => {
 	test("derives conditional local and SFTP field errors", () => {
 		const schema = createSourceFormSchema(true);
-		expect(schema.safeParse({ ...validSourceValues, path: "" }).success).toBe(
-			false,
-		);
 		expect(
-			schema.safeParse({
+			schema({ ...validSourceValues, path: "" }) instanceof type.errors,
+		).toBe(true);
+		expect(
+			schema({
 				...validSourceValues,
 				type: "sftp",
 				path: "",
-			}).success,
-		).toBe(false);
-		expect(schema.safeParse(validSourceValues).success).toBe(true);
+			}) instanceof type.errors,
+		).toBe(true);
+		expect(schema(validSourceValues) instanceof type.errors).toBe(false);
 	});
 
 	test("requires S3 secrets only when creating a source", () => {
@@ -46,32 +47,32 @@ describe("source form schema", () => {
 			bucket: "images",
 			region: "us-east-1",
 		};
-		expect(createSourceFormSchema(true).safeParse(s3Values).success).toBe(
-			false,
-		);
-		expect(createSourceFormSchema(false).safeParse(s3Values).success).toBe(
+		expect(createSourceFormSchema(true)(s3Values) instanceof type.errors).toBe(
 			true,
+		);
+		expect(createSourceFormSchema(false)(s3Values) instanceof type.errors).toBe(
+			false,
 		);
 	});
 
 	test("validates the port only for SFTP sources", () => {
 		const localValues = { ...validSourceValues, port: Number.NaN };
-		expect(createSourceFormSchema(true).safeParse(localValues).success).toBe(
-			true,
-		);
 		expect(
-			createSourceFormSchema(true).safeParse({
+			createSourceFormSchema(true)(localValues) instanceof type.errors,
+		).toBe(false);
+		expect(
+			createSourceFormSchema(true)({
 				...localValues,
 				type: "sftp",
 				host: "example.com",
 				username: "user",
 				remotePath: "/photos",
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 	});
 
 	test("reports all SFTP connection errors even when name fails its min-length constraint", () => {
-		const result = createSourceFormSchema(true).safeParse({
+		const result = createSourceFormSchema(true)({
 			...validSourceValues,
 			name: "",
 			type: "sftp",
@@ -80,34 +81,36 @@ describe("source form schema", () => {
 			username: "",
 			remotePath: "",
 		});
-		expect(result.success).toBe(false);
-		expect(result.error?.issues.map((issue) => issue.path)).toEqual([
-			["name"],
-			["port"],
-			["host"],
-			["username"],
-			["remotePath"],
-		]);
+		expect(result instanceof type.errors).toBe(true);
+		if (result instanceof type.errors) {
+			expect(result.issues.map((issue) => issue.path)).toEqual([
+				["name"],
+				["port"],
+				["host"],
+				["username"],
+				["remotePath"],
+			]);
+		}
 	});
 });
 
 describe("upload form schema", () => {
 	test("validates filename and optional URL through ArkType Standard Schema", () => {
 		expect(
-			uploadFormSchema.safeParse({
+			uploadFormSchema({
 				filename: "image.png",
 				description: "",
 				sourceUrl: "",
 				conflictResolution: "skip",
-			}).success,
-		).toBe(true);
+			}) instanceof type.errors,
+		).toBe(false);
 		expect(
-			uploadFormSchema.safeParse({
+			uploadFormSchema({
 				filename: "",
 				description: "",
 				sourceUrl: "not-a-url",
 				conflictResolution: "skip",
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 	});
 });

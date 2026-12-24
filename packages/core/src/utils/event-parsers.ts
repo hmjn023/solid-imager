@@ -1,9 +1,8 @@
+import "../ark.config";
+import { type, type ArkErrors } from "arktype";
+
 /** Minimal validation interface accepted by the event payload parsers. */
-export type SafeParseSchema<T> = {
-	safeParse: (
-		input: unknown,
-	) => { success: true; data: T } | { success: false; error: unknown };
-};
+export type SafeParseSchema<T> = (input: unknown) => T | ArkErrors;
 
 /**
  * Parses a JSON event payload and validates it, returning errors as strings.
@@ -34,13 +33,9 @@ export function parseEventPayload<T>(
 	raw: unknown,
 	schema: SafeParseSchema<T>,
 ): { ok: true; data: T } | { ok: false; error: string } {
-	const result = schema.safeParse(raw);
-	if (!result.success) {
-		const message =
-			result.error instanceof Error
-				? result.error.message
-				: String(result.error);
-		return { ok: false, error: message };
+	const result = schema(raw);
+	if (result instanceof type.errors) {
+		return { ok: false, error: result.summary };
 	}
-	return { ok: true, data: result.data };
+	return { ok: true, data: result };
 }

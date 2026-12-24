@@ -1,20 +1,26 @@
+import { type, type ArkErrors } from "arktype";
 import { createEffect, createSignal, onSettled, type Accessor } from "solid-js";
-import * as ark from "@solid-imager/core/validation";
 
 export function createViewerRecentHistory<Entry>(
 	prefix: string,
 	scope: Accessor<string | undefined>,
-	schema: ark.Schema<Entry, unknown>,
+	schema: (input: unknown) => Entry | ArkErrors,
 	identify: (entry: Entry) => string | number,
 	limit: number,
 ) {
-	const historySchema = ark.array(schema).max(limit);
 	function readHistory(key: string): Entry[] | undefined {
 		try {
 			const raw = localStorage.getItem(key);
 			if (raw === null) return [];
-			const parsed = historySchema.safeParse(JSON.parse(raw));
-			return parsed.success ? parsed.data : [];
+			const rawValue: unknown = JSON.parse(raw);
+			if (!Array.isArray(rawValue) || rawValue.length > limit) return [];
+			const entries: Entry[] = [];
+			for (const item of rawValue) {
+				const parsed = schema(item);
+				if (parsed instanceof type.errors) return [];
+				entries.push(parsed);
+			}
+			return entries;
 		} catch {
 			return undefined;
 		}
@@ -67,9 +73,9 @@ export function createViewerRecentHistory<Entry>(
 	return {
 		entries,
 		record: (input: Entry) => {
-			const parsed = schema.safeParse(input);
-			if (!parsed.success) return;
-			const entry = parsed.data;
+			const parsed = schema(input);
+			if (parsed instanceof type.errors) return;
+			const entry = parsed;
 			const id = identify(entry);
 			update((current) =>
 				[entry, ...current.filter((item) => identify(item) !== id)].slice(

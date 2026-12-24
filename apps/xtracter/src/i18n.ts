@@ -1,4 +1,3 @@
-import * as ark from "@solid-imager/core/validation";
 import { createTranslator, type Locale } from "@solid-imager/i18n";
 
 const STORAGE_KEY = "solid-imager.locale";
@@ -18,7 +17,6 @@ export async function initializeExtensionLocale(): Promise<Locale> {
 		locale = "ja";
 	}
 	t = createTranslator(locale);
-	ark.setLocale(locale);
 	return locale;
 }
 

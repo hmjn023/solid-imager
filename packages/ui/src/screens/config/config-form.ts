@@ -9,10 +9,9 @@ import Logs from "@lucide/solid/icons/logs";
 import Wrench from "@lucide/solid/icons/wrench";
 import { type AppConfig, AppConfigSchema } from "@solid-imager/core/config";
 import { t } from "@solid-imager/i18n";
-import type * as ark from "@solid-imager/core/validation";
 import { createForm } from "../../utils/create-form";
 
-export type AppConfigFormValues = ark.Input<typeof AppConfigSchema>;
+export type AppConfigFormValues = typeof AppConfigSchema.inferIn;
 
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal";
 

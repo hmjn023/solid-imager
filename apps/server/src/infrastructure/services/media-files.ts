@@ -102,7 +102,7 @@ export async function readOriginalMediaFile(sourceId: string, mediaId: string) {
 	if (media.sourceType !== "local") {
 		return { error: "BAD_REQUEST", message: "Invalid media source" } as const;
 	}
-	const connection = localConnectionSchema.parse(media.connectionInfo);
+	const connection = localConnectionSchema.assert(media.connectionInfo);
 	const filePath = resolveSafePath(connection.path, media.filePath);
 	const handle = await open(
 		filePath,

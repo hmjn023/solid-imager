@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadItemSchema, type DownloadItem } from "@ext/schema";
+import { downloadItemArraySchema, type DownloadItem } from "@ext/schema";
 import {
 	getDanbooruPageMetadata,
 	parseDanbooruApiMetadata,
@@ -172,7 +172,7 @@ describe("Danbooru page import metadata", () => {
 		const inline = await controls[0]();
 		const popup = await getDanbooruPageMetadata();
 		expect(popup).toEqual([inline]);
-		expect(downloadItemSchema.array().parse(popup)[0].previewUrl).toBe(
+		expect(downloadItemArraySchema.assert(popup)[0].previewUrl).toBe(
 			PREVIEW_URL,
 		);
 		expect(inline).toMatchObject({

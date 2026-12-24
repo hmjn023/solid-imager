@@ -1,4 +1,6 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import { isSafeRecord } from "../shared/primitives";
 
 const defaultHttpTools = [
 	"list_sources",
@@ -7,7 +9,7 @@ const defaultHttpTools = [
 	"get_media_details",
 	"find_tags",
 	"edit_media_tags",
-];
+] as const;
 export const viewToolTitles = {
 	get_current_view: "現在の画面を確認",
 	open_media: "画像の詳細を表示",
@@ -18,28 +20,33 @@ const defaultWebTools = [
 	"get_current_view",
 	"open_media",
 ];
-const toolNames = ark.array(ark.string().min(1));
+const toolNames = type("string >= 1").array();
 /** Partial replacement of the enabled HTTP and web tool name lists. */
-export const mcpConfigUpdateSchema = ark
-	.object({ http: toolNames, web: toolNames })
-	.partial();
+export const mcpConfigUpdateSchema = type({
+	"http?": toolNames,
+	"web?": toolNames,
+});
 /** Enabled tool names per transport, with defaults applied to omitted lists. */
-export const mcpConfigSchema = ark.object({
-	http: toolNames.default(defaultHttpTools),
-	web: toolNames.default(defaultWebTools),
+export const mcpConfigSchema = type({
+	http: toolNames.default(() => [...defaultHttpTools]),
+	web: toolNames.default(() => [...defaultWebTools]),
 });
-export type McpConfig = ark.Output<typeof mcpConfigSchema>;
-export const mcpToolInfoSchema = ark.object({
-	name: ark.string(),
-	title: ark.string(),
-	group: ark.string(),
-	webOnly: ark.boolean(),
+export type McpConfig = typeof mcpConfigSchema.infer;
+export const mcpToolInfoSchema = type({
+	name: "string",
+	title: "string",
+	group: "string",
+	webOnly: "boolean",
 });
-export type McpToolInfo = ark.Output<typeof mcpToolInfoSchema>;
+export type McpToolInfo = typeof mcpToolInfoSchema.infer;
+const webToolInputSchema = type({
+	"+": "ignore",
+	"[string]": "unknown",
+}).narrow(isSafeRecord);
 /** Web-exposed tool metadata, including its input schema and read-only annotation. */
-export const webToolInfoSchema = mcpToolInfoSchema.extend({
-	description: ark.string(),
-	inputSchema: ark.record(ark.string(), ark.unknown()),
-	readOnly: ark.boolean(),
+export const webToolInfoSchema = mcpToolInfoSchema.merge({
+	description: "string",
+	inputSchema: webToolInputSchema,
+	readOnly: "boolean",
 });
-export type WebToolInfo = ark.Output<typeof webToolInfoSchema>;
+export type WebToolInfo = typeof webToolInfoSchema.infer;

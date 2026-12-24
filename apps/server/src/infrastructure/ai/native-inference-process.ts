@@ -1,7 +1,8 @@
+import "@solid-imager/core/ark-config";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import {
 	resolveDghsImgutilsPath,
 	type DghsImgutilsModule,
@@ -28,10 +29,10 @@ lines.on("line", async line => {
 });
 `;
 
-const responseSchema = ark.object({
-	id: ark.number(),
-	error: ark.string().optional(),
-	value: ark.unknown().optional(),
+const responseSchema = type({
+	id: "number",
+	"error?": "string",
+	"value?": "unknown",
 });
 type Method =
 	| "getPixaiTags"
@@ -110,12 +111,12 @@ export class NativeInferenceProcess {
 				worker.kill("invalid JSON on the reply pipe");
 				return;
 			}
-			const result = responseSchema.safeParse(message);
-			if (!result.success) {
+			const result = responseSchema(message);
+			if (result instanceof type.errors) {
 				worker.kill("invalid message on the reply pipe");
 				return;
 			}
-			const { id, error, value } = result.data;
+			const { id, error, value } = result;
 			const request = this.pending.get(id);
 			if (error !== undefined) request?.reject(new Error(error));
 			else request?.resolve(value);

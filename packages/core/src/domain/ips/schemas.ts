@@ -1,3 +1,7 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema, uuidSchema } from "../shared/primitives";
+
 /**
  * IPs Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
@@ -5,27 +9,25 @@
  * This file serves as a placeholder for future IP domain schemas
  */
 
-import * as ark from "../../validation";
-
-export const newIpSchema = ark.object({
-	name: ark.string().min(1),
-	description: ark.string().optional(),
-	source: ark.string().optional(),
+export const newIpSchema = type({
+	name: "string >= 1",
+	"description?": "string",
+	"source?": "string",
 });
 
 export const updateIpSchema = newIpSchema.partial();
 
-export type NewIp = ark.Output<typeof newIpSchema>;
-export type UpdateIp = ark.Output<typeof updateIpSchema>;
+export type NewIp = typeof newIpSchema.infer;
+export type UpdateIp = typeof updateIpSchema.infer;
 
-export const ipSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	source: ark.string(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
-	mediaCount: ark.number().int().nonnegative().optional(),
+export const ipSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	source: "string",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
 });
 
-export type Ip = ark.Output<typeof ipSchema>;
+export type Ip = typeof ipSchema.infer;

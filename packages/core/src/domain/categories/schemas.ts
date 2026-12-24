@@ -1,3 +1,7 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
+
 /**
  * Categories Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
@@ -5,16 +9,14 @@
  * This file serves as a placeholder for future category domain schemas
  */
 
-import * as ark from "../../validation";
-
-export const newCategorySchema = ark.object({
-	name: ark.string().min(1),
-	description: ark.string().optional(),
-	color: ark.string().optional(),
-	parentId: ark.uuid().optional(),
+export const newCategorySchema = type({
+	name: "string >= 1",
+	"description?": "string",
+	"color?": "string",
+	"parentId?": uuidSchema,
 });
 
 export const updateCategorySchema = newCategorySchema.partial();
 
-export type NewCategory = ark.Output<typeof newCategorySchema>;
-export type UpdateCategory = ark.Output<typeof updateCategorySchema>;
+export type NewCategory = typeof newCategorySchema.infer;
+export type UpdateCategory = typeof updateCategorySchema.infer;

@@ -1,10 +1,11 @@
+import "@solid-imager/core/ark-config";
 import { regionExtractionSchema } from "@solid-imager/core/tagging";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { createSignal } from "solid-js";
 const key = "solid-imager.region-preferences.v1";
-const schema = regionExtractionSchema.extend({
-	transparent: ark.boolean(),
-	showExcluded: ark.boolean(),
+const schema = regionExtractionSchema.merge({
+	transparent: "boolean",
+	showExcluded: "boolean",
 });
 const defaults = {
 	ccip: false,
@@ -15,10 +16,8 @@ const defaults = {
 };
 function read() {
 	try {
-		const parsed = schema.safeParse(
-			JSON.parse(localStorage.getItem(key) ?? "null"),
-		);
-		return parsed.success ? parsed.data : defaults;
+		const parsed = schema(JSON.parse(localStorage.getItem(key) ?? "null"));
+		return parsed instanceof type.errors ? defaults : parsed;
 	} catch {
 		return defaults;
 	}

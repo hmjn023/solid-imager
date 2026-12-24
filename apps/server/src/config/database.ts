@@ -1,40 +1,36 @@
+import "@solid-imager/core/ark-config";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 
 // Define ArkType schemas for connection details
-const PgliteConnectionDetailsSchema = ark.object({
-	path: ark.string().optional(),
-	inMemory: ark.boolean().default(false),
+const PgliteConnectionDetailsSchema = type({
+	"path?": "string",
+	inMemory: "boolean = false",
 });
 
-const DockerComposePostgresConnectionDetailsSchema = ark.object({
-	host: ark.string(),
-	port: ark.number().int().positive(),
-	user: ark.string(),
-	password: ark.string(),
-	database: ark.string(),
+const DockerComposePostgresConnectionDetailsSchema = type({
+	host: "string",
+	port: "1 <= number.integer <= 9007199254740991",
+	user: "string",
+	password: "string",
+	database: "string",
 });
 
 // Define ArkType schema for the overall database configuration
-const DatabaseConfigSchema = ark.discriminatedUnion("databaseType", [
-	ark.object({
-		databaseType: ark.literal("pglite"),
-		pglite: PgliteConnectionDetailsSchema,
-	}),
-	ark.object({
-		databaseType: ark.literal("docker-compose-postgres"),
-		dockerComposePostgres: DockerComposePostgresConnectionDetailsSchema,
-	}),
-]);
+const DatabaseConfigSchema = type({
+	databaseType: "'pglite'",
+	pglite: PgliteConnectionDetailsSchema,
+}).or({
+	databaseType: "'docker-compose-postgres'",
+	dockerComposePostgres: DockerComposePostgresConnectionDetailsSchema,
+});
 
-export type DatabaseConfig = ark.Output<typeof DatabaseConfigSchema>;
-export type PgliteConnectionDetails = ark.Output<
-	typeof PgliteConnectionDetailsSchema
->;
-export type DockerComposePostgresConnectionDetails = ark.Output<
-	typeof DockerComposePostgresConnectionDetailsSchema
->;
+export type DatabaseConfig = typeof DatabaseConfigSchema.infer;
+export type PgliteConnectionDetails =
+	typeof PgliteConnectionDetailsSchema.infer;
+export type DockerComposePostgresConnectionDetails =
+	typeof DockerComposePostgresConnectionDetailsSchema.infer;
 
 const CONFIG_FILE_NAME = "db.config.json";
 
@@ -45,9 +41,12 @@ export function loadDatabaseConfig(
 	try {
 		const configFileContent = readFileSync(fullPath, "utf-8");
 		const config: unknown = JSON.parse(configFileContent);
-		return DatabaseConfigSchema.parse(config);
+		return DatabaseConfigSchema.assert(config);
 	} catch (error) {
-		if (error instanceof ark.ValidationError) {
+		if (
+			error instanceof type.errors ||
+			(error instanceof Error && error.name === "TraversalError")
+		) {
 			throw new Error("Invalid database configuration file format.");
 		}
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") {

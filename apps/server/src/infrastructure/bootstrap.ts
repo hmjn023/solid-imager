@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { processMediaTicket } from "./jobs/media-tickets";
 import { requestMediaProcessing, mediaTasks } from "./jobs/media-tasks";
 import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";

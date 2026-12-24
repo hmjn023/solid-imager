@@ -1,16 +1,7 @@
-import { mediaTagListOutput } from "./entity-output";
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
-import { OutputSchema } from "./output-schema";
-import {
-	relatedMediaOutput,
-	similarMediaOutput,
-	mediaActivityOutput,
-	bulkMediaOutput,
-	mediaOutput,
-	mediaSearchOutput,
-} from "../media/media-output";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
 import { binaryResponseBody } from "./binary-response";
 import { MEDIA_CONTENT_ROUTE, MEDIA_THUMBNAIL_ROUTE } from "./http-paths";
 import { omitFromMcp } from "./publication";
@@ -41,6 +32,7 @@ import {
 import { uploadResponseSchema } from "../media/upload-schemas";
 import { similarMediaRequestSchema } from "../tagging/schemas";
 import { semanticSearchRequestSchema } from "../search/embedding";
+import { fileSchema, uuidSchema } from "../shared/primitives";
 import { thumbnailSizeSchema } from "../thumbnails/schemas";
 
 import {
@@ -48,31 +40,31 @@ import {
 	statisticsResponseSchema,
 } from "../media/statistics";
 
-const mediaContentRequestHeadersSchema = ark.object({
-	range: ark.string().optional(),
-	"if-range": ark.string().optional(),
-	"if-none-match": ark.string().optional(),
+const mediaContentRequestHeadersSchema = type({
+	"range?": "string",
+	"if-range?": "string",
+	"if-none-match?": "string",
 });
-const mediaContentQuerySchema = ark.object({
-	t: ark.string().optional(),
-	mtime: ark.string().optional(),
+const mediaContentQuerySchema = type({
+	"t?": "string",
+	"mtime?": "string",
 });
-const mediaContentHeadersSchema = ark.object({
-	etag: ark.string().optional(),
-	"content-security-policy": ark.string().optional(),
-	"x-content-type-options": ark.string().optional(),
-	"accept-ranges": ark.string().optional(),
-	"cache-control": ark.string().optional(),
-	"content-length": ark.string().optional(),
-	"content-range": ark.string().optional(),
-	"content-type": ark.string().optional(),
+const mediaContentHeadersSchema = type({
+	"etag?": "string",
+	"content-security-policy?": "string",
+	"x-content-type-options?": "string",
+	"accept-ranges?": "string",
+	"cache-control?": "string",
+	"content-length?": "string",
+	"content-range?": "string",
+	"content-type?": "string",
 });
 
-const thumbnailHeadersSchema = ark.object({
-	etag: ark.string().optional(),
-	"cache-control": ark.string().optional(),
-	"content-type": ark.string().optional(),
-	"x-thumbnail-fallback": ark.string().optional(),
+const thumbnailHeadersSchema = type({
+	"etag?": "string",
+	"cache-control?": "string",
+	"content-type?": "string",
+	"x-thumbnail-fallback?": "string",
 });
 
 export const mediaContract = {
@@ -88,7 +80,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(relatedMediaRequestSchema)
-		.output(new OutputSchema(relatedMediaResponseSchema, relatedMediaOutput)),
+		.output(relatedMediaResponseSchema),
 	statistics: oc
 		.meta(
 			openapi({
@@ -113,8 +105,8 @@ export const mediaContract = {
 					"評価は1〜5、0で未評価に戻します。指定した項目だけを更新します。",
 			}),
 		)
-		.input(mediaLocationSchema.extend({ data: mediaPreferencesPatchSchema }))
-		.output(new OutputSchema(mediaActivitySchema, mediaActivityOutput)),
+		.input(mediaLocationSchema.merge({ data: mediaPreferencesPatchSchema }))
+		.output(mediaActivitySchema),
 	recordView: oc
 		.meta(
 			openapi({
@@ -126,8 +118,8 @@ export const mediaContract = {
 					"詳細を開いた際の閲覧を記録します。同じ閲覧IDの再送は1回として扱います。",
 			}),
 		)
-		.input(mediaLocationSchema.extend({ viewId: ark.uuid() }))
-		.output(new OutputSchema(mediaActivitySchema, mediaActivityOutput)),
+		.input(mediaLocationSchema.merge({ viewId: uuidSchema }))
+		.output(mediaActivitySchema),
 	searchSemantic: oc
 		.meta(omitFromMcp)
 		.meta(
@@ -141,9 +133,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(semanticSearchRequestSchema)
-		.output(
-			new OutputSchema(similarMediaSearchResponseSchema, similarMediaOutput),
-		),
+		.output(similarMediaSearchResponseSchema),
 	search: oc
 		.meta(
 			openapi({
@@ -156,12 +146,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid().nullish(),
+			type({
+				"sourceId?": uuidSchema.or("null"),
 				params: mediaSearchRequestSchema,
 			}),
 		)
-		.output(new OutputSchema(mediaSearchResponseSchema, mediaSearchOutput)),
+		.output(mediaSearchResponseSchema),
 
 	searchSimilar: oc
 		.meta(omitFromMcp)
@@ -176,9 +166,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(similarMediaRequestSchema)
-		.output(
-			new OutputSchema(similarMediaSearchResponseSchema, similarMediaOutput),
-		),
+		.output(similarMediaSearchResponseSchema),
 
 	get: oc
 		.meta(
@@ -192,7 +180,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(new OutputSchema(mediaSchema, mediaOutput)),
+		.output(mediaSchema),
 
 	getDetails: oc
 		.meta(
@@ -235,27 +223,24 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
+			type({
 				params: mediaLocationSchema,
-				headers: mediaContentRequestHeadersSchema.optional(),
-				query: mediaContentQuerySchema.optional(),
+				"headers?": mediaContentRequestHeadersSchema,
+				"query?": mediaContentQuerySchema,
 			}),
 		)
 		.errors({
 			RANGE_NOT_SATISFIABLE: { message: "Requested range is not satisfiable" },
 		})
 		.output(
-			ark.union([
-				ark.object({
-					status: ark.union([ark.literal(200), ark.literal(206)]),
-					headers: mediaContentHeadersSchema,
-					body: binaryResponseBody("*/*"),
-				}),
-				ark.object({
-					status: ark.literal(304),
-					headers: mediaContentHeadersSchema,
-				}),
-			]),
+			type({
+				status: "200 | 206",
+				headers: mediaContentHeadersSchema,
+				body: binaryResponseBody("*/*"),
+			}).or({
+				status: "304",
+				headers: mediaContentHeadersSchema,
+			}),
 		),
 
 	headContent: oc
@@ -274,19 +259,16 @@ export const mediaContract = {
 				},
 			}),
 		)
-		.input(mediaLocationSchema.extend(mediaContentQuerySchema.shape))
+		.input(mediaLocationSchema.merge(mediaContentQuerySchema))
 		.output(
-			ark.union([
-				ark.object({
-					status: ark.literal(200),
-					headers: mediaContentHeadersSchema,
-					body: ark.instanceof(ReadableStream<Uint8Array>),
-				}),
-				ark.object({
-					status: ark.literal(304),
-					headers: mediaContentHeadersSchema,
-				}),
-			]),
+			type({
+				status: "200",
+				headers: mediaContentHeadersSchema,
+				body: type.instanceOf(ReadableStream<Uint8Array>),
+			}).or({
+				status: "304",
+				headers: mediaContentHeadersSchema,
+			}),
 		),
 
 	getThumbnail: oc
@@ -301,27 +283,25 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			mediaLocationSchema.extend({
-				size: thumbnailSizeSchema.optional(),
-				t: ark.string().optional(),
+			mediaLocationSchema.merge({
+				"size?": thumbnailSizeSchema,
+				"t?": "string",
 			}),
 		)
 		.output(
-			ark.union([
-				ark.object({
-					status: ark.literal(200),
+			type({
+				status: "200",
+				headers: thumbnailHeadersSchema,
+				body: binaryResponseBody("image/webp"),
+			})
+				.or({
+					status: "304",
 					headers: thumbnailHeadersSchema,
-					body: binaryResponseBody("image/webp"),
-				}),
-				ark.object({
-					status: ark.literal(304),
+				})
+				.or({
+					status: "204",
 					headers: thumbnailHeadersSchema,
 				}),
-				ark.object({
-					status: ark.literal(204),
-					headers: thumbnailHeadersSchema,
-				}),
-			]),
 		),
 
 	getTags: oc
@@ -336,7 +316,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(new OutputSchema(ark.array(tagSchema), mediaTagListOutput)),
+		.output(tagSchema.array()),
 
 	update: oc
 		.meta(
@@ -350,13 +330,13 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				mediaId: ark.uuid(),
+			type({
+				sourceId: uuidSchema,
+				mediaId: uuidSchema,
 				data: updateMediaRequestSchema,
 			}),
 		)
-		.output(new OutputSchema(mediaSchema, mediaOutput)),
+		.output(mediaSchema),
 
 	sync: oc
 		.meta(
@@ -370,20 +350,18 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				mediaIds: ark.array(ark.uuid()),
+			type({
+				sourceId: uuidSchema,
+				mediaIds: uuidSchema.array(),
 			}),
 		)
 		.output(
-			ark.object({
-				results: ark.array(
-					ark.object({
-						id: ark.string(),
-						success: ark.boolean(),
-						error: ark.string().optional(),
-					}),
-				),
+			type({
+				results: type({
+					id: "string",
+					success: "boolean",
+					"error?": "string",
+				}).array(),
 			}),
 		),
 
@@ -399,7 +377,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(ark.object({ success: ark.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	copy: oc
 		.meta(
@@ -412,12 +390,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				mediaId: ark.uuid(),
-				targetSourceId: ark.uuid(),
+			type({
+				mediaId: uuidSchema,
+				targetSourceId: uuidSchema,
 			}),
 		)
-		.output(ark.object({ success: ark.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	move: oc
 		.meta(
@@ -430,12 +408,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				mediaId: ark.uuid(),
-				targetSourceId: ark.uuid(),
+			type({
+				mediaId: uuidSchema,
+				targetSourceId: uuidSchema,
 			}),
 		)
-		.output(ark.object({ success: ark.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	reserveUploads: oc
 		.meta(
@@ -447,14 +425,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				filenames: ark.array(ark.string().min(1)).min(1),
+			type({
+				sourceId: uuidSchema,
+				filenames: "(string >= 1)[] >= 1",
 			}),
 		)
-		.output(
-			ark.object({ jobId: ark.uuid(), reservations: ark.array(ark.uuid()) }),
-		),
+		.output(type({ jobId: uuidSchema, reservations: uuidSchema.array() })),
 	upload: oc
 		.errors({
 			BATCH_CANCELLED: { status: 410, message: "Upload batch cancelled" },
@@ -470,15 +446,15 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				sourceId: ark.uuid(),
-				file: ark.file(),
-				reservationId: ark.uuid().optional(),
-				filename: ark.string().optional(),
-				description: ark.string().optional(),
-				sourceUrl: ark.string().optional(),
-				overwrite: ark.string().optional(),
-				autoIncrement: ark.string().optional(),
+			type({
+				sourceId: uuidSchema,
+				file: fileSchema,
+				"reservationId?": uuidSchema,
+				"filename?": "string",
+				"description?": "string",
+				"sourceUrl?": "string",
+				"overwrite?": "string",
+				"autoIncrement?": "string",
 			}),
 		)
 		.output(uploadResponseSchema),
@@ -494,7 +470,7 @@ export const mediaContract = {
 					"任意のmediaSourceIdで対象ソースの画像を絞り込み、取得元URLの集合が完全一致するメディアを重複候補としてグループ化します。",
 			}),
 		)
-		.input(findDuplicatesRequestSchema.optional())
+		.input(findDuplicatesRequestSchema.or("undefined"))
 		.output(findDuplicatesResponseSchema),
 
 	bulkDelete: oc
@@ -509,7 +485,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkDeleteMediaRequestSchema)
-		.output(ark.object({ success: ark.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	bulkEdit: oc
 		.meta(
@@ -522,7 +498,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkEditMediaRequestSchema)
-		.output(ark.object({ success: ark.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	bulkMove: oc
 		.meta(
@@ -536,7 +512,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkMoveMediaRequestSchema)
-		.output(new OutputSchema(bulkMediaOperationResultSchema, bulkMediaOutput)),
+		.output(bulkMediaOperationResultSchema),
 
 	updatePositiveTags: oc
 		.meta(
@@ -548,7 +524,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(updatePositiveMediaTagsSchema)
-		.output(ark.object({ success: ark.literal(true) })),
+		.output(type({ success: "true" })),
 
 	bulkTag: oc
 		.meta(
@@ -561,7 +537,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkTagMediaRequestSchema)
-		.output(ark.object({ success: ark.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	bulkCopyToSource: oc
 		.meta(
@@ -575,7 +551,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkCopyToSourceMediaRequestSchema)
-		.output(new OutputSchema(bulkMediaOperationResultSchema, bulkMediaOutput)),
+		.output(bulkMediaOperationResultSchema),
 
 	bulkMoveToSource: oc
 		.meta(
@@ -589,5 +565,5 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkMoveToSourceMediaRequestSchema)
-		.output(new OutputSchema(bulkMediaOperationResultSchema, bulkMediaOutput)),
+		.output(bulkMediaOperationResultSchema),
 };

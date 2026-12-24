@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import {
 	jobListRequestSchema,
@@ -9,7 +10,7 @@ import {
 	useQuery,
 } from "@tanstack/solid-query";
 import { useRouter, type RouterHistory } from "@tanstack/solid-router";
-import * as ark from "@solid-imager/core/validation";
+import { type as arkType } from "arktype";
 import { saveMediaContext } from "../media/media-context";
 import { createMemo, createSignal } from "solid-js";
 import {
@@ -30,9 +31,9 @@ export function jobTypesQueryOptions(
 	};
 }
 
-const jobsHistorySchema = ark.object({
-	jobsView: jobListRequestSchema.pick({ status: true, type: true }).extend({
-		scrollTop: ark.number().nonnegative(),
+const jobsHistorySchema = arkType({
+	jobsView: jobListRequestSchema.pick("status", "type").merge({
+		scrollTop: "number >= 0",
 	}),
 });
 
@@ -42,8 +43,9 @@ export function useJobsList(
 ) {
 	const router = useRouter();
 	const history = router.history as RouterHistory;
-	const restored = jobsHistorySchema.safeParse(history.location.state).data
-		?.jobsView;
+	const parsedState = jobsHistorySchema(history.location.state);
+	const restored =
+		parsedState instanceof arkType.errors ? undefined : parsedState.jobsView;
 	const [status, setStatus] = createSignal<JobListRequest["status"]>(
 		restored?.status,
 	);

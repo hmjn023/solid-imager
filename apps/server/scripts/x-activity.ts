@@ -1,9 +1,11 @@
+import "@solid-imager/core/ark-config";
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import * as ark from "@solid-imager/core/validation";
+import { isSafeRecord, uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { createClient } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
 import { logger } from "../src/infrastructure/logger";
@@ -25,28 +27,31 @@ Set X_CLIENT_ID for auth/listen and IMAGER_SOURCE_ID for importing.
 See scripts/x-activity/README.md for setup and payload inspection.
 `;
 
-const subscriptionSchema = ark.object({
-	subscription_id: ark.string(),
-	event_type: ark.string(),
-	tag: ark.string().optional(),
-	webhook_id: ark.string().nullish(),
-	expires_at: ark.string().nullish(),
-	filter: ark.object({
-		user_id: ark.string().optional(),
-		keyword: ark.string().optional(),
-		direction: ark.string().optional(),
-		qualifiers: ark.record(ark.string(), ark.string()).optional(),
-	}),
+const qualifiersSchema = type({ "+": "ignore", "[string]": "string" }).narrow(
+	isSafeRecord,
+);
+const subscriptionSchema = type({
+	subscription_id: "string",
+	event_type: "string",
+	"tag?": "string",
+	"webhook_id?": "string | null",
+	"expires_at?": "string | null",
+	filter: {
+		"user_id?": "string",
+		"keyword?": "string",
+		"direction?": "string",
+		"qualifiers?": qualifiersSchema,
+	},
 });
-const subscriptionsSchema = ark.object({
-	data: ark.array(subscriptionSchema).default([]),
-	meta: ark.object({ next_token: ark.string().optional() }).optional(),
+const subscriptionsSchema = type({
+	data: subscriptionSchema.array().default(() => []),
+	"meta?": { "next_token?": "string" },
 });
-const userSchema = ark.object({
-	data: ark.object({ id: ark.string(), username: ark.string() }),
+const userSchema = type({
+	data: { id: "string", username: "string" },
 });
-const apiErrorsSchema = ark.object({
-	errors: ark.array(ark.unknown()).optional(),
+const apiErrorsSchema = type({
+	"errors?": "unknown[]",
 });
 
 function required(name: string): string {
@@ -75,7 +80,7 @@ async function xRequest(
 			`X ${path.split("?")[0]} failed (HTTP ${response.status}). Check app access, scopes and credits.`,
 		);
 	const body: unknown = await response.json();
-	if (apiErrorsSchema.parse(body).errors?.length)
+	if (apiErrorsSchema.assert(body).errors?.length)
 		throw new Error(
 			`X ${path.split("?")[0]} returned API errors. Check app access and subscription settings.`,
 		);
@@ -87,7 +92,7 @@ async function subscribe(oauth: XOAuth, userId: string): Promise<void> {
 	do {
 		const query = new URLSearchParams({ user_id: userId, max_results: "1000" });
 		if (nextToken) query.set("pagination_token", nextToken);
-		const page = subscriptionsSchema.parse(
+		const page = subscriptionsSchema.assert(
 			await xRequest(oauth, `/activity/subscriptions?${query}`),
 		);
 		const existing = page.data.find(
@@ -168,7 +173,7 @@ async function main(): Promise<void> {
 		throw new Error("Specify an events.ndjson file to replay.");
 	let sourceId: string | undefined;
 	if (!values.capture) {
-		sourceId = ark.uuid().parse(required("IMAGER_SOURCE_ID"));
+		sourceId = uuidSchema.assert(required("IMAGER_SOURCE_ID"));
 		const sources = await client.sources.list();
 		if (!sources.some((source) => source.id === sourceId))
 			throw new Error(
@@ -196,8 +201,8 @@ async function main(): Promise<void> {
 			logger.warn("Ignoring a non-JSON activity frame");
 			return;
 		}
-		const parsed = likeEventSchema.safeParse(body);
-		if (!parsed.success) {
+		const event = likeEventSchema(body);
+		if (event instanceof type.errors) {
 			// Preserve frames for diagnosing unexpected API shapes as well as missing media.
 			if (record) await appendFile(eventsPath, `${line}\n`, { mode: 0o600 });
 			logger.warn(
@@ -205,7 +210,6 @@ async function main(): Promise<void> {
 			);
 			return;
 		}
-		const event = parsed.data;
 		if (event.data.payload.liking_user_id !== userId) return;
 		if (record) await appendFile(eventsPath, `${line}\n`, { mode: 0o600 });
 		const eventId = event.data.event_uuid;
@@ -267,7 +271,7 @@ async function main(): Promise<void> {
 		directory,
 		process.env.X_CLIENT_SECRET,
 	);
-	const user = userSchema.parse(await xRequest(oauth, "/users/me"));
+	const user = userSchema.assert(await xRequest(oauth, "/users/me"));
 	userId = user.data.id;
 	logger.info(
 		{ userId, username: user.data.username, eventsPath },

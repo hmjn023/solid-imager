@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Page } from "@playwright/test";
 import {
@@ -28,7 +29,7 @@ for (const withAccount of [true, false]) {
 		const currentHandle = `now_${suffix}`;
 		const remoteId = `${Date.now()}${Number.parseInt(suffix, 16)}`;
 		const name = `E2E verify ${suffix}`;
-		const author = authorSchema.parse(
+		const author = authorSchema.assert(
 			await callAuthorApi(page, "create", {
 				name: `Legacy display ${suffix}`,
 				accountId: withAccount ? oldHandle : undefined,
@@ -92,13 +93,13 @@ for (const withAccount of [true, false]) {
 		await expect(discard).toBeHidden();
 		await expect(observedProfile).toBeVisible();
 		await expect(update).toBeDisabled();
-		const pending = authorAccountVerificationSchema.parse(
+		const pending = authorAccountVerificationSchema.assert(
 			await callAuthorApi(page, "getAccountVerification", { verificationId }),
 		);
 		expect(pending.confirmed).toBe(false);
 		const before = authorSchema
 			.array()
-			.parse(await callAuthorApi(page, "list"));
+			.assert(await callAuthorApi(page, "list"));
 		expect(
 			before.find((item) => item.id === author.id)?.accounts?.[0]?.remoteId ??
 				null,
@@ -145,7 +146,9 @@ for (const withAccount of [true, false]) {
 				exact: true,
 			}),
 		).toBeVisible();
-		const after = authorSchema.array().parse(await callAuthorApi(page, "list"));
+		const after = authorSchema
+			.array()
+			.assert(await callAuthorApi(page, "list"));
 		expect(
 			after.find((item) => item.id === author.id)?.accounts?.[0],
 		).toMatchObject({
@@ -155,7 +158,7 @@ for (const withAccount of [true, false]) {
 		});
 		// The rename and reload path is shared after the account is verified.
 		if (!withAccount) return;
-		const renamed = authorSchema.parse(
+		const renamed = authorSchema.assert(
 			await callAuthorApi(page, "create", {
 				name: "Next display",
 				platform: "twitter",

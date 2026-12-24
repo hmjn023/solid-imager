@@ -1,7 +1,9 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
 import { bulkDownloadRequestSchema } from "../media/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const downloadsContract = {
 	start: oc
@@ -17,12 +19,12 @@ export const downloadsContract = {
 		)
 		.input(bulkDownloadRequestSchema)
 		.output(
-			ark.object({
-				success: ark.boolean(),
-				jobCount: ark.number(),
-				batchId: ark.uuid().optional(),
-				skippedCount: ark.number(),
-				message: ark.string(),
+			type({
+				success: "boolean",
+				jobCount: "number",
+				"batchId?": uuidSchema,
+				skippedCount: "number",
+				message: "string",
 			}),
 		),
 };

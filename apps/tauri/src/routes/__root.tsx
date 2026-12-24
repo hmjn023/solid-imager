@@ -94,7 +94,7 @@ function RootRouteComponent() {
 		actions: {
 			createMediaSource: async (data: unknown) => {
 				const result = await createMediaSource(
-					mediaSourceInfoSchema.parse(data),
+					mediaSourceInfoSchema.assert(data),
 				);
 				await refetchCollection(sources);
 				return result;
@@ -102,7 +102,7 @@ function RootRouteComponent() {
 			updateMediaSource: async (id: string, data: unknown) => {
 				const result = await updateMediaSource(
 					id,
-					mediaSourceInfoSchema.parse(data),
+					mediaSourceInfoSchema.assert(data),
 				);
 				await refetchCollection(sources);
 				return result;

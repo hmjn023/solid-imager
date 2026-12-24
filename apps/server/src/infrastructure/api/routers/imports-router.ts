@@ -7,10 +7,10 @@ import {
 import {
 	pendingImportJobSchema,
 	downloadItemSchema,
+	type DownloadItem,
 } from "@solid-imager/core/media";
 import type { ImportEvent } from "@solid-imager/core/events";
 import { and, count, eq, inArray, sql, desc, ne } from "drizzle-orm";
-import type * as ark from "@solid-imager/core/validation";
 import { db } from "~/infrastructure/db";
 import {
 	activeRuns,
@@ -37,14 +37,11 @@ type BulkAddResult = Awaited<
  * Helper to classify items into Restore (file exists) and Import (URL available)
  */
 async function classifyBulkAddItems(
-	items: ark.Output<typeof downloadItemSchema>[],
+	items: DownloadItem[],
 	backupService: typeof BackupService,
 ) {
-	const restoreGroups = new Map<
-		string,
-		ark.Output<typeof downloadItemSchema>[]
-	>();
-	const importItems: ark.Output<typeof downloadItemSchema>[] = [];
+	const restoreGroups = new Map<string, DownloadItem[]>();
+	const importItems: DownloadItem[] = [];
 	let skippedCount = 0;
 
 	for (const item of items) {
@@ -74,7 +71,7 @@ async function classifyBulkAddItems(
 
 		if (item.targetUrl) {
 			// Archive identities only belong to the local restore path.
-			importItems.push(downloadItemSchema.parse(item));
+			importItems.push(downloadItemSchema.assert(item));
 		} else {
 			skippedCount++;
 		}
@@ -90,7 +87,7 @@ async function classifyBulkAddItems(
 export const bulkAddHandler = async ({
 	input,
 }: {
-	input: { items: ark.Output<typeof downloadItemSchema>[] };
+	input: { items: DownloadItem[] };
 }) => {
 	const { items } = input;
 	if (items.length === 0) {
@@ -216,7 +213,7 @@ export const importsRouter = os.router({
 				.orderBy(desc(activeRuns.createdAt), desc(activeRuns.id));
 		});
 		return pendingJobs.map((job) =>
-			pendingImportJobSchema.parse({
+			pendingImportJobSchema.assert({
 				id: job.id,
 				item: decodeImport(job.payload),
 				createdAt: job.createdAt,

@@ -76,9 +76,9 @@ export class MediaTransferService {
 		updates: UpdateMediaRequestInput,
 		tx?: Transaction,
 	): Promise<Media> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
-		const parsedUpdates = updateMediaRequestSchema.parse(updates);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
+		const parsedUpdates = updateMediaRequestSchema.assert(updates);
 
 		const execute = async (t: Transaction): Promise<Media> => {
 			const media = await this.mediaRepository.findById(validatedMediaId, t);
@@ -117,8 +117,8 @@ export class MediaTransferService {
 		targetSourceId: string,
 		tx?: Transaction,
 	): Promise<{ success: boolean; media: Media; deferred?: DeferredActions }> {
-		const validatedSourceMediaId = mediaIdSchema.parse(sourceMediaId);
-		const validatedTargetSourceId = mediaSourceIdSchema.parse(targetSourceId);
+		const validatedSourceMediaId = mediaIdSchema.assert(sourceMediaId);
+		const validatedTargetSourceId = mediaSourceIdSchema.assert(targetSourceId);
 
 		const sourceMedia = await this.mediaRepository.findById(
 			validatedSourceMediaId,
@@ -145,10 +145,10 @@ export class MediaTransferService {
 			throw new Error("Only local-to-local copy is supported in this version.");
 		}
 
-		const sourceConnection = localConnectionSchema.parse(
+		const sourceConnection = localConnectionSchema.assert(
 			sourceSource.connectionInfo,
 		);
-		const targetConnection = localConnectionSchema.parse(
+		const targetConnection = localConnectionSchema.assert(
 			targetSource.connectionInfo,
 		);
 		const fullSourcePath = path.join(
@@ -312,7 +312,7 @@ export class MediaTransferService {
 						t,
 					);
 					if (targetSource?.type === "local") {
-						const conn = localConnectionSchema.parse(
+						const conn = localConnectionSchema.assert(
 							targetSource.connectionInfo,
 						);
 						copiedFileCleanup = {
@@ -411,8 +411,8 @@ export class MediaTransferService {
 		mediaId: string,
 		tx?: Transaction,
 	): Promise<DeferredActions | undefined> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 
 		const execute = async (t: Transaction) => {
 			const media = await this.mediaRepository.findById(validatedMediaId, t);
@@ -443,7 +443,7 @@ export class MediaTransferService {
 		);
 		const basePath =
 			source?.type === "local"
-				? localConnectionSchema.parse(source.connectionInfo).path
+				? localConnectionSchema.assert(source.connectionInfo).path
 				: undefined;
 		await this.mediaRepository.delete(media.id, tx);
 		return {

@@ -1,10 +1,12 @@
+import "../../ark.config";
+import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 import { downloadItemSchema } from "../media/schemas";
 import { danbooruPostToDownloadItem } from "./import";
 import { getDanbooruPreview } from "./media";
 import { danbooruMediaUrlSchema, danbooruPostSchema } from "./schemas";
 
-const post = danbooruPostSchema.parse({
+const post = danbooruPostSchema.assert({
 	id: 123,
 	previewUrl: null,
 	sampleUrl: null,
@@ -80,7 +82,7 @@ describe("Danbooru import metadata", () => {
 		});
 	});
 	it("uses the original, preserves categorized metadata, and passes the import contract", () => {
-		const item = downloadItemSchema.parse(danbooruPostToDownloadItem(post));
+		const item = downloadItemSchema.assert(danbooruPostToDownloadItem(post));
 		expect(item.targetUrl).toBe(post.fileUrl);
 		expect(item.sourceUrls).toEqual([
 			post.fileUrl,
@@ -97,7 +99,7 @@ describe("Danbooru import metadata", () => {
 		(fileExt) => {
 			const fileUrl = `https://cdn.donmai.us/original/123.${fileExt}`;
 			const previewUrl = "https://cdn.donmai.us/180x180/123.jpg";
-			const item = downloadItemSchema.parse(
+			const item = downloadItemSchema.assert(
 				danbooruPostToDownloadItem({
 					...post,
 					fileExt,
@@ -149,6 +151,6 @@ describe("Danbooru import metadata", () => {
 			"https://user:password@cdn.donmai.us/123.jpg",
 			"https://cdn.donmai.us:8080/123.jpg",
 		])
-			expect(danbooruMediaUrlSchema.safeParse(url).success).toBe(false);
+			expect(danbooruMediaUrlSchema(url) instanceof type.errors).toBe(true);
 	});
 });

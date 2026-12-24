@@ -3,7 +3,22 @@
  * Extracted from src/lib/schemas.ts during architecture reorganization
  */
 
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import {
+	coercedDateSchema,
+	coercedNonNegIntSchema,
+	httpUrlSchema,
+	isoLocalDatetimeSchema,
+	nullableCoercedDateSchema,
+	nullableStrictDateSchema,
+	safeToNumber,
+	strictDateSchema,
+	toDate,
+	toDateOrNull,
+	urlSchema,
+	uuidSchema,
+} from "../shared/primitives";
 import { archivedRegionSchema } from "../tagging/regions";
 import { similarMediaScoreSchema } from "../tagging/schemas";
 import {
@@ -16,316 +31,363 @@ import { searchGroupSchema } from "../search/criteria";
 import { workflowSchema } from "../tags/schemas";
 import { ugoiraMetadataSchema } from "./ugoira-schemas";
 
+const dateJsonMeta = {
+	jsonSchema: {
+		type: "string",
+		format: "date-time",
+		"x-native-type": "date",
+	},
+} as const;
+
+const nullableDateJsonMeta = {
+	jsonSchema: {
+		anyOf: [
+			{
+				type: "string",
+				format: "date-time",
+				"x-native-type": "date",
+			},
+			{ type: "null" },
+		],
+	},
+} as const;
+
+const optionalCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDate(value)))
+	.to(strictDateSchema.or("undefined"))
+	.configure(dateJsonMeta);
+
+const nullishCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDateOrNull(value)))
+	.to(nullableStrictDateSchema.or("undefined"))
+	.configure(nullableDateJsonMeta);
+
+const contextCreatedAtSchema = type("unknown")
+	.pipe((value) =>
+		value === undefined || value === "" ? undefined : toDate(value),
+	)
+	.to(strictDateSchema.or("undefined"))
+	.configure(dateJsonMeta);
+
+const optionalCoercedPositiveIntSchema = type("unknown")
+	.pipe((value) =>
+		value === undefined ? undefined : (safeToNumber(value) ?? Number.NaN),
+	)
+	.to("1 <= number.integer <= 9007199254740991 | undefined")
+	.configure({
+		jsonSchema: {
+			type: "integer",
+			minimum: 1,
+			maximum: Number.MAX_SAFE_INTEGER,
+		},
+	});
+
+const optionalFilteredSourceUrlsSchema = type("unknown")
+	.pipe((value) => {
+		if (value === undefined) return undefined;
+		if (!Array.isArray(value)) return value;
+		return value.flatMap((entry: unknown) =>
+			typeof entry === "string" && /^https?:\/\/.+/.test(entry) ? [entry] : [],
+		);
+	})
+	.to("string.url[] | undefined")
+	.configure({
+		jsonSchema: {
+			type: "array",
+			items: { type: "string", format: "uri" },
+		},
+	});
+
 /**
  * ArkType schema for validating media types.
  * Allowed values are "image", "video", and "audio".
  */
-export const mediaTypeSchema = ark.enum(["image", "video", "audio"]);
-export type MediaType = ark.Output<typeof mediaTypeSchema>;
+export const mediaTypeSchema = type("'image' | 'video' | 'audio'");
+export type MediaType = typeof mediaTypeSchema.infer;
 
 /**
  * ArkType schema for validating the request body when adding new media.
  * Ensures all required fields for new media are present and correctly formatted.
  */
-export const addMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid({ error: "Invalid source ID format" }),
-	filePath: ark.string().min(1, "File path is required"),
-	fileName: ark.string().min(1, "File name is required"),
-	fileSize: ark.number().int().positive("File size must be a positive integer"),
-	createdAt: ark.coerce.date().optional(),
-	modifiedAt: ark.coerce.date().optional(),
+export const addMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	filePath: type.string.atLeastLength(1, "File path is required"),
+	fileName: type.string.atLeastLength(1, "File name is required"),
+	fileSize: type("number.integer & number.safe").moreThan(
+		0,
+		"File size must be a positive integer",
+	),
+	"createdAt?": optionalCoercedDateSchema,
+	"modifiedAt?": optionalCoercedDateSchema,
 	mediaType: mediaTypeSchema,
-	description: ark.string().nullable(),
-	sourceUrls: ark.array(ark.url()).optional(),
-	width: ark.number().int().positive("Width must be a positive integer"),
-	height: ark.number().int().positive("Height must be a positive integer"),
+	description: "string | null",
+	"sourceUrls?": "string.url[]",
+	width: type("number.integer & number.safe").moreThan(
+		0,
+		"Width must be a positive integer",
+	),
+	height: type("number.integer & number.safe").moreThan(
+		0,
+		"Height must be a positive integer",
+	),
 });
-export type AddMediaRequest = ark.Output<typeof addMediaRequestSchema>;
+export type AddMediaRequest = typeof addMediaRequestSchema.infer;
 
 /** A named text entry extracted from image metadata. */
-export const imageMetadataCommentSchema = ark.object({
-	keyword: ark.string().min(1, "keyword is required"),
-	text: ark.string().min(1, "keyword is required"),
+export const imageMetadataCommentSchema = type({
+	keyword: type.string.atLeastLength(1, "keyword is required"),
+	text: type.string.atLeastLength(1, "keyword is required"),
 });
 
-export type ImageMetadataComment = ark.Output<
-	typeof imageMetadataCommentSchema
->;
+export type ImageMetadataComment = typeof imageMetadataCommentSchema.infer;
 
 /**
  * ArkType schema for validating the request body when updating existing media.
  * All fields are optional, allowing partial updates.
  */
-export const updateMediaRequestSchema = ark.object({
-	filePath: ark.string().min(1, "File path cannot be empty").optional(),
-	fileName: ark.string().min(1, "File name cannot be empty").optional(),
-	fileSize: ark
-		.number()
-		.int()
-		.positive("File size must be a positive integer")
-		.optional(),
-	createdAt: ark.coerce.date().optional(),
-	modifiedAt: ark.coerce.date().optional(),
-	updatedAt: ark.coerce.date().optional(), // Keeping updatedAt for BC if needed, but modifiedAt is primary
-	mediaType: mediaTypeSchema.optional(),
-	width: ark
-		.number()
-		.int()
-		.positive("Width must be a positive integer")
-		.optional(),
-	height: ark
-		.number()
-		.int()
-		.positive("Height must be a positive integer")
-		.optional(),
-	description: ark.string().nullable().optional(),
-	sourceUrls: ark.array(ark.url("Invalid URL format")).optional(),
-	authors: ark.array(newAuthorSchema).optional(),
-	characters: ark
-		.array(
-			ark.object({
-				name: ark.string(),
-				confidence: ark.number().nullable().optional(),
-			}),
-		)
-		.optional(),
-	ips: ark
-		.array(
-			ark.object({
-				name: ark.string(),
-				confidence: ark.number().nullable().optional(),
-			}),
-		)
-		.optional(),
+export const updateMediaRequestSchema = type({
+	"filePath?": type.string.atLeastLength(1, "File path cannot be empty"),
+	"fileName?": type.string.atLeastLength(1, "File name cannot be empty"),
+	"fileSize?": type("number.integer & number.safe").moreThan(
+		0,
+		"File size must be a positive integer",
+	),
+	"createdAt?": optionalCoercedDateSchema,
+	"modifiedAt?": optionalCoercedDateSchema,
+	"updatedAt?": optionalCoercedDateSchema, // Keeping updatedAt for BC if needed, but modifiedAt is primary
+	"mediaType?": mediaTypeSchema,
+	"width?": type("number.integer & number.safe").moreThan(
+		0,
+		"Width must be a positive integer",
+	),
+	"height?": type("number.integer & number.safe").moreThan(
+		0,
+		"Height must be a positive integer",
+	),
+	"description?": "string | null",
+	"sourceUrls?": urlSchema.message("Invalid URL format", "predicate").array(),
+	"authors?": newAuthorSchema.array(),
+	"characters?": type({
+		name: "string",
+		"confidence?": "number | null",
+	}).array(),
+	"ips?": type({
+		name: "string",
+		"confidence?": "number | null",
+	}).array(),
 });
-export type UpdateMediaRequestInput = ark.Input<
-	typeof updateMediaRequestSchema
->;
-export type UpdateMediaRequest = ark.Output<typeof updateMediaRequestSchema>;
+export type UpdateMediaRequestInput = typeof updateMediaRequestSchema.inferIn;
+export type UpdateMediaRequest = typeof updateMediaRequestSchema.infer;
 
 /**
  * ArkType schema for validating a media ID.
  * Ensures the ID is a valid UUID format.
  */
-export const mediaIdSchema = ark.uuid({
-	error: "Invalid media ID format",
-});
-export type MediaId = ark.Output<typeof mediaIdSchema>;
+export const mediaIdSchema = uuidSchema.message("Invalid media ID format");
+export type MediaId = typeof mediaIdSchema.infer;
 
 /**
  * ArkType schema for validating a source ID.
  * Ensures the ID is a valid UUID format.
  */
-export const mediaSourceIdSchema = ark.uuid({
-	error: "Invalid source ID format",
-});
-export type SourceId = ark.Output<typeof mediaSourceIdSchema>;
+export const mediaSourceIdSchema = uuidSchema.message(
+	"Invalid source ID format",
+);
+export type SourceId = typeof mediaSourceIdSchema.infer;
 
 /**
  * ArkType schema for validating a directory path.
  * Ensures the path is a non-empty string.
  */
-export const directoryPathSchema = ark
-	.string()
-	.min(1, "Directory path is required");
-export type DirectoryPath = ark.Output<typeof directoryPathSchema>;
+export const directoryPathSchema = type.string.atLeastLength(
+	1,
+	"Directory path is required",
+);
+export type DirectoryPath = typeof directoryPathSchema.infer;
 
 /** Tags, prompt, and workflow extracted from a media file. */
-export const extractedDataSchema = ark.object({
-	tags: ark.array(
-		ark.object({
-			name: ark.string(),
-			type: ark.enum(["positive", "negative"]),
-		}),
-	),
-	prompt: ark.string().nullable(),
-	workflow: workflowSchema.nullable(),
+export const extractedDataSchema = type({
+	tags: type({
+		name: "string",
+		type: "'positive' | 'negative'",
+	}).array(),
+	prompt: "string | null",
+	workflow: workflowSchema.or("null"),
 });
 
-export type ExtractedData = ark.Output<typeof extractedDataSchema>;
+export type ExtractedData = typeof extractedDataSchema.infer;
 
 // Base schemas mirroring database tables
 /** Associates a media item with its source. */
-export const mediaLocationSchema = ark.object({
-	sourceId: ark.uuid(),
-	mediaId: ark.uuid(),
+export const mediaLocationSchema = type({
+	sourceId: "string.uuid",
+	mediaId: "string.uuid",
 });
 
 /** Internal media record, including its source-relative file path. */
-export const mediaSchema = ark.object({
-	id: ark.uuid(),
-	mediaSourceId: ark.uuid(),
-	filePath: ark.string(),
-	fileName: ark.string(),
+export const mediaSchema = type({
+	id: "string.uuid",
+	mediaSourceId: "string.uuid",
+	filePath: "string",
+	fileName: "string",
 	mediaType: mediaTypeSchema,
-	width: ark.number(),
-	height: ark.number(),
-	fileSize: ark.number().nullable(),
-	description: ark.string().nullable(),
-	createdAt: ark.coerce.date(),
-	modifiedAt: ark.coerce.date(),
-	indexedAt: ark.coerce.date(),
-	status: ark.enum(["active", "archived", "deleted"]),
+	width: "number",
+	height: "number",
+	fileSize: "number | null",
+	description: "string | null",
+	createdAt: coercedDateSchema,
+	modifiedAt: coercedDateSchema,
+	indexedAt: coercedDateSchema,
+	status: "'active' | 'archived' | 'deleted'",
 });
 
-export type Media = ark.Output<typeof mediaSchema>;
+export type Media = typeof mediaSchema.infer;
 
 /** Client-facing media fields; excludes the internal file path. */
-export const mediaSafeSchema = mediaSchema.pick({
-	id: true,
-	mediaSourceId: true,
-	fileName: true,
-	mediaType: true,
-	width: true,
-	height: true,
-	fileSize: true,
-	description: true,
-	createdAt: true,
-	modifiedAt: true,
-	indexedAt: true,
-	status: true,
-});
-export type MediaSafe = ark.Output<typeof mediaSafeSchema>;
+export const mediaSafeSchema = mediaSchema.pick(
+	"id",
+	"mediaSourceId",
+	"fileName",
+	"mediaType",
+	"width",
+	"height",
+	"fileSize",
+	"description",
+	"createdAt",
+	"modifiedAt",
+	"indexedAt",
+	"status",
+);
+export type MediaSafe = typeof mediaSafeSchema.infer;
 
 /** Why an image is recommended alongside the current media. */
-export const relatedMediaReasonSchema = ark.enum([
-	"similar",
-	"character",
-	"ip",
-	"tag",
-]);
-export type RelatedMediaReason = ark.Output<typeof relatedMediaReasonSchema>;
+export const relatedMediaReasonSchema = type(
+	"'similar' | 'character' | 'ip' | 'tag'",
+);
+export type RelatedMediaReason = typeof relatedMediaReasonSchema.infer;
 
 /** Limit applies separately to recommendations and each category. */
-export const relatedMediaRequestSchema = mediaLocationSchema.extend({
-	limit: ark.number().int().min(1).max(48).default(12),
-	seed: ark.string().min(1).max(128).default("default"),
+export const relatedMediaRequestSchema = mediaLocationSchema.merge({
+	limit: "1 <= number.integer <= 48 = 12",
+	seed: "1 <= string <= 128 = 'default'",
 });
-export type RelatedMediaRequest = ark.Output<typeof relatedMediaRequestSchema>;
-export type RelatedMediaRequestInput = ark.Input<
-	typeof relatedMediaRequestSchema
->;
+export type RelatedMediaRequest = typeof relatedMediaRequestSchema.infer;
+export type RelatedMediaRequestInput = typeof relatedMediaRequestSchema.inferIn;
 
-export const relatedMediaItemSchema = ark.object({
+export const relatedMediaItemSchema = type({
 	media: mediaSafeSchema,
-	reasons: ark.array(relatedMediaReasonSchema).min(1),
+	reasons: relatedMediaReasonSchema.array().atLeastLength(1),
 });
-export type RelatedMediaItem = ark.Output<typeof relatedMediaItemSchema>;
+export type RelatedMediaItem = typeof relatedMediaItemSchema.infer;
 
 /** Category results retain their ranking; recommendations are sampled independently. */
-export const relatedMediaResponseSchema = ark.object({
-	items: ark.array(relatedMediaItemSchema),
-	recommendations: ark.array(relatedMediaItemSchema),
-	similarityStatus: ark.enum(["available", "not_indexed", "unavailable"]),
+export const relatedMediaResponseSchema = type({
+	items: relatedMediaItemSchema.array(),
+	recommendations: relatedMediaItemSchema.array(),
+	similarityStatus: "'available' | 'not_indexed' | 'unavailable'",
 });
-export type RelatedMediaResponse = ark.Output<
-	typeof relatedMediaResponseSchema
->;
+export type RelatedMediaResponse = typeof relatedMediaResponseSchema.infer;
 
 /** Internal scored tag candidate; paths stay inside the application boundary. */
-export const relatedMediaTagCandidateSchema = ark.object({
+export const relatedMediaTagCandidateSchema = type({
 	media: mediaSchema,
-	score: ark.number().min(0).max(1),
+	score: "0 <= number <= 1",
 });
-export type RelatedMediaTagCandidate = ark.Output<
-	typeof relatedMediaTagCandidateSchema
->;
+export type RelatedMediaTagCandidate =
+	typeof relatedMediaTagCandidateSchema.infer;
 
 /** Bounded candidate metadata used to avoid repetitive recommendations. */
-export const relatedMediaSignalsSchema = ark.object({
-	mediaId: ark.uuid(),
-	authorIds: ark.array(ark.uuid()),
-	tagIds: ark.array(ark.uuid()),
+export const relatedMediaSignalsSchema = type({
+	mediaId: "string.uuid",
+	authorIds: "string.uuid[]",
+	tagIds: "string.uuid[]",
 });
-export type RelatedMediaSignals = ark.Output<typeof relatedMediaSignalsSchema>;
+export type RelatedMediaSignals = typeof relatedMediaSignalsSchema.infer;
 
-export const mediaUrlSchema = ark.object({
-	id: ark.uuid(),
-	mediaId: ark.uuid(),
-	url: ark.url(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
+export const mediaUrlSchema = type({
+	id: "string.uuid",
+	mediaId: "string.uuid",
+	url: "string.url",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
 });
 
-export type MediaUrl = ark.Output<typeof mediaUrlSchema>;
+export type MediaUrl = typeof mediaUrlSchema.infer;
 
-export const tagSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	attribute: ark.string().nullable(),
-	color: ark.string().nullable(),
-	source: ark.string(),
-	authorId: ark.uuid().nullable().optional(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
-	type: ark.enum(["positive", "negative"]), // from mediaTags
-	confidence: ark.number().nullable().optional(), // from mediaTags
+export const tagSchema = type({
+	id: "string.uuid",
+	name: "string",
+	description: "string | null",
+	attribute: "string | null",
+	color: "string | null",
+	source: "string",
+	"authorId?": "string.uuid | null",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	type: "'positive' | 'negative'", // from mediaTags
+	"confidence?": "number | null", // from mediaTags
 });
-// ...existing code...
-export type MediaTag = ark.Output<typeof tagSchema>;
+export type MediaTag = typeof tagSchema.infer;
 
-export const characterSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	source: ark.string(),
-	aliases: ark.unknown().nullable().optional(), // jsonb
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
-	confidence: ark.number().nullable().optional(), // from mediaCharacters
-	linkSource: ark.string().optional(), // from mediaCharacters source
+export const characterSchema = type({
+	id: "string.uuid",
+	name: "string",
+	description: "string | null",
+	source: "string",
+	"aliases?": "unknown", // jsonb
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"confidence?": "number | null", // from mediaCharacters
+	"linkSource?": "string", // from mediaCharacters source
 });
-export type MediaCharacter = ark.Output<typeof characterSchema>;
+export type MediaCharacter = typeof characterSchema.infer;
 
-export const ipSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	source: ark.string(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
-	confidence: ark.number().nullable().optional(), // from mediaIps
-	linkSource: ark.string().optional(), // from mediaIps source
+export const ipSchema = type({
+	id: "string.uuid",
+	name: "string",
+	description: "string | null",
+	source: "string",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"confidence?": "number | null", // from mediaIps
+	"linkSource?": "string", // from mediaIps source
 });
-export type MediaIp = ark.Output<typeof ipSchema>;
+export type MediaIp = typeof ipSchema.infer;
 
 /** Generation parameters and metadata associated with a media item. */
-export const mediaGenerationInfoSchema = ark.object({
-	mediaId: ark.uuid(),
-	metadata: ark.unknown().nullable(),
-	prompt: ark.string().nullable(),
-	negativePrompt: ark.string().nullable(),
-	workflow: ark.unknown().nullable(),
-	loras: ark.unknown().nullable(),
-	vae: ark.string().nullable(),
-	hypernetworks: ark.unknown().nullable(),
-	embeddings: ark.unknown().nullable(),
-	aiGenerated: ark.boolean(),
-	modelName: ark.string(),
-	seed: ark.number(),
-	cfgScale: ark.number(),
-	steps: ark.number(),
+export const mediaGenerationInfoSchema = type({
+	mediaId: "string.uuid",
+	metadata: "unknown",
+	prompt: "string | null",
+	negativePrompt: "string | null",
+	workflow: "unknown",
+	loras: "unknown",
+	vae: "string | null",
+	hypernetworks: "unknown",
+	embeddings: "unknown",
+	aiGenerated: "boolean",
+	modelName: "string",
+	seed: "number",
+	cfgScale: "number",
+	steps: "number",
 });
-export type MediaGenerationInfo = ark.Output<typeof mediaGenerationInfoSchema>;
+export type MediaGenerationInfo = typeof mediaGenerationInfoSchema.infer;
 
-const mediaSearchCursorSchema = ark.object({
-	id: ark.uuid(),
-	value: ark.string().nullable(),
-	total: ark.number().int().nonnegative(),
+const mediaSearchCursorSchema = type({
+	id: "string.uuid",
+	value: "string | null",
+	total: "0 <= number.integer <= 9007199254740991",
 });
-export type MediaSearchCursor = ark.Output<typeof mediaSearchCursorSchema>;
-
-const localDatetimeSchema = ark.iso.datetime({ local: true });
+export type MediaSearchCursor = typeof mediaSearchCursorSchema.infer;
 
 function validCursorValue(
-	sort: ark.Output<typeof mediaSortSchema>,
+	sort: typeof mediaSortSchema.infer,
 	value: string | null,
 ): boolean {
 	if (value === null) return sort === "size";
 	if (sort === "name") return !value.includes("\0");
 	if (sort === "date" || sort === "modifiedAt" || sort === "indexedAt")
-		return localDatetimeSchema.safeParse(value).success;
+		return isoLocalDatetimeSchema.allows(value);
 	if (!/^-?\d{1,19}$/.test(value)) return false;
 	const number = BigInt(value);
 	const limit =
@@ -334,96 +396,100 @@ function validCursorValue(
 }
 
 /** Search conditions and pagination; offset remains the default for existing clients. */
-export const mediaSearchRequestSchema = ark
-	.object({
-		condition: searchGroupSchema.optional(),
-		sort: mediaSortSchema.optional(),
-		order: ark.enum(["asc", "desc"]).default("desc"),
-		limit: ark.coerce.number().int().positive().optional(),
-		offset: ark.coerce.number().int().nonnegative().default(0),
-		pagination: ark.literal("cursor").optional(),
-		cursor: mediaSearchCursorSchema.optional(),
-	})
-	.superRefine((input, ctx) => {
-		const cursor = input.cursor;
-		if (!cursor) return;
-		if (
-			input.pagination !== "cursor" ||
-			!validCursorValue(input.sort ?? "date", cursor.value)
-		) {
-			ctx.addIssue({
-				code: "custom",
-				path: ["cursor"],
-				message: "Invalid search cursor",
-			});
-		}
-	});
+export const mediaSearchRequestSchema = type({
+	"condition?": searchGroupSchema,
+	"sort?": mediaSortSchema,
+	order: "'asc' | 'desc' = 'desc'",
+	"limit?": optionalCoercedPositiveIntSchema,
+	offset: coercedNonNegIntSchema.default(0),
+	"pagination?": "'cursor'",
+	"cursor?": mediaSearchCursorSchema,
+}).narrow((input, ctx) => {
+	// ArkType 3.0.11 probes narrow predicates with undefined during output JSON Schema generation.
+	if (typeof input !== "object" || input === null || Array.isArray(input)) {
+		return ctx.mustBe("an object");
+	}
+	const cursor = input.cursor;
+	if (!cursor) return true;
+	if (
+		input.pagination !== "cursor" ||
+		!validCursorValue(input.sort ?? "date", cursor.value)
+	) {
+		return ctx.reject({
+			relativePath: ["cursor"],
+			message: "Invalid search cursor",
+		});
+	}
+	return true;
+});
 
-export type MediaSearchRequestInput = ark.Input<
-	typeof mediaSearchRequestSchema
->;
-export type MediaSearchRequest = ark.Output<typeof mediaSearchRequestSchema>;
+export type MediaSearchRequestInput = typeof mediaSearchRequestSchema.inferIn;
+export type MediaSearchRequest = typeof mediaSearchRequestSchema.infer;
 
 /** Search results and the total number of matching media items. */
-export const mediaSearchResponseSchema = ark.object({
-	media: ark.array(mediaSchema),
-	total: ark.number(),
-	nextCursor: mediaSearchCursorSchema.nullable().optional(),
+export const mediaSearchResponseSchema = type({
+	media: mediaSchema.array(),
+	total: "number",
+	"nextCursor?": mediaSearchCursorSchema.or("null"),
 });
 
-export type MediaSearchResponse = ark.Output<typeof mediaSearchResponseSchema>;
+export type MediaSearchResponse = typeof mediaSearchResponseSchema.infer;
+
+export function parseMediaSearchResponse(
+	value: MediaSearchResponse,
+): MediaSearchResponse {
+	return mediaSearchResponseSchema.assert(value);
+}
 
 /** Search results with cosine distances keyed by media ID. */
-export const similarMediaSearchResponseSchema = ark.object({
-	media: ark.array(mediaSchema),
-	total: ark.number(),
-	scores: ark.array(similarMediaScoreSchema),
+export const similarMediaSearchResponseSchema = type({
+	media: mediaSchema.array(),
+	total: "number",
+	scores: similarMediaScoreSchema.array(),
 });
 
-export type SimilarMediaSearchResponse = ark.Output<
-	typeof similarMediaSearchResponseSchema
->;
+export type SimilarMediaSearchResponse =
+	typeof similarMediaSearchResponseSchema.infer;
 
-const mediaRatingSchema = ark.number().int().min(0).max(5);
+const mediaRatingSchema = type("0 <= number.integer <= 5");
 
 /** Partial preference update requiring rating (an integer from 0 to 5), favorite, or both. */
-export const mediaPreferencesPatchSchema = ark
-	.object({
-		rating: mediaRatingSchema.optional(),
-		favorite: ark.boolean().optional(),
-	})
-	.refine(
-		(patch) => patch.rating !== undefined || patch.favorite !== undefined,
-		{
-			error: "Specify rating or favorite",
-		},
-	);
-export type MediaPreferencesPatch = ark.Output<
-	typeof mediaPreferencesPatchSchema
->;
+export const mediaPreferencesPatchSchema = type({
+	"rating?": mediaRatingSchema,
+	"favorite?": "boolean",
+}).narrow(
+	(patch, ctx) =>
+		// ArkType 3.0.11 probes narrow predicates with undefined during output JSON Schema generation.
+		(typeof patch === "object" &&
+			patch !== null &&
+			!Array.isArray(patch) &&
+			(patch.rating !== undefined || patch.favorite !== undefined)) ||
+		ctx.reject({ message: "Specify rating or favorite" }),
+);
+export type MediaPreferencesPatch = typeof mediaPreferencesPatchSchema.infer;
 
 /** Per-media preference and view activity, including the last viewed time. */
-export const mediaActivitySchema = ark.object({
+export const mediaActivitySchema = type({
 	rating: mediaRatingSchema,
-	favorite: ark.boolean(),
-	viewCount: ark.number().int().nonnegative(),
-	lastViewedAt: ark.coerce.date().nullable(),
+	favorite: "boolean",
+	viewCount: "0 <= number.integer <= 9007199254740991",
+	lastViewedAt: nullableCoercedDateSchema,
 });
-export type MediaActivity = ark.Output<typeof mediaActivitySchema>;
+export type MediaActivity = typeof mediaActivitySchema.infer;
 
 // Combined schema for the details endpoint
 /** Media record with activity, generation information and associated entities. */
-export const mediaDetailsSchema = mediaSchema.extend({
+export const mediaDetailsSchema = mediaSchema.merge({
 	activity: mediaActivitySchema,
-	tags: ark.array(tagSchema),
-	generationInfo: mediaGenerationInfoSchema.nullable(),
-	authors: ark.array(authorSchema),
-	urls: ark.array(mediaUrlSchema),
-	characters: ark.array(characterSchema),
-	ips: ark.array(ipSchema),
+	tags: tagSchema.array(),
+	generationInfo: mediaGenerationInfoSchema.or("null"),
+	authors: authorSchema.array(),
+	urls: mediaUrlSchema.array(),
+	characters: characterSchema.array(),
+	ips: ipSchema.array(),
 });
 
-export type MediaDetails = ark.Output<typeof mediaDetailsSchema>;
+export type MediaDetails = typeof mediaDetailsSchema.infer;
 
 // ============================================================================
 // Base Schema: MediaMetadataContext
@@ -436,181 +502,153 @@ export type MediaDetails = ark.Output<typeof mediaDetailsSchema>;
  * Contains only relational/contextual data, no physical file information.
  * This is the common interface used by MediaProcessingService.
  */
-export const mediaMetadataContextSchema = ark.object({
-	description: ark.string().nullable().optional(),
-	createdAt: ark
-		.union([ark.literal("").transform(() => undefined), ark.coerce.date()])
-		.optional(), // Original creation date (e.g., from social media post)
-	sourceUrls: ark
-		.preprocess(
-			(val) =>
-				Array.isArray(val)
-					? val.flatMap((v: unknown) => {
-							if (typeof v === "string" && /^https?:\/\/.+/.test(v)) return [v];
-							return [];
-						})
-					: val,
-			ark.array(ark.url()),
-		)
-		.optional(),
-	authors: ark.array(newAuthorSchema).optional(),
-	tags: ark
-		.array(
-			ark.object({
-				name: ark.string(),
-				type: ark.enum(["positive", "negative"]).optional(),
-				confidence: ark.number().nullable().optional(),
-				source: ark.string().optional(),
-			}),
-		)
-		.optional(),
-	characters: ark
-		.array(
-			ark.object({
-				name: ark.string(),
-				description: ark.string().nullable().optional(),
-				confidence: ark.number().nullable().optional(),
-				linkedIps: ark.array(ark.string()).optional(),
-				source: ark.string().optional(),
-			}),
-		)
-		.optional(),
-	ips: ark
-		.array(
-			ark.object({
-				name: ark.string(),
-				description: ark.string().nullable().optional(),
-				confidence: ark.number().nullable().optional(),
-				source: ark.string().optional(),
-			}),
-		)
-		.optional(),
-	projects: ark
-		.array(
-			ark.object({
-				name: ark.string(),
-				description: ark.string().nullable().optional(),
-			}),
-		)
-		.optional(),
-	generationInfo: ark
-		.object({
-			prompt: ark.string().nullable().optional(),
-			negativePrompt: ark.string().nullable().optional(),
-			modelName: ark.string().optional(),
-			seed: ark.number().optional(),
-			steps: ark.number().optional(),
-			cfgScale: ark.number().optional(),
-			aiGenerated: ark.boolean().optional(),
-			workflow: ark.unknown().nullable().optional(),
-			metadata: ark.unknown().nullable().optional(),
-		})
-		.nullable()
-		.optional(),
+export const mediaMetadataContextSchema = type({
+	"description?": "string | null",
+	"createdAt?": contextCreatedAtSchema, // Original creation date (e.g., from social media post)
+	"sourceUrls?": optionalFilteredSourceUrlsSchema,
+	"authors?": newAuthorSchema.array(),
+	"tags?": type({
+		name: "string",
+		"type?": "'positive' | 'negative'",
+		"confidence?": "number | null",
+		"source?": "string",
+	}).array(),
+	"characters?": type({
+		name: "string",
+		"description?": "string | null",
+		"confidence?": "number | null",
+		"linkedIps?": "string[]",
+		"source?": "string",
+	}).array(),
+	"ips?": type({
+		name: "string",
+		"description?": "string | null",
+		"confidence?": "number | null",
+		"source?": "string",
+	}).array(),
+	"projects?": type({
+		name: "string",
+		"description?": "string | null",
+	}).array(),
+	"generationInfo?": type({
+		"prompt?": "string | null",
+		"negativePrompt?": "string | null",
+		"modelName?": "string",
+		"seed?": "number",
+		"steps?": "number",
+		"cfgScale?": "number",
+		"aiGenerated?": "boolean",
+		"workflow?": "unknown",
+		"metadata?": "unknown",
+	}).or("null"),
 });
 
-export type MediaMetadataContext = ark.Output<
-	typeof mediaMetadataContextSchema
->;
+export type MediaMetadataContext = typeof mediaMetadataContextSchema.infer;
 
 // ============================================================================
 // Backup/Restore Schema: MediaDumpItem
 // Extends MediaMetadataContext with physical file information.
 // ============================================================================
 
+/** Archive-only author list preserving IDs across media and region records. */
+export const mediaDumpAuthorsSchema = importedAuthorSchema.array();
+
+/** Archived region list stored alongside a backup media item. */
+export const mediaDumpRegionsSchema = archivedRegionSchema.array();
+
 /**
  * Schema representing a single item in the backup dump.
  * Extends MediaMetadataContext with file-specific information.
  */
-export const mediaDumpItemSchema = mediaMetadataContextSchema.extend({
+export const mediaDumpItemSchema = mediaMetadataContextSchema.merge({
 	// Archive-only IDs keep name-only authors linked across media and region records.
-	authors: ark.array(importedAuthorSchema).optional(),
-	regions: ark.array(archivedRegionSchema).optional(),
+	"authors?": mediaDumpAuthorsSchema,
+	"regions?": mediaDumpRegionsSchema,
 	// Basic file info (ignored/generated on import for most fields)
-	id: ark.string().optional(),
-	filePath: ark.string().optional(),
-	fileName: ark.string().optional(),
-	width: ark.number().optional(),
-	height: ark.number().optional(),
-	fileSize: ark.number().optional(),
-	mediaType: ark.enum(["image", "video", "audio"]).optional(),
-	createdAt: ark.coerce.date().optional(),
-	modifiedAt: ark.coerce.date().optional(),
-	indexedAt: ark.coerce.date().nullish(),
+	"id?": "string",
+	"filePath?": "string",
+	"fileName?": "string",
+	"width?": "number",
+	"height?": "number",
+	"fileSize?": "number",
+	"mediaType?": mediaTypeSchema,
+	"createdAt?": optionalCoercedDateSchema,
+	"modifiedAt?": optionalCoercedDateSchema,
+	"indexedAt?": nullishCoercedDateSchema,
 });
 
-export type MediaDumpItem = ark.Output<typeof mediaDumpItemSchema>;
+export type MediaDumpItem = typeof mediaDumpItemSchema.infer;
 
 /**
  * Schema for items to be downloaded via the xtracter extension.
  * Extends the dump schema with download-specific technical fields.
  */
-export const downloadItemSchema = mediaMetadataContextSchema.extend({
+export const downloadItemSchema = mediaMetadataContextSchema.merge({
 	// Specific required fields for download
 	// Optional because restore items (from backup) might not have it,
 	// but required for actual download jobs (validated in handler).
-	targetUrl: ark.url("Invalid target URL").optional(),
-	previewUrl: ark.url({ protocol: /^https?$/ }).optional(),
+	"targetUrl?": urlSchema.message("Invalid target URL", "predicate"),
+	"previewUrl?": httpUrlSchema,
 
 	// Restore fields
-	filePath: ark.string().optional(),
-	fileName: ark.string().optional(),
+	"filePath?": "string",
+	"fileName?": "string",
 
 	// Technical options
-	cookies: ark.array(ark.unknown()).optional(),
-	userAgent: ark.string().optional(),
-	ugoira: ugoiraMetadataSchema.optional(),
+	"cookies?": "unknown[]",
+	"userAgent?": "string",
+	"ugoira?": ugoiraMetadataSchema,
 });
 
-export type DownloadItem = ark.Output<typeof downloadItemSchema>;
+export type DownloadItem = typeof downloadItemSchema.infer;
 
 /** A queued import item, its creation time and optional target source. */
-export const pendingImportJobSchema = ark.object({
-	id: ark.string(),
+export const pendingImportJobSchema = type({
+	id: "string",
 	// Only expose fields used by the review screen. Download credentials stay server-side.
-	item: downloadItemSchema.pick({
-		createdAt: true,
-		tags: true,
-		characters: true,
-		ips: true,
-		projects: true,
-		targetUrl: true,
-		previewUrl: true,
-		description: true,
-		fileName: true,
-		authors: true,
-		sourceUrls: true,
-		ugoira: true,
-	}),
-	createdAt: ark.coerce.date(),
-	targetSourceId: ark.string().optional(),
+	item: downloadItemSchema.pick(
+		"createdAt",
+		"tags",
+		"characters",
+		"ips",
+		"projects",
+		"targetUrl",
+		"previewUrl",
+		"description",
+		"fileName",
+		"authors",
+		"sourceUrls",
+		"ugoira",
+	),
+	createdAt: coercedDateSchema,
+	"targetSourceId?": "string",
 });
 
-export type PendingImportJob = ark.Output<typeof pendingImportJobSchema>;
+export type PendingImportJob = typeof pendingImportJobSchema.infer;
 
-export const pendingImportCountSchema = ark.object({
-	count: ark.number().int().nonnegative(),
+export const pendingImportCountSchema = type({
+	count: "0 <= number.integer <= 9007199254740991",
 });
 
-export type PendingImportCount = ark.Output<typeof pendingImportCountSchema>;
+export type PendingImportCount = typeof pendingImportCountSchema.infer;
 
 /** Submits one or more download items to a target source. */
-export const bulkDownloadRequestSchema = ark.object({
-	mediaSourceId: ark.uuid({ error: "Invalid media source ID" }),
-	items: ark.array(downloadItemSchema).min(1, "At least one item is required"),
+export const bulkDownloadRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid media source ID"),
+	items: downloadItemSchema
+		.array()
+		.atLeastLength(1, "At least one item is required"),
 });
 
-export type BulkDownloadRequest = ark.Output<typeof bulkDownloadRequestSchema>;
+export type BulkDownloadRequest = typeof bulkDownloadRequestSchema.infer;
 
-export const bulkDownloadResponseSchema = ark.object({
-	success: ark.boolean(),
-	jobCount: ark.number(),
-	message: ark.string(),
+export const bulkDownloadResponseSchema = type({
+	success: "boolean",
+	jobCount: "number",
+	message: "string",
 });
 
-export type BulkDownloadResponse = ark.Output<
-	typeof bulkDownloadResponseSchema
->;
+export type BulkDownloadResponse = typeof bulkDownloadResponseSchema.infer;
 
 export {
 	type Conflict,
@@ -621,167 +659,156 @@ export {
 	uploadResponseSchema,
 } from "./upload-schemas";
 
-export const copyMediaRequestSchema = ark.object({
-	targetSourceId: ark.uuid({
-		error: "Invalid target source ID",
-	}),
+export const copyMediaRequestSchema = type({
+	targetSourceId: uuidSchema.message("Invalid target source ID"),
 });
 
-export type CopyMediaRequest = ark.Output<typeof copyMediaRequestSchema>;
+export type CopyMediaRequest = typeof copyMediaRequestSchema.infer;
 
 export const moveMediaRequestSchema = copyMediaRequestSchema;
 
-export type MoveMediaRequest = ark.Output<typeof moveMediaRequestSchema>;
+export type MoveMediaRequest = typeof moveMediaRequestSchema.infer;
 
 // ============================================================================
 // Duplicate Detection Schemas
 // ============================================================================
 
-export const duplicateReasonSchema = ark.enum(["sourceUrl"]);
-export type DuplicateReason = ark.Output<typeof duplicateReasonSchema>;
+export const duplicateReasonSchema = type("'sourceUrl'");
+export type DuplicateReason = typeof duplicateReasonSchema.infer;
 
-export const duplicateMediaItemSchema = ark.object({
-	id: ark.uuid(),
-	mediaSourceId: ark.uuid(),
-	fileName: ark.string(),
-	filePath: ark.string(),
-	fileSize: ark.number().nullable(),
-	width: ark.number(),
-	height: ark.number(),
-	mediaType: ark.enum(["image", "video", "audio"]),
-	createdAt: ark.coerce.date(),
-	modifiedAt: ark.coerce.date(),
-	sourceUrls: ark.array(ark.url()),
+export const duplicateMediaItemSchema = type({
+	id: "string.uuid",
+	mediaSourceId: "string.uuid",
+	fileName: "string",
+	filePath: "string",
+	fileSize: "number | null",
+	width: "number",
+	height: "number",
+	mediaType: mediaTypeSchema,
+	createdAt: coercedDateSchema,
+	modifiedAt: coercedDateSchema,
+	sourceUrls: "string.url[]",
 });
-export type DuplicateMediaItem = ark.Output<typeof duplicateMediaItemSchema>;
+export type DuplicateMediaItem = typeof duplicateMediaItemSchema.infer;
 
 /** Media grouped by a shared duplicate reason. */
-export const duplicateGroupSchema = ark.object({
-	id: ark.string(),
+export const duplicateGroupSchema = type({
+	id: "string",
 	reason: duplicateReasonSchema,
-	media: ark.array(duplicateMediaItemSchema),
+	media: duplicateMediaItemSchema.array(),
 });
-export type DuplicateGroup = ark.Output<typeof duplicateGroupSchema>;
+export type DuplicateGroup = typeof duplicateGroupSchema.infer;
 
-export const findDuplicatesResponseSchema = ark.object({
-	groups: ark.array(duplicateGroupSchema),
+export const findDuplicatesResponseSchema = type({
+	groups: duplicateGroupSchema.array(),
 });
-export type FindDuplicatesResponse = ark.Output<
-	typeof findDuplicatesResponseSchema
->;
+export type FindDuplicatesResponse = typeof findDuplicatesResponseSchema.infer;
 
 /** Duplicate search, optionally restricted to a single source. */
-export const findDuplicatesRequestSchema = ark.object({
-	mediaSourceId: ark.uuid().optional(),
+export const findDuplicatesRequestSchema = type({
+	"mediaSourceId?": "string.uuid",
 });
-export type FindDuplicatesRequest = ark.Output<
-	typeof findDuplicatesRequestSchema
->;
+export type FindDuplicatesRequest = typeof findDuplicatesRequestSchema.infer;
 
 /** Applies a partial update to selected media in one source. */
-export const bulkEditMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid("Invalid source ID format"),
-	mediaIds: ark
-		.array(ark.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
+export const bulkEditMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
 	updates: updateMediaRequestSchema,
 });
-export type BulkEditMediaRequest = ark.Output<
-	typeof bulkEditMediaRequestSchema
->;
+export type BulkEditMediaRequest = typeof bulkEditMediaRequestSchema.infer;
 
-export const bulkDeleteMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid("Invalid source ID format"),
-	mediaIds: ark
-		.array(ark.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
+export const bulkDeleteMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
 });
-export type BulkDeleteMediaRequest = ark.Output<
-	typeof bulkDeleteMediaRequestSchema
->;
+export type BulkDeleteMediaRequest = typeof bulkDeleteMediaRequestSchema.infer;
 
 /** Moves selected media to a destination path within the source. */
-export const bulkMoveMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid("Invalid source ID format"),
-	mediaIds: ark
-		.array(ark.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	destinationPath: ark.string().min(1, "Destination path is required"),
+export const bulkMoveMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	destinationPath: type.string.atLeastLength(1, "Destination path is required"),
 });
-export type BulkMoveMediaRequest = ark.Output<
-	typeof bulkMoveMediaRequestSchema
->;
+export type BulkMoveMediaRequest = typeof bulkMoveMediaRequestSchema.infer;
 
 /** Adds and removes tag IDs on selected media. */
-export const bulkTagMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid("Invalid source ID format"),
-	mediaIds: ark
-		.array(ark.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	tagsToAdd: ark.array(ark.uuid("Invalid tag ID format")),
-	tagsToRemove: ark.array(ark.uuid("Invalid tag ID format")),
+export const bulkTagMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	tagsToAdd: uuidSchema.message("Invalid tag ID format").array(),
+	tagsToRemove: uuidSchema.message("Invalid tag ID format").array(),
 });
-export type BulkTagMediaRequest = ark.Output<typeof bulkTagMediaRequestSchema>;
+export type BulkTagMediaRequest = typeof bulkTagMediaRequestSchema.infer;
 
-export const updatePositiveMediaTagsSchema = ark.object({
-	mediaSourceId: ark.uuid(),
-	mediaId: ark.uuid(),
-	expected: ark.array(ark.object({ id: ark.uuid(), name: ark.string() })),
-	entries: ark.array(
-		ark.object({
-			name: ark.string().trim().min(1),
-			fromDictionary: ark.boolean(),
-		}),
-	),
+export const updatePositiveMediaTagsSchema = type({
+	mediaSourceId: "string.uuid",
+	mediaId: "string.uuid",
+	expected: type({ id: "string.uuid", name: "string" }).array(),
+	entries: type({
+		name: type("string.trim").to("string >= 1"),
+		fromDictionary: "boolean",
+	}).array(),
 });
-export type UpdatePositiveMediaTags = ark.Output<
-	typeof updatePositiveMediaTagsSchema
->;
+export type UpdatePositiveMediaTags =
+	typeof updatePositiveMediaTagsSchema.infer;
 
 /** Outcome of one item; messages are safe public text, never storage paths or exception details. */
-export const bulkMediaItemResultSchema = ark.discriminatedUnion("status", [
-	ark.object({ mediaId: ark.uuid(), status: ark.literal("succeeded") }),
-	ark.object({
-		mediaId: ark.uuid(),
-		status: ark.literal("failed"),
-		error: ark.string(),
-		retryable: ark.boolean().optional(),
-	}),
-	ark.object({
-		mediaId: ark.uuid(),
-		status: ark.literal("not_processed"),
-		error: ark.string(),
-	}),
-]);
-export type BulkMediaItemResult = ark.Output<typeof bulkMediaItemResultSchema>;
-export const bulkMediaOperationResultSchema = ark.object({
-	success: ark.boolean(),
-	items: ark.array(bulkMediaItemResultSchema),
+export const bulkMediaItemResultSchema = type({
+	mediaId: "string.uuid",
+	status: "'succeeded'",
+})
+	.or({
+		mediaId: "string.uuid",
+		status: "'failed'",
+		error: "string",
+		"retryable?": "boolean",
+	})
+	.or({
+		mediaId: "string.uuid",
+		status: "'not_processed'",
+		error: "string",
+	});
+export type BulkMediaItemResult = typeof bulkMediaItemResultSchema.infer;
+export const bulkMediaOperationResultSchema = type({
+	success: "boolean",
+	items: bulkMediaItemResultSchema.array(),
 });
-export type BulkMediaOperationResult = ark.Output<
-	typeof bulkMediaOperationResultSchema
->;
+export type BulkMediaOperationResult =
+	typeof bulkMediaOperationResultSchema.infer;
 
 /** Copies selected media to another source. */
-export const bulkCopyToSourceMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid("Invalid source ID format"),
-	mediaIds: ark
-		.array(ark.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	targetSourceId: ark.uuid("Invalid target source ID format"),
+export const bulkCopyToSourceMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	targetSourceId: uuidSchema.message("Invalid target source ID format"),
 });
-export type BulkCopyToSourceMediaRequest = ark.Output<
-	typeof bulkCopyToSourceMediaRequestSchema
->;
+export type BulkCopyToSourceMediaRequest =
+	typeof bulkCopyToSourceMediaRequestSchema.infer;
 
 /** Moves selected media to another source. */
-export const bulkMoveToSourceMediaRequestSchema = ark.object({
-	mediaSourceId: ark.uuid("Invalid source ID format"),
-	mediaIds: ark
-		.array(ark.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	targetSourceId: ark.uuid("Invalid target source ID format"),
+export const bulkMoveToSourceMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	targetSourceId: uuidSchema.message("Invalid target source ID format"),
 });
-export type BulkMoveToSourceMediaRequest = ark.Output<
-	typeof bulkMoveToSourceMediaRequestSchema
->;
+export type BulkMoveToSourceMediaRequest =
+	typeof bulkMoveToSourceMediaRequestSchema.infer;

@@ -1,28 +1,57 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import {
+	coercedDateSchema,
+	nullableCoercedDateSchema,
+	strictDateSchema,
+	toDateOrNull,
+	uuidSchema,
+} from "../shared/primitives";
 
-export const newProjectSchema = ark.object({
-	name: ark.string().min(1, "Project name is required"),
-	description: ark.string().optional(),
+const projectNameSchema = type.string.atLeastLength(
+	1,
+	"Project name is required",
+);
+
+const optionalNullableCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDateOrNull(value)))
+	.to(strictDateSchema.or("null | undefined"))
+	.configure({
+		jsonSchema: {
+			anyOf: [
+				{
+					type: "string",
+					format: "date-time",
+					"x-native-type": "date",
+				},
+				{ type: "null" },
+			],
+		},
+	});
+
+export const newProjectSchema = type({
+	name: projectNameSchema,
+	"description?": "string",
 });
 
 /** Partial project update; null archivedAt clears the archive timestamp. */
-export const updateProjectSchema = ark.object({
-	name: ark.string().min(1, "Project name is required").optional(),
-	description: ark.string().optional(),
-	archivedAt: ark.coerce.date().nullable().optional(),
+export const updateProjectSchema = type({
+	"name?": projectNameSchema,
+	"description?": "string",
+	"archivedAt?": optionalNullableCoercedDateSchema,
 });
 
-export type NewProject = ark.Output<typeof newProjectSchema>;
-export type UpdateProject = ark.Output<typeof updateProjectSchema>;
+export type NewProject = typeof newProjectSchema.infer;
+export type UpdateProject = typeof updateProjectSchema.infer;
 
-export const projectSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
-	archivedAt: ark.coerce.date().nullable(),
-	mediaCount: ark.number().int().nonnegative().optional(),
+export const projectSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	archivedAt: nullableCoercedDateSchema,
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
 });
 
-export type Project = ark.Output<typeof projectSchema>;
+export type Project = typeof projectSchema.infer;

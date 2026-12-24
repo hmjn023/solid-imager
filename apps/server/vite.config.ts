@@ -1,4 +1,4 @@
-import { createNodeHost, precompileModule, renderDiagnostic } from "@ark/aot";
+import { precompile } from "@ark/aot/unplugin";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -285,37 +285,6 @@ const nitroSsrCodeSplittingPlugin = (): Plugin => ({
 	},
 });
 
-// Only static domain validators can run standalone. Composed contracts also
-// need ArkType's full runtime for defaults, transforms and recursive schemas.
-function precompileDomainSchemas(): Plugin {
-	const host = createNodeHost({});
-	return {
-		name: "solid-imager:arktype",
-		enforce: "pre",
-		apply: "build",
-		transform(source, id) {
-			if (
-				!id.includes("/packages/core/src/domain/") ||
-				!id.endsWith(".ts") ||
-				!source.includes('from "arktype"')
-			)
-				return;
-			const result = precompileModule(source, id, host, {
-				inline: true,
-				prune: false,
-			});
-			for (const diagnostic of result.diagnostics) {
-				if (diagnostic.severity === "error")
-					this.error(renderDiagnostic(diagnostic));
-				else this.warn(renderDiagnostic(diagnostic));
-			}
-			for (const dependency of result.dependencies)
-				this.addWatchFile(dependency);
-			return { code: result.code, map: result.map };
-		},
-	};
-}
-
 export default defineConfig({
 	root: __dirname,
 	cacheDir: viteCacheDir,
@@ -403,7 +372,7 @@ export default defineConfig({
 				tmpDir: routerTmpDir,
 			},
 		}),
-		precompileDomainSchemas(),
+		precompile.vite(),
 		solidPlugin({ ssr: true }),
 	],
 	optimizeDeps: {

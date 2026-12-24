@@ -1,22 +1,9 @@
+import { type } from "arktype";
 import { expect, it } from "vitest";
 import {
 	embeddingResponseSchema,
 	EMBEDDING_GEMMA_DIMENSIONS,
 } from "../search/embedding";
-import {
-	embeddingOutput,
-	distancesOutput,
-	healthOutput,
-	vectorStatusOutput,
-	targetCountOutput,
-	mediaCcipOutput,
-	startJobOutput,
-} from "./ai-output";
-import {
-	regionsOutput,
-	regionSearchOutput,
-	regionTargetsOutput,
-} from "./region-output";
 import { regionSchema, regionTargetSchema } from "./regions";
 import {
 	aiHealthResponseSchema,
@@ -32,9 +19,9 @@ const id = "0192d9ad-90b7-7bf3-b101-e923456789ab";
 it("requires a finite nonzero embedding with the model's dimensions", () => {
 	const zeros = Array.from({ length: EMBEDDING_GEMMA_DIMENSIONS }, () => 0);
 	const feature = zeros.with(0, 1);
-	expect(embeddingOutput.assert({ feature, extra: true })).toStrictEqual(
-		embeddingResponseSchema.parse({ feature }),
-	);
+	expect(
+		embeddingResponseSchema.assert({ feature, extra: true }),
+	).toStrictEqual({ feature });
 	for (const invalid of [
 		zeros,
 		feature.slice(1),
@@ -43,30 +30,25 @@ it("requires a finite nonzero embedding with the model's dimensions", () => {
 		feature.with(1, NaN),
 	]) {
 		expect(
-			embeddingResponseSchema.safeParse({ feature: invalid }).success,
-		).toBe(false);
-		expect(() => embeddingOutput.assert({ feature: invalid })).toThrow();
+			embeddingResponseSchema({ feature: invalid }) instanceof type.errors,
+		).toBe(true);
 	}
 	const result = { distances: [0, 0.5], extra: true };
-	expect(distancesOutput.assert(result)).toStrictEqual(
-		ccipDistancesResponseSchema.parse(result),
-	);
+	expect(ccipDistancesResponseSchema.assert(result)).toStrictEqual({
+		distances: [0, 0.5],
+	});
 });
 
 it("preserves job IDs, optional CCIP timestamps and AI health", () => {
 	const start = { success: true, message: "ok" };
-	expect(mediaCcipOutput.assert(start)).toStrictEqual(
-		mediaCcipResponseSchema.parse(start),
-	);
-	expect(() => startJobOutput.assert(start)).toThrow();
+	expect(mediaCcipResponseSchema.assert(start)).toStrictEqual(start);
+	expect(() => startCcipExtractionResponseSchema.assert(start)).toThrow();
 	const job = { ...start, jobId: id };
-	expect(startJobOutput.assert(job)).toStrictEqual(
-		startCcipExtractionResponseSchema.parse(job),
-	);
+	expect(startCcipExtractionResponseSchema.assert(job)).toStrictEqual(job);
 	const count = { count: 0, extra: true };
-	expect(targetCountOutput.assert(count)).toStrictEqual(
-		batchTargetCountResponseSchema.parse(count),
-	);
+	expect(batchTargetCountResponseSchema.assert(count)).toStrictEqual({
+		count: 0,
+	});
 	const health = {
 		mode: "local",
 		status: "available",
@@ -74,9 +56,10 @@ it("preserves job IDs, optional CCIP timestamps and AI health", () => {
 		message: null,
 		latencyMs: null,
 	};
-	expect(healthOutput.assert(health)).toStrictEqual(
-		aiHealthResponseSchema.parse(health),
-	);
+	expect(aiHealthResponseSchema.assert(health)).toStrictEqual({
+		...health,
+		checkedAt: new Date(1),
+	});
 	for (const fields of [
 		{},
 		{ extractedAt: undefined },
@@ -84,12 +67,13 @@ it("preserves job IDs, optional CCIP timestamps and AI health", () => {
 		{ extractedAt: "2026-01-02T00:00:00Z" },
 	]) {
 		const status = { status: "ready", ...fields };
-		expect(vectorStatusOutput.assert(status)).toStrictEqual(
-			ccipVectorStatusSchema.parse(status),
-		);
+		const parsed = ccipVectorStatusSchema.assert(status);
+		if (fields.extractedAt !== undefined) {
+			expect(parsed.extractedAt).toStrictEqual(new Date(fields.extractedAt));
+		}
 	}
 	expect(() =>
-		vectorStatusOutput.assert({ status: "ready", extractedAt: "bad" }),
+		ccipVectorStatusSchema.assert({ status: "ready", extractedAt: "bad" }),
 	).toThrow();
 });
 
@@ -125,17 +109,21 @@ it("validates region bounds and strips private fields on nested links", () => {
 		viewedAt: null,
 		links: [link],
 	};
-	expect(regionTargetsOutput.assert([link])).toStrictEqual([
-		regionTargetSchema.parse(link),
+	expect(regionTargetSchema.array().assert([link])).toStrictEqual([
+		{ kind: "tag", id, name: "tag" },
 	]);
-	const expected = regionSchema.parse(row);
-	expect(regionsOutput.assert([row])).toStrictEqual([expected]);
-	expect(regionSearchOutput.assert([row])).toStrictEqual([
+	const expected = regionSchema.assert(row);
+	expect(expected).not.toHaveProperty("mediaSourceId");
+	expect(expected.box).not.toHaveProperty("extra");
+	expect(expected.links[0]).not.toHaveProperty("extra");
+	const sourcedRegionSchema = regionSchema.merge({
+		mediaSourceId: "string.uuid",
+	});
+	expect(sourcedRegionSchema.array().assert([row])).toStrictEqual([
 		{ ...expected, mediaSourceId: id },
 	]);
 	for (const change of [{ x: 0.21 }, { height: 0 }, { y: -1 }]) {
 		const invalid = { ...row, box: { ...box, ...change } };
-		expect(regionSchema.safeParse(invalid).success).toBe(false);
-		expect(() => regionsOutput.assert([invalid])).toThrow();
+		expect(regionSchema(invalid) instanceof type.errors).toBe(true);
 	}
 });

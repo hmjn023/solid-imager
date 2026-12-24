@@ -1,49 +1,56 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 import { mediaSortSchema } from "./sort";
 import { searchGroupSchema } from "./criteria";
 import { similarityModelSchema, similarityScopeSchema } from "./embedding";
 
+export const searchModeSchema = type("'simple' | 'pro'");
+export const searchSortOrderSchema = type("'asc' | 'desc'");
+export const similarityTopKSchema = type(
+	"1 <= number.integer <= 9007199254740991",
+);
+
 /** Search UI state shared across simple, advanced and similarity search modes. */
-export const searchStateSchema = ark.object({
+export const searchStateSchema = type({
 	// Modes
-	mode: ark.enum(["simple", "pro"]),
-	activePresetId: ark.number().nullable(),
+	mode: searchModeSchema,
+	activePresetId: "number | null",
 
 	// Filters (Simple Mode)
-	searchQuery: ark.string(),
-	selectedTags: ark.array(ark.string()),
-	excludeTags: ark.array(ark.string()),
-	tagMode: ark.enum(["and", "or"]),
-	selectedSource: ark.string(),
-	selectedProjects: ark.array(ark.string()),
-	selectedIps: ark.array(ark.string()),
-	selectedCharacters: ark.array(ark.string()),
-	selectedAuthors: ark.array(ark.string()),
+	searchQuery: "string",
+	selectedTags: "string[]",
+	excludeTags: "string[]",
+	tagMode: "'and' | 'or'",
+	selectedSource: "string",
+	selectedProjects: "string[]",
+	selectedIps: "string[]",
+	selectedCharacters: "string[]",
+	selectedAuthors: "string[]",
 
 	// Filters (Pro Mode)
-	advancedCondition: searchGroupSchema.nullable(),
+	advancedCondition: searchGroupSchema.or("null"),
 
 	// Similarity ordering
-	similarityAnchorMediaId: ark.uuid().nullable(),
-	similarityAnchorRegionId: ark.uuid().nullable().default(null),
-	similarityTopK: ark.number().int().min(1),
+	similarityAnchorMediaId: "string.uuid | null",
+	similarityAnchorRegionId: "string.uuid | null = null",
+	similarityTopK: similarityTopKSchema,
 	similarityModel: similarityModelSchema.default("ccip"),
 	similarityScope: similarityScopeSchema.default("all"),
-	semanticQuery: ark.string().max(2000).default(""),
+	semanticQuery: "string <= 2000 = ''",
 
 	// Pagination
-	limit: ark.number(),
-	offset: ark.number(),
+	limit: "number",
+	offset: "number",
 
 	// Sorting
 	sortBy: mediaSortSchema,
-	sortOrder: ark.enum(["asc", "desc"]),
+	sortOrder: searchSortOrderSchema,
 
 	// Scroll Position
-	scrollY: ark.number(),
+	scrollY: "number",
 });
 
-export type SearchState = ark.Output<typeof searchStateSchema>;
+export type SearchState = typeof searchStateSchema.infer;
 
 /** Default number of similarity candidates considered before pagination. */
 export const DEFAULT_SIMILARITY_TOP_K = 1000;

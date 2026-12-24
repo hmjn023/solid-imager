@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { precompile } from "@ark/aot/unplugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import { defineConfig } from "vite";
@@ -40,6 +41,7 @@ export default defineConfig({
 		}),
 		solidPlugin(),
 		tailwindcss(),
+		precompile.vite({ prune: false }),
 	],
 	define: {
 		"import.meta.env.VITE_API_URL": JSON.stringify(

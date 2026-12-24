@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { createHash } from "node:crypto";
 import { readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
@@ -18,34 +19,38 @@ import {
 	ResourceNotFoundError,
 	ValidationError,
 } from "@solid-imager/core/errors";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { logger } from "~/infrastructure/logger";
 
-const summaryFileSchema = ark
-	.object({
-		formatVersion: ark.literal(1),
-		implementation: ark.string().default("python"),
-		points: ark.number().int().positive(),
-		clusters: ark.number().int().nonnegative(),
-		clustered: ark.number().int().nonnegative(),
-		noise: ark.number().int().nonnegative(),
-		parameters: ark.object({
-			neighbors: ark.number().int().positive(),
-			minClusterSize: ark.number().int().min(2),
-			minSamples: ark.number().int().positive(),
-			selectionMethod: ark.enum(["eom", "leaf"]),
-		}),
-		graphSnapshot: ark.object({
-			soloOnly: ark.boolean().default(false),
-			checksums: ark.object({
-				"media.jsonl": ark.string().regex(/^[a-f0-9]{64}$/),
-			}),
-		}),
-	})
-	.refine(
-		(value) => value.clustered + value.noise === value.points,
-		"解析件数が一致しません。",
-	);
+const summaryFileSchema = type({
+	formatVersion: "1",
+	implementation: "string = 'python'",
+	points: "1 <= number.integer <= 9007199254740991",
+	clusters: "0 <= number.integer <= 9007199254740991",
+	clustered: "0 <= number.integer <= 9007199254740991",
+	noise: "0 <= number.integer <= 9007199254740991",
+	parameters: {
+		neighbors: "1 <= number.integer <= 9007199254740991",
+		minClusterSize: "2 <= number.integer <= 9007199254740991",
+		minSamples: "1 <= number.integer <= 9007199254740991",
+		selectionMethod: "'eom' | 'leaf'",
+	},
+	graphSnapshot: {
+		soloOnly: "boolean = false",
+		checksums: {
+			"media.jsonl": /^[a-f0-9]{64}$/,
+		},
+	},
+}).narrow(
+	(value, ctx) =>
+		value.clustered + value.noise === value.points ||
+		ctx.reject({ message: "解析件数が一致しません。" }),
+);
+
+const graphFileSchema = type({
+	status: "'complete'",
+	checksums: { "media.jsonl": "string" },
+});
 
 export function characterClusteringRoot(): string {
 	if (process.env.CHARACTER_CLUSTERING_DIR)
@@ -100,7 +105,7 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 			for (const entry of entries) {
 				if (
 					!entry.isDirectory() ||
-					!clusteringRunIdSchema.safeParse(entry.name).success
+					clusteringRunIdSchema(entry.name) instanceof type.errors
 				)
 					continue;
 				result.push(entry.name);
@@ -110,7 +115,7 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 					const id = `${entry.name}/${child.name}`;
 					if (
 						child.isDirectory() &&
-						clusteringRunIdSchema.safeParse(id).success
+						!(clusteringRunIdSchema(id) instanceof type.errors)
 					)
 						result.push(id);
 				}
@@ -124,9 +129,9 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 	}
 
 	private async readSummary(id: string) {
-		clusteringRunIdSchema.parse(id);
+		clusteringRunIdSchema.assert(id);
 		const filename = await this.safeFile(`${id}/summary.json`);
-		const data = summaryFileSchema.parse(
+		const data = summaryFileSchema.assert(
 			JSON.parse(await readFile(filename, "utf8")),
 		);
 		const info = await stat(filename);
@@ -171,13 +176,13 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 		for (const id of await this.directories()) {
 			try {
 				const filename = await this.safeFile(`${id}/graph.json`);
-				const graph = ark
-					.object({
-						status: ark.literal("complete"),
-						checksums: ark.object({ "media.jsonl": ark.string() }),
-					})
-					.safeParse(JSON.parse(await readFile(filename, "utf8")));
-				if (graph.success && graph.data.checksums["media.jsonl"] === cohortId)
+				const graph = graphFileSchema(
+					JSON.parse(await readFile(filename, "utf8")),
+				);
+				if (
+					!(graph instanceof type.errors) &&
+					graph.checksums["media.jsonl"] === cohortId
+				)
 					return await this.safeFile(`${id}/media.jsonl`);
 			} catch (error) {
 				if (!isMissing(error))
@@ -257,7 +262,7 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 				);
 			const records = new Map<string, ClusteringSnapshotMedia>();
 			for (const line of bytes.toString("utf8").trim().split("\n")) {
-				const record = clusteringSnapshotMediaSchema.parse(JSON.parse(line));
+				const record = clusteringSnapshotMediaSchema.assert(JSON.parse(line));
 				if (records.has(record.embedding_id))
 					throw new ValidationError("画像一覧に重複があります。");
 				records.set(record.embedding_id, record);
@@ -276,7 +281,7 @@ export class FileCharacterClusteringResultsStore implements ICharacterClustering
 		for (const line of (await readFile(assignmentsPath, "utf8"))
 			.trim()
 			.split("\n")) {
-			const assignment = clusteringAssignmentSchema.parse(JSON.parse(line));
+			const assignment = clusteringAssignmentSchema.assert(JSON.parse(line));
 			const record = cached.records.get(assignment.embeddingId);
 			if (
 				!record ||

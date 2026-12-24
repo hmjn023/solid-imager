@@ -1,7 +1,9 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import { isPlainObject, uuidSchema } from "../shared/primitives";
 import {
-	pixivCardSchema,
 	pixivBookmarkChangeSchema,
+	pixivCardIdSchema,
 	pixivRelatedRequestSchema,
 } from "./pixiv";
 import {
@@ -10,69 +12,63 @@ import {
 	pixivUserIdSchema,
 } from "./pixiv-session";
 import {
-	externalSearchSchema,
+	externalSearchPageSchema,
 	pixivBookmarkVisibilitySchema,
 	pixivBookmarksRequestSchema,
 	pixivFeedSchema,
 } from "./search";
 
-const artworkIdSchema = pixivCardSchema.pick({ id: true });
-const pageSchema = externalSearchSchema.shape.page;
+const artworkIdSchema = type({ id: pixivCardIdSchema });
 
 // The extension accepts Viewer operations; upstream paths, headers and methods
 // are selected by the packaged Pixiv client within the Pixiv tab.
-const operationSchema = ark.discriminatedUnion("operation", [
-	ark.object({ operation: ark.literal("account") }),
-	ark.object({ operation: ark.literal("artwork"), input: artworkIdSchema }),
-	ark.object({
-		operation: ark.literal("related"),
+const operationSchema = type({ operation: "'account'" })
+	.or({ operation: "'artwork'", input: artworkIdSchema })
+	.or({
+		operation: "'related'",
 		input: pixivRelatedRequestSchema,
-	}),
-	ark.object({
-		operation: ark.literal("search"),
-		input: ark.object({
-			word: ark.string().max(4000),
-			page: pageSchema,
-			feed: pixivFeedSchema.optional(),
-		}),
-	}),
-	ark.object({
-		operation: ark.literal("userWorks"),
-		input: ark.object({ userId: pixivUserIdSchema, page: pageSchema }),
-	}),
-	ark.object({
-		operation: ark.literal("bookmarks"),
+	})
+	.or({
+		operation: "'search'",
+		input: {
+			word: "string <= 4000",
+			page: externalSearchPageSchema.default(1),
+			"feed?": pixivFeedSchema,
+		},
+	})
+	.or({
+		operation: "'userWorks'",
+		input: {
+			userId: pixivUserIdSchema,
+			page: externalSearchPageSchema.default(1),
+		},
+	})
+	.or({
+		operation: "'bookmarks'",
 		input: pixivBookmarksRequestSchema,
-	}),
-	ark.object({
-		operation: ark.literal("bookmarkTags"),
-		input: ark.object({ visibility: pixivBookmarkVisibilitySchema }),
-	}),
-	ark.object({
-		operation: ark.literal("bookmarkState"),
+	})
+	.or({
+		operation: "'bookmarkTags'",
+		input: { visibility: pixivBookmarkVisibilitySchema },
+	})
+	.or({
+		operation: "'bookmarkState'",
 		input: artworkIdSchema,
-	}),
-	ark.object({
-		operation: ark.literal("setBookmark"),
+	})
+	.or({
+		operation: "'setBookmark'",
 		input: pixivBookmarkChangeSchema,
-	}),
-]);
-export type PixivBrowserOperation = ark.Output<typeof operationSchema>;
-export const pixivBrowserTaskSchema = ark.object({
-	id: ark.uuid(),
+	});
+export type PixivBrowserOperation = typeof operationSchema.infer;
+export const pixivBrowserTaskSchema = type({
+	id: uuidSchema,
 	request: operationSchema,
 });
 
-export const pixivBrowserFailureSchema = ark.enum([
-	"UNAUTHORIZED",
-	"BLOCKED",
-	"TOO_MANY_REQUESTS",
-	"NOT_FOUND",
-	"FORBIDDEN",
-	"CONFLICT",
-	"BAD_GATEWAY",
-]);
-export type PixivBrowserFailure = ark.Output<typeof pixivBrowserFailureSchema>;
+export const pixivBrowserFailureSchema = type(
+	"'UNAUTHORIZED' | 'BLOCKED' | 'TOO_MANY_REQUESTS' | 'NOT_FOUND' | 'FORBIDDEN' | 'CONFLICT' | 'BAD_GATEWAY'",
+);
+export type PixivBrowserFailure = typeof pixivBrowserFailureSchema.infer;
 export function endsPixivBrowserConnection(code: PixivBrowserFailure) {
 	return (
 		code === "UNAUTHORIZED" ||
@@ -81,25 +77,30 @@ export function endsPixivBrowserConnection(code: PixivBrowserFailure) {
 	);
 }
 
-export const pixivBrowserResultSchema = ark.object({
-	id: ark.uuid(),
-	result: ark.discriminatedUnion("ok", [
-		ark.object({ ok: ark.literal(true), data: ark.unknown() }),
-		ark.object({ ok: ark.literal(false), code: pixivBrowserFailureSchema }),
-	]),
+const pixivBrowserResultOutcomeSchema = type({
+	ok: "true",
+	data: "unknown",
+}).or({
+	ok: "false",
+	code: pixivBrowserFailureSchema,
 });
-export type PixivBrowserResult = ark.Output<typeof pixivBrowserResultSchema>;
 
-export const pixivBrowserIssueSchema = ark.object({
+export const pixivBrowserResultSchema = type({
+	id: uuidSchema,
+	result: pixivBrowserResultOutcomeSchema,
+});
+export type PixivBrowserResult = typeof pixivBrowserResultSchema.infer;
+
+export const pixivBrowserIssueSchema = type({
 	userId: pixivUserIdSchema,
 });
-export const pixivBrowserCredentialsSchema = pixivCodeSchema.extend({
+export const pixivBrowserCredentialsSchema = pixivCodeSchema.merge({
 	key: pixivSessionSecretSchema,
 });
-export const pixivBrowserPollInputSchema = ark.object({
-	result: pixivBrowserResultSchema.optional(),
-});
-export const pixivBrowserPollOutputSchema = ark.object({
-	state: ark.enum(["waiting", "connected", "closed"]),
-	task: pixivBrowserTaskSchema.nullable(),
+export const pixivBrowserPollInputSchema = type({
+	"result?": pixivBrowserResultSchema,
+}).narrow(isPlainObject);
+export const pixivBrowserPollOutputSchema = type({
+	state: "'waiting' | 'connected' | 'closed'",
+	task: pixivBrowserTaskSchema.or("null"),
 });

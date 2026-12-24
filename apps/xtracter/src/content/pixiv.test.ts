@@ -353,7 +353,7 @@ describe("Pixiv ugoira metadata", () => {
 			artworkId,
 		);
 		expect(items).toHaveLength(1);
-		const item = downloadItemSchema.parse(items?.[0]);
+		const item = downloadItemSchema.assert(items?.[0]);
 		expect(item.targetUrl).toBe(ugoiraUrl);
 		expect(item.sourceUrls).toEqual([ugoiraUrl, artworkUrl]);
 		expect(item.ugoira).toEqual({ frames: ugoiraResponse().body.frames });

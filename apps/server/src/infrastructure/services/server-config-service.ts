@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +11,7 @@ import {
 	defaultAppConfig,
 } from "@solid-imager/core/config";
 import { isRecord } from "@solid-imager/core/utils";
+import { type } from "arktype";
 import { logger } from "~/infrastructure/logger";
 
 type ConfigChangeListener = (config: AppConfig) => void;
@@ -58,12 +60,12 @@ export class ServerConfigService implements IConfigService {
 					);
 				}
 
-				const parsedFromFile = AppConfigSchema.safeParse(fileContent);
-				if (parsedFromFile.success) {
+				const parsedFromFile = AppConfigSchema(fileContent);
+				if (!(parsedFromFile instanceof type.errors)) {
 					// unknown フィールドを保持しつつ新しいスキーマデフォルトをマージ。
-					// safeParse はスキーマ外フィールドを除去するため、直接比較すると
+					// スキーマ検証はスキーマ外フィールドを除去するため、直接比較すると
 					// ユーザーが手動追加したフィールドが原因で常に不一致となる。
-					const merged = this.deepMerge(fileContent, parsedFromFile.data);
+					const merged = this.deepMerge(fileContent, parsedFromFile);
 					if (!isDeepStrictEqual(merged, fileContent)) {
 						fs.writeFileSync(this.configPath, JSON.stringify(merged, null, 2));
 						logger.info("config.json migrated with new default fields");
@@ -85,13 +87,13 @@ export class ServerConfigService implements IConfigService {
 			const mergedConfig = this.deepMerge(fileContent, envOverrides);
 
 			// Validate and Fix
-			const result = AppConfigSchema.safeParse(mergedConfig);
+			const result = AppConfigSchema(mergedConfig);
 
-			if (result.success) {
+			if (!(result instanceof type.errors)) {
 				this.generation++;
-				this.config = result.data;
+				this.config = result;
 			} else {
-				const errors = result.error.issues;
+				const errors = result.issues;
 				logger.error(
 					{ errors },
 					"Invalid configuration detected. Using fallback/defaults where possible.",
@@ -124,15 +126,15 @@ export class ServerConfigService implements IConfigService {
 	private async applyUpdate(newConfig: AppConfigUpdate): Promise<void> {
 		const merged = this.deepMerge(this.config, newConfig);
 
-		const result = AppConfigSchema.safeParse(merged);
-		if (!result.success) {
-			const errors = result.error.issues;
+		const result = AppConfigSchema(merged);
+		if (result instanceof type.errors) {
+			const errors = result.issues;
 			throw new Error(
 				`Invalid configuration update: ${JSON.stringify(errors)}`,
 			);
 		}
 
-		const validatedConfig = result.data;
+		const validatedConfig = result;
 
 		await this.saveToDisk(validatedConfig);
 

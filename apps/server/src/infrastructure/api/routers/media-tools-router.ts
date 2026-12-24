@@ -100,7 +100,7 @@ export const mediaToolsRouter = os.router({
 							directory !== undefined && resolve(directory) === localPath,
 					);
 		const pageEnd = offset + limit;
-		return mediaToolOutputs.list_sources.parse({
+		return mediaToolOutputs.list_sources.assert({
 			sources: matches
 				.toSorted(
 					(a, b) =>
@@ -119,7 +119,7 @@ export const mediaToolsRouter = os.router({
 				{ name, description, type: "local", connectionInfo: { path } },
 				{ context, signal },
 			);
-			return mediaToolOutputs.create_local_source.parse({
+			return mediaToolOutputs.create_local_source.assert({
 				source,
 				scan: "scheduled",
 			});
@@ -144,7 +144,7 @@ export const mediaToolsRouter = os.router({
 				},
 				{ context, signal },
 			);
-			return mediaToolOutputs.search_media.parse({
+			return mediaToolOutputs.search_media.assert({
 				total: result.total,
 				media: result.media.map((media) =>
 					withThumbnail(media, context.mediaOrigin),
@@ -158,7 +158,7 @@ export const mediaToolsRouter = os.router({
 				context,
 				signal,
 			});
-			return mediaToolOutputs.search_similar_media.parse(
+			return mediaToolOutputs.search_similar_media.assert(
 				rankedSearchPage(result, context.mediaOrigin),
 			);
 		},
@@ -169,7 +169,7 @@ export const mediaToolsRouter = os.router({
 				context,
 				signal,
 			});
-			return mediaToolOutputs.search_semantic_media.parse(
+			return mediaToolOutputs.search_semantic_media.assert(
 				rankedSearchPage(result, context.mediaOrigin),
 			);
 		},
@@ -180,7 +180,7 @@ export const mediaToolsRouter = os.router({
 				context,
 				signal,
 			});
-			return mediaToolOutputs.get_media_details.parse({
+			return mediaToolOutputs.get_media_details.assert({
 				...withThumbnail(media, context.mediaOrigin),
 				contentUrl: resolveServerUrl(
 					context.mediaOrigin,

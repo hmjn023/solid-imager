@@ -1,21 +1,29 @@
+import "@solid-imager/core/ark-config";
+import { isSafeRecord } from "@solid-imager/core/primitives";
 import { createFileRoute } from "@tanstack/solid-router";
 import page from "~/infrastructure/api/scalar.html?raw";
 import openApi from "../../../../public/openapi.json?raw";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { createServerOnlyFn } from "@tanstack/solid-start";
+
+const openApiOutlineSchema = type({
+	info: {
+		title: "string",
+		version: "string",
+		description: "string",
+	},
+	paths: type({
+		"+": "ignore",
+		"[string]": type({
+			"+": "ignore",
+			"[string]": "unknown",
+		}).narrow(isSafeRecord),
+	}).narrow(isSafeRecord),
+});
 
 const render = createServerOnlyFn(() => {
 	const document = JSON.parse(openApi);
-	const outline = ark
-		.object({
-			info: ark.object({
-				title: ark.string(),
-				version: ark.string(),
-				description: ark.string(),
-			}),
-			paths: ark.record(ark.string(), ark.record(ark.string(), ark.unknown())),
-		})
-		.parse(document);
+	const outline = openApiOutlineSchema.assert(document);
 	const methods = new Set([
 		"get",
 		"put",

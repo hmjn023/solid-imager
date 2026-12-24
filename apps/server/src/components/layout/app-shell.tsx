@@ -36,9 +36,9 @@ export function AppShell(props: AppShellProps) {
 	const sourcePage = useSourcesPage({
 		actions: {
 			createMediaSource: (data: unknown) =>
-				createMediaSource(mediaSourceInfoSchema.parse(data)),
+				createMediaSource(mediaSourceInfoSchema.assert(data)),
 			updateMediaSource: (id: string, data: unknown) =>
-				updateMediaSource(id, mediaSourceInfoSchema.parse(data)),
+				updateMediaSource(id, mediaSourceInfoSchema.assert(data)),
 			deleteMediaSource,
 			syncMediaSources,
 		},

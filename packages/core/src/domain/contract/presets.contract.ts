@@ -1,6 +1,7 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
 import {
 	createPresetRequestSchema,
 	presetSchema,
@@ -18,7 +19,7 @@ export const presetsContract = {
 				description: "保存済みの検索プリセットを一覧で取得します。",
 			}),
 		)
-		.output(ark.array(presetSchema)),
+		.output(presetSchema.array()),
 
 	get: oc
 		.meta(
@@ -30,7 +31,7 @@ export const presetsContract = {
 				description: "数値IDで指定した検索プリセットを取得します。",
 			}),
 		)
-		.input(ark.object({ id: ark.number().int() }))
+		.input(type({ id: "number.integer & number.safe" }))
 		.output(presetSchema),
 
 	getByName: oc
@@ -44,8 +45,8 @@ export const presetsContract = {
 					"プリセット名に一致する検索プリセットを取得します。一致する項目がない場合はnullを返します。",
 			}),
 		)
-		.input(ark.object({ name: ark.string() }))
-		.output(presetSchema.nullable()),
+		.input(type({ name: "string" }))
+		.output(presetSchema.or("null")),
 
 	create: oc
 		.meta(
@@ -72,8 +73,8 @@ export const presetsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.number().int(),
+			type({
+				id: "number.integer & number.safe",
 				data: updatePresetRequestSchema,
 			}),
 		)
@@ -89,6 +90,6 @@ export const presetsContract = {
 				description: "数値IDで指定した検索プリセットを削除します。",
 			}),
 		)
-		.input(ark.object({ id: ark.number().int() }))
-		.output(ark.object({ success: ark.boolean() })),
+		.input(type({ id: "number.integer & number.safe" }))
+		.output(type({ success: "boolean" })),
 };

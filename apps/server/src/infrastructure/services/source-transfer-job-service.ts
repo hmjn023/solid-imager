@@ -29,7 +29,7 @@ export async function processSourceExportJob(
 		throw new Error(`Job ${job.id} missing mediaSourceId`);
 	}
 
-	const payload = sourceExportJobPayloadSchema.parse(job.payload);
+	const payload = sourceExportJobPayloadSchema.assert(job.payload);
 	const dump = await BackupService.createDump(job.mediaSourceId, payload.mode, {
 		includeImages: payload.includeImages,
 		jobId: job.id,
@@ -82,7 +82,7 @@ export async function processSourceRestoreJob(job: Job): Promise<unknown> {
 		throw new Error(`Job ${job.id} missing mediaSourceId`);
 	}
 
-	const payload = sourceRestoreJobPayloadSchema.parse(job.payload);
+	const payload = sourceRestoreJobPayloadSchema.assert(job.payload);
 	if (!isJobTransferPath(job.id, payload.inputPath)) {
 		throw new Error("Invalid source restore input path");
 	}

@@ -53,7 +53,7 @@ test("shared search selection, bulk dialog, copy, move and delete workflows", as
 			params: { limit: 20, offset: 0 },
 		});
 		expect(response.ok()).toBe(true);
-		return mediaSearchResponseSchema.parse(await response.json());
+		return mediaSearchResponseSchema.assert(await response.json());
 	};
 	const transfer = async (
 		mediaId: string,
@@ -129,7 +129,7 @@ test("shared search selection, bulk dialog, copy, move and delete workflows", as
 			},
 		});
 		await expect(snapshot).toBeOK();
-		const { id } = captureSearchSnapshotResponseSchema.parse(
+		const { id } = captureSearchSnapshotResponseSchema.assert(
 			await snapshot.json(),
 		);
 		const searchPath = `/search?search=${id}`;

@@ -1,169 +1,190 @@
+import "../../ark.config";
+import { type } from "arktype";
+import {
+	coercedDateSchema,
+	toDateOrNull,
+	uuidSchema,
+} from "../shared/primitives";
+
 /**
  * Sources Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
  */
 
-import * as ark from "../../validation";
+const nullableDateJsonMeta = {
+	jsonSchema: {
+		anyOf: [
+			{
+				type: "string",
+				format: "date-time",
+				"x-native-type": "date",
+			},
+			{ type: "null" },
+		],
+	},
+} as const;
 
-export const mediaSourceIdSchema = ark.uuid({
-	error: "Invalid source ID format",
-});
-export type MedioaSourceId = ark.Output<typeof mediaSourceIdSchema>;
+const optionalNullableCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDateOrNull(value)))
+	.to(type("Date | null | undefined").configure(nullableDateJsonMeta))
+	.configure(nullableDateJsonMeta);
+
+export const mediaSourceIdSchema = uuidSchema.message(
+	"Invalid source ID format",
+	"pattern",
+);
+export type MedioaSourceId = typeof mediaSourceIdSchema.infer;
 
 /** Connection settings for a local filesystem source. */
-export const localConnectionSchema = ark.object({
-	path: ark.string().min(1, "Path is required"),
+export const localConnectionSchema = type({
+	path: type.string.atLeastLength(1, "Path is required"),
 });
-export type LocalConnection = ark.Output<typeof localConnectionSchema>;
+export type LocalConnection = typeof localConnectionSchema.infer;
 
 /** Connection settings for an SFTP source, potentially including credentials. */
-export const sftpConnectionSchema = ark.object({
-	host: ark.string(),
-	port: ark.number().int().positive(),
-	username: ark.string(),
-	password: ark.string().optional(),
-	privateKey: ark.string().optional(),
-	remotePath: ark.string(),
+export const sftpConnectionSchema = type({
+	host: "string",
+	port: "1 <= number.integer <= 9007199254740991",
+	username: "string",
+	"password?": "string",
+	"privateKey?": "string",
+	remotePath: "string",
 });
-export type SftpConnection = ark.Output<typeof sftpConnectionSchema>;
+export type SftpConnection = typeof sftpConnectionSchema.infer;
 
 /** Connection settings for an S3 source, potentially including credentials. */
-export const s3ConnectionSchema = ark.object({
-	region: ark.string(),
-	bucket: ark.string(),
-	accessKeyId: ark.string(),
-	secretAccessKey: ark.string(),
-	prefix: ark.string().optional(),
+export const s3ConnectionSchema = type({
+	region: "string",
+	bucket: "string",
+	accessKeyId: "string",
+	secretAccessKey: "string",
+	"prefix?": "string",
 });
-export type S3Connection = ark.Output<typeof s3ConnectionSchema>;
+export type S3Connection = typeof s3ConnectionSchema.infer;
 
 /** Supported source connection settings; may contain sensitive credentials. */
-export const connectionInfoSchema = ark.union([
-	localConnectionSchema,
-	sftpConnectionSchema,
-	s3ConnectionSchema,
-]);
-export type ConnectionInfo = ark.Output<typeof connectionInfoSchema>;
+export const connectionInfoSchema = localConnectionSchema
+	.or(sftpConnectionSchema)
+	.or(s3ConnectionSchema);
+export type ConnectionInfo = typeof connectionInfoSchema.infer;
 
-export const mediaSourceTypeEnumSchema = ark.enum(["local", "sftp", "s3"]);
-export type MediaSourceTypeEnum = ark.Output<typeof mediaSourceTypeEnumSchema>;
+export const mediaSourceTypeEnumSchema = type("'local' | 'sftp' | 's3'");
+export type MediaSourceTypeEnum = typeof mediaSourceTypeEnumSchema.infer;
 
 /** Synchronization state reported for a media source. */
-export const mediaSourceSyncStateSchema = ark.enum([
-	"idle",
-	"syncing",
-	"error",
-]);
-export type MediaSourceSyncState = ark.Output<
-	typeof mediaSourceSyncStateSchema
->;
+export const mediaSourceSyncStateSchema = type("'idle' | 'syncing' | 'error'");
+export type MediaSourceSyncState = typeof mediaSourceSyncStateSchema.infer;
 
-const syncCounts = {
-	sourceId: ark.uuid(),
-	added: ark.number().int().nonnegative(),
-	deleted: ark.number().int().nonnegative(),
-	failed: ark.number().int().nonnegative(),
-};
+const syncCountsSchema = type({
+	sourceId: uuidSchema,
+	added: "0 <= number.integer <= 9007199254740991",
+	deleted: "0 <= number.integer <= 9007199254740991",
+	failed: "0 <= number.integer <= 9007199254740991",
+});
 
 /** Final outcome of one directory scan, including committed work on partial failure. */
-function syncResult<S extends Record<string, ark.Node>>(extra: S) {
-	const directorySyncCountsSchema = ark.object({ ...extra, ...syncCounts });
-	return ark.discriminatedUnion("success", [
-		directorySyncCountsSchema.extend({ success: ark.literal(true) }),
-		directorySyncCountsSchema.extend({
-			success: ark.literal(false),
-			error: ark.string(),
+export const directorySyncResultSchema = syncCountsSchema
+	.merge({
+		success: "true",
+	})
+	.or(
+		syncCountsSchema.merge({
+			success: "false",
+			error: "string",
 			// Partial: traversal finished and its outcome was saved; only individual
 			// files failed. Fatal: synchronization could not be safely initialized/finalized.
-			failureKind: ark.enum(["partial", "fatal"]),
+			failureKind: "'partial' | 'fatal'",
 		}),
-	]);
-}
-export const directorySyncResultSchema = syncResult({});
-export const sourceSyncResultSchema = syncResult({ id: ark.uuid() });
-export type DirectorySyncResult = ark.Output<typeof directorySyncResultSchema>;
+	);
+
+export const sourceSyncResultSchema = syncCountsSchema
+	.merge({
+		id: uuidSchema,
+		success: "true",
+	})
+	.or(
+		syncCountsSchema.merge({
+			id: uuidSchema,
+			success: "false",
+			error: "string",
+			failureKind: "'partial' | 'fatal'",
+		}),
+	);
+export type DirectorySyncResult = typeof directorySyncResultSchema.infer;
 
 /** Source information and its current synchronization state. */
-export const mediaSourceInfoSchema = ark.object({
-	id: ark.uuid().optional(),
-	name: ark.string(),
-	description: ark.string().nullable(),
+export const mediaSourceInfoSchema = type({
+	"id?": uuidSchema,
+	name: "string",
+	description: "string | null",
 	type: mediaSourceTypeEnumSchema,
 	connectionInfo: connectionInfoSchema,
 });
-export type MediaSourceInfo = ark.Output<typeof mediaSourceInfoSchema>;
+export type MediaSourceInfo = typeof mediaSourceInfoSchema.infer;
 
 /** File system change observed for a media source. */
-export const fileSystemEventSchema = ark.object({
-	type: ark.enum(["added", "deleted", "modified"]),
-	mediaSourceId: ark.string(),
-	filePath: ark.string(),
-	timestamp: ark.coerce.date(),
+export const fileSystemEventSchema = type({
+	type: "'added' | 'deleted' | 'modified'",
+	mediaSourceId: "string",
+	filePath: "string",
+	timestamp: coercedDateSchema,
 });
-export type FileSystemEvent = ark.Output<typeof fileSystemEventSchema>;
+export type FileSystemEvent = typeof fileSystemEventSchema.infer;
 
-export const createDirectoryRequestSchema = ark.object({
-	path: ark.string(),
-	name: ark.string(),
-	recursive: ark.boolean().optional(),
+export const createDirectoryRequestSchema = type({
+	path: "string",
+	name: "string",
+	"recursive?": "boolean",
 });
-export type CreateDirectoryRequest = ark.Output<
-	typeof createDirectoryRequestSchema
->;
+export type CreateDirectoryRequest = typeof createDirectoryRequestSchema.infer;
 
-export const deleteDirectoryRequestSchema = ark.object({
-	path: ark.string(),
-	force: ark.boolean().optional(),
+export const deleteDirectoryRequestSchema = type({
+	path: "string",
+	"force?": "boolean",
 });
-export type DeleteDirectoryRequest = ark.Output<
-	typeof deleteDirectoryRequestSchema
->;
+export type DeleteDirectoryRequest = typeof deleteDirectoryRequestSchema.infer;
 
-export const updateDirectoryRequestSchema = ark.object({
-	oldPath: ark.string(),
-	newPath: ark.string(),
+export const updateDirectoryRequestSchema = type({
+	oldPath: "string",
+	newPath: "string",
 });
-export type UpdateDirectoryRequest = ark.Output<
-	typeof updateDirectoryRequestSchema
->;
+export type UpdateDirectoryRequest = typeof updateDirectoryRequestSchema.infer;
 
-export const cloneSourceRequestSchema = ark.object({
-	newName: ark.string(),
+export const cloneSourceRequestSchema = type({
+	newName: "string",
 });
-export type CloneSourceRequest = ark.Output<typeof cloneSourceRequestSchema>;
+export type CloneSourceRequest = typeof cloneSourceRequestSchema.infer;
 
 // Safe schemas for API responses (masking secrets)
-export const safeSftpConnectionSchema = sftpConnectionSchema.omit({
-	password: true,
-	privateKey: true,
-});
+export const safeSftpConnectionSchema = sftpConnectionSchema.omit(
+	"password",
+	"privateKey",
+);
 
-export const safeS3ConnectionSchema = s3ConnectionSchema.omit({
-	accessKeyId: true,
-	secretAccessKey: true,
-});
+export const safeS3ConnectionSchema = s3ConnectionSchema.omit(
+	"accessKeyId",
+	"secretAccessKey",
+);
 
-export const safeConnectionInfoSchema = ark.union([
-	localConnectionSchema,
-	safeSftpConnectionSchema,
-	safeS3ConnectionSchema,
-]);
+export const safeConnectionInfoSchema = localConnectionSchema
+	.or(safeSftpConnectionSchema)
+	.or(safeS3ConnectionSchema);
 
-export const safeMediaSourceSchema = mediaSourceInfoSchema.extend({
+export const safeMediaSourceSchema = mediaSourceInfoSchema.merge({
 	connectionInfo: safeConnectionInfoSchema,
-	mediaCount: ark.number().int().nonnegative().optional(),
-	syncStatus: mediaSourceSyncStateSchema.optional(),
-	lastSyncStartedAt: ark.coerce.date().nullable().optional(),
-	lastSyncCompletedAt: ark.coerce.date().nullable().optional(),
-	lastSyncError: ark.string().nullable().optional(),
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
+	"syncStatus?": mediaSourceSyncStateSchema,
+	"lastSyncStartedAt?": optionalNullableCoercedDateSchema,
+	"lastSyncCompletedAt?": optionalNullableCoercedDateSchema,
+	"lastSyncError?": "string | null",
 });
 
-export type SafeMediaSource = ark.Output<typeof safeMediaSourceSchema>;
+export type SafeMediaSource = typeof safeMediaSourceSchema.infer;
 
-export const mediaSourceStatusSchema = ark.object({
-	mediaSourceId: ark.uuid(),
-	status: ark.enum(["active", "error"]),
-	message: ark.string().optional(),
-	lastChecked: ark.coerce.date(),
+export const mediaSourceStatusSchema = type({
+	mediaSourceId: uuidSchema,
+	status: "'active' | 'error'",
+	"message?": "string",
+	lastChecked: coercedDateSchema,
 });
-export type MediaSourceStatus = ark.Output<typeof mediaSourceStatusSchema>;
+export type MediaSourceStatus = typeof mediaSourceStatusSchema.infer;

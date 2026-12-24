@@ -1,5 +1,5 @@
+import { TraversalError } from "arktype";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ValidationError } from "@solid-imager/core/validation";
 import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import type { NewMedia } from "~/infrastructure/db/schema";
@@ -135,10 +135,10 @@ describe("listMedia Integration", () => {
 		);
 	});
 
-	it("should throw a ValidationError if mediaSourceId is invalid", async () => {
+	it("should throw a TraversalError if mediaSourceId is invalid", async () => {
 		const invalidSourceId = "invalid-uuid";
 		await expect(
 			MediaService.searchMediaInDirectory(invalidSourceId, directoryPath, {}),
-		).rejects.toBeInstanceOf(ValidationError);
+		).rejects.toBeInstanceOf(TraversalError);
 	});
 });

@@ -1,9 +1,8 @@
 import type { batchParentJobTypes } from "@solid-imager/core/jobs";
-import type * as ark from "@solid-imager/core/validation";
 import type { workerJobSchema } from "./job-payloads";
 
 type RunType =
-	| ark.Output<typeof workerJobSchema>["type"]
+	| (typeof workerJobSchema.infer)["type"]
 	| (typeof batchParentJobTypes)[number]
 	| "import_batch_target";
 export const runDestinations = {

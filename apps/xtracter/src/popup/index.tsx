@@ -7,7 +7,7 @@ import {
 import { PixivConnectionButton, PixivConnectionTab } from "./pixiv-connection";
 import { DEFAULT_API_URL, getClient } from "@ext/api";
 import {
-	downloadItemSchema,
+	downloadItemArraySchema,
 	type DownloadItem,
 	type MediaSource,
 	type ExtendedMessage,
@@ -44,7 +44,7 @@ function Popup() {
 		setStatus(t("moveCopyMediaDialog.loadingSources"));
 		setStatusType("info");
 		try {
-			const resp = sourcesResponseSchema.parse(
+			const resp = sourcesResponseSchema.assert(
 				await chrome.runtime.sendMessage(message),
 			);
 			if (seq !== fetchSeq) return;
@@ -97,7 +97,7 @@ function Popup() {
 					{ type: "GET_METADATA" },
 					(resp: unknown) => {
 						if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
-						else resolve(downloadItemSchema.array().parse(resp ?? []));
+						else resolve(downloadItemArraySchema.assert(resp ?? []));
 					},
 				);
 			});

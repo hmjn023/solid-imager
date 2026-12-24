@@ -1,5 +1,7 @@
+import "@solid-imager/core/ark-config";
+import { uuidSchema } from "@solid-imager/core/primitives";
 import { getErrorMessage } from "@solid-imager/core/utils";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 
 export { getErrorMessage };
 
@@ -12,10 +14,14 @@ export function getServerBaseUrl(url: string): string {
 /**
  * Shared global options for commands
  */
-export const globalOptions = ark.object({
-	remote: ark
-		.string()
-		.default("http://localhost:3000")
-		.describe("Remote server URL"),
-	source: ark.uuid().optional().describe("Media source ID (UUID)"),
+export const globalOptions = type({
+	remote: type("string")
+		.describe("Remote server URL")
+		.default("http://localhost:3000"),
+	"source?": uuidSchema.describe("Media source ID (UUID)"),
 });
+
+export const globalOptionDescriptions = {
+	remote: "Remote server URL",
+	source: "Media source ID (UUID)",
+} as const;

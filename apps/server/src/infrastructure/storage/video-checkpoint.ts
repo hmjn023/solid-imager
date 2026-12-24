@@ -1,31 +1,30 @@
-import * as ark from "@solid-imager/core/validation";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
 
-const downloadMetadataSchema = ark.object({
-	description: ark.string().optional(),
-	title: ark.string().optional(),
-	width: ark.number().optional(),
-	height: ark.number().optional(),
-	dateEpoch: ark.number().optional(),
+const downloadMetadataSchema = type({
+	"description?": "string",
+	"title?": "string",
+	"width?": "number",
+	"height?": "number",
+	"dateEpoch?": "number",
 	// Older in-flight jobs checkpointed the date as YYYYMMDD.
-	upload_date: ark.string().optional(),
+	"upload_date?": "string",
 });
 
-const downloadOutputsSchema = ark.array(
-	ark.object({
-		filePath: ark.string(),
-		targetPath: ark.string(),
-		metadata: downloadMetadataSchema,
-		identity: ark.string().optional(),
-		publishedIdentity: ark.string().optional(),
-		stageId: ark.uuid().optional(),
-	}),
-);
+const downloadOutputsSchema = type({
+	filePath: "string",
+	targetPath: "string",
+	metadata: downloadMetadataSchema,
+	"identity?": "string",
+	"publishedIdentity?": "string",
+	"stageId?": "string.uuid",
+}).array();
 
-export type DownloadOutput = ark.Output<typeof downloadOutputsSchema>[number];
+export type DownloadOutput = (typeof downloadOutputsSchema.infer)[number];
 
-export const videoCheckpointSchema = ark.object({
-	downloadOutputs: downloadOutputsSchema.optional(),
-	nextOutput: ark.number().int().nonnegative().default(0),
-	videoSet: ark.string().optional(),
-	videoCount: ark.number().int().positive().optional(),
+export const videoCheckpointSchema = type({
+	"downloadOutputs?": downloadOutputsSchema,
+	nextOutput: "0 <= number.integer <= 9007199254740991 = 0",
+	"videoSet?": "string",
+	"videoCount?": "1 <= number.integer <= 9007199254740991",
 });

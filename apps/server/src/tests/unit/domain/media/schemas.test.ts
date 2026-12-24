@@ -1,4 +1,5 @@
 import { downloadItemSchema } from "@solid-imager/core/media";
+import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 
 describe("downloadItemSchema", () => {
@@ -18,12 +19,12 @@ describe("downloadItemSchema", () => {
 			userAgent: "Mozilla/5.0",
 		};
 
-		const result = downloadItemSchema.safeParse(validItem);
-		expect(result.success).toBe(true);
+		const result = downloadItemSchema(validItem);
+		expect(result instanceof type.errors).toBe(false);
 	});
 
 	it("rejects an unsupported author platform", () => {
-		const result = downloadItemSchema.safeParse({
+		const result = downloadItemSchema({
 			targetUrl: "https://example.com/image.jpg",
 			authors: [
 				{
@@ -34,7 +35,7 @@ describe("downloadItemSchema", () => {
 			],
 		});
 
-		expect(result.success).toBe(false);
+		expect(result instanceof type.errors).toBe(true);
 	});
 
 	it("should allow missing targetUrl (for restore scenarios)", () => {
@@ -43,8 +44,8 @@ describe("downloadItemSchema", () => {
 			filePath: "images/123.jpg",
 		};
 
-		const result = downloadItemSchema.safeParse(backupItem);
-		expect(result.success).toBe(true);
+		const result = downloadItemSchema(backupItem);
+		expect(result instanceof type.errors).toBe(false);
 	});
 
 	it("should fail if targetUrl is not a valid URL", () => {
@@ -52,10 +53,10 @@ describe("downloadItemSchema", () => {
 			targetUrl: "not-a-url",
 		};
 
-		const result = downloadItemSchema.safeParse(invalidItem);
-		expect(result.success).toBe(false);
-		if (!result.success) {
-			expect(result.error.issues[0].message).toContain("Invalid target URL");
+		const result = downloadItemSchema(invalidItem);
+		expect(result instanceof type.errors).toBe(true);
+		if (result instanceof type.errors) {
+			expect(result.issues[0].message).toContain("Invalid target URL");
 		}
 	});
 
@@ -63,7 +64,7 @@ describe("downloadItemSchema", () => {
 		const minimalItem = {
 			targetUrl: "https://example.com/image.png",
 		};
-		const result = downloadItemSchema.safeParse(minimalItem);
-		expect(result.success).toBe(true);
+		const result = downloadItemSchema(minimalItem);
+		expect(result instanceof type.errors).toBe(false);
 	});
 });

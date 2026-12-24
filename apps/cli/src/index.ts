@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import "@solid-imager/core/ark-config";
 import { commandSchema } from "./command-schema";
 import { Cli } from "incur";
 import { aiCmd } from "./commands/ai.ts";

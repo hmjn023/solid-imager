@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import pino from "pino";
-import { ValidationError } from "@solid-imager/core/validation";
+import { TraversalError } from "arktype";
 import { fit } from "./character-clustering/fit";
 import { compareRuns } from "./character-clustering/compare";
 import { extract } from "./character-clustering/extract";
@@ -78,9 +78,12 @@ try {
 	await main();
 } catch (error) {
 	const logger = pino({ level: "error" }, pino.destination(2));
-	if (error instanceof ValidationError)
+	if (error instanceof TraversalError)
 		logger.error(
-			{ issues: error.issues.slice(0, 5), issueCount: error.issues.length },
+			{
+				issues: error.arkErrors.issues.slice(0, 5),
+				issueCount: error.arkErrors.issues.length,
+			},
 			"Invalid clustering input",
 		);
 	else logger.error({ err: error }, "Character clustering failed");

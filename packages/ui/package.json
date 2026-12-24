@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "ark": {
+    "aot": true
+  },
   "exports": {
     "./accordion": "./src/primitives/accordion.tsx",
     "./ai-tagging-modal": "./src/media/ai-tagging-modal.tsx",
@@ -124,6 +127,7 @@
     "@tanstack/virtual-core": "3.22.2",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/solid": "0.1.0-beta.26",
+    "arktype": "3.0.11",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "media-chrome": "^4.19.5",

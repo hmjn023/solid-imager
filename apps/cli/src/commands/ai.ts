@@ -1,21 +1,30 @@
+import "@solid-imager/core/ark-config";
 import { commandSchema } from "../command-schema";
 import { renderStatus } from "./human-output";
 import { Cli } from "incur";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { getClient } from "../orpc-client.ts";
-import { getErrorMessage, globalOptions } from "../utils.ts";
+import {
+	getErrorMessage,
+	globalOptionDescriptions,
+	globalOptions,
+} from "../utils.ts";
 
 import type { BasicContext } from "./media.ts";
 
-const tagArgs = ark.object({ mediaId: ark.string() });
-const tagOptions = globalOptions.extend({
-	mediaSourceId: ark
-		.string()
-		.describe("The source ID of the media (required by API)"),
+const tagArgs = type({ mediaId: "string" });
+const tagOptions = globalOptions.merge({
+	mediaSourceId: type("string").describe(
+		"The source ID of the media (required by API)",
+	),
 });
+const tagOptionDescriptions = {
+	...globalOptionDescriptions,
+	mediaSourceId: "The source ID of the media (required by API)",
+} as const;
 
 export const tagHandler = async (
-	c: BasicContext<ark.Output<typeof tagArgs>, ark.Output<typeof tagOptions>>,
+	c: BasicContext<typeof tagArgs.infer, typeof tagOptions.infer>,
 ) => {
 	const rpc = getClient(c.options.remote);
 	try {
@@ -30,7 +39,7 @@ export const tagHandler = async (
 };
 
 export const statusHandler = async (
-	c: BasicContext<Record<string, never>, ark.Output<typeof globalOptions>>,
+	c: BasicContext<Record<string, never>, typeof globalOptions.infer>,
 ) => {
 	try {
 		const details = await getClient(c.options.remote)
@@ -52,12 +61,12 @@ export const aiCmd = Cli.create("ai", { description: "AI processing tools" })
 	.command("tag", {
 		description: "Trigger AI tagging for a remote media file",
 		args: commandSchema(tagArgs),
-		options: commandSchema(tagOptions),
+		options: commandSchema(tagOptions, tagOptionDescriptions),
 		run: tagHandler,
 	})
 	.command("status", {
 		description: "Check AI service health",
-		options: commandSchema(globalOptions),
+		options: commandSchema(globalOptions, globalOptionDescriptions),
 		run: statusHandler,
 		render: renderStatus,
 	});

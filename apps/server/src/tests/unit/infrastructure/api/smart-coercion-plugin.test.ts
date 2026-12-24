@@ -1,9 +1,11 @@
+import "@solid-imager/core/ark-config";
 import { openapi } from "@orpc/openapi";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { implement, os } from "@orpc/server";
 import { aiContract } from "@solid-imager/core/contract";
 import { mediaSearchRequestSchema } from "@solid-imager/core/media";
-import * as ark from "@solid-imager/core/validation";
+import { fileSchema, strictDateSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { expect, it, vi } from "vitest";
 import { schemaConverter } from "~/infrastructure/api/schema-converter";
 import { LazySmartCoercionHandlerPlugin } from "~/infrastructure/api/smart-coercion-plugin";
@@ -24,17 +26,17 @@ function createTestHandler(callbacks?: {
 		list: os
 			.meta(openapi({ method: "GET", path: "/list" }))
 			.input(
-				ark.object({
-					limit: ark.number().int().positive().optional(),
-					active: ark.boolean().optional(),
+				type({
+					"limit?": "1 <= number.integer <= 9007199254740991",
+					"active?": "boolean",
 				}),
 			)
 			.handler(({ input }) => ({ input })),
 		dateInput: os
 			.meta(openapi({ method: "POST", path: "/date-input" }))
 			.input(
-				ark.object({
-					when: ark.date(),
+				type({
+					when: strictDateSchema,
 				}),
 			)
 			.handler(({ input }) => ({
@@ -50,9 +52,9 @@ function createTestHandler(callbacks?: {
 		multipartBool: os
 			.meta(openapi({ method: "POST", path: "/multipart-bool" }))
 			.input(
-				ark.object({
-					file: ark.file(),
-					transparent: ark.boolean(),
+				type({
+					file: fileSchema,
+					transparent: "boolean",
 				}),
 			)
 			.handler(({ input }) => {

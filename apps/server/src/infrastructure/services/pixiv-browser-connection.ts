@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import {
@@ -6,7 +7,7 @@ import {
 	type PixivBrowserOperation,
 	type PixivBrowserResult,
 } from "@solid-imager/core/external-viewer";
-import type * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 
 const POLL_MS = 5_000;
 const BROWSER_IDLE_MS = 45_000;
@@ -77,7 +78,7 @@ export class PixivBrowserConnection {
 
 	async call<T>(
 		request: PixivBrowserOperation,
-		output: ark.Schema<T, unknown>,
+		output: (data: unknown) => T | InstanceType<typeof type.errors>,
 		signal?: AbortSignal,
 	): Promise<T> {
 		if (!this.available() || !this.connected) throw pixivBrowserOffline();
@@ -110,12 +111,12 @@ export class PixivBrowserConnection {
 			this.queue.set(id, { task: { id, request }, finish });
 			this.wake?.();
 		});
-		const result = output.safeParse(data);
-		if (!result.success)
+		const result = output(data);
+		if (result instanceof type.errors)
 			throw new ORPCError("BAD_GATEWAY", {
 				message: "Chrome から受け取った pixiv の応答を読めませんでした。",
 			});
-		return result.data;
+		return result;
 	}
 
 	async poll(reply?: PixivBrowserResult, signal?: AbortSignal) {

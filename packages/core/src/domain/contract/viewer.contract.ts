@@ -1,6 +1,7 @@
+import "../../ark.config";
 import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import * as ark from "../../validation";
+import { type } from "arktype";
 import {
 	danbooruSearchResultSchema,
 	danbooruTagSearchSchema,
@@ -44,11 +45,11 @@ import {
 
 const pixivAccountProcedure = oc.meta(omitFromOpenApi).meta(omitFromMcp);
 
-const viewerMediaHeadersSchema = ark.object({
-	"cache-control": ark.string().optional(),
-	"content-length": ark.string().optional(),
-	"content-type": ark.string().optional(),
-	"x-content-type-options": ark.string().optional(),
+const viewerMediaHeadersSchema = type({
+	"cache-control?": "string",
+	"content-length?": "string",
+	"content-type?": "string",
+	"x-content-type-options?": "string",
 });
 
 export const viewerContract = {
@@ -63,9 +64,9 @@ export const viewerContract = {
 				outputStructure: "detailed",
 			}),
 		)
-		.input(ark.object({ url: pixivImageUrlSchema }))
+		.input(type({ url: pixivImageUrlSchema }))
 		.output(
-			ark.object({
+			type({
 				headers: viewerMediaHeadersSchema,
 				body: binaryResponseBody("image/*"),
 			}),
@@ -83,7 +84,7 @@ export const viewerContract = {
 		)
 		.input(danbooruPostRequestSchema)
 		.output(
-			ark.object({
+			type({
 				headers: viewerMediaHeadersSchema,
 				body: binaryResponseBody("video/mp4"),
 			}),
@@ -99,16 +100,16 @@ export const viewerContract = {
 				outputStructure: "detailed",
 			}),
 		)
-		.input(ark.object({ url: danbooruThumbnailUrlSchema }))
+		.input(type({ url: danbooruThumbnailUrlSchema }))
 		.output(
-			ark.object({
+			type({
 				headers: viewerMediaHeadersSchema,
 				body: binaryResponseBody("image/*"),
 			}),
 		),
 	issuePixivCode: pixivAccountProcedure
 		.meta(openapi({ method: "POST", path: "/viewer/pixiv/session-codes" }))
-		.input(ark.object({ sessionId: pixivWebSessionSchema }))
+		.input(type({ sessionId: pixivWebSessionSchema }))
 		.output(pixivCodeSchema),
 	issuePixivBrowserCode: pixivAccountProcedure
 		.meta(openapi({ method: "POST", path: "/viewer/pixiv/browser/codes" }))
@@ -120,25 +121,25 @@ export const viewerContract = {
 		.output(pixivBrowserPollOutputSchema),
 	closePixivBrowser: pixivAccountProcedure
 		.meta(openapi({ method: "DELETE", path: "/viewer/pixiv/browser" }))
-		.output(ark.null()),
+		.output(type("null")),
 	loginPixiv: pixivAccountProcedure
 		.meta(openapi({ method: "POST", path: "/viewer/pixiv/session" }))
 		.input(pixivCodeSchema)
 		.output(pixivViewerSessionSchema),
 	checkPixivSession: pixivAccountProcedure
 		.meta(openapi({ method: "GET", path: "/viewer/pixiv/session" }))
-		.output(ark.object({ userId: ark.string() })),
+		.output(type({ userId: "string" })),
 	logoutPixiv: pixivAccountProcedure
 		.meta(openapi({ method: "DELETE", path: "/viewer/pixiv/session" }))
-		.output(ark.null()),
+		.output(type("null")),
 	pixivBookmarks: pixivAccountProcedure
 		.meta(openapi({ method: "GET", path: "/viewer/pixiv/bookmarks" }))
 		.input(pixivBookmarksRequestSchema)
 		.output(pixivSearchResultSchema),
 	pixivBookmarkTags: pixivAccountProcedure
 		.meta(openapi({ method: "GET", path: "/viewer/pixiv/bookmarks/tags" }))
-		.input(ark.object({ visibility: pixivBookmarkVisibilitySchema }))
-		.output(ark.array(ark.string())),
+		.input(type({ visibility: pixivBookmarkVisibilitySchema }))
+		.output(type("string[]")),
 	pixivBookmarkState: pixivAccountProcedure
 		.meta(openapi({ method: "GET", path: "/viewer/pixiv/posts/{id}/bookmark" }))
 		.input(danbooruPostRequestSchema)
@@ -158,12 +159,11 @@ export const viewerContract = {
 		)
 		.input(viewerRequestSchema)
 		.output(
-			ark.discriminatedUnion("provider", [
-				danbooruSearchResultSchema.extend({
-					provider: ark.literal("danbooru"),
-				}),
-				pixivSearchResultSchema,
-			]),
+			danbooruSearchResultSchema
+				.merge({
+					provider: "'danbooru'",
+				})
+				.or(pixivSearchResultSchema),
 		),
 	suggestTags: oc
 		.meta(
@@ -175,7 +175,7 @@ export const viewerContract = {
 			}),
 		)
 		.input(danbooruTagSearchSchema)
-		.output(ark.array(viewerTagSchema)),
+		.output(viewerTagSchema.array()),
 	pixivRelatedPage: oc
 		.meta(
 			openapi({
@@ -197,7 +197,7 @@ export const viewerContract = {
 			}),
 		)
 		.input(danbooruPostRequestSchema)
-		.output(ark.array(pixivCardSchema)),
+		.output(pixivCardSchema.array()),
 	pixivArtwork: oc
 		.meta(
 			openapi({

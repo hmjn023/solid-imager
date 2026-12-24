@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import path from "node:path";
 import {
@@ -182,16 +183,14 @@ class TaggingServiceImpl implements ITaggingService {
 			return null;
 		}
 
-		const connectionParse = localConnectionSchema.safeParse(
-			mediaSource.connectionInfo,
-		);
-		if (!connectionParse.success) {
+		const connection = localConnectionSchema(mediaSource.connectionInfo);
+		if (connection instanceof type.errors) {
 			throw new Error("Invalid local source connection info: missing path");
 		}
 		const fullPath =
 			media.mediaType === "video"
 				? await this.resolveVideoThumbnail(media)
-				: path.join(connectionParse.data.path, media.filePath);
+				: path.join(connection.path, media.filePath);
 
 		let response: TaggingResponse;
 		const canUsePathApi = this.isAiServiceLocal();
@@ -393,16 +392,14 @@ class TaggingServiceImpl implements ITaggingService {
 			throw new Error("Only local media sources is supported.");
 		}
 
-		const connectionParse = localConnectionSchema.safeParse(
-			mediaSource.connectionInfo,
-		);
-		if (!connectionParse.success) {
+		const connection = localConnectionSchema(mediaSource.connectionInfo);
+		if (connection instanceof type.errors) {
 			throw new Error("Invalid local source connection info: missing path");
 		}
 		const fullPath =
 			media.mediaType === "video"
 				? await this.resolveVideoThumbnail(media)
-				: path.join(connectionParse.data.path, media.filePath);
+				: path.join(connection.path, media.filePath);
 
 		const canUsePathApi = this.isAiServiceLocal();
 

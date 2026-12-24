@@ -1,5 +1,7 @@
-import * as ark from "@solid-imager/core/validation";
+import "@solid-imager/core/ark-config";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 
-export const searchHistoryQuerySchema = ark.object({
-	search: ark.uuid().optional(),
+export const searchHistoryQuerySchema = type({
+	"search?": uuidSchema,
 });

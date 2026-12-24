@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { retryStandaloneRun } from "@solid-imager/db";
 import { stat } from "node:fs/promises";
 import {
@@ -27,7 +28,7 @@ import {
 } from "@solid-imager/core/jobs";
 import type { JobEvent } from "@solid-imager/core/events";
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import {
 	createJobArtifactHeaders,
 	resolveJobArtifact,
@@ -60,14 +61,14 @@ function readNonNegativeInteger(value: unknown): number | undefined {
 		: undefined;
 }
 
-const mediaIdSchema = ark.uuid();
+const mediaIdSchema = type("string.uuid");
 
 function readTargetMediaId(payload: unknown): string | null {
 	if (!isRecord(payload)) {
 		return null;
 	}
-	const result = mediaIdSchema.safeParse(payload.mediaId);
-	return result.success ? result.data : null;
+	const result = mediaIdSchema(payload.mediaId);
+	return result instanceof type.errors ? null : result;
 }
 
 /** Reads batch counters from an object or a legacy JSON string. Returns null when the payload has no usable progress counts. */
@@ -135,7 +136,7 @@ export function toJobDto(
 		id: job.id,
 		type: job.type,
 		mediaSourceId: job.mediaSourceId,
-		status: jobStatusSchema.parse(job.status),
+		status: jobStatusSchema.assert(job.status),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 		parentId: job.parentId,
@@ -334,10 +335,11 @@ export const jobsRouter = os.router({
 			});
 		}
 		if (current?.type === "source_restore") {
-			const data = sourceRestoreJobPayloadSchema.safeParse(current.payload);
+			const data = sourceRestoreJobPayloadSchema(current.payload);
 			const file =
-				data.success && isJobTransferPath(current.id, data.data.inputPath)
-					? await stat(data.data.inputPath).catch(() => null)
+				!(data instanceof type.errors) &&
+				isJobTransferPath(current.id, data.inputPath)
+					? await stat(data.inputPath).catch(() => null)
 					: null;
 			if (!file?.isFile() || file.mtimeMs + JobArtifactTtlMs <= Date.now())
 				throw new ORPCError("BAD_REQUEST", {

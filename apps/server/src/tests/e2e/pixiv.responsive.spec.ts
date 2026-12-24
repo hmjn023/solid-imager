@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { selectRelatedMediaTab } from "./support/related-media-fixture";
 import {
 	dismissNotification,
@@ -14,7 +15,6 @@ import {
 	type PixivArtwork,
 } from "@solid-imager/core/external-viewer";
 import { pendingImportJobSchema } from "@solid-imager/core/media";
-import * as ark from "@solid-imager/core/validation";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -84,7 +84,7 @@ async function openPixivAction(page: Page, name: string) {
 }
 
 const base = "https://i.pximg.net/img-original/img/2026/01/01/00/00/00/123_p";
-const artwork = pixivArtworkSchema.parse({
+const artwork = pixivArtworkSchema.assert({
 	id: 123,
 	title: "海の風景",
 	author: "作者名",
@@ -137,7 +137,7 @@ async function mockPixivDetail(page: Page, work: PixivArtwork) {
 async function pendingImports(page: Page) {
 	const response = await apiRequest(page.request, "imports/listPending");
 	expect(response.ok()).toBe(true);
-	return ark.array(pendingImportJobSchema).parse(await response.json());
+	return pendingImportJobSchema.array().assert(await response.json());
 }
 
 function waitForViewerSearch(
@@ -148,7 +148,7 @@ function waitForViewerSearch(
 	const isSearch = apiResponse("viewer/search");
 	return page.waitForResponse((response) => {
 		if (!isSearch(response)) return false;
-		const input = viewerRequestSchema.parse(response.request().postDataJSON());
+		const input = viewerRequestSchema.assert(response.request().postDataJSON());
 		return input.provider === provider && input.tags === tags;
 	});
 }
@@ -158,7 +158,7 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 }, info) => {
 	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
 	await mockPixivImage(page);
-	const requests: ark.Output<typeof viewerRequestSchema>[] = [];
+	const requests: (typeof viewerRequestSchema.infer)[] = [];
 	await routeViewer(page, async (route, procedure) => {
 		if (procedure === "pixivRelatedPage") {
 			await route.fulfill({ json: { posts: [], nextIds: [] } });
@@ -169,7 +169,7 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 		else if (procedure === "suggestTags")
 			result = [{ name: "landscape", category: 0, postCount: 20 }];
 		else {
-			const input = viewerRequestSchema.parse(route.request().postDataJSON());
+			const input = viewerRequestSchema.assert(route.request().postDataJSON());
 			requests.push(input);
 			const word = input.choices?.landscape ?? "風景";
 			result =
@@ -255,7 +255,7 @@ test("reuses matching tag suggestions during delayed completion in both viewers"
 	page,
 }, info) => {
 	await routeApi(page, "viewer/search", (route) => {
-		const { provider, tags } = viewerRequestSchema.parse(
+		const { provider, tags } = viewerRequestSchema.assert(
 			route.request().postDataJSON(),
 		);
 		return route.fulfill({
@@ -336,7 +336,7 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 	page,
 }, info) => {
 	await routeApi(page, "viewer/search", (route) => {
-		const input = viewerRequestSchema.parse(route.request().postDataJSON());
+		const input = viewerRequestSchema.assert(route.request().postDataJSON());
 		return route.fulfill({
 			json: {
 				provider: "pixiv",
@@ -424,7 +424,7 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 	page,
 }, info) => {
 	await mockPixivImage(page);
-	const inputs: ark.Output<typeof viewerRequestSchema>[] = [];
+	const inputs: (typeof viewerRequestSchema.infer)[] = [];
 	const code = "C".repeat(22);
 	const token = "D".repeat(43);
 	await routeViewer(page, async (route, method) => {
@@ -433,7 +433,7 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 			result = { token, userId: "23", expiresAt: Date.now() + 3600000 };
 		else if (method === "checkPixivSession") result = { userId: "23" };
 		else if (method === "search") {
-			const input = viewerRequestSchema.parse(route.request().postDataJSON());
+			const input = viewerRequestSchema.assert(route.request().postDataJSON());
 			inputs.push(input);
 			if (input.pixivFeed === "follow")
 				expect(route.request().headers().authorization).toBe("Bearer " + token);
@@ -552,7 +552,7 @@ test("keeps Danbooru and Pixiv applied tags and drafts separate across navigatio
 			await route.fulfill({ json: [] });
 			return;
 		}
-		const input = viewerRequestSchema.parse(route.request().postDataJSON());
+		const input = viewerRequestSchema.assert(route.request().postDataJSON());
 		await route.fulfill({
 			json: {
 				provider: input.provider,
@@ -756,7 +756,7 @@ test("adds and removes a Pixiv bookmark from the artwork and refreshes the list"
 					route.request(),
 					"viewer/setPixivBookmark",
 				);
-				const input = pixivBookmarkChangeSchema.parse({
+				const input = pixivBookmarkChangeSchema.assert({
 					...update,
 					id: Number(update.id),
 				});
@@ -1191,7 +1191,7 @@ test("opens the author's works inside Pixiv and restores them after reload", asy
 }, info) => {
 	await mockPixivDetail(page, artwork);
 	await routeApi(page, "viewer/search", (route) => {
-		const input = viewerRequestSchema.parse(route.request().postDataJSON());
+		const input = viewerRequestSchema.assert(route.request().postDataJSON());
 		return route.fulfill({
 			json: {
 				provider: "pixiv",
@@ -1289,10 +1289,10 @@ test("searches for the exact artwork tag from Pixiv detail", async ({
 	page,
 }, info) => {
 	const tag = "Re:ゼロ";
-	const requests: ark.Output<typeof viewerRequestSchema>[] = [];
+	const requests: (typeof viewerRequestSchema.infer)[] = [];
 	await mockPixivDetail(page, { ...artwork, tags: [tag] });
 	await routeApi(page, "viewer/search", (route) => {
-		const input = viewerRequestSchema.parse(route.request().postDataJSON());
+		const input = viewerRequestSchema.assert(route.request().postDataJSON());
 		requests.push(input);
 		const posts =
 			input.literalPixivTag && input.tags === tag && input.page === 1
@@ -1352,7 +1352,7 @@ for (const action of ["author", "tag"] as const) {
 			artwork,
 		];
 		await routeApi(page, "viewer/search", (route) => {
-			const input = viewerRequestSchema.parse(route.request().postDataJSON());
+			const input = viewerRequestSchema.assert(route.request().postDataJSON());
 			const filtered = !!(input.pixivUserId || input.literalPixivTag);
 			return route.fulfill({
 				json: {
@@ -1390,9 +1390,9 @@ test("reapplies Pixiv search history with operators and exact tags after reload"
 	page,
 }, info) => {
 	await mockPixivDetail(page, { ...artwork, tags: ["Re:ゼロ"] });
-	const searches: ark.Output<typeof viewerRequestSchema>[] = [];
+	const searches: (typeof viewerRequestSchema.infer)[] = [];
 	await routeApi(page, "viewer/search", (route) => {
-		const input = viewerRequestSchema.parse(route.request().postDataJSON());
+		const input = viewerRequestSchema.assert(route.request().postDataJSON());
 		searches.push(input);
 		return route.fulfill({
 			json: {
@@ -1560,7 +1560,7 @@ test("reopens recent Pixiv works in order and clears the saved viewing history",
 test("reads Pixiv pages vertically, jumps by thumbnail and resumes after reload @mobile-only", async ({
 	page,
 }, info) => {
-	const work = pixivArtworkSchema.parse({
+	const work = pixivArtworkSchema.assert({
 		...artwork,
 		pageCount: 7,
 		pages: Array.from({ length: 7 }, (_, index) => ({
@@ -1619,7 +1619,7 @@ test("queues selected pixiv pages then all remaining originals in the import inb
 	const id = 124;
 	const prefix = base.replace("123_p", id + "_p");
 	const original = (index: number) => prefix + index + ".png";
-	const work = pixivArtworkSchema.parse({
+	const work = pixivArtworkSchema.assert({
 		...artwork,
 		id,
 		pageCount: 5,
@@ -1861,7 +1861,7 @@ test("connects a pixiv account, restores it on reload and removes private result
 test("pixiv ugoira switches between the preview and shared video player", async ({
 	page,
 }, info) => {
-	const animation = pixivArtworkSchema.parse({
+	const animation = pixivArtworkSchema.assert({
 		...artwork,
 		pages: [artwork.pages[0]],
 		pageCount: 1,
@@ -1902,7 +1902,7 @@ test("pixiv keeps the ranking on a failed append, retries the same page and star
 	browserHealth,
 }, info) => {
 	const viewport = page.viewportSize();
-	const requests: ark.Output<typeof viewerRequestSchema>[] = [];
+	const requests: (typeof viewerRequestSchema.infer)[] = [];
 	let failAppend = true;
 	browserHealth.allowResponseFailure(apiPathPattern("viewer/search"));
 	browserHealth.allowConsole(
@@ -1912,7 +1912,7 @@ test("pixiv keeps the ranking on a failed append, retries the same page and star
 		route.fulfill({ json: [] }),
 	);
 	await routeApi(page, "viewer/search", async (route) => {
-		const query = viewerRequestSchema.parse(route.request().postDataJSON());
+		const query = viewerRequestSchema.assert(route.request().postDataJSON());
 		requests.push(query);
 		if (query.page === 2 && failAppend) {
 			await route.fulfill({

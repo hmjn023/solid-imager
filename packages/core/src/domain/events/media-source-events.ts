@@ -1,61 +1,60 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import { isPlainObject } from "../shared/primitives";
 
-export const MediaAddedEventSchema = ark.object({
-	filePath: ark.string(),
-	mediaId: ark.string().optional(),
-	timestamp: ark.string().optional(),
+export const MediaAddedEventSchema = type({
+	filePath: "string",
+	"mediaId?": "string",
+	"timestamp?": "string",
 });
-export type MediaAddedEvent = ark.Output<typeof MediaAddedEventSchema>;
+export type MediaAddedEvent = typeof MediaAddedEventSchema.infer;
 
-export const MediaDeletedEventSchema = ark.object({
-	filePath: ark.string(),
-	timestamp: ark.string().optional(),
+export const MediaDeletedEventSchema = type({
+	filePath: "string",
+	"timestamp?": "string",
 });
-export type MediaDeletedEvent = ark.Output<typeof MediaDeletedEventSchema>;
+export type MediaDeletedEvent = typeof MediaDeletedEventSchema.infer;
 
-export const MediaChangedEventSchema = ark.object({
-	filePath: ark.string(),
-	mediaId: ark.string().optional(),
-	timestamp: ark.string().optional(),
+export const MediaChangedEventSchema = type({
+	filePath: "string",
+	"mediaId?": "string",
+	"timestamp?": "string",
 });
-export type MediaChangedEvent = ark.Output<typeof MediaChangedEventSchema>;
+export type MediaChangedEvent = typeof MediaChangedEventSchema.infer;
 
-export const MediaCopiedEventSchema = ark.object({
-	sourceId: ark.string(),
-	media: ark.unknown(),
-	timestamp: ark.string(),
+export const MediaCopiedEventSchema = type({
+	sourceId: "string",
+	media: "unknown",
+	timestamp: "string",
 });
-export type MediaCopiedEvent = ark.Output<typeof MediaCopiedEventSchema>;
+export type MediaCopiedEvent = typeof MediaCopiedEventSchema.infer;
 
 /** Move notification: type identifies the source or target side of the move. */
-export const MediaMovedEventSchema = ark.object({
-	type: ark.enum(["source", "target"]),
-	mediaId: ark.string().optional(),
-	targetId: ark.string().optional(),
-	media: ark.unknown().optional(),
-	sourceId: ark.string().optional(),
-	timestamp: ark.string(),
+export const MediaMovedEventSchema = type({
+	type: "'source' | 'target'",
+	"mediaId?": "string",
+	"targetId?": "string",
+	"media?": "unknown",
+	"sourceId?": "string",
+	timestamp: "string",
 });
-export type MediaMovedEvent = ark.Output<typeof MediaMovedEventSchema>;
+export type MediaMovedEvent = typeof MediaMovedEventSchema.infer;
 
-export const ThumbnailGeneratedEventSchema = ark.object({
-	mediaId: ark.string(),
+export const ThumbnailGeneratedEventSchema = type({
+	mediaId: "string",
 });
-export type ThumbnailGeneratedEvent = ark.Output<
-	typeof ThumbnailGeneratedEventSchema
->;
+export type ThumbnailGeneratedEvent =
+	typeof ThumbnailGeneratedEventSchema.infer;
 
-export const AllJobsCompletedEventSchema = ark.object({
-	processed: ark.number(),
+export const AllJobsCompletedEventSchema = type({
+	processed: "number",
 });
-export type AllJobsCompletedEvent = ark.Output<
-	typeof AllJobsCompletedEventSchema
->;
+export type AllJobsCompletedEvent = typeof AllJobsCompletedEventSchema.infer;
 
-export const WatcherErrorEventSchema = ark.object({
-	error: ark.string().optional(),
-});
-export type WatcherErrorEvent = ark.Output<typeof WatcherErrorEventSchema>;
+export const WatcherErrorEventSchema = type({
+	"error?": "string",
+}).narrow(isPlainObject);
+export type WatcherErrorEvent = typeof WatcherErrorEventSchema.infer;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

@@ -1,52 +1,54 @@
-import * as ark from "@solid-imager/core/validation";
+import "@solid-imager/core/ark-config";
+import { isoDatetimeSchema, urlSchema } from "@solid-imager/core/primitives";
 import type { DownloadItem } from "@solid-imager/core/media";
+import { type } from "arktype";
 
-const photoSchema = ark.object({
-	media_key: ark.string(),
-	type: ark.string(),
-	url: ark.url().optional(),
+const photoSchema = type({
+	media_key: "string",
+	type: "string",
+	"url?": urlSchema,
 });
 
-export const likeEventSchema = ark.object({
-	data: ark.object({
-		event_uuid: ark.string(),
-		event_type: ark.literal("like.create"),
-		payload: ark.object({
-			liked_tweet_id: ark.string(),
-			liked_tweet_author_id: ark.string(),
-			liking_user_id: ark.string(),
-		}),
-		includes: ark
-			.object({
-				tweets: ark
-					.array(
-						ark.object({
-							id: ark.string(),
-							author_id: ark.string().optional(),
-							text: ark.string().optional(),
-							created_at: ark.iso.datetime().optional(),
-							attachments: ark
-								.object({ media_keys: ark.array(ark.string()).optional() })
-								.optional(),
-						}),
-					)
-					.default([]),
-				users: ark
-					.array(
-						ark.object({
-							id: ark.string(),
-							username: ark.string().optional(),
-							name: ark.string().optional(),
-						}),
-					)
-					.default([]),
-				media: ark.array(photoSchema).default([]),
-			})
-			.default({ tweets: [], users: [], media: [] }),
-	}),
+const tweetSchema = type({
+	id: "string",
+	"author_id?": "string",
+	"text?": "string",
+	"created_at?": isoDatetimeSchema,
+	"attachments?": {
+		"media_keys?": "string[]",
+	},
 });
 
-export type LikeEvent = ark.Output<typeof likeEventSchema>;
+const userSchema = type({
+	id: "string",
+	"username?": "string",
+	"name?": "string",
+});
+
+const includesSchema = type({
+	tweets: tweetSchema.array().default(() => []),
+	users: userSchema.array().default(() => []),
+	media: photoSchema.array().default(() => []),
+});
+
+export const likeEventSchema = type({
+	data: {
+		event_uuid: "string",
+		event_type: "'like.create'",
+		payload: {
+			liked_tweet_id: "string",
+			liked_tweet_author_id: "string",
+			liking_user_id: "string",
+		},
+		includes: includesSchema.default(() => ({
+			tweets: [],
+			users: [],
+			media: [],
+		})),
+	},
+});
+
+export type LikeEvent = typeof likeEventSchema.infer;
 
 /** Only import media explicitly attached to the liked Post, preserving its author's identity. */
 export function downloadsFromLike(

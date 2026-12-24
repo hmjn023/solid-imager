@@ -28,7 +28,7 @@ type Executor = Pick<
 export function originalBox(key: string | null) {
 	if (!key?.startsWith("[")) return null;
 	const parsed: unknown = JSON.parse(key);
-	return Array.isArray(parsed) ? regionBoxSchema.parse(parsed[4]) : null;
+	return Array.isArray(parsed) ? regionBoxSchema.assert(parsed[4]) : null;
 }
 export async function exportRegions(mediaIds: string[]) {
 	const result = new Map<string, ArchivedRegion[]>();
@@ -107,7 +107,7 @@ export async function exportRegions(mediaIds: string[]) {
 		}
 		const list = result.get(row.mediaId) ?? [];
 		list.push(
-			archivedRegionSchema.parse({
+			archivedRegionSchema.assert({
 				...row,
 				id: row.archiveId ?? row.id,
 				label: row.label ?? "",

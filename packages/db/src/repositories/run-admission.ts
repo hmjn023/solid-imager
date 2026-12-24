@@ -113,7 +113,7 @@ function standaloneVector(job: NewJob) {
 		typeof job.payload.mediaId !== "string"
 	)
 		return null;
-	const { mediaId, force } = embeddingExtractionPayloadSchema.parse(
+	const { mediaId, force } = embeddingExtractionPayloadSchema.assert(
 		job.payload,
 	);
 	const model =
@@ -448,7 +448,7 @@ export function createRunAdmission(db: () => DrizzleExecutor): RunAdmission {
 				job.type === TAG_DICTIONARY_JOB
 			) {
 				if (job.type === "generate_thumbnail")
-					generateThumbnailJobPayloadSchema.parse(job.payload);
+					generateThumbnailJobPayloadSchema.assert(job.payload);
 				const [created] = await executor
 					.insert(jobs)
 					.values(job)

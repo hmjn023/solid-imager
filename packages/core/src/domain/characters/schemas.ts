@@ -1,3 +1,7 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema, uuidSchema } from "../shared/primitives";
+
 /**
  * Characters Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
@@ -5,47 +9,49 @@
  * This file serves as a placeholder for future character domain schemas
  */
 
-import * as ark from "../../validation";
-
 /** Clustering parameters; minimum samples cannot exceed the neighbor count. */
-export const startCharacterClusteringSchema = ark
-	.object({
-		neighbors: ark.number().int().min(2).max(256).default(64),
-		minClusterSize: ark.number().int().min(2).max(10000).default(5),
-		minSamples: ark.number().int().min(1).max(256).default(3),
-		selectionMethod: ark.enum(["eom", "leaf"]).default("leaf"),
-	})
-	.refine((value) => value.minSamples <= value.neighbors, {
-		error: "密度の最小サンプル数は近傍数以下にしてください。",
-		path: ["minSamples"],
-	});
-export type StartCharacterClustering = ark.Output<
-	typeof startCharacterClusteringSchema
->;
+export const startCharacterClusteringSchema = type({
+	neighbors: "2 <= number.integer <= 256 = 64",
+	minClusterSize: "2 <= number.integer <= 10000 = 5",
+	minSamples: "1 <= number.integer <= 256 = 3",
+	selectionMethod: "'eom' | 'leaf' = 'leaf'",
+}).narrow(
+	(value, ctx) =>
+		value.minSamples <= value.neighbors ||
+		ctx.reject({
+			message: "密度の最小サンプル数は近傍数以下にしてください。",
+			relativePath: ["minSamples"],
+		}),
+);
+export type StartCharacterClustering =
+	typeof startCharacterClusteringSchema.infer;
 export * from "./clustering-schemas";
 
-export const newCharacterSchema = ark.object({
-	name: ark.string().min(1),
-	ipIds: ark.array(ark.uuid()).optional(),
-	description: ark.string().optional(),
-	source: ark.string().optional(),
+export const newCharacterSchema = type({
+	name: "string >= 1",
+	"ipIds?": uuidSchema.array(),
+	"description?": "string",
+	"source?": "string",
 });
 
 export const updateCharacterSchema = newCharacterSchema.partial();
 
-export type NewCharacter = ark.Output<typeof newCharacterSchema>;
-export type UpdateCharacter = ark.Output<typeof updateCharacterSchema>;
+export type NewCharacter = typeof newCharacterSchema.infer;
+export type UpdateCharacter = typeof updateCharacterSchema.infer;
 
-export const characterSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	ips: ark
-		.array(ark.object({ id: ark.uuid(), name: ark.string() }))
-		.default([]),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
-	mediaCount: ark.number().int().nonnegative().optional(),
+const characterIpSchema = type({
+	id: uuidSchema,
+	name: "string",
 });
 
-export type Character = ark.Output<typeof characterSchema>;
+export const characterSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	ips: characterIpSchema.array().default(() => []),
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
+});
+
+export type Character = typeof characterSchema.infer;

@@ -1,9 +1,9 @@
-import { OutputSchema } from "./output-schema";
-import { ipOutput, ipListOutput } from "./entity-output";
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import * as ark from "../../validation";
+import { type } from "arktype";
 import { ipSchema } from "../ips/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const ipsContract = {
 	list: oc
@@ -16,7 +16,7 @@ export const ipsContract = {
 				description: "登録済みのIPを一覧で取得します。",
 			}),
 		)
-		.output(new OutputSchema(ark.array(ipSchema), ipListOutput)),
+		.output(ipSchema.array()),
 
 	get: oc
 		.meta(
@@ -28,8 +28,8 @@ export const ipsContract = {
 				description: "UUIDで指定したIPの情報を取得します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() }))
-		.output(new OutputSchema(ipSchema, ipOutput)),
+		.input(type({ id: uuidSchema }))
+		.output(ipSchema),
 
 	create: oc
 		.meta(
@@ -42,12 +42,12 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				name: ark.string(),
-				description: ark.string().optional(),
+			type({
+				name: "string",
+				"description?": "string",
 			}),
 		)
-		.output(new OutputSchema(ipSchema, ipOutput)),
+		.output(ipSchema),
 
 	update: oc
 		.meta(
@@ -60,15 +60,15 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				id: ark.uuid(),
-				data: ark.object({
-					name: ark.string().optional(),
-					description: ark.string().optional(),
-				}),
+			type({
+				id: uuidSchema,
+				data: {
+					"name?": "string",
+					"description?": "string",
+				},
 			}),
 		)
-		.output(new OutputSchema(ipSchema, ipOutput)),
+		.output(ipSchema),
 
 	delete: oc
 		.meta(
@@ -80,7 +80,7 @@ export const ipsContract = {
 				description: "UUIDで指定したIPを削除します。",
 			}),
 		)
-		.input(ark.object({ id: ark.uuid() })),
+		.input(type({ id: uuidSchema })),
 
 	listForMedia: oc
 		.meta(
@@ -93,8 +93,8 @@ export const ipsContract = {
 					"指定したメディアに関連付けられているIPを一覧で取得します。",
 			}),
 		)
-		.input(ark.object({ mediaId: ark.uuid() }))
-		.output(new OutputSchema(ark.array(ipSchema), ipListOutput)),
+		.input(type({ mediaId: uuidSchema }))
+		.output(ipSchema.array()),
 
 	addToMedia: oc
 		.meta(
@@ -107,9 +107,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				mediaId: ark.uuid(),
-				ipId: ark.uuid(),
+			type({
+				mediaId: uuidSchema,
+				ipId: uuidSchema,
 			}),
 		),
 
@@ -124,9 +124,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			ark.object({
-				mediaId: ark.uuid(),
-				ipId: ark.uuid(),
+			type({
+				mediaId: uuidSchema,
+				ipId: uuidSchema,
 			}),
 		),
 };

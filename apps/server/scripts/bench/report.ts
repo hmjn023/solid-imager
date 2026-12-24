@@ -1,18 +1,25 @@
+import "@solid-imager/core/ark-config";
 import { execFileSync } from "node:child_process";
 import { cpus, totalmem, release } from "node:os";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
 } from "@solid-imager/core/search";
+import { isSafeRecord, jsonValueSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { join, resolve } from "node:path";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import * as ark from "@solid-imager/core/validation";
 
-const metrics = ark.record(ark.string(), ark.number());
-const summary = ark.object({
-	valid: ark.boolean(),
-	conditions: ark.record(ark.string(), ark.json()),
+const metrics = type({ "+": "ignore", "[string]": "number" }).narrow(
+	isSafeRecord,
+);
+const conditions = type({ "+": "ignore", "[string]": jsonValueSchema }).narrow(
+	isSafeRecord,
+);
+const summary = type({
+	valid: "boolean",
+	conditions,
 	metrics,
 });
 export function quantiles(values: number[]) {
@@ -169,8 +176,8 @@ export class Report {
 }
 
 export function difference(
-	base: ark.Output<typeof summary>,
-	candidate: ark.Output<typeof summary>,
+	base: typeof summary.infer,
+	candidate: typeof summary.infer,
 ) {
 	if (
 		!Object.keys(base.metrics).length ||
@@ -213,7 +220,7 @@ export function difference(
 
 export async function compare(a: string, b: string) {
 	const load = async (dir: string) =>
-		summary.parse(
+		summary.assert(
 			JSON.parse(await readFile(resolve(dir, "summary.json"), "utf8")),
 		);
 	console.log(

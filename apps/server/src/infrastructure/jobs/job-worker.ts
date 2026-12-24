@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { groupAiClaims, executeAiGroup } from "./ai-batch";
 import { batchParentPayloadSchema } from "@solid-imager/core/tagging";
 import { JobOutputError } from "@solid-imager/db";
@@ -17,6 +18,7 @@ import type {
 } from "@solid-imager/core/jobs";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { logger } from "~/infrastructure/logger";
+import { type } from "arktype";
 import {
 	isJobTransferPath,
 	cleanupExpiredJobTransferFiles,
@@ -795,12 +797,12 @@ export class JobWorker {
 			const batch = readImportBatch(job);
 			if (status === "completed") {
 				if (job.type === "source_restore") {
-					const payload = sourceRestoreJobPayloadSchema.safeParse(job.payload);
+					const payload = sourceRestoreJobPayloadSchema(job.payload);
 					if (
-						payload.success &&
-						isJobTransferPath(job.id, payload.data.inputPath)
+						!(payload instanceof type.errors) &&
+						isJobTransferPath(job.id, payload.inputPath)
 					)
-						await removeJobTransferFile(payload.data.inputPath);
+						await removeJobTransferFile(payload.inputPath);
 				}
 				output?.afterCommit?.();
 				RealtimeEventBus.publishJob("job-completed", {
@@ -832,12 +834,12 @@ export class JobWorker {
 				const parent = await this.jobRepo.findById(parentId);
 				const parentStatus = parent?.status;
 				if (output?.progress && parentStatus === "in_progress") {
-					const progress = batchParentPayloadSchema.safeParse(parent?.payload);
-					if (progress.success)
+					const progress = batchParentPayloadSchema(parent?.payload);
+					if (!(progress instanceof type.errors))
 						RealtimeEventBus.publishJob("job-progress", {
 							jobId: parentId,
-							processed: progress.data.processed,
-							total: progress.data.total,
+							processed: progress.processed,
+							total: progress.total,
 						});
 				}
 				if (parentStatus === "failed")

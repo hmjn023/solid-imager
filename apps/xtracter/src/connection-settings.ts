@@ -29,7 +29,7 @@ export async function readConnectionSettings(): Promise<ConnectionSettings> {
 	]);
 	if (stored.connectionSettings !== undefined) {
 		return migrateConnectionSettings(
-			connectionSettingsSchema.parse(stored.connectionSettings),
+			connectionSettingsSchema.assert(stored.connectionSettings),
 		);
 	}
 	// The old global selection belongs only to the URL saved alongside it.
@@ -37,7 +37,7 @@ export async function readConnectionSettings(): Promise<ConnectionSettings> {
 		typeof stored.apiUrl === "string" && stored.apiUrl
 			? migrateLegacyServerUrl(stored.apiUrl)
 			: DEFAULT_API_URL;
-	return connectionSettingsSchema.parse({
+	return connectionSettingsSchema.assert({
 		apiUrl,
 		generation: 0,
 		selectedSourceIds:
@@ -55,7 +55,7 @@ export function updateConnectionSettings(
 ): Promise<ConnectionSettings> {
 	const write = pendingWrite.then(async () => {
 		const next = migrateConnectionSettings(
-			connectionSettingsSchema.parse(change(await readConnectionSettings())),
+			connectionSettingsSchema.assert(change(await readConnectionSettings())),
 		);
 		await chrome.storage.local.set({ connectionSettings: next });
 		return next;

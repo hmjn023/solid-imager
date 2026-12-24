@@ -1,6 +1,6 @@
+import "../../ark.config";
 import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
-import * as ark from "../../validation";
 import {
 	danbooruPostRequestSchema,
 	danbooruPostSchema,
@@ -43,5 +43,5 @@ export const danbooruContract = {
 			}),
 		)
 		.input(danbooruTagSearchSchema)
-		.output(ark.array(danbooruTagSchema)),
+		.output(danbooruTagSchema.array()),
 };

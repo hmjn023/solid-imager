@@ -21,7 +21,9 @@ type DriverSource = {
 export function getDriver(source: DriverSource): MediaSourceDriver {
 	switch (source.type) {
 		case "local": {
-			const connectionInfo = localConnectionSchema.parse(source.connectionInfo);
+			const connectionInfo = localConnectionSchema.assert(
+				source.connectionInfo,
+			);
 			return new LocalDriver(connectionInfo);
 		}
 		default:

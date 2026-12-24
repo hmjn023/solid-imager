@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "ark": {
+    "aot": true
+  },
   "exports": {
     ".": "./src/index.ts"
   },
@@ -11,7 +14,8 @@
   },
   "dependencies": {
     "@orpc/client": "2.0.0-beta.55",
-    "@solid-imager/core": "workspace:*"
+    "@solid-imager/core": "workspace:*",
+    "arktype": "3.0.11"
   },
   "devDependencies": {
     "typescript": "7.1.2"

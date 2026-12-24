@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -8,7 +9,8 @@ import {
 	mediaDumpItemSchema,
 	mediaSearchResponseSchema,
 } from "@solid-imager/core/media";
-import * as ark from "@solid-imager/core/validation";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { apiPathPattern, apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -18,12 +20,12 @@ import {
 import { expect, test, waitForAppHydration } from "./support/test";
 
 const run = promisify(execFile);
-const restoreJobSchema = ark.object({
-	id: ark.uuid(),
-	type: ark.literal("source_restore"),
-	mediaSourceId: ark.uuid(),
+const restoreJobSchema = type({
+	id: uuidSchema,
+	type: "'source_restore'",
+	mediaSourceId: uuidSchema,
 	status: jobStatusSchema,
-	error: ark.string().nullable(),
+	error: "string | null",
 });
 
 test("restores an archive's original media and metadata into the selected source", async ({
@@ -45,7 +47,7 @@ test("restores an archive's original media and metadata into the selected source
 		await mkdir(images, { recursive: true });
 		await mkdir(destination);
 		const original = await readFile(getFixtureMediaPath(E2E_PRIMARY_FILE_NAME));
-		const record = mediaDumpItemSchema.parse({
+		const record = mediaDumpItemSchema.assert({
 			filePath: fileName,
 			fileName,
 			description,
@@ -93,9 +95,9 @@ test("restores an archive's original media and metadata into the selected source
 		const readSourceCount = async () => {
 			const listed = await apiRequest(request, "sources/list");
 			await expect(listed).toBeOK();
-			return ark
-				.array(ark.object({ id: ark.uuid(), mediaCount: ark.number() }))
-				.parse(await listed.json())
+			return type({ id: uuidSchema, mediaCount: "number" })
+				.array()
+				.assert(await listed.json())
 				.find((source) => source.id === sourceId)?.mediaCount;
 		};
 		expect(await readSourceCount()).toBe(0);
@@ -119,7 +121,7 @@ test("restores an archive's original media and metadata into the selected source
 			.click();
 		const response = await queued;
 		expect(response.ok(), await response.text()).toBe(true);
-		const job = restoreJobSchema.parse(await response.json());
+		const job = restoreJobSchema.assert(await response.json());
 		expect(job.mediaSourceId).toBe(sourceId);
 		await expect(
 			page.getByText(
@@ -130,7 +132,7 @@ test("restores an archive's original media and metadata into the selected source
 		const getJob = async () => {
 			const result = await apiRequest(request, "jobs/get", { id: job.id });
 			await expect(result).toBeOK();
-			return restoreJobSchema.parse(await result.json());
+			return restoreJobSchema.assert(await result.json());
 		};
 		await expect
 			.poll(async () => (await getJob()).status)
@@ -147,7 +149,7 @@ test("restores an archive's original media and metadata into the selected source
 			params: { limit: 20, offset: 0 },
 		});
 		await expect(listing).toBeOK();
-		const restored = mediaSearchResponseSchema.parse(await listing.json());
+		const restored = mediaSearchResponseSchema.assert(await listing.json());
 		expect(restored.total).toBe(1);
 		expect(restored.media[0]).toMatchObject({
 			fileName,

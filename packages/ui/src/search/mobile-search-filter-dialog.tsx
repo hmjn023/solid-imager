@@ -41,7 +41,7 @@ export type MobileSearchFilterDialogProps = Omit<
 };
 
 function copySearchState(state: SearchState): SearchState {
-	return searchStateSchema.parse(state);
+	return searchStateSchema.assert(state);
 }
 
 function createClearedSearchState(state: SearchState): SearchState {

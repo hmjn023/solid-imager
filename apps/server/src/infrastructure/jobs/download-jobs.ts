@@ -33,7 +33,6 @@ import {
 	getMediaTypeFromExtension,
 } from "@solid-imager/core/media/files";
 import { asyncPool, isRecord } from "@solid-imager/core/utils";
-import type * as ark from "@solid-imager/core/validation";
 import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
@@ -71,7 +70,7 @@ const MEDIA_EXTENSION_BY_CONTENT_TYPE: Readonly<Record<string, string>> = {
 	"video/webm": ".webm",
 };
 
-type DownloadRegistration = ark.Output<typeof savedDownloadRegistration>;
+type DownloadRegistration = typeof savedDownloadRegistration.infer;
 
 type PostReference = NonNullable<ReturnType<typeof getTwitterPostReference>>;
 
@@ -222,7 +221,7 @@ async function handleVideoDownload(
 ) {
 	const durable = !!(job.claimToken || importWorkOwner(job));
 	const payload = isRecord(job.payload) ? job.payload : {};
-	const checkpoint = videoCheckpointSchema.parse(durable ? payload : {});
+	const checkpoint = videoCheckpointSchema.assert(durable ? payload : {});
 	const outputs = checkpoint.downloadOutputs ?? [];
 	if (
 		checkpoint.nextOutput > outputs.length ||
@@ -258,7 +257,7 @@ async function handleVideoDownload(
 		} catch (error) {
 			// A lost commit reply may have left the file referenced by a new worker.
 			const current = await JobRepository.findById(job.id);
-			const retained = videoCheckpointSchema.parse(
+			const retained = videoCheckpointSchema.assert(
 				current?.payload ?? {},
 			).downloadOutputs;
 			if (!retained?.some((entry) => entry.filePath === output.filePath))
@@ -567,7 +566,7 @@ async function handleDirectMediaDownload(
 							workId: job.id,
 							attempt: job.attemptCount ?? 0,
 							claimToken: token,
-							savedDownload: savedDownloadRegistration.parse(
+							savedDownload: savedDownloadRegistration.assert(
 								registration(info),
 							),
 						}),
@@ -682,7 +681,7 @@ export async function processDownloadJob(job: Job): Promise<void> {
 		logger.error({ jobId: job.id }, "Missing mediaSourceId in download job");
 		return;
 	}
-	const input = downloadItemSchema.parse(job.payload);
+	const input = downloadItemSchema.assert(job.payload);
 
 	if (!input.targetUrl) {
 		logger.error({ job }, "[DownloadJob] Job payload missing targetUrl");
@@ -717,7 +716,7 @@ export async function processDownloadJob(job: Job): Promise<void> {
 			return;
 		const item = await resolvePixivTags(input);
 		if (isRecord(job.payload) && job.payload.savedDownload) {
-			const saved = savedDownloadRegistration.parse(job.payload.savedDownload);
+			const saved = savedDownloadRegistration.assert(job.payload.savedDownload);
 			await registerMedia(saved, mediaSourceId, item, basePath, job);
 			return;
 		}
@@ -796,7 +795,7 @@ async function checkpointDownload(newMedia: AddMediaRequest, job: Job) {
 			{
 				payload: {
 					...producer.payload,
-					savedDownload: savedDownloadRegistration.parse(newMedia),
+					savedDownload: savedDownloadRegistration.assert(newMedia),
 				},
 			},
 			job.attemptCount,

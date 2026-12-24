@@ -1,35 +1,36 @@
+import "@solid-imager/core/ark-config";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { requireNewOutput } from "./fit";
 import { assignmentSchema } from "./schemas";
 import { writeJson } from "./snapshot";
 
-const savedSummarySchema = ark.object({
-	points: ark.number().int().positive(),
-	clusters: ark.number().int().nonnegative(),
-	clustered: ark.number().int().nonnegative(),
-	noise: ark.number().int().nonnegative(),
-	fitSeconds: ark.number().nonnegative(),
-	peakRssMiB: ark.number().nonnegative(),
-	implementation: ark.string().optional(),
-	parameters: ark.object({
-		neighbors: ark.number().int(),
-		minClusterSize: ark.number().int(),
-		minSamples: ark.number().int(),
-		selectionMethod: ark.enum(["eom", "leaf"]),
-	}),
-	graphSnapshot: ark.object({
-		checksums: ark.object({
-			"media.jsonl": ark.string(),
-			"indices.npy": ark.string(),
-			"distances.npy": ark.string(),
-		}),
-	}),
-	existingLabelAudit: ark.object({
-		pairPrecision: ark.number().nullable(),
-		pairRecall: ark.number().nullable(),
-	}),
+const savedSummarySchema = type({
+	points: "1 <= number.integer <= 9007199254740991",
+	clusters: "0 <= number.integer <= 9007199254740991",
+	clustered: "0 <= number.integer <= 9007199254740991",
+	noise: "0 <= number.integer <= 9007199254740991",
+	fitSeconds: "number >= 0",
+	peakRssMiB: "number >= 0",
+	"implementation?": "string",
+	parameters: {
+		neighbors: "number.integer & number.safe",
+		minClusterSize: "number.integer & number.safe",
+		minSamples: "number.integer & number.safe",
+		selectionMethod: "'eom' | 'leaf'",
+	},
+	graphSnapshot: {
+		checksums: {
+			"media.jsonl": "string",
+			"indices.npy": "string",
+			"distances.npy": "string",
+		},
+	},
+	existingLabelAudit: {
+		pairPrecision: "number | null",
+		pairRecall: "number | null",
+	},
 });
 
 /** Label-permutation invariant ARI, including the degenerate identical partitions. */
@@ -69,7 +70,7 @@ export async function compareRuns(directories: string[], output: string) {
 	await requireNewOutput(output);
 	const runs = await Promise.all(
 		directories.map(async (directory) => {
-			const summary = savedSummarySchema.parse(
+			const summary = savedSummarySchema.assert(
 				JSON.parse(
 					await readFile(path.join(directory, "summary.json"), "utf8"),
 				),
@@ -79,7 +80,7 @@ export async function compareRuns(directories: string[], output: string) {
 			)
 				.trim()
 				.split("\n")
-				.map((line) => assignmentSchema.parse(JSON.parse(line)));
+				.map((line) => assignmentSchema.assert(JSON.parse(line)));
 			if (
 				assignments.length !== summary.points ||
 				new Set(assignments.map((row) => row.embeddingId)).size !==

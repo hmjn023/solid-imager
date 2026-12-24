@@ -1,28 +1,23 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 
-export const pixivCodeSchema = ark.object({
-	code: ark.string().regex(/^[A-Za-z0-9_-]{22}$/),
+export const pixivCodeSchema = type({
+	code: /^[A-Za-z0-9_-]{22}$/,
 });
-export const pixivUserIdSchema = ark
-	.string()
-	.regex(/^[1-9]\d*$/)
-	.max(30);
-export const pixivSessionSecretSchema = ark
-	.string()
-	.regex(/^[A-Za-z0-9_-]{43}$/);
-export const pixivViewerSessionSchema = ark.object({
+export const pixivUserIdSchema = type("string <= 30").matching(/^[1-9]\d*$/);
+export const pixivSessionSecretSchema = type(/^[A-Za-z0-9_-]{43}$/);
+export const pixivViewerSessionSchema = type({
 	token: pixivSessionSecretSchema,
 	userId: pixivUserIdSchema,
-	expiresAt: ark.number().int().positive(),
-	connection: ark.literal("browser").optional(),
+	expiresAt: "1 <= number.integer <= 9007199254740991",
+	"connection?": "'browser'",
 });
-export type PixivViewerSession = ark.Output<typeof pixivViewerSessionSchema>;
+export type PixivViewerSession = typeof pixivViewerSessionSchema.infer;
 
 /** Cookie value as supplied by the browser, preserving percent escapes. */
-export const pixivWebSessionSchema = ark
-	.string()
-	.max(512)
-	.regex(/^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/);
+export const pixivWebSessionSchema = type("string <= 512").matching(
+	/^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/,
+);
 
 export function canTransferPixivSession(server: URL) {
 	return (

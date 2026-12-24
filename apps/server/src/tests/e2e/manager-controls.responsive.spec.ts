@@ -1,6 +1,8 @@
+import "@solid-imager/core/ark-config";
 import { apiPathPattern, apiRequest } from "./support/api";
 import { randomUUID } from "node:crypto";
-import * as ark from "@solid-imager/core/validation";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { E2E_SOURCE_NAME } from "./support/fixture";
 import {
 	editSelectedManagerItem,
@@ -8,7 +10,7 @@ import {
 } from "./support/manager-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-const entityIdResponse = ark.object({ id: ark.uuid() });
+const entityIdResponse = type({ id: uuidSchema });
 
 test("manager source selectors expose all sources only where supported", async ({
 	page,
@@ -69,14 +71,14 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		for (const name of [firstIpName, secondIpName]) {
 			const result = await apiRequest(request, "ips/create", { name });
 			expect(result.ok()).toBe(true);
-			ipIds.push(entityIdResponse.parse(await result.json()).id);
+			ipIds.push(entityIdResponse.assert(await result.json()).id);
 		}
 		const character = await apiRequest(request, "characters/create", {
 			name: characterName,
 			ipIds: [ipIds[0]],
 		});
 		expect(character.ok()).toBe(true);
-		characterId = entityIdResponse.parse(await character.json()).id;
+		characterId = entityIdResponse.assert(await character.json()).id;
 
 		const updateUrl = apiPathPattern("characters/update");
 		browserHealth.allowResponseFailure(apiPathPattern("characters/update"));

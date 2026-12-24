@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import type { IMediaService } from "@solid-imager/application/media";
 import { UnreconciledStorageError } from "@solid-imager/core/errors";
 import {
@@ -12,6 +13,7 @@ import { db } from "~/infrastructure/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 
 import { localConnectionSchema } from "@solid-imager/core/sources";
+import { type } from "arktype";
 import { mediaDeletionEffects } from "./media-deletion-effects";
 import { logger } from "~/infrastructure/logger";
 import { services } from "~/infrastructure/service-registry";
@@ -147,7 +149,7 @@ async function commitTransfer(
 				await services
 					.getMediaStorage()
 					.deleteFile(
-						localConnectionSchema.parse(target.connectionInfo).path,
+						localConnectionSchema.assert(target.connectionInfo).path,
 						copiedPath,
 					);
 			} catch (cleanupError) {
@@ -193,7 +195,7 @@ export const BulkOperationService = {
 		mediaIds: string[],
 		updates: UpdateMediaRequestInput,
 	) {
-		const parsedUpdates = updateMediaRequestSchema.parse(updates);
+		const parsedUpdates = updateMediaRequestSchema.assert(updates);
 		const mediaRepo = getBulkMediaRepository();
 
 		// 一括取得してセキュリティ及び整合性チェック
@@ -227,8 +229,8 @@ export const BulkOperationService = {
 			if (!source) {
 				throw new Error(`Media source not found: ${mediaSourceId}`);
 			}
-			const connection = localConnectionSchema.safeParse(source.connectionInfo);
-			if (!connection.success) {
+			const connection = localConnectionSchema(source.connectionInfo);
+			if (connection instanceof type.errors) {
 				throw new Error(
 					`Base path not found for media source: ${mediaSourceId}`,
 				);
@@ -246,7 +248,7 @@ export const BulkOperationService = {
 				mediaSourceId,
 				mediaId: id,
 				filePath,
-				basePath: connection.data.path,
+				basePath: connection.path,
 			}));
 		});
 		await mediaDeletionEffects.execute({ kind: "delete", targets });
@@ -270,7 +272,7 @@ export const BulkOperationService = {
 			await import("@solid-imager/core/sources");
 		if (!source || source.type !== "local")
 			throw new Error("A local media source is required.");
-		const { path: basePath } = localConnectionSchema.parse(
+		const { path: basePath } = localConnectionSchema.assert(
 			source.connectionInfo,
 		);
 		const ids = [...new Set(mediaIds)];

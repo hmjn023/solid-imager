@@ -1,6 +1,11 @@
+import "@solid-imager/core/ark-config";
 import type { DownloadItem } from "@ext/schema";
 import { ugoiraMetadataSchema } from "@solid-imager/core/media";
-import * as ark from "@solid-imager/core/validation";
+import {
+	isoDatetimeOffsetSchema,
+	urlSchema,
+} from "@solid-imager/core/primitives";
+import { type } from "arktype";
 
 const ARTWORK_PATH = /^\/(?:[a-z]{2}(?:-[A-Za-z]{2})?\/)?artworks\/(\d+)\/?$/;
 const IMAGE_FILENAME =
@@ -12,29 +17,29 @@ const ARTWORK_PREVIEW_FILENAME =
 const ANIMATION_PLAYER_SELECTOR =
 	"main figure canvas, main figure video, article figure canvas, article figure video";
 const UGOIRA_ZIP_FILENAME = /\/(\d+)(?:-[a-z0-9]+)?_ugoira\d+x\d+\.zip$/;
-const pixivArtworkResponseSchema = ark.object({
-	error: ark.literal(false),
-	body: ark.object({
-		id: ark.string().regex(/^\d+$/),
-		illustType: ark.union([ark.literal(0), ark.literal(1), ark.literal(2)]),
-		pageCount: ark.number().int().positive(),
-		title: ark.string(),
-		description: ark.string(),
-		userId: ark.string().regex(/^\d+$/),
-		userName: ark.string().min(1),
-		createDate: ark.iso.datetime({ offset: true }),
-		tags: ark.object({ tags: ark.array(ark.object({ tag: ark.string() })) }),
-	}),
+const pixivArtworkResponseSchema = type({
+	error: type.false,
+	body: {
+		id: /^\d+$/,
+		illustType: "0 | 1 | 2",
+		pageCount: "1 <= number.integer <= 9007199254740991",
+		title: type.string,
+		description: type.string,
+		userId: /^\d+$/,
+		userName: "string >= 1",
+		createDate: isoDatetimeOffsetSchema,
+		tags: { tags: type({ tag: "string" }).array() },
+	},
 });
-const pixivPagesResponseSchema = ark.object({
-	error: ark.literal(false),
-	body: ark
-		.array(ark.object({ urls: ark.object({ original: ark.url() }) }))
-		.min(1),
+const pixivPagesResponseSchema = type({
+	error: type.false,
+	body: type({ urls: { original: urlSchema } })
+		.array()
+		.atLeastLength(1),
 });
-const pixivUgoiraResponseSchema = ark.object({
-	error: ark.literal(false),
-	body: ugoiraMetadataSchema.and(ark.object({ originalSrc: ark.url() })),
+const pixivUgoiraResponseSchema = type({
+	error: type.false,
+	body: ugoiraMetadataSchema.merge({ originalSrc: urlSchema }),
 });
 
 interface ImageControl {
@@ -120,13 +125,14 @@ export function parsePixivMetadata(
 	mediaResponse: unknown,
 	artworkId: string,
 ): DownloadItem[] | null {
-	const artwork = pixivArtworkResponseSchema.safeParse(artworkResponse);
-	if (!artwork.success || artwork.data.body.id !== artworkId) return null;
-	const body = artwork.data.body;
+	const artwork = pixivArtworkResponseSchema(artworkResponse);
+	if (artwork instanceof type.errors || artwork.body.id !== artworkId)
+		return null;
+	const body = artwork.body;
 	if (body.illustType === 2) {
-		const ugoira = pixivUgoiraResponseSchema.safeParse(mediaResponse);
-		if (!ugoira.success || body.pageCount !== 1) return null;
-		const url = new URL(ugoira.data.body.originalSrc);
+		const ugoira = pixivUgoiraResponseSchema(mediaResponse);
+		if (ugoira instanceof type.errors || body.pageCount !== 1) return null;
+		const url = new URL(ugoira.body.originalSrc);
 		if (
 			url.origin !== "https://i.pximg.net" ||
 			url.username ||
@@ -137,27 +143,27 @@ export function parsePixivMetadata(
 			return null;
 		return [
 			{
-				...buildMetadata(body, ugoira.data.body.originalSrc),
-				ugoira: { frames: ugoira.data.body.frames },
+				...buildMetadata(body, ugoira.body.originalSrc),
+				ugoira: { frames: ugoira.body.frames },
 			},
 		];
 	}
-	const pages = pixivPagesResponseSchema.safeParse(mediaResponse);
-	if (!pages.success) return null;
-	if (body.pageCount !== pages.data.body.length) return null;
+	const pages = pixivPagesResponseSchema(mediaResponse);
+	if (pages instanceof type.errors) return null;
+	if (body.pageCount !== pages.body.length) return null;
 	if (
-		pages.data.body.some(
+		pages.body.some(
 			(page, index) =>
 				getPixivImagePage(page.urls.original, artworkId) !== index ||
 				!new URL(page.urls.original).pathname.startsWith("/img-original/"),
 		)
 	)
 		return null;
-	return pages.data.body.map(({ urls }) => buildMetadata(body, urls.original));
+	return pages.body.map(({ urls }) => buildMetadata(body, urls.original));
 }
 
 function buildMetadata(
-	body: ark.Output<typeof pixivArtworkResponseSchema>["body"],
+	body: (typeof pixivArtworkResponseSchema.infer)["body"],
 	targetUrl: string,
 ): DownloadItem {
 	const description = [body.title, descriptionText(body.description)]
@@ -193,16 +199,16 @@ async function fetchArtwork(artworkId: string): Promise<DownloadItem[] | null> {
 		});
 		if (!detailResponse.ok) return null;
 		const detail: unknown = await detailResponse.json();
-		const artwork = pixivArtworkResponseSchema.safeParse(detail);
-		if (!artwork.success || artwork.data.body.id !== artworkId) return null;
-		const endpoint =
-			artwork.data.body.illustType === 2 ? "ugoira_meta" : "pages";
+		const artwork = pixivArtworkResponseSchema(detail);
+		if (artwork instanceof type.errors || artwork.body.id !== artworkId)
+			return null;
+		const endpoint = artwork.body.illustType === 2 ? "ugoira_meta" : "pages";
 		const mediaResponse = await fetch(`/ajax/illust/${artworkId}/${endpoint}`, {
 			credentials: "same-origin",
 		});
 		if (!mediaResponse.ok) return null;
 		const media: unknown = await mediaResponse.json();
-		return parsePixivMetadata(artwork.data, media, artworkId);
+		return parsePixivMetadata(artwork, media, artworkId);
 	} catch {
 		return null;
 	}

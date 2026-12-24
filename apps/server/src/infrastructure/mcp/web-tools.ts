@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import {
 	ccipExtractionRequestSchema,
 	startCcipExtractionResponseSchema,
@@ -13,7 +14,7 @@ import { sourcesQueryKeys } from "@solid-imager/ui/query";
 import { searchState } from "@solid-imager/ui/search/state";
 import { toast } from "@solid-imager/ui/toast";
 import type { QueryClient } from "@tanstack/solid-query";
-import * as ark from "@solid-imager/core/validation";
+import { type, type Type } from "arktype";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import type { WorkspaceNavigation } from "~/presentation/workspace-navigation";
 import {
@@ -30,16 +31,20 @@ import {
 	readWorkspaceView,
 } from "~/presentation/workspace-view";
 
-function defineTool<
-	Schema extends ark.Schema<object, unknown>,
-	Result extends object,
->(
+function invalidInputMessage(error: unknown): string | null {
+	if (error instanceof type.errors) return error.summary;
+	if (error instanceof Error && error.name === "TraversalError")
+		return error.message;
+	return null;
+}
+
+function defineTool<Schema extends Type<object>, Result extends object>(
 	name: string,
 	description: string,
 	readOnly: boolean,
 	inputSchema: Schema,
 	run: (
-		input: ark.Output<Schema>,
+		input: Schema["infer"],
 		signal: AbortSignal,
 		origin: string,
 	) => Promise<Result>,
@@ -50,13 +55,18 @@ function defineTool<
 		readOnly,
 		inputSchema,
 		execute: (input: unknown, signal: AbortSignal, origin: string) =>
-			run(inputSchema.parse(input), signal, origin),
+			run(inputSchema.assert(input), signal, origin),
 	};
 }
 
-const pageSchema = ark.strictObject({
-	limit: ark.int().min(1).max(5).default(5),
-	offset: ark.int().nonnegative().default(0),
+const pageFields = {
+	limit: "1 <= number.integer <= 5 = 5",
+	offset: "0 <= number.integer <= 9007199254740991 = 0",
+} as const;
+
+const pageSchema = type({
+	"+": "reject",
+	...pageFields,
 });
 
 function pageOf<T>(items: T[], offset = 0, limit = 5, total = items.length) {
@@ -168,16 +178,16 @@ export async function registerWebTools(
 			"search_media",
 			"Search the library and show the results in this tab, replacing the current filters. Use when the user wants to find images together. Returns a brief result page; inspect more with get_current_view.",
 			false,
-			mediaToolInputs.search_media.omit({ limit: true, offset: true }),
+			mediaToolInputs.search_media.omit("limit", "offset"),
 			async ({ query, tags, sourceId }, execution, origin) => {
 				views.beforeNavigation(execution, origin);
-				const state = searchSnapshotStateSchema.parse({
+				const state = searchSnapshotStateSchema.assert({
 					...defaultState,
 					searchQuery: query,
 					selectedTags: tags,
 					selectedSource: sourceId ?? "",
 				});
-				const snapshot = captureSearchSnapshotResponseSchema.parse(
+				const snapshot = captureSearchSnapshotResponseSchema.assert(
 					await orpc.config.callWebTool(
 						{ name: "search_media_capture_snapshot", arguments: { state } },
 						{ signal: execution },
@@ -199,11 +209,11 @@ export async function registerWebTools(
 			"select_search_source",
 			"Change the source in the open search filters. Use to narrow the current search while preserving other filters. Leave the filters open for review.",
 			false,
-			ark.strictObject({
-				sourceId: ark
-					.uuid()
-					.nullable()
-					.describe("Source ID, or null for all sources."),
+			type({
+				"+": "reject",
+				sourceId: type("string.uuid | null").describe(
+					"Source ID, or null for all sources.",
+				),
 			}),
 			async ({ sourceId }, execution, origin) => {
 				execution.throwIfAborted();
@@ -271,7 +281,7 @@ export async function registerWebTools(
 				} as const;
 				await views.show(target, execution, origin);
 				views.beforeNavigation(execution);
-				const result = mediaToolOutputs.edit_media_tags.parse(
+				const result = mediaToolOutputs.edit_media_tags.assert(
 					await orpc.config.callWebTool(
 						{ name: "edit_media_tags", arguments: input },
 						{ signal: execution },
@@ -286,15 +296,14 @@ export async function registerWebTools(
 			"ai_startCcipExtraction",
 			"Queue CCIP feature extraction for an image. Set showJob when the user wants to follow progress in this tab. Returns the queued job ID.",
 			false,
-			ccipExtractionRequestSchema.extend({
-				showJob: ark
-					.boolean()
-					.default(false)
-					.describe("Open the queued job in this tab."),
+			ccipExtractionRequestSchema.merge({
+				showJob: type("boolean")
+					.describe("Open the queued job in this tab.")
+					.default(false),
 			}),
 			async ({ showJob, ...input }, execution, origin) => {
 				if (showJob) views.beforeNavigation(execution, origin);
-				const result = startCcipExtractionResponseSchema.parse(
+				const result = startCcipExtractionResponseSchema.assert(
 					await orpc.config.callWebTool(
 						{
 							name: "ai_startCcipExtraction",
@@ -314,9 +323,9 @@ export async function registerWebTools(
 			"find_tags",
 			"Find existing tags by name. Use to choose tag IDs before editing an image.",
 			true,
-			mediaToolInputs.find_tags.extend(pageSchema.shape),
+			mediaToolInputs.find_tags.merge({ "+": "reject", ...pageFields }),
 			async (input, execution) => {
-				const result = mediaToolOutputs.find_tags.parse(
+				const result = mediaToolOutputs.find_tags.assert(
 					await orpc.config.callWebTool(
 						{ name: "find_tags", arguments: input },
 						{ signal: execution },
@@ -340,11 +349,11 @@ export async function registerWebTools(
 			"list_sources",
 			"List registered sources to choose one for searching. Use path to check whether a local directory is already registered.",
 			true,
-			pageSchema.extend(
-				mediaToolInputs.list_sources.pick({ path: true }).shape,
-			),
+			mediaToolInputs.list_sources
+				.pick("path")
+				.merge({ "+": "reject", ...pageFields }),
 			async (input, execution) => {
-				const result = mediaToolOutputs.list_sources.parse(
+				const result = mediaToolOutputs.list_sources.assert(
 					await orpc.config.callWebTool(
 						{ name: "list_sources", arguments: input },
 						{ signal: execution },
@@ -373,7 +382,7 @@ export async function registerWebTools(
 			false,
 			mediaToolInputs.create_local_source,
 			async (input, execution) => {
-				const { source, scan } = mediaToolOutputs.create_local_source.parse(
+				const { source, scan } = mediaToolOutputs.create_local_source.assert(
 					await orpc.config.callWebTool(
 						{ name: "create_local_source", arguments: input },
 						{ signal: execution },
@@ -443,7 +452,9 @@ export async function registerWebTools(
 				{
 					name: tool.name,
 					description: tool.description,
-					inputSchema: ark.toJSONSchema(tool.inputSchema, { io: "input" }),
+					inputSchema: tool.inputSchema["~standard"].jsonSchema.input({
+						target: "draft-2020-12",
+					}),
 					annotations: {
 						...(tool.readOnly ? { readOnlyHint: true } : {}),
 						...(tool.name !== "edit_media_tags" &&
@@ -494,17 +505,18 @@ export async function registerWebTools(
 								t(canceled ? "webMcp.canceled" : "webMcp.failed", { action }),
 								{ id },
 							);
+							const validationMessage = invalidInputMessage(error);
 							return {
 								error: canceled
 									? "Operation canceled. Inspect the current view before retrying; completed changes may remain."
-									: error instanceof ark.ValidationError
-										? error.message.slice(0, 1000)
+									: validationMessage !== null
+										? validationMessage.slice(0, 1000)
 										: error instanceof ViewActionError
 											? error.message
 											: `Could not finish ${tool.name}. Inspect the current view and check IDs and the server connection before retrying; completed changes may remain.`,
 								code: canceled
 									? "CANCELED"
-									: error instanceof ark.ValidationError
+									: validationMessage !== null
 										? "INVALID_INPUT"
 										: error instanceof ViewActionError
 											? error.code

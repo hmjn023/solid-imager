@@ -71,7 +71,7 @@ export async function fit(
 ) {
 	await requireNewOutput(output);
 	const started = performance.now();
-	const options = optionsSchema.parse(request);
+	const options = optionsSchema.assert(request);
 	const { manifest, records, indices, distances } =
 		await loadSnapshot(graphDirectory);
 	const neighbors = options.neighbors ?? manifest.neighbors;

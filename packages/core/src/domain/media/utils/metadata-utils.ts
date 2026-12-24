@@ -1,3 +1,5 @@
+import "../../../ark.config";
+import { type } from "arktype";
 import type { ExtractedData } from "../schemas";
 import {
 	extractTagsFromWorkflow,
@@ -15,10 +17,11 @@ function parseWorkflow(text: string): Workflow | null {
 	try {
 		const value: unknown = JSON.parse(text);
 		if (!isRecord(value)) return null;
-		const parsed = workflowSchema.safeParse(value);
-		if (parsed.success) return parsed.data;
+		const parsed = workflowSchema(value);
+		if (!(parsed instanceof type.errors)) return parsed;
 		// Only the execution graph belongs in workflow, not the submission options.
-		return apiPromptSchema.safeParse(value.prompt).data ?? null;
+		const prompt = apiPromptSchema(value.prompt);
+		return prompt instanceof type.errors ? null : prompt;
 	} catch {
 		return null;
 	}

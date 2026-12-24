@@ -1,54 +1,55 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
+import { isSafeRecord } from "../shared/primitives";
 import { pixivUserIdSchema } from "./pixiv-session";
 
-export const pixivFeedSchema = ark.enum([
-	"daily",
-	"weekly",
-	"monthly",
-	"rookie",
-	"follow",
-]);
-export type PixivFeed = ark.Output<typeof pixivFeedSchema>;
+export const pixivFeedSchema = type(
+	"'daily' | 'weekly' | 'monthly' | 'rookie' | 'follow'",
+);
+export type PixivFeed = typeof pixivFeedSchema.infer;
 
-export const pixivBookmarkVisibilitySchema = ark.enum(["public", "private"]);
-export const pixivBookmarkFilterSchema = ark.object({
+export const pixivBookmarkVisibilitySchema = type("'public' | 'private'");
+export const pixivBookmarkFilterSchema = type({
 	visibility: pixivBookmarkVisibilitySchema,
-	tag: ark.string().max(200).default(""),
+	tag: "string <= 200 = ''",
 });
-export type PixivBookmarkFilter = ark.Output<typeof pixivBookmarkFilterSchema>;
+export type PixivBookmarkFilter = typeof pixivBookmarkFilterSchema.infer;
 
-export const externalSearchSchema = ark.object({
-	pixivFeed: pixivFeedSchema.optional(),
-	tags: ark.string().trim().max(1000).default(""),
-	page: ark.number().int().min(1).max(1000).default(1),
+export const externalSearchPageSchema = type("1 <= number.integer <= 1000");
+export const viewerRequestTagsSchema = type("string.trim").to("string <= 1000");
+export const viewerRequestChoicesSchema = type({
+	"+": "reject",
+	"[1 <= string <= 200]": "1 <= string <= 200",
+}).narrow(isSafeRecord);
+
+export const externalSearchSchema = type({
+	"pixivFeed?": pixivFeedSchema,
+	tags: viewerRequestTagsSchema.default(""),
+	page: externalSearchPageSchema.default(1),
 });
-export const viewerProviderSchema = ark.enum(["danbooru", "pixiv"]);
-export type ViewerProvider = ark.Output<typeof viewerProviderSchema>;
-export type ExternalSearch = ark.Output<typeof externalSearchSchema>;
-export const pixivBookmarksRequestSchema = pixivBookmarkFilterSchema.extend({
-	page: externalSearchSchema.shape.page,
+export const viewerProviderSchema = type("'danbooru' | 'pixiv'");
+export type ViewerProvider = typeof viewerProviderSchema.infer;
+export type ExternalSearch = typeof externalSearchSchema.infer;
+export const pixivBookmarksRequestSchema = pixivBookmarkFilterSchema.merge({
+	page: externalSearchPageSchema.default(1),
 });
-export type PixivBookmarksRequest = ark.Output<
-	typeof pixivBookmarksRequestSchema
->;
-export const viewerRequestSchema = externalSearchSchema.extend({
+export type PixivBookmarksRequest = typeof pixivBookmarksRequestSchema.infer;
+export const viewerRequestSchema = externalSearchSchema.merge({
 	provider: viewerProviderSchema,
-	literalPixivTag: ark.boolean().optional(),
-	pixivUserId: pixivUserIdSchema.optional(),
-	choices: ark
-		.record(ark.string().min(1).max(200), ark.string().min(1).max(200))
-		.optional(),
+	"literalPixivTag?": "boolean",
+	"pixivUserId?": pixivUserIdSchema,
+	"choices?": viewerRequestChoicesSchema,
 });
-export const viewerTagSchema = ark.object({
-	name: ark.string(),
-	category: ark.number().int().nullable(),
-	postCount: ark.number().int().nonnegative().nullable(),
+export const viewerTagSchema = type({
+	name: "string",
+	category: "(number.integer & number.safe) | null",
+	postCount: "(0 <= number.integer <= 9007199254740991) | null",
 });
-export type ViewerTag = ark.Output<typeof viewerTagSchema>;
-export const tagMappingSchema = ark.object({
-	tag: ark.string(),
-	names: ark.array(ark.string()),
-	selected: ark.string(),
-	source: ark.enum(["wiki", "snapshot", "literal"]),
+export type ViewerTag = typeof viewerTagSchema.infer;
+export const tagMappingSchema = type({
+	tag: "string",
+	names: "string[]",
+	selected: "string",
+	source: "'wiki' | 'snapshot' | 'literal'",
 });
-export type TagMapping = ark.Output<typeof tagMappingSchema>;
+export type TagMapping = typeof tagMappingSchema.infer;

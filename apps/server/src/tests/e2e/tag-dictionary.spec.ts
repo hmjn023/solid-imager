@@ -1,5 +1,7 @@
+import "@solid-imager/core/ark-config";
 import type { TagDictionaryStatus } from "@solid-imager/core/tags";
-import * as ark from "@solid-imager/core/validation";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { apiPathPattern, apiRequest, apiRequestMatches } from "./support/api";
 import {
 	E2E_SIMILAR_MEDIA_ID,
@@ -285,14 +287,14 @@ test("confirms manual migration and keeps the tag attached to the media after re
 		.getByRole("heading", { name: "タグ", exact: true })
 		.locator("..")
 		.locator("..");
-	const tagSchema = ark.object({ id: ark.uuid(), name: ark.string() });
+	const tagSchema = type({ id: uuidSchema, name: "string" });
 	const assignedTags = async () => {
 		const response = await apiRequest(request, "media/getTags", {
 			sourceId: E2E_SOURCE_ID,
 			mediaId: E2E_SIMILAR_MEDIA_ID,
 		});
 		await expect(response).toBeOK();
-		return tagSchema.array().parse(await response.json());
+		return tagSchema.array().assert(await response.json());
 	};
 	const changeTags = async (tagsToAdd: string[], tagsToRemove: string[]) => {
 		const response = await apiRequest(request, "media/bulkTag", {
@@ -308,7 +310,7 @@ test("confirms manual migration and keeps the tag attached to the media after re
 	);
 	const created = await apiRequest(request, "tags/create", { name: oldName });
 	await expect(created).toBeOK();
-	const legacyTag = tagSchema.parse(await created.json());
+	const legacyTag = tagSchema.assert(await created.json());
 	try {
 		await changeTags([legacyTag.id], []);
 		expect(await assignedTags()).toContainEqual(legacyTag);

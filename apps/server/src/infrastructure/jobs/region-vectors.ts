@@ -81,7 +81,7 @@ export function vectorInput(
 	row: typeof mediaRegions.$inferSelect,
 	kind: RegionVectorKind,
 ) {
-	return regionVectorInputSchema.parse({
+	return regionVectorInputSchema.assert({
 		...currentRegionVectorProfile(kind),
 		regionId: row.id,
 		mediaId: source.mediaId,

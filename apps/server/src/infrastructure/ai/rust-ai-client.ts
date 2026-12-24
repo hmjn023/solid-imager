@@ -25,7 +25,10 @@ import {
 	loadDghsImgutils,
 } from "~/infrastructure/ai/dghs-imgutils-loader";
 import { createNativeInferenceOptions } from "~/infrastructure/ai/inference-options";
-import { embeddingGemmaWorker } from "~/infrastructure/ai/embedding-gemma-worker";
+import {
+	embeddingGemmaWorker,
+	type EmbeddingGemmaWorker,
+} from "~/infrastructure/ai/embedding-gemma-worker";
 import {
 	embeddingResponseSchema,
 	embeddingTextRequestSchema,
@@ -206,7 +209,7 @@ export class RustAiClient implements IAiClient {
 				(c, f) => c.ai.tag({ file: f }),
 				imageBuffer,
 			);
-			return taggingResponseSchema.parse(result);
+			return taggingResponseSchema.assert(result);
 		}
 
 		return this.withTempFile(imageBuffer, "rust-tag", (filePath) =>
@@ -220,7 +223,7 @@ export class RustAiClient implements IAiClient {
 				(client, file) => client.ai.embeddingImage({ file }),
 				imageBuffer,
 			);
-			return embeddingResponseSchema.parse(result).feature;
+			return embeddingResponseSchema.assert(result).feature;
 		}
 		return this.withTempFile(imageBuffer, "rust-embedding", (filePath) =>
 			this.extractImageEmbeddingByPath(filePath),
@@ -231,25 +234,21 @@ export class RustAiClient implements IAiClient {
 		if (this.baseUrl) {
 			return this.extractImageEmbedding(await Bun.file(filePath).arrayBuffer());
 		}
-		return embeddingGemmaWorker.encode(
-			"image",
-			filePath,
-			this.inferenceOptions,
-		);
+		const worker: { encode: EmbeddingGemmaWorker["encode"] } =
+			embeddingGemmaWorker;
+		return worker.encode("image", filePath, this.inferenceOptions);
 	}
 
 	async extractTextEmbedding(text: string): Promise<number[]> {
-		const input = embeddingTextRequestSchema.parse({ text });
+		const input = embeddingTextRequestSchema.assert({ text });
 		if (this.client) {
-			return embeddingResponseSchema.parse(
+			return embeddingResponseSchema.assert(
 				await this.client.ai.embeddingText(input),
 			).feature;
 		}
-		return embeddingGemmaWorker.encode(
-			"text",
-			input.text,
-			this.inferenceOptions,
-		);
+		const worker: { encode: EmbeddingGemmaWorker["encode"] } =
+			embeddingGemmaWorker;
+		return worker.encode("text", input.text, this.inferenceOptions);
 	}
 
 	async tagImageByPath(filePath: string): Promise<TaggingResponse> {
@@ -260,7 +259,7 @@ export class RustAiClient implements IAiClient {
 				buffer,
 				path.basename(filePath),
 			);
-			return taggingResponseSchema.parse(result);
+			return taggingResponseSchema.assert(result);
 		}
 
 		const result = await inferenceLifecycle.run("tagging", async () =>
@@ -273,7 +272,7 @@ export class RustAiClient implements IAiClient {
 			),
 		);
 		const attributes = "attributes" in result ? result.attributes : {};
-		return taggingResponseSchema.parse({
+		return taggingResponseSchema.assert({
 			general: result.general,
 			character: result.character,
 			attributes,
@@ -292,7 +291,7 @@ export class RustAiClient implements IAiClient {
 				buffer,
 				path.basename(filePath),
 			);
-			return oppaiOracleResponseSchema.parse(result);
+			return oppaiOracleResponseSchema.assert(result);
 		}
 
 		const result = await inferenceLifecycle.run("oppaioracle", async () =>
@@ -305,7 +304,7 @@ export class RustAiClient implements IAiClient {
 				this.inferenceOptions,
 			),
 		);
-		return oppaiOracleResponseSchema.parse({
+		return oppaiOracleResponseSchema.assert({
 			general: result.general,
 			rating: result.rating,
 			tag: result.tag,
@@ -320,7 +319,7 @@ export class RustAiClient implements IAiClient {
 				(c, f) => c.ai.ccipFeature({ file: f }),
 				imageBuffer,
 			);
-			return ccipFeatureResponseSchema.parse(result);
+			return ccipFeatureResponseSchema.assert(result);
 		}
 
 		return this.withTempFile(imageBuffer, "rust-ccip", (filePath) =>
@@ -338,7 +337,7 @@ export class RustAiClient implements IAiClient {
 				buffer,
 				path.basename(filePath),
 			);
-			return ccipFeatureResponseSchema.parse(result);
+			return ccipFeatureResponseSchema.assert(result);
 		}
 
 		const embedding = await inferenceLifecycle.run("ccip", async () =>
@@ -349,7 +348,7 @@ export class RustAiClient implements IAiClient {
 				this.inferenceOptions,
 			),
 		);
-		return ccipFeatureResponseSchema.parse({
+		return ccipFeatureResponseSchema.assert({
 			feature: embedding,
 		});
 	}
@@ -366,13 +365,13 @@ export class RustAiClient implements IAiClient {
 				feature1,
 				feature2,
 			});
-			return ccipDifferenceResponseSchema.parse(result);
+			return ccipDifferenceResponseSchema.assert(result);
 		}
 
 		const distance = await inferenceLifecycle.run("ccip-distance", async () =>
 			nativeInferenceProcess.call("ccipDistance", feature1, feature2),
 		);
-		return ccipDifferenceResponseSchema.parse({
+		return ccipDifferenceResponseSchema.assert({
 			difference: distance,
 		});
 	}

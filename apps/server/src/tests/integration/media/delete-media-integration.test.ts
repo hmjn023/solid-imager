@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TraversalError } from "arktype";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { ValidationError } from "@solid-imager/core/validation";
 import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import {
@@ -106,18 +106,18 @@ describe("deleteMedia Integration", () => {
 		).rejects.toThrow(MEDIA_NOT_FOUND_PATTERN);
 	});
 
-	it("should throw a ValidationError for an invalid mediaId format", async () => {
+	it("should throw a TraversalError for an invalid mediaId format", async () => {
 		const invalidMediaId = "invalid-uuid";
 		await expect(
 			MediaService.deleteMedia(mediaSourceId, invalidMediaId),
-		).rejects.toBeInstanceOf(ValidationError);
+		).rejects.toBeInstanceOf(TraversalError);
 	});
 
-	it("should throw a ValidationError for an invalid mediaSourceId format", async () => {
+	it("should throw a TraversalError for an invalid mediaSourceId format", async () => {
 		const invalidSourceId = "invalid-uuid";
 		await expect(
 			MediaService.deleteMedia(invalidSourceId, testMediaId),
-		).rejects.toBeInstanceOf(ValidationError);
+		).rejects.toBeInstanceOf(TraversalError);
 	});
 
 	it("cleans a committed single deletion once even if an observer fails", async () => {

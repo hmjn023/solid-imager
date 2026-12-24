@@ -1,13 +1,5 @@
+import { type } from "arktype";
 import { expect, it } from "vitest";
-import {
-	mediaOutput,
-	mediaSearchOutput,
-	parseMediaSearchResponse,
-	relatedMediaOutput,
-	similarMediaOutput,
-	mediaActivityOutput,
-	bulkMediaOutput,
-} from "./media-output";
 import {
 	relatedMediaResponseSchema,
 	similarMediaSearchResponseSchema,
@@ -15,6 +7,7 @@ import {
 	bulkMediaOperationResultSchema,
 	mediaSchema,
 	mediaSearchResponseSchema,
+	parseMediaSearchResponse,
 } from "./schemas";
 
 const id = "0192d9ad-90b7-7bf3-b101-e923456789ab";
@@ -36,10 +29,25 @@ const row = {
 };
 const cursor = { id, value: null, total: 5, extra: true };
 
-it("matches the published media output, including date coercion and unknown keys", () => {
+it("validates media output, including date coercion and unknown keys", () => {
 	for (const mediaType of ["image", "video", "audio"]) {
 		const input = { ...row, mediaType };
-		expect(mediaOutput.assert(input)).toStrictEqual(mediaSchema.parse(input));
+		const expectedMedia = {
+			id,
+			mediaSourceId: id,
+			filePath: "nested/a.png",
+			fileName: "a.png",
+			mediaType,
+			width: 640,
+			height: 480,
+			fileSize: null,
+			description: null,
+			status: "active",
+			createdAt: new Date(row.createdAt),
+			indexedAt: new Date(1000),
+			modifiedAt: new Date(12345),
+		};
+		expect(mediaSchema.assert(input)).toStrictEqual(expectedMedia);
 		for (const optional of [
 			{},
 			{ nextCursor: undefined },
@@ -47,16 +55,18 @@ it("matches the published media output, including date coercion and unknown keys
 			{ nextCursor: cursor },
 		]) {
 			const page = { media: [input], total: 5, extra: true, ...optional };
-			const expected = mediaSearchResponseSchema.parse(page);
-			expect(mediaSearchOutput.assert(page)).toStrictEqual(expected);
-			expect(parseMediaSearchResponse(expected)).toStrictEqual(expected);
+			const parsed = mediaSearchResponseSchema.assert(page);
+			expect(parsed.media).toStrictEqual([expectedMedia]);
+			expect(parsed.total).toBe(5);
+			expect(parsed).not.toHaveProperty("extra");
+			expect(parseMediaSearchResponse(parsed)).toStrictEqual(parsed);
 			expect(page.extra).toBe(true);
 			expect(input.extra).toBe("strip");
 		}
 	}
 });
 
-it("rejects malformed records and cursors on both validation paths", async () => {
+it("rejects malformed records and cursors", async () => {
 	const page = { media: [row], total: 1 };
 	for (const input of [
 		...[
@@ -71,9 +81,9 @@ it("rejects malformed records and cursors on both validation paths", async () =>
 			nextCursor: { ...cursor, total },
 		})),
 	]) {
-		expect(mediaSearchResponseSchema.safeParse(input).success).toBe(false);
+		expect(mediaSearchResponseSchema(input) instanceof type.errors).toBe(true);
 		expect(
-			(await mediaSearchOutput["~standard"].validate(input)).issues,
+			(await mediaSearchResponseSchema["~standard"].validate(input)).issues,
 		).toBeDefined();
 	}
 });
@@ -85,12 +95,11 @@ it("strips private paths from both related media lists and requires a reason", (
 		recommendations: [item],
 		similarityStatus: "available",
 	};
-	const actual = relatedMediaOutput.assert(response);
-	expect(actual).toStrictEqual(relatedMediaResponseSchema.parse(response));
+	const actual = relatedMediaResponseSchema.assert(response);
 	expect(actual.items[0].media).not.toHaveProperty("filePath");
 	expect(actual.recommendations[0].media).not.toHaveProperty("filePath");
 	expect(() =>
-		relatedMediaOutput.assert({
+		relatedMediaResponseSchema.assert({
 			...response,
 			items: [{ media: row, reasons: [] }],
 		}),
@@ -105,22 +114,23 @@ it("preserves scores, nullable dates and individual bulk outcomes", () => {
 		matchedKind: "full",
 	};
 	const page = { media: [row], total: 1, scores: [score] };
-	expect(similarMediaOutput.assert(page)).toStrictEqual(
-		similarMediaSearchResponseSchema.parse(page),
-	);
+	const parsedPage = similarMediaSearchResponseSchema.assert(page);
+	expect(parsedPage.scores).toStrictEqual([score]);
+	expect(parsedPage.media[0]).not.toHaveProperty("extra");
 	expect(() =>
-		similarMediaOutput.assert({
+		similarMediaSearchResponseSchema.assert({
 			...page,
 			scores: [{ ...score, matchedKind: "bad" }],
 		}),
 	).toThrow();
 	for (const lastViewedAt of [null, 12345, row.createdAt]) {
 		const activity = { rating: 5, favorite: false, viewCount: 1, lastViewedAt };
-		expect(mediaActivityOutput.assert(activity)).toStrictEqual(
-			mediaActivitySchema.parse(activity),
+		const parsedActivity = mediaActivitySchema.assert(activity);
+		expect(parsedActivity.lastViewedAt).toStrictEqual(
+			lastViewedAt === null ? null : new Date(lastViewedAt),
 		);
 		expect(() =>
-			mediaActivityOutput.assert({ ...activity, rating: 6 }),
+			mediaActivitySchema.assert({ ...activity, rating: 6 }),
 		).toThrow();
 	}
 	const result = {
@@ -131,11 +141,10 @@ it("preserves scores, nullable dates and individual bulk outcomes", () => {
 			{ mediaId: id, status: "not_processed", error: "reason" },
 		],
 	};
-	expect(bulkMediaOutput.assert(result)).toStrictEqual(
-		bulkMediaOperationResultSchema.parse(result),
-	);
+	const parsedResult = bulkMediaOperationResultSchema.assert(result);
+	expect(parsedResult.items[0]).not.toHaveProperty("error");
 	expect(() =>
-		bulkMediaOutput.assert({
+		bulkMediaOperationResultSchema.assert({
 			success: false,
 			items: [{ mediaId: id, status: "failed" }],
 		}),

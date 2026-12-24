@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import {
 	createPixivService,
 	readPixivWebAccount,
@@ -16,12 +17,12 @@ import {
 } from "../pixiv-browser-messages";
 
 function errorCode(error: unknown): PixivBrowserFailure {
-	const code = pixivBrowserFailureSchema.safeParse(
+	const code = pixivBrowserFailureSchema(
 		typeof error === "object" && error !== null && "code" in error
 			? error.code
 			: undefined,
 	);
-	return code.success ? code.data : "BAD_GATEWAY";
+	return code instanceof type.errors ? "BAD_GATEWAY" : code;
 }
 
 function runOperation(
@@ -89,13 +90,13 @@ function bindPort(
 	const readAccount = () =>
 		readPixivWebAccount(sameOriginFetch, "pixiv connection failed");
 	port.onMessage.addListener((value: unknown) => {
-		const message = pixivBrowserMessageSchema.safeParse(value);
-		if (!message.success || busy) {
+		const message = pixivBrowserMessageSchema(value);
+		if (message instanceof type.errors || busy) {
 			disconnect();
 			return;
 		}
 		busy = true;
-		void answer(message.data)
+		void answer(message)
 			.then((reply) => {
 				busy = false;
 				if (!signal.aborted) port.postMessage(reply);

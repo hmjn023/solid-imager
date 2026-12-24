@@ -88,12 +88,12 @@ describe("ConfigService", () => {
 		expect(service.getConfig().mcp).toEqual({ http: [], web: ["tags_list"] });
 		await Promise.all([
 			service.updateConfig(
-				AppConfigUpdateSchema.parse({ mcp: { http: ["jobs_list"] } }),
+				AppConfigUpdateSchema.assert({ mcp: { http: ["jobs_list"] } }),
 			),
 			service.updateConfig(
-				AppConfigUpdateSchema.parse({ logging: { level: "debug" } }),
+				AppConfigUpdateSchema.assert({ logging: { level: "debug" } }),
 			),
-			service.updateConfig(AppConfigUpdateSchema.parse({ mcp: { web: [] } })),
+			service.updateConfig(AppConfigUpdateSchema.assert({ mcp: { web: [] } })),
 		]);
 		const saved = service.getConfig();
 		expect(saved.mcp).toEqual({ http: ["jobs_list"], web: [] });

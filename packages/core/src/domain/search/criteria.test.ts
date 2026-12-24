@@ -1,6 +1,7 @@
+import "../../ark.config";
+import { type } from "arktype";
 import { expect, it } from "vitest";
 import { searchGroupSchema, type SearchGroup } from "./criteria";
-import { flatGroup } from "./flat-group";
 
 const forest = {
 	type: "criterion",
@@ -17,18 +18,16 @@ const combined = {
 	negate: false,
 } satisfies SearchGroup;
 
-it("matches recursive parsing for normalized groups and homogeneous lists", () => {
+it("parses normalized groups and homogeneous lists while stripping extra keys", () => {
 	for (const value of ["portrait", true, 0, null, ["a", "b"], [0, 1], []]) {
 		const input = { ...combined, children: [forest, { ...forest, value }] };
-		expect(flatGroup.allows(input)).toBe(true);
-		// An extra key forces the recursive parser and is stripped from its result.
-		expect(searchGroupSchema.parse(input)).toStrictEqual(
-			searchGroupSchema.parse({ ...input, extra: true }),
+		expect(searchGroupSchema.assert(input)).toStrictEqual(
+			searchGroupSchema.assert({ ...input, extra: true }),
 		);
 	}
 });
 
-it("keeps defaults, nested groups and key stripping on the recursive path", () => {
+it("keeps defaults, nested groups and key stripping", () => {
 	const input = {
 		type: "group",
 		operator: "or",
@@ -37,16 +36,14 @@ it("keeps defaults, nested groups and key stripping on the recursive path", () =
 			{ type: "criterion", target: "tag", value: "forest", extra: true },
 		],
 	};
-	expect(flatGroup.allows(input)).toBe(false);
-	expect(searchGroupSchema.parse(input)).toStrictEqual({
+	expect(searchGroupSchema.assert(input)).toStrictEqual({
 		type: "group",
 		operator: "or",
 		negate: false,
 		children: [combined, forest],
 	});
 	const extra = { ...combined, children: [{ ...forest, extra: true }] };
-	expect(flatGroup.allows(extra)).toBe(false);
-	expect(searchGroupSchema.parse(extra).children).toStrictEqual([forest]);
+	expect(searchGroupSchema.assert(extra).children).toStrictEqual([forest]);
 });
 
 it("rejects malformed criteria and keeps paths inside the children array", () => {
@@ -60,12 +57,14 @@ it("rejects malformed criteria and keeps paths inside the children array", () =>
 			...combined,
 			children: [forest, { ...forest, [field]: value }],
 		};
-		expect(flatGroup.allows(input)).toBe(false);
-		const result = searchGroupSchema.safeParse(input);
-		expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([
-			"children",
-			1,
-			field,
-		]);
+		const result = searchGroupSchema(input);
+		expect(result instanceof type.errors).toBe(true);
+		if (result instanceof type.errors) {
+			expect(result.issues.map((issue) => [...issue.path])).toContainEqual([
+				"children",
+				1,
+				field,
+			]);
+		}
 	}
 });

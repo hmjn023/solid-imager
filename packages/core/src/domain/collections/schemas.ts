@@ -1,46 +1,53 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema, uuidSchema } from "../shared/primitives";
+
 /**
  * Collections Domain Validation Schemas
  */
 
-import * as ark from "../../validation";
+const collectionNameSchema = type.string.atLeastLength(
+	1,
+	"Collection name is required",
+);
 
-export const newCollectionSchema = ark.object({
-	name: ark.string().min(1, "Collection name is required"),
-	description: ark.string().optional(),
-	userId: ark.uuid(),
+export const newCollectionSchema = type({
+	name: collectionNameSchema,
+	"description?": "string",
+	userId: uuidSchema,
 });
 
-export const updateCollectionSchema = ark.object({
-	name: ark.string().min(1, "Collection name is required").optional(),
-	description: ark.string().optional(),
+export const updateCollectionSchema = type({
+	"name?": collectionNameSchema,
+	"description?": "string",
 });
 
-export type NewCollection = ark.Output<typeof newCollectionSchema>;
-export type UpdateCollection = ark.Output<typeof updateCollectionSchema>;
+export type NewCollection = typeof newCollectionSchema.infer;
+export type UpdateCollection = typeof updateCollectionSchema.infer;
 
-export const collectionSchema = ark.object({
-	id: ark.uuid(),
-	userId: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
+export const collectionSchema = type({
+	id: uuidSchema,
+	userId: uuidSchema,
+	name: "string",
+	description: "string | null",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
 });
 
-export type Collection = ark.Output<typeof collectionSchema>;
+export type Collection = typeof collectionSchema.infer;
 
 /** Association between a collection and media, with an optional display order. */
-export const collectionItemSchema = ark.object({
-	collectionId: ark.uuid(),
-	mediaId: ark.uuid(),
-	displayOrder: ark.number().int().optional(),
+export const collectionItemSchema = type({
+	collectionId: uuidSchema,
+	mediaId: uuidSchema,
+	"displayOrder?": "number.integer & number.safe",
 });
 
-export type CollectionItem = ark.Output<typeof collectionItemSchema>;
+export type CollectionItem = typeof collectionItemSchema.infer;
 
-export const newCollectionItemSchema = ark.object({
-	mediaId: ark.uuid(),
-	displayOrder: ark.number().int().optional(),
+export const newCollectionItemSchema = type({
+	mediaId: uuidSchema,
+	"displayOrder?": "number.integer & number.safe",
 });
 
-export type NewCollectionItem = ark.Output<typeof newCollectionItemSchema>;
+export type NewCollectionItem = typeof newCollectionItemSchema.infer;

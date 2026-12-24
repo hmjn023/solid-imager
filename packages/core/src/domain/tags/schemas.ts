@@ -1,139 +1,190 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { scope, type } from "arktype";
+import {
+	coercedDateSchema,
+	isSafeRecord,
+	uuidSchema,
+} from "../shared/primitives";
 
-export const tagDataSchema = ark.object({
-	name: ark.string(),
-	description: ark.string().optional(),
-	attribute: ark.string().optional(),
-	color: ark.string().optional(),
-	source: ark.string().optional(),
+export const tagDataSchema = type({
+	name: "string",
+	"description?": "string",
+	"attribute?": "string",
+	"color?": "string",
+	"source?": "string",
 });
-export type TagData = ark.Output<typeof tagDataSchema>;
+export type TagData = typeof tagDataSchema.infer;
 
-export const TagsSchema = ark.object({
-	positiveTags: ark.array(tagDataSchema),
-	negativeTags: ark.array(tagDataSchema),
+export const TagsSchema = type({
+	positiveTags: tagDataSchema.array(),
+	negativeTags: tagDataSchema.array(),
 });
 
-export type Tags = ark.Output<typeof TagsSchema>;
+export type Tags = typeof TagsSchema.infer;
 
-const nodeId = ark.union([ark.string(), ark.number()]);
+const safeLooseObject = type("object").narrow(isSafeRecord);
+const nodeId = type("string | number");
 // Match ComfyUI's parseInt-based slot check without rewriting saved strings.
-const slotIndex = ark.union([
-	ark.number().int(),
-	ark.string().refine((value) => !Number.isNaN(Number.parseInt(value))),
+const slotIndex = type("number.integer & number.safe").or(
+	type("string").narrow(
+		(value, ctx) =>
+			!Number.isNaN(Number.parseInt(value)) ||
+			ctx.reject({ message: "Must be a numeric slot index string" }),
+	),
+);
+const linkTupleSchema = type([
+	nodeId,
+	nodeId,
+	slotIndex,
+	nodeId,
+	slotIndex,
+	"unknown",
 ]);
-const linkSchema = ark.union([
-	ark.tuple([nodeId, nodeId, slotIndex, nodeId, slotIndex, ark.unknown()]),
-	ark.looseObject({
-		id: nodeId,
-		origin_id: nodeId,
-		origin_slot: slotIndex,
-		target_id: nodeId,
-		target_slot: slotIndex,
-		type: ark.unknown(),
-	}),
-]);
-
-const inputValues = ark.record(ark.string(), ark.unknown());
-const inputSlot = ark.looseObject({
-	name: ark.string(),
-	link: nodeId.nullish(),
-	type: ark.unknown().optional(),
-	widget: ark.unknown().optional(),
+const linkObjectSchema = safeLooseObject.and({
+	"+": "ignore",
+	id: nodeId,
+	origin_id: nodeId,
+	origin_slot: slotIndex,
+	target_id: nodeId,
+	target_slot: slotIndex,
+	type: "unknown",
 });
-const outputSlot = ark.looseObject({
-	type: ark.unknown().optional(),
-	links: ark.array(nodeId).nullish(),
+const linkSchema = linkTupleSchema.or(linkObjectSchema);
+
+const inputValues = safeLooseObject.and({
+	"+": "ignore",
+	"[string]": "unknown",
+});
+const metaSchema = safeLooseObject.and({
+	"+": "ignore",
+	"title?": "string",
+});
+const inputSlot = safeLooseObject.and({
+	"+": "ignore",
+	name: "string",
+	"link?": nodeId.or("null"),
+	"type?": "unknown",
+	"widget?": "unknown",
+});
+const outputSlot = safeLooseObject.and({
+	"+": "ignore",
+	"type?": "unknown",
+	"links?": nodeId.array().or("null"),
 });
 
 // Older embedded graphs can omit IDs and version or store inputs by name.
-const uiNodeSchema = ark.looseObject({
-	id: nodeId.optional(),
-	type: ark.string(),
-	title: ark.string().optional(),
-	_meta: ark.looseObject({ title: ark.string().optional() }).optional(),
-	mode: ark.number().optional(),
-	properties: inputValues.optional(),
-	widgets_values: ark.union([ark.array(ark.unknown()), inputValues]).optional(),
-	inputs: ark.union([ark.array(inputSlot), inputValues]).optional(),
-	outputs: ark.array(outputSlot).optional(),
+const uiNodeSchema = safeLooseObject.and({
+	"+": "ignore",
+	"id?": nodeId,
+	type: "string",
+	"title?": "string",
+	"_meta?": metaSchema,
+	"mode?": "number",
+	"properties?": inputValues,
+	"widgets_values?": type("unknown[]").or(inputValues),
+	"inputs?": inputSlot.array().or(inputValues),
+	"outputs?": outputSlot.array(),
 });
 
-const apiNodeSchema = ark.looseObject({
-	class_type: ark.string(),
-	title: ark.unknown().optional(),
+const apiNodeSchema = safeLooseObject.and({
+	"+": "ignore",
+	class_type: "string",
+	"title?": "unknown",
 	inputs: inputValues,
-	_meta: ark.looseObject({ title: ark.string().optional() }).optional(),
+	"_meta?": metaSchema,
 });
 
-export const workflowNodeSchema = ark.union([uiNodeSchema, apiNodeSchema]);
-export type WorkflowNode = ark.Output<typeof workflowNodeSchema>;
+export const workflowNodeSchema = uiNodeSchema.or(apiNodeSchema);
+export type WorkflowNode = typeof workflowNodeSchema.infer;
 
-const counters = {
-	last_node_id: nodeId.optional(),
-	last_link_id: nodeId.optional(),
-	lastNodeId: nodeId.optional(),
-	lastLinkId: nodeId.optional(),
-};
-
-const baseGraphSchema = ark.looseObject({
-	...counters,
-	id: ark.string().optional(),
-	version: ark.number().optional(),
-	state: ark.looseObject(counters).optional(),
-	nodes: ark.array(uiNodeSchema),
-	links: ark.array(linkSchema).optional(),
+const graphStateSchema = safeLooseObject.and({
+	"+": "ignore",
+	"last_node_id?": nodeId,
+	"last_link_id?": nodeId,
+	"lastNodeId?": nodeId,
+	"lastLinkId?": nodeId,
 });
 
-export type UiGraph = ark.Output<typeof baseGraphSchema> & {
-	definitions?: { subgraphs?: UiGraph[] };
-};
-const uiGraphSchema: ark.Schema<UiGraph, unknown> = ark.lazy(() =>
-	baseGraphSchema.extend({
-		definitions: ark
-			.looseObject({ subgraphs: ark.array(uiGraphSchema).optional() })
-			.optional(),
-	}),
-);
+const uiGraphScope = scope({
+	Definitions: [
+		{ "+": "ignore", "subgraphs?": "UiGraph[]" },
+		":",
+		isSafeRecord,
+	],
+	UiGraph: [
+		{
+			"+": "ignore",
+			"last_node_id?": nodeId,
+			"last_link_id?": nodeId,
+			"lastNodeId?": nodeId,
+			"lastLinkId?": nodeId,
+			"id?": "string",
+			"version?": "number",
+			"state?": graphStateSchema,
+			nodes: uiNodeSchema.array(),
+			"links?": linkSchema.array(),
+			"definitions?": "Definitions",
+		},
+		":",
+		isSafeRecord,
+	],
+}).export();
 
-export const apiPromptSchema = ark
-	.record(ark.string(), apiNodeSchema)
-	.refine((nodes) => Object.keys(nodes).length > 0);
-export const workflowSchema = ark.union([uiGraphSchema, apiPromptSchema]);
-export type Workflow = ark.Output<typeof workflowSchema>;
+const uiGraphSchema = uiGraphScope.UiGraph;
+export type UiGraph = typeof uiGraphSchema.infer;
+
+export const apiPromptSchema = safeLooseObject
+	.and({ "+": "ignore", "[string]": apiNodeSchema })
+	.narrow(
+		(nodes, ctx) =>
+			Object.keys(nodes).length > 0 ||
+			ctx.reject({ message: "Workflow prompt must contain at least one node" }),
+	);
+
+export const workflowSchema = type("object")
+	.narrow(isSafeRecord)
+	.pipe((value, ctx) => {
+		const graph = uiGraphSchema(value);
+		if (!(graph instanceof type.errors)) return graph;
+		const prompt = apiPromptSchema(value);
+		if (!(prompt instanceof type.errors)) return prompt;
+		return ctx.error("a ComfyUI workflow graph or API prompt");
+	})
+	.configure({ jsonSchema: { type: "object" } });
+export type Workflow = typeof workflowSchema.infer;
 
 export function isUiGraph(workflow: Workflow): workflow is UiGraph {
 	return Array.isArray(workflow.nodes);
 }
 
-export const newTagSchema = tagDataSchema.extend({
-	name: ark.string().min(1, "Tag name cannot be empty"),
+export const newTagSchema = tagDataSchema.merge({
+	name: type.string.atLeastLength(1, "Tag name cannot be empty"),
 });
-export type NewTag = ark.Output<typeof newTagSchema>;
+export type NewTag = typeof newTagSchema.infer;
 
 export const updateTagSchema = tagDataSchema.partial();
-export type UpdateTag = ark.Output<typeof updateTagSchema>;
+export type UpdateTag = typeof updateTagSchema.infer;
 
 /**
  * ArkType schema for tag API response (frontend)
  * Used for validating tag data returned from the API
  */
-export const tagResponseSchema = ark.object({
-	id: ark.uuid(),
-	name: ark.string(),
-	description: ark.string().nullable(),
-	attribute: ark.string().nullable(),
-	color: ark.string().nullable(),
-	source: ark.string(),
-	authorId: ark.uuid().nullable(),
-	createdAt: ark.coerce.date(),
-	updatedAt: ark.coerce.date(),
+export const tagResponseSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	attribute: "string | null",
+	color: "string | null",
+	source: "string",
+	authorId: uuidSchema.or("null"),
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
 });
 
-export type TagResponse = ark.Output<typeof tagResponseSchema>;
+export type TagResponse = typeof tagResponseSchema.infer;
 
 /**
  * ArkType schema for tag list API response
  */
-export const tagListResponseSchema = ark.array(tagResponseSchema);
-export type TagListResponse = ark.Output<typeof tagListResponseSchema>;
+export const tagListResponseSchema = tagResponseSchema.array();
+export type TagListResponse = typeof tagListResponseSchema.infer;

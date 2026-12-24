@@ -4,7 +4,11 @@
   "private": true,
   "description": "Core business logic and interfaces for Solid Imager",
   "type": "module",
+  "ark": {
+    "aot": true
+  },
   "exports": {
+    "./ark-config": "./src/ark.config.ts",
     "./authors": "./src/public/authors.ts",
     "./categories": "./src/public/categories.ts",
     "./characters": "./src/public/characters.ts",
@@ -18,6 +22,7 @@
     "./http": "./src/domain/contract/http-paths.ts",
     "./ips": "./src/public/ips.ts",
     "./jobs": "./src/public/jobs.ts",
+    "./primitives": "./src/domain/shared/primitives.ts",
     "./processing": "./src/public/processing.ts",
     "./media": "./src/public/media.ts",
     "./media-tools": "./src/public/media-tools.ts",
@@ -34,8 +39,7 @@
     "./tags": "./src/public/tags.ts",
     "./thumbnails": "./src/public/thumbnails.ts",
     "./users": "./src/public/users.ts",
-    "./utils": "./src/utils/index.ts",
-    "./validation": "./src/validation/index.ts"
+    "./utils": "./src/utils/index.ts"
   },
   "scripts": {
     "check": "oxlint --fix ./src && oxfmt --write ./src",

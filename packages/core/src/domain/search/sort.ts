@@ -1,14 +1,8 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 
 /** Sort keys supported by media collections and saved search presets. */
-export const mediaSortSchema = ark.enum([
-	"date",
-	"modifiedAt",
-	"indexedAt",
-	"name",
-	"size",
-	"resolution",
-	"rating",
-	"viewCount",
-]);
-export type MediaSort = ark.Output<typeof mediaSortSchema>;
+export const mediaSortSchema = type(
+	"'date' | 'modifiedAt' | 'indexedAt' | 'name' | 'size' | 'resolution' | 'rating' | 'viewCount'",
+);
+export type MediaSort = typeof mediaSortSchema.infer;

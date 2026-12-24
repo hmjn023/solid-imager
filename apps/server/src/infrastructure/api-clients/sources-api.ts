@@ -7,7 +7,6 @@
 
 import { downloadCompletedJobArtifact } from "@solid-imager/client";
 import type { mediaSourceInfoSchema } from "@solid-imager/core/sources";
-import type * as ark from "@solid-imager/core/validation";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
 /**
@@ -32,9 +31,7 @@ export function fetchMediaSource(id: string) {
  * @param data - Media source data
  * @returns Created media source
  */
-export function createMediaSource(
-	data: ark.Output<typeof mediaSourceInfoSchema>,
-) {
+export function createMediaSource(data: typeof mediaSourceInfoSchema.infer) {
 	return orpc.sources.create(data);
 }
 
@@ -46,7 +43,7 @@ export function createMediaSource(
  */
 export function updateMediaSource(
 	id: string,
-	data: Partial<ark.Output<typeof mediaSourceInfoSchema>>,
+	data: Partial<typeof mediaSourceInfoSchema.infer>,
 ) {
 	return orpc.sources.update({
 		id,

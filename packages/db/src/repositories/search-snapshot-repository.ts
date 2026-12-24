@@ -10,11 +10,11 @@ import { searchSnapshots } from "../schema";
 import type { DrizzleExecutor } from "../types";
 
 function mapToEntity(row: typeof searchSnapshots.$inferSelect): SearchSnapshot {
-	return searchSnapshotSchema.parse({
+	return searchSnapshotSchema.assert({
 		id: row.id,
 		version: row.version,
 		fingerprint: row.fingerprint,
-		state: searchSnapshotStateSchema.parse(row.state),
+		state: searchSnapshotStateSchema.assert(row.state),
 		createdAt: row.createdAt,
 	});
 }

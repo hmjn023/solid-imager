@@ -5,7 +5,6 @@
  */
 
 import type { tagImageRequestSchema } from "@solid-imager/core/tagging";
-import type * as ark from "@solid-imager/core/validation";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
 /**
@@ -13,7 +12,7 @@ import { orpc } from "~/infrastructure/api-clients/orpc-client";
  * @param params - The parameters for the AI tagging request
  * @returns The tagging response containing general tags, characters, and IPs
  */
-export function fetchAiTags(params: ark.Output<typeof tagImageRequestSchema>) {
+export function fetchAiTags(params: typeof tagImageRequestSchema.infer) {
 	return orpc.ai.tag(params);
 }
 
@@ -26,7 +25,7 @@ export function fetchAiTagsForFile(file: File) {
 }
 
 export function fetchOppaiOracleTags(
-	params: ark.Output<typeof tagImageRequestSchema>,
+	params: typeof tagImageRequestSchema.infer,
 ) {
 	return orpc.ai.tagOppaiOracle(params);
 }

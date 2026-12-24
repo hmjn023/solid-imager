@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { ORPCError } from "@orpc/server";
 import { createPixivService } from "@solid-imager/pixiv-client";
 import {
@@ -10,14 +11,11 @@ import {
 	type PixivBookmarksRequest,
 	type PixivFeed,
 } from "@solid-imager/core/external-viewer";
-import * as ark from "@solid-imager/core/validation";
+import { type } from "arktype";
 import { pixivSessions, readPixivBookmarkToken } from "./pixiv-sessions";
 
-const cardsSchema = pixivSearchResultSchema.pick({
-	posts: true,
-	hasNextPage: true,
-});
-const bookmarkTagsSchema = ark.array(ark.string());
+const cardsSchema = pixivSearchResultSchema.pick("posts", "hasNextPage");
+const bookmarkTagsSchema = type("string[]");
 
 export function pixivViewerService(token?: string, signal?: AbortSignal) {
 	const account = token ? pixivSessions.account(token) : undefined;

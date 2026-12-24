@@ -1,76 +1,78 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 import { externalSearchSchema } from "../external-viewer/search";
+import { isoDatetimeOffsetSchema, urlSchema } from "../shared/primitives";
 
 /** Only Danbooru's HTTPS media hosts may be used by the remote viewer. */
-export const danbooruMediaUrlSchema = ark.url().refine((value) => {
+export const danbooruMediaUrlSchema = urlSchema.narrow((value, ctx) => {
 	const url = URL.parse(value);
 	return (
-		url !== null &&
-		url.protocol === "https:" &&
-		!url.username &&
-		!url.password &&
-		!url.port &&
-		(url.hostname === "donmai.us" || url.hostname.endsWith(".donmai.us"))
+		(url !== null &&
+			url.protocol === "https:" &&
+			!url.username &&
+			!url.password &&
+			!url.port &&
+			(url.hostname === "donmai.us" || url.hostname.endsWith(".donmai.us"))) ||
+		ctx.reject({ message: "Must be an HTTPS Danbooru media URL" })
 	);
 });
 
 /** Only CDN derivatives may be served through the thumbnail relay. */
-export const danbooruThumbnailUrlSchema = danbooruMediaUrlSchema.refine(
-	(value) => {
+export const danbooruThumbnailUrlSchema = danbooruMediaUrlSchema.narrow(
+	(value, ctx) => {
 		const url = URL.parse(value);
 		return (
-			url?.hostname === "cdn.donmai.us" &&
-			/^\/(?:[0-9]+x[0-9]+|preview)\/[a-f0-9/]+\.(?:jpg|png|webp)$/i.test(
-				url.pathname,
-			)
+			(url?.hostname === "cdn.donmai.us" &&
+				/^\/(?:[0-9]+x[0-9]+|preview)\/[a-f0-9/]+\.(?:jpg|png|webp)$/i.test(
+					url.pathname,
+				)) ||
+			ctx.reject({ message: "Must be a Danbooru CDN thumbnail URL" })
 		);
 	},
 );
 
-export const danbooruPostSchema = ark.object({
-	id: ark.number().int().positive(),
-	previewUrl: danbooruMediaUrlSchema.nullable(),
-	sampleUrl: danbooruMediaUrlSchema.nullable(),
-	fileUrl: danbooruMediaUrlSchema.nullable(),
-	fileExt: ark.string(),
-	width: ark.number().int().nonnegative(),
-	height: ark.number().int().nonnegative(),
-	fileSize: ark.number().int().nonnegative(),
-	rating: ark.string(),
-	score: ark.number().int(),
-	createdAt: ark.iso.datetime({ offset: true }),
-	source: ark.string(),
-	tags: ark.object({
-		general: ark.array(ark.string()),
-		artist: ark.array(ark.string()),
-		copyright: ark.array(ark.string()),
-		character: ark.array(ark.string()),
-		meta: ark.array(ark.string()),
-	}),
+export const danbooruPostSchema = type({
+	id: "1 <= number.integer <= 9007199254740991",
+	previewUrl: danbooruMediaUrlSchema.or("null"),
+	sampleUrl: danbooruMediaUrlSchema.or("null"),
+	fileUrl: danbooruMediaUrlSchema.or("null"),
+	fileExt: "string",
+	width: "0 <= number.integer <= 9007199254740991",
+	height: "0 <= number.integer <= 9007199254740991",
+	fileSize: "0 <= number.integer <= 9007199254740991",
+	rating: "string",
+	score: "number.integer & number.safe",
+	createdAt: isoDatetimeOffsetSchema,
+	source: "string",
+	tags: {
+		general: "string[]",
+		artist: "string[]",
+		copyright: "string[]",
+		character: "string[]",
+		meta: "string[]",
+	},
 });
-export type DanbooruPost = ark.Output<typeof danbooruPostSchema>;
+export type DanbooruPost = typeof danbooruPostSchema.infer;
 
-export const danbooruSearchSchema = externalSearchSchema.extend({
-	limit: ark.number().int().min(1).max(100).default(40),
+export const danbooruSearchSchema = externalSearchSchema.merge({
+	limit: "1 <= number.integer <= 100 = 40",
 });
-export type DanbooruSearch = ark.Output<typeof danbooruSearchSchema>;
-export const danbooruSearchResultSchema = ark.object({
-	posts: ark.array(danbooruPostSchema),
-	hasNextPage: ark.boolean(),
+export type DanbooruSearch = typeof danbooruSearchSchema.infer;
+export const danbooruSearchResultSchema = type({
+	posts: danbooruPostSchema.array(),
+	hasNextPage: "boolean",
 });
-export type DanbooruSearchResult = ark.Output<
-	typeof danbooruSearchResultSchema
->;
+export type DanbooruSearchResult = typeof danbooruSearchResultSchema.infer;
 
-export const danbooruTagSchema = ark.object({
-	name: ark.string(),
-	category: ark.number().int(),
-	postCount: ark.number().int().nonnegative(),
+export const danbooruTagSchema = type({
+	name: "string",
+	category: "number.integer & number.safe",
+	postCount: "0 <= number.integer <= 9007199254740991",
 });
-export type DanbooruTag = ark.Output<typeof danbooruTagSchema>;
-export const danbooruTagSearchSchema = ark.object({
-	query: ark.string().trim().min(1).max(100),
+export type DanbooruTag = typeof danbooruTagSchema.infer;
+export const danbooruTagSearchSchema = type({
+	query: type("string.trim").to("1 <= string <= 100"),
 });
-export const danbooruPostRequestSchema = ark.object({
-	id: ark.number().int().positive(),
+export const danbooruPostRequestSchema = type({
+	id: "1 <= number.integer <= 9007199254740991",
 });

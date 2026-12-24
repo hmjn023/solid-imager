@@ -76,7 +76,7 @@ export async function serve(
 		env.E2E_FRESH = "1";
 		env.HF_HUB_OFFLINE = "1";
 		const configFile = Bun.file(env.CONFIG_PATH);
-		const config = AppConfigSchema.parse(await configFile.json());
+		const config = AppConfigSchema.assert(await configFile.json());
 		config.ai.provider = "cpu";
 		await Bun.write(configFile, JSON.stringify(config));
 	}

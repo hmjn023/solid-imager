@@ -1,36 +1,37 @@
-import * as ark from "@solid-imager/core/validation";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
+import { hasNoOwnProto } from "@solid-imager/core/primitives";
 import {
 	clusteringSnapshotMediaSchema,
 	clusteringAssignmentSchema,
 } from "@solid-imager/core/characters";
 
-export const optionsSchema = ark.object({
-	neighbors: ark.number().int().min(1).optional(),
-	minClusterSize: ark.number().int().min(2).default(5),
-	minSamples: ark.number().int().min(1).default(3),
-	selectionMethod: ark.enum(["eom", "leaf"]).default("leaf"),
+export const optionsSchema = type({
+	"neighbors?": "1 <= number.integer <= 9007199254740991",
+	minClusterSize: "2 <= number.integer <= 9007199254740991 = 5",
+	minSamples: "1 <= number.integer <= 9007199254740991 = 3",
+	selectionMethod: "'eom' | 'leaf' = 'leaf'",
 });
 
-export const graphManifestSchema = ark
-	.object({
-		formatVersion: ark.literal(1),
-		status: ark.enum(["extracting", "failed", "complete"]),
-		metric: ark.literal("cosine"),
-		model: ark.string(),
-		embeddingVersion: ark.number().int(),
-		points: ark.number().int().min(2),
-		neighbors: ark.number().int().min(1),
-		checksums: ark.object({
-			"media.jsonl": ark.string(),
-			"indices.npy": ark.string(),
-			"distances.npy": ark.string(),
-		}),
-	})
-	.loose();
+export const graphManifestSchema = type({
+	"+": "ignore",
+	formatVersion: "1",
+	status: "'extracting' | 'failed' | 'complete'",
+	metric: "'cosine'",
+	model: "string",
+	embeddingVersion: "number.integer & number.safe",
+	points: "2 <= number.integer <= 9007199254740991",
+	neighbors: "1 <= number.integer <= 9007199254740991",
+	checksums: {
+		"media.jsonl": "string",
+		"indices.npy": "string",
+		"distances.npy": "string",
+	},
+}).narrow(hasNoOwnProto);
 
 export const mediaRecordSchema = clusteringSnapshotMediaSchema;
-export type MediaRecord = ark.Output<typeof mediaRecordSchema>;
+export type MediaRecord = typeof mediaRecordSchema.infer;
 
 export const assignmentSchema = clusteringAssignmentSchema;
 
-export type ClusteringOptions = ark.Output<typeof optionsSchema>;
+export type ClusteringOptions = typeof optionsSchema.infer;

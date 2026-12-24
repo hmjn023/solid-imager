@@ -1,197 +1,189 @@
-import * as ark from "../../validation";
+import "../../ark.config";
+import { type } from "arktype";
 import { importWorkProgressSchema } from "../jobs/import-batch";
+import { isPlainObject, uuidSchema } from "../shared/primitives";
 import { thumbnailSizeSchema } from "../thumbnails/schemas";
 import { mediaSourceSyncStateSchema } from "./schemas";
 
-const sourceScopedEventSchema = ark.object({
-	mediaSourceId: ark.uuid().optional(),
-	filePath: ark.string(),
-	mediaId: ark.uuid().optional(),
-	timestamp: ark.string().optional(),
+const sourceScopedEventSchema = type({
+	"mediaSourceId?": uuidSchema,
+	filePath: "string",
+	"mediaId?": uuidSchema,
+	"timestamp?": "string",
 });
 
 export const mediaAddedEventSchema = sourceScopedEventSchema;
-export type MediaAddedEvent = ark.Output<typeof mediaAddedEventSchema>;
+export type MediaAddedEvent = typeof mediaAddedEventSchema.infer;
 
-export const mediaDeletedEventSchema = sourceScopedEventSchema.extend({
-	mediaId: ark.uuid(),
+export const mediaDeletedEventSchema = sourceScopedEventSchema.merge({
+	mediaId: uuidSchema,
 });
-export type MediaDeletedEvent = ark.Output<typeof mediaDeletedEventSchema>;
+export type MediaDeletedEvent = typeof mediaDeletedEventSchema.infer;
 
 export const mediaChangedEventSchema = sourceScopedEventSchema;
-export type MediaChangedEvent = ark.Output<typeof mediaChangedEventSchema>;
+export type MediaChangedEvent = typeof mediaChangedEventSchema.infer;
 
-export const mediaCopiedEventSchema = ark.object({
-	sourceId: ark.uuid().optional(),
-	targetId: ark.uuid().optional(),
-	sourceMediaId: ark.uuid().optional(),
-	mediaId: ark.uuid().optional(),
-	media: ark.unknown().optional(),
-	timestamp: ark.string().optional(),
-});
-export type MediaCopiedEvent = ark.Output<typeof mediaCopiedEventSchema>;
+export const mediaCopiedEventSchema = type({
+	"sourceId?": uuidSchema,
+	"targetId?": uuidSchema,
+	"sourceMediaId?": uuidSchema,
+	"mediaId?": uuidSchema,
+	"media?": "unknown",
+	"timestamp?": "string",
+}).narrow(isPlainObject);
+export type MediaCopiedEvent = typeof mediaCopiedEventSchema.infer;
 
 /** Move notification; type identifies the source or target side. */
-export const mediaMovedEventSchema = ark.object({
-	type: ark.enum(["source", "target"]),
-	sourceId: ark.uuid().optional(),
-	targetId: ark.uuid().optional(),
-	mediaId: ark.uuid().optional(),
-	media: ark.unknown().optional(),
-	timestamp: ark.string().optional(),
+export const mediaMovedEventSchema = type({
+	type: "'source' | 'target'",
+	"sourceId?": uuidSchema,
+	"targetId?": uuidSchema,
+	"mediaId?": uuidSchema,
+	"media?": "unknown",
+	"timestamp?": "string",
 });
-export type MediaMovedEvent = ark.Output<typeof mediaMovedEventSchema>;
+export type MediaMovedEvent = typeof mediaMovedEventSchema.infer;
 
-export const thumbnailGeneratedEventSchema = ark.object({
-	mediaSourceId: ark.uuid().optional(),
-	mediaId: ark.uuid(),
-	filePath: ark.string().optional(),
-	timestamp: ark.string().optional(),
-	size: thumbnailSizeSchema.optional(),
+export const thumbnailGeneratedEventSchema = type({
+	"mediaSourceId?": uuidSchema,
+	mediaId: uuidSchema,
+	"filePath?": "string",
+	"timestamp?": "string",
+	"size?": thumbnailSizeSchema,
 });
-export type ThumbnailGeneratedEvent = ark.Output<
-	typeof thumbnailGeneratedEventSchema
->;
+export type ThumbnailGeneratedEvent =
+	typeof thumbnailGeneratedEventSchema.infer;
 
-export const allJobsCompletedEventSchema = ark.object({
-	mediaSourceId: ark.uuid().optional(),
-	processed: ark.number(),
+export const allJobsCompletedEventSchema = type({
+	"mediaSourceId?": uuidSchema,
+	processed: "number",
 });
-export type AllJobsCompletedEvent = ark.Output<
-	typeof allJobsCompletedEventSchema
->;
+export type AllJobsCompletedEvent = typeof allJobsCompletedEventSchema.infer;
 
-export const watcherErrorEventSchema = ark.object({
-	mediaSourceId: ark.uuid().optional(),
-	error: ark.string().optional(),
-	timestamp: ark.string().optional(),
-});
-export type WatcherErrorEvent = ark.Output<typeof watcherErrorEventSchema>;
+export const watcherErrorEventSchema = type({
+	"mediaSourceId?": uuidSchema,
+	"error?": "string",
+	"timestamp?": "string",
+}).narrow(isPlainObject);
+export type WatcherErrorEvent = typeof watcherErrorEventSchema.infer;
 
 /** Reports the current synchronization state of a media source. */
-export const sourceSyncStatusEventSchema = ark.object({
-	mediaSourceId: ark.uuid(),
+export const sourceSyncStatusEventSchema = type({
+	mediaSourceId: uuidSchema,
 	status: mediaSourceSyncStateSchema,
-	message: ark.string().optional(),
-	timestamp: ark.string().optional(),
+	"message?": "string",
+	"timestamp?": "string",
 });
-export type SourceSyncStatusEvent = ark.Output<
-	typeof sourceSyncStatusEventSchema
->;
+export type SourceSyncStatusEvent = typeof sourceSyncStatusEventSchema.infer;
 
 /** Progress counts for a job, with an optional job identifier. */
-export const jobProgressEventSchema = ark.object({
-	jobId: ark.string().optional(),
-	created: ark.boolean().optional(),
-	processed: ark.number(),
-	total: ark.number(),
-	failed: ark.number().int().nonnegative().optional(),
-	cancelled: ark.number().int().nonnegative().optional(),
-	importWork: importWorkProgressSchema.optional(),
+export const jobProgressEventSchema = type({
+	"jobId?": "string",
+	"created?": "boolean",
+	processed: "number",
+	total: "number",
+	"failed?": "0 <= number.integer <= 9007199254740991",
+	"cancelled?": "0 <= number.integer <= 9007199254740991",
+	"importWork?": importWorkProgressSchema,
 });
-export type JobProgressEvent = ark.Output<typeof jobProgressEventSchema>;
+export type JobProgressEvent = typeof jobProgressEventSchema.infer;
 
-export const jobCompletedEventSchema = ark.object({
+export const jobCompletedEventSchema = type({
 	/** Internal import work updates its parent instead of refreshing the job list. */
-	importBatchId: ark.uuid().optional(),
-	jobId: ark.string().optional(),
-	message: ark.string().optional(),
-});
-export type JobCompletedEvent = ark.Output<typeof jobCompletedEventSchema>;
+	"importBatchId?": uuidSchema,
+	"jobId?": "string",
+	"message?": "string",
+}).narrow(isPlainObject);
+export type JobCompletedEvent = typeof jobCompletedEventSchema.infer;
 
-export const jobRetriedEventSchema = ark.object({
-	jobId: ark.string().optional(),
-	message: ark.string().optional(),
-});
-export type JobRetriedEvent = ark.Output<typeof jobRetriedEventSchema>;
+export const jobRetriedEventSchema = type({
+	"jobId?": "string",
+	"message?": "string",
+}).narrow(isPlainObject);
+export type JobRetriedEvent = typeof jobRetriedEventSchema.infer;
 
-export const jobFailedEventSchema = ark.object({
+export const jobFailedEventSchema = type({
 	/** Internal import work updates its parent instead of refreshing the job list. */
-	importBatchId: ark.uuid().optional(),
-	jobId: ark.string().optional(),
-	error: ark.string().optional(),
-});
-export type JobFailedEvent = ark.Output<typeof jobFailedEventSchema>;
+	"importBatchId?": uuidSchema,
+	"jobId?": "string",
+	"error?": "string",
+}).narrow(isPlainObject);
+export type JobFailedEvent = typeof jobFailedEventSchema.infer;
 
-export const jobCancelledEventSchema = ark.object({
+export const jobCancelledEventSchema = type({
 	/** Internal import work updates its parent instead of refreshing the job list. */
-	importBatchId: ark.uuid().optional(),
-	jobId: ark.string().optional(),
-	message: ark.string().optional(),
-});
-export type JobCancelledEvent = ark.Output<typeof jobCancelledEventSchema>;
+	"importBatchId?": uuidSchema,
+	"jobId?": "string",
+	"message?": "string",
+}).narrow(isPlainObject);
+export type JobCancelledEvent = typeof jobCancelledEventSchema.infer;
 
-export const downloadErrorEventSchema = ark.object({
-	url: ark.string(),
-	error: ark.string(),
+export const downloadErrorEventSchema = type({
+	url: "string",
+	error: "string",
 });
-export type DownloadErrorEvent = ark.Output<typeof downloadErrorEventSchema>;
+export type DownloadErrorEvent = typeof downloadErrorEventSchema.infer;
 
-export const importRequestCreatedEventSchema = ark.object({
-	count: ark.number(),
+export const importRequestCreatedEventSchema = type({
+	count: "number",
 });
-export type ImportRequestCreatedEvent = ark.Output<
-	typeof importRequestCreatedEventSchema
->;
+export type ImportRequestCreatedEvent =
+	typeof importRequestCreatedEventSchema.infer;
 
-export const importRequestProcessedEventSchema = ark.object({
-	processedCount: ark.number(),
+export const importRequestProcessedEventSchema = type({
+	processedCount: "number",
 });
-export type ImportRequestProcessedEvent = ark.Output<
-	typeof importRequestProcessedEventSchema
->;
+export type ImportRequestProcessedEvent =
+	typeof importRequestProcessedEventSchema.infer;
 
-export const importRequestDeletedEventSchema = ark.object({
-	jobIds: ark.array(ark.uuid()),
+export const importRequestDeletedEventSchema = type({
+	jobIds: uuidSchema.array(),
 });
-export type ImportRequestDeletedEvent = ark.Output<
-	typeof importRequestDeletedEventSchema
->;
+export type ImportRequestDeletedEvent =
+	typeof importRequestDeletedEventSchema.infer;
 
 /** Source-scoped event envelope, discriminated by event name. */
-export const sourceEventSchema = ark.discriminatedUnion("event", [
-	ark.object({
-		event: ark.literal("media-added"),
-		data: mediaAddedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("media-deleted"),
+export const sourceEventSchema = type({
+	event: "'media-added'",
+	data: mediaAddedEventSchema,
+})
+	.or({
+		event: "'media-deleted'",
 		data: mediaDeletedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("media-changed"),
+	})
+	.or({
+		event: "'media-changed'",
 		data: mediaChangedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("media-copied"),
+	})
+	.or({
+		event: "'media-copied'",
 		data: mediaCopiedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("media-moved"),
+	})
+	.or({
+		event: "'media-moved'",
 		data: mediaMovedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("thumbnail-generated"),
+	})
+	.or({
+		event: "'thumbnail-generated'",
 		data: thumbnailGeneratedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("all-jobs-completed"),
+	})
+	.or({
+		event: "'all-jobs-completed'",
 		data: allJobsCompletedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("watcher-error"),
+	})
+	.or({
+		event: "'watcher-error'",
 		data: watcherErrorEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("source-sync-status"),
+	})
+	.or({
+		event: "'source-sync-status'",
 		data: sourceSyncStatusEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("download-error"),
+	})
+	.or({
+		event: "'download-error'",
 		data: downloadErrorEventSchema,
-	}),
-]);
-export type SourceEvent = ark.Output<typeof sourceEventSchema>;
+	});
+export type SourceEvent = typeof sourceEventSchema.infer;
 export type SourceEventName = SourceEvent["event"];
 /** Payload associated with a particular source event name. */
 export type SourceEventData<TName extends SourceEventName> = Extract<
@@ -213,30 +205,31 @@ export type SourceEventCommand = {
 }[SourceEventName];
 
 /** Job event envelope, discriminated by event name. */
-export const jobEventSchema = ark.discriminatedUnion("event", [
-	ark.object({
-		event: ark.literal("job-progress"),
-		data: jobProgressEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("job-retried"),
+export const jobEventSchema = type({
+	event: "'job-progress'",
+	data: jobProgressEventSchema,
+})
+	.or({
+		event: "'job-retried'",
 		data: jobRetriedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("job-cancellation-requested"),
+	})
+	.or({
+		event: "'job-cancellation-requested'",
 		data: jobCancelledEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("job-completed"),
+	})
+	.or({
+		event: "'job-completed'",
 		data: jobCompletedEventSchema,
-	}),
-	ark.object({ event: ark.literal("job-failed"), data: jobFailedEventSchema }),
-	ark.object({
-		event: ark.literal("job-cancelled"),
+	})
+	.or({
+		event: "'job-failed'",
+		data: jobFailedEventSchema,
+	})
+	.or({
+		event: "'job-cancelled'",
 		data: jobCancelledEventSchema,
-	}),
-]);
-export type JobEvent = ark.Output<typeof jobEventSchema>;
+	});
+export type JobEvent = typeof jobEventSchema.infer;
 export type JobEventName = JobEvent["event"];
 /** Payload associated with a particular job event name. */
 export type JobEventData<TName extends JobEventName> = Extract<
@@ -245,21 +238,19 @@ export type JobEventData<TName extends JobEventName> = Extract<
 >["data"];
 
 /** Import request event envelope, discriminated by event name. */
-export const importEventSchema = ark.discriminatedUnion("event", [
-	ark.object({
-		event: ark.literal("import-request:created"),
-		data: importRequestCreatedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("import-request:processed"),
+export const importEventSchema = type({
+	event: "'import-request:created'",
+	data: importRequestCreatedEventSchema,
+})
+	.or({
+		event: "'import-request:processed'",
 		data: importRequestProcessedEventSchema,
-	}),
-	ark.object({
-		event: ark.literal("import-request:deleted"),
+	})
+	.or({
+		event: "'import-request:deleted'",
 		data: importRequestDeletedEventSchema,
-	}),
-]);
-export type ImportEvent = ark.Output<typeof importEventSchema>;
+	});
+export type ImportEvent = typeof importEventSchema.infer;
 export type ImportEventName = ImportEvent["event"];
 /** Payload associated with a particular import event name. */
 export type ImportEventData<TName extends ImportEventName> = Extract<

@@ -4,6 +4,12 @@
   "private": true,
   "exports": {},
   "type": "module",
+  "ark": {
+    "precompile": {
+      "config": "../../packages/core/src/ark.config.ts",
+      "preset": "smallest"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -18,9 +24,11 @@
     "@solid-imager/client": "workspace:*",
     "@solid-imager/core": "workspace:*",
     "@solid-imager/i18n": "workspace:*",
-    "@solid-imager/pixiv-client": "workspace:*"
+    "@solid-imager/pixiv-client": "workspace:*",
+    "arktype": "3.0.11"
   },
   "devDependencies": {
+    "@ark/aot": "3.0.11",
     "@solidjs/vite-plugin": "3.0.1",
     "@solidjs/web": "2.0.5",
     "@types/chrome": "^0.3.10",

@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setApiUrlMessageSchema } from "./schema";
 
@@ -120,24 +121,24 @@ describe("server scoped extension settings", () => {
 		await expect(readConnectionSettings()).rejects.toThrow();
 	});
 
-	it("rejects malformed or non-http(s) apiUrl values via safeParse without throwing", () => {
+	it("rejects malformed or non-http(s) apiUrl values without throwing", () => {
 		expect(
-			setApiUrlMessageSchema.safeParse({
+			setApiUrlMessageSchema({
 				type: "SET_API_URL",
 				apiUrl: "bad",
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 		expect(
-			setApiUrlMessageSchema.safeParse({
+			setApiUrlMessageSchema({
 				type: "SET_API_URL",
 				apiUrl: "javascript:alert(1)",
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 		expect(
-			setApiUrlMessageSchema.safeParse({
+			setApiUrlMessageSchema({
 				type: "SET_API_URL",
 				apiUrl: "https://example.com",
-			}).success,
-		).toBe(true);
+			}) instanceof type.errors,
+		).toBe(false);
 	});
 });

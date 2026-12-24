@@ -1,7 +1,14 @@
+import "@solid-imager/core/ark-config";
 import { ORPCError } from "@orpc/server";
 import type { TagMapping, ViewerTag } from "@solid-imager/core/external-viewer";
-import * as ark from "@solid-imager/core/validation";
+import { isSafeRecord } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { danbooruService } from "./danbooru-service";
+
+const snapshotSchema = type({
+	"+": "ignore",
+	"[string]": "string[]",
+}).narrow(isSafeRecord);
 
 // This public snapshot contains Wiki other_names, rather than machine-translated display names.
 const snapshotUrl =
@@ -17,9 +24,7 @@ async function snapshot() {
 					signal: AbortSignal.timeout(8000),
 				});
 				if (!response.ok) throw new Error("Unavailable tag snapshot");
-				cachedSnapshot = ark
-					.record(ark.string(), ark.array(ark.string()))
-					.parse(await response.json());
+				cachedSnapshot = snapshotSchema.assert(await response.json());
 				refreshAfter = Date.now() + 86_400_000;
 			} catch {
 				refreshAfter = Date.now() + 60_000;

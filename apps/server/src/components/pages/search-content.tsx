@@ -67,7 +67,7 @@ export default function SearchContent() {
 	useWorkspaceView(() => ({
 		kind: "search",
 		snapshotId: location().search.search,
-		searchKey: JSON.stringify(searchSnapshotStateSchema.parse(searchState)),
+		searchKey: JSON.stringify(searchSnapshotStateSchema.assert(searchState)),
 		resultsCurrent: page.resultsCurrent(),
 		ready: history.isRestored(),
 		state: page.contentState(),
