@@ -207,6 +207,54 @@ it("stops chained refinements on the same node after a prerequisite failure and 
 	expect(oversized.success).toBe(false);
 	expect(oversized.error?.issues).toHaveLength(1);
 	expect(oversized.error?.issues[0]?.path).toEqual(["frames"]);
+
+	// Array max() must validate post-transform values when preprocess/transform changes length or type.
+	const preprocessedArray = ark
+		.preprocess(
+			(value) => (Array.isArray(value) ? value.filter(Boolean) : value),
+			ark.array(ark.string()),
+		)
+		.max(1);
+	expect(preprocessedArray.parse(["a", ""])).toEqual(["a"]);
+	expect(preprocessedArray.safeParse(["a", "b"]).success).toBe(false);
+
+	const transformedToString = ark
+		.array(ark.string())
+		.transform((values) => values.join(""))
+		.max(2);
+	expect(transformedToString.safeParse(["abc"]).success).toBe(false);
+	expect(transformedToString.parse(["a", "b"])).toBe("ab");
+
+	// Custom issue paths on refine/superRefine must still stop chained refinements on the same node.
+	const customPathRefine = ark
+		.string()
+		.refine((value) => URL.canParse(value), {
+			path: ["url"],
+			message: "Invalid URL",
+		})
+		.refine((value) => new URL(value).protocol === "https:");
+	const customPathResult = customPathRefine.safeParse("bad");
+	expect(customPathResult.success).toBe(false);
+	expect(customPathResult.error?.issues).toEqual([
+		{ path: ["url"], message: "Invalid URL" },
+	]);
+
+	const customPathSuperRefine = ark
+		.string()
+		.superRefine((value, ctx) => {
+			if (!URL.canParse(value)) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["nested", "url"],
+					message: "Invalid URL",
+				});
+			}
+		})
+		.refine((value) => new URL(value).protocol === "https:");
+	expect(customPathSuperRefine.safeParse("bad").success).toBe(false);
+	expect(customPathSuperRefine.safeParse("https://example.com").success).toBe(
+		true,
+	);
 });
 
 it("keeps superRefine running on constraint failures while skipping it on structural type failures", () => {
@@ -360,6 +408,16 @@ it("preserves composition invariants across structured property-based inputs", a
 		),
 	});
 
+	const customPathChain = ark.object({
+		apiUrl: ark
+			.string()
+			.refine((value) => URL.canParse(value), {
+				path: ["nested"],
+				message: "Invalid URL",
+			})
+			.refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
+	});
+
 	await fc.assert(
 		fc.property(structured, (input) => {
 			const res = setUrlSchema.safeParse(input);
@@ -373,6 +431,13 @@ it("preserves composition invariants across structured property-based inputs", a
 			expect(typeof pipedRes.success).toBe("boolean");
 			if (pipedRes.success) {
 				expect(URL.parse(pipedRes.data.url)?.protocol).toBe("https:");
+			}
+			const customRes = customPathChain.safeParse({ apiUrl: input.apiUrl });
+			expect(typeof customRes.success).toBe("boolean");
+			if (customRes.success) {
+				const parsed = URL.parse(customRes.data.apiUrl);
+				expect(parsed).not.toBeNull();
+				expect(["http:", "https:"]).toContain(parsed?.protocol);
 			}
 		}),
 		{ numRuns: 150 },

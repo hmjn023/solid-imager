@@ -294,7 +294,13 @@ export function preprocess<S extends Node>(
 			};
 		},
 		next.render,
-		next,
+		{
+			inputOptional: next.inputOptional,
+			outputOptional: next.outputOptional,
+			fallback: next.fallback,
+			literalValues: next.literalValues,
+			discriminator: next.discriminator,
+		},
 	);
 }
 export const coerce = {

@@ -19,6 +19,7 @@ export interface Node {
 	readonly fallback?: () => unknown;
 	readonly literalValues?: readonly unknown[];
 	readonly discriminator?: (key: string) => readonly unknown[] | undefined;
+	readonly preservesArrayLength?: boolean;
 	readonly render: (context: Context) => Document;
 	readonly "~standard": {
 		readonly types?: { input: unknown; output: unknown };
@@ -72,13 +73,34 @@ export function resolveMessage(
 	const explicit = message?.error ?? message?.message;
 	return explicit !== undefined ? () => explicit : fallback;
 }
+const issueOriginDepth = new WeakMap<Issue, number>();
+
+function recordIssue(
+	issues: Issue[],
+	basePath: PropertyKey[],
+	message: string,
+	extraPath?: PropertyKey[],
+): void {
+	const entry: Issue = {
+		message,
+		path: extraPath?.length ? [...basePath, ...extraPath] : basePath.slice(),
+	};
+	if (extraPath?.length) {
+		issueOriginDepth.set(entry, basePath.length);
+	}
+	issues.push(entry);
+}
+
 function hasIssueAtDepth(
 	issues: Issue[],
 	from: number,
 	depth: number,
 ): boolean {
 	for (let i = from; i < issues.length; i++) {
-		if (issues[i].path.length === depth) return true;
+		const issue = issues[i];
+		if ((issueOriginDepth.get(issue) ?? issue.path.length) === depth) {
+			return true;
+		}
 	}
 	return false;
 }
@@ -88,6 +110,7 @@ export type Flags = {
 	fallback?: () => unknown;
 	literalValues?: readonly unknown[];
 	discriminator?: (key: string) => readonly unknown[] | undefined;
+	preservesArrayLength?: boolean;
 };
 type Parsing<T> =
 	| { success: true; data: T; error?: never }
@@ -177,6 +200,7 @@ export class Schema<O, I = O> implements Node {
 	readonly fallback?: () => unknown;
 	readonly literalValues?: readonly unknown[];
 	readonly discriminator?: (key: string) => readonly unknown[] | undefined;
+	readonly preservesArrayLength: boolean;
 	constructor(
 		private readonly build: () => Runner,
 		readonly render: (context: Context) => Document,
@@ -187,6 +211,7 @@ export class Schema<O, I = O> implements Node {
 		this.fallback = flags.fallback;
 		this.literalValues = flags.literalValues;
 		this.discriminator = flags.discriminator;
+		this.preservesArrayLength = flags.preservesArrayLength ?? false;
 	}
 	get runner(): Runner {
 		return (this.compiled ??= this.build());
@@ -343,7 +368,13 @@ export class Schema<O, I = O> implements Node {
 				};
 			},
 			(ctx) => (ctx.io === "input" ? this.render(ctx) : {}),
-			this,
+			{
+				inputOptional: this.inputOptional,
+				outputOptional: this.outputOptional,
+				fallback: this.fallback,
+				literalValues: this.literalValues,
+				discriminator: this.discriminator,
+			},
 		);
 	}
 	pipe<T extends Node>(other: T) {
@@ -359,7 +390,13 @@ export class Schema<O, I = O> implements Node {
 				};
 			},
 			(ctx) => (ctx.io === "input" ? this.render(ctx) : other.render(ctx)),
-			this,
+			{
+				inputOptional: this.inputOptional,
+				outputOptional: this.outputOptional,
+				fallback: this.fallback,
+				literalValues: this.literalValues,
+				discriminator: this.discriminator,
+			},
 		);
 	}
 	superRefine(check: Refinement<O>): Schema<O, I> {
@@ -375,12 +412,7 @@ export class Schema<O, I = O> implements Node {
 					if (hasIssueAtDepth(issues, before, path.length)) return parsed;
 					check(parsed as O, {
 						addIssue: (issue) => {
-							issues.push({
-								message: issue.message,
-								path: issue.path?.length
-									? [...path, ...issue.path]
-									: path.slice(),
-							});
+							recordIssue(issues, path, issue.message, issue.path);
 						},
 					});
 					return parsed;
@@ -407,10 +439,7 @@ export class Schema<O, I = O> implements Node {
 					if (parsed === INVALID) return INVALID;
 					if (hasIssueAtDepth(issues, before, path.length)) return parsed;
 					if (!check(parsed as O)) {
-						issues.push({
-							message: getMsg(),
-							path: extraPath?.length ? [...path, ...extraPath] : path.slice(),
-						});
+						recordIssue(issues, path, getMsg(), extraPath);
 					}
 					return parsed;
 				};
@@ -494,23 +523,18 @@ export class Schema<O, I = O> implements Node {
 				: doc.type === "string"
 					? "Length"
 					: "imum";
-		if (doc.type === "array" && kind === "max") {
+		if (this.preservesArrayLength && kind === "max") {
 			const info: Document = { maxItems: n };
 			const getMsg = resolveMessage(msg, () => constraintMessage(info));
 			return new Schema(
 				() => {
 					const inner = this.runner;
 					return (value, issues, path) => {
-						// Fail fast on oversized arrays before validating every element or running parent superRefine.
+						// Only safe when the schema chain preserves input array length (no preprocess/transform/pipe).
 						if (Array.isArray(value) && value.length > n) {
 							return pushIssue(issues, path, getMsg());
 						}
-						const parsed = inner(value, issues, path);
-						if (parsed === INVALID) return INVALID;
-						if (Array.isArray(parsed) && parsed.length > n) {
-							return pushIssue(issues, path, getMsg());
-						}
-						return parsed;
+						return inner(value, issues, path);
 					};
 				},
 				(ctx) => this.renderWithRuleInfo(ctx, info),
@@ -734,6 +758,7 @@ export class List<S extends Node> extends Schema<Output<S>[], Input<S>[]> {
 				};
 			},
 			(ctx) => ({ type: "array", items: element.render(ctx) }),
+			{ preservesArrayLength: true },
 		);
 	}
 }
