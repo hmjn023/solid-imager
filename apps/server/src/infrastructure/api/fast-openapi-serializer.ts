@@ -5,6 +5,11 @@ import {
 
 const FALLBACK = Symbol("use oRPC serializer");
 
+// Accessors must be evaluated only by oRPC, never by both the probe and JSON.stringify.
+function hasGetter(value: object, key: PropertyKey) {
+	return Object.getOwnPropertyDescriptor(value, key)?.get !== undefined;
+}
+
 // Keep only ancestors so repeated references in separate branches remain valid.
 function serializeTree(
 	value: unknown,
@@ -18,6 +23,7 @@ function serializeTree(
 	if (value === undefined) return null;
 	if (typeof value !== "object") return FALLBACK;
 
+	if ("toJSON" in value && hasGetter(value, "toJSON")) return FALLBACK;
 	const proto: unknown = Object.getPrototypeOf(value);
 	if (proto === Date.prototype && value instanceof Date) {
 		if (
@@ -38,6 +44,7 @@ function serializeTree(
 		if (proto !== Array.prototype) return FALLBACK;
 		const items: unknown[] | undefined = standalone ? undefined : [];
 		for (let i = 0; i < value.length; i++) {
+			if (hasGetter(value, i)) return FALLBACK;
 			const item = serializeTree(value[i], standalone, parents);
 			if (item === FALLBACK) return FALLBACK;
 			items?.push(item);
@@ -51,7 +58,7 @@ function serializeTree(
 		? undefined
 		: {};
 	for (const key of Object.keys(record)) {
-		if (key === "__proto__") return FALLBACK;
+		if (key === "__proto__" || hasGetter(record, key)) return FALLBACK;
 		const child = record[key];
 		if (child === undefined) continue;
 		const item = serializeTree(child, standalone, parents);

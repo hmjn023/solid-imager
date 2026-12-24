@@ -1017,7 +1017,29 @@
                         "metadata": {
                           "type": "object",
                           "properties": {
-                            "frames": {}
+                            "frames": {
+                              "type": "array",
+                              "maxItems": 10000,
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "delay": {
+                                    "type": "integer",
+                                    "maximum": 60000,
+                                    "minimum": 1
+                                  },
+                                  "file": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "delay",
+                                  "file"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
                           },
                           "required": [
                             "frames"
@@ -2974,6 +2996,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
+                    "format": "binary",
+                    "contentEncoding": "binary",
                     "contentMediaType": "*/*"
                   },
                   "mode": {
@@ -8664,6 +8688,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
+                    "format": "binary",
+                    "contentEncoding": "binary",
                     "contentMediaType": "*/*"
                   },
                   "autoIncrement": {
@@ -18683,6 +18709,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
+                    "format": "binary",
+                    "contentEncoding": "binary",
                     "contentMediaType": "*/*"
                   }
                 },
@@ -18701,7 +18729,14 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "feature": {}
+                    "feature": {
+                      "type": "array",
+                      "minItems": 768,
+                      "maxItems": 768,
+                      "items": {
+                        "type": "number"
+                      }
+                    }
                   },
                   "required": [
                     "feature"
@@ -18747,7 +18782,14 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "feature": {}
+                    "feature": {
+                      "type": "array",
+                      "minItems": 768,
+                      "maxItems": 768,
+                      "items": {
+                        "type": "number"
+                      }
+                    }
                   },
                   "required": [
                     "feature"
@@ -18968,24 +19010,32 @@
                   {
                     "type": "object",
                     "properties": {
-                      "mediaId": {
-                        "type": "string"
-                      },
-                      "mediaSourceId": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       }
                     },
                     "required": [
                       "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mediaSourceId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "mediaSourceId"
                     ]
                   }
                 ]
@@ -18997,24 +19047,32 @@
                   {
                     "type": "object",
                     "properties": {
-                      "mediaId": {
-                        "type": "string"
-                      },
-                      "mediaSourceId": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       }
                     },
                     "required": [
                       "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mediaSourceId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "mediaSourceId"
                     ]
                   }
                 ]
@@ -19096,24 +19154,32 @@
                   {
                     "type": "object",
                     "properties": {
-                      "mediaId": {
-                        "type": "string"
-                      },
-                      "mediaSourceId": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       }
                     },
                     "required": [
                       "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mediaSourceId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "mediaSourceId"
                     ]
                   }
                 ]
@@ -19125,24 +19191,32 @@
                   {
                     "type": "object",
                     "properties": {
-                      "mediaId": {
-                        "type": "string"
-                      },
-                      "mediaSourceId": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       }
                     },
                     "required": [
                       "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mediaSourceId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "mediaSourceId"
                     ]
                   }
                 ]
@@ -19207,24 +19281,32 @@
                   {
                     "type": "object",
                     "properties": {
-                      "mediaId": {
-                        "type": "string"
-                      },
-                      "mediaSourceId": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       }
                     },
                     "required": [
                       "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mediaSourceId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "mediaSourceId"
                     ]
                   }
                 ]
@@ -19236,24 +19318,32 @@
                   {
                     "type": "object",
                     "properties": {
-                      "mediaId": {
-                        "type": "string"
-                      },
-                      "mediaSourceId": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       }
                     },
                     "required": [
                       "file"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mediaSourceId": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "mediaSourceId"
                     ]
                   }
                 ]
@@ -19795,6 +19885,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
+                    "format": "binary",
+                    "contentEncoding": "binary",
                     "contentMediaType": "*/*"
                   }
                 },
@@ -19850,6 +19942,8 @@
                     "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       },
                       "transparent": {
@@ -19900,6 +19994,8 @@
                     "properties": {
                       "file": {
                         "type": "string",
+                        "format": "binary",
+                        "contentEncoding": "binary",
                         "contentMediaType": "*/*"
                       },
                       "transparent": {
@@ -20932,7 +21028,147 @@
                         "properties": {
                           "authors": {
                             "type": "array",
-                            "items": {}
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "accountId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "accounts": {
+                                  "type": "array",
+                                  "maxItems": 100,
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "accountId": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "displayName": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "observedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "x-native-type": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "platform": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "danbooru",
+                                              "pixiv",
+                                              "pixiv-fanbox",
+                                              "twitter"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "profileUrl": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "uri"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "remoteId": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "accountId",
+                                      "displayName",
+                                      "observedAt",
+                                      "platform",
+                                      "profileUrl",
+                                      "remoteId"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "observedAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "x-native-type": "date"
+                                },
+                                "platform": {
+                                  "type": "string",
+                                  "enum": [
+                                    "danbooru",
+                                    "pixiv",
+                                    "pixiv-fanbox",
+                                    "twitter"
+                                  ]
+                                },
+                                "profileUrl": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "uri"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "remoteId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name"
+                              ],
+                              "additionalProperties": false
+                            }
                           },
                           "characters": {
                             "type": "array",
@@ -21113,7 +21349,29 @@
                           "ugoira": {
                             "type": "object",
                             "properties": {
-                              "frames": {}
+                              "frames": {
+                                "type": "array",
+                                "maxItems": 10000,
+                                "minItems": 1,
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "delay": {
+                                      "type": "integer",
+                                      "maximum": 60000,
+                                      "minimum": 1
+                                    },
+                                    "file": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "delay",
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
                             },
                             "required": [
                               "frames"

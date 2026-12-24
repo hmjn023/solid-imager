@@ -1,28 +1,24 @@
-import {
-	createTranslator,
-	getLocale,
-	type Locale,
-	type StaticMessageKey,
-} from "@solid-imager/i18n";
-import type { ArkError } from "arktype";
+import { createTranslator, getLocale, type Locale } from "@solid-imager/i18n";
 
-const VALIDATION_CODE_KEYS: Partial<
-	Record<ArkError["code"], StaticMessageKey>
-> = {
-	required: "configScreen.hasValidationErrors",
-	domain: "configScreen.hasValidationErrors",
-	proto: "configScreen.hasValidationErrors",
-	unit: "configScreen.hasValidationErrors",
-	discriminant: "configScreen.hasValidationErrors",
-	min: "configScreen.hasValidationErrors",
-	max: "configScreen.hasValidationErrors",
-	minLength: "configScreen.hasValidationErrors",
-	maxLength: "configScreen.hasValidationErrors",
-	pattern: "configScreen.hasValidationErrors",
-	divisor: "configScreen.hasValidationErrors",
-	undeclared: "configScreen.hasValidationErrors",
-	predicate: "configScreen.hasValidationErrors",
+type ValidationIssue = {
+	message: string;
+	code: string;
+	expected: string;
+	rule?: unknown;
 };
+
+export function isValidationIssue(value: unknown): value is ValidationIssue {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		"message" in value &&
+		typeof value.message === "string" &&
+		"expected" in value &&
+		typeof value.expected === "string" &&
+		"code" in value &&
+		typeof value.code === "string"
+	);
+}
 
 let clientValidationLocale: Locale | undefined;
 
@@ -38,7 +34,7 @@ export function getClientValidationLocale(): Locale {
 	return clientValidationLocale ?? getLocale();
 }
 
-function isDefaultArkMessage(issue: ArkError): boolean {
+function isDefaultArkMessage(issue: ValidationIssue): boolean {
 	return (
 		issue.message === `must be ${issue.expected}` ||
 		issue.message === `must be ${issue.expected} (was missing)`
@@ -47,7 +43,7 @@ function isDefaultArkMessage(issue: ArkError): boolean {
 
 /** Formats an ArkType issue in the target locale while preserving custom localized messages. */
 export function formatValidationIssue(
-	issue: ArkError,
+	issue: ValidationIssue,
 	locale: Locale = getClientValidationLocale(),
 ): string {
 	if (!isDefaultArkMessage(issue) || locale === "en") {
@@ -57,7 +53,22 @@ export function formatValidationIssue(
 	if (issue.code === "predicate" && issue.expected === "a URL string") {
 		return translate("formSchemas.enterAValidURL");
 	}
-	const key =
-		VALIDATION_CODE_KEYS[issue.code] ?? "configScreen.hasValidationErrors";
-	return translate(key);
+	if (typeof issue.rule === "number") {
+		const params = { value0: issue.rule };
+		switch (issue.code) {
+			case "min":
+				return translate("formSchemas.minimum", params);
+			case "max":
+				return translate("formSchemas.maximum", params);
+			case "minLength":
+				return translate("formSchemas.minimumLength", params);
+			case "maxLength":
+				return translate("formSchemas.maximumLength", params);
+			case "divisor":
+				if (issue.rule === 1) return translate("formSchemas.integer");
+				break;
+		}
+	}
+	if (issue.code === "required") return translate("formSchemas.required");
+	return translate("formSchemas.invalid");
 }

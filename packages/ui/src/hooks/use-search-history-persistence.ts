@@ -4,6 +4,7 @@ import {
 	type SearchSnapshotState,
 	searchSnapshotStateSchema,
 } from "@solid-imager/core/search";
+import { hashKey } from "@tanstack/solid-query";
 import type { HistoryLocation, RouterHistory } from "@tanstack/solid-router";
 import { useLocation, useRouter } from "@tanstack/solid-router";
 import { type } from "arktype";
@@ -97,7 +98,8 @@ function readSnapshotState(): SearchSnapshotState | null {
 }
 
 function stateKey(state: SearchSnapshotState): string {
-	return JSON.stringify(state);
+	// PostgreSQL jsonb may reorder keys, including inside advanced conditions.
+	return hashKey([state]);
 }
 
 function applySnapshotState(state: SearchSnapshotState, scrollY = 0): void {

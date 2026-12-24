@@ -134,6 +134,8 @@ describe("shared ArkType primitives", () => {
 			});
 			expect(props.file).toEqual({
 				type: "string",
+				format: "binary",
+				contentEncoding: "binary",
 				contentMediaType: "*/*",
 			});
 		}

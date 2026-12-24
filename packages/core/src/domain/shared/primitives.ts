@@ -165,6 +165,8 @@ export const formDataBooleanSchema = type("unknown")
 export const fileSchema = type.instanceOf(File).configure({
 	jsonSchema: {
 		type: "string",
+		format: "binary",
+		contentEncoding: "binary",
 		contentMediaType: "*/*",
 	},
 });

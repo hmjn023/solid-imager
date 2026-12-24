@@ -20,9 +20,8 @@ export type SimilarityScope = typeof similarityScopeSchema.infer;
 /** A 768-component embedding with at least one nonzero component. */
 export const embeddingVectorSchema = type("number[]")
 	.exactlyLength(EMBEDDING_GEMMA_DIMENSIONS)
-	.narrow(
+	.filter(
 		(vector, ctx) =>
-			// ArkType 3.0.11 probes narrow predicates with undefined during output JSON Schema generation.
 			(Array.isArray(vector) && vector.some((value) => value !== 0)) ||
 			ctx.reject({ message: "Embedding must have nonzero norm" }),
 	);

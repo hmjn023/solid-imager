@@ -1,3 +1,4 @@
+import { formatValidationIssue } from "../../shared/validation-locale";
 import { FormError } from "../../primitives/form-message";
 import { t } from "@solid-imager/i18n";
 import {
@@ -41,7 +42,7 @@ export function CharacterClusteringStart(props: {
 				selectionMethod: selectionMethod(),
 			});
 			if (parsed instanceof type.errors) {
-				throw new Error(parsed.issues[0].message);
+				throw new Error(formatValidationIssue(parsed.issues[0]));
 			}
 			return props.start(parsed);
 		},

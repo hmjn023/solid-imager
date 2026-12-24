@@ -118,50 +118,6 @@ type MediaWithRelations = InferSelectModel<typeof medias> & {
 const DEFAULT_LIMIT = 100;
 const DEFAULT_OFFSET = 0;
 
-// Cache whether an executor's PostgreSQL session runs with JIT enabled.
-// Sessions initialized with jit=off (and PGlite, which has no LLVM JIT) can
-// skip per-query BEGIN / SET LOCAL jit = off / COMMIT round-trips.
-const jitEnabledResolved = new WeakMap<DrizzleExecutor, boolean>();
-const jitEnabledPending = new WeakMap<DrizzleExecutor, Promise<boolean>>();
-
-function extractJitSetting(raw: unknown): boolean {
-	const rows = Array.isArray(raw)
-		? raw
-		: raw !== null &&
-			  typeof raw === "object" &&
-			  "rows" in raw &&
-			  Array.isArray(raw.rows)
-			? raw.rows
-			: [];
-	const first: unknown = rows[0];
-	if (first !== null && typeof first === "object" && "jit" in first) {
-		return first.jit === "on";
-	}
-	return true;
-}
-
-function needsLocalJitOff(client: DrizzleExecutor): boolean | Promise<boolean> {
-	const cached = jitEnabledResolved.get(client);
-	if (cached !== undefined) return cached;
-	let pending = jitEnabledPending.get(client);
-	if (!pending) {
-		pending = client.execute(sql`show jit`).then(
-			(raw) => {
-				const enabled = extractJitSetting(raw);
-				jitEnabledResolved.set(client, enabled);
-				jitEnabledPending.delete(client);
-				return enabled;
-			},
-			() => {
-				jitEnabledPending.delete(client);
-				return true;
-			},
-		);
-		jitEnabledPending.set(client, pending);
-	}
-	return pending;
-}
-
 // ============================================================================
 // Mapping Functions
 // ============================================================================
@@ -1104,7 +1060,10 @@ function searchCursorCondition(
 // but scanning in sort order won at 33,334. This is a cost hint only.
 const TAG_CURSOR_MATCH_LIMIT = 10_000;
 
-function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
+function makeExecuteSearch(
+	getExecutor: (tx?: unknown) => DrizzleExecutor,
+	jitDisabled: boolean,
+) {
 	return async (
 		params: MediaSearchRequest,
 		mediaSourceId?: string,
@@ -1254,8 +1213,7 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 			// PostgreSQL may spend hundreds of milliseconds compiling this bounded
 			// tag probe when session JIT is on. Skip the local transaction wrapper
 			// when the session already has jit=off (or on PGlite).
-			const disableJitLocally =
-				boundedTagPage && !tx ? await needsLocalJitOff(client) : false;
+			const disableJitLocally = boundedTagPage && !tx && !jitDisabled;
 			const data = disableJitLocally
 				? await client.transaction(async (local) => {
 						await local.execute(sql`set local jit = off`);
@@ -1351,6 +1309,8 @@ function prepareMediaDetails(client: DrizzleExecutor) {
 export function createMediaRepository(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
 	deps?: {
+		/** All connections must have JIT disabled. SHOW on a pooled executor only samples one. */
+		jitDisabled?: boolean;
 		logger?: {
 			info?(data: unknown, msg?: string): void;
 			error?(data: unknown, msg?: string): void;
@@ -1359,7 +1319,10 @@ export function createMediaRepository(
 		tagRepository?: TagRepositoryType;
 	},
 ): IMediaRepository {
-	const executeSearch = makeExecuteSearch(getExecutor);
+	const executeSearch = makeExecuteSearch(
+		getExecutor,
+		deps?.jitDisabled === true,
+	);
 	// A prepared query belongs to its executor, including when it runs in a transaction.
 	const mediaDetailsQueries = new WeakMap<
 		DrizzleExecutor,
@@ -1381,7 +1344,7 @@ export function createMediaRepository(
 		},
 		async findRelatedByTags(mediaId, limit, seed) {
 			const executor = getExecutor();
-			const matches = (await needsLocalJitOff(executor))
+			const matches = !deps?.jitDisabled
 				? await executor.transaction(async (tx) => {
 						// JIT compilation dominates this short, bounded query on PostgreSQL.
 						await tx.execute(sql`set local jit = off`);

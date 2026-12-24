@@ -120,7 +120,7 @@ export const authorAccountInputSchema = authorAccountSchema
 		"profileUrl",
 		"observedAt",
 	)
-	.narrow((value, ctx) => {
+	.filter((value, ctx) => {
 		if (value.remoteId && !value.platform) {
 			return ctx.reject({
 				message: "固定IDにはプラットフォームが必要です。",
@@ -151,19 +151,17 @@ const newAuthorFields = type({
 });
 
 function validateAuthorInput(
-	value: typeof newAuthorFields.infer,
+	value: typeof newAuthorFields.inferIn,
 	ctx: Traversal,
 ): boolean {
-	if (value.remoteId && !(value.platform && value.accountId)) {
+	// Run before the field morphs so the output retains its structural JSON Schema.
+	const remoteId = value.remoteId?.trim();
+	if (remoteId && !(value.platform && value.accountId)) {
 		return ctx.reject({
 			message: "固定IDにはプラットフォームとユーザー名が必要です。",
 		});
 	}
-	if (
-		value.platform === "twitter" &&
-		value.remoteId &&
-		!/^[0-9]+$/.test(value.remoteId)
-	) {
+	if (value.platform === "twitter" && remoteId && !/^[0-9]+$/.test(remoteId)) {
 		return ctx.reject({
 			message: "Twitterの固定IDには数値のユーザーIDを指定してください。",
 		});
@@ -171,10 +169,10 @@ function validateAuthorInput(
 	return true;
 }
 
-export const newAuthorSchema = newAuthorFields.narrow(validateAuthorInput);
+export const newAuthorSchema = newAuthorFields.filter(validateAuthorInput);
 export const importedAuthorSchema = newAuthorFields
 	.merge({ "id?": uuidSchema })
-	.narrow(validateAuthorInput);
+	.filter(validateAuthorInput);
 export type NewAuthor = typeof newAuthorSchema.infer;
 
 export const authorMediaListInputSchema = type({

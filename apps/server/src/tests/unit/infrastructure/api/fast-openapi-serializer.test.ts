@@ -30,6 +30,20 @@ describe.each([true, false])(
 				});
 		});
 
+		it("does not read getters twice when serializing objects or arrays", () => {
+			for (const container of [{}, []]) {
+				let reads = 0;
+				Object.defineProperty(container, "0", {
+					enumerable: true,
+					get: () => ++reads,
+				});
+				expect(JSON.stringify(fast.serialize(container))).toBe(
+					Array.isArray(container) ? "[1]" : '{"0":1}',
+				);
+				expect(reads).toBe(1);
+			}
+		});
+
 		it("uses oRPC for non-JSON values anywhere in the tree", () => {
 			class Custom {
 				created = date;

@@ -86,14 +86,11 @@ export type CcipDifferenceResponse = typeof ccipDifferenceResponseSchema.infer;
 
 // Request schemas for API
 export const tagImageRequestSchema = type({
-	"mediaSourceId?": "string",
-	"mediaId?": "string",
+	mediaSourceId: "string >= 1",
+	mediaId: "string >= 1",
 });
 
-export const ccipFeatureRequestSchema = type({
-	"mediaSourceId?": "string",
-	"mediaId?": "string",
-});
+export const ccipFeatureRequestSchema = tagImageRequestSchema;
 
 export const ccipDifferenceRequestSchema = type({
 	feature1: "number[]",

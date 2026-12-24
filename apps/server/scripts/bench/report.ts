@@ -11,6 +11,8 @@ import { join, resolve } from "node:path";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 
+export const JOB_POLL_INTERVAL_MS = 10;
+
 const metrics = type({ "+": "ignore", "[string]": "number" }).narrow(
 	isSafeRecord,
 );
@@ -75,7 +77,13 @@ export class Report {
 			seed,
 			engine,
 			smoke,
-			...(batches ? { batchSize: smoke ? 4 : 100, workers: 1 } : {}),
+			...(batches
+				? {
+						batchSize: smoke ? 4 : 100,
+						workers: 1,
+						pollIntervalMs: JOB_POLL_INTERVAL_MS,
+					}
+				: {}),
 			...(suite === "embedding"
 				? {
 						model: EMBEDDING_GEMMA_MODEL,

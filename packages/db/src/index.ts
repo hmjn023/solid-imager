@@ -50,6 +50,7 @@ export function createRepositories(
 		info(data: unknown, message?: string): void;
 		error(data: unknown, message?: string): void;
 	},
+	options?: { jitDisabled?: boolean },
 ) {
 	const author = createAuthorRepository(getExecutor);
 	const tag = createTagRepository(getExecutor);
@@ -62,6 +63,7 @@ export function createRepositories(
 		job: createRunServices(getExecutor),
 		mediaProcessing: createMediaProcessingStateRepository(getExecutor),
 		media: createMediaRepository(getExecutor, {
+			jitDisabled: options?.jitDisabled,
 			authorRepository: author,
 			tagRepository: tag,
 			logger,

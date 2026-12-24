@@ -12,8 +12,7 @@ export const ugoiraMetadataSchema = type({
 		.array()
 		.atLeastLength(1)
 		.atMostLength(10_000)
-		.narrow((frames, ctx) => {
-			// ArkType 3.0.11 probes narrow predicates with undefined during output JSON Schema generation.
+		.filter((frames, ctx) => {
 			if (!Array.isArray(frames)) return false;
 			if (new Set(frames.map(({ file }) => file)).size !== frames.length) {
 				ctx.error({ message: "Ugoira frame filenames must be unique" });
