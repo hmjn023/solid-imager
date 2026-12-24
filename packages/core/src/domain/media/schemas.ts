@@ -4,15 +4,15 @@
  */
 
 import "../../ark.config";
-import { type } from "arktype";
+import { type Out, type } from "arktype";
 import {
 	coercedDateSchema,
 	coercedNonNegIntSchema,
+	coercedPositiveIntSchema,
 	httpUrlSchema,
 	isoLocalDatetimeSchema,
 	nullableCoercedDateSchema,
 	nullableStrictDateSchema,
-	safeToNumber,
 	strictDateSchema,
 	toDate,
 	toDateOrNull,
@@ -69,18 +69,17 @@ const contextCreatedAtSchema = type("unknown")
 	.to(strictDateSchema.or("undefined"))
 	.configure(dateJsonMeta);
 
-const optionalCoercedPositiveIntSchema = type("unknown")
-	.pipe((value) =>
-		value === undefined ? undefined : (safeToNumber(value) ?? Number.NaN),
-	)
-	.to("1 <= number.integer <= 9007199254740991 | undefined")
-	.configure({
-		jsonSchema: {
-			type: "integer",
-			minimum: 1,
-			maximum: Number.MAX_SAFE_INTEGER,
-		},
-	});
+// Preserve the public unknown input for callers validating raw search parameters.
+// Include undefined before configuring metadata: optional/default properties
+// otherwise add a union that loses the integer JSON Schema in ArkType.
+const optionalCoercedPositiveIntSchema = coercedPositiveIntSchema
+	.or("undefined")
+	.configure(coercedPositiveIntSchema.meta)
+	.as<(In: unknown) => Out<number | undefined>>();
+const defaultOffsetSchema = coercedNonNegIntSchema
+	.or("undefined")
+	.configure(coercedNonNegIntSchema.meta)
+	.as<(In: unknown) => Out<number>>();
 
 const optionalFilteredSourceUrlsSchema = type("unknown")
 	.pipe((value) => {
@@ -401,7 +400,7 @@ export const mediaSearchRequestSchema = type({
 	"sort?": mediaSortSchema,
 	order: "'asc' | 'desc' = 'desc'",
 	"limit?": optionalCoercedPositiveIntSchema,
-	offset: coercedNonNegIntSchema.default(0),
+	offset: defaultOffsetSchema.default(0),
 	"pagination?": "'cursor'",
 	"cursor?": mediaSearchCursorSchema,
 }).narrow((input, ctx) => {

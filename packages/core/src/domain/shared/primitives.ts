@@ -106,14 +106,16 @@ export const strictDateSchema = type("Date").configure(dateJsonMeta);
 export const nullableStrictDateSchema =
 	type("Date | null").configure(nullableDateJsonMeta);
 
-export const coercedDateSchema = type("unknown")
+const parsedDateSchema = type("string | number")
 	.pipe(toDate)
-	.to(strictDateSchema)
+	.to(strictDateSchema);
+
+export const coercedDateSchema = strictDateSchema
+	.or(parsedDateSchema)
 	.configure(dateJsonMeta);
 
-export const nullableCoercedDateSchema = type("unknown")
-	.pipe(toDateOrNull)
-	.to(nullableStrictDateSchema)
+export const nullableCoercedDateSchema = coercedDateSchema
+	.or("null")
 	.configure(nullableDateJsonMeta);
 
 export const coercedNumberSchema = type("unknown")
@@ -126,9 +128,10 @@ export const coercedIntSchema = type("unknown")
 	.to("number.integer & number.safe")
 	.configure({ jsonSchema: { type: "integer" } });
 
-export const coercedNonNegIntSchema = type("unknown")
-	.pipe(safeToNumber)
-	.to("0 <= number.integer <= 9007199254740991")
+const nonNegIntSchema = type("0 <= number.integer <= 9007199254740991");
+
+export const coercedNonNegIntSchema = nonNegIntSchema
+	.or(type("string | boolean").pipe(safeToNumber).to(nonNegIntSchema))
 	.configure({
 		jsonSchema: {
 			type: "integer",
@@ -137,9 +140,10 @@ export const coercedNonNegIntSchema = type("unknown")
 		},
 	});
 
-export const coercedPositiveIntSchema = type("unknown")
-	.pipe(safeToNumber)
-	.to("1 <= number.integer <= 9007199254740991")
+const positiveIntSchema = type("1 <= number.integer <= 9007199254740991");
+
+export const coercedPositiveIntSchema = positiveIntSchema
+	.or(type("string | boolean").pipe(safeToNumber).to(positiveIntSchema))
 	.configure({
 		jsonSchema: {
 			type: "integer",

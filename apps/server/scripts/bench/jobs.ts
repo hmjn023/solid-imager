@@ -37,7 +37,7 @@ export async function measureJobs(
 				if (info.syncStatus === "error" || Date.now() > deadline)
 					throw Error("Import failed");
 				if (info.lastSyncCompletedAt && info.syncStatus === "idle") break;
-				await Bun.sleep(100);
+				await Bun.sleep(10);
 			}
 			const elapsed = performance.now() - start;
 			const result = await client.media.search({
@@ -90,7 +90,7 @@ export async function measureJobs(
 		while (job.status === "pending" || job.status === "in_progress") {
 			if (performance.now() - start > (thumbnail ? 600000 : 3600000))
 				throw Error("Job timeout: " + id);
-			await Bun.sleep(100);
+			await Bun.sleep(10);
 			job = await client.jobs.get({ id });
 		}
 		const elapsed = performance.now() - start;

@@ -15,6 +15,7 @@ import {
 	type MediaReader,
 	type MediaSearchRepository,
 	type MediaWriter,
+	type MediaSearchRequest,
 	type MediaSearchRequestInput,
 } from "@solid-imager/core/media";
 import { getContentTypeFromExtension } from "@solid-imager/core/media/files";
@@ -50,7 +51,16 @@ export class MediaQueryService {
 		mediaSourceId: string | undefined | null,
 		params: MediaSearchRequestInput,
 	): Promise<MediaSearchResponse> {
-		const searchRequest = mediaSearchRequestSchema.assert(params);
+		return this.searchValidatedMedia(
+			mediaSourceId,
+			mediaSearchRequestSchema.assert(params),
+		);
+	}
+
+	async searchValidatedMedia(
+		mediaSourceId: string | undefined | null,
+		searchRequest: MediaSearchRequest,
+	): Promise<MediaSearchResponse> {
 		if (mediaSourceId) {
 			const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
 			return await this.mediaRepository.search(

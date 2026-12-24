@@ -9,6 +9,7 @@ import {
 	ResponseHeadersHandlerPlugin,
 	type ResponseHeadersHandlerPluginContext,
 } from "@orpc/server/plugins";
+import { FastOpenAPISerializer } from "./fast-openapi-serializer";
 import { schemaConverter } from "./schema-converter";
 import { LazySmartCoercionHandlerPlugin } from "./smart-coercion-plugin";
 import { API_PREFIX } from "@solid-imager/core/http";
@@ -58,6 +59,7 @@ const REVALIDATABLE_READS =
 	/^\/(?:sources(?:\/[^/]+)?|tags|ips|characters|projects|sources\/[^/]+\/media\/[^/]+\/details)$/;
 
 const handler = new OpenAPIHandler<ApiContext>(appRouter, {
+	serializer: new FastOpenAPISerializer(),
 	errorStatuses: API_ERROR_STATUS,
 	toFetchResponse: {
 		eventStream: {

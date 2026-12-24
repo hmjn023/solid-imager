@@ -12,6 +12,7 @@ import type {
 	Media,
 	MediaDetails,
 	MediaGenerationInfo,
+	MediaSearchRequest,
 	MediaSearchRequestInput,
 	MediaSearchResponse,
 	MediaTag,
@@ -40,6 +41,13 @@ export class MediaServiceImpl implements IMediaService {
 		params: MediaSearchRequestInput,
 	): Promise<MediaSearchResponse> {
 		return this.queryService.searchMedia(mediaSourceId, params);
+	}
+
+	async searchValidatedMedia(
+		mediaSourceId: string | undefined | null,
+		params: MediaSearchRequest,
+	): Promise<MediaSearchResponse> {
+		return this.queryService.searchValidatedMedia(mediaSourceId, params);
 	}
 
 	async searchMediaInDirectory(

@@ -29,6 +29,8 @@ describe("shared ArkType primitives", () => {
 		for (const bad of [
 			[],
 			[2025],
+			{ toString: 1 },
+			new Date(Number.NaN),
 			{},
 			true,
 			false,
@@ -89,6 +91,7 @@ describe("shared ArkType primitives", () => {
 			coerced: coercedDateSchema,
 			nullable: nullableCoercedDateSchema,
 			limit: coercedPositiveIntSchema,
+			offset: coercedNonNegIntSchema,
 			file: fileSchema,
 		});
 		const inputJson = dateContract["~standard"].jsonSchema.input({
@@ -119,7 +122,16 @@ describe("shared ArkType primitives", () => {
 					{ type: "null" },
 				],
 			});
-			expect(props.limit).toMatchObject({ type: "integer", minimum: 1 });
+			expect(props.limit).toEqual({
+				type: "integer",
+				minimum: 1,
+				maximum: Number.MAX_SAFE_INTEGER,
+			});
+			expect(props.offset).toEqual({
+				type: "integer",
+				minimum: 0,
+				maximum: Number.MAX_SAFE_INTEGER,
+			});
 			expect(props.file).toEqual({
 				type: "string",
 				contentMediaType: "*/*",

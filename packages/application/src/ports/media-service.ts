@@ -7,6 +7,7 @@ import type {
 	MediaDetails,
 	MediaGenerationInfo,
 	MediaMetadataContext,
+	MediaSearchRequest,
 	MediaSearchRequestInput,
 	MediaSearchResponse,
 	MediaTag,
@@ -108,6 +109,11 @@ export interface IMediaService {
 	searchMedia(
 		mediaSourceId: string | undefined | null,
 		params: MediaSearchRequestInput,
+	): Promise<MediaSearchResponse>;
+
+	searchValidatedMedia(
+		mediaSourceId: string | undefined | null,
+		params: MediaSearchRequest,
 	): Promise<MediaSearchResponse>;
 
 	searchMediaInDirectory(
