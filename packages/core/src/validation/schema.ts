@@ -63,7 +63,7 @@ export function messageOf(message?: Message) {
 	if (typeof message === "function") return message();
 	return message?.error ?? message?.message;
 }
-function resolveMessage(
+export function resolveMessage(
 	message: Message | undefined,
 	fallback: () => string,
 ): () => string {
@@ -71,6 +71,16 @@ function resolveMessage(
 	if (typeof message === "function") return message;
 	const explicit = message?.error ?? message?.message;
 	return explicit !== undefined ? () => explicit : fallback;
+}
+function hasIssueAtDepth(
+	issues: Issue[],
+	from: number,
+	depth: number,
+): boolean {
+	for (let i = from; i < issues.length; i++) {
+		if (issues[i].path.length === depth) return true;
+	}
+	return false;
 }
 export type Flags = {
 	inputOptional?: boolean;
@@ -357,8 +367,12 @@ export class Schema<O, I = O> implements Node {
 			() => {
 				const inner = this.runner;
 				return (value, issues, path) => {
+					const before = issues.length;
 					const parsed = inner(value, issues, path);
 					if (parsed === INVALID) return INVALID;
+					// Stop chaining refinements on the same node when its own constraint already failed,
+					// while allowing object-level superRefine to run when only child fields had constraint issues.
+					if (hasIssueAtDepth(issues, before, path.length)) return parsed;
 					check(parsed as O, {
 						addIssue: (issue) => {
 							issues.push({
@@ -388,8 +402,10 @@ export class Schema<O, I = O> implements Node {
 			() => {
 				const inner = this.runner;
 				return (value, issues, path) => {
+					const before = issues.length;
 					const parsed = inner(value, issues, path);
 					if (parsed === INVALID) return INVALID;
+					if (hasIssueAtDepth(issues, before, path.length)) return parsed;
 					if (!check(parsed as O)) {
 						issues.push({
 							message: getMsg(),
@@ -426,6 +442,19 @@ export class Schema<O, I = O> implements Node {
 			},
 		);
 	}
+	private renderWithRuleInfo(ctx: Context, info: Document): Document {
+		const doc = { ...this.render(ctx), ...info };
+		const { minItems, maxItems, pattern, format, contentEncoding, ...rest } =
+			doc;
+		return {
+			...(minItems === undefined ? {} : { minItems }),
+			...(maxItems === undefined ? {} : { maxItems }),
+			...rest,
+			...(format === undefined ? {} : { format }),
+			...(contentEncoding === undefined ? {} : { contentEncoding }),
+			...(pattern === undefined ? {} : { pattern }),
+		};
+	}
 	protected rule(
 		test: (value: O) => boolean,
 		info: Document,
@@ -444,25 +473,7 @@ export class Schema<O, I = O> implements Node {
 					return parsed;
 				};
 			},
-			(ctx) => {
-				const doc = { ...this.render(ctx), ...info };
-				const {
-					minItems,
-					maxItems,
-					pattern,
-					format,
-					contentEncoding,
-					...rest
-				} = doc;
-				return {
-					...(minItems === undefined ? {} : { minItems }),
-					...(maxItems === undefined ? {} : { maxItems }),
-					...rest,
-					...(format === undefined ? {} : { format }),
-					...(contentEncoding === undefined ? {} : { contentEncoding }),
-					...(pattern === undefined ? {} : { pattern }),
-				};
-			},
+			(ctx) => this.renderWithRuleInfo(ctx, info),
 			this,
 		);
 	}
@@ -483,6 +494,29 @@ export class Schema<O, I = O> implements Node {
 				: doc.type === "string"
 					? "Length"
 					: "imum";
+		if (doc.type === "array" && kind === "max") {
+			const info: Document = { maxItems: n };
+			const getMsg = resolveMessage(msg, () => constraintMessage(info));
+			return new Schema(
+				() => {
+					const inner = this.runner;
+					return (value, issues, path) => {
+						// Fail fast on oversized arrays before validating every element or running parent superRefine.
+						if (Array.isArray(value) && value.length > n) {
+							return pushIssue(issues, path, getMsg());
+						}
+						const parsed = inner(value, issues, path);
+						if (parsed === INVALID) return INVALID;
+						if (Array.isArray(parsed) && parsed.length > n) {
+							return pushIssue(issues, path, getMsg());
+						}
+						return parsed;
+					};
+				},
+				(ctx) => this.renderWithRuleInfo(ctx, info),
+				this,
+			);
+		}
 		return this.rule(
 			(value) => {
 				const size =

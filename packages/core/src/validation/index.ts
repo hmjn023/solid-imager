@@ -3,8 +3,8 @@ import {
 	formatMessage,
 	instanceMessage,
 	literalMessage,
-	messageOf,
 	pushIssue,
+	resolveMessage,
 	validationMessage,
 	type Output,
 	type Node,
@@ -199,7 +199,7 @@ function enumeration<const T extends readonly string[]>(values: T) {
 export { nullType as null, instance as instanceof, enumeration as enum };
 
 function formatted(format: string, pattern: RegExp, msg?: Message) {
-	const explicit = messageOf(msg);
+	const getMsg = resolveMessage(msg, () => formatMessage(format));
 	return new Schema<string>(
 		() => (input, issues, path) => {
 			if (typeof input !== "string") {
@@ -207,7 +207,7 @@ function formatted(format: string, pattern: RegExp, msg?: Message) {
 			}
 			if (!pattern.test(input)) {
 				issues.push({
-					message: explicit ?? formatMessage(format),
+					message: getMsg(),
 					path: path.slice(),
 				});
 			}
@@ -243,10 +243,13 @@ export const base64 = () =>
 	);
 export function url(msg?: Message | { protocol: RegExp }) {
 	const protocol =
-		typeof msg === "object" && "protocol" in msg ? msg.protocol : undefined;
-	const explicit = messageOf(
-		typeof msg === "object" && "protocol" in msg ? undefined : msg,
-	);
+		typeof msg === "object" && msg !== null && "protocol" in msg
+			? msg.protocol
+			: undefined;
+	const message =
+		typeof msg === "object" && msg !== null && "protocol" in msg
+			? undefined
+			: msg;
 	return string()
 		.trim()
 		.refine(
@@ -257,7 +260,7 @@ export function url(msg?: Message | { protocol: RegExp }) {
 					(!protocol || protocol.test(parsed.protocol.slice(0, -1)))
 				);
 			},
-			explicit ?? (() => validationMessage("url")),
+			message ?? (() => validationMessage("url")),
 		)
 		.meta({ format: "uri" });
 }

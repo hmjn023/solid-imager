@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setApiUrlMessageSchema } from "./schema";
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -117,5 +118,26 @@ describe("server scoped extension settings", () => {
 		});
 		const { readConnectionSettings } = await import("./connection-settings");
 		await expect(readConnectionSettings()).rejects.toThrow();
+	});
+
+	it("rejects malformed or non-http(s) apiUrl values via safeParse without throwing", () => {
+		expect(
+			setApiUrlMessageSchema.safeParse({
+				type: "SET_API_URL",
+				apiUrl: "bad",
+			}).success,
+		).toBe(false);
+		expect(
+			setApiUrlMessageSchema.safeParse({
+				type: "SET_API_URL",
+				apiUrl: "javascript:alert(1)",
+			}).success,
+		).toBe(false);
+		expect(
+			setApiUrlMessageSchema.safeParse({
+				type: "SET_API_URL",
+				apiUrl: "https://example.com",
+			}).success,
+		).toBe(true);
 	});
 });

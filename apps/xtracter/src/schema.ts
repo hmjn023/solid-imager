@@ -114,9 +114,7 @@ export type MediaSource = ark.Output<typeof mediaSourceSchema>;
 
 /** One persisted settings object prevents the active URL and server selections tearing apart. */
 export const connectionSettingsSchema = ark.object({
-	apiUrl: ark
-		.url()
-		.refine((url) => ["http:", "https:"].includes(new URL(url).protocol)),
+	apiUrl: ark.url({ protocol: /^https?$/ }),
 	generation: ark.number().int().nonnegative(),
 	selectedSourceIds: ark.record(ark.string(), ark.string()),
 });

@@ -24,8 +24,9 @@ const serverConnectionSchema = ark.object({
 		.pipe(ark.url())
 		.refine(
 			(value) => {
-				const parsed = new URL(value);
+				const parsed = URL.parse(value);
 				return (
+					parsed !== null &&
 					(parsed.protocol === "http:" || parsed.protocol === "https:") &&
 					!parsed.username &&
 					!parsed.password

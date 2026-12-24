@@ -51,4 +51,50 @@ describe("validation language", () => {
 			expect(english, `${testCase.label} (en)`).not.toMatch(JA_PATTERN);
 		}
 	});
+
+	it("evaluates dynamic custom message callbacks at validation time across uuid, url, email, and rules", () => {
+		vi.stubGlobal("document", {});
+		configureClientValidationLocale("en");
+		const schemas: {
+			label: string;
+			schema: ark.Schema<unknown, unknown>;
+			invalid: unknown;
+		}[] = [
+			{
+				label: "uuid",
+				schema: ark.uuid(() => `locale:${ark.getLocale()}`),
+				invalid: "bad",
+			},
+			{
+				label: "url",
+				schema: ark.url(() => `locale:${ark.getLocale()}`),
+				invalid: "bad",
+			},
+			{
+				label: "email",
+				schema: ark.email(() => `locale:${ark.getLocale()}`),
+				invalid: "bad",
+			},
+			{
+				label: "min rule",
+				schema: ark.string().min(5, () => `locale:${ark.getLocale()}`),
+				invalid: "abc",
+			},
+		];
+
+		configureClientValidationLocale("ja");
+		for (const item of schemas) {
+			expect(
+				item.schema.safeParse(item.invalid).error?.issues[0]?.message,
+				`${item.label} (ja)`,
+			).toBe("locale:ja");
+		}
+		configureClientValidationLocale("en");
+		for (const item of schemas) {
+			expect(
+				item.schema.safeParse(item.invalid).error?.issues[0]?.message,
+				`${item.label} (en)`,
+			).toBe("locale:en");
+		}
+	});
 });

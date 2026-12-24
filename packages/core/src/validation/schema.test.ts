@@ -4,7 +4,9 @@ import {
 	mediaDumpItemSchema,
 	mediaSearchRequestSchema,
 } from "../domain/media/schemas";
+import { ugoiraMetadataSchema } from "../domain/media/ugoira-schemas";
 import { extractDataFromComments } from "../domain/media/utils/metadata-utils";
+import { toDate } from "../domain/shared/output-values";
 import { workflowSchema } from "../domain/tags/schemas";
 import * as ark from "./index";
 
@@ -170,6 +172,41 @@ it("returns validation errors instead of throwing on non-convertible coercion in
 	expect(
 		ark.coerce.date().parse("2025-01-01T00:00:00.000Z").toISOString(),
 	).toBe("2025-01-01T00:00:00.000Z");
+
+	// Invalid dates returned by toDate() must not be shared across calls.
+	const mutated = toDate({});
+	mutated.setTime(0);
+	expect(ark.coerce.date().safeParse([]).success).toBe(false);
+	expect(Number.isNaN(toDate([]).getTime())).toBe(true);
+});
+
+it("stops chained refinements on the same node after a prerequisite failure and fails fast on oversized arrays", () => {
+	const urlWithNewUrl = ark
+		.url()
+		.refine((value) => ["http:", "https:"].includes(new URL(value).protocol));
+	expect(urlWithNewUrl.safeParse("bad").success).toBe(false);
+	expect(urlWithNewUrl.safeParse("ftp://example.com").success).toBe(false);
+	expect(urlWithNewUrl.safeParse("https://example.com").success).toBe(true);
+
+	const pipedUrl = ark
+		.string()
+		.trim()
+		.pipe(ark.url())
+		.refine((value) => new URL(value).protocol === "https:");
+	expect(pipedUrl.safeParse("bad").success).toBe(false);
+	expect(pipedUrl.safeParse("http://example.com").success).toBe(false);
+	expect(pipedUrl.safeParse(" https://example.com ").success).toBe(true);
+
+	// Oversized arrays must trip maxItems without running expensive duplicate-frame superRefine.
+	const oversized = ugoiraMetadataSchema.safeParse({
+		frames: Array.from({ length: 10_001 }, () => ({
+			file: "000000.jpg",
+			delay: 60_000,
+		})),
+	});
+	expect(oversized.success).toBe(false);
+	expect(oversized.error?.issues).toHaveLength(1);
+	expect(oversized.error?.issues[0]?.path).toEqual(["frames"]);
 });
 
 it("keeps superRefine running on constraint failures while skipping it on structural type failures", () => {
@@ -275,5 +312,105 @@ it("never throws from safeParse for arbitrary JSON values across schema combinat
 			}
 		}),
 		{ numRuns: 100 },
+	);
+});
+
+it("preserves composition invariants across structured property-based inputs", async () => {
+	const setUrlSchema = ark.object({
+		type: ark.literal("SET_API_URL"),
+		apiUrl: ark
+			.url()
+			.refine((value) => ["http:", "https:"].includes(new URL(value).protocol)),
+	});
+	const pipedSchema = ark.object({
+		url: ark
+			.string()
+			.trim()
+			.pipe(ark.url())
+			.refine((value) => new URL(value).protocol === "https:"),
+	});
+
+	let transformInvocations = 0;
+	const superRefineWithTransform = ark
+		.object({
+			name: ark.string().trim().min(1),
+			count: ark.number().int().positive(),
+		})
+		.superRefine((value, ctx) => {
+			// Must only run when structural types are guaranteed.
+			expect(typeof value.name).toBe("string");
+			expect(typeof value.count).toBe("number");
+			if (value.name === "forbidden") {
+				ctx.addIssue({ code: "custom", path: ["name"], message: "forbidden" });
+			}
+		})
+		.transform((value) => {
+			transformInvocations++;
+			return `${value.name}:${value.count}`;
+		});
+
+	const structured = fc.record({
+		type: fc.constant("SET_API_URL"),
+		apiUrl: fc.oneof(
+			fc.string(),
+			fc.constant("bad"),
+			fc.constant("ftp://example.com"),
+			fc.constant("https://example.com"),
+			fc.jsonValue(),
+		),
+	});
+
+	await fc.assert(
+		fc.property(structured, (input) => {
+			const res = setUrlSchema.safeParse(input);
+			expect(typeof res.success).toBe("boolean");
+			if (res.success) {
+				const parsed = URL.parse(res.data.apiUrl);
+				expect(parsed).not.toBeNull();
+				expect(["http:", "https:"]).toContain(parsed?.protocol);
+			}
+			const pipedRes = pipedSchema.safeParse({ url: input.apiUrl });
+			expect(typeof pipedRes.success).toBe("boolean");
+			if (pipedRes.success) {
+				expect(URL.parse(pipedRes.data.url)?.protocol).toBe("https:");
+			}
+		}),
+		{ numRuns: 150 },
+	);
+
+	const mixedObject = fc.record({
+		name: fc.oneof(
+			fc.constant(""),
+			fc.constant("forbidden"),
+			fc.string(),
+			fc.integer(),
+			fc.constant(null),
+		),
+		count: fc.oneof(
+			fc.integer({ min: -5, max: 10 }),
+			fc.double(),
+			fc.string(),
+			fc.constant(null),
+		),
+	});
+
+	await fc.assert(
+		fc.property(mixedObject, (input) => {
+			const beforeTransforms = transformInvocations;
+			const res = superRefineWithTransform.safeParse(input);
+			const shouldPass =
+				typeof input.name === "string" &&
+				input.name.trim().length >= 1 &&
+				input.name.trim() !== "forbidden" &&
+				typeof input.count === "number" &&
+				Number.isSafeInteger(input.count) &&
+				input.count > 0;
+			expect(res.success).toBe(shouldPass);
+			// Transform must run if and only if validation succeeded.
+			expect(transformInvocations).toBe(
+				beforeTransforms + (shouldPass ? 1 : 0),
+			);
+		}),
+		{ numRuns: 150 },
 	);
 });

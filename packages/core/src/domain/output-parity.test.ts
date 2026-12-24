@@ -82,7 +82,12 @@ interface StandardLike {
 async function assertParity(
 	wire: StandardLike,
 	runtime: StandardLike,
-	cases: { label: string; input: unknown; expectValid: boolean }[],
+	cases: {
+		label: string;
+		input: unknown;
+		expectValid: boolean;
+		expectedOutput?: unknown;
+	}[],
 ) {
 	for (const testCase of cases) {
 		const wireResult = await wire["~standard"].validate(testCase.input);
@@ -92,9 +97,19 @@ async function assertParity(
 		expect(wireOk, `${testCase.label}: wire`).toBe(testCase.expectValid);
 		expect(runtimeOk, `${testCase.label}: runtime`).toBe(testCase.expectValid);
 		if (wireOk && runtimeOk) {
-			expect(runtimeResult.value, `${testCase.label}: value`).toStrictEqual(
+			expect(runtimeResult.value, `${testCase.label}: parity`).toStrictEqual(
 				wireResult.value,
 			);
+			if ("expectedOutput" in testCase) {
+				expect(
+					wireResult.value,
+					`${testCase.label}: wire expected`,
+				).toStrictEqual(testCase.expectedOutput);
+				expect(
+					runtimeResult.value,
+					`${testCase.label}: runtime expected`,
+				).toStrictEqual(testCase.expectedOutput);
+			}
 		}
 	}
 }
@@ -120,6 +135,22 @@ const validMedia = {
 	status: "active",
 };
 
+const normalizedMedia = {
+	id: UUID1,
+	mediaSourceId: UUID2,
+	filePath: "sub/image.png",
+	fileName: "image.png",
+	mediaType: "image",
+	width: 1024,
+	height: 768,
+	fileSize: 12345,
+	description: "desc",
+	createdAt: new Date(ISO),
+	modifiedAt: new Date(ISO),
+	indexedAt: new Date(ISO),
+	status: "active",
+};
+
 describe("published wire schema vs @ark/aot output validator parity", () => {
 	it("matches on media, search, related, similar, activity, and bulk outputs", async () => {
 		await assertParity(mediaSchema, mediaOutput, [
@@ -127,6 +158,7 @@ describe("published wire schema vs @ark/aot output validator parity", () => {
 				label: "valid media with extra key and mixed date inputs",
 				input: { ...validMedia, extra: "stripped" },
 				expectValid: true,
+				expectedOutput: normalizedMedia,
 			},
 			{
 				label: "malformed array date []",
@@ -155,6 +187,23 @@ describe("published wire schema vs @ark/aot output validator parity", () => {
 					extraRoot: 123,
 				},
 				expectValid: true,
+				expectedOutput: {
+					media: [normalizedMedia],
+					total: 1,
+					nextCursor: { id: UUID1, value: ISO, total: 1 },
+				},
+			},
+			{
+				label: "search response with null nextCursor",
+				input: { media: [], total: 0, nextCursor: null },
+				expectValid: true,
+				expectedOutput: { media: [], total: 0, nextCursor: null },
+			},
+			{
+				label: "search response with omitted nextCursor",
+				input: { media: [], total: 0 },
+				expectValid: true,
+				expectedOutput: { media: [], total: 0 },
 			},
 			{
 				label: "search response with negative cursor total",
@@ -168,9 +217,10 @@ describe("published wire schema vs @ark/aot output validator parity", () => {
 		]);
 
 		const { filePath: _omitted, ...safeMedia } = validMedia;
+		const { filePath: _omittedNorm, ...normalizedSafeMedia } = normalizedMedia;
 		await assertParity(relatedMediaResponseSchema, relatedMediaOutput, [
 			{
-				label: "valid related media",
+				label: "valid related media strips filePath",
 				input: {
 					items: [
 						{ media: { ...safeMedia, filePath: "strip-me" }, reasons: ["tag"] },
@@ -179,6 +229,11 @@ describe("published wire schema vs @ark/aot output validator parity", () => {
 					similarityStatus: "available",
 				},
 				expectValid: true,
+				expectedOutput: {
+					items: [{ media: normalizedSafeMedia, reasons: ["tag"] }],
+					recommendations: [],
+					similarityStatus: "available",
+				},
 			},
 			{
 				label: "empty reasons rejected",
@@ -308,21 +363,35 @@ describe("published wire schema vs @ark/aot output validator parity", () => {
 			},
 		]);
 
+		const normalizedNamed = {
+			id: UUID1,
+			name: "Sample",
+			description: null,
+			createdAt: new Date(ISO),
+			updatedAt: new Date(ISO),
+		};
+
 		await assertParity(characterSchema, characterOutput, [
 			{
 				label: "character absent ips defaults to []",
 				input: { ...named, extra: true },
 				expectValid: true,
+				expectedOutput: { ...normalizedNamed, ips: [] },
 			},
 			{
 				label: "character undefined ips defaults to []",
 				input: { ...named, ips: undefined },
 				expectValid: true,
+				expectedOutput: { ...normalizedNamed, ips: [] },
 			},
 			{
-				label: "character explicit ips",
+				label: "character explicit ips strips nested extra keys",
 				input: { ...named, ips: [{ id: UUID2, name: "IP", x: 1 }] },
 				expectValid: true,
+				expectedOutput: {
+					...normalizedNamed,
+					ips: [{ id: UUID2, name: "IP" }],
+				},
 			},
 		]);
 
@@ -547,11 +616,19 @@ describe("published wire schema vs @ark/aot output validator parity", () => {
 				label: "status ready with date",
 				input: { status: "ready", extractedAt: ISO },
 				expectValid: true,
+				expectedOutput: { status: "ready", extractedAt: new Date(ISO) },
 			},
 			{
 				label: "status missing without optional fields",
 				input: { status: "missing" },
 				expectValid: true,
+				expectedOutput: { status: "missing" },
+			},
+			{
+				label: "status explicit undefined optional field",
+				input: { status: "missing", jobId: undefined },
+				expectValid: true,
+				expectedOutput: { status: "missing", jobId: undefined },
 			},
 			{
 				label: "status malformed date []",
