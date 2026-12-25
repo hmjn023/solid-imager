@@ -1,14 +1,18 @@
-import { viewerRequestSchema } from "@solid-imager/core/external-viewer";
+import "@solid-imager/core/ark-config";
+import {
+	viewerRequestChoicesSchema,
+	viewerRequestTagsSchema,
+} from "@solid-imager/core/external-viewer";
+import { type } from "arktype";
 import type { Accessor } from "solid-js";
-import { z } from "zod";
 import { createViewerRecentHistory } from "./viewer-recent-history";
 
-const searchSchema = z.object({
-	tags: viewerRequestSchema.shape.tags.unwrap().min(1),
-	literalPixivTag: z.boolean(),
-	choices: viewerRequestSchema.shape.choices.unwrap(),
+const searchSchema = type({
+	tags: viewerRequestTagsSchema.to("string >= 1"),
+	literalPixivTag: "boolean",
+	choices: viewerRequestChoicesSchema,
 });
-export type ViewerSearchHistoryEntry = z.infer<typeof searchSchema>;
+export type ViewerSearchHistoryEntry = typeof searchSchema.infer;
 
 export function viewerSearchHistoryKey(entry: ViewerSearchHistoryEntry) {
 	return JSON.stringify([

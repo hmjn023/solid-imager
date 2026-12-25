@@ -10,7 +10,7 @@ const os = implement(searchSnapshotsContract);
 
 function toSafeSearchSnapshot(snapshot: SearchSnapshot) {
 	const { state } = snapshot;
-	return safeSearchSnapshotSchema.parse({
+	return safeSearchSnapshotSchema.assert({
 		id: snapshot.id,
 		version: snapshot.version,
 		state: {

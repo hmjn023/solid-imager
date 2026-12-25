@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,11 @@ import {
 	type TagDictionaryTagRow,
 	type TagDictionaryWikiRow,
 } from "@solid-imager/core/tags";
-import { z } from "zod";
+import {
+	isoDatetimeOffsetSchema,
+	isoDatetimeSchema,
+} from "@solid-imager/core/primitives";
+import { type } from "arktype";
 
 const TAGS_URL =
 	"https://raw.githubusercontent.com/PYU224/tagdb-updater/main/dist/";
@@ -24,25 +29,23 @@ export const WIKI_VERSION = "2026-06-01";
 export const ATTRIBUTES_VERSION = "2026-08-20";
 const BATCH_SIZE = 1000;
 
-const tagsMetadataSchema = z.object({
-	generated_at: z.iso.datetime(),
-	tag_count_total: z.number().int().positive().max(1_000_000),
+const tagsMetadataSchema = type({
+	generated_at: isoDatetimeSchema,
+	tag_count_total: "1 <= number.integer <= 1000000",
 });
-const tagsSchema = z.array(
-	z.object({
-		t: z.string().trim().min(1),
-		c: tagDictionaryCategorySchema,
-		cnt: z.number().int().nonnegative().max(2_147_483_647),
-		ja: z.string().optional(),
-		a: z.array(z.string()).optional(),
-	}),
-);
-const wikiSchema = z.object({
-	title: z.string().trim().min(1),
-	body: z.string(),
-	other_names: z.array(z.string()),
-	is_deleted: z.boolean(),
-	updated_at: z.iso.datetime({ offset: true }),
+const tagsSchema = type({
+	t: type("string.trim").to("string >= 1"),
+	c: tagDictionaryCategorySchema,
+	cnt: "0 <= number.integer <= 2147483647",
+	"ja?": "string",
+	"a?": "string[]",
+}).array();
+const wikiSchema = type({
+	title: type("string.trim").to("string >= 1"),
+	body: "string",
+	other_names: "string[]",
+	is_deleted: "boolean",
+	updated_at: isoDatetimeOffsetSchema,
 });
 
 async function download(url: string, timeout = 30_000) {
@@ -58,7 +61,7 @@ async function download(url: string, timeout = 30_000) {
 
 export async function fetchTagDictionaryVersion() {
 	const response = await download(`${TAGS_URL}meta.json`);
-	const data = tagsMetadataSchema.parse(await response.json());
+	const data = tagsMetadataSchema.assert(await response.json());
 	return { version: data.generated_at, count: data.tag_count_total };
 }
 
@@ -67,14 +70,14 @@ const searchText = (terms: string[]) =>
 
 export async function fetchDictionaryTags(expectedCount: number) {
 	const response = await download(`${TAGS_URL}tags.json`);
-	const tags = tagsSchema.parse(await response.json());
+	const tags = tagsSchema.assert(await response.json());
 	if (tags.length !== expectedCount)
 		throw new Error("Tag snapshot count does not match metadata");
 	return tagBatches(tags);
 }
 
 function* tagBatches(
-	tags: z.infer<typeof tagsSchema>,
+	tags: typeof tagsSchema.infer,
 ): Generator<TagDictionaryTagRow[]> {
 	type Row = Omit<TagDictionaryTagRow, "searchText">;
 	const unique = new Map<string, Row>();
@@ -133,7 +136,7 @@ export async function* readDictionaryWiki(
 	let count = 0;
 	try {
 		for await (const line of lines) {
-			const page = wikiSchema.parse(JSON.parse(line));
+			const page = wikiSchema.assert(JSON.parse(line));
 			count++;
 			if (page.is_deleted) continue;
 			const name = canonicalTagName(page.title);

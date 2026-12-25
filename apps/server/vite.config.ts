@@ -1,3 +1,4 @@
+import { precompile } from "@ark/aot/unplugin";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -371,6 +372,7 @@ export default defineConfig({
 				tmpDir: routerTmpDir,
 			},
 		}),
+		precompile.vite(),
 		solidPlugin({ ssr: true }),
 	],
 	optimizeDeps: {
@@ -425,6 +427,7 @@ export default defineConfig({
 	},
 	ssr: {
 		noExternal: [
+			"drizzle-orm",
 			"@tanstack/solid-router",
 			"@tanstack/solid-query",
 			"@tanstack/solid-start",

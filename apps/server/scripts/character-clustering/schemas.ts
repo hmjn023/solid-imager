@@ -1,36 +1,37 @@
-import { z } from "zod";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
+import { hasNoOwnProto } from "@solid-imager/core/primitives";
 import {
 	clusteringSnapshotMediaSchema,
 	clusteringAssignmentSchema,
 } from "@solid-imager/core/characters";
 
-export const optionsSchema = z.object({
-	neighbors: z.number().int().min(1).optional(),
-	minClusterSize: z.number().int().min(2).default(5),
-	minSamples: z.number().int().min(1).default(3),
-	selectionMethod: z.enum(["eom", "leaf"]).default("leaf"),
+export const optionsSchema = type({
+	"neighbors?": "1 <= number.integer <= 9007199254740991",
+	minClusterSize: "2 <= number.integer <= 9007199254740991 = 5",
+	minSamples: "1 <= number.integer <= 9007199254740991 = 3",
+	selectionMethod: "'eom' | 'leaf' = 'leaf'",
 });
 
-export const graphManifestSchema = z
-	.object({
-		formatVersion: z.literal(1),
-		status: z.enum(["extracting", "failed", "complete"]),
-		metric: z.literal("cosine"),
-		model: z.string(),
-		embeddingVersion: z.number().int(),
-		points: z.number().int().min(2),
-		neighbors: z.number().int().min(1),
-		checksums: z.object({
-			"media.jsonl": z.string(),
-			"indices.npy": z.string(),
-			"distances.npy": z.string(),
-		}),
-	})
-	.loose();
+export const graphManifestSchema = type({
+	"+": "ignore",
+	formatVersion: "1",
+	status: "'extracting' | 'failed' | 'complete'",
+	metric: "'cosine'",
+	model: "string",
+	embeddingVersion: "number.integer & number.safe",
+	points: "2 <= number.integer <= 9007199254740991",
+	neighbors: "1 <= number.integer <= 9007199254740991",
+	checksums: {
+		"media.jsonl": "string",
+		"indices.npy": "string",
+		"distances.npy": "string",
+	},
+}).narrow(hasNoOwnProto);
 
 export const mediaRecordSchema = clusteringSnapshotMediaSchema;
-export type MediaRecord = z.infer<typeof mediaRecordSchema>;
+export type MediaRecord = typeof mediaRecordSchema.infer;
 
 export const assignmentSchema = clusteringAssignmentSchema;
 
-export type ClusteringOptions = z.infer<typeof optionsSchema>;
+export type ClusteringOptions = typeof optionsSchema.infer;

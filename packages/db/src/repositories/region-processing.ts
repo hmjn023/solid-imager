@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { type } from "arktype";
 import { and, eq, sql } from "drizzle-orm";
 import {
 	regionClaimSchema,
@@ -20,9 +21,25 @@ const releaseLease = {
 };
 const now = sql`clock_timestamp()`;
 export function regionVectorRevision(input: RegionVectorInput) {
-	return createHash("sha256")
-		.update(JSON.stringify(regionVectorInputSchema.parse(input)))
-		.digest("hex");
+	const parsed = regionVectorInputSchema.assert(input);
+	// Rebuild validated strict object in schema declaration order so revision hashes stay deterministic across JSONB round-trips.
+	const canonical: RegionVectorInput = {
+		regionId: parsed.regionId,
+		mediaId: parsed.mediaId,
+		sourceId: parsed.sourceId,
+		sourceRevision: parsed.sourceRevision,
+		revision: parsed.revision,
+		box: parsed.box,
+		kind: parsed.kind,
+		model: parsed.model,
+		modelRevision: parsed.modelRevision,
+		provider: parsed.provider,
+		device: parsed.device,
+		embeddingVersion: parsed.embeddingVersion,
+		rendererVersion: parsed.rendererVersion,
+		transparent: parsed.transparent,
+	};
+	return createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
 }
 export async function requestRegionVector(
 	tx: DrizzleExecutor,
@@ -96,10 +113,10 @@ export async function claimRegionVector(
 			})
 			.where(and(eq(s.regionId, candidate.id), eq(s.taskKind, kind)))
 			.returning();
-		const parsed = regionClaimSchema.safeParse(row);
+		const claim = regionClaimSchema(row);
 		if (
-			!parsed.success ||
-			regionVectorRevision(parsed.data.input) !== row.requestedRevision
+			claim instanceof type.errors ||
+			regionVectorRevision(claim.input) !== row.requestedRevision
 		) {
 			// Quarantine a corrupt snapshot instead of rolling back the claim and starving the queue.
 			await tx
@@ -113,7 +130,6 @@ export async function claimRegionVector(
 				.where(and(eq(s.regionId, row.regionId), eq(s.taskKind, row.taskKind)));
 			return null;
 		}
-		const claim = parsed.data;
 		return claim;
 	});
 }

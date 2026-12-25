@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Locator, Page, Route } from "@playwright/test";
 import {
@@ -6,7 +7,8 @@ import {
 	type DanbooruSearch,
 } from "@solid-imager/core/danbooru";
 import { pendingImportJobSchema } from "@solid-imager/core/media";
-import { z } from "zod";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -19,7 +21,7 @@ import { E2E_PRIMARY_MEDIA_ID } from "./support/fixture";
 import { expect, test } from "./support/test";
 
 function post(id: number) {
-	return danbooruPostSchema.parse({
+	return danbooruPostSchema.assert({
 		id,
 		fileUrl: `https://cdn.donmai.us/original/${id}.png`,
 		previewUrl: `https://cdn.donmai.us/preview/${id}.jpg`,
@@ -59,7 +61,7 @@ async function mockDanbooru(
 	await page.route("https://cdn.donmai.us/sample/**", fulfillImage);
 	for (const operation of ["viewer/search", "danbooru/search"]) {
 		await routeApi(page, operation, (route) => {
-			const query = danbooruSearchSchema.parse(route.request().postDataJSON());
+			const query = danbooruSearchSchema.assert(route.request().postDataJSON());
 			searches.push(query);
 			const start = query.page * 100 + 1;
 			return route.fulfill({
@@ -165,7 +167,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 	).toBeDisabled();
 	await page.getByRole("button", { name: "通知を閉じる" }).click();
 	const pending = await apiRequest(page.request, "imports/listPending");
-	const jobs = z.array(pendingImportJobSchema).parse(await pending.json());
+	const jobs = pendingImportJobSchema.array().assert(await pending.json());
 	const job = jobs.find((entry) => entry.item.targetUrl === videoPost.fileUrl);
 	expect(job).toBeDefined();
 	expect(job?.item.previewUrl).toBe(videoPost.previewUrl);
@@ -196,9 +198,9 @@ test("Danbooru video imports preserve the original and metadata after navigation
 	await add.click();
 	await readded;
 	const list = await apiRequest(page.request, "imports/listPending");
-	const readdedJobs = z
-		.array(pendingImportJobSchema)
-		.parse(await list.json())
+	const readdedJobs = pendingImportJobSchema
+		.array()
+		.assert(await list.json())
 		.filter((entry) => entry.item.targetUrl === videoPost.fileUrl);
 	expect(readdedJobs).toHaveLength(1);
 	expect(readdedJobs[0]?.id).not.toBe(job?.id);
@@ -242,9 +244,9 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	);
 	await add.click();
 	const { createdRequests } = await (await submitted).json();
-	const jobIds = z
-		.array(z.object({ id: z.uuid() }))
-		.parse(createdRequests)
+	const jobIds = type({ id: uuidSchema })
+		.array()
+		.assert(createdRequests)
 		.map(({ id }) => id);
 	expect(jobIds).toHaveLength(1);
 	const queued = detail.getByRole("button", {
@@ -420,7 +422,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 	).toBeDisabled();
 	await page.getByRole("button", { name: "通知を閉じる" }).click();
 	const pending = await apiRequest(page.request, "imports/listPending");
-	const jobs = z.array(pendingImportJobSchema).parse(await pending.json());
+	const jobs = pendingImportJobSchema.array().assert(await pending.json());
 	const item = jobs.find((job) => job.item.targetUrl === post(201).fileUrl);
 	expect(item?.item.authors?.[0].accountId).toBe("test_artist");
 	expect(item?.item.characters?.[0].name).toBe("test_character");

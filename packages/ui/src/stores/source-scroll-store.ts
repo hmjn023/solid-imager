@@ -1,5 +1,7 @@
+import "@solid-imager/core/ark-config";
+import { isSafeRecord } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { createSignal } from "solid-js";
-import { z } from "zod";
 import { getSessionStorage, readUiStorageValue } from "../shared/ui-storage";
 
 // Shared browser scroll state for the web and Tauri source pages.
@@ -12,8 +14,13 @@ const defaultState: SourcesState = {
 	scrollPositions: {},
 };
 
-const sourcesStateSchema = z.object({
-	scrollPositions: z.record(z.string(), z.number()),
+const scrollPositionsSchema = type({
+	"+": "ignore",
+	"[string]": "number",
+}).narrow(isSafeRecord);
+
+const sourcesStateSchema = type({
+	scrollPositions: scrollPositionsSchema,
 });
 
 const STORAGE_KEY = "solid-imager-scroll-positions";
@@ -47,7 +54,7 @@ function getInitialState(): SourcesState {
 	const stored = storage && readUiStorageValue(storage, STORAGE_KEY);
 	if (!stored) return defaultState;
 	try {
-		const state = sourcesStateSchema.parse(JSON.parse(stored));
+		const state = sourcesStateSchema.assert(JSON.parse(stored));
 		if (trimHistory(state.scrollPositions))
 			persistToStorage(state.scrollPositions);
 		return state;

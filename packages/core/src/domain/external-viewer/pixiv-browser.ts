@@ -1,7 +1,9 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
+import { isPlainObject, uuidSchema } from "../shared/primitives";
 import {
-	pixivCardSchema,
 	pixivBookmarkChangeSchema,
+	pixivCardIdSchema,
 	pixivRelatedRequestSchema,
 } from "./pixiv";
 import {
@@ -10,66 +12,63 @@ import {
 	pixivUserIdSchema,
 } from "./pixiv-session";
 import {
-	externalSearchSchema,
+	externalSearchPageSchema,
 	pixivBookmarkVisibilitySchema,
 	pixivBookmarksRequestSchema,
 	pixivFeedSchema,
 } from "./search";
 
-const artworkIdSchema = pixivCardSchema.pick({ id: true });
-const pageSchema = externalSearchSchema.shape.page;
+const artworkIdSchema = type({ id: pixivCardIdSchema });
 
 // The extension accepts Viewer operations; upstream paths, headers and methods
 // are selected by the packaged Pixiv client within the Pixiv tab.
-const operationSchema = z.discriminatedUnion("operation", [
-	z.object({ operation: z.literal("account") }),
-	z.object({ operation: z.literal("artwork"), input: artworkIdSchema }),
-	z.object({
-		operation: z.literal("related"),
+const operationSchema = type({ operation: "'account'" })
+	.or({ operation: "'artwork'", input: artworkIdSchema })
+	.or({
+		operation: "'related'",
 		input: pixivRelatedRequestSchema,
-	}),
-	z.object({
-		operation: z.literal("search"),
-		input: z.object({
-			word: z.string().max(4000),
-			page: pageSchema,
-			feed: pixivFeedSchema.optional(),
-		}),
-	}),
-	z.object({
-		operation: z.literal("userWorks"),
-		input: z.object({ userId: pixivUserIdSchema, page: pageSchema }),
-	}),
-	z.object({
-		operation: z.literal("bookmarks"),
+	})
+	.or({
+		operation: "'search'",
+		input: {
+			word: "string <= 4000",
+			page: externalSearchPageSchema.default(1),
+			"feed?": pixivFeedSchema,
+		},
+	})
+	.or({
+		operation: "'userWorks'",
+		input: {
+			userId: pixivUserIdSchema,
+			page: externalSearchPageSchema.default(1),
+		},
+	})
+	.or({
+		operation: "'bookmarks'",
 		input: pixivBookmarksRequestSchema,
-	}),
-	z.object({
-		operation: z.literal("bookmarkTags"),
-		input: z.object({ visibility: pixivBookmarkVisibilitySchema }),
-	}),
-	z.object({ operation: z.literal("bookmarkState"), input: artworkIdSchema }),
-	z.object({
-		operation: z.literal("setBookmark"),
+	})
+	.or({
+		operation: "'bookmarkTags'",
+		input: { visibility: pixivBookmarkVisibilitySchema },
+	})
+	.or({
+		operation: "'bookmarkState'",
+		input: artworkIdSchema,
+	})
+	.or({
+		operation: "'setBookmark'",
 		input: pixivBookmarkChangeSchema,
-	}),
-]);
-export type PixivBrowserOperation = z.infer<typeof operationSchema>;
-export const pixivBrowserTaskSchema = z.object({
-	id: z.uuid(),
+	});
+export type PixivBrowserOperation = typeof operationSchema.infer;
+export const pixivBrowserTaskSchema = type({
+	id: uuidSchema,
 	request: operationSchema,
 });
 
-export const pixivBrowserFailureSchema = z.enum([
-	"UNAUTHORIZED",
-	"BLOCKED",
-	"TOO_MANY_REQUESTS",
-	"NOT_FOUND",
-	"FORBIDDEN",
-	"CONFLICT",
-	"BAD_GATEWAY",
-]);
-export type PixivBrowserFailure = z.infer<typeof pixivBrowserFailureSchema>;
+export const pixivBrowserFailureSchema = type(
+	"'UNAUTHORIZED' | 'BLOCKED' | 'TOO_MANY_REQUESTS' | 'NOT_FOUND' | 'FORBIDDEN' | 'CONFLICT' | 'BAD_GATEWAY'",
+);
+export type PixivBrowserFailure = typeof pixivBrowserFailureSchema.infer;
 export function endsPixivBrowserConnection(code: PixivBrowserFailure) {
 	return (
 		code === "UNAUTHORIZED" ||
@@ -78,23 +77,30 @@ export function endsPixivBrowserConnection(code: PixivBrowserFailure) {
 	);
 }
 
-export const pixivBrowserResultSchema = z.object({
-	id: z.uuid(),
-	result: z.discriminatedUnion("ok", [
-		z.object({ ok: z.literal(true), data: z.unknown() }),
-		z.object({ ok: z.literal(false), code: pixivBrowserFailureSchema }),
-	]),
+const pixivBrowserResultOutcomeSchema = type({
+	ok: "true",
+	data: "unknown",
+}).or({
+	ok: "false",
+	code: pixivBrowserFailureSchema,
 });
-export type PixivBrowserResult = z.infer<typeof pixivBrowserResultSchema>;
 
-export const pixivBrowserIssueSchema = z.object({ userId: pixivUserIdSchema });
-export const pixivBrowserCredentialsSchema = pixivCodeSchema.extend({
+export const pixivBrowserResultSchema = type({
+	id: uuidSchema,
+	result: pixivBrowserResultOutcomeSchema,
+});
+export type PixivBrowserResult = typeof pixivBrowserResultSchema.infer;
+
+export const pixivBrowserIssueSchema = type({
+	userId: pixivUserIdSchema,
+});
+export const pixivBrowserCredentialsSchema = pixivCodeSchema.merge({
 	key: pixivSessionSecretSchema,
 });
-export const pixivBrowserPollInputSchema = z.object({
-	result: pixivBrowserResultSchema.optional(),
-});
-export const pixivBrowserPollOutputSchema = z.object({
-	state: z.enum(["waiting", "connected", "closed"]),
-	task: pixivBrowserTaskSchema.nullable(),
+export const pixivBrowserPollInputSchema = type({
+	"result?": pixivBrowserResultSchema,
+}).narrow(isPlainObject);
+export const pixivBrowserPollOutputSchema = type({
+	state: "'waiting' | 'connected' | 'closed'",
+	task: pixivBrowserTaskSchema.or("null"),
 });

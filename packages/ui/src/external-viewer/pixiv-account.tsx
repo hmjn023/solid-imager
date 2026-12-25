@@ -8,6 +8,7 @@ import {
 	pixivWebSessionSchema,
 	type PixivViewerSession,
 } from "@solid-imager/core/external-viewer";
+import { type } from "arktype";
 import {
 	createEffect,
 	createMemo,
@@ -130,12 +131,12 @@ export function createPixivAccount(
 	}
 	onSettled(() => {
 		try {
-			const parsed = pixivViewerSessionSchema.safeParse(
+			const parsed = pixivViewerSessionSchema(
 				JSON.parse(sessionStorage.getItem(storageKey) ?? "null"),
 			);
-			if (parsed.success && parsed.data.expiresAt > Date.now()) {
+			if (!(parsed instanceof type.errors) && parsed.expiresAt > Date.now()) {
 				checkRestoredSession = true;
-				setSession(parsed.data);
+				setSession(parsed);
 			} else save(undefined);
 		} catch {
 			save(undefined);
@@ -173,18 +174,17 @@ export function createPixivAccount(
 			const viewer = transport().viewer;
 			let code = value.trim();
 			if (useCookie) {
-				const credential = pixivWebSessionSchema.safeParse(code);
-				if (!credential.success)
+				const credential = pixivWebSessionSchema(code);
+				if (credential instanceof type.errors)
 					throw new Error(t("pixivAccount.checkYourPHPSESSIDValue"));
-				code = (await viewer.issuePixivCode({ sessionId: credential.data }))
-					.code;
+				code = (await viewer.issuePixivCode({ sessionId: credential })).code;
 			}
-			const input = pixivCodeSchema.safeParse({ code });
-			if (!input.success)
+			const input = pixivCodeSchema({ code });
+			if (input instanceof type.errors)
 				throw new Error(
 					t("pixivAccount.enterTheConnectionCodeShownInXtracter"),
 				);
-			const next = await viewer.loginPixiv(input.data);
+			const next = await viewer.loginPixiv(input);
 			save(next);
 			setNotice("");
 		},

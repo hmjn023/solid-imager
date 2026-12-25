@@ -12,7 +12,7 @@ import {
 	walkProcedureContractsSync,
 	type AnyProcedure,
 } from "@orpc/server";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { schemaConverter } from "../api/schema-converter";
 import { viewToolTitles, type WebToolInfo } from "@solid-imager/core/config";
 import {
 	appContract,
@@ -20,7 +20,6 @@ import {
 } from "@solid-imager/core/contract";
 import { featureRouters } from "~/infrastructure/api/feature-routers";
 
-const converter = new ZodToJsonSchemaConverter({ cache: true });
 const emptyInput = { type: "object", properties: {} } as const;
 
 function buildCatalog() {
@@ -38,18 +37,18 @@ function buildCatalog() {
 		const [input] = inputSchemas;
 		if (
 			inputSchemas.length > 1 ||
-			(input && !converter.condition(input, "input"))
+			(input && !schemaConverter.condition(input, "input"))
 		)
 			return;
 		const schema: JsonSchema = input
-			? converter.convert(input, "input")[0]
+			? schemaConverter.convert(input, "input")[0]
 			: emptyInput;
 		if (!isJsonObjectSchema(schema) || containsJsonFileSchema(schema)) return;
 		if (
 			outputSchemas.some(
 				(s) =>
-					!converter.condition(s, "output") ||
-					containsJsonFileSchema(converter.convert(s, "output")[0]),
+					!schemaConverter.condition(s, "output") ||
+					containsJsonFileSchema(schemaConverter.convert(s, "output")[0]),
 			)
 		)
 			return;

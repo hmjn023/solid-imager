@@ -41,6 +41,15 @@ export class EmbeddingSearchService {
 		force = false,
 		owner?: VectorJobAttempt,
 	): Promise<ImageEmbedding> {
+		return this.extractMedia(mediaSourceId, mediaId, force, owner);
+	}
+
+	private async extractMedia(
+		mediaSourceId: string,
+		mediaId: string,
+		force = false,
+		owner?: VectorJobAttempt,
+	): Promise<ImageEmbedding> {
 		const media = await this.deps.mediaRepository.findById(mediaId);
 		if (!media || media.mediaSourceId !== mediaSourceId)
 			throw new Error("Media not found in source");
@@ -51,7 +60,7 @@ export class EmbeddingSearchService {
 		const source = await this.deps.sourceRepository.findById(mediaSourceId);
 		if (!source || source.type !== "local")
 			throw new Error("EmbeddingGemma 2 extraction requires a local source");
-		const connection = localConnectionSchema.parse(source.connectionInfo);
+		const connection = localConnectionSchema.assert(source.connectionInfo);
 		const existing = force ? null : await this.deps.store.get(mediaId);
 		if (
 			existing &&
@@ -62,7 +71,7 @@ export class EmbeddingSearchService {
 			media.mediaType === "video"
 				? await this.deps.resolveVideoThumbnail(media)
 				: path.join(connection.path, media.filePath);
-		const vector = embeddingVectorSchema.parse(
+		const vector = embeddingVectorSchema.assert(
 			await this.deps.encoder.encodeImage(imagePath),
 		);
 		const record: ImageEmbedding = {
@@ -87,7 +96,7 @@ export class EmbeddingSearchService {
 	): Promise<SimilarMediaSearchResponse> {
 		const media = await this.deps.mediaRepository.findById(anchorMediaId);
 		if (!media) throw new Error("Anchor media not found");
-		const record = await this.extract(media.mediaSourceId, anchorMediaId);
+		const record = await this.extractMedia(media.mediaSourceId, anchorMediaId);
 		return this.searchSimilarByVector(
 			record.vector,
 			anchorMediaId,
@@ -119,8 +128,8 @@ export class EmbeddingSearchService {
 	async searchText(
 		input: SemanticSearchRequest,
 	): Promise<SimilarMediaSearchResponse> {
-		const parsed = semanticSearchRequestSchema.parse(input);
-		const vector = embeddingVectorSchema.parse(
+		const parsed = semanticSearchRequestSchema.assert(input);
+		const vector = embeddingVectorSchema.assert(
 			await this.deps.encoder.encodeText(parsed.text),
 		);
 		return this.search(vector, parsed);

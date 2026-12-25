@@ -1,49 +1,49 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
+import { toFormDataBoolean } from "../shared/primitives";
 
 /** Existing file and suggested alternative name when an upload conflicts. */
-export const conflictSchema = z.object({
-	existingFile: z.string(),
-	suggestedName: z.string(),
+export const conflictSchema = type({
+	existingFile: "string",
+	suggestedName: "string",
 });
-export type Conflict = z.infer<typeof conflictSchema>;
+export type Conflict = typeof conflictSchema.infer;
 
-// Base schema definition for shared fields
-const baseUploadFields = {
-	description: z.string().optional(),
-	// Allow valid URL or empty string (which acts as "no URL")
-	sourceUrl: z.url("Invalid URL format").or(z.literal("")).optional(),
-};
+const optionalFormDataBooleanSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toFormDataBoolean(value)))
+	.to("boolean | undefined")
+	.configure({ jsonSchema: { type: "boolean" } });
 
 /** UI form values; an empty source URL means no source URL. */
-export const uploadMediaFormSchema = z.object({
-	description: z.string(),
+export const uploadMediaFormSchema = type({
+	description: "string",
 	// Allow valid URL or empty string (which acts as "no URL")
-	sourceUrl: z.url("Invalid URL format").or(z.literal("")),
-	filename: z.string().min(1, "Filename is required"),
-	overwrite: z.boolean(),
-	autoIncrement: z.boolean(),
+	sourceUrl: type("string.url | ''").message("Invalid URL format"),
+	filename: type.string.atLeastLength(1, "Filename is required"),
+	overwrite: "boolean",
+	autoIncrement: "boolean",
 });
-export type UploadMediaFormData = z.infer<typeof uploadMediaFormSchema>;
+export type UploadMediaFormData = typeof uploadMediaFormSchema.infer;
 
 /**
  * FormData fields for upload. Boolean options are true only when their
  * stringified value equals `true` case-insensitively; an empty source URL is allowed.
  */
-export const uploadMediaRequestSchema = z.object({
-	...baseUploadFields,
-	filename: z.string().optional(),
-	autoIncrement: z
-		.preprocess((val) => String(val).toLowerCase() === "true", z.boolean())
-		.optional(),
-	overwrite: z
-		.preprocess((val) => String(val).toLowerCase() === "true", z.boolean())
-		.optional(),
+export const uploadMediaRequestSchema = type({
+	"description?": "string",
+	// Allow valid URL or empty string (which acts as "no URL")
+	"sourceUrl?": type("string.url | '' | undefined").message(
+		"Invalid URL format",
+	),
+	"filename?": "string",
+	"autoIncrement?": optionalFormDataBooleanSchema,
+	"overwrite?": optionalFormDataBooleanSchema,
 });
-export type UploadMediaRequest = z.infer<typeof uploadMediaRequestSchema>;
+export type UploadMediaRequest = typeof uploadMediaRequestSchema.infer;
 
-export const uploadResponseSchema = z.object({
-	success: z.boolean(),
-	filePath: z.string(),
-	conflict: conflictSchema.optional(),
+export const uploadResponseSchema = type({
+	success: "boolean",
+	filePath: "string",
+	"conflict?": conflictSchema,
 });
-export type UploadResponse = z.infer<typeof uploadResponseSchema>;
+export type UploadResponse = typeof uploadResponseSchema.infer;

@@ -1,9 +1,11 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
 import { authorAccountInputSchema } from "../authors/schemas";
 import {
 	similarityModelSchema,
 	similarityScopeSchema,
 } from "../search/embedding";
+
 export const regionKinds = [
 	"tag",
 	"character",
@@ -12,207 +14,243 @@ export const regionKinds = [
 	"project",
 	"collection",
 ] as const;
-export const regionKindSchema = z.enum(regionKinds);
-export const regionStateSchema = z.enum([
-	"candidate",
-	"registered",
-	"excluded",
-]);
-export const regionBoxSchema = z
-	.object({
-		x: z.number().min(0),
-		y: z.number().min(0),
-		width: z.number().positive(),
-		height: z.number().positive(),
-	})
-	.refine((b) => b.x + b.width <= 1.0000001 && b.y + b.height <= 1.0000001);
-export const regionTargetSchema = z.object({
+export const regionKindSchema = type(
+	"'tag' | 'character' | 'ip' | 'category' | 'project' | 'collection'",
+);
+export const regionStateSchema = type(
+	"'candidate' | 'registered' | 'excluded'",
+);
+const regionBoxFields = {
+	x: "number >= 0",
+	y: "number >= 0",
+	width: "number > 0",
+	height: "number > 0",
+} as const;
+export const regionBoxSchema = type({
+	"+": "ignore",
+	...regionBoxFields,
+})
+	.narrow(
+		(b, ctx) =>
+			(b.x + b.width <= 1.0000001 && b.y + b.height <= 1.0000001) ||
+			ctx.reject({
+				message: "Region box must stay within normalized image bounds",
+			}),
+	)
+	.to(type(regionBoxFields));
+export const regionTargetSchema = type({
 	kind: regionKindSchema,
-	id: z.uuid(),
-	name: z.string(),
+	id: "string.uuid",
+	name: "string",
 });
-export const regionMetaSchema = z.object({
-	label: z.string().max(256),
-	description: z.string().max(10000),
-	favorite: z.boolean(),
-	rating: z.int().min(0).max(5),
+export const regionMetaSchema = type({
+	label: "string <= 256",
+	description: "string <= 10000",
+	favorite: "boolean",
+	rating: "0 <= number.integer <= 5",
 });
-export const regionSchema = regionMetaSchema.extend({
-	id: z.uuid(),
-	mediaId: z.uuid(),
-	revision: z.int().positive(),
+const regionLinkSchema = regionTargetSchema.merge({
+	origin: "'ai' | 'manual'",
+	confidence: "number | null",
+});
+export const regionSchema = regionMetaSchema.merge({
+	id: "string.uuid",
+	mediaId: "string.uuid",
+	revision: "1 <= number.integer <= 9007199254740991",
 	state: regionStateSchema,
-	kind: z.enum(["person", "manual"]),
+	kind: "'person' | 'manual'",
 	box: regionBoxSchema,
-	stale: z.boolean(),
-	sourceWidth: z.int(),
-	sourceHeight: z.int(),
-	score: z.number().nullable(),
-	detector: z.string().nullable(),
-	detectorVersion: z.string().nullable(),
-	manualReason: z.string().nullable(),
-	viewedAt: z.string().nullable(),
-	links: z.array(
-		regionTargetSchema.extend({
-			origin: z.enum(["ai", "manual"]),
-			confidence: z.number().nullable(),
-		}),
-	),
+	stale: "boolean",
+	sourceWidth: "number.integer & number.safe",
+	sourceHeight: "number.integer & number.safe",
+	score: "number | null",
+	detector: "string | null",
+	detectorVersion: "string | null",
+	manualReason: "string | null",
+	viewedAt: "string | null",
+	links: regionLinkSchema.array(),
 });
-export const regionRefSchema = z.object({
-	mediaId: z.uuid(),
-	id: z.uuid(),
-	revision: z.int().positive(),
+export const regionRefSchema = type({
+	mediaId: "string.uuid",
+	id: "string.uuid",
+	revision: "1 <= number.integer <= 9007199254740991",
 });
-export const regionExtractionSchema = z.object({
-	ccip: z.boolean(),
-	gemma2: z.boolean(),
-	pixai: z.boolean(),
+const regionExtractionFields = {
+	ccip: "boolean",
+	gemma2: "boolean",
+	pixai: "boolean",
+} as const;
+export const regionExtractionSchema = type(regionExtractionFields);
+export type RegionExtraction = typeof regionExtractionSchema.infer;
+export const queueRegionsSchema = type({
+	targets: regionRefSchema.array().atLeastLength(1).atMostLength(200),
+	"register?": "boolean",
+	"extraction?": regionExtractionSchema,
 });
-export type RegionExtraction = z.infer<typeof regionExtractionSchema>;
-export const queueRegionsSchema = z.object({
-	targets: z.array(regionRefSchema).min(1).max(200),
-	register: z.boolean().optional(),
-	extraction: regionExtractionSchema.optional(),
-});
-export type QueueRegions = z.infer<typeof queueRegionsSchema>;
-export const regionJobSchema = regionRefSchema.extend({
+export type QueueRegions = typeof queueRegionsSchema.infer;
+const nonEmptyRegionExtractionSchema = type({
+	"+": "ignore",
+	...regionExtractionFields,
+})
+	.narrow(
+		(value, ctx) =>
+			value.ccip ||
+			value.gemma2 ||
+			value.pixai ||
+			ctx.reject({
+				message: "At least one extraction target must be enabled",
+			}),
+	)
+	.to(regionExtractionSchema);
+export const regionJobSchema = regionRefSchema.merge({
 	// Legacy jobs only have the optimistic revision and must match it exactly.
-	cropKey: z.string().optional(),
-	extraction: regionExtractionSchema
-		.refine((value) => value.ccip || value.gemma2 || value.pixai)
-		.optional(),
+	"cropKey?": "string",
+	"extraction?": nonEmptyRegionExtractionSchema,
 });
-export type RegionJob = z.infer<typeof regionJobSchema>;
+export type RegionJob = typeof regionJobSchema.infer;
 
-export const regionChangeSchema = z.discriminatedUnion("action", [
-	z.object({
-		action: z.literal("add"),
-		mediaId: z.uuid(),
-		box: regionBoxSchema,
-		reason: z.string().min(1).max(256),
-	}),
-	regionRefSchema.extend({
-		action: z.literal("edit"),
-		box: regionBoxSchema,
-		reason: z.string().min(1).max(256),
-	}),
-	regionRefSchema.extend({
-		action: z.literal("state"),
-		state: regionStateSchema,
-	}),
-	regionRefSchema.extend({
-		action: z.literal("metadata"),
-		metadata: regionMetaSchema,
-	}),
-	regionRefSchema.extend({
-		action: z.literal("link"),
-		kind: regionKindSchema,
-		targetId: z.uuid(),
-		remove: z.boolean(),
-	}),
-	regionRefSchema.extend({
-		action: z.literal("tags"),
-		expected: z.array(z.object({ id: z.uuid(), name: z.string() })),
-		entries: z.array(
-			z.object({ name: z.string().trim().min(1), fromDictionary: z.boolean() }),
-		),
-	}),
-	regionRefSchema.extend({ action: z.literal("promote") }),
-	regionRefSchema.extend({ action: z.literal("view") }),
-	regionRefSchema.extend({ action: z.literal("delete") }),
-	regionRefSchema.extend({ action: z.literal("tag") }),
-]);
-export const regionSearchSchema = z.object({
-	targets: z.array(regionTargetSchema.omit({ name: true })).max(20),
-	sameRegion: z.boolean(),
-	groupByMedia: z.boolean().optional(),
-	limit: z.int().min(1).max(25).optional(),
-	offset: z.int().min(0),
-	favorite: z.boolean(),
-	rating: z.int().min(0).max(5),
+const regionTagExpectedSchema = type({
+	id: "string.uuid",
+	name: "string",
 });
-export type MediaRegion = z.infer<typeof regionSchema>;
-export type RegionRef = z.infer<typeof regionRefSchema>;
-export type RegionChange = z.infer<typeof regionChangeSchema>;
-export type RegionTarget = z.infer<typeof regionTargetSchema>;
-export type RegionSearch = z.infer<typeof regionSearchSchema>;
+const regionTagEntrySchema = type({
+	name: type("string.trim").to("string >= 1"),
+	fromDictionary: "boolean",
+});
+
+export const regionChangeSchema = type({
+	action: "'add'",
+	mediaId: "string.uuid",
+	box: regionBoxSchema,
+	reason: "1 <= string <= 256",
+})
+	.or(
+		regionRefSchema.merge({
+			action: "'edit'",
+			box: regionBoxSchema,
+			reason: "1 <= string <= 256",
+		}),
+	)
+	.or(
+		regionRefSchema.merge({
+			action: "'state'",
+			state: regionStateSchema,
+		}),
+	)
+	.or(
+		regionRefSchema.merge({
+			action: "'metadata'",
+			metadata: regionMetaSchema,
+		}),
+	)
+	.or(
+		regionRefSchema.merge({
+			action: "'link'",
+			kind: regionKindSchema,
+			targetId: "string.uuid",
+			remove: "boolean",
+		}),
+	)
+	.or(
+		regionRefSchema.merge({
+			action: "'tags'",
+			expected: regionTagExpectedSchema.array(),
+			entries: regionTagEntrySchema.array(),
+		}),
+	)
+	.or(regionRefSchema.merge({ action: "'promote'" }))
+	.or(regionRefSchema.merge({ action: "'view'" }))
+	.or(regionRefSchema.merge({ action: "'delete'" }))
+	.or(regionRefSchema.merge({ action: "'tag'" }));
+
+export const regionSearchSchema = type({
+	targets: regionTargetSchema.omit("name").array().atMostLength(20),
+	sameRegion: "boolean",
+	"groupByMedia?": "boolean",
+	"limit?": "1 <= number.integer <= 25",
+	offset: "0 <= number.integer <= 9007199254740991",
+	favorite: "boolean",
+	rating: "0 <= number.integer <= 5",
+});
+export type MediaRegion = typeof regionSchema.infer;
+export type RegionRef = typeof regionRefSchema.infer;
+export type RegionChange = typeof regionChangeSchema.infer;
+export type RegionTarget = typeof regionTargetSchema.infer;
+export type RegionSearch = typeof regionSearchSchema.infer;
 
 // Legacy region authors remain round-trippable, but authors are managed on media only.
 export const archivedRegionKinds = [...regionKinds, "author"] as const;
 
+const archivedRegionKindSchema = type(
+	"'tag' | 'character' | 'ip' | 'category' | 'project' | 'collection' | 'author'",
+);
+const archivedRegionLinkCollectionSchema = type({
+	userId: "string.uuid",
+	description: "string | null",
+});
+const archivedRegionLinkSchema = regionTargetSchema.merge({
+	kind: archivedRegionKindSchema,
+	// Absent in legacy archives. Never serialize user credentials.
+	"collection?": archivedRegionLinkCollectionSchema,
+	"accounts?": authorAccountInputSchema.array().atMostLength(100),
+	origin: "'ai' | 'manual' | 'rejected'",
+	confidence: "number | null",
+});
+
 // Keep rejected predictions and the detector's original box across manual edits.
 export const archivedRegionSchema = regionSchema
-	.omit({ mediaId: true, stale: true, links: true })
-	.extend({
-		originalBox: regionBoxSchema.nullable(),
-		originalDigest: z
-			.string()
-			.regex(/^[0-9a-f]{64}$/)
-			.nullable(),
-		links: z.array(
-			regionTargetSchema.extend({
-				kind: z.enum(archivedRegionKinds),
-				// Absent in legacy archives. Never serialize user credentials.
-				collection: z
-					.object({ userId: z.uuid(), description: z.string().nullable() })
-					.optional(),
-				accounts: z.array(authorAccountInputSchema).max(100).optional(),
-				origin: z.enum(["ai", "manual", "rejected"]),
-				confidence: z.number().nullable(),
-			}),
-		),
+	.omit("mediaId", "stale", "links")
+	.merge({
+		originalBox: regionBoxSchema.or("null"),
+		originalDigest: "/^[0-9a-f]{64}$/ | null",
+		links: archivedRegionLinkSchema.array(),
 	});
-export type ArchivedRegion = z.infer<typeof archivedRegionSchema>;
+export type ArchivedRegion = typeof archivedRegionSchema.infer;
 
-export const similarRegionsPolicyVersionSchema = z.enum([
-	"crop-ccip-v1",
-	"media-ccip-v1",
-	"all-ccip-v1",
-	"crop-gemma2-v1",
-	"media-gemma2-v1",
-	"all-gemma2-v1",
-]);
+export const similarRegionsPolicyVersionSchema = type(
+	"'crop-ccip-v1' | 'media-ccip-v1' | 'all-ccip-v1' | 'crop-gemma2-v1' | 'media-gemma2-v1' | 'all-gemma2-v1'",
+);
 
-export const regionSimilarityStatusSchema = z.discriminatedUnion("status", [
-	z.object({ status: z.literal("ready"), model: similarityModelSchema }),
-	z.object({ status: z.enum(["pending", "missing", "failed"]) }),
-]);
-export type RegionSimilarityStatus = z.infer<
-	typeof regionSimilarityStatusSchema
->;
-
-export const similarRegionsInputSchema = regionRefSchema.extend({
-	topK: z.int().min(1).max(48),
-	model: similarityModelSchema.optional(),
-	scope: similarityScopeSchema.optional(),
-	allSources: z.boolean().optional(),
+export const regionSimilarityStatusSchema = type({
+	status: "'ready'",
+	model: similarityModelSchema,
+}).or({
+	status: "'pending' | 'missing' | 'failed'",
 });
-export const similarRegionsResultSchema = z.object({
-	status: z.enum(["ready", "unavailable"]),
+export type RegionSimilarityStatus = typeof regionSimilarityStatusSchema.infer;
+
+export const similarRegionsInputSchema = regionRefSchema.merge({
+	topK: "1 <= number.integer <= 48",
+	"model?": similarityModelSchema,
+	"scope?": similarityScopeSchema,
+	"allSources?": "boolean",
+});
+
+const similarRegionsPolicySchema = type({
+	version: similarRegionsPolicyVersionSchema,
+	model: "string",
+	embeddingVersion: "number.integer & number.safe",
+	modelRevision: "string",
+	rendererVersion: "number.integer & number.safe",
+	transparent: "false",
+	metric: "'cosine'",
+});
+
+const similarRegionMatchSchema = regionRefSchema.merge({
+	mediaSourceId: "string.uuid",
+	"mediaType?": "'image' | 'video'",
+	kind: "'full' | 'manual' | 'person'",
+	box: regionBoxSchema.or("null"),
+	label: "string",
+	cosineDistance: "number",
+});
+
+export const similarRegionsResultSchema = type({
+	status: "'ready' | 'unavailable'",
 	scope: similarityScopeSchema,
 	model: similarityModelSchema,
-	policy: z
-		.object({
-			version: similarRegionsPolicyVersionSchema,
-			model: z.string(),
-			embeddingVersion: z.int(),
-			modelRevision: z.string(),
-			rendererVersion: z.int(),
-			transparent: z.literal(false),
-			metric: z.literal("cosine"),
-		})
-		.nullable(),
-	matches: z.array(
-		regionRefSchema.extend({
-			mediaSourceId: z.uuid(),
-			mediaType: z.enum(["image", "video"]).optional(),
-			kind: z.enum(["full", "manual", "person"]),
-			box: regionBoxSchema.nullable(),
-			label: z.string(),
-			cosineDistance: z.number(),
-		}),
-	),
+	policy: similarRegionsPolicySchema.or("null"),
+	matches: similarRegionMatchSchema.array(),
 });
-export type SimilarRegionsInput = z.infer<typeof similarRegionsInputSchema>;
-export type SimilarRegionsResult = z.infer<typeof similarRegionsResultSchema>;
+export type SimilarRegionsInput = typeof similarRegionsInputSchema.infer;
+export type SimilarRegionsResult = typeof similarRegionsResultSchema.infer;

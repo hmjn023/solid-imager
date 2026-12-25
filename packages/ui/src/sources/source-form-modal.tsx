@@ -82,7 +82,9 @@ export type SourceFormModalProps = {
 	submitLabel?: string;
 };
 
-const SOURCE_TYPE_OPTIONS: { value: SourceFormType; label: string }[] = [
+type SourceTypeOption = { value: SourceFormType; label: string };
+
+const SOURCE_TYPE_OPTIONS: SourceTypeOption[] = [
 	{ value: "local", label: t("sourceFormModal.localFilesystem") },
 	{ value: "sftp", label: t("sourceFormModal.sFTP") },
 	{ value: "s3", label: t("sourceFormModal.s3CompatibleStorage") },
@@ -433,7 +435,9 @@ export function SourceFormModal(props: SourceFormModalProps) {
 									{(field) => (
 										<Select
 											class="space-y-1.5"
-											itemComponent={(itemProps) => (
+											itemComponent={(itemProps: {
+												item: { rawValue: SourceTypeOption; label: string };
+											}) => (
 												<SelectItem item={itemProps.item}>
 													{itemProps.item.rawValue.label}
 												</SelectItem>

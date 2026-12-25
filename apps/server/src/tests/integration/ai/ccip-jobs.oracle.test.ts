@@ -226,7 +226,7 @@ it.each([0, 3])(
 			const find = (id: string) =>
 				children.find(
 					(child) =>
-						extractionPayloadSchema.parse(child.payload).mediaId === id,
+						extractionPayloadSchema.assert(child.payload).mediaId === id,
 				);
 			const first = find(mediaId);
 			const failed = find(neighbor);

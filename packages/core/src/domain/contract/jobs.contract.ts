@@ -1,6 +1,7 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
 import {
 	jobDtoSchema,
 	batchTargetsInputSchema,
@@ -11,6 +12,7 @@ import {
 	jobListResponseSchema,
 } from "../jobs/schemas";
 import { jobEventSchema } from "../sources/events";
+import { isPlainObject } from "../shared/primitives";
 import { binaryResponseBody } from "./binary-response";
 import { JOB_ARTIFACT_ROUTE } from "./http-paths";
 import { omitFromMcp } from "./publication";
@@ -21,6 +23,7 @@ import {
 	processingSummarySchema,
 	processingTargetSchema,
 } from "../processing/schemas";
+
 export const jobsContract = {
 	processingSummary: oc
 		.meta(omitFromMcp)
@@ -32,7 +35,7 @@ export const jobsContract = {
 				summary: "メディアと領域の失敗・未検証の処理件数",
 			}),
 		)
-		.input(z.object({}))
+		.input(type({}).narrow(isPlainObject))
 		.output(processingSummarySchema),
 	processing: oc
 		.meta(omitFromMcp)
@@ -57,7 +60,7 @@ export const jobsContract = {
 			}),
 		)
 		.input(processingTargetSchema)
-		.output(z.boolean()),
+		.output(type("boolean")),
 	types: oc
 		.meta(
 			openapi({
@@ -67,7 +70,7 @@ export const jobsContract = {
 				summary: "ジョブ一覧で選択できる種類",
 			}),
 		)
-		.output(z.array(z.string())),
+		.output(type("string[]")),
 	targets: oc
 		.meta(
 			openapi({
@@ -88,8 +91,8 @@ export const jobsContract = {
 				summary: "Managerの実行中バッチ一覧",
 			}),
 		)
-		.input(z.object({}))
-		.output(z.array(jobDtoSchema)),
+		.input(type({}).narrow(isPlainObject))
+		.output(jobDtoSchema.array()),
 	badge: oc
 		.meta(omitFromMcp)
 		.meta(
@@ -101,9 +104,9 @@ export const jobsContract = {
 			}),
 		)
 		.output(
-			z.object({
-				active: z.number().int().nonnegative(),
-				failed: z.number().int().nonnegative(),
+			type({
+				active: "0 <= number.integer <= 9007199254740991",
+				failed: "0 <= number.integer <= 9007199254740991",
 			}),
 		),
 	list: oc
@@ -199,18 +202,15 @@ export const jobsContract = {
 			}),
 		)
 		.input(
-			z
-				.object({
-					replaySince: z
-						.number()
-						.int()
-						.nonnegative()
-						.optional()
-						.describe(
-							"再送するイベントの最古の時刻（Unix epoch ミリ秒、指定時刻を含む）",
-						),
-				})
-				.optional(),
+			type({
+				"replaySince?": type(
+					"0 <= number.integer <= 9007199254740991",
+				).describe(
+					"再送するイベントの最古の時刻（Unix epoch ミリ秒、指定時刻を含む）",
+				),
+			})
+				.narrow(isPlainObject)
+				.or("undefined"),
 		)
 		.output(asyncIteratorObject(jobEventSchema)),
 };

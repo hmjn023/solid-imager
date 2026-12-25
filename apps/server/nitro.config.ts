@@ -21,6 +21,12 @@ export default defineNitroConfig({
       const serverDir = nitro.options.output.serverDir;
       const libsDir = path.join(serverDir, "_libs");
 
+      // Keep the worker beside the server entry in both development and production.
+      fs.copyFileSync(
+        path.join(__dirname, "src/infrastructure/ai/inference-worker.cjs"),
+        path.join(serverDir, "inference-worker.cjs"),
+      );
+
       // Resolve the source directory of pglite assets from node_modules
       const pgliteLocalPath = path.resolve(
         __dirname,

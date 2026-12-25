@@ -1,20 +1,21 @@
+import "@solid-imager/core/ark-config";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
+import { type } from "arktype";
 import { logger } from "../../src/infrastructure/logger";
 
-const tokenSchema = z.object({
-	access_token: z.string(),
-	refresh_token: z.string().optional(),
-	expires_in: z.number().positive(),
+const tokenSchema = type({
+	access_token: "string",
+	"refresh_token?": "string",
+	expires_in: "number > 0",
 });
-const savedTokenSchema = tokenSchema.omit({ expires_in: true }).extend({
-	expiresAt: z.number(),
-	clientId: z.string(),
+const savedTokenSchema = tokenSchema.omit("expires_in").merge({
+	expiresAt: "number",
+	clientId: "string",
 });
-type SavedToken = z.infer<typeof savedTokenSchema>;
+type SavedToken = typeof savedTokenSchema.infer;
 
 export class XOAuth {
 	private token?: SavedToken;
@@ -49,7 +50,7 @@ export class XOAuth {
 			throw new Error(
 				`X token exchange failed (HTTP ${response.status}). Check app credentials or run auth again.`,
 			);
-		const token = tokenSchema.parse(await response.json());
+		const token = tokenSchema.assert(await response.json());
 		const saved: SavedToken = {
 			access_token: token.access_token,
 			refresh_token: token.refresh_token ?? this.token?.refresh_token,
@@ -67,7 +68,7 @@ export class XOAuth {
 		if (!this.token) {
 			if (!existsSync(this.tokenPath))
 				throw new Error("Run the auth command first.");
-			this.token = savedTokenSchema.parse(
+			this.token = savedTokenSchema.assert(
 				JSON.parse(await readFile(this.tokenPath, "utf8")),
 			);
 		}

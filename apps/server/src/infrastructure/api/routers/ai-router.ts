@@ -50,7 +50,10 @@ import { services } from "~/infrastructure/service-registry";
 import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
 import { taggingService } from "~/infrastructure/services/tagging-service";
 import { resolveVideoThumbnail } from "~/infrastructure/services/video-thumbnail";
-import { embeddingGemmaWorker } from "~/infrastructure/ai/embedding-gemma-worker";
+import {
+	embeddingGemmaWorker,
+	type EmbeddingGemmaWorker,
+} from "~/infrastructure/ai/embedding-gemma-worker";
 import {
 	countCcipTargets,
 	queueFixedBatch,
@@ -159,13 +162,19 @@ export const aiRouter = os.router({
 			};
 		},
 	),
-	embeddingText: os.embeddingText.handler(async ({ input }) => ({
-		feature: await embeddingGemmaWorker.encode(
-			"text",
-			input.text,
-			createNativeInferenceOptions(services.getConfigService().getConfig().ai),
-		),
-	})),
+	embeddingText: os.embeddingText.handler(async ({ input }) => {
+		const worker: { encode: EmbeddingGemmaWorker["encode"] } =
+			embeddingGemmaWorker;
+		return {
+			feature: await worker.encode(
+				"text",
+				input.text,
+				createNativeInferenceOptions(
+					services.getConfigService().getConfig().ai,
+				),
+			),
+		};
+	}),
 	embeddingImage: os.embeddingImage.handler(async ({ input }) => {
 		const directory = await mkdtemp(path.join(tmpdir(), "embeddinggemma-"));
 		try {
@@ -173,8 +182,10 @@ export const aiRouter = os.router({
 			await sharp(new Uint8Array(await input.file.arrayBuffer()))
 				.png()
 				.toFile(filePath);
+			const worker: { encode: EmbeddingGemmaWorker["encode"] } =
+				embeddingGemmaWorker;
 			return {
-				feature: await embeddingGemmaWorker.encode(
+				feature: await worker.encode(
 					"image",
 					filePath,
 					createNativeInferenceOptions(
@@ -353,7 +364,7 @@ export const aiRouter = os.router({
 					"Only local media sources are supported for OppaiOracle tagging",
 				);
 			}
-			const connection = localConnectionSchema.parse(
+			const connection = localConnectionSchema.assert(
 				mediaSource.connectionInfo,
 			);
 			const fullPath =
@@ -723,7 +734,7 @@ export const aiRouter = os.router({
 					result = await withDetectionImage(source, async (imagePath) => {
 						if (!remoteUrl) return detectLocal(imagePath);
 						remote = true;
-						return detectAndCropResponseSchema.parse(
+						return detectAndCropResponseSchema.assert(
 							await callRemoteCrop(
 								remoteUrl,
 								Buffer.from(await Bun.file(imagePath).bytes()),

@@ -1,6 +1,7 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
 import { binaryResponseBody } from "./binary-response";
 import { MEDIA_CONTENT_ROUTE, MEDIA_THUMBNAIL_ROUTE } from "./http-paths";
 import { omitFromMcp } from "./publication";
@@ -31,6 +32,7 @@ import {
 import { uploadResponseSchema } from "../media/upload-schemas";
 import { similarMediaRequestSchema } from "../tagging/schemas";
 import { semanticSearchRequestSchema } from "../search/embedding";
+import { fileSchema, uuidSchema } from "../shared/primitives";
 import { thumbnailSizeSchema } from "../thumbnails/schemas";
 
 import {
@@ -38,31 +40,31 @@ import {
 	statisticsResponseSchema,
 } from "../media/statistics";
 
-const mediaContentRequestHeadersSchema = z.object({
-	range: z.string().optional(),
-	"if-range": z.string().optional(),
-	"if-none-match": z.string().optional(),
+const mediaContentRequestHeadersSchema = type({
+	"range?": "string",
+	"if-range?": "string",
+	"if-none-match?": "string",
 });
-const mediaContentQuerySchema = z.object({
-	t: z.string().optional(),
-	mtime: z.string().optional(),
+const mediaContentQuerySchema = type({
+	"t?": "string",
+	"mtime?": "string",
 });
-const mediaContentHeadersSchema = z.object({
-	etag: z.string().optional(),
-	"content-security-policy": z.string().optional(),
-	"x-content-type-options": z.string().optional(),
-	"accept-ranges": z.string().optional(),
-	"cache-control": z.string().optional(),
-	"content-length": z.string().optional(),
-	"content-range": z.string().optional(),
-	"content-type": z.string().optional(),
+const mediaContentHeadersSchema = type({
+	"etag?": "string",
+	"content-security-policy?": "string",
+	"x-content-type-options?": "string",
+	"accept-ranges?": "string",
+	"cache-control?": "string",
+	"content-length?": "string",
+	"content-range?": "string",
+	"content-type?": "string",
 });
 
-const thumbnailHeadersSchema = z.object({
-	etag: z.string().optional(),
-	"cache-control": z.string().optional(),
-	"content-type": z.string().optional(),
-	"x-thumbnail-fallback": z.string().optional(),
+const thumbnailHeadersSchema = type({
+	"etag?": "string",
+	"cache-control?": "string",
+	"content-type?": "string",
+	"x-thumbnail-fallback?": "string",
 });
 
 export const mediaContract = {
@@ -103,7 +105,7 @@ export const mediaContract = {
 					"評価は1〜5、0で未評価に戻します。指定した項目だけを更新します。",
 			}),
 		)
-		.input(mediaLocationSchema.extend({ data: mediaPreferencesPatchSchema }))
+		.input(mediaLocationSchema.merge({ data: mediaPreferencesPatchSchema }))
 		.output(mediaActivitySchema),
 	recordView: oc
 		.meta(
@@ -116,7 +118,7 @@ export const mediaContract = {
 					"詳細を開いた際の閲覧を記録します。同じ閲覧IDの再送は1回として扱います。",
 			}),
 		)
-		.input(mediaLocationSchema.extend({ viewId: z.uuid() }))
+		.input(mediaLocationSchema.merge({ viewId: uuidSchema }))
 		.output(mediaActivitySchema),
 	searchSemantic: oc
 		.meta(omitFromMcp)
@@ -144,8 +146,8 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid().nullish(),
+			type({
+				"sourceId?": uuidSchema.or("null"),
 				params: mediaSearchRequestSchema,
 			}),
 		)
@@ -221,27 +223,24 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
+			type({
 				params: mediaLocationSchema,
-				headers: mediaContentRequestHeadersSchema.optional(),
-				query: mediaContentQuerySchema.optional(),
+				"headers?": mediaContentRequestHeadersSchema,
+				"query?": mediaContentQuerySchema,
 			}),
 		)
 		.errors({
 			RANGE_NOT_SATISFIABLE: { message: "Requested range is not satisfiable" },
 		})
 		.output(
-			z.union([
-				z.object({
-					status: z.union([z.literal(200), z.literal(206)]),
-					headers: mediaContentHeadersSchema,
-					body: binaryResponseBody("*/*"),
-				}),
-				z.object({
-					status: z.literal(304),
-					headers: mediaContentHeadersSchema,
-				}),
-			]),
+			type({
+				status: "200 | 206",
+				headers: mediaContentHeadersSchema,
+				body: binaryResponseBody("*/*"),
+			}).or({
+				status: "304",
+				headers: mediaContentHeadersSchema,
+			}),
 		),
 
 	headContent: oc
@@ -260,19 +259,16 @@ export const mediaContract = {
 				},
 			}),
 		)
-		.input(mediaLocationSchema.extend(mediaContentQuerySchema.shape))
+		.input(mediaLocationSchema.merge(mediaContentQuerySchema))
 		.output(
-			z.union([
-				z.object({
-					status: z.literal(200),
-					headers: mediaContentHeadersSchema,
-					body: z.instanceof(ReadableStream<Uint8Array>),
-				}),
-				z.object({
-					status: z.literal(304),
-					headers: mediaContentHeadersSchema,
-				}),
-			]),
+			type({
+				status: "200",
+				headers: mediaContentHeadersSchema,
+				body: type.instanceOf(ReadableStream<Uint8Array>),
+			}).or({
+				status: "304",
+				headers: mediaContentHeadersSchema,
+			}),
 		),
 
 	getThumbnail: oc
@@ -287,27 +283,25 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			mediaLocationSchema.extend({
-				size: thumbnailSizeSchema.optional(),
-				t: z.string().optional(),
+			mediaLocationSchema.merge({
+				"size?": thumbnailSizeSchema,
+				"t?": "string",
 			}),
 		)
 		.output(
-			z.union([
-				z.object({
-					status: z.literal(200),
+			type({
+				status: "200",
+				headers: thumbnailHeadersSchema,
+				body: binaryResponseBody("image/webp"),
+			})
+				.or({
+					status: "304",
 					headers: thumbnailHeadersSchema,
-					body: binaryResponseBody("image/webp"),
-				}),
-				z.object({
-					status: z.literal(304),
+				})
+				.or({
+					status: "204",
 					headers: thumbnailHeadersSchema,
 				}),
-				z.object({
-					status: z.literal(204),
-					headers: thumbnailHeadersSchema,
-				}),
-			]),
 		),
 
 	getTags: oc
@@ -322,7 +316,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(z.array(tagSchema)),
+		.output(tagSchema.array()),
 
 	update: oc
 		.meta(
@@ -336,9 +330,9 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				mediaId: z.uuid(),
+			type({
+				sourceId: uuidSchema,
+				mediaId: uuidSchema,
 				data: updateMediaRequestSchema,
 			}),
 		)
@@ -356,20 +350,18 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				mediaIds: z.array(z.uuid()),
+			type({
+				sourceId: uuidSchema,
+				mediaIds: uuidSchema.array(),
 			}),
 		)
 		.output(
-			z.object({
-				results: z.array(
-					z.object({
-						id: z.string(),
-						success: z.boolean(),
-						error: z.string().optional(),
-					}),
-				),
+			type({
+				results: type({
+					id: "string",
+					success: "boolean",
+					"error?": "string",
+				}).array(),
 			}),
 		),
 
@@ -385,7 +377,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(mediaLocationSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	copy: oc
 		.meta(
@@ -398,12 +390,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				targetSourceId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				targetSourceId: uuidSchema,
 			}),
 		)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	move: oc
 		.meta(
@@ -416,12 +408,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				targetSourceId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				targetSourceId: uuidSchema,
 			}),
 		)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	reserveUploads: oc
 		.meta(
@@ -433,12 +425,12 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				filenames: z.array(z.string().min(1)).min(1),
+			type({
+				sourceId: uuidSchema,
+				filenames: "(string >= 1)[] >= 1",
 			}),
 		)
-		.output(z.object({ jobId: z.uuid(), reservations: z.array(z.uuid()) })),
+		.output(type({ jobId: uuidSchema, reservations: uuidSchema.array() })),
 	upload: oc
 		.errors({
 			BATCH_CANCELLED: { status: 410, message: "Upload batch cancelled" },
@@ -454,15 +446,15 @@ export const mediaContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				file: z.file(),
-				reservationId: z.uuid().optional(),
-				filename: z.string().optional(),
-				description: z.string().optional(),
-				sourceUrl: z.string().optional(),
-				overwrite: z.string().optional(),
-				autoIncrement: z.string().optional(),
+			type({
+				sourceId: uuidSchema,
+				file: fileSchema,
+				"reservationId?": uuidSchema,
+				"filename?": "string",
+				"description?": "string",
+				"sourceUrl?": "string",
+				"overwrite?": "string",
+				"autoIncrement?": "string",
 			}),
 		)
 		.output(uploadResponseSchema),
@@ -478,7 +470,7 @@ export const mediaContract = {
 					"任意のmediaSourceIdで対象ソースの画像を絞り込み、取得元URLの集合が完全一致するメディアを重複候補としてグループ化します。",
 			}),
 		)
-		.input(findDuplicatesRequestSchema.optional())
+		.input(findDuplicatesRequestSchema.or("undefined"))
 		.output(findDuplicatesResponseSchema),
 
 	bulkDelete: oc
@@ -493,7 +485,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkDeleteMediaRequestSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	bulkEdit: oc
 		.meta(
@@ -506,7 +498,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkEditMediaRequestSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	bulkMove: oc
 		.meta(
@@ -532,7 +524,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(updatePositiveMediaTagsSchema)
-		.output(z.object({ success: z.literal(true) })),
+		.output(type({ success: "true" })),
 
 	bulkTag: oc
 		.meta(
@@ -545,7 +537,7 @@ export const mediaContract = {
 			}),
 		)
 		.input(bulkTagMediaRequestSchema)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	bulkCopyToSource: oc
 		.meta(

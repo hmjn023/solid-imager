@@ -1,9 +1,10 @@
+import "@solid-imager/core/ark-config";
 import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
 import { retryPayload } from "~/infrastructure/jobs/job-payloads";
 import { bindJsonb, activeClaim, jobClock } from "@solid-imager/db";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
-import { z } from "zod";
+import { type } from "arktype";
 import {
 	importWorkOwner,
 	readImportBatch,
@@ -31,6 +32,7 @@ import { MediaProcessingService } from "./media-processing-service";
 import { MediaService } from "./media-service";
 
 const inputKey = (id: string, attempt: number) => `${id}-${attempt}`;
+const legacyTargetLabelSchema = type({ label: "string" });
 
 export async function isUploadBatchCancelled(sourceId: string, id: string) {
 	const job = await JobRepository.findById(id);
@@ -60,7 +62,7 @@ export async function submitBatchUpload(
 		id,
 		"import_upload",
 		async (owner, reservation) => {
-			const previous = retryPayload.parse(reservation.payload).uploadInput;
+			const previous = retryPayload.assert(reservation.payload).uploadInput;
 			const originalOptions = previous?.options ?? {
 				...options,
 				filename: options.filename ?? file.name,
@@ -112,17 +114,17 @@ export async function replayImportSubmission(job: Job) {
 	const owner = importWorkOwner(job);
 	if (!owner || !job.mediaSourceId) throw new Error("Missing import target");
 	const sourceId = job.mediaSourceId;
-	const payload = retryPayload.parse(job.payload);
+	const payload = retryPayload.assert(job.payload);
 	if (job.type === "import_register") {
 		const source = await DrizzleSourceRepository.findById(job.mediaSourceId);
 		if (source?.type !== "local")
 			throw new Error("Local import source unavailable");
-		const basePath = localConnectionSchema.parse(source.connectionInfo).path;
+		const basePath = localConnectionSchema.assert(source.connectionInfo).path;
 		let relativePath = payload.relativePath;
 		if (!relativePath) {
 			// Older scan reservations stored only the basename. Resolve it only if unique.
 			const target = await JobRepository.findById(owner.importTargetId);
-			const { label } = z.object({ label: z.string() }).parse(target?.payload);
+			const { label } = legacyTargetLabelSchema.assert(target?.payload);
 			const { scanFiles } = await import("./directory-sync-service");
 			for await (const candidate of scanFiles(basePath)) {
 				if (path.basename(candidate) !== label) continue;
@@ -197,9 +199,9 @@ export async function replayImportSubmission(job: Job) {
 }
 
 export async function cleanupReplayedUpload(job: Job) {
-	const input = retryPayload.safeParse(job.payload);
-	if (input.success && input.data.uploadInput)
+	const input = retryPayload(job.payload);
+	if (!(input instanceof type.errors) && input.uploadInput)
 		await removeJobTransferFile(
-			getInputPath(inputKey(job.id, input.data.uploadInput.attempt), "upload"),
+			getInputPath(inputKey(job.id, input.uploadInput.attempt), "upload"),
 		);
 }

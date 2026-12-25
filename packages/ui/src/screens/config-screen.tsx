@@ -93,12 +93,12 @@ export function ConfigScreen(props: ConfigScreenProps) {
 		onSubmit: async (value) => {
 			setSubmitError(null);
 			try {
-				const parsedValue = AppConfigSchema.parse(value);
+				const parsedValue = AppConfigSchema.assert(value);
 				// Patch only edited sections, including each MCP surface independently.
 				const patch = changedFields(baseline, parsedValue);
 				if (patch.mcp) patch.mcp = changedFields(baseline.mcp, parsedValue.mcp);
 				const previousWikiSetting = baseline.tagDictionary.fetchMissingWiki;
-				const saved = await props.onSubmit(AppConfigUpdateSchema.parse(patch));
+				const saved = await props.onSubmit(AppConfigUpdateSchema.assert(patch));
 				if (saved.tagDictionary.fetchMissingWiki !== previousWikiSetting) {
 					void queryClient.invalidateQueries({
 						queryKey: TAG_DICTIONARY_DETAIL_QUERY_KEY,
@@ -222,7 +222,7 @@ export function ConfigScreen(props: ConfigScreenProps) {
 								<form.Field name="mcp">
 									{(field) => (
 										<McpPublicationSettings
-											value={mcpConfigSchema.parse(field().state.value)}
+											value={mcpConfigSchema.assert(field().state.value)}
 											onChange={(value) => field().handleChange(value)}
 											loadCatalog={props.loadMcpCatalog}
 										/>

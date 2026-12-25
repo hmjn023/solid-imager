@@ -23,6 +23,7 @@ import {
 	type WatcherErrorEvent,
 	watcherErrorEventSchema,
 } from "@solid-imager/core/events";
+import { type, type ArkErrors } from "arktype";
 import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { subscribeToEventStream } from "../shared/event-stream";
@@ -95,11 +96,7 @@ export type UseMediaSourceEventsOptions = {
 	onDownloadError?: (data: DownloadErrorEvent) => void;
 };
 
-type SafeParseSchema<T> = {
-	safeParse: (
-		input: unknown,
-	) => { success: true; data: T } | { success: false; error: unknown };
-};
+type SafeParseSchema<T> = (input: unknown) => T | ArkErrors;
 
 function assertNever(value: never): never {
 	throw new Error(
@@ -118,14 +115,14 @@ function validateAndDispatch<T>(
 	if (!callback) {
 		return;
 	}
-	const result = schema.safeParse(rawData);
-	if (result.success) {
-		callback(result.data);
-	} else {
+	const result = schema(rawData);
+	if (result instanceof type.errors) {
 		console.warn(
 			`[useMediaSourceEvents] Received invalid data for event "${eventName}":`,
-			result.error,
+			result.summary,
 		);
+	} else {
+		callback(result);
 	}
 }
 

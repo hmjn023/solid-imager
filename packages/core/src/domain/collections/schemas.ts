@@ -1,46 +1,53 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema, uuidSchema } from "../shared/primitives";
+
 /**
  * Collections Domain Validation Schemas
  */
 
-import { z } from "zod";
+const collectionNameSchema = type.string.atLeastLength(
+	1,
+	"Collection name is required",
+);
 
-export const newCollectionSchema = z.object({
-	name: z.string().min(1, "Collection name is required"),
-	description: z.string().optional(),
-	userId: z.uuid(),
+export const newCollectionSchema = type({
+	name: collectionNameSchema,
+	"description?": "string",
+	userId: uuidSchema,
 });
 
-export const updateCollectionSchema = z.object({
-	name: z.string().min(1, "Collection name is required").optional(),
-	description: z.string().optional(),
+export const updateCollectionSchema = type({
+	"name?": collectionNameSchema,
+	"description?": "string",
 });
 
-export type NewCollection = z.infer<typeof newCollectionSchema>;
-export type UpdateCollection = z.infer<typeof updateCollectionSchema>;
+export type NewCollection = typeof newCollectionSchema.infer;
+export type UpdateCollection = typeof updateCollectionSchema.infer;
 
-export const collectionSchema = z.object({
-	id: z.uuid(),
-	userId: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+export const collectionSchema = type({
+	id: uuidSchema,
+	userId: uuidSchema,
+	name: "string",
+	description: "string | null",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
 });
 
-export type Collection = z.infer<typeof collectionSchema>;
+export type Collection = typeof collectionSchema.infer;
 
 /** Association between a collection and media, with an optional display order. */
-export const collectionItemSchema = z.object({
-	collectionId: z.uuid(),
-	mediaId: z.uuid(),
-	displayOrder: z.number().int().optional(),
+export const collectionItemSchema = type({
+	collectionId: uuidSchema,
+	mediaId: uuidSchema,
+	"displayOrder?": "number.integer & number.safe",
 });
 
-export type CollectionItem = z.infer<typeof collectionItemSchema>;
+export type CollectionItem = typeof collectionItemSchema.infer;
 
-export const newCollectionItemSchema = z.object({
-	mediaId: z.uuid(),
-	displayOrder: z.number().int().optional(),
+export const newCollectionItemSchema = type({
+	mediaId: uuidSchema,
+	"displayOrder?": "number.integer & number.safe",
 });
 
-export type NewCollectionItem = z.infer<typeof newCollectionItemSchema>;
+export type NewCollectionItem = typeof newCollectionItemSchema.infer;

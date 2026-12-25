@@ -1,6 +1,7 @@
+import "@solid-imager/core/ark-config";
 import { writeFile } from "node:fs/promises";
 import { OpenAPIGenerator } from "@orpc/openapi";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { schemaConverter } from "../src/infrastructure/api/schema-converter";
 import {
 	appContract,
 	isDocumentedProcedure,
@@ -10,7 +11,7 @@ import { API_ERROR_STATUS } from "../src/infrastructure/api/http-errors";
 import { openApiTags } from "../src/infrastructure/api/openapi-tags";
 
 const generator = new OpenAPIGenerator({
-	converters: [new ZodToJsonSchemaConverter()],
+	converters: [schemaConverter],
 });
 
 const document = await generator.generate(appContract, {

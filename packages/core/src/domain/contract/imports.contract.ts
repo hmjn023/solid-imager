@@ -1,13 +1,26 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import { z } from "zod";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
 import {
 	downloadItemSchema,
-	mediaDumpItemSchema,
+	mediaDumpAuthorsSchema,
+	mediaDumpRegionsSchema,
 	pendingImportCountSchema,
 	pendingImportJobSchema,
 } from "../media/schemas";
+import { urlSchema, uuidSchema } from "../shared/primitives";
 import { importEventSchema } from "../sources/events";
+
+const bulkAddItemSchema = downloadItemSchema.merge({
+	"authors?": mediaDumpAuthorsSchema,
+	"regions?": mediaDumpRegionsSchema,
+});
+
+const createdImportRequestSchema = type({
+	id: uuidSchema,
+	targetUrl: urlSchema,
+});
 
 export const importsContract = {
 	bulkAdd: oc
@@ -22,29 +35,17 @@ export const importsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				items: z.array(
-					downloadItemSchema.extend({
-						authors: mediaDumpItemSchema.shape.authors,
-						regions: mediaDumpItemSchema.shape.regions,
-					}),
-				),
+			type({
+				items: bulkAddItemSchema.array(),
 			}),
 		)
 		.output(
-			z.object({
-				addedCount: z.number().int().nonnegative(),
-				skippedCount: z.number().int().nonnegative(),
-				restoredCount: z.number().int().nonnegative(),
-				warnings: z.array(z.string()).optional(),
-				createdRequests: z
-					.array(
-						z.object({
-							id: z.uuid(),
-							targetUrl: z.url(),
-						}),
-					)
-					.optional(),
+			type({
+				addedCount: "0 <= number.integer <= 9007199254740991",
+				skippedCount: "0 <= number.integer <= 9007199254740991",
+				restoredCount: "0 <= number.integer <= 9007199254740991",
+				"warnings?": "string[]",
+				"createdRequests?": createdImportRequestSchema.array(),
 			}),
 		),
 
@@ -58,7 +59,7 @@ export const importsContract = {
 				description: "処理待ちになっているインポートジョブを一覧で取得します。",
 			}),
 		)
-		.output(z.array(pendingImportJobSchema)),
+		.output(pendingImportJobSchema.array()),
 
 	countPending: oc
 		.meta(
@@ -83,8 +84,8 @@ export const importsContract = {
 					"指定された ID のうち、現在も存在するインポート受付を返します。",
 			}),
 		)
-		.input(z.object({ jobIds: z.array(z.uuid()) }))
-		.output(z.array(z.uuid())),
+		.input(type({ jobIds: uuidSchema.array() }))
+		.output(uuidSchema.array()),
 
 	process: oc
 		.meta(
@@ -98,16 +99,16 @@ export const importsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				jobIds: z.array(z.uuid()),
-				targetSourceId: z.uuid(),
+			type({
+				jobIds: uuidSchema.array(),
+				targetSourceId: uuidSchema,
 			}),
 		)
 		.output(
-			z.object({
-				success: z.boolean(),
-				processedCount: z.number(),
-				batchId: z.uuid().optional(),
+			type({
+				success: "boolean",
+				processedCount: "number",
+				"batchId?": uuidSchema,
 			}),
 		),
 
@@ -122,8 +123,8 @@ export const importsContract = {
 					"pendingのインポート受付のみを取り消します。投入済み受付や他の種類のジョブは変更しません。",
 			}),
 		)
-		.input(z.object({ jobIds: z.array(z.uuid()) }))
-		.output(z.object({ success: z.boolean() })),
+		.input(type({ jobIds: uuidSchema.array() }))
+		.output(type({ success: "boolean" })),
 
 	events: oc
 		.meta(

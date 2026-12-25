@@ -1,6 +1,6 @@
+import { TraversalError } from "arktype";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ZodError } from "zod";
 import { initServices } from "~/infrastructure/bootstrap";
 import { db } from "~/infrastructure/db/index";
 import { mediaSources, medias } from "~/infrastructure/db/schema";
@@ -93,26 +93,26 @@ describe("updateMedia Integration", () => {
 		).rejects.toThrow(MEDIA_NOT_FOUND_PATTERN);
 	});
 
-	it("should throw a ZodError for an invalid mediaId format", async () => {
+	it("should throw a TraversalError for an invalid mediaId format", async () => {
 		const invalidId = "invalid-uuid";
 		const updates = { fileName: "test.png" };
 		await expect(
 			MediaService.updateMedia(testSourceId, invalidId, updates),
-		).rejects.toBeInstanceOf(ZodError);
+		).rejects.toBeInstanceOf(TraversalError);
 	});
 
-	it("should throw a ZodError for an invalid mediaSourceId format", async () => {
+	it("should throw a TraversalError for an invalid mediaSourceId format", async () => {
 		const invalidSourceId = "invalid-uuid";
 		const updates = { fileName: "test.png" };
 		await expect(
 			MediaService.updateMedia(invalidSourceId, testMediaId, updates),
-		).rejects.toBeInstanceOf(ZodError);
+		).rejects.toBeInstanceOf(TraversalError);
 	});
 
-	it("should throw a ZodError for invalid update data", async () => {
+	it("should throw a TraversalError for invalid update data", async () => {
 		const invalidUpdates = { width: -100 }; // 無効なフィールド
 		await expect(
 			MediaService.updateMedia(testSourceId, testMediaId, invalidUpdates),
-		).rejects.toBeInstanceOf(ZodError);
+		).rejects.toBeInstanceOf(TraversalError);
 	});
 });

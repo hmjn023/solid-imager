@@ -1,74 +1,78 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
 import { externalSearchSchema } from "../external-viewer/search";
+import { isoDatetimeOffsetSchema, urlSchema } from "../shared/primitives";
 
 /** Only Danbooru's HTTPS media hosts may be used by the remote viewer. */
-export const danbooruMediaUrlSchema = z.url().refine((value) => {
+export const danbooruMediaUrlSchema = urlSchema.narrow((value, ctx) => {
 	const url = URL.parse(value);
 	return (
-		url !== null &&
-		url.protocol === "https:" &&
-		!url.username &&
-		!url.password &&
-		!url.port &&
-		(url.hostname === "donmai.us" || url.hostname.endsWith(".donmai.us"))
+		(url !== null &&
+			url.protocol === "https:" &&
+			!url.username &&
+			!url.password &&
+			!url.port &&
+			(url.hostname === "donmai.us" || url.hostname.endsWith(".donmai.us"))) ||
+		ctx.reject({ message: "Must be an HTTPS Danbooru media URL" })
 	);
 });
 
 /** Only CDN derivatives may be served through the thumbnail relay. */
-export const danbooruThumbnailUrlSchema = danbooruMediaUrlSchema.refine(
-	(value) => {
+export const danbooruThumbnailUrlSchema = danbooruMediaUrlSchema.narrow(
+	(value, ctx) => {
 		const url = URL.parse(value);
 		return (
-			url?.hostname === "cdn.donmai.us" &&
-			/^\/(?:[0-9]+x[0-9]+|preview)\/[a-f0-9/]+\.(?:jpg|png|webp)$/i.test(
-				url.pathname,
-			)
+			(url?.hostname === "cdn.donmai.us" &&
+				/^\/(?:[0-9]+x[0-9]+|preview)\/[a-f0-9/]+\.(?:jpg|png|webp)$/i.test(
+					url.pathname,
+				)) ||
+			ctx.reject({ message: "Must be a Danbooru CDN thumbnail URL" })
 		);
 	},
 );
 
-export const danbooruPostSchema = z.object({
-	id: z.number().int().positive(),
-	previewUrl: danbooruMediaUrlSchema.nullable(),
-	sampleUrl: danbooruMediaUrlSchema.nullable(),
-	fileUrl: danbooruMediaUrlSchema.nullable(),
-	fileExt: z.string(),
-	width: z.number().int().nonnegative(),
-	height: z.number().int().nonnegative(),
-	fileSize: z.number().int().nonnegative(),
-	rating: z.string(),
-	score: z.number().int(),
-	createdAt: z.iso.datetime({ offset: true }),
-	source: z.string(),
-	tags: z.object({
-		general: z.array(z.string()),
-		artist: z.array(z.string()),
-		copyright: z.array(z.string()),
-		character: z.array(z.string()),
-		meta: z.array(z.string()),
-	}),
+export const danbooruPostSchema = type({
+	id: "1 <= number.integer <= 9007199254740991",
+	previewUrl: danbooruMediaUrlSchema.or("null"),
+	sampleUrl: danbooruMediaUrlSchema.or("null"),
+	fileUrl: danbooruMediaUrlSchema.or("null"),
+	fileExt: "string",
+	width: "0 <= number.integer <= 9007199254740991",
+	height: "0 <= number.integer <= 9007199254740991",
+	fileSize: "0 <= number.integer <= 9007199254740991",
+	rating: "string",
+	score: "number.integer & number.safe",
+	createdAt: isoDatetimeOffsetSchema,
+	source: "string",
+	tags: {
+		general: "string[]",
+		artist: "string[]",
+		copyright: "string[]",
+		character: "string[]",
+		meta: "string[]",
+	},
 });
-export type DanbooruPost = z.infer<typeof danbooruPostSchema>;
+export type DanbooruPost = typeof danbooruPostSchema.infer;
 
-export const danbooruSearchSchema = externalSearchSchema.extend({
-	limit: z.number().int().min(1).max(100).default(40),
+export const danbooruSearchSchema = externalSearchSchema.merge({
+	limit: "1 <= number.integer <= 100 = 40",
 });
-export type DanbooruSearch = z.infer<typeof danbooruSearchSchema>;
-export const danbooruSearchResultSchema = z.object({
-	posts: z.array(danbooruPostSchema),
-	hasNextPage: z.boolean(),
+export type DanbooruSearch = typeof danbooruSearchSchema.infer;
+export const danbooruSearchResultSchema = type({
+	posts: danbooruPostSchema.array(),
+	hasNextPage: "boolean",
 });
-export type DanbooruSearchResult = z.infer<typeof danbooruSearchResultSchema>;
+export type DanbooruSearchResult = typeof danbooruSearchResultSchema.infer;
 
-export const danbooruTagSchema = z.object({
-	name: z.string(),
-	category: z.number().int(),
-	postCount: z.number().int().nonnegative(),
+export const danbooruTagSchema = type({
+	name: "string",
+	category: "number.integer & number.safe",
+	postCount: "0 <= number.integer <= 9007199254740991",
 });
-export type DanbooruTag = z.infer<typeof danbooruTagSchema>;
-export const danbooruTagSearchSchema = z.object({
-	query: z.string().trim().min(1).max(100),
+export type DanbooruTag = typeof danbooruTagSchema.infer;
+export const danbooruTagSearchSchema = type({
+	query: type("string.trim").to("1 <= string <= 100"),
 });
-export const danbooruPostRequestSchema = z.object({
-	id: z.number().int().positive(),
+export const danbooruPostRequestSchema = type({
+	id: "1 <= number.integer <= 9007199254740991",
 });

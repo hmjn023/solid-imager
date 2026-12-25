@@ -1,9 +1,11 @@
+import "@solid-imager/core/ark-config";
 import { EventsExtension } from "@modelcontextprotocol/server/ext/events";
-import { z } from "zod";
+import { type } from "arktype";
 import { RealtimeEventBus } from "../events/realtime-event-bus";
 import { logger } from "../logger";
 
-const payloadSchema = z.object({ jobId: z.uuid() });
+const payloadSchema = type({ jobId: "string.uuid" });
+const eventInputSchema = type({ "+": "reject", "jobId?": "string.uuid" });
 
 // Share one extension across the per-request MCP servers and one live bus
 // listener per active event type. Never replay notifications from before access.
@@ -16,7 +18,7 @@ export function createJobEvents(isEnabled: () => boolean) {
 			emitOnly: true,
 			replay: false,
 			delivery: { poll: false, webhook: false },
-			inputSchema: payloadSchema.partial().strict(),
+			inputSchema: eventInputSchema,
 			payloadSchema,
 			match: (_ctx, event, args) =>
 				isEnabled() && (!args.jobId || args.jobId === event.data.jobId),
@@ -29,9 +31,9 @@ export function createJobEvents(isEnabled: () => boolean) {
 						("importBatchId" in event.data && event.data.importBatchId)
 					)
 						return;
-					const data = payloadSchema.safeParse(event.data);
-					if (!data.success) return;
-					void handle.emit({ data: data.data }).catch((err) => {
+					const data = payloadSchema(event.data);
+					if (data instanceof type.errors) return;
+					void handle.emit({ data }).catch((err) => {
 						logger.warn({ err }, "MCP job event delivery failed");
 					});
 				}, false);

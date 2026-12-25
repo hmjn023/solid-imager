@@ -1,90 +1,83 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
 import { jobStatusSchema } from "../jobs/schemas";
+import { isoDatetimeSchema, uuidSchema } from "../shared/primitives";
 
 export {
 	TAG_DICTIONARY_JOB,
 	tagDictionaryJobPayloadSchema,
 } from "./dictionary-job";
 export const TAG_DICTIONARY_PAGE_SIZE = 30;
-export const tagDictionaryCategorySchema = z.union([
-	z.literal(0),
-	z.literal(1),
-	z.literal(3),
-	z.literal(4),
-	z.literal(5),
-]);
-export const tagDictionarySourceSchema = z.enum(["tags", "wiki", "attributes"]);
-export type TagDictionarySource = z.infer<typeof tagDictionarySourceSchema>;
+export const tagDictionaryCategorySchema = type("0 | 1 | 3 | 4 | 5");
+export const tagDictionarySourceSchema = type("'tags' | 'wiki' | 'attributes'");
+export type TagDictionarySource = typeof tagDictionarySourceSchema.infer;
 
-export const tagDictionaryEntrySchema = z.object({
-	name: z.string(),
+export const tagDictionaryEntrySchema = type({
+	name: "string",
 	category: tagDictionaryCategorySchema,
-	postCount: z.number().int().nonnegative(),
-	japanese: z.string().nullable(),
-	aliases: z.array(z.string()),
-	wikiNames: z.array(z.string()),
-	attributes: z.array(z.string()),
+	postCount: "0 <= number.integer <= 9007199254740991",
+	japanese: "string | null",
+	aliases: "string[]",
+	wikiNames: "string[]",
+	attributes: "string[]",
 });
-export const tagDictionaryDetailSchema = tagDictionaryEntrySchema.extend({
-	body: z.string().nullable(),
-	wikiUpdatedAt: z.iso.datetime().nullable(),
-	wikiSource: z.enum(["snapshot", "danbooru"]).nullable(),
+export const tagDictionaryDetailSchema = tagDictionaryEntrySchema.merge({
+	body: "string | null",
+	wikiUpdatedAt: isoDatetimeSchema.or("null"),
+	wikiSource: "'snapshot' | 'danbooru' | null",
 });
-export const tagDictionarySearchSchema = z.object({
-	query: z.string().trim().max(200).default(""),
-	category: tagDictionaryCategorySchema.optional(),
-	offset: z.number().int().min(0).max(1_000_000).default(0),
+export const tagDictionarySearchSchema = type({
+	query: type("string.trim").to("string <= 200").default(""),
+	"category?": tagDictionaryCategorySchema,
+	offset: "0 <= number.integer <= 1000000 = 0",
 });
-export const tagDictionarySearchResultSchema = z.object({
-	items: z.array(tagDictionaryEntrySchema),
-	hasMore: z.boolean(),
+export const tagDictionarySearchResultSchema = type({
+	items: tagDictionaryEntrySchema.array(),
+	hasMore: "boolean",
 });
-export const tagDictionaryLegacySearchSchema = tagDictionarySearchSchema.omit({
-	category: true,
+export const tagDictionaryLegacySearchSchema =
+	tagDictionarySearchSchema.omit("category");
+const tagDictionaryLegacyItemSchema = type({
+	id: uuidSchema,
+	name: "string",
 });
-export const tagDictionaryLegacyResultSchema = z.object({
-	items: z.array(z.object({ id: z.uuid(), name: z.string() })),
-	hasMore: z.boolean(),
+export const tagDictionaryLegacyResultSchema = type({
+	items: tagDictionaryLegacyItemSchema.array(),
+	hasMore: "boolean",
 });
-export const tagDictionaryMigrationSchema = z.object({
-	tagId: z.uuid(),
-	sourceName: z.string().min(1),
-	target: z.string().trim().min(1).max(200),
+export const tagDictionaryMigrationSchema = type({
+	tagId: uuidSchema,
+	sourceName: "string >= 1",
+	target: type("string.trim").to("1 <= string <= 200"),
 });
-export const tagDictionarySnapshotSchema = z.object({
+export const tagDictionarySnapshotSchema = type({
 	source: tagDictionarySourceSchema,
-	version: z.string(),
-	count: z.number().int().nonnegative(),
-	installedAt: z.iso.datetime(),
+	version: "string",
+	count: "0 <= number.integer <= 9007199254740991",
+	installedAt: isoDatetimeSchema,
 });
-export const tagDictionaryStatusSchema = z.object({
-	snapshots: z.array(tagDictionarySnapshotSchema),
-	job: z
-		.object({
-			id: z.uuid(),
-			status: jobStatusSchema,
-			updatedAt: z.iso.datetime(),
-			error: z.string().nullable(),
-		})
-		.nullable(),
+const tagDictionaryStatusJobSchema = type({
+	id: uuidSchema,
+	status: jobStatusSchema,
+	updatedAt: isoDatetimeSchema,
+	error: "string | null",
+});
+export const tagDictionaryStatusSchema = type({
+	snapshots: tagDictionarySnapshotSchema.array(),
+	job: tagDictionaryStatusJobSchema.or("null"),
 });
 
-export type TagDictionaryEntry = z.infer<typeof tagDictionaryEntrySchema>;
-export type TagDictionaryDetail = z.infer<typeof tagDictionaryDetailSchema>;
-export type TagDictionarySearch = z.input<typeof tagDictionarySearchSchema>;
-export type TagDictionarySearchResult = z.infer<
-	typeof tagDictionarySearchResultSchema
->;
-export type TagDictionaryStatus = z.infer<typeof tagDictionaryStatusSchema>;
-export type TagDictionaryLegacySearch = z.input<
-	typeof tagDictionaryLegacySearchSchema
->;
-export type TagDictionaryLegacyResult = z.infer<
-	typeof tagDictionaryLegacyResultSchema
->;
-export type TagDictionaryMigration = z.infer<
-	typeof tagDictionaryMigrationSchema
->;
+export type TagDictionaryEntry = typeof tagDictionaryEntrySchema.infer;
+export type TagDictionaryDetail = typeof tagDictionaryDetailSchema.infer;
+export type TagDictionarySearch = typeof tagDictionarySearchSchema.inferIn;
+export type TagDictionarySearchResult =
+	typeof tagDictionarySearchResultSchema.infer;
+export type TagDictionaryStatus = typeof tagDictionaryStatusSchema.infer;
+export type TagDictionaryLegacySearch =
+	typeof tagDictionaryLegacySearchSchema.inferIn;
+export type TagDictionaryLegacyResult =
+	typeof tagDictionaryLegacyResultSchema.infer;
+export type TagDictionaryMigration = typeof tagDictionaryMigrationSchema.infer;
 type TagDictionaryAttempt = {
 	id: string;
 	number: number;
@@ -131,14 +124,14 @@ export type TagDictionaryRepository = {
 			| { trigger: "automatic"; completedBefore: Date; retryBefore: Date },
 	) => Promise<string | null>;
 	search: (
-		input: z.output<typeof tagDictionarySearchSchema>,
+		input: typeof tagDictionarySearchSchema.infer,
 	) => Promise<TagDictionarySearchResult>;
 	detail: (name: string) => Promise<TagDictionaryDetail | null>;
 	matchNames: (
 		names: readonly string[],
 	) => Promise<ReadonlyMap<string, string>>;
 	listLegacy: (
-		input: z.output<typeof tagDictionaryLegacySearchSchema>,
+		input: typeof tagDictionaryLegacySearchSchema.infer,
 	) => Promise<TagDictionaryLegacyResult>;
 	migrateLegacy: (input: TagDictionaryMigration) => Promise<boolean>;
 	reconcileLegacy: (attempt: TagDictionaryAttempt) => Promise<void>;

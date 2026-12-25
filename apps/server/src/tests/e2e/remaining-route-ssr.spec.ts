@@ -237,7 +237,7 @@ test("statistics renders charts with the reporting time zone and reuses the quer
 		timeZone: zone,
 	});
 	await expect(statistics).toBeOK();
-	const { mediaTypes } = statisticsResponseSchema.parse(
+	const { mediaTypes } = statisticsResponseSchema.assert(
 		await statistics.json(),
 	);
 	const imageCount =

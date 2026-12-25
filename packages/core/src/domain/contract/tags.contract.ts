@@ -1,6 +1,8 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 import {
 	tagDictionaryDetailSchema,
 	tagDictionaryLegacyResultSchema,
@@ -38,8 +40,8 @@ export const tagsContract = {
 				summary: "Danbooruタグ辞書の詳細",
 			}),
 		)
-		.input(z.object({ name: z.string().trim().min(1).max(200) }))
-		.output(tagDictionaryDetailSchema.nullable()),
+		.input(type({ name: type("string.trim").to("1 <= string <= 200") }))
+		.output(tagDictionaryDetailSchema.or("null")),
 
 	dictionaryStatus: oc
 		.meta(
@@ -61,7 +63,7 @@ export const tagsContract = {
 				summary: "タグ辞書の更新を予約",
 			}),
 		)
-		.output(z.object({ jobId: z.uuid().nullable() })),
+		.output(type({ jobId: uuidSchema.or("null") })),
 
 	dictionaryLegacy: oc
 		.meta(
@@ -85,7 +87,7 @@ export const tagsContract = {
 			}),
 		)
 		.input(tagDictionaryMigrationSchema)
-		.output(z.object({ success: z.literal(true) })),
+		.output(type({ success: "true" })),
 
 	list: oc
 		.meta(
@@ -97,7 +99,7 @@ export const tagsContract = {
 				description: "登録済みのタグを一覧で取得します。",
 			}),
 		)
-		.output(z.array(tagResponseSchema)),
+		.output(tagResponseSchema.array()),
 
 	get: oc
 		.meta(
@@ -109,7 +111,7 @@ export const tagsContract = {
 				description: "UUIDで指定したタグの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(tagResponseSchema),
 
 	create: oc
@@ -136,8 +138,8 @@ export const tagsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			type({
+				id: uuidSchema,
 				data: updateTagSchema,
 			}),
 		)
@@ -153,6 +155,6 @@ export const tagsContract = {
 				description: "UUIDで指定したタグを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
-		.output(z.object({ success: z.boolean() })),
+		.input(type({ id: uuidSchema }))
+		.output(type({ success: "boolean" })),
 };

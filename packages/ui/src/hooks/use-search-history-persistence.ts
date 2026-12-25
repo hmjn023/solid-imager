@@ -4,8 +4,10 @@ import {
 	type SearchSnapshotState,
 	searchSnapshotStateSchema,
 } from "@solid-imager/core/search";
+import { hashKey } from "@tanstack/solid-query";
 import type { HistoryLocation, RouterHistory } from "@tanstack/solid-router";
 import { useLocation, useRouter } from "@tanstack/solid-router";
+import { type } from "arktype";
 import {
 	createEffect,
 	createMemo,
@@ -58,19 +60,19 @@ function parseHistoryEntry(value: unknown): HistorySnapshotEntry | null {
 	if (!isRecord(candidate) || candidate.version !== HISTORY_VERSION) {
 		return null;
 	}
-	const parsed = searchSnapshotStateSchema.safeParse(candidate.state);
-	if (!parsed.success) {
+	const parsed = searchSnapshotStateSchema(candidate.state);
+	if (parsed instanceof type.errors) {
 		return null;
 	}
 	return {
 		version: HISTORY_VERSION,
 		...(typeof candidate.id === "string" ? { id: candidate.id } : {}),
-		state: parsed.data,
+		state: parsed,
 	};
 }
 
 function readSnapshotState(): SearchSnapshotState | null {
-	const parsed = searchSnapshotStateSchema.safeParse({
+	const parsed = searchSnapshotStateSchema({
 		mode: searchState.mode,
 		searchQuery: searchState.searchQuery,
 		selectedTags: [...searchState.selectedTags],
@@ -92,11 +94,12 @@ function readSnapshotState(): SearchSnapshotState | null {
 		sortBy: searchState.sortBy,
 		sortOrder: searchState.sortOrder,
 	});
-	return parsed.success ? parsed.data : null;
+	return parsed instanceof type.errors ? null : parsed;
 }
 
 function stateKey(state: SearchSnapshotState): string {
-	return JSON.stringify(state);
+	// PostgreSQL jsonb may reorder keys, including inside advanced conditions.
+	return hashKey([state]);
 }
 
 function applySnapshotState(state: SearchSnapshotState, scrollY = 0): void {

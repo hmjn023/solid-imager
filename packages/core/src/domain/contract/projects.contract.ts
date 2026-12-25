@@ -1,11 +1,13 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
 import {
 	newProjectSchema,
 	projectSchema,
 	updateProjectSchema,
 } from "../projects/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const projectsContract = {
 	list: oc
@@ -18,7 +20,7 @@ export const projectsContract = {
 				description: "登録済みのプロジェクトを一覧で取得します。",
 			}),
 		)
-		.output(z.array(projectSchema)),
+		.output(projectSchema.array()),
 
 	get: oc
 		.meta(
@@ -30,7 +32,7 @@ export const projectsContract = {
 				description: "UUIDで指定したプロジェクトの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(projectSchema),
 
 	create: oc
@@ -57,8 +59,8 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			type({
+				id: uuidSchema,
 				data: updateProjectSchema,
 			}),
 		)
@@ -74,7 +76,7 @@ export const projectsContract = {
 				description: "UUIDで指定したプロジェクトを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(type({ id: uuidSchema })),
 
 	listForMedia: oc
 		.meta(
@@ -87,8 +89,8 @@ export const projectsContract = {
 					"指定したメディアに関連付けられているプロジェクトを一覧で取得します。",
 			}),
 		)
-		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(projectSchema)),
+		.input(type({ mediaId: uuidSchema }))
+		.output(projectSchema.array()),
 
 	addToMedia: oc
 		.meta(
@@ -101,9 +103,9 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				projectId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				projectId: uuidSchema,
 			}),
 		),
 
@@ -118,9 +120,9 @@ export const projectsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				projectId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				projectId: uuidSchema,
 			}),
 		),
 };

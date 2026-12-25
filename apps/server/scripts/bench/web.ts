@@ -36,6 +36,11 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 	const browser = await chromium.launch();
 	report.conditions.browser = browser.version();
 	const times = new Map<string, number[]>();
+	const record = (key: string, elapsed: number) => {
+		const samples = times.get(key) ?? [];
+		samples.push(elapsed);
+		times.set(key, samples);
+	};
 	try {
 		for (let i = 0; i < (report.smoke ? 1 : 30); i++) {
 			const page = await browser.newPage({
@@ -60,6 +65,21 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 					errors.push(response.url());
 			});
 			await page.addInitScript(() => {
+				// Hydration can block the post-decode animation frames even when
+				// Chromium already painted a grid image. Keep both timings.
+				new PerformanceObserver((list) => {
+					for (const entry of list.getEntries()) {
+						if (
+							"element" in entry &&
+							entry.element instanceof HTMLImageElement &&
+							entry.element.closest("[data-media-id]")
+						) {
+							performance.mark("bench-grid-lcp", {
+								startTime: entry.startTime,
+							});
+						}
+					}
+				}).observe({ type: "largest-contentful-paint" });
 				for (const type of ["click", "keydown"])
 					window.addEventListener(
 						type,
@@ -131,9 +151,7 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 
 				if (typeof elapsed !== "number") throw Error("Missing paint " + key);
 
-				const samples = times.get(key) ?? [];
-				samples.push(elapsed);
-				times.set(key, samples);
+				record(key, elapsed);
 			}
 			const grid = tile(first.id) + " img";
 			for (const key of ["cold", "warm"]) {
@@ -146,6 +164,11 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 					await page.waitForFunction(
 						() => document.documentElement.dataset.hydrated === "true",
 					);
+				const gridLcp = await page.evaluate(
+					() =>
+						performance.getEntriesByName("bench-grid-lcp").at(-1)?.startTime,
+				);
+				if (gridLcp !== undefined) record(key + ".gridLcp", gridLcp);
 			}
 			await page.waitForFunction(
 				() =>

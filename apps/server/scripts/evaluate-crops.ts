@@ -1,53 +1,49 @@
+import "@solid-imager/core/ark-config";
 import { bestParents } from "@solid-imager/core/tagging";
 import { readFile } from "node:fs/promises";
-import { z } from "zod";
+import { type } from "arktype";
 
-const id = z.string().min(1);
-const ratio = z.number().min(0).max(1);
-const candidate = z.strictObject({
+const id = type("string >= 1");
+const ratio = type("0 <= number <= 1");
+const candidate = type({
+	"+": "reject",
 	mediaId: id,
 	regionId: id,
-	kind: z.enum(["manual", "person", "full"]),
-	coverage: ratio.positive(),
-	score: ratio.nullable(),
-	cosine: z.number().min(0).max(2),
-	sameCharacter: z.boolean(),
-	scenario: z.enum([
-		"ordinary",
-		"falseDetection",
-		"small",
-		"occluded",
-		"multiple",
-	]),
+	kind: "'manual' | 'person' | 'full'",
+	coverage: type.number.moreThan(0).atMost(1),
+	score: ratio.or("null"),
+	cosine: "0 <= number <= 2",
+	sameCharacter: "boolean",
+	scenario: "'ordinary' | 'falseDetection' | 'small' | 'occluded' | 'multiple'",
 });
-const query = z
-	.strictObject({
-		anchorMediaId: id,
-		anchorRegionId: id,
-		candidates: z.array(candidate).min(1),
-	})
-	.refine(
-		(q) =>
-			new Set(q.candidates.map((c) => c.regionId)).size === q.candidates.length,
-		"Duplicate candidate region",
-	);
-export const evaluationSchema = z.strictObject({
+const query = type({
+	"+": "reject",
+	anchorMediaId: id,
+	anchorRegionId: id,
+	candidates: candidate.array().atLeastLength(1),
+}).narrow(
+	(q, ctx) =>
+		new Set(q.candidates.map((c) => c.regionId)).size === q.candidates.length ||
+		ctx.reject({ message: "Duplicate candidate region" }),
+);
+export const evaluationSchema = type({
+	"+": "reject",
 	dataset: id,
-	synthetic: z.boolean(),
+	synthetic: "boolean",
 	model: id,
 	modelRevision: id,
-	embeddingVersion: z.number().int().positive(),
+	embeddingVersion: "1 <= number.integer <= 9007199254740991",
 	renderProfile: id,
 	policyVersion: id,
 	minCoverage: ratio,
 	minScore: ratio,
-	thresholds: z.array(z.number().nonnegative()).min(1).max(100),
-	topK: z.number().int().min(1).max(100),
-	queries: z.array(query).min(1),
+	thresholds: type("number >= 0").array().atLeastLength(1).atMostLength(100),
+	topK: "1 <= number.integer <= 100",
+	queries: query.array().atLeastLength(1),
 });
 
 export function evaluateCrops(input: unknown) {
-	const { queries, ...profile } = evaluationSchema.parse(input);
+	const { queries, ...profile } = evaluationSchema.assert(input);
 	const samples = queries.map(
 		({ anchorMediaId, anchorRegionId, candidates }) => {
 			const crops = candidates.filter(

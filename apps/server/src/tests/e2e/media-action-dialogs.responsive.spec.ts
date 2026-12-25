@@ -82,7 +82,7 @@ for (const collection of [
 				},
 			);
 			await expect(snapshot).toBeOK();
-			const { id: searchId } = captureSearchSnapshotResponseSchema.parse(
+			const { id: searchId } = captureSearchSnapshotResponseSchema.assert(
 				await snapshot.json(),
 			);
 			await page.goto(`${collection.route}?search=${searchId}`);

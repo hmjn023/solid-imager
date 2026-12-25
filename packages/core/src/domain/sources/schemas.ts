@@ -1,158 +1,190 @@
+import "../../ark.config";
+import { type } from "arktype";
+import {
+	coercedDateSchema,
+	toDateOrNull,
+	uuidSchema,
+} from "../shared/primitives";
+
 /**
  * Sources Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
  */
 
-import { z } from "zod";
+const nullableDateJsonMeta = {
+	jsonSchema: {
+		anyOf: [
+			{
+				type: "string",
+				format: "date-time",
+				"x-native-type": "date",
+			},
+			{ type: "null" },
+		],
+	},
+} as const;
 
-export const mediaSourceIdSchema = z.uuid({
-	error: "Invalid source ID format",
-});
-export type MedioaSourceId = z.infer<typeof mediaSourceIdSchema>;
+const optionalNullableCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDateOrNull(value)))
+	.to(type("Date | null | undefined").configure(nullableDateJsonMeta))
+	.configure(nullableDateJsonMeta);
+
+export const mediaSourceIdSchema = uuidSchema.message(
+	"Invalid source ID format",
+	"pattern",
+);
+export type MedioaSourceId = typeof mediaSourceIdSchema.infer;
 
 /** Connection settings for a local filesystem source. */
-export const localConnectionSchema = z.object({
-	path: z.string().min(1, "Path is required"),
+export const localConnectionSchema = type({
+	path: type.string.atLeastLength(1, "Path is required"),
 });
-export type LocalConnection = z.infer<typeof localConnectionSchema>;
+export type LocalConnection = typeof localConnectionSchema.infer;
 
 /** Connection settings for an SFTP source, potentially including credentials. */
-export const sftpConnectionSchema = z.object({
-	host: z.string(),
-	port: z.number().int().positive(),
-	username: z.string(),
-	password: z.string().optional(),
-	privateKey: z.string().optional(),
-	remotePath: z.string(),
+export const sftpConnectionSchema = type({
+	host: "string",
+	port: "1 <= number.integer <= 9007199254740991",
+	username: "string",
+	"password?": "string",
+	"privateKey?": "string",
+	remotePath: "string",
 });
-export type SftpConnection = z.infer<typeof sftpConnectionSchema>;
+export type SftpConnection = typeof sftpConnectionSchema.infer;
 
 /** Connection settings for an S3 source, potentially including credentials. */
-export const s3ConnectionSchema = z.object({
-	region: z.string(),
-	bucket: z.string(),
-	accessKeyId: z.string(),
-	secretAccessKey: z.string(),
-	prefix: z.string().optional(),
+export const s3ConnectionSchema = type({
+	region: "string",
+	bucket: "string",
+	accessKeyId: "string",
+	secretAccessKey: "string",
+	"prefix?": "string",
 });
-export type S3Connection = z.infer<typeof s3ConnectionSchema>;
+export type S3Connection = typeof s3ConnectionSchema.infer;
 
 /** Supported source connection settings; may contain sensitive credentials. */
-export const connectionInfoSchema = z.union([
-	localConnectionSchema,
-	sftpConnectionSchema,
-	s3ConnectionSchema,
-]);
-export type ConnectionInfo = z.infer<typeof connectionInfoSchema>;
+export const connectionInfoSchema = localConnectionSchema
+	.or(sftpConnectionSchema)
+	.or(s3ConnectionSchema);
+export type ConnectionInfo = typeof connectionInfoSchema.infer;
 
-export const mediaSourceTypeEnumSchema = z.enum(["local", "sftp", "s3"]);
-export type MediaSourceTypeEnum = z.infer<typeof mediaSourceTypeEnumSchema>;
+export const mediaSourceTypeEnumSchema = type("'local' | 'sftp' | 's3'");
+export type MediaSourceTypeEnum = typeof mediaSourceTypeEnumSchema.infer;
 
 /** Synchronization state reported for a media source. */
-export const mediaSourceSyncStateSchema = z.enum(["idle", "syncing", "error"]);
-export type MediaSourceSyncState = z.infer<typeof mediaSourceSyncStateSchema>;
+export const mediaSourceSyncStateSchema = type("'idle' | 'syncing' | 'error'");
+export type MediaSourceSyncState = typeof mediaSourceSyncStateSchema.infer;
 
-const directorySyncCountsSchema = z.object({
-	sourceId: z.uuid(),
-	added: z.number().int().nonnegative(),
-	deleted: z.number().int().nonnegative(),
-	failed: z.number().int().nonnegative(),
+const syncCountsSchema = type({
+	sourceId: uuidSchema,
+	added: "0 <= number.integer <= 9007199254740991",
+	deleted: "0 <= number.integer <= 9007199254740991",
+	failed: "0 <= number.integer <= 9007199254740991",
 });
 
 /** Final outcome of one directory scan, including committed work on partial failure. */
-export const directorySyncResultSchema = z.discriminatedUnion("success", [
-	directorySyncCountsSchema.extend({ success: z.literal(true) }),
-	directorySyncCountsSchema.extend({
-		success: z.literal(false),
-		error: z.string(),
-		// Partial: traversal finished and its outcome was saved; only individual
-		// files failed. Fatal: synchronization could not be safely initialized/finalized.
-		failureKind: z.enum(["partial", "fatal"]),
-	}),
-]);
-export type DirectorySyncResult = z.infer<typeof directorySyncResultSchema>;
+export const directorySyncResultSchema = syncCountsSchema
+	.merge({
+		success: "true",
+	})
+	.or(
+		syncCountsSchema.merge({
+			success: "false",
+			error: "string",
+			// Partial: traversal finished and its outcome was saved; only individual
+			// files failed. Fatal: synchronization could not be safely initialized/finalized.
+			failureKind: "'partial' | 'fatal'",
+		}),
+	);
+
+export const sourceSyncResultSchema = syncCountsSchema
+	.merge({
+		id: uuidSchema,
+		success: "true",
+	})
+	.or(
+		syncCountsSchema.merge({
+			id: uuidSchema,
+			success: "false",
+			error: "string",
+			failureKind: "'partial' | 'fatal'",
+		}),
+	);
+export type DirectorySyncResult = typeof directorySyncResultSchema.infer;
 
 /** Source information and its current synchronization state. */
-export const mediaSourceInfoSchema = z.object({
-	id: z.uuid().optional(),
-	name: z.string(),
-	description: z.string().nullable(),
+export const mediaSourceInfoSchema = type({
+	"id?": uuidSchema,
+	name: "string",
+	description: "string | null",
 	type: mediaSourceTypeEnumSchema,
 	connectionInfo: connectionInfoSchema,
 });
-export type MediaSourceInfo = z.infer<typeof mediaSourceInfoSchema>;
+export type MediaSourceInfo = typeof mediaSourceInfoSchema.infer;
 
 /** File system change observed for a media source. */
-export const fileSystemEventSchema = z.object({
-	type: z.enum(["added", "deleted", "modified"]),
-	mediaSourceId: z.string(),
-	filePath: z.string(),
-	timestamp: z.coerce.date(),
+export const fileSystemEventSchema = type({
+	type: "'added' | 'deleted' | 'modified'",
+	mediaSourceId: "string",
+	filePath: "string",
+	timestamp: coercedDateSchema,
 });
-export type FileSystemEvent = z.infer<typeof fileSystemEventSchema>;
+export type FileSystemEvent = typeof fileSystemEventSchema.infer;
 
-export const createDirectoryRequestSchema = z.object({
-	path: z.string(),
-	name: z.string(),
-	recursive: z.boolean().optional(),
+export const createDirectoryRequestSchema = type({
+	path: "string",
+	name: "string",
+	"recursive?": "boolean",
 });
-export type CreateDirectoryRequest = z.infer<
-	typeof createDirectoryRequestSchema
->;
+export type CreateDirectoryRequest = typeof createDirectoryRequestSchema.infer;
 
-export const deleteDirectoryRequestSchema = z.object({
-	path: z.string(),
-	force: z.boolean().optional(),
+export const deleteDirectoryRequestSchema = type({
+	path: "string",
+	"force?": "boolean",
 });
-export type DeleteDirectoryRequest = z.infer<
-	typeof deleteDirectoryRequestSchema
->;
+export type DeleteDirectoryRequest = typeof deleteDirectoryRequestSchema.infer;
 
-export const updateDirectoryRequestSchema = z.object({
-	oldPath: z.string(),
-	newPath: z.string(),
+export const updateDirectoryRequestSchema = type({
+	oldPath: "string",
+	newPath: "string",
 });
-export type UpdateDirectoryRequest = z.infer<
-	typeof updateDirectoryRequestSchema
->;
+export type UpdateDirectoryRequest = typeof updateDirectoryRequestSchema.infer;
 
-export const cloneSourceRequestSchema = z.object({
-	newName: z.string(),
+export const cloneSourceRequestSchema = type({
+	newName: "string",
 });
-export type CloneSourceRequest = z.infer<typeof cloneSourceRequestSchema>;
+export type CloneSourceRequest = typeof cloneSourceRequestSchema.infer;
 
 // Safe schemas for API responses (masking secrets)
-export const safeSftpConnectionSchema = sftpConnectionSchema.omit({
-	password: true,
-	privateKey: true,
-});
+export const safeSftpConnectionSchema = sftpConnectionSchema.omit(
+	"password",
+	"privateKey",
+);
 
-export const safeS3ConnectionSchema = s3ConnectionSchema.omit({
-	accessKeyId: true,
-	secretAccessKey: true,
-});
+export const safeS3ConnectionSchema = s3ConnectionSchema.omit(
+	"accessKeyId",
+	"secretAccessKey",
+);
 
-export const safeConnectionInfoSchema = z.union([
-	localConnectionSchema,
-	safeSftpConnectionSchema,
-	safeS3ConnectionSchema,
-]);
+export const safeConnectionInfoSchema = localConnectionSchema
+	.or(safeSftpConnectionSchema)
+	.or(safeS3ConnectionSchema);
 
-export const safeMediaSourceSchema = mediaSourceInfoSchema.extend({
+export const safeMediaSourceSchema = mediaSourceInfoSchema.merge({
 	connectionInfo: safeConnectionInfoSchema,
-	mediaCount: z.number().int().nonnegative().optional(),
-	syncStatus: mediaSourceSyncStateSchema.optional(),
-	lastSyncStartedAt: z.coerce.date().nullable().optional(),
-	lastSyncCompletedAt: z.coerce.date().nullable().optional(),
-	lastSyncError: z.string().nullable().optional(),
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
+	"syncStatus?": mediaSourceSyncStateSchema,
+	"lastSyncStartedAt?": optionalNullableCoercedDateSchema,
+	"lastSyncCompletedAt?": optionalNullableCoercedDateSchema,
+	"lastSyncError?": "string | null",
 });
 
-export type SafeMediaSource = z.infer<typeof safeMediaSourceSchema>;
+export type SafeMediaSource = typeof safeMediaSourceSchema.infer;
 
-export const mediaSourceStatusSchema = z.object({
-	mediaSourceId: z.uuid(),
-	status: z.enum(["active", "error"]),
-	message: z.string().optional(),
-	lastChecked: z.coerce.date(),
+export const mediaSourceStatusSchema = type({
+	mediaSourceId: uuidSchema,
+	status: "'active' | 'error'",
+	"message?": "string",
+	lastChecked: coercedDateSchema,
 });
-export type MediaSourceStatus = z.infer<typeof mediaSourceStatusSchema>;
+export type MediaSourceStatus = typeof mediaSourceStatusSchema.infer;

@@ -1,4 +1,6 @@
+import "@solid-imager/core/ark-config";
 import {
+	externalSearchPageSchema,
 	externalSearchSchema,
 	pixivBookmarkFilterSchema,
 	pixivFeedSchema,
@@ -7,12 +9,14 @@ import {
 	type PixivBookmarkFilter,
 	type ViewerProvider,
 } from "@solid-imager/core/external-viewer";
+import { isSafeRecord } from "@solid-imager/core/primitives";
 import {
 	useInfiniteQuery,
 	type InfiniteData,
 	type InfiniteQueryObserverOptions,
 	useQueryClient,
 } from "@tanstack/solid-query";
+import { type } from "arktype";
 import {
 	createEffect,
 	createMemo,
@@ -23,7 +27,6 @@ import {
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
-import { z } from "zod";
 import { toQueryUiState } from "../shared/query-state";
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
 import { SEARCH_APPLY_DEBOUNCE_MS } from "../workspace/search-composer-utils";
@@ -37,32 +40,34 @@ import {
 	viewerSearchKey,
 } from "./query-options";
 
-const authorSchema = z.object({
-	id: z
-		.string()
-		.regex(/^[1-9]\d*$/)
-		.max(30),
-	name: z.string(),
+const authorSchema = type({
+	id: type("string <= 30").matching(/^[1-9]\d*$/),
+	name: "string",
 });
-const pixivCollectionSchema = pixivFeedSchema.or(z.literal("bookmarks"));
+const pixivCollectionSchema = pixivFeedSchema.or("'bookmarks'");
+const choicesRecordSchema = type({
+	"+": "ignore",
+	"[string]": "string",
+}).narrow(isSafeRecord);
 const defaultBookmarkFilter: PixivBookmarkFilter = {
 	visibility: "public",
 	tag: "",
 };
-const session = externalSearchSchema.extend({
-	pixivFeed: pixivCollectionSchema.optional(),
-	bookmarkFilter: pixivBookmarkFilterSchema.optional(),
-	author: authorSchema.optional(),
-	provider: viewerProviderSchema.optional(),
-	literalPixivTag: z.boolean().default(false),
-	draft: z.string().default(""),
-	scrollTop: z.number().nonnegative().default(0),
-	choices: z.record(z.string(), z.string()).default({}),
-	scope: z.string().optional(),
-	anchor: z
-		.object({ index: z.number().int().nonnegative(), offset: z.number() })
-		.optional(),
-	detailPage: externalSearchSchema.shape.page.unwrap().optional(),
+const session = externalSearchSchema.merge({
+	"pixivFeed?": pixivCollectionSchema,
+	"bookmarkFilter?": pixivBookmarkFilterSchema,
+	"author?": authorSchema,
+	"provider?": viewerProviderSchema,
+	literalPixivTag: "boolean = false",
+	draft: "string = ''",
+	scrollTop: "number >= 0 = 0",
+	choices: choicesRecordSchema.default(() => ({})),
+	"scope?": "string",
+	"anchor?": {
+		index: "0 <= number.integer <= 9007199254740991",
+		offset: "number",
+	},
+	"detailPage?": externalSearchPageSchema,
 });
 const LEGACY_SESSION_KEY = "solid-imager:external-viewer:search";
 
@@ -77,8 +82,8 @@ function splitSearchTerms(provider: ViewerProvider, value: string): string[] {
 function readSession(key: string) {
 	try {
 		const raw = readUiStorageValue(sessionStorage, key);
-		const parsed = session.safeParse(raw === null ? null : JSON.parse(raw));
-		if (parsed.success) return parsed.data;
+		const parsed = session(raw === null ? null : JSON.parse(raw));
+		if (!(parsed instanceof type.errors)) return parsed;
 	} catch {
 		/* Optional storage may be unavailable or contain malformed JSON. */
 	}
@@ -124,7 +129,7 @@ export function createViewerSearch<T extends ViewerPage>(
 	const client = useQueryClient();
 	const key = `${LEGACY_SESSION_KEY}:${provider}`;
 	const initialScope = () => JSON.stringify(identity?.scope() ?? []);
-	const [author, setAuthor] = createSignal<z.infer<typeof authorSchema>>();
+	const [author, setAuthor] = createSignal<typeof authorSchema.infer>();
 	const [literalPixivTag, setLiteralPixivTag] = createSignal(false);
 	const [pixivFeed, setPixivFeed] = createSignal<PixivCollection>("daily");
 	const [bookmarkFilter, setBookmarkFilter] = createSignal(
@@ -574,7 +579,7 @@ export function createViewerSearch<T extends ViewerPage>(
 		word: string,
 		mappings: Record<string, string>,
 		literal = false,
-		nextAuthor?: z.infer<typeof authorSchema>,
+		nextAuthor?: typeof authorSchema.infer,
 		feed = pixivFeed(),
 		bookmark = bookmarkFilter(),
 	) {

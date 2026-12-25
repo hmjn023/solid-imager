@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { initializeExtensionLocale, t } from "../i18n";
 import { generateMediaFilename } from "@solid-imager/core/media/files";
 
@@ -128,7 +129,7 @@ function isGetCookiesMessage(
 chrome.runtime.onMessage.addListener(
 	(message: ExtendedMessage, sender, sendResponse) => {
 		if (message.type === "SUBMIT_ACCOUNT_VERIFICATION") {
-			const parsed = submitAccountVerificationMessageSchema.safeParse(message);
+			const parsed = submitAccountVerificationMessageSchema(message);
 			let senderUrl: URL;
 			try {
 				senderUrl = new URL(sender.url ?? "");
@@ -137,13 +138,13 @@ chrome.runtime.onMessage.addListener(
 				return;
 			}
 			if (
-				!parsed.success ||
+				parsed instanceof type.errors ||
 				!["x.com", "twitter.com"].includes(senderUrl.hostname) ||
 				senderUrl.protocol !== "https:" ||
 				senderUrl.pathname
 					.replace(/^\//, "")
 					.replace(/\/$/, "")
-					.toLowerCase() !== parsed.data.profile.username.toLowerCase()
+					.toLowerCase() !== parsed.profile.username.toLowerCase()
 			) {
 				sendResponse({ success: false });
 				return;
@@ -152,8 +153,8 @@ chrome.runtime.onMessage.addListener(
 				.then(() => getClient())
 				.then((client) =>
 					client.authors.submitAccountVerification({
-						verificationId: parsed.data.verificationId,
-						profile: parsed.data.profile,
+						verificationId: parsed.verificationId,
+						profile: parsed.profile,
 					}),
 				)
 				.then(() => sendResponse({ success: true }))
@@ -182,14 +183,14 @@ chrome.runtime.onMessage.addListener(
 				try {
 					let settings;
 					if (message.type === "SET_API_URL") {
-						const parsed = setApiUrlMessageSchema.parse(message);
+						const parsed = setApiUrlMessageSchema.assert(message);
 						settings = await updateConnectionSettings((current) => ({
 							...current,
 							apiUrl: parsed.apiUrl,
 							generation: current.generation + 1,
 						}));
 					} else if (message.type === "SET_SOURCE") {
-						const parsed = setSourceMessageSchema.parse(message);
+						const parsed = setSourceMessageSchema.assert(message);
 						settings = await updateConnectionSettings((current) => {
 							if (
 								current.apiUrl !== parsed.apiUrl ||

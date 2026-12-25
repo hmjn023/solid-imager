@@ -1,70 +1,82 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
+import {
+	isSafeRecord,
+	strictDateSchema,
+	toDate,
+	uuidSchema,
+} from "./primitives";
 
-export const UuidSchema = z.uuid();
-export type UUID = z.infer<typeof UuidSchema>;
+const optionalCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDate(value)))
+	.to(strictDateSchema.or("undefined"))
+	.configure({
+		jsonSchema: {
+			type: "string",
+			format: "date-time",
+			"x-native-type": "date",
+		},
+	});
+
+export const UuidSchema = uuidSchema;
+export type UUID = typeof UuidSchema.infer;
 
 /** Extensible shared configuration; unknown top-level fields are retained. */
-export const appConfigSchema = z
-	.object({
-		server: z
-			.object({
-				port: z.number().optional(),
-				host: z.string().optional(),
-			})
-			.optional(),
-		media: z
-			.object({
-				supportedFormats: z.array(z.string()).optional(),
-				thumbnailSizes: z.array(z.number()).optional(),
-				cacheDirectory: z.string().optional(),
-				autoGenerate: z.boolean().optional(),
-				maxConcurrentJobs: z.number().optional(),
-			})
-			.optional(),
-		upload: z
-			.object({
-				maxFileSize: z.number().optional(),
-				allowOverwrite: z.boolean().optional(),
-			})
-			.optional(),
-	})
-	.loose(); // Allow for future expansion
-export type AppConfig = z.infer<typeof appConfigSchema>;
+export const appConfigSchema = type("object")
+	.narrow(isSafeRecord)
+	.and({
+		"+": "ignore",
+		"server?": {
+			"port?": "number",
+			"host?": "string",
+		},
+		"media?": {
+			"supportedFormats?": "string[]",
+			"thumbnailSizes?": "number[]",
+			"cacheDirectory?": "string",
+			"autoGenerate?": "boolean",
+			"maxConcurrentJobs?": "number",
+		},
+		"upload?": {
+			"maxFileSize?": "number",
+			"allowOverwrite?": "boolean",
+		},
+	});
+export type AppConfig = typeof appConfigSchema.infer;
 
 /** Extensible search options with date strings coerced to Date values. */
-export const searchOptionsSchema = z
-	.object({
-		tags: z.array(z.string()).optional(),
-		filename: z.string().optional(),
-		dateRange: z
-			.object({
-				from: z.coerce.date().optional(),
-				to: z.coerce.date().optional(),
-			})
-			.optional(),
-	})
-	.loose(); // Allow for future expansion
-export type SearchOptions = z.infer<typeof searchOptionsSchema>;
+export const searchOptionsSchema = type("object")
+	.narrow(isSafeRecord)
+	.and({
+		"+": "ignore",
+		"tags?": "string[]",
+		"filename?": "string",
+		"dateRange?": {
+			"from?": optionalCoercedDateSchema,
+			"to?": optionalCoercedDateSchema,
+		},
+	});
+export type SearchOptions = typeof searchOptionsSchema.infer;
 
-export const importDataSchema = z.object({
-	url: z.string().optional(),
-	file: z.any().optional(), // File type is complex, using z.any() for now
-	data: z.any().optional(), // Using z.any() for direct data payload
+export const importDataSchema = type({
+	"url?": "string",
+	"file?": "unknown", // File type is complex, using unknown for now
+	"data?": "unknown", // Using unknown for direct data payload
 });
-export type ImportData = z.infer<typeof importDataSchema>;
+export type ImportData = typeof importDataSchema.infer;
 
 /** User input that may contain a password and should be handled as sensitive data. */
-export const userDataSchema = z.object({
-	name: z.string(),
-	email: z.email(),
-	password: z.string().optional(),
+export const userDataSchema = type({
+	name: "string",
+	email: "string.email",
+	"password?": "string",
 });
-export type UserData = z.infer<typeof userDataSchema>;
+export type UserData = typeof userDataSchema.infer;
 
-export const collectionDataSchema = z.object({
-	userId: z.uuid(),
+export const collectionDataSchema = type({
+	userId: uuidSchema,
 	// Assuming UUID for userId
-	name: z.string(),
-	description: z.string().optional(),
+	name: "string",
+	"description?": "string",
 });
-export type CollectionData = z.infer<typeof collectionDataSchema>;
+export type CollectionData = typeof collectionDataSchema.infer;

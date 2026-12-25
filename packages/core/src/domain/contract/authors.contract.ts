@@ -1,18 +1,19 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
+import { openapi } from "@orpc/openapi";
 import {
-	authorSchema,
-	newAuthorSchema,
+	authorAccountVerificationIdSchema,
+	authorAccountVerificationSchema,
+	authorChangeResultSchema,
 	authorMediaListInputSchema,
 	authorMediaPageSchema,
+	authorSchema,
+	beginAuthorAccountVerificationSchema,
 	correctMediaAuthorsSchema,
 	mergeAuthorsSchema,
-	updateAuthorNameSchema,
-	authorChangeResultSchema,
-	beginAuthorAccountVerificationSchema,
-	authorAccountVerificationIdSchema,
+	newAuthorSchema,
 	submitAuthorAccountVerificationSchema,
-	authorAccountVerificationSchema,
+	updateAuthorNameSchema,
 } from "../authors/schemas";
 
 const authorProcedure = oc.errors({

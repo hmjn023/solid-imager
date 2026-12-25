@@ -1,12 +1,14 @@
+import "@solid-imager/core/ark-config";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
 	CCIP_MODEL,
 	CCIP_EMBEDDING_VERSION,
 } from "@solid-imager/application/ccip";
+import { safeToNumber, uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { Client } from "pg";
 import pino from "pino";
-import { z } from "zod";
 import { readPostgresConfig } from "../../src/infrastructure/db/postgres-config";
 import { mediaRecordSchema } from "./schemas";
 import { checksum, encodeNpy, writeJson } from "./snapshot";
@@ -16,19 +18,25 @@ const logger = pino(
 	pino.destination(2),
 );
 const INDEX_NAME = "idx_ccip_embeddings_embedding_cosine";
-export const extractionOptionsSchema = z
-	.object({
-		neighbors: z.number().int().min(2).max(1000).default(64),
-		efSearch: z.number().int().min(2).max(1000).default(256),
-		batchSize: z.number().int().min(1).max(4096).default(128),
-		recallSamples: z.number().int().min(0).max(1000).default(16),
-		soloOnly: z.boolean().default(true),
-		sourceId: z.uuid().optional(),
-	})
-	.refine(
-		(value) => value.efSearch >= value.neighbors,
-		"efSearch must be at least neighbors",
-	);
+export const extractionOptionsSchema = type({
+	neighbors: "2 <= number.integer <= 1000 = 64",
+	efSearch: "2 <= number.integer <= 1000 = 256",
+	batchSize: "1 <= number.integer <= 4096 = 128",
+	recallSamples: "0 <= number.integer <= 1000 = 16",
+	soloOnly: "boolean = true",
+	"sourceId?": uuidSchema,
+}).narrow(
+	(value, ctx) =>
+		value.efSearch >= value.neighbors ||
+		ctx.reject({ message: "efSearch must be at least neighbors" }),
+);
+
+const portSchema = type("unknown")
+	.pipe(safeToNumber)
+	.to("1 <= number.integer <= 65535");
+const snapshotRowSchema = type({ value: "string" });
+const pgvectorVersionRowSchema = type({ extversion: "string" });
+const mediaRecordsSchema = mediaRecordSchema.array();
 
 const JOINS =
 	"FROM ccip_embeddings e JOIN media_regions r ON r.id=e.region_id JOIN media m ON m.id=r.media_id";
@@ -81,16 +89,14 @@ export function containsIndex(value: unknown): boolean {
 	);
 }
 
-const neighborRowsSchema = z.array(
-	z.object({
-		anchor_id: z.uuid(),
-		neighbor_id: z.uuid(),
-		distance: z.number().min(-1e-6).max(2.000001),
-	}),
-);
+const neighborRowsSchema = type({
+	anchor_id: uuidSchema,
+	neighbor_id: uuidSchema,
+	distance: type.number.atLeast(-1e-6).atMost(2.000001),
+}).array();
 
 export async function extract(output: string, request: object) {
-	const options = extractionOptionsSchema.parse(request);
+	const options = extractionOptionsSchema.assert(request);
 	await mkdir(path.dirname(output), { recursive: true });
 	await mkdir(output);
 	const started = performance.now();
@@ -113,7 +119,7 @@ export async function extract(output: string, request: object) {
 	const { port, ...databaseConfig } = readPostgresConfig();
 	const client = new Client({
 		...databaseConfig,
-		port: z.coerce.number().int().min(1).max(65535).parse(port),
+		port: portSchema.assert(port),
 		application_name: "solid-imager-hdbscan-ts",
 		connectionTimeoutMillis: 10_000,
 	});
@@ -127,21 +133,17 @@ export async function extract(output: string, request: object) {
 		]);
 		await client.query("SET LOCAL hnsw.iterative_scan='strict_order'");
 		await client.query("SET LOCAL statement_timeout='120s'");
-		const snapshot = z
-			.object({ value: z.string() })
-			.parse(
-				(await client.query("SELECT pg_current_snapshot()::text AS value"))
-					.rows[0],
-			).value;
-		const pgvectorVersion = z
-			.object({ extversion: z.string() })
-			.parse(
-				(
-					await client.query(
-						"SELECT extversion FROM pg_extension WHERE extname='vector'",
-					)
-				).rows[0],
-			).extversion;
+		const snapshot = snapshotRowSchema.assert(
+			(await client.query("SELECT pg_current_snapshot()::text AS value"))
+				.rows[0],
+		).value;
+		const pgvectorVersion = pgvectorVersionRowSchema.assert(
+			(
+				await client.query(
+					"SELECT extversion FROM pg_extension WHERE extname='vector'",
+				)
+			).rows[0],
+		).extversion;
 		const { condition, parameters } = eligibility(
 			options.soloOnly,
 			options.sourceId,
@@ -151,9 +153,9 @@ export async function extract(output: string, request: object) {
 			COALESCE((SELECT json_agg(json_build_object('id',c.id,'name',c.name) ORDER BY c.id)
 			FROM media_characters mc JOIN characters c ON c.id=mc.character_id WHERE mc.media_id=m.id),'[]'::json) AS characters
 			${JOINS} WHERE ${condition} ORDER BY e.id`;
-		const records = z
-			.array(mediaRecordSchema)
-			.parse((await client.query(metadataQuery, parameters)).rows);
+		const records = mediaRecordsSchema.assert(
+			(await client.query(metadataQuery, parameters)).rows,
+		);
 		if (records.length < 2)
 			throw new Error(
 				"Fewer than two eligible current embeddings; check solo tags and source scope",
@@ -192,7 +194,7 @@ export async function extract(output: string, request: object) {
 		for (let start = 0; start < ids.length; start += options.batchSize) {
 			const batch = ids.slice(start, start + options.batchSize);
 			const cursors = new Map(batch.map((id) => [id, 0]));
-			const rows = neighborRowsSchema.parse(
+			const rows = neighborRowsSchema.assert(
 				(await client.query(query, [...parameters, k, batch])).rows,
 			);
 			for (const row of rows) {
@@ -239,7 +241,7 @@ export async function extract(output: string, request: object) {
 		}
 		const audits = [];
 		for (const position of samples) {
-			const rows = neighborRowsSchema.parse(
+			const rows = neighborRowsSchema.assert(
 				(
 					await client.query(
 						neighborQuery(condition, parameters.length, true),

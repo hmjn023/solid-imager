@@ -1,5 +1,4 @@
 import { thumbnailTransitionName } from "./media-transition";
-import Check from "@lucide/solid/icons/check";
 import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import {
@@ -11,7 +10,7 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
-import { cn } from "../utils/cn";
+
 import { MediaGridSelectionControlContext } from "./media-grid-item";
 import { createMediaPreviewSelectHandler } from "./media-preview-selection";
 import { MediaTileGrid } from "./media-tile-grid";
@@ -199,14 +198,14 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 												})
 									}
 									aria-pressed={selected() ? "true" : "false"}
-									class={cn(
+									class={[
 										"absolute top-1.5 left-1.5 z-20 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs outline-none motion-safe:transition-all focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
 										selected()
 											? "border-primary bg-primary text-primary-foreground opacity-100"
 											: bulkActive()
 												? "border-white/90 bg-black/45 text-white opacity-100 hover:bg-black/65"
 												: "border-white/90 bg-black/45 text-white opacity-0 hover:bg-black/65 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100",
-									)}
+									]}
 									data-media-select-button={media.id}
 									onClick={(event) => {
 										event.preventDefault();
@@ -222,17 +221,26 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 									}}
 									type="button"
 								>
-									<Check
+									{/* Keep the repeated tile controls static during hydration. */}
+									<svg
 										aria-hidden="true"
-										class={cn(
+										width="14"
+										height="14"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										class={[
 											"motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
 											selected()
 												? "opacity-100"
 												: "opacity-80 motion-safe:scale-75",
-										)}
-										size={14}
+										]}
 										stroke-width={selected() ? 2.75 : 2}
-									/>
+									>
+										<path d="M20 6 9 17l-5-5" />
+									</svg>
 								</button>
 							</Show>
 							<Show when={!disableContextMenu() && menus.hasActions(media)}>

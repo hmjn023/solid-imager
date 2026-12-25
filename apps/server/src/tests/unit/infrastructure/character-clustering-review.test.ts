@@ -62,7 +62,7 @@ describe("saved character clustering review", () => {
 		});
 		expect(runs[0]).not.toHaveProperty("graphSnapshot");
 		const result = await service.listGroups(
-			clusteringGroupsRequestSchema.parse({ runId, limit: 2 }),
+			clusteringGroupsRequestSchema.assert({ runId, limit: 2 }),
 		);
 		expect(result.total).toBe(16);
 		expect(result.groups).toHaveLength(2);
@@ -79,18 +79,18 @@ describe("saved character clustering review", () => {
 		]);
 		expect(new Set(group.previews.map((image) => image.id)).size).toBe(6);
 		const page = await service.listGroups(
-			clusteringGroupsRequestSchema.parse({ runId, offset: 2, limit: 2 }),
+			clusteringGroupsRequestSchema.assert({ runId, offset: 2, limit: 2 }),
 		);
 		expect(page.groups.map((item) => item.id)).toEqual([2, 3]);
 	});
 	it("searches labels and filenames, pages noise, compares by stable image identity", async () => {
 		const { service, runId, comparisonRunId, records } = await setup();
 		const filtered = await service.listGroups(
-			clusteringGroupsRequestSchema.parse({ runId, query: "alice" }),
+			clusteringGroupsRequestSchema.assert({ runId, query: "alice" }),
 		);
 		expect(filtered.groups.map((group) => group.id)).toEqual([0]);
 		const detail = await service.listMedia(
-			clusteringMediaRequestSchema.parse({
+			clusteringMediaRequestSchema.assert({
 				runId,
 				comparisonRunId,
 				clusterId: 0,
@@ -106,7 +106,7 @@ describe("saved character clustering review", () => {
 		).toBe(-1);
 		expect(detail.media[0]).not.toHaveProperty("embeddingId");
 		const noise = await service.listMedia(
-			clusteringMediaRequestSchema.parse({
+			clusteringMediaRequestSchema.assert({
 				runId,
 				comparisonRunId,
 				clusterId: -1,
@@ -119,7 +119,7 @@ describe("saved character clustering review", () => {
 		expect(noise.media).toHaveLength(2);
 		expect(noise.media[0]?.comparisonClusterId).toBe(2);
 		const image = await service.listMedia(
-			clusteringMediaRequestSchema.parse({
+			clusteringMediaRequestSchema.assert({
 				runId,
 				clusterId: -1,
 				query: "image-199",
@@ -181,7 +181,7 @@ describe("saved character clustering review", () => {
 		});
 		await expect(
 			service.listGroups(
-				clusteringGroupsRequestSchema.parse({ runId, comparisonRunId }),
+				clusteringGroupsRequestSchema.assert({ runId, comparisonRunId }),
 			),
 		).rejects.toThrow("同じ対象画像");
 	});

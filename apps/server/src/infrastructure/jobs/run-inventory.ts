@@ -1,9 +1,8 @@
 import type { batchParentJobTypes } from "@solid-imager/core/jobs";
-import type { z } from "zod";
 import type { workerJobSchema } from "./job-payloads";
 
 type RunType =
-	| z.infer<typeof workerJobSchema>["type"]
+	| (typeof workerJobSchema.infer)["type"]
 	| (typeof batchParentJobTypes)[number]
 	| "import_batch_target";
 export const runDestinations = {

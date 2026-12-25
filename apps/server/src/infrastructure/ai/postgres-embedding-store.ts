@@ -69,7 +69,8 @@ export class PostgresEmbeddingStore
 	) {}
 
 	async get(mediaId: string): Promise<ImageEmbedding | null> {
-		const [row] = await this.database
+		const executor: DrizzleExecutor = this.database;
+		const [row] = await executor
 			.select()
 			.from(imageEmbeddings)
 			.where(
@@ -82,7 +83,7 @@ export class PostgresEmbeddingStore
 		return row
 			? {
 					mediaId: row.mediaId,
-					vector: embeddingVectorSchema.parse(row.embedding),
+					vector: embeddingVectorSchema.assert(row.embedding),
 					model: row.model,
 					version: row.version,
 					mediaModifiedAt: row.mediaModifiedAt,
@@ -94,7 +95,7 @@ export class PostgresEmbeddingStore
 		record: ImageEmbedding,
 		owner?: VectorJobAttempt,
 	): Promise<void> {
-		const embedding = embeddingVectorSchema.parse(record.vector);
+		const embedding = embeddingVectorSchema.assert(record.vector);
 		if (
 			record.model !== EMBEDDING_GEMMA_MODEL ||
 			record.version !== EMBEDDING_GEMMA_VERSION
@@ -119,7 +120,7 @@ export class PostgresEmbeddingStore
 
 	/** A raw distance ORDER BY lets pgvector stop its HNSW scan at the requested limit. */
 	async nearestRelated(vector: number[], anchorId: string, limit: number) {
-		const literal = `[${embeddingVectorSchema.parse(vector).join(",")}]`;
+		const literal = `[${embeddingVectorSchema.assert(vector).join(",")}]`;
 		const distance = sql<number>`${imageEmbeddings.embedding} <=> ${literal}::vector`;
 		return this.database.transaction(async (tx) => {
 			await tx.execute(sql`select set_config('hnsw.ef_search', ${String(limit)}, true),
@@ -156,7 +157,7 @@ export class PostgresEmbeddingStore
 		vector: number[],
 		options: Parameters<IEmbeddingStore["search"]>[1],
 	) {
-		const literal = `[${embeddingVectorSchema.parse(vector).join(",")}]`;
+		const literal = `[${embeddingVectorSchema.assert(vector).join(",")}]`;
 		const scope = options.scope ?? "media";
 		return searchVectors(this.database, {
 			...options,

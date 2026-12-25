@@ -1,15 +1,16 @@
+import "@solid-imager/core/ark-config";
 import {
 	canRetryJob,
 	canCancelJobType,
 	canDeleteJob,
-	jobIdRequestSchema,
 	type JobDto,
 } from "@solid-imager/core/jobs";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import type { JobBulkAction } from "./jobs/jobs-filters";
-import { z } from "zod";
 
-export const jobSelectionSearchSchema = z.object({
-	jobId: jobIdRequestSchema.shape.id.optional(),
+export const jobSelectionSearchSchema = type({
+	"jobId?": uuidSchema,
 });
 
 type JobSelectionCandidate = Pick<JobDto, "id" | "status"> &

@@ -187,7 +187,7 @@ export default defineConfig({
 			"@tanstack/solid-router",
 			"solid-js",
 			"@solidjs/web",
-			"zod",
+			"arktype",
 		],
 	},
 	server: {

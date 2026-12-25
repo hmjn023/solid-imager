@@ -1,194 +1,192 @@
-import { z } from "zod";
-import {
-	downloadItemSchema as coreDownloadItemSchema,
-	ugoiraMetadataSchema,
-} from "@solid-imager/core/media";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
+import { ugoiraMetadataSchema } from "@solid-imager/core/media";
 import {
 	authorPlatformSchema,
 	submitAuthorAccountVerificationSchema,
 } from "@solid-imager/core/authors";
+import {
+	httpUrlSchema,
+	isSafeRecord,
+	isoDatetimeSchema,
+	urlSchema,
+} from "@solid-imager/core/primitives";
+
+const nonNegIntSchema = type("0 <= number.integer <= 9007199254740991");
+
+const selectedSourceIdsSchema = type({
+	"+": "ignore",
+	"[string]": "string",
+}).narrow(isSafeRecord);
 
 export const submitAccountVerificationMessageSchema =
-	submitAuthorAccountVerificationSchema.extend({
-		type: z.literal("SUBMIT_ACCOUNT_VERIFICATION"),
+	submitAuthorAccountVerificationSchema.merge({
+		type: "'SUBMIT_ACCOUNT_VERIFICATION'",
 	});
 
-export const authorSchema = z.object({
-	name: z.string(),
-	accountId: z.string().nullable().optional(),
-	remoteId: z.string().nullable().optional(),
-	profileUrl: z.url().optional(),
-	observedAt: z.iso.datetime().optional(),
-	platform: authorPlatformSchema.optional(),
+export const authorSchema = type({
+	name: "string",
+	"accountId?": "string | null",
+	"remoteId?": "string | null",
+	"profileUrl?": urlSchema,
+	"observedAt?": isoDatetimeSchema,
+	"platform?": authorPlatformSchema,
 });
 
-export type Author = z.infer<typeof authorSchema>;
+export type Author = typeof authorSchema.infer;
 
-export const downloadItemSchema = z.object({
+export const downloadItemSchema = type({
 	// Required for download
-	targetUrl: z.string(),
-	previewUrl: coreDownloadItemSchema.shape.previewUrl,
+	targetUrl: "string",
+	"previewUrl?": httpUrlSchema,
 
 	// Metadata
-	description: z.string().nullable().optional(),
-	createdAt: z.string().optional(),
-	ugoira: ugoiraMetadataSchema.optional(),
+	"description?": "string | null",
+	"createdAt?": "string",
+	"ugoira?": ugoiraMetadataSchema,
 
 	// Relations
-	sourceUrls: z.array(z.string()).optional(),
-	authors: z.array(authorSchema).optional(),
-	tags: z
-		.array(
-			z.object({
-				name: z.string(),
-				type: z.enum(["positive", "negative"]).optional(),
-				confidence: z.number().optional(),
-				source: z.string().optional(),
-			}),
-		)
-		.optional(),
-	characters: z
-		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-				confidence: z.number().optional(),
-				linkedIps: z.array(z.string()).optional(),
-				source: z.string().optional(),
-			}),
-		)
-		.optional(),
-	ips: z
-		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-				confidence: z.number().optional(),
-				source: z.string().optional(),
-			}),
-		)
-		.optional(),
+	"sourceUrls?": "string[]",
+	"authors?": authorSchema.array(),
+	"tags?": type({
+		name: "string",
+		"type?": "'positive' | 'negative'",
+		"confidence?": "number",
+		"source?": "string",
+	}).array(),
+	"characters?": type({
+		name: "string",
+		"description?": "string | null",
+		"confidence?": "number",
+		"linkedIps?": "string[]",
+		"source?": "string",
+	}).array(),
+	"ips?": type({
+		name: "string",
+		"description?": "string | null",
+		"confidence?": "number",
+		"source?": "string",
+	}).array(),
 
 	// Technical
-	cookies: z.array(z.any()).optional(),
-	userAgent: z.string().optional(),
+	"cookies?": "unknown[]",
+	"userAgent?": "string",
 });
 
-export type DownloadItem = z.infer<typeof downloadItemSchema>;
+export type DownloadItem = typeof downloadItemSchema.infer;
 
-export const downloadMessageSchema = z.object({
-	type: z.literal("DOWNLOAD"),
+export const downloadItemArraySchema = downloadItemSchema.array();
+
+export const downloadMessageSchema = type({
+	type: "'DOWNLOAD'",
 	data: downloadItemSchema,
 });
 
-export type DownloadMessage = z.infer<typeof downloadMessageSchema>;
+export type DownloadMessage = typeof downloadMessageSchema.infer;
 
-export const downloadBulkMessageSchema = z.object({
-	type: z.literal("DOWNLOAD_BULK"),
-	data: z.array(downloadItemSchema),
+export const downloadBulkMessageSchema = type({
+	type: "'DOWNLOAD_BULK'",
+	data: downloadItemArraySchema,
 });
 
-export type DownloadBulkMessage = z.infer<typeof downloadBulkMessageSchema>;
+export type DownloadBulkMessage = typeof downloadBulkMessageSchema.infer;
 
-export const postDownloadMessageSchema = z.object({
-	type: z.literal("POST_DOWNLOAD"),
+export const postDownloadMessageSchema = type({
+	type: "'POST_DOWNLOAD'",
 	data: downloadItemSchema,
 });
 
-export type PostDownloadMessage = z.infer<typeof postDownloadMessageSchema>;
+export type PostDownloadMessage = typeof postDownloadMessageSchema.infer;
 
-export const postBulkMessageSchema = z.object({
-	type: z.literal("POST_BULK"),
-	data: z.array(downloadItemSchema),
+export const postBulkMessageSchema = type({
+	type: "'POST_BULK'",
+	data: downloadItemArraySchema,
 });
 
-export type PostBulkMessage = z.infer<typeof postBulkMessageSchema>;
+export type PostBulkMessage = typeof postBulkMessageSchema.infer;
 
-export const mediaSourceSchema = z.object({
-	id: z.string(),
-	name: z.string(),
-	type: z.string(),
+export const mediaSourceSchema = type({
+	id: "string",
+	name: "string",
+	type: "string",
 });
 
-export type MediaSource = z.infer<typeof mediaSourceSchema>;
+export type MediaSource = typeof mediaSourceSchema.infer;
 
 /** One persisted settings object prevents the active URL and server selections tearing apart. */
-export const connectionSettingsSchema = z.object({
-	apiUrl: z
-		.url()
-		.refine((url) => ["http:", "https:"].includes(new URL(url).protocol)),
-	generation: z.number().int().nonnegative(),
-	selectedSourceIds: z.record(z.string(), z.string()),
+export const connectionSettingsSchema = type({
+	apiUrl: httpUrlSchema,
+	generation: nonNegIntSchema,
+	selectedSourceIds: selectedSourceIdsSchema,
 });
-export type ConnectionSettings = z.infer<typeof connectionSettingsSchema>;
-export const sourcesResponseSchema = z.discriminatedUnion("success", [
-	z.object({
-		success: z.literal(true),
-		apiUrl: z.string(),
-		generation: z.number().int().nonnegative(),
-		sources: z.array(mediaSourceSchema),
-		selectedSourceId: z.string().nullable(),
-	}),
-	z.object({ success: z.literal(false), error: z.string() }),
-]);
-export type SourcesResponse = z.infer<typeof sourcesResponseSchema>;
-export const setApiUrlMessageSchema = z.object({
-	type: z.literal("SET_API_URL"),
-	apiUrl: connectionSettingsSchema.shape.apiUrl,
+export type ConnectionSettings = typeof connectionSettingsSchema.infer;
+
+export const sourcesResponseSchema = type({
+	success: "true",
+	apiUrl: "string",
+	generation: nonNegIntSchema,
+	sources: mediaSourceSchema.array(),
+	selectedSourceId: "string | null",
+}).or({
+	success: "false",
+	error: type.string,
 });
-export const setSourceMessageSchema = z.object({
-	type: z.literal("SET_SOURCE"),
-	apiUrl: connectionSettingsSchema.shape.apiUrl,
-	generation: z.number().int().nonnegative(),
-	sourceId: z.string(),
+export type SourcesResponse = typeof sourcesResponseSchema.infer;
+
+export const setApiUrlMessageSchema = type({
+	type: "'SET_API_URL'",
+	apiUrl: httpUrlSchema,
 });
 
-export const getSourcesMessageSchema = z.object({
-	type: z.literal("GET_SOURCES"),
+export const setSourceMessageSchema = type({
+	type: "'SET_SOURCE'",
+	apiUrl: httpUrlSchema,
+	generation: nonNegIntSchema,
+	sourceId: "string",
 });
 
-export type GetSourcesMessage = z.infer<typeof getSourcesMessageSchema>;
-
-export const getCookiesMessageSchema = z.object({
-	type: z.literal("GET_COOKIES"),
-	url: z.string(),
+export const getSourcesMessageSchema = type({
+	type: "'GET_SOURCES'",
 });
 
-export type GetCookiesMessage = z.infer<typeof getCookiesMessageSchema>;
+export type GetSourcesMessage = typeof getSourcesMessageSchema.infer;
 
-export const getMetadataMessageSchema = z.object({
-	type: z.literal("GET_METADATA"),
+export const getCookiesMessageSchema = type({
+	type: "'GET_COOKIES'",
+	url: "string",
 });
 
-export type GetMetadataMessage = z.infer<typeof getMetadataMessageSchema>;
+export type GetCookiesMessage = typeof getCookiesMessageSchema.infer;
 
-export const downloadJsonMessageSchema = z.object({
-	type: z.literal("DOWNLOAD_JSON_FROM_POPUP"),
+export const getMetadataMessageSchema = type({
+	type: "'GET_METADATA'",
 });
 
-export type DownloadJsonMessage = z.infer<typeof downloadJsonMessageSchema>;
+export type GetMetadataMessage = typeof getMetadataMessageSchema.infer;
 
-export const messageSchema = z.discriminatedUnion("type", [
-	downloadMessageSchema,
-	downloadBulkMessageSchema,
-	postDownloadMessageSchema,
-	postBulkMessageSchema,
-]);
+export const downloadJsonMessageSchema = type({
+	type: "'DOWNLOAD_JSON_FROM_POPUP'",
+});
 
-export type Message = z.infer<typeof messageSchema>;
+export type DownloadJsonMessage = typeof downloadJsonMessageSchema.infer;
 
-export const extendedMessageSchema = z.discriminatedUnion("type", [
-	submitAccountVerificationMessageSchema,
-	downloadMessageSchema,
-	downloadBulkMessageSchema,
-	postDownloadMessageSchema,
-	postBulkMessageSchema,
-	getSourcesMessageSchema,
-	setApiUrlMessageSchema,
-	setSourceMessageSchema,
-	getMetadataMessageSchema,
-	downloadJsonMessageSchema,
-	getCookiesMessageSchema,
-]);
+export const messageSchema = downloadMessageSchema
+	.or(downloadBulkMessageSchema)
+	.or(postDownloadMessageSchema)
+	.or(postBulkMessageSchema);
 
-export type ExtendedMessage = z.infer<typeof extendedMessageSchema>;
+export type Message = typeof messageSchema.infer;
+
+export const extendedMessageSchema = submitAccountVerificationMessageSchema
+	.or(downloadMessageSchema)
+	.or(downloadBulkMessageSchema)
+	.or(postDownloadMessageSchema)
+	.or(postBulkMessageSchema)
+	.or(getSourcesMessageSchema)
+	.or(setApiUrlMessageSchema)
+	.or(setSourceMessageSchema)
+	.or(getMetadataMessageSchema)
+	.or(downloadJsonMessageSchema)
+	.or(getCookiesMessageSchema);
+
+export type ExtendedMessage = typeof extendedMessageSchema.infer;

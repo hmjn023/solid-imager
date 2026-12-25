@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import type { SimilarityScope } from "@solid-imager/core/search";
 import type { SimilarMediaScore } from "@solid-imager/core/tagging";
 import { bindJsonb, type DrizzleExecutor } from "@solid-imager/db";
@@ -10,7 +11,11 @@ import {
 	regionProcessingStates,
 } from "@solid-imager/db/schema";
 import { and, sql, type SQL } from "drizzle-orm";
-import { z } from "zod";
+import {
+	coercedIntSchema,
+	coercedNumberSchema,
+} from "@solid-imager/core/primitives";
+import { type } from "arktype";
 
 type Search = {
 	space: "ccip" | "gemma2";
@@ -26,15 +31,13 @@ type Search = {
 	limit: number;
 	offset: number;
 };
-const rowsSchema = z.array(
-	z.object({
-		mediaId: z.uuid(),
-		matchedRegionId: z.uuid().nullable(),
-		matchedKind: z.enum(["full", "manual", "person"]),
-		cosineDistance: z.coerce.number(),
-		total: z.coerce.number().int(),
-	}),
-);
+const rowsSchema = type({
+	mediaId: "string.uuid",
+	matchedRegionId: "string.uuid | null",
+	matchedKind: "'full' | 'manual' | 'person'",
+	cosineDistance: coercedNumberSchema,
+	total: coercedIntSchema,
+}).array();
 
 function branch(q: Search, crop: boolean, approximate: boolean) {
 	const ccip = q.space === "ccip";
@@ -121,7 +124,7 @@ async function readRanking(
 		.orderBy(sql`cosine_distance,media_id`)
 		.limit(cap ?? q.limit)
 		.offset(cap ? 0 : q.offset);
-	const rows = rowsSchema.parse(await query);
+	const rows = rowsSchema.assert(await query);
 	return {
 		scores: rows.map(
 			({ mediaId, matchedRegionId, matchedKind, cosineDistance }) => ({

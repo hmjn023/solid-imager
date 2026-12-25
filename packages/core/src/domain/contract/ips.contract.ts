@@ -1,7 +1,9 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
 import { ipSchema } from "../ips/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const ipsContract = {
 	list: oc
@@ -14,7 +16,7 @@ export const ipsContract = {
 				description: "登録済みのIPを一覧で取得します。",
 			}),
 		)
-		.output(z.array(ipSchema)),
+		.output(ipSchema.array()),
 
 	get: oc
 		.meta(
@@ -26,7 +28,7 @@ export const ipsContract = {
 				description: "UUIDで指定したIPの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(ipSchema),
 
 	create: oc
@@ -40,9 +42,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				name: z.string(),
-				description: z.string().optional(),
+			type({
+				name: "string",
+				"description?": "string",
 			}),
 		)
 		.output(ipSchema),
@@ -58,12 +60,12 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
-				data: z.object({
-					name: z.string().optional(),
-					description: z.string().optional(),
-				}),
+			type({
+				id: uuidSchema,
+				data: {
+					"name?": "string",
+					"description?": "string",
+				},
 			}),
 		)
 		.output(ipSchema),
@@ -78,7 +80,7 @@ export const ipsContract = {
 				description: "UUIDで指定したIPを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(type({ id: uuidSchema })),
 
 	listForMedia: oc
 		.meta(
@@ -91,8 +93,8 @@ export const ipsContract = {
 					"指定したメディアに関連付けられているIPを一覧で取得します。",
 			}),
 		)
-		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(ipSchema)),
+		.input(type({ mediaId: uuidSchema }))
+		.output(ipSchema.array()),
 
 	addToMedia: oc
 		.meta(
@@ -105,9 +107,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				ipId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				ipId: uuidSchema,
 			}),
 		),
 
@@ -122,9 +124,9 @@ export const ipsContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				ipId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				ipId: uuidSchema,
 			}),
 		),
 };

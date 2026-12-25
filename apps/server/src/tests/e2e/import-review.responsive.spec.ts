@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import {
 	pixivDownloadItem,
@@ -6,7 +7,6 @@ import {
 import { danbooruPostSchema } from "@solid-imager/core/danbooru";
 import { mediaThumbnailPath } from "@solid-imager/core/http";
 import { pendingImportJobSchema } from "@solid-imager/core/media";
-import { z } from "zod";
 import { apiRequest, apiRequestInput, apiRoute, routeApi } from "./support/api";
 import {
 	E2E_PRIMARY_MEDIA_ID,
@@ -40,7 +40,7 @@ test("import inbox previews the full image and details without changing the sele
 	expect(response.ok()).toBe(true);
 	const list = await apiRequest(page.request, "imports/listPending");
 	expect(list.ok()).toBe(true);
-	const pending = z.array(pendingImportJobSchema).parse(await list.json());
+	const pending = pendingImportJobSchema.array().assert(await list.json());
 	const jobs = pending.filter((job) =>
 		items.some((item) => item.description === job.item.description),
 	);
@@ -182,7 +182,7 @@ test("import inbox previews Pixiv originals and ugoira through the image proxy",
 	expect(response.ok()).toBe(true);
 	const list = await apiRequest(page.request, "imports/listPending");
 	expect(list.ok()).toBe(true);
-	const pending = z.array(pendingImportJobSchema).parse(await list.json());
+	const pending = pendingImportJobSchema.array().assert(await list.json());
 	const jobs = pending.filter((job) =>
 		items.some((item) => item.targetUrl === job.item.targetUrl),
 	);
@@ -269,7 +269,7 @@ test("import inbox shows Danbooru video posters and plays the original on demand
 		const id = Number(apiRequestInput(route.request(), "danbooru/getPost").id);
 		loadedPosts.push(id);
 		return route.fulfill({
-			json: danbooruPostSchema.parse({
+			json: danbooruPostSchema.assert({
 				...legacy,
 				sampleUrl: null,
 				fileExt: "webm",
@@ -304,7 +304,7 @@ test("import inbox shows Danbooru video posters and plays the original on demand
 	const response = await apiRequest(page.request, "imports/bulkAdd", { items });
 	expect(response.ok()).toBe(true);
 	const list = await apiRequest(page.request, "imports/listPending");
-	const pending = z.array(pendingImportJobSchema).parse(await list.json());
+	const pending = pendingImportJobSchema.array().assert(await list.json());
 	const jobs = pending.filter((job) =>
 		items.some((item) => item.targetUrl === job.item.targetUrl),
 	);

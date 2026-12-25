@@ -1,14 +1,8 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
 
 /** Sort keys supported by media collections and saved search presets. */
-export const mediaSortSchema = z.enum([
-	"date",
-	"modifiedAt",
-	"indexedAt",
-	"name",
-	"size",
-	"resolution",
-	"rating",
-	"viewCount",
-]);
-export type MediaSort = z.infer<typeof mediaSortSchema>;
+export const mediaSortSchema = type(
+	"'date' | 'modifiedAt' | 'indexedAt' | 'name' | 'size' | 'resolution' | 'rating' | 'viewCount'",
+);
+export type MediaSort = typeof mediaSortSchema.infer;

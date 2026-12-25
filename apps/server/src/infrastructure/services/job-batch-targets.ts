@@ -1,10 +1,8 @@
 import {
 	batchTargetsSchema,
 	importAiStages,
-	importStageTypeSchema,
 	type ImportWorkProgress,
 	type JobStatus,
-	jobTerminalStatusSchema,
 } from "@solid-imager/core/jobs";
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -19,9 +17,20 @@ const IMPORT_WORK_STAGES = [
 ] as const;
 const IMPORT_TARGET_PROGRESS_UNITS = IMPORT_WORK_STAGES.length + 1;
 
+const JOB_TERMINAL_STATUSES = ["completed", "failed", "cancelled"] as const;
+const IMPORT_STAGE_TYPES = [
+	"downloadImage",
+	"import_upload",
+	"import_register",
+	"processMedia",
+	"auto_tagging",
+	"extract_embedding_vector",
+	"extract_ccip_vector",
+] as const;
+
 function importWorkQuery(batchIds: string[]) {
 	const work = alias(jobs, "import_work");
-	const settledWork = inArray(work.status, jobTerminalStatusSchema.options);
+	const settledWork = inArray(work.status, [...JOB_TERMINAL_STATUSES]);
 	const stages = IMPORT_WORK_STAGES.flatMap((types, index) =>
 		types.map((type) => sql`WHEN ${type} THEN ${index}::int`),
 	);
@@ -36,7 +45,7 @@ function importWorkQuery(batchIds: string[]) {
 				"work_settled",
 			),
 			units: sql<number>`CASE
-				WHEN ${inArray(jobs.status, jobTerminalStatusSchema.options)} THEN ${IMPORT_TARGET_PROGRESS_UNITS}::int
+				WHEN ${inArray(jobs.status, [...JOB_TERMINAL_STATUSES])} THEN ${IMPORT_TARGET_PROGRESS_UNITS}::int
 				ELSE count(DISTINCT ${stage}) FILTER (WHERE ${settledWork})
 			END`.as("progress_units"),
 		})
@@ -117,7 +126,7 @@ export async function listImportWorkProgress(batchIds: string[]) {
 async function listImportStages(id: string) {
 	const target = alias(jobs, "import_target");
 	const batch = alias(jobs, "import_batch");
-	const types = importStageTypeSchema.options;
+	const types = [...IMPORT_STAGE_TYPES];
 	// Follow parent IDs so legacy work with string-encoded payloads is counted too.
 	const stages = await db
 		.select({
@@ -228,7 +237,7 @@ export async function listBatchTargets(input: {
 		db.select({ total: sql<number>`count(*)::int` }).from(expanded),
 		listImportStages(input.id),
 	]);
-	return batchTargetsSchema.parse({
+	return batchTargetsSchema.assert({
 		items,
 		total: counts[0]?.total ?? 0,
 		...(stages.length > 0 && { stages }),

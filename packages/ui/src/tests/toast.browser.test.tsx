@@ -4,6 +4,25 @@ import { page, userEvent } from "vitest/browser";
 import { toast, Toaster } from "../primitives/toast";
 import { renderComponent } from "./render-component";
 
+test("opens the notification region for the first toast after mount", async ({
+	onTestFinished,
+}) => {
+	const dispose = renderComponent(() => <Toaster />);
+	onTestFinished(() => {
+		toast.dismiss("after-mount");
+		dispose();
+	});
+	await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+	expect(document.querySelector(".toast-notifications")).toBeNull();
+
+	toast.loading("Indexing", { id: "after-mount" });
+	const region = page.getByRole("region", { name: t("toast.notifications") });
+	await expect.element(region.getByText("Indexing")).toBeVisible();
+	toast.success("Ready", { id: "after-mount" });
+	await expect.element(region.getByText("Ready")).toBeVisible();
+	await expect.element(region.getByRole("listitem")).toHaveLength(1);
+});
+
 test("updates an early loading toast and restores focus after its action", async ({
 	onTestFinished,
 }) => {

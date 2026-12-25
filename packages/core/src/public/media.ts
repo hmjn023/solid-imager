@@ -47,6 +47,7 @@ export {
 	mediaSearchRequestSchema,
 	mediaSearchResponseSchema,
 	mediaSourceIdSchema,
+	parseMediaSearchResponse,
 	pendingImportJobSchema,
 	relatedMediaReasonSchema,
 	relatedMediaRequestSchema,

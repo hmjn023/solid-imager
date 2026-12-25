@@ -1,5 +1,3 @@
-import { z } from "zod";
-import { en, ja } from "zod/locales";
 import { createTranslator, type Locale } from "@solid-imager/i18n";
 
 const STORAGE_KEY = "solid-imager.locale";
@@ -19,7 +17,6 @@ export async function initializeExtensionLocale(): Promise<Locale> {
 		locale = "ja";
 	}
 	t = createTranslator(locale);
-	z.config(locale === "ja" ? ja() : en());
 	return locale;
 }
 

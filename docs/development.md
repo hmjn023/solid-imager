@@ -122,6 +122,33 @@ ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle 
 bun run --cwd apps/server test:postgres-recovery
 ```
 
+## ArkType による検証
+
+アプリの入力・出力・設定・ジョブには `@solid-imager/core/validation` を使う。Core 内では相対 import する。型は `ark.Input<typeof schema>` と `ark.Output<typeof schema>` から導出する。共通モジュールは初回利用時に ArkType の検証処理を組み立てて再利用し、Standard Schema と JSON Schema の両方を提供する。日付やバイナリの公開形式、入力の既定値、未知キーの扱いは `packages/core/src/validation/schema.test.ts` で確認できる。
+
+メディア検索などの出力は `new OutputSchema(公開用スキーマ, 検証用スキーマ)` で事前コンパイルした検証処理に切り替える。サーバーの Vite ビルドでは `packages/core/src/domain/` 配下で `arktype` を直接 import する定義を `@ark/aot` で変換する。通常版と Bun AOT 版がこの処理を共有する。再帰や動的な合成が必要な共通モジュールは ArkType のランタイムを使う。
+
+検索条件では、入れ子がなく既定値がすべて指定されたグループを `domain/search/flat-group.ts` の事前コンパイル済みスキーマで検証する。省略値・余分なキー・入れ子・不正な値があるときは `criteria.ts` の再帰処理に戻り、既定値の補完やエラーの位置を維持する。条件の形式を変更するときは `criteria.test.ts` で両経路の結果を照合する。
+
+公開フィールドを変更するときは契約から両方の定義をたどり、各領域の `*-output.test.ts` で変換結果と拒否条件を照合する。メディア検索の場合は `packages/core/src/domain/media/` の `schemas.ts` と `media-output.ts` を一緒に更新する。OpenAPI・HTTP・MCP・WebMCP は共通の `schemaConverter` を使う。`bun run --cwd apps/server openapi:generate` の差分と `mcp.spec.ts` の検索結果も確認する。
+
+CLI の引数定義は `apps/cli/src/command-schema.ts` が JSON Schema から Incur 用に変換する。Incur と MCP SDK は内部で Zod を使うため、推移的依存はロックファイルに残る。
+
+## Bun 1.5 の実験的な AOT でサーバーを起動
+
+通常のセットアップと DB マイグレーションを済ませ、リポジトリルートで実行する。
+
+```bash
+bun run --cwd apps/server build:aot
+bun run --cwd apps/server start:aot
+```
+
+`build:aot` は通常の本番ビルド後に Nitro のエントリーをコンパイルし、公開ファイル、PGlite の拡張、`dghs-imgutils-rs` のランタイムファイルを埋め込む。生成した `apps/server/.output/server/imager-aot` を同じ OS・アーキテクチャと互換性のある実行環境にコピーし、配置先で `./imager-aot` を起動する。画面配信・検索・静止画の取り込みとサムネイル生成には、外部の Bun や `node_modules` は不要。DB、設定、メディアは別途用意する。通常の `build` で `.output` を作り直した場合は `build:aot` を再実行する。
+
+動画処理には `ffmpeg` と `ffprobe` を実行環境に用意する。
+
+AI 推論は通常版と同じく別プロセスでネイティブモジュールを実行する。AOT 版は同じ実行ファイルを `--inference-worker` 付きで起動し、子プロセス内で埋め込みモジュールを読み込む。外部の Bun は不要。推論モデルと対応する ONNX Runtime は別途用意する。CPU での動作確認にはモデルキャッシュを用意し、`bun run bench tagging --smoke --prebuilt aot` と `bun run bench embedding --smoke --prebuilt aot` を使う。比較時は `aot` を `bun` に変更する。
+
 ## mise でサービスを起動
 
 Linux で mise 2026.11.10 以降、Docker または Podman、`curl` を用意します。ルートの `.env` に `DB_HOST=127.0.0.1`、`POSTGRES_DB`、`POSTGRES_USER`、`POSTGRES_PASSWORD` を設定します。作成済みの DB には初期化時の認証情報を指定します。従来の `DB_DATABASE`、`DB_USER`、`DB_PASSWORD` を使っていた場合は、mise の PostgreSQL 用に同じ値を `POSTGRES_*` に移します。初回とアプリのコード変更後は、リポジトリルートでサーバーをビルドします。
@@ -171,6 +198,18 @@ bun run bench jobs
 bun run bench compare <変更前の結果ディレクトリ> <変更後の結果ディレクトリ>
 ```
 
+通常版と AOT 版は、同じ `build:aot` で生成したサーバーを使って比較できる。
+
+```sh
+bun run --cwd apps/server build:aot
+bun run bench jobs --prebuilt bun
+bun run bench jobs --prebuilt aot
+bun run bench api --postgres --prebuilt bun --size 1000 --seconds 1
+bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
+```
+
+`--prebuilt` はサーバーの再ビルドを省略する。ソースを変更したら計測前に再ビルドする。DB とメディアは各回で一時領域に用意し、実行方式は `manifest.json` の `runtime` に記録する。`api`、`import`、`web`、`memory` などにも指定できる。`db` と `vector` はサーバーを通らないため対象外。
+
 `all` は db、api、web、jobs の順に実行する。計測ごとに一時領域を作り、専用の DB、設定、画像、サムネイルを使う。サーバーは本番ビルドを loopback で起動し、初期同期を待つ。普段使っている DB の接続情報は不要。比較時は他の負荷を止め、同じマシンで同じコマンドを実行する。合成画像は16種類の単純な図形を使うため、実際の写真や大きなイラストの処理時間とは差が出る。
 
 | コマンド | 計測区間と条件 |
@@ -187,7 +226,7 @@ bun run bench compare <変更前の結果ディレクトリ> <変更後の結果
 以下は `all` に含まれない。個別に `--smoke` を指定できる。
 
 - `bun run bench vector` は固定の768次元ベクトルを登録して既知の近傍10件を検証する。推論は含めない。
-- `bun run bench db --postgres` と `bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
+- `bun run bench api --postgres`、`bun run bench db --postgres`、`bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。`api --postgres` ではサーバーも同じ一時クラスターに Bun.SQL で接続し、既存の DB や mise デーモンは使用しない。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
 - `bun run bench memory --size 10000 --seed 42` はビューアー開閉、隣の画像との往復、検索一覧と詳細の往復を別々の Chromium コンテキストで実行する。5回の予熱後、0〜100回を10回ごとに500ms待って強制GCを2回実行し、JSヒープ、DOMノード数、イベントリスナー数、ドキュメント数、LinuxではサーバーのRSSも記録する。`samples.jsonl` は時系列、`.delta` は最終値と予熱後の差。`--smoke` は予熱1回、計測2回。
 - `bun run bench tauri` は E2E の Tauri SPA を Chromium で実行する。ネイティブ WebView と IPC の時間は含まない。
 - `bun run bench import` は新規ローカルソース登録から初期同期完了までを測り、ファイル名と件数を確認する。後続ジョブの完了時間は含まない。

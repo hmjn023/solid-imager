@@ -1,17 +1,19 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
 import {
 	characterSchema,
-	startCharacterClusteringSchema,
-	newCharacterSchema,
-	updateCharacterSchema,
-	clusteringRunSummarySchema,
 	clusteringGroupsRequestSchema,
 	clusteringGroupsResponseSchema,
 	clusteringMediaRequestSchema,
 	clusteringMediaResponseSchema,
+	clusteringRunSummarySchema,
+	newCharacterSchema,
+	startCharacterClusteringSchema,
+	updateCharacterSchema,
 } from "../characters/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const charactersContract = {
 	startClustering: oc
@@ -26,7 +28,7 @@ export const charactersContract = {
 			}),
 		)
 		.input(startCharacterClusteringSchema)
-		.output(z.object({ jobId: z.uuid() })),
+		.output(type({ jobId: uuidSchema })),
 	clusteringRuns: oc
 		.meta(
 			openapi({
@@ -37,7 +39,7 @@ export const charactersContract = {
 				description: "保存済み解析結果の条件と件数を取得します。",
 			}),
 		)
-		.output(z.array(clusteringRunSummarySchema)),
+		.output(clusteringRunSummarySchema.array()),
 	clusteringGroups: oc
 		.meta(
 			openapi({
@@ -74,7 +76,7 @@ export const charactersContract = {
 				description: "登録済みのキャラクターを一覧で取得します。",
 			}),
 		)
-		.output(z.array(characterSchema)),
+		.output(characterSchema.array()),
 
 	get: oc
 		.meta(
@@ -86,7 +88,7 @@ export const charactersContract = {
 				description: "UUIDで指定したキャラクターの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(characterSchema),
 
 	create: oc
@@ -113,8 +115,8 @@ export const charactersContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			type({
+				id: uuidSchema,
 				data: updateCharacterSchema,
 			}),
 		)
@@ -130,7 +132,7 @@ export const charactersContract = {
 				description: "UUIDで指定したキャラクターを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(type({ id: uuidSchema })),
 
 	listForMedia: oc
 		.meta(
@@ -143,8 +145,8 @@ export const charactersContract = {
 					"指定したメディアに関連付けられているキャラクターを一覧で取得します。",
 			}),
 		)
-		.input(z.object({ mediaId: z.uuid() }))
-		.output(z.array(characterSchema)),
+		.input(type({ mediaId: uuidSchema }))
+		.output(characterSchema.array()),
 
 	addToMedia: oc
 		.meta(
@@ -157,12 +159,12 @@ export const charactersContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				characterId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				characterId: uuidSchema,
 			}),
 		)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 
 	removeFromMedia: oc
 		.meta(
@@ -175,10 +177,10 @@ export const charactersContract = {
 			}),
 		)
 		.input(
-			z.object({
-				mediaId: z.uuid(),
-				characterId: z.uuid(),
+			type({
+				mediaId: uuidSchema,
+				characterId: uuidSchema,
 			}),
 		)
-		.output(z.object({ success: z.boolean() })),
+		.output(type({ success: "boolean" })),
 };

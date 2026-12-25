@@ -3,6 +3,7 @@ import {
 	mediaIdSchema,
 	mediaSourceIdSchema,
 } from "@solid-imager/core/media";
+import { type } from "arktype";
 import {
 	readUiStorageValue,
 	removeUiStorageValue,
@@ -140,8 +141,8 @@ export function saveMediaContext(
 	const uniqueItems = new Map<string, MediaContextItem>();
 	for (const item of items) {
 		if (
-			mediaIdSchema.safeParse(item.id).success &&
-			mediaSourceIdSchema.safeParse(item.mediaSourceId).success
+			!(mediaIdSchema(item.id) instanceof type.errors) &&
+			!(mediaSourceIdSchema(item.mediaSourceId) instanceof type.errors)
 		) {
 			uniqueItems.set(item.id, {
 				id: item.id,
@@ -205,10 +206,11 @@ export function readMediaContext(): StoredMediaContext | null {
 
 		const items = value.items.flatMap((item) => {
 			if (!isRecord(item)) return [];
-			const mediaId = mediaIdSchema.safeParse(item.id);
-			const mediaSourceId = mediaSourceIdSchema.safeParse(item.mediaSourceId);
-			return mediaId.success && mediaSourceId.success
-				? [{ id: mediaId.data, mediaSourceId: mediaSourceId.data }]
+			const mediaId = mediaIdSchema(item.id);
+			const mediaSourceId = mediaSourceIdSchema(item.mediaSourceId);
+			return !(mediaId instanceof type.errors) &&
+				!(mediaSourceId instanceof type.errors)
+				? [{ id: mediaId, mediaSourceId }]
 				: [];
 		});
 		if (typeof value.returnPath !== "string") return null;

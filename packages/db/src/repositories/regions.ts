@@ -211,7 +211,7 @@ async function hydrate(db: DrizzleExecutor, rows: Row[], revision?: string) {
 		}
 	}
 	return rows.map((row) =>
-		regionSchema.parse({
+		regionSchema.assert({
 			...row,
 			label: row.label ?? "",
 			box: { x: row.x, y: row.y, width: row.width, height: row.height },
@@ -601,7 +601,7 @@ export async function changeRegion(
 					.for("update");
 				for (const task of active) {
 					await requestRegionVector(tx, {
-						...regionVectorInputSchema.parse(task.input),
+						...regionVectorInputSchema.assert(task.input),
 						revision: row.revision + 1,
 					});
 				}

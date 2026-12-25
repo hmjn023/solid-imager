@@ -1,6 +1,8 @@
+import "@solid-imager/core/ark-config";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { z } from "zod";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { apiRequest } from "./api";
 import {
 	E2E_PRIMARY_MEDIA_ID,
@@ -9,7 +11,7 @@ import {
 } from "./fixture";
 import { expect } from "./test";
 
-const createdEntitySchema = z.object({ id: z.uuid() });
+const createdEntitySchema = type({ id: uuidSchema });
 
 export async function selectRelatedMediaTab(page: Page): Promise<void> {
 	if (await page.evaluate(() => !matchMedia("(min-width: 1024px)").matches)) {
@@ -37,7 +39,7 @@ export async function withRelatedMediaTag(
 		apiOrigin,
 	);
 	expect(created.ok()).toBe(true);
-	const { id } = createdEntitySchema.parse(await created.json());
+	const { id } = createdEntitySchema.assert(await created.json());
 	try {
 		const linked = await apiRequest(
 			request,
@@ -74,7 +76,7 @@ export async function withRelatedMedia(
 				apiOrigin,
 			);
 			expect(response.ok()).toBe(true);
-			const { id } = createdEntitySchema.parse(await response.json());
+			const { id } = createdEntitySchema.assert(await response.json());
 			created.push({ entity, id });
 			for (const mediaId of [E2E_PRIMARY_MEDIA_ID, E2E_SIMILAR_MEDIA_ID]) {
 				const relation = await apiRequest(

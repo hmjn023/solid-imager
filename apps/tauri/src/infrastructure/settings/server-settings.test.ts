@@ -486,4 +486,18 @@ describe("persistence and collection generations", () => {
 		expect(collections.getCollections()).toBe(current);
 		expect(fixture.bundles[0].cleanup).toHaveBeenCalledOnce();
 	});
+
+	it("recovers to build-time default settings when persisted settings contain a malformed server URL", async () => {
+		fixture.memory = {
+			schemaVersion: 1,
+			activeServerId: "broken",
+			servers: [{ id: "broken", name: "Broken", baseUrl: "bad" }],
+		};
+		const settings = await import("./server-settings");
+		const recovered = await settings.initializeServerSettings();
+		expect(recovered.servers).toHaveLength(1);
+		expect(recovered.servers[0]?.baseUrl).toBe("https://a.example");
+		expect(fixture.store.set).toHaveBeenCalledWith("serverSettings", recovered);
+		expect(fixture.store.save).toHaveBeenCalledOnce();
+	});
 });

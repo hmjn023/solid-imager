@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import {
 	apiPathPattern,
 	apiRequest,
@@ -155,7 +156,7 @@ test("saves one file when the same Pixiv item is approved twice in a batch", asy
 	}
 	const pending = await apiRequest(request, "imports/listPending");
 	expect(pending.ok()).toBe(true);
-	const requests = pendingImportJobSchema.array().parse(await pending.json());
+	const requests = pendingImportJobSchema.array().assert(await pending.json());
 	const jobIds = requests
 		.filter((job) => job.item.description === description)
 		.map((job) => job.id);

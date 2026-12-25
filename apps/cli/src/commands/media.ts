@@ -1,12 +1,20 @@
+import "@solid-imager/core/ark-config";
+import { commandSchema } from "../command-schema";
 import { renderSearch } from "./human-output";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { mediaContentPath, resolveServerUrl } from "@solid-imager/core/http";
-import { Cli, z } from "incur";
+import { Cli } from "incur";
+import { type } from "arktype";
 import { getClient } from "../orpc-client";
-import { getErrorMessage, getServerBaseUrl, globalOptions } from "../utils";
+import {
+	getErrorMessage,
+	getServerBaseUrl,
+	globalOptionDescriptions,
+	globalOptions,
+} from "../utils";
 
 /**
  * Validates that a string is a valid CSS-like dimension for iTerm2
@@ -72,21 +80,36 @@ function ensureExtension(filename: string, contentType: string | null): string {
 	return ext ? `${filename}.${ext}` : filename;
 }
 
-const getArgs = z.object({ id: z.string() });
-const searchOptions = globalOptions.extend({
-	query: z.string().optional().describe("Search query text"),
-	limit: z.coerce.number().default(20).describe("Max results"),
-	offset: z.coerce.number().default(0).describe("Pagination offset"),
+const getArgs = type({ id: "string" });
+const searchOptions = globalOptions.merge({
+	"query?": type("string").describe("Search query text"),
+	limit: type("number").describe("Max results").default(20),
+	offset: type("number").describe("Pagination offset").default(0),
 });
-const viewArgs = z.object({ id: z.string() });
-const viewOptions = globalOptions.extend({
-	width: z.string().default("auto").describe("Width (e.g. 50%, 400px)"),
-	height: z.string().default("auto").describe("Height (e.g. auto, 400px)"),
+const searchOptionDescriptions = {
+	...globalOptionDescriptions,
+	query: "Search query text",
+	limit: "Max results",
+	offset: "Pagination offset",
+} as const;
+const viewArgs = type({ id: "string" });
+const viewOptions = globalOptions.merge({
+	width: type("string").describe("Width (e.g. 50%, 400px)").default("auto"),
+	height: type("string").describe("Height (e.g. auto, 400px)").default("auto"),
 });
-const downloadArgs = z.object({ id: z.string() });
-const downloadOptions = globalOptions.extend({
-	output: z.string().optional().describe("Output file path (optional)"),
+const viewOptionDescriptions = {
+	...globalOptionDescriptions,
+	width: "Width (e.g. 50%, 400px)",
+	height: "Height (e.g. auto, 400px)",
+} as const;
+const downloadArgs = type({ id: "string" });
+const downloadOptions = globalOptions.merge({
+	"output?": type("string").describe("Output file path (optional)"),
 });
+const downloadOptionDescriptions = {
+	...globalOptionDescriptions,
+	output: "Output file path (optional)",
+} as const;
 
 export interface BasicContext<
 	TArgs = Record<string, unknown>,
@@ -103,7 +126,7 @@ export interface BasicContext<
 }
 
 export const getHandler = async (
-	c: BasicContext<z.infer<typeof getArgs>, z.infer<typeof globalOptions>>,
+	c: BasicContext<typeof getArgs.infer, typeof globalOptions.infer>,
 ) => {
 	const rpc = getClient(c.options.remote);
 	const sourceId = c.options.source;
@@ -122,7 +145,7 @@ export const getHandler = async (
 };
 
 export const searchHandler = async (
-	c: BasicContext<Record<string, never>, z.infer<typeof searchOptions>>,
+	c: BasicContext<Record<string, never>, typeof searchOptions.infer>,
 ) => {
 	const rpc = getClient(c.options.remote);
 	try {
@@ -156,7 +179,7 @@ export const searchHandler = async (
 };
 
 export const viewHandler = async (
-	c: BasicContext<z.infer<typeof viewArgs>, z.infer<typeof viewOptions>>,
+	c: BasicContext<typeof viewArgs.infer, typeof viewOptions.infer>,
 ) => {
 	try {
 		const width = validateDimension(c.options.width);
@@ -211,10 +234,7 @@ export const viewHandler = async (
 };
 
 export const downloadHandler = async (
-	c: BasicContext<
-		z.infer<typeof downloadArgs>,
-		z.infer<typeof downloadOptions>
-	>,
+	c: BasicContext<typeof downloadArgs.infer, typeof downloadOptions.infer>,
 ) => {
 	try {
 		const sourceId = c.options.source;
@@ -285,26 +305,26 @@ export const downloadHandler = async (
 export const mediaCmd = Cli.create("media", { description: "Media operations" })
 	.command("get", {
 		description: "Get media metadata by ID",
-		args: getArgs,
-		options: globalOptions,
+		args: commandSchema(getArgs),
+		options: commandSchema(globalOptions, globalOptionDescriptions),
 		run: getHandler,
 	})
 	.command("search", {
 		description: "Search media",
-		options: searchOptions,
+		options: commandSchema(searchOptions, searchOptionDescriptions),
 		run: searchHandler,
 		render: renderSearch,
 	})
 	.command("view", {
 		description:
 			"View an image directly in the terminal (Requires iTerm2/Kitty/WezTerm)",
-		args: viewArgs,
-		options: viewOptions,
+		args: commandSchema(viewArgs),
+		options: commandSchema(viewOptions, viewOptionDescriptions),
 		run: viewHandler,
 	})
 	.command("download", {
 		description: "Download media file by ID",
-		args: downloadArgs,
-		options: downloadOptions,
+		args: commandSchema(downloadArgs),
+		options: commandSchema(downloadOptions, downloadOptionDescriptions),
 		run: downloadHandler,
 	});

@@ -101,7 +101,6 @@ type TileGridProps<T extends { id: string | number }> = {
 export function MediaTileGrid<T extends { id: string | number }>(
 	props: TileGridProps<T>,
 ) {
-	const [windowWidth, setWindowWidth] = createSignal(0);
 	const [mediaGridWidth, setMediaGridWidth] = createSignal(0);
 	const [rootFontSizePx, setRootFontSizePx] = createSignal(16);
 	const [scrollElement, setScrollElement] = createSignal<HTMLElement | null>(
@@ -126,7 +125,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	const gridClassName = () => getMediaGridClassName(density());
 
 	const columnCount = createMemo(() => {
-		const width = mediaGridWidth() || windowWidth();
+		const width = mediaGridWidth();
 		return getMediaGridColumnCount(width, density(), rootFontSizePx());
 	});
 
@@ -160,7 +159,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		},
 		get enabled() {
 			return (
-				props.scrollMode !== "element" && Boolean(props.enableVirtualization)
+				props.scrollMode !== "element" &&
+				Boolean(props.enableVirtualization) &&
+				props.items.length > VIRTUALIZATION_THRESHOLD
 			);
 		},
 		get estimateSize() {
@@ -207,6 +208,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			return (
 				props.scrollMode === "element" &&
 				Boolean(props.enableVirtualization) &&
+				props.items.length > VIRTUALIZATION_THRESHOLD &&
 				scrollElement() !== null
 			);
 		},
@@ -407,14 +409,12 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	onSettled(() => {
 		const initialFrame = requestAnimationFrame(() => setFirstFrame(true));
-		setRootFontSizePx(getRootFontSizePx());
-		setWindowWidth(window.innerWidth);
-		setScrollElement(resolveScrollElement());
-		updateMediaGridMetrics();
+
+		// Coalesce the initial layout read with the frame requested by the ref.
+		// Reading computed styles during hydration forces layout for every tile.
+		scheduleMediaGridMetrics();
 
 		const handleResize = () => {
-			setRootFontSizePx(getRootFontSizePx());
-			setWindowWidth(window.innerWidth);
 			scheduleMediaGridMetrics();
 		};
 		window.addEventListener("resize", handleResize);

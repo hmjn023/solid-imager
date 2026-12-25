@@ -317,7 +317,7 @@ export const DirectorySyncService = {
 							: "Source not found",
 					};
 				}
-				const basePath = localConnectionSchema.parse(
+				const basePath = localConnectionSchema.assert(
 					source.connectionInfo,
 				).path;
 				if (

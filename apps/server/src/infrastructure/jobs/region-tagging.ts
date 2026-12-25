@@ -21,7 +21,6 @@ import {
 	embeddingVectorSchema,
 } from "@solid-imager/core/search";
 import { vectorInput } from "./region-vectors";
-import { regionVectorKindSchema } from "@solid-imager/core/processing";
 import { services } from "../service-registry";
 import {
 	regionJobSchema,
@@ -84,7 +83,7 @@ export async function queueRegionTags({
 				.limit(1);
 			if (existing) {
 				const active =
-					regionJobSchema.parse(existing.payload).extraction ??
+					regionJobSchema.assert(existing.payload).extraction ??
 					legacyExtraction;
 				// Do not let an older combined job race a new independent vector writer.
 				if (active.ccip || active.gemma2) {
@@ -100,7 +99,7 @@ export async function queueRegionTags({
 					continue;
 				}
 			}
-			for (const kind of regionVectorKindSchema.options) {
+			for (const kind of ["ccip", "gemma2"] as const) {
 				if (extraction[kind])
 					await requestRegionVector(
 						tx,
@@ -141,12 +140,12 @@ export async function prepareRegionTags(
 	const bytes = new Uint8Array(Buffer.from(crop.imageBase64, "base64")).buffer;
 	const extraction = ref.extraction ?? legacyExtraction;
 	const ccip = extraction.ccip
-		? embeddingVectorSchema.parse(
+		? embeddingVectorSchema.assert(
 				(await taggingService.getCcipFeature(bytes)).feature,
 			)
 		: null;
 	const gemma = extraction.gemma2
-		? embeddingVectorSchema.parse(
+		? embeddingVectorSchema.assert(
 				await services.getAiClient().extractImageEmbedding(bytes),
 			)
 		: null;

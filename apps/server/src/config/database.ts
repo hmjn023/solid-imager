@@ -1,40 +1,36 @@
+import "@solid-imager/core/ark-config";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { z } from "zod";
+import { type } from "arktype";
 
-// Define Zod schemas for connection details
-const PgliteConnectionDetailsSchema = z.object({
-	path: z.string().optional(),
-	inMemory: z.boolean().default(false),
+// Define ArkType schemas for connection details
+const PgliteConnectionDetailsSchema = type({
+	"path?": "string",
+	inMemory: "boolean = false",
 });
 
-const DockerComposePostgresConnectionDetailsSchema = z.object({
-	host: z.string(),
-	port: z.number().int().positive(),
-	user: z.string(),
-	password: z.string(),
-	database: z.string(),
+const DockerComposePostgresConnectionDetailsSchema = type({
+	host: "string",
+	port: "1 <= number.integer <= 9007199254740991",
+	user: "string",
+	password: "string",
+	database: "string",
 });
 
-// Define Zod schema for the overall database configuration
-const DatabaseConfigSchema = z.discriminatedUnion("databaseType", [
-	z.object({
-		databaseType: z.literal("pglite"),
-		pglite: PgliteConnectionDetailsSchema,
-	}),
-	z.object({
-		databaseType: z.literal("docker-compose-postgres"),
-		dockerComposePostgres: DockerComposePostgresConnectionDetailsSchema,
-	}),
-]);
+// Define ArkType schema for the overall database configuration
+const DatabaseConfigSchema = type({
+	databaseType: "'pglite'",
+	pglite: PgliteConnectionDetailsSchema,
+}).or({
+	databaseType: "'docker-compose-postgres'",
+	dockerComposePostgres: DockerComposePostgresConnectionDetailsSchema,
+});
 
-export type DatabaseConfig = z.infer<typeof DatabaseConfigSchema>;
-export type PgliteConnectionDetails = z.infer<
-	typeof PgliteConnectionDetailsSchema
->;
-export type DockerComposePostgresConnectionDetails = z.infer<
-	typeof DockerComposePostgresConnectionDetailsSchema
->;
+export type DatabaseConfig = typeof DatabaseConfigSchema.infer;
+export type PgliteConnectionDetails =
+	typeof PgliteConnectionDetailsSchema.infer;
+export type DockerComposePostgresConnectionDetails =
+	typeof DockerComposePostgresConnectionDetailsSchema.infer;
 
 const CONFIG_FILE_NAME = "db.config.json";
 
@@ -45,9 +41,12 @@ export function loadDatabaseConfig(
 	try {
 		const configFileContent = readFileSync(fullPath, "utf-8");
 		const config: unknown = JSON.parse(configFileContent);
-		return DatabaseConfigSchema.parse(config);
+		return DatabaseConfigSchema.assert(config);
 	} catch (error) {
-		if (error instanceof z.ZodError) {
+		if (
+			error instanceof type.errors ||
+			(error instanceof Error && error.name === "TraversalError")
+		) {
 			throw new Error("Invalid database configuration file format.");
 		}
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") {

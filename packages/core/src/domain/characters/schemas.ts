@@ -1,3 +1,7 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema, uuidSchema } from "../shared/primitives";
+
 /**
  * Characters Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
@@ -5,45 +9,49 @@
  * This file serves as a placeholder for future character domain schemas
  */
 
-import { z } from "zod";
-
 /** Clustering parameters; minimum samples cannot exceed the neighbor count. */
-export const startCharacterClusteringSchema = z
-	.object({
-		neighbors: z.number().int().min(2).max(256).default(64),
-		minClusterSize: z.number().int().min(2).max(10000).default(5),
-		minSamples: z.number().int().min(1).max(256).default(3),
-		selectionMethod: z.enum(["eom", "leaf"]).default("leaf"),
-	})
-	.refine((value) => value.minSamples <= value.neighbors, {
-		error: "密度の最小サンプル数は近傍数以下にしてください。",
-		path: ["minSamples"],
-	});
-export type StartCharacterClustering = z.infer<
-	typeof startCharacterClusteringSchema
->;
+export const startCharacterClusteringSchema = type({
+	neighbors: "2 <= number.integer <= 256 = 64",
+	minClusterSize: "2 <= number.integer <= 10000 = 5",
+	minSamples: "1 <= number.integer <= 256 = 3",
+	selectionMethod: "'eom' | 'leaf' = 'leaf'",
+}).narrow(
+	(value, ctx) =>
+		value.minSamples <= value.neighbors ||
+		ctx.reject({
+			message: "密度の最小サンプル数は近傍数以下にしてください。",
+			relativePath: ["minSamples"],
+		}),
+);
+export type StartCharacterClustering =
+	typeof startCharacterClusteringSchema.infer;
 export * from "./clustering-schemas";
 
-export const newCharacterSchema = z.object({
-	name: z.string().min(1),
-	ipIds: z.array(z.uuid()).optional(),
-	description: z.string().optional(),
-	source: z.string().optional(),
+export const newCharacterSchema = type({
+	name: "string >= 1",
+	"ipIds?": uuidSchema.array(),
+	"description?": "string",
+	"source?": "string",
 });
 
 export const updateCharacterSchema = newCharacterSchema.partial();
 
-export type NewCharacter = z.infer<typeof newCharacterSchema>;
-export type UpdateCharacter = z.infer<typeof updateCharacterSchema>;
+export type NewCharacter = typeof newCharacterSchema.infer;
+export type UpdateCharacter = typeof updateCharacterSchema.infer;
 
-export const characterSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	ips: z.array(z.object({ id: z.uuid(), name: z.string() })).default([]),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	mediaCount: z.number().int().nonnegative().optional(),
+const characterIpSchema = type({
+	id: uuidSchema,
+	name: "string",
 });
 
-export type Character = z.infer<typeof characterSchema>;
+export const characterSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	ips: characterIpSchema.array().default(() => []),
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
+});
+
+export type Character = typeof characterSchema.infer;

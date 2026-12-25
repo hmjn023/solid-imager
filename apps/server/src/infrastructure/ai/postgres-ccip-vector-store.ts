@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { searchVectors } from "./vector-search";
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import type {
@@ -21,22 +22,23 @@ import {
 	type DrizzleExecutor,
 } from "@solid-imager/db";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
-import { z } from "zod";
+import { coercedDateSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { tryCurrentRegionVectorProfile } from "../jobs/region-vectors";
 
 const FULL_REGION_KIND = "full";
 
-const recordRowSchema = z.object({
-	mediaId: z.uuid(),
-	mediaSourceId: z.uuid(),
-	vector: z.array(z.number()).length(CCIP_VECTOR_DIMENSIONS),
-	model: z.string(),
-	embeddingVersion: z.number().int(),
-	mediaModifiedAt: z.coerce.date(),
-	extractedAt: z.coerce.date(),
+const recordRowSchema = type({
+	mediaId: "string.uuid",
+	mediaSourceId: "string.uuid",
+	vector: type("number[]").exactlyLength(CCIP_VECTOR_DIMENSIONS),
+	model: "string",
+	embeddingVersion: "number.integer & number.safe",
+	mediaModifiedAt: coercedDateSchema,
+	extractedAt: coercedDateSchema,
 });
 
-const metadataRowSchema = recordRowSchema.omit({ vector: true });
+const metadataRowSchema = recordRowSchema.omit("vector");
 
 function parseVector(value: string | number[]): number[] {
 	const parsed: unknown = typeof value === "string" ? JSON.parse(value) : value;
@@ -68,11 +70,11 @@ function vectorLiteral(vector: number[]): string {
 }
 
 function mapRecord(value: unknown): CcipVectorRecord {
-	return recordRowSchema.parse(value);
+	return recordRowSchema.assert(value);
 }
 
 function mapMetadata(value: unknown): CcipVectorMetadata {
-	return metadataRowSchema.parse(value);
+	return metadataRowSchema.assert(value);
 }
 
 function recordFilters(query?: CcipVectorQuery): SQL | undefined {
@@ -123,7 +125,8 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		if (mediaIds.length === 0) {
 			return new Map();
 		}
-		const rows = await this.database
+		const executor: DrizzleExecutor = this.database;
+		const rows = await executor
 			.select(recordColumns)
 			.from(ccipEmbeddings)
 			.innerJoin(mediaRegions, eq(ccipEmbeddings.regionId, mediaRegions.id))
@@ -144,7 +147,8 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 		if (mediaIds.length === 0) {
 			return new Map();
 		}
-		const rows = await this.database
+		const executor: DrizzleExecutor = this.database;
+		const rows = await executor
 			.select({
 				mediaId: medias.id,
 				mediaSourceId: medias.mediaSourceId,
@@ -328,28 +332,31 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 	}
 
 	async delete(mediaId: string): Promise<void> {
-		const regionIds = this.database
+		const executor: DrizzleExecutor = this.database;
+		const regionIds = executor
 			.select({ id: mediaRegions.id })
 			.from(mediaRegions)
 			.where(eq(mediaRegions.mediaId, mediaId));
-		await this.database
+		await executor
 			.delete(ccipEmbeddings)
 			.where(inArray(ccipEmbeddings.regionId, regionIds));
 	}
 
 	async deleteBySource(mediaSourceId: string): Promise<void> {
-		const regionIds = this.database
+		const executor: DrizzleExecutor = this.database;
+		const regionIds = executor
 			.select({ id: mediaRegions.id })
 			.from(mediaRegions)
 			.innerJoin(medias, eq(mediaRegions.mediaId, medias.id))
 			.where(eq(medias.mediaSourceId, mediaSourceId));
-		await this.database
+		await executor
 			.delete(ccipEmbeddings)
 			.where(inArray(ccipEmbeddings.regionId, regionIds));
 	}
 
 	async listMediaIds(query?: CcipVectorQuery): Promise<string[]> {
-		const rows = await this.database
+		const executor: DrizzleExecutor = this.database;
+		const rows = await executor
 			.selectDistinct({ mediaId: medias.id })
 			.from(ccipEmbeddings)
 			.innerJoin(mediaRegions, eq(ccipEmbeddings.regionId, mediaRegions.id))
@@ -359,7 +366,8 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 	}
 
 	async list(query?: CcipVectorQuery): Promise<CcipVectorRecord[]> {
-		const rows = await this.database
+		const executor: DrizzleExecutor = this.database;
+		const rows = await executor
 			.select(recordColumns)
 			.from(ccipEmbeddings)
 			.innerJoin(mediaRegions, eq(ccipEmbeddings.regionId, mediaRegions.id))

@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { retryStandaloneRun } from "@solid-imager/db";
 import { stat } from "node:fs/promises";
 import {
@@ -27,7 +28,7 @@ import {
 } from "@solid-imager/core/jobs";
 import type { JobEvent } from "@solid-imager/core/events";
 import { and, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
-import { z } from "zod";
+import { type } from "arktype";
 import {
 	createJobArtifactHeaders,
 	resolveJobArtifact,
@@ -60,12 +61,14 @@ function readNonNegativeInteger(value: unknown): number | undefined {
 		: undefined;
 }
 
+const mediaIdSchema = type("string.uuid");
+
 function readTargetMediaId(payload: unknown): string | null {
 	if (!isRecord(payload)) {
 		return null;
 	}
-	const result = z.uuid().safeParse(payload.mediaId);
-	return result.success ? result.data : null;
+	const result = mediaIdSchema(payload.mediaId);
+	return result instanceof type.errors ? null : result;
 }
 
 /** Reads batch counters from an object or a legacy JSON string. Returns null when the payload has no usable progress counts. */
@@ -107,30 +110,15 @@ async function findTargetMediaModifiedAt(
 }
 
 async function findTargetMediaModifiedAtById(
-	jobs: ReadonlyArray<Pick<Job, "payload">>,
+	targetMediaIdsByRow: ReadonlyArray<string | null>,
 ): Promise<ReadonlyMap<string, Date>> {
 	const targetMediaIds = [
-		...new Set(
-			jobs.flatMap((job) => {
-				const targetMediaId = readTargetMediaId(job.payload);
-				return targetMediaId ? [targetMediaId] : [];
-			}),
-		),
+		...new Set(targetMediaIdsByRow.filter((id): id is string => id !== null)),
 	];
 	if (targetMediaIds.length === 0) return new Map<string, Date>();
 
 	const media = await MediaRepository.findByIds(targetMediaIds);
 	return new Map(media.map((item) => [item.id, item.modifiedAt]));
-}
-
-function getTargetMediaModifiedAt(
-	job: Pick<Job, "payload">,
-	targetMediaModifiedAtById: ReadonlyMap<string, Date>,
-): Date | null {
-	const targetMediaId = readTargetMediaId(job.payload);
-	return targetMediaId
-		? (targetMediaModifiedAtById.get(targetMediaId) ?? null)
-		: null;
 }
 
 function isActiveImport(job: Job) {
@@ -141,13 +129,14 @@ export function toJobDto(
 	job: Job,
 	targetMediaModifiedAt: Date | null = null,
 	importWork?: ImportWorkProgress,
+	targetMediaId: string | null = readTargetMediaId(job.payload),
 ) {
 	const progress = readProgress(job.payload);
 	return {
 		id: job.id,
 		type: job.type,
 		mediaSourceId: job.mediaSourceId,
-		status: jobStatusSchema.parse(job.status),
+		status: jobStatusSchema.assert(job.status),
 		createdAt: job.createdAt,
 		updatedAt: job.updatedAt,
 		parentId: job.parentId,
@@ -157,7 +146,7 @@ export function toJobDto(
 		attemptCount: job.attemptCount ?? 0,
 		startedAt: job.startedAt ?? null,
 		finishedAt: job.finishedAt ?? null,
-		targetMediaId: readTargetMediaId(job.payload),
+		targetMediaId,
 		targetMediaModifiedAt,
 		progress: progress && { ...progress, ...(importWork && { importWork }) },
 		artifact:
@@ -273,19 +262,24 @@ export const jobsRouter = os.router({
 			db.select({ total: count() }).from(jobs).where(where),
 		]);
 
+		const targetMediaIds = rows.map((job) => readTargetMediaId(job.payload));
 		const [targetMediaModifiedAtById, importWork] = await Promise.all([
-			findTargetMediaModifiedAtById(rows),
+			findTargetMediaModifiedAtById(targetMediaIds),
 			listImportWorkProgress(rows.filter(isActiveImport).map((job) => job.id)),
 		]);
 
 		return {
-			items: rows.map((job) =>
-				toJobDto(
+			items: rows.map((job, index) => {
+				const targetMediaId = targetMediaIds[index];
+				return toJobDto(
 					job,
-					getTargetMediaModifiedAt(job, targetMediaModifiedAtById),
+					targetMediaId
+						? (targetMediaModifiedAtById.get(targetMediaId) ?? null)
+						: null,
 					importWork.get(job.id),
-				),
-			),
+					targetMediaId,
+				);
+			}),
 			total: Number(totalRows[0]?.total ?? 0),
 		};
 	}),
@@ -341,10 +335,11 @@ export const jobsRouter = os.router({
 			});
 		}
 		if (current?.type === "source_restore") {
-			const data = sourceRestoreJobPayloadSchema.safeParse(current.payload);
+			const data = sourceRestoreJobPayloadSchema(current.payload);
 			const file =
-				data.success && isJobTransferPath(current.id, data.data.inputPath)
-					? await stat(data.data.inputPath).catch(() => null)
+				!(data instanceof type.errors) &&
+				isJobTransferPath(current.id, data.inputPath)
+					? await stat(data.inputPath).catch(() => null)
 					: null;
 			if (!file?.isFile() || file.mtimeMs + JobArtifactTtlMs <= Date.now())
 				throw new ORPCError("BAD_REQUEST", {

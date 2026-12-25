@@ -19,7 +19,7 @@ test("a detail visit counts once and ratings can be changed and cleared", async 
 	const location = { sourceId: E2E_SOURCE_ID, mediaId: E2E_PRIMARY_MEDIA_ID };
 	const details = await apiRequest(page.request, "media/getDetails", location);
 	expect(details.ok()).toBe(true);
-	const original = mediaActivitySchema.parse((await details.json()).activity);
+	const original = mediaActivitySchema.assert((await details.json()).activity);
 	const firstRating = original.rating === 3 ? 2 : 3;
 	const nextRating = firstRating + 1;
 	const visitResponses = () =>
@@ -56,7 +56,7 @@ test("a detail visit counts once and ratings can be changed and cleared", async 
 		expect(visits).toBe(1);
 		const second = visitResponses();
 		await page.reload();
-		const activity = mediaActivitySchema.parse(await (await second).json());
+		const activity = mediaActivitySchema.assert(await (await second).json());
 		await expect(
 			page.getByText(`閲覧数: ${activity.viewCount}`, { exact: true }),
 		).toBeVisible();
@@ -121,7 +121,7 @@ test("a detail visit counts once and ratings can be changed and cleared", async 
 		);
 		expect(cleared.ok()).toBe(true);
 		expect(
-			mediaActivitySchema.parse((await cleared.json()).activity).rating,
+			mediaActivitySchema.assert((await cleared.json()).activity).rating,
 		).toBe(0);
 	} finally {
 		const restored = await apiRequest(page.request, "media/updatePreferences", {

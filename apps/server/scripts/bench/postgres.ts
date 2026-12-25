@@ -11,7 +11,11 @@ import { freePort } from "./server";
 // Use only the cluster created here. Never migrate or seed a configured server.
 export async function localPostgres(
 	dir: string,
-	run: (db: DrizzleExecutor, version: string) => Promise<void>,
+	run: (
+		db: DrizzleExecutor,
+		version: string,
+		connection: { port: string; password: string },
+	) => Promise<void>,
 ) {
 	const port = freePort();
 	const path = join(dir, "pgdata");
@@ -73,7 +77,7 @@ dynamic_library_path='${prefix}/lib/postgresql:$libdir'`
 			const [version] = await client<
 				{ version: string }[]
 			>`select current_setting('server_version') || ' pgvector ' || extversion as version from pg_extension where extname='vector'`;
-			await run(db, version.version);
+			await run(db, version.version, { port, password });
 		} finally {
 			await client.close();
 		}

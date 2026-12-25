@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "ark": {
+    "aot": true
+  },
   "exports": {
     "./accordion": "./src/primitives/accordion.tsx",
     "./ai-tagging-modal": "./src/media/ai-tagging-modal.tsx",
@@ -23,6 +26,8 @@
     "./collections": "./src/public/collections.ts",
     "./combobox": "./src/primitives/combobox.tsx",
     "./command": "./src/primitives/command.tsx",
+    "./connected-media/grid-item": "./src/media/connected-media-grid-item.tsx",
+    "./query/statistics": "./src/query-options/statistics-query.ts",
     "./connected-media": "./src/media/connected-media.tsx",
     "./context-menu": "./src/primitives/context-menu.tsx",
     "./dialog": "./src/primitives/dialog.tsx",
@@ -122,14 +127,14 @@
     "@tanstack/virtual-core": "3.22.2",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/solid": "0.1.0-beta.26",
+    "arktype": "3.0.11",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "media-chrome": "^4.19.5",
     "solid-js": "2.0.5",
     "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7",
-    "uuid": "^14.0.3",
-    "zod": "^4.6.7"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@solidjs/vite-plugin": "3.0.1",

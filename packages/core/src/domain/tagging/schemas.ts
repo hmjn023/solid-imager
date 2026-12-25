@@ -1,216 +1,260 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
 import {
 	similarityModelSchema,
 	similarityScopeSchema,
 } from "../search/embedding";
+import {
+	coercedDateSchema,
+	isSafeRecord,
+	strictDateSchema,
+	toDate,
+} from "../shared/primitives";
+
+const numberRecordSchema = type({
+	"+": "ignore",
+	"[string]": "number",
+}).narrow(isSafeRecord);
+
+const stringRecordSchema = type({
+	"+": "ignore",
+	"[string]": "string",
+}).narrow(isSafeRecord);
+
+const stringArrayRecordSchema = type({
+	"+": "ignore",
+	"[string]": "string[]",
+})
+	.narrow(isSafeRecord)
+	.to({ "+": "ignore", "[string]": "string[]" });
+
+const optionalCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDate(value)))
+	.to(strictDateSchema.or("undefined"))
+	.configure({
+		jsonSchema: {
+			type: "string",
+			format: "date-time",
+			"x-native-type": "date",
+		},
+	});
 
 /** AI service availability, connection mode, latency and check time. */
-export const aiHealthResponseSchema = z.object({
-	status: z.enum(["available", "unavailable"]),
-	mode: z.enum(["local", "remote"]),
-	latencyMs: z.number().int().nonnegative().nullable(),
-	message: z.string().nullable(),
-	checkedAt: z.coerce.date(),
+export const aiHealthResponseSchema = type({
+	status: "'available' | 'unavailable'",
+	mode: "'local' | 'remote'",
+	latencyMs: "0 <= number.integer <= 9007199254740991 | null",
+	message: "string | null",
+	checkedAt: coercedDateSchema,
 });
-export type AiHealthResponse = z.infer<typeof aiHealthResponseSchema>;
+export type AiHealthResponse = typeof aiHealthResponseSchema.infer;
 
 /** Model scores grouped by general, rating and tag categories. */
-export const oppaiOracleResponseSchema = z.object({
-	general: z.record(z.string(), z.number()),
-	rating: z.record(z.string(), z.number()),
-	tag: z.record(z.string(), z.number()),
+export const oppaiOracleResponseSchema = type({
+	general: numberRecordSchema,
+	rating: numberRecordSchema,
+	tag: numberRecordSchema,
 });
 
-export type OppaiOracleResponse = z.infer<typeof oppaiOracleResponseSchema>;
+export type OppaiOracleResponse = typeof oppaiOracleResponseSchema.infer;
 
 /** Predicted tag scores, attributes, IP names and their tag mappings. */
-export const taggingResponseSchema = z.object({
-	general: z.record(z.string(), z.number()),
-	character: z.record(z.string(), z.number()),
+export const taggingResponseSchema = type({
+	general: numberRecordSchema,
+	character: numberRecordSchema,
 	/** Maps each detected tag name to its model-provided category. */
-	attributes: z.record(z.string(), z.string()).default({}),
-	ips: z.array(z.string()),
-	ips_mapping: z.record(z.string(), z.array(z.string())),
+	attributes: stringRecordSchema.default(() => ({})),
+	ips: "string[]",
+	ips_mapping: stringArrayRecordSchema,
 });
 
-export type TaggingResponse = z.infer<typeof taggingResponseSchema>;
+export type TaggingResponse = typeof taggingResponseSchema.infer;
 
 /** CCIP feature vector extracted from an image. */
-export const ccipFeatureResponseSchema = z.object({
-	feature: z.array(z.number()),
+export const ccipFeatureResponseSchema = type({
+	feature: "number[]",
 });
 
-export type CcipFeatureResponse = z.infer<typeof ccipFeatureResponseSchema>;
+export type CcipFeatureResponse = typeof ccipFeatureResponseSchema.infer;
 
 /** Difference calculated between two CCIP features. */
-export const ccipDifferenceResponseSchema = z.object({
-	difference: z.number(),
+export const ccipDifferenceResponseSchema = type({
+	difference: "number",
 });
 
-export type CcipDifferenceResponse = z.infer<
-	typeof ccipDifferenceResponseSchema
->;
+export type CcipDifferenceResponse = typeof ccipDifferenceResponseSchema.infer;
 
 // Request schemas for API
-export const tagImageRequestSchema = z.object({
-	mediaSourceId: z.string().optional(),
-	mediaId: z.string().optional(),
+export const tagImageRequestSchema = type({
+	mediaSourceId: "string >= 1",
+	mediaId: "string >= 1",
 });
 
-export const ccipFeatureRequestSchema = z.object({
-	mediaSourceId: z.string().optional(),
-	mediaId: z.string().optional(),
+export const ccipFeatureRequestSchema = tagImageRequestSchema;
+
+export const ccipDifferenceRequestSchema = type({
+	feature1: "number[]",
+	feature2: "number[]",
 });
 
-export const ccipDifferenceRequestSchema = z.object({
-	feature1: z.array(z.number()),
-	feature2: z.array(z.number()),
-});
+const ccipFeatureVectorSchema = type("number[] == 768");
 
 /** A 768-dimensional feature and candidate vectors to compare against it. */
-export const ccipDistancesRequestSchema = z.object({
-	feature: z.array(z.number()).length(768),
-	candidates: z.array(z.array(z.number()).length(768)),
+export const ccipDistancesRequestSchema = type({
+	feature: ccipFeatureVectorSchema,
+	candidates: ccipFeatureVectorSchema.array(),
 });
 
 /** Distances corresponding to the request candidates. */
-export const ccipDistancesResponseSchema = z.object({
-	distances: z.array(z.number()),
+export const ccipDistancesResponseSchema = type({
+	distances: "number[]",
 });
 
 /** Extraction status and optional job, model, timestamp or failure details. */
-export const ccipVectorStatusSchema = z.object({
-	status: z.enum(["missing", "processing", "ready", "stale", "failed"]),
-	jobId: z.uuid().optional(),
-	model: z.string().optional(),
-	extractedAt: z.coerce.date().optional(),
-	error: z.string().optional(),
+export const ccipVectorStatusSchema = type({
+	status: "'missing' | 'processing' | 'ready' | 'stale' | 'failed'",
+	"jobId?": "string.uuid",
+	"model?": "string",
+	"extractedAt?": optionalCoercedDateSchema,
+	"error?": "string",
 });
 
-export type CcipVectorStatus = z.infer<typeof ccipVectorStatusSchema>;
+export type CcipVectorStatus = typeof ccipVectorStatusSchema.infer;
 
 /** Requests extraction for one media item; force defaults to false. */
-export const ccipExtractionRequestSchema = z.object({
-	mediaSourceId: z.uuid(),
-	mediaId: z.uuid(),
-	force: z.boolean().default(false),
+export const ccipExtractionRequestSchema = type({
+	mediaSourceId: "string.uuid",
+	mediaId: "string.uuid",
+	force: "boolean = false",
 });
 
 /** Requests extraction across sources or within an optional source. */
-export const batchCcipExtractionRequestSchema = z.object({
-	force: z.boolean().default(false),
-	mediaSourceId: z.uuid().optional(),
+export const batchCcipExtractionRequestSchema = type({
+	force: "boolean = false",
+	"mediaSourceId?": "string.uuid",
 });
 
-export const startCcipExtractionResponseSchema = z.object({
-	success: z.boolean(),
-	message: z.string(),
-	jobId: z.uuid(),
+export const startCcipExtractionResponseSchema = type({
+	success: "boolean",
+	message: "string",
+	jobId: "string.uuid",
 });
 
 export const mediaCcipResponseSchema =
-	startCcipExtractionResponseSchema.partial({ jobId: true });
-export type MediaCcipResponse = z.infer<typeof mediaCcipResponseSchema>;
-export type StartCcipExtractionResponse = z.infer<
-	typeof startCcipExtractionResponseSchema
->;
+	startCcipExtractionResponseSchema.partial("jobId");
+export type MediaCcipResponse = typeof mediaCcipResponseSchema.infer;
+export type StartCcipExtractionResponse =
+	typeof startCcipExtractionResponseSchema.infer;
+
+const similarMediaRequestOutputSchema = type({
+	model: similarityModelSchema,
+	"scope?": similarityScopeSchema,
+	"anchorMediaId?": "string.uuid",
+	"anchorRegionId?": "string.uuid",
+	"mediaSourceId?": "string.uuid",
+	topK: "1 <= number.integer <= 9007199254740991",
+	limit: "1 <= number.integer <= 200",
+	offset: "0 <= number.integer <= 9007199254740991",
+});
 
 /**
  * Similarity search options. The model defaults to CCIP, `topK` to 1000,
  * `limit` to 20 (maximum 200), and `offset` to zero.
  */
-export const similarMediaRequestSchema = z
-	.object({
-		model: similarityModelSchema.default("ccip"),
-		scope: similarityScopeSchema.optional(),
-		anchorMediaId: z.uuid().optional(),
-		anchorRegionId: z.uuid().optional(),
-		mediaSourceId: z.uuid().optional(),
-		topK: z.number().int().min(1).default(1000),
-		limit: z.number().int().min(1).max(200).default(20),
-		offset: z.number().int().nonnegative().default(0),
-	})
-	.refine((input) => Boolean(input.anchorMediaId || input.anchorRegionId), {
-		error: "Either anchorMediaId or anchorRegionId is required",
-	});
+export const similarMediaRequestSchema = type({
+	model: similarityModelSchema.default("ccip"),
+	"scope?": similarityScopeSchema,
+	"anchorMediaId?": "string.uuid",
+	"anchorRegionId?": "string.uuid",
+	"mediaSourceId?": "string.uuid",
+	topK: "1 <= number.integer <= 9007199254740991 = 1000",
+	limit: "1 <= number.integer <= 200 = 20",
+	offset: "0 <= number.integer <= 9007199254740991 = 0",
+})
+	.narrow(
+		(input, ctx) =>
+			Boolean(input.anchorMediaId || input.anchorRegionId) ||
+			ctx.reject({
+				message: "Either anchorMediaId or anchorRegionId is required",
+			}),
+	)
+	.to(similarMediaRequestOutputSchema);
 
 /** Cosine distance and optional region match details for a media item in similarity search results. */
-export const similarMediaScoreSchema = z.object({
-	mediaId: z.uuid(),
-	cosineDistance: z.number(),
-	matchedRegionId: z.uuid().nullable().optional(),
-	matchedKind: z.enum(["full", "manual", "person"]).optional(),
+export const similarMediaScoreSchema = type({
+	mediaId: "string.uuid",
+	cosineDistance: "number",
+	"matchedRegionId?": "string.uuid | null",
+	"matchedKind?": "'full' | 'manual' | 'person'",
 });
 
-export type SimilarMediaScore = z.infer<typeof similarMediaScoreSchema>;
+export type SimilarMediaScore = typeof similarMediaScoreSchema.infer;
 
-export const batchTaggingRequestSchema = z.object({
-	force: z.boolean().optional(),
-	batchSize: z.number().optional(),
-	mediaSourceId: z.string().optional(),
+export const batchTaggingRequestSchema = type({
+	"force?": "boolean",
+	"batchSize?": "number",
+	"mediaSourceId?": "string",
 });
 
-export const napiBBoxSchema = z.object({
-	x1: z.number(),
-	y1: z.number(),
-	x2: z.number(),
-	y2: z.number(),
+export const napiBBoxSchema = type({
+	x1: "number",
+	y1: "number",
+	x2: "number",
+	y2: "number",
 });
 
-export type NapiBBox = z.infer<typeof napiBBoxSchema>;
+export type NapiBBox = typeof napiBBoxSchema.infer;
 
 /** Detected character crop, its bounding box, score and encoded image. */
-export const characterCropSchema = z.object({
-	regionId: z.uuid().optional(),
-	index: z.number(),
+export const characterCropSchema = type({
+	"regionId?": "string.uuid",
+	index: "number",
 	bbox: napiBBoxSchema,
-	label: z.string(),
-	score: z.number(),
-	imageBase64: z.string(),
-	width: z.number(),
-	height: z.number(),
-	format: z.enum(["webp", "png"]).optional(),
+	label: "string",
+	score: "number",
+	imageBase64: "string",
+	width: "number",
+	height: "number",
+	"format?": "'webp' | 'png'",
 });
 
-export type CharacterCrop = z.infer<typeof characterCropSchema>;
+export type CharacterCrop = typeof characterCropSchema.infer;
 
 /** Requests character crops for a media item; transparent output defaults to false. */
-export const detectAndCropRequestSchema = z.object({
-	mediaId: z.uuid(),
-	transparent: z.boolean().optional().default(false),
+export const detectAndCropRequestSchema = type({
+	mediaId: "string.uuid",
+	transparent: "boolean = false",
 });
 
-export const detectAndCropResponseSchema = z.object({
-	detections: z.array(characterCropSchema),
+export const detectAndCropResponseSchema = type({
+	detections: characterCropSchema.array(),
 });
 
-export type DetectAndCropResponse = z.infer<typeof detectAndCropResponseSchema>;
+export type DetectAndCropResponse = typeof detectAndCropResponseSchema.infer;
 
-export const startBatchTaggingResponseSchema = z.object({
-	success: z.boolean(),
-	message: z.string(),
-	jobId: z.uuid(),
+export const startBatchTaggingResponseSchema = type({
+	success: "boolean",
+	message: "string",
+	jobId: "string.uuid",
 });
 
-export type StartBatchTaggingResponse = z.infer<
-	typeof startBatchTaggingResponseSchema
->;
+export type StartBatchTaggingResponse =
+	typeof startBatchTaggingResponseSchema.infer;
 
-export const batchTargetCountResponseSchema = z.object({
-	count: z.number().int().nonnegative(),
+export const batchTargetCountResponseSchema = type({
+	count: "0 <= number.integer <= 9007199254740991",
 });
 
-export type BatchTargetCountResponse = z.infer<
-	typeof batchTargetCountResponseSchema
->;
+export type BatchTargetCountResponse =
+	typeof batchTargetCountResponseSchema.infer;
 
 /** Progress counters and options stored for a parent batch job. */
-export const batchParentPayloadSchema = z.object({
-	total: z.number().int().nonnegative(),
-	processed: z.number().int().nonnegative(),
-	failed: z.number().int().nonnegative(),
-	mediaSourceId: z.string().optional(),
-	force: z.boolean().optional(),
+export const batchParentPayloadSchema = type({
+	total: "0 <= number.integer <= 9007199254740991",
+	processed: "0 <= number.integer <= 9007199254740991",
+	failed: "0 <= number.integer <= 9007199254740991",
+	"mediaSourceId?": "string",
+	"force?": "boolean",
 });
 
-export type BatchParentPayload = z.infer<typeof batchParentPayloadSchema>;
+export type BatchParentPayload = typeof batchParentPayloadSchema.infer;

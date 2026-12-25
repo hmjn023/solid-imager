@@ -6,7 +6,7 @@ import type {
 	ProcessingTarget,
 } from "@solid-imager/core/processing";
 import {
-	mediaProcessingStateSchema,
+	mediaProcessingStatusSchema,
 	processingTargetSchema,
 } from "@solid-imager/core/processing";
 import {
@@ -19,6 +19,7 @@ import {
 	ccipEmbeddings,
 	mediaGenerationInfo,
 } from "@solid-imager/db/schema";
+import type { DrizzleExecutor } from "@solid-imager/db";
 import { getExecutor } from "../db/executor";
 import { MediaProcessingRepository as repo } from "../db/repositories";
 import { services } from "../service-registry";
@@ -111,8 +112,8 @@ export async function listProcessing(
 		hasMore: rows.length > 25,
 		items: rows.slice(0, 25).map(({ error, status, ...row }) => ({
 			...row,
-			...processingTargetSchema.parse(row),
-			status: processingStatus.parse(status),
+			...processingTargetSchema.assert(row),
+			status: mediaProcessingStatusSchema.assert(status),
 			failure: !error
 				? null
 				: error === "Cancelled"
@@ -125,8 +126,6 @@ export async function listProcessing(
 		})),
 	};
 }
-
-const processingStatus = mediaProcessingStateSchema.shape.status;
 
 export async function retryProcessing(input: ProcessingTarget) {
 	if (input.regionId) {
@@ -226,7 +225,8 @@ export async function backfillMediaPage(
 ) {
 	if (!ids.length) return;
 	const { db, config, repo: inventory } = context;
-	const rows = await db
+	const executor: DrizzleExecutor = db;
+	const rows = await executor
 		.select({
 			id: medias.id,
 			metadata: sql<boolean>`exists(select 1 from ${mediaGenerationInfo} where ${mediaGenerationInfo.mediaId}=${medias.id})`,
@@ -238,7 +238,7 @@ export async function backfillMediaPage(
 		.orderBy(medias.id);
 	const known = new Set(
 		(
-			await db
+			await executor
 				.select({ id: states.mediaId, kind: states.taskKind })
 				.from(states)
 				.where(inArray(states.mediaId, ids))

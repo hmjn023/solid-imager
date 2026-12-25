@@ -11,7 +11,7 @@ export default defineConfig({
 			"@tanstack/solid-hotkeys",
 			"@tanstack/solid-query",
 			"@tanstack/virtual-core",
-			"zod",
+			"arktype",
 		],
 	},
 	resolve: {

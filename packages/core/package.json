@@ -4,7 +4,11 @@
   "private": true,
   "description": "Core business logic and interfaces for Solid Imager",
   "type": "module",
+  "ark": {
+    "aot": true
+  },
   "exports": {
+    "./ark-config": "./src/ark.config.ts",
     "./authors": "./src/public/authors.ts",
     "./categories": "./src/public/categories.ts",
     "./characters": "./src/public/characters.ts",
@@ -18,6 +22,7 @@
     "./http": "./src/domain/contract/http-paths.ts",
     "./ips": "./src/public/ips.ts",
     "./jobs": "./src/public/jobs.ts",
+    "./primitives": "./src/domain/shared/primitives.ts",
     "./processing": "./src/public/processing.ts",
     "./media": "./src/public/media.ts",
     "./media-tools": "./src/public/media-tools.ts",
@@ -46,7 +51,7 @@
   "dependencies": {
     "@orpc/contract": "2.0.0-beta.55",
     "@orpc/openapi": "2.0.0-beta.55",
-    "zod": "^4.6.7"
+    "arktype": "3.0.11"
   },
   "devDependencies": {
     "@tanstack/oracles": "0.0.7",

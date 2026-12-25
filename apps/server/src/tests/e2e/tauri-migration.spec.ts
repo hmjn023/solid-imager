@@ -628,7 +628,7 @@ test("Tauri source route reloads and exposes source and import dialogs", async (
 		state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
 	});
 	await expect(snapshot).toBeOK();
-	const { id } = captureSearchSnapshotResponseSchema.parse(
+	const { id } = captureSearchSnapshotResponseSchema.assert(
 		await snapshot.json(),
 	);
 	await openTauriRoute(page, `${sourcePath}?search=${id}`);
@@ -1120,7 +1120,7 @@ test("Tauri region fragment selects the matching person and protects navigation"
 	);
 	const row = regionSchema
 		.array()
-		.parse(await response.json())
+		.assert(await response.json())
 		.find((item) => item.manualReason === "tauri-fragment");
 	if (!row) throw new Error("Missing region fixture");
 	try {

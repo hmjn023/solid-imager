@@ -168,7 +168,7 @@ export function createTagDictionaryRepository(
 						.from(snapshots)
 						.orderBy(snapshots.source);
 					const job = await readDictionaryJob(tx);
-					return tagDictionaryStatusSchema.parse({
+					return tagDictionaryStatusSchema.assert({
 						snapshots: versions.map((row) => ({
 							...row,
 							installedAt: row.installedAt.toISOString(),

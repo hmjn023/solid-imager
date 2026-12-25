@@ -52,6 +52,7 @@ const DEFAULT_REFRESH_DEBOUNCE_MS = 0;
 
 export type SearchPageFilterData = {
 	requestTags?: () => void;
+	requestFilters?: () => void;
 	tags: TagResponse[] | undefined;
 	projects: Project[] | undefined;
 	ips: Ip[] | undefined;
@@ -189,6 +190,7 @@ export function useSearchPage(
 	const charactersQueryKey = queries.characters().queryKey;
 	const authorsQueryKey = queries.authors().queryKey;
 
+	const [filtersRequested, setFiltersRequested] = createSignal(false);
 	const [tagsRequested, setTagsRequested] = createSignal(false);
 	const tags = useQuery<TagResponse[]>(() => ({
 		...queries.tags(),
@@ -200,19 +202,19 @@ export function useSearchPage(
 	}));
 	const allProjects = useQuery<Project[]>(() => ({
 		...queries.projects(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const allIps = useQuery<Ip[]>(() => ({
 		...queries.ips(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const allCharacters = useQuery<Character[]>(() => ({
 		...queries.characters(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const allAuthors = useQuery<Author[]>(() => ({
 		...queries.authors(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const [tagsData, setTagsData] = createSignal<TagResponse[] | undefined>();
 	const [sourcesData, setSourcesData] = createSignal<
@@ -458,6 +460,7 @@ export function useSearchPage(
 		},
 		filterData: {
 			requestTags: () => setTagsRequested(true),
+			requestFilters: () => setFiltersRequested(true),
 			get tags() {
 				return tagsData();
 			},

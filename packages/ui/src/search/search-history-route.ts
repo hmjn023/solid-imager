@@ -1,5 +1,7 @@
-import { z } from "zod";
+import "@solid-imager/core/ark-config";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 
-export const searchHistoryQuerySchema = z.object({
-	search: z.uuid().optional(),
+export const searchHistoryQuerySchema = type({
+	"search?": uuidSchema,
 });

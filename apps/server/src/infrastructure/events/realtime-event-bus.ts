@@ -106,7 +106,7 @@ export const RealtimeEventBus = {
 		eventType: TName,
 		data: SourceEventData<TName>,
 	): void {
-		const event = sourceEventSchema.parse({ event: eventType, data });
+		const event = sourceEventSchema.assert({ event: eventType, data });
 		if (event.event === "media-added")
 			afterJobCommit(() => publishSourceEvent(mediaSourceId, event));
 		else publishSourceEvent(mediaSourceId, event);
@@ -116,7 +116,7 @@ export const RealtimeEventBus = {
 		mediaSourceId: string,
 		command: SourceEventCommand,
 	): void {
-		const event = sourceEventSchema.parse({
+		const event = sourceEventSchema.assert({
 			event: command.event,
 			data: command.payload,
 		});
@@ -129,7 +129,7 @@ export const RealtimeEventBus = {
 		eventType: TName,
 		data: JobEventData<TName>,
 	): void {
-		const event = jobEventSchema.parse({ event: eventType, data });
+		const event = jobEventSchema.assert({ event: eventType, data });
 		if (event.event !== "job-progress" || event.data.created)
 			jobBadgeCache.clear();
 		rememberJobEvent(event);
@@ -143,7 +143,7 @@ export const RealtimeEventBus = {
 		jobBadgeCache.clear();
 		publish(
 			IMPORT_EVENTS_CHANNEL,
-			importEventSchema.parse({ event: eventType, data }),
+			importEventSchema.assert({ event: eventType, data }),
 		);
 	},
 

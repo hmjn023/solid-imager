@@ -1,66 +1,84 @@
+import "@solid-imager/core/ark-config";
 import {
 	danbooruMediaUrlSchema,
 	type DanbooruPost,
 	type DanbooruSearch,
 } from "@solid-imager/core/danbooru";
-import { z } from "zod";
+import { isoDatetimeOffsetSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 
-const remotePostSchema = z.object({
-	id: z.number().int().positive(),
-	file_url: z.string().nullish(),
-	large_file_url: z.string().nullish(),
-	preview_file_url: z.string().nullish(),
-	file_ext: z.string().default(""),
-	image_width: z.number().int().nonnegative().default(0),
-	image_height: z.number().int().nonnegative().default(0),
-	file_size: z.number().int().nonnegative().default(0),
-	rating: z.string(),
-	score: z.number().int().default(0),
-	created_at: z.iso.datetime({ offset: true }),
-	source: z.string().default(""),
-	tag_string_general: z.string().default(""),
-	tag_string_artist: z.string().default(""),
-	tag_string_copyright: z.string().default(""),
-	tag_string_character: z.string().default(""),
-	tag_string_meta: z.string().default(""),
+const POST_FIELD_LIST = [
+	"id",
+	"file_url",
+	"large_file_url",
+	"preview_file_url",
+	"file_ext",
+	"image_width",
+	"image_height",
+	"file_size",
+	"rating",
+	"score",
+	"created_at",
+	"source",
+	"tag_string_general",
+	"tag_string_artist",
+	"tag_string_copyright",
+	"tag_string_character",
+	"tag_string_meta",
+] as const;
+
+const TAG_FIELD_LIST = ["name", "category", "post_count"] as const;
+
+const remotePostSchema = type({
+	id: "1 <= number.integer <= 9007199254740991",
+	"file_url?": "string | null",
+	"large_file_url?": "string | null",
+	"preview_file_url?": "string | null",
+	file_ext: "string = ''",
+	image_width: "0 <= number.integer <= 9007199254740991 = 0",
+	image_height: "0 <= number.integer <= 9007199254740991 = 0",
+	file_size: "0 <= number.integer <= 9007199254740991 = 0",
+	rating: "string",
+	score: "(number.integer & number.safe) = 0",
+	created_at: isoDatetimeOffsetSchema,
+	source: "string = ''",
+	tag_string_general: "string = ''",
+	tag_string_artist: "string = ''",
+	tag_string_copyright: "string = ''",
+	tag_string_character: "string = ''",
+	tag_string_meta: "string = ''",
 });
-const remotePostsSchema = z.array(remotePostSchema);
-const POST_FIELDS = Object.keys(remotePostSchema.shape).join(",");
-const remoteTagsSchema = z.array(
-	z.object({
-		name: z.string(),
-		category: z.number().int(),
-		post_count: z.number().int().nonnegative(),
-	}),
-);
-const TAG_FIELDS = Object.keys(remoteTagsSchema.element.shape).join(",");
-const remoteWikiNamesSchema = z.array(
-	z.object({ title: z.string(), other_names: z.array(z.string()) }),
-);
-const remoteWikiPagesSchema = z.array(
-	z.object({
-		title: z.string(),
-		body: z.string(),
-		other_names: z.array(z.string()),
-		updated_at: z.iso.datetime({ offset: true }),
-	}),
-);
-const remoteAutocompleteSchema = z.array(
-	z.object({
-		value: z.string(),
-		tag: remoteTagsSchema.element
-			.extend({ is_deprecated: z.boolean().optional() })
-			.nullish(),
-	}),
-);
+const remotePostsSchema = remotePostSchema.array();
+const POST_FIELDS = POST_FIELD_LIST.join(",");
+const remoteTagSchema = type({
+	name: "string",
+	category: "number.integer & number.safe",
+	post_count: "0 <= number.integer <= 9007199254740991",
+});
+const remoteTagsSchema = remoteTagSchema.array();
+const TAG_FIELDS = TAG_FIELD_LIST.join(",");
+const remoteWikiNamesSchema = type({
+	title: "string",
+	other_names: "string[]",
+}).array();
+const remoteWikiPagesSchema = type({
+	title: "string",
+	body: "string",
+	other_names: "string[]",
+	updated_at: isoDatetimeOffsetSchema,
+}).array();
+const remoteAutocompleteSchema = type({
+	value: "string",
+	"tag?": remoteTagSchema.merge({ "is_deprecated?": "boolean" }).or("null"),
+}).array();
 
 const tags = (value: string) => value.split(/\s+/).filter(Boolean);
 function mediaUrl(value: string | null | undefined): string | null {
-	const parsed = danbooruMediaUrlSchema.safeParse(value);
-	return parsed.success ? parsed.data : null;
+	const parsed = danbooruMediaUrlSchema(value);
+	return parsed instanceof type.errors ? null : parsed;
 }
 
-function mapPost(post: z.infer<typeof remotePostSchema>): DanbooruPost {
+function mapPost(post: typeof remotePostSchema.infer): DanbooruPost {
 	return {
 		id: post.id,
 		fileUrl: mediaUrl(post.file_url),
@@ -114,7 +132,7 @@ export function createDanbooruService(
 	async function request<T>(
 		path: string,
 		params: URLSearchParams,
-		schema: z.ZodType<T>,
+		schema: { assert(value: unknown): T },
 		ttl = 30_000,
 	): Promise<T> {
 		const url = new URL(path, "https://danbooru.donmai.us");
@@ -122,9 +140,9 @@ export function createDanbooruService(
 		const key = url.href;
 		const cached = cache.get(key);
 		if (cached && cached.expires > Date.now())
-			return schema.parse(cached.value);
+			return schema.assert(cached.value);
 		const active = pending.get(key);
-		if (active) return schema.parse(await active);
+		if (active) return schema.assert(await active);
 		const response = (async () => {
 			const turn = queue.then(async () => {
 				await wait(Math.max(0, nextRequestAt - Date.now()));
@@ -174,7 +192,7 @@ export function createDanbooruService(
 					"Danbooru の応答を読み取れませんでした。",
 				);
 			}
-			const value = schema.parse(data);
+			const value = schema.assert(data);
 			const directives = result.headers
 				.get("Cache-Control")
 				?.toLowerCase()

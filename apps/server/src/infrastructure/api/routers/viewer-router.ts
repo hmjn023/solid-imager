@@ -121,7 +121,7 @@ export const viewerRouter = os.router({
 			if (input.provider === "danbooru")
 				return {
 					provider: "danbooru" as const,
-					...(await danbooruService.search(danbooruSearchSchema.parse(input))),
+					...(await danbooruService.search(danbooruSearchSchema.assert(input))),
 				};
 			if (input.pixivUserId)
 				return {

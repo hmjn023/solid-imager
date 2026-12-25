@@ -1,3 +1,4 @@
+import { precompile } from "@ark/aot/unplugin";
 import path from "node:path";
 import { build, defineConfig, type Plugin } from "vite";
 import solidPlugin from "@solidjs/vite-plugin";
@@ -17,7 +18,11 @@ function standaloneContentScripts(mode: string): Plugin {
 			// Manifest content scripts are classic scripts and cannot load shared ESM chunks.
 			for (const [name, entry, globalName] of [
 				["content", "src/content/index.ts", "XtracterContent"],
-				["pixiv-browser", "src/content/pixiv-browser.ts", "XtracterPixivBrowser"],
+				[
+					"pixiv-browser",
+					"src/content/pixiv-browser.ts",
+					"XtracterPixivBrowser",
+				],
 				[
 					"twitter-network",
 					"src/content/twitter-network.ts",
@@ -29,6 +34,7 @@ function standaloneContentScripts(mode: string): Plugin {
 					root: extensionRoot,
 					mode,
 					publicDir: false,
+					plugins: [precompile.vite({ prune: false })],
 					resolve,
 					build: {
 						outDir: "dist",
@@ -47,7 +53,11 @@ function standaloneContentScripts(mode: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-	plugins: [solidPlugin(), standaloneContentScripts(mode)],
+	plugins: [
+		solidPlugin(),
+		precompile.vite({ prune: false }),
+		standaloneContentScripts(mode),
+	],
 	build: {
 		outDir: "dist",
 		emptyOutDir: true,

@@ -18,7 +18,7 @@ export async function enqueueCharacterClustering(
 	repo: Pick<RunAdmission, "create">,
 	request: object,
 ) {
-	const payload = startCharacterClusteringSchema.parse(request);
+	const payload = startCharacterClusteringSchema.assert(request);
 	const job = await repo.create({ type: "character_clustering", payload });
 	return { jobId: job.id };
 }
@@ -33,7 +33,7 @@ export async function processCharacterClusteringJob(
 		root: characterClusteringRoot,
 	},
 ) {
-	const options = startCharacterClusteringSchema.parse(job.payload);
+	const options = startCharacterClusteringSchema.assert(job.payload);
 	const root = dependencies.root();
 	const name = `manager-${randomUUID()}`;
 	// Staging is deeper than the review store's discovery limit.

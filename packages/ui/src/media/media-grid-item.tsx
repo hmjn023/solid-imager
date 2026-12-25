@@ -94,7 +94,16 @@ export function MediaGridItem<TMedia extends MediaGridMedia>(
 
 	return (
 		<MediaGridTile
-			{...props}
+			class={props.class}
+			thumbnailClass={props.thumbnailClass}
+			overlayClass={props.overlayClass}
+			imageLoadPolicy={props.imageLoadPolicy}
+			priority={props.priority}
+			onContextMenu={props.onContextMenu}
+			linkComponent={props.linkComponent}
+			isBulkSelectMode={props.isBulkSelectMode}
+			isPreviewSelected={props.isPreviewSelected}
+			isSelected={props.isSelected}
 			id={props.media.id}
 			href={href()}
 			title={props.media.fileName}
@@ -118,6 +127,11 @@ export function MediaGridItem<TMedia extends MediaGridMedia>(
 	);
 }
 
+// Only caller-supplied overrides need Tailwind conflict resolution.
+function tileClass(base: string, override?: string) {
+	return override ? cn(base, override) : base;
+}
+
 /** A collection tile can link to a library item or an external provider's detail route. */
 export function MediaGridTile(
 	props: MediaTileStyleProps & {
@@ -139,13 +153,13 @@ export function MediaGridTile(
 
 	return (
 		<LinkComponent
-			class={cn(
-				"group relative block aspect-landscape w-full overflow-hidden rounded-md bg-muted text-start outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring",
-				props.isSelected
-					? "ring-2 ring-primary"
-					: props.isPreviewSelected
-						? "ring-2 ring-foreground"
-						: undefined,
+			class={tileClass(
+				"group relative block aspect-landscape w-full overflow-hidden rounded-md bg-muted text-start outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring" +
+					(props.isSelected
+						? " ring-2 ring-primary"
+						: props.isPreviewSelected
+							? " ring-2 ring-foreground"
+							: ""),
 				props.class,
 			)}
 			data-media-id={props.id}
@@ -190,9 +204,8 @@ export function MediaGridTile(
 			>
 				{props.renderThumbnail({
 					alt: props.title,
-					class: cn(
-						"h-full w-full object-cover",
-						"transition-transform duration-200 motion-safe:group-hover:scale-105 motion-reduce:transition-none",
+					class: tileClass(
+						"h-full w-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-105 motion-reduce:transition-none",
 						props.thumbnailClass,
 					),
 					height: props.height,
@@ -226,9 +239,8 @@ export function MediaGridTile(
 			/>
 
 			<div
-				class={cn(
-					"absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2 opacity-0 transition-opacity",
-					"group-focus-within:opacity-100 group-hover:opacity-100",
+				class={tileClass(
+					"absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100",
 					props.overlayClass,
 				)}
 			>

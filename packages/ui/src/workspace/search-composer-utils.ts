@@ -1,6 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import { getSearchExecutionKind } from "../search/search-execution";
 import { mediaIdSchema } from "@solid-imager/core/media";
+import { type } from "arktype";
 import type {
 	SearchCriterion,
 	SearchGroup,
@@ -246,11 +247,14 @@ export function parseSimilarityTopK(value: string): number | undefined {
 
 /** Validates a similarity anchor as a media ID, returning undefined when invalid. */
 export function parseSimilarityAnchor(value: string): string | undefined {
-	const parsed = mediaIdSchema.safeParse(value);
-	return parsed.success ? parsed.data : undefined;
+	const parsed = mediaIdSchema(value);
+	return parsed instanceof type.errors ? undefined : parsed;
 }
 
-type SuggestionSource = Exclude<keyof SearchPageFilterData, "requestTags">;
+type SuggestionSource = Exclude<
+	keyof SearchPageFilterData,
+	"requestTags" | "requestFilters"
+>;
 
 type SuggestionConfig = {
 	key: SearchArrayKey;

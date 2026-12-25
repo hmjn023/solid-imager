@@ -12,7 +12,7 @@ test("settings fields associate help and errors and save corrected values", asyn
 }) => {
 	const original = await apiRequest(request, "config/get");
 	expect(original.ok()).toBe(true);
-	const { jobs, media } = AppConfigSchema.parse(await original.json());
+	const { jobs, media } = AppConfigSchema.assert(await original.json());
 	const nextConcurrency = jobs.concurrency === 2 ? 3 : 2;
 	const hint = "ダウンロード・処理を同時に実行する数。";
 

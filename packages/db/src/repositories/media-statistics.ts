@@ -106,5 +106,5 @@ export async function readLibraryStatistics(
 				from (select * from matches order by indexed_at desc, id limit ${STATISTICS_PAGE_SIZE}) m), '[]') as media,
 			(select count(*) > ${STATISTICS_PAGE_SIZE} from matches) as has_more
 	) stats`);
-	return statisticsResponseSchema.parse(row);
+	return statisticsResponseSchema.assert(row);
 }

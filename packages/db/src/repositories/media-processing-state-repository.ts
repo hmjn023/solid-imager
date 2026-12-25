@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { lockWorkerPool } from "./run-claims";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -40,7 +41,7 @@ function revision(input: MediaTaskInput) {
 		.digest("hex");
 }
 function mapState(row: typeof states.$inferSelect) {
-	return mediaProcessingStateSchema.parse({
+	return mediaProcessingStateSchema.assert({
 		input: row.input,
 		status: row.status,
 		ticketId: row.ticketId,
@@ -84,9 +85,9 @@ async function readInputs(tx: DrizzleExecutor, ids: string[], task: MediaTask) {
 		.where(and(inArray(medias.id, ids), eq(medias.mediaSourceId, source.id)))
 		.orderBy(medias.id)
 		.for("update");
-	const sourcePath = localConnectionSchema.parse(source.connection).path;
+	const sourcePath = localConnectionSchema.assert(source.connection).path;
 	return rows.map((media) =>
-		mediaTaskInputSchema.parse({
+		mediaTaskInputSchema.assert({
 			...media,
 			sourcePath,
 			task,
@@ -223,7 +224,7 @@ export function createMediaProcessingStateRepository(
 ): IMediaProcessingStateRepository {
 	return {
 		async request(mediaId, task, transaction, refresh) {
-			const spec = mediaTaskSchema.parse(task);
+			const spec = mediaTaskSchema.assert(task);
 			const request = async (tx: DrizzleExecutor) => {
 				const input = await readInput(tx, mediaId, spec);
 				if (!input) throw new Error("Local media required for processing");
@@ -248,7 +249,7 @@ export function createMediaProcessingStateRepository(
 		},
 		async backfill(items, transaction) {
 			if (!items.length) return;
-			const tx = requireJobTransaction(transaction);
+			const tx: DrizzleExecutor = requireJobTransaction(transaction);
 			const rows = await tx
 				.select({
 					mediaId: medias.id,
@@ -277,11 +278,11 @@ export function createMediaProcessingStateRepository(
 				const row = byId.get(mediaId);
 				if (!row) return [];
 				const { connection, ...media } = row;
-				const source = localConnectionSchema.safeParse(connection);
-				if (!source.success) return [];
-				const input = mediaTaskInputSchema.parse({
+				const source = localConnectionSchema(connection);
+				if (source instanceof type.errors) return [];
+				const input = mediaTaskInputSchema.assert({
 					...media,
-					sourcePath: source.data.path,
+					sourcePath: source.path,
 					task,
 				});
 				return [
@@ -300,7 +301,7 @@ export function createMediaProcessingStateRepository(
 		},
 		async claimTicket(mediaId, tasks, ticketId, token, transaction) {
 			if (!tasks.length) return [];
-			const tx = requireJobTransaction(transaction);
+			const tx: DrizzleExecutor = requireJobTransaction(transaction);
 			const snapshot = await readInput(tx, mediaId, tasks[0]);
 			if (!snapshot) throw new Error("Local media required for processing");
 			const next = {
@@ -345,7 +346,7 @@ export function createMediaProcessingStateRepository(
 			return tasks.map((task) => {
 				const row = rows.find((item) => item.taskKind === task.kind);
 				if (!row) throw new Error("Missing claimed media task");
-				return mediaProcessingClaimSchema.parse(mapState(row));
+				return mediaProcessingClaimSchema.assert(mapState(row));
 			});
 		},
 		async list(mediaId) {
@@ -404,7 +405,7 @@ export function createMediaProcessingStateRepository(
 					})
 					.where(key(candidate.id, candidate.kind))
 					.returning();
-				return mediaProcessingClaimSchema.parse(mapState(row));
+				return mediaProcessingClaimSchema.assert(mapState(row));
 			});
 		},
 		async replaceClaim(claim, task) {

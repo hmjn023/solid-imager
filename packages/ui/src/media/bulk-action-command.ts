@@ -107,7 +107,7 @@ export async function executeBulkActionCommand(
 						items: ids.map((mediaId) => ({ mediaId, status: "succeeded" })),
 					};
 			}
-			const parsed = bulkMediaOperationResultSchema.parse(result);
+			const parsed = bulkMediaOperationResultSchema.assert(result);
 			const outcomes = new Map(
 				parsed.items.map((item) => [item.mediaId, item]),
 			);

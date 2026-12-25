@@ -1,118 +1,111 @@
-import { z } from "zod";
-import {
-	localConnectionSchema,
-	mediaSourceIdSchema,
-	mediaSourceInfoSchema,
-} from "../sources/schemas";
+import "../../ark.config";
+import { type } from "arktype";
+import { httpUrlSchema } from "../shared/primitives";
+import { mediaSourceIdSchema, mediaSourceInfoSchema } from "../sources/schemas";
 import { semanticSearchRequestSchema } from "../search/embedding";
-import {
-	similarMediaRequestSchema,
-	similarMediaScoreSchema,
-} from "../tagging/schemas";
+import { similarMediaRequestSchema } from "../tagging/schemas";
 import {
 	mediaGenerationInfoSchema,
 	mediaLocationSchema,
 	mediaSafeSchema,
 	tagSchema,
 } from "./schemas";
-const pagination = {
-	limit: z.int().min(1).max(100).default(20),
-	offset: z.int().nonnegative().default(0),
-};
-const generationSummary = mediaGenerationInfoSchema
-	.pick({
-		aiGenerated: true,
-		prompt: true,
-		negativePrompt: true,
-		modelName: true,
-		seed: true,
-		cfgScale: true,
-		steps: true,
-	})
-	.nullable();
 
-const namedItem = tagSchema.pick({ id: true, name: true });
+const localPathSchema = type.string.atLeastLength(1, "Path is required");
+
+const generationSummary = mediaGenerationInfoSchema
+	.pick(
+		"aiGenerated",
+		"prompt",
+		"negativePrompt",
+		"modelName",
+		"seed",
+		"cfgScale",
+		"steps",
+	)
+	.or("null");
+
+const namedItem = tagSchema.pick("id", "name");
 const sourceSummarySchema = mediaSourceInfoSchema
-	.pick({ name: true, type: true })
-	.extend({ id: mediaSourceIdSchema });
-const deliveryUrlSchema = z.url({ protocol: /^https?$/ });
+	.pick("name", "type")
+	.merge({ id: mediaSourceIdSchema });
+const deliveryUrlSchema = httpUrlSchema;
 const searchMediaItemSchema = mediaSafeSchema
-	.pick({
-		id: true,
-		mediaSourceId: true,
-		fileName: true,
-		mediaType: true,
-		width: true,
-		height: true,
-	})
-	.extend({ thumbnailUrl: deliveryUrlSchema });
-const rankedMediaSearchSchema = z.object({
-	total: z.number(),
-	media: z.array(
-		searchMediaItemSchema.extend({
-			cosineDistance: similarMediaScoreSchema.shape.cosineDistance,
-		}),
-	),
+	.pick("id", "mediaSourceId", "fileName", "mediaType", "width", "height")
+	.merge({ thumbnailUrl: deliveryUrlSchema });
+const rankedMediaSearchSchema = type({
+	total: "number",
+	media: searchMediaItemSchema.merge({ cosineDistance: "number" }).array(),
 });
 
 export const mediaToolInputs = {
-	list_sources: z.strictObject({
-		path: localConnectionSchema.shape.path.optional(),
-		...pagination,
+	list_sources: type({
+		"+": "reject",
+		"path?": localPathSchema,
+		limit: "1 <= number.integer <= 100 = 20",
+		offset: "0 <= number.integer <= 9007199254740991 = 0",
 	}),
-	create_local_source: z.strictObject({
-		name: mediaSourceInfoSchema.shape.name.trim().min(1),
-		path: localConnectionSchema.shape.path,
-		description: mediaSourceInfoSchema.shape.description.default(null),
+	create_local_source: type({
+		"+": "reject",
+		name: type("string.trim").to("string >= 1"),
+		path: localPathSchema,
+		description: "string | null = null",
 	}),
-	search_media: z.strictObject({
-		sourceId: z.uuid().optional(),
-		query: z.string().trim().max(500).default(""),
-		tags: z.array(z.string().trim().min(1)).max(20).default([]),
-		...pagination,
+	search_media: type({
+		"+": "reject",
+		"sourceId?": "string.uuid",
+		query: type("string.trim").to("string <= 500").default(""),
+		tags: type("string.trim")
+			.to("string >= 1")
+			.array()
+			.atMostLength(20)
+			.default(() => []),
+		limit: "1 <= number.integer <= 100 = 20",
+		offset: "0 <= number.integer <= 9007199254740991 = 0",
 	}),
 	search_similar_media: similarMediaRequestSchema,
 	search_semantic_media: semanticSearchRequestSchema,
-	get_media_details: mediaLocationSchema.strict(),
-	find_tags: z.strictObject({
-		query: z.string().trim().max(500).default(""),
-		...pagination,
+	get_media_details: mediaLocationSchema.merge({ "+": "reject" }),
+	find_tags: type({
+		"+": "reject",
+		query: type("string.trim").to("string <= 500").default(""),
+		limit: "1 <= number.integer <= 100 = 20",
+		offset: "0 <= number.integer <= 9007199254740991 = 0",
 	}),
-	edit_media_tags: mediaLocationSchema.strict().extend({
-		action: z.enum(["add", "remove"]),
-		tagIds: z.array(z.uuid()).min(1).max(100),
+	edit_media_tags: mediaLocationSchema.merge({
+		"+": "reject",
+		action: "'add' | 'remove'",
+		tagIds: "1 <= string.uuid[] <= 100",
 	}),
 };
 
 export const mediaToolOutputs = {
-	list_sources: z.object({
-		sources: z.array(
-			sourceSummarySchema.extend({
-				directory: localConnectionSchema.shape.path.optional(),
-			}),
-		),
-		total: z.int().nonnegative(),
-		nextOffset: z.int().nonnegative().nullable(),
+	list_sources: type({
+		sources: sourceSummarySchema
+			.merge({ "directory?": localPathSchema })
+			.array(),
+		total: "0 <= number.integer <= 9007199254740991",
+		nextOffset: "0 <= number.integer <= 9007199254740991 | null",
 	}),
-	create_local_source: z.object({
-		source: sourceSummarySchema.extend({ type: z.literal("local") }),
-		scan: z.literal("scheduled"),
+	create_local_source: type({
+		source: sourceSummarySchema.merge({ type: "'local'" }),
+		scan: "'scheduled'",
 	}),
-	search_media: z.object({
-		total: z.number(),
-		media: z.array(searchMediaItemSchema),
+	search_media: type({
+		total: "number",
+		media: searchMediaItemSchema.array(),
 	}),
 	search_similar_media: rankedMediaSearchSchema,
 	search_semantic_media: rankedMediaSearchSchema,
-	get_media_details: mediaSafeSchema.extend({
+	get_media_details: mediaSafeSchema.merge({
 		thumbnailUrl: deliveryUrlSchema,
 		contentUrl: deliveryUrlSchema,
 		generationInfo: generationSummary,
-		tags: z.array(tagSchema.pick({ id: true, name: true, type: true })),
-		authors: z.array(namedItem),
-		characters: z.array(namedItem),
-		ips: z.array(namedItem),
+		tags: tagSchema.pick("id", "name", "type").array(),
+		authors: namedItem.array(),
+		characters: namedItem.array(),
+		ips: namedItem.array(),
 	}),
-	find_tags: z.object({ total: z.number(), tags: z.array(namedItem) }),
-	edit_media_tags: z.object({ success: z.boolean() }),
+	find_tags: type({ total: "number", tags: namedItem.array() }),
+	edit_media_tags: type({ success: "boolean" }),
 };

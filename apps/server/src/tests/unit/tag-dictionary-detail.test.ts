@@ -34,7 +34,7 @@ const entry: TagDictionaryDetail = {
 
 beforeEach(() => {
 	vi.resetAllMocks();
-	getConfig.mockReturnValue(AppConfigSchema.parse({}));
+	getConfig.mockReturnValue(AppConfigSchema.assert({}));
 	detail.mockResolvedValue(entry);
 });
 
@@ -43,7 +43,7 @@ it("uses only the dataset by default and after the option is turned off", async 
 	expect(wikiPage).not.toHaveBeenCalled();
 
 	getConfig.mockReturnValue(
-		AppConfigSchema.parse({ tagDictionary: { fetchMissingWiki: true } }),
+		AppConfigSchema.assert({ tagDictionary: { fetchMissingWiki: true } }),
 	);
 	wikiPage.mockResolvedValue({
 		body: "Hair that falls in waves.",
@@ -61,7 +61,7 @@ it("uses only the dataset by default and after the option is turned off", async 
 	expect(wikiPage).toHaveBeenCalledWith("wavy_hair");
 
 	getConfig.mockReturnValue(
-		AppConfigSchema.parse({ tagDictionary: { fetchMissingWiki: false } }),
+		AppConfigSchema.assert({ tagDictionary: { fetchMissingWiki: false } }),
 	);
 	expect(await getTagDictionaryDetail("wavy hair")).toEqual(entry);
 	expect(wikiPage).toHaveBeenCalledTimes(1);
@@ -69,7 +69,7 @@ it("uses only the dataset by default and after the option is turned off", async 
 
 it("skips Danbooru when a description is present or the tag is outside the dictionary", async () => {
 	getConfig.mockReturnValue(
-		AppConfigSchema.parse({ tagDictionary: { fetchMissingWiki: true } }),
+		AppConfigSchema.assert({ tagDictionary: { fetchMissingWiki: true } }),
 	);
 	const local = { ...entry, body: "Stored description" };
 	detail.mockResolvedValueOnce(local).mockResolvedValueOnce(null);

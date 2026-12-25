@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { TraversalError } from "arktype";
 import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@solid-imager/core/jobs";
@@ -153,15 +153,15 @@ const EXAMPLES = {
 	generate_thumbnail: { mediaId: MEDIA_ID, size: 512 },
 	source_export: { mode: "tar", includeImages: true },
 	source_restore: { mode: "tar", inputPath: "/fixture/test.tar" },
-} satisfies Record<z.infer<typeof workerJobSchema>["type"], unknown>;
+} satisfies Record<(typeof workerJobSchema.infer)["type"], unknown>;
 
 it.each(Object.entries(EXAMPLES))(
 	"accepts a valid %s payload and rejects a non-object before dispatch",
 	async (type, payload) => {
 		const job = createJob(type, MEDIA_ID);
-		expect(workerJobSchema.parse({ ...job, payload }).type).toBe(type);
-		await expect(processJob({ ...job, payload: null })).rejects.toMatchObject({
-			name: "ZodError",
-		});
+		expect(workerJobSchema.assert({ ...job, payload }).type).toBe(type);
+		await expect(processJob({ ...job, payload: null })).rejects.toBeInstanceOf(
+			TraversalError,
+		);
 	},
 );

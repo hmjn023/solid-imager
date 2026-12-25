@@ -1,12 +1,19 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
-import { mcpToolInfoSchema, webToolInfoSchema } from "../config/mcp";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
 import {
 	AppConfigSchema,
 	AppConfigUpdateSchema,
 } from "../config/config-schema";
+import { mcpToolInfoSchema, webToolInfoSchema } from "../config/mcp";
+import { isSafeRecord } from "../shared/primitives";
 import { CONFIG_ROUTE } from "./http-paths";
+
+const webToolArgumentsSchema = type({
+	"+": "ignore",
+	"[string]": "unknown",
+}).narrow(isSafeRecord);
 
 export const configContract = {
 	mcpCatalog: oc
@@ -18,7 +25,7 @@ export const configContract = {
 				summary: "MCP 公開候補一覧",
 			}),
 		)
-		.output(z.array(mcpToolInfoSchema)),
+		.output(mcpToolInfoSchema.array()),
 	webTools: oc
 		.meta(
 			openapi({
@@ -28,7 +35,7 @@ export const configContract = {
 				summary: "公開中の WebMCP ツール",
 			}),
 		)
-		.output(z.array(webToolInfoSchema)),
+		.output(webToolInfoSchema.array()),
 	callWebTool: oc
 		.meta(
 			openapi({
@@ -39,12 +46,12 @@ export const configContract = {
 			}),
 		)
 		.input(
-			z.object({
-				name: z.string(),
-				arguments: z.record(z.string(), z.unknown()),
+			type({
+				name: "string",
+				arguments: webToolArgumentsSchema,
 			}),
 		)
-		.output(z.unknown()),
+		.output(type("unknown")),
 	get: oc
 		.meta(
 			openapi({

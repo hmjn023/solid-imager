@@ -30,7 +30,7 @@ export const configRouter = os.router({
 			}
 			return call(
 				searchSnapshotsRouter.capture,
-				captureSearchSnapshotRequestSchema.parse(input.arguments),
+				captureSearchSnapshotRequestSchema.assert(input.arguments),
 				{ context, signal },
 			);
 		}

@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { t } from "@solid-imager/i18n";
 import {
 	migrateLegacyServerUrl,
@@ -5,7 +6,7 @@ import {
 	SCALAR_DOCS_PATH,
 } from "@solid-imager/core/http";
 import { Store } from "@tauri-apps/plugin-store";
-import { z } from "zod";
+import { type } from "arktype";
 import { getBuildTimeServerUrl } from "~/infrastructure/api-base";
 import { removeDatabaseFile } from "~/infrastructure/db/database-files";
 import { replacePersistence } from "~/infrastructure/db/persistence";
@@ -15,38 +16,37 @@ const SETTINGS_FILE = "settings.json";
 const SETTINGS_KEY = "serverSettings";
 const SETTINGS_VERSION = 1;
 
-const serverConnectionSchema = z.object({
-	id: z.string().trim().min(1),
-	name: z.string().trim().min(1).max(100),
-	baseUrl: z
-		.string()
-		.trim()
-		.pipe(z.url())
-		.refine(
-			(value) => {
-				const parsed = new URL(value);
-				return (
+const serverConnectionSchema = type({
+	id: type("string.trim").to("string >= 1"),
+	name: type("string.trim").to("1 <= string <= 100"),
+	baseUrl: type("string.trim")
+		.to("string.url")
+		.narrow((value, ctx) => {
+			const parsed = URL.parse(value);
+			return (
+				(parsed !== null &&
 					(parsed.protocol === "http:" || parsed.protocol === "https:") &&
 					!parsed.username &&
-					!parsed.password
-				);
-			},
-			{
-				error: t("serverSettings.serverURLMustUseHttpOrHttpsWithoutEmbedded"),
-			},
-		),
+					!parsed.password) ||
+				ctx.reject({
+					message: t(
+						"serverSettings.serverURLMustUseHttpOrHttpsWithoutEmbedded",
+					),
+				})
+			);
+		}),
 });
 
-const serverSettingsSchema = z.object({
-	schemaVersion: z.literal(SETTINGS_VERSION),
-	activeServerId: z.string().trim().min(1).nullable(),
-	servers: z.array(serverConnectionSchema),
+const serverSettingsSchema = type({
+	schemaVersion: type.unit(SETTINGS_VERSION),
+	activeServerId: type("string.trim").to("string >= 1").or("null"),
+	servers: serverConnectionSchema.array(),
 });
 
 /** A named server profile with a normalized HTTP(S) URL and stable cache identity. */
-export type ServerConnection = z.infer<typeof serverConnectionSchema>;
+export type ServerConnection = typeof serverConnectionSchema.infer;
 /** Persisted server profiles and the selected profile, if any. */
-export type ServerSettings = z.infer<typeof serverSettingsSchema>;
+export type ServerSettings = typeof serverSettingsSchema.infer;
 
 let settings: ServerSettings | null = null;
 let storePromise: Promise<Store> | null = null;
@@ -149,12 +149,13 @@ export async function initializeServerSettings(): Promise<ServerSettings> {
 
 	const store = await getStore();
 	const stored = await store.get<unknown>(SETTINGS_KEY);
-	const parsed = serverSettingsSchema.safeParse(stored);
-	let shouldPersist = !parsed.success;
-	if (parsed.success) {
+	const parsed = serverSettingsSchema(stored);
+	const isValid = !(parsed instanceof type.errors);
+	let shouldPersist = !isValid;
+	if (isValid) {
 		try {
-			settings = normalizeSettings(parsed.data);
-			shouldPersist = parsed.data.servers.some(
+			settings = normalizeSettings(parsed);
+			shouldPersist = parsed.servers.some(
 				({ baseUrl }) => migrateLegacyServerUrl(baseUrl) !== baseUrl,
 			);
 		} catch {
@@ -208,7 +209,7 @@ export function getApiDocsUrl(): string | undefined {
 
 /** Fully validates candidates before opening, closing, deleting or saving anything. */
 function validateSettings(value: ServerSettings): ServerSettings {
-	return normalizeSettings(serverSettingsSchema.parse(value));
+	return normalizeSettings(serverSettingsSchema.assert(value));
 }
 
 async function commitSettings(next: ServerSettings): Promise<ServerSettings> {
@@ -300,7 +301,7 @@ export function addServerConnection(input: {
 }): Promise<ServerConnection> {
 	return serializeMutation(async () => {
 		const current = getServerSettings();
-		const server = serverConnectionSchema.parse({
+		const server = serverConnectionSchema.assert({
 			baseUrl: normalizeUrl(input.baseUrl),
 			id: createId(),
 			name: input.name.trim(),
@@ -342,7 +343,7 @@ export function updateServerConnection(
 		if (!existing) throw new Error("The selected server does not exist.");
 		const baseUrl = normalizeUrl(server.baseUrl);
 		const urlChanged = existing.baseUrl !== baseUrl;
-		const updated = serverConnectionSchema.parse({
+		const updated = serverConnectionSchema.assert({
 			...server,
 			id: urlChanged ? createId() : existing.id,
 			baseUrl,

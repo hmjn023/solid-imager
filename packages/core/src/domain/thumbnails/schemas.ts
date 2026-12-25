@@ -1,33 +1,32 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 
 /** Supported thumbnail dimensions in pixels. */
-export const thumbnailSizeSchema = z.union([z.literal(256), z.literal(512)]);
-export type ThumbnailSize = z.infer<typeof thumbnailSizeSchema>;
+export const thumbnailSizeSchema = type("256 | 512");
+export type ThumbnailSize = typeof thumbnailSizeSchema.infer;
 
 /** Starts source-wide generation; defaults to size 512 and includes existing thumbnails. */
-export const generateThumbnailsRequestSchema = z.object({
-	sourceId: z.uuid(),
-	size: thumbnailSizeSchema.optional().default(512),
-	missingOnly: z.boolean().optional().default(false),
+export const generateThumbnailsRequestSchema = type({
+	sourceId: uuidSchema,
+	size: thumbnailSizeSchema.default(512),
+	missingOnly: "boolean = false",
 });
-export type GenerateThumbnailsRequest = z.infer<
-	typeof generateThumbnailsRequestSchema
->;
+export type GenerateThumbnailsRequest =
+	typeof generateThumbnailsRequestSchema.infer;
 
-export const generateThumbnailsResponseSchema = z.object({
-	success: z.boolean(),
-	count: z.number().int().nonnegative(),
-	jobId: z.uuid().optional(),
-	message: z.string(),
+export const generateThumbnailsResponseSchema = type({
+	success: "boolean",
+	count: "0 <= number.integer <= 9007199254740991",
+	"jobId?": uuidSchema,
+	message: "string",
 });
-export type GenerateThumbnailsResponse = z.infer<
-	typeof generateThumbnailsResponseSchema
->;
+export type GenerateThumbnailsResponse =
+	typeof generateThumbnailsResponseSchema.infer;
 
-export const generateThumbnailJobPayloadSchema = z.object({
-	mediaId: z.uuid(),
+export const generateThumbnailJobPayloadSchema = type({
+	mediaId: uuidSchema,
 	size: thumbnailSizeSchema,
 });
-export type GenerateThumbnailJobPayload = z.infer<
-	typeof generateThumbnailJobPayloadSchema
->;
+export type GenerateThumbnailJobPayload =
+	typeof generateThumbnailJobPayloadSchema.infer;

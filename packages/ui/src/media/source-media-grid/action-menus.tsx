@@ -17,7 +17,6 @@ import { useOpenOriginalMedia } from "../media-content-access";
 import { useCopyMediaImage } from "../media-image-clipboard";
 import { useMenuContext } from "../../primitives/menu";
 import { findCollectionItemById } from "../../workspace/collection-navigation";
-import { Ellipsis } from "../../workspace/icons";
 import {
 	createMediaMenusController,
 	type MediaMenusController,
@@ -74,7 +73,17 @@ export function MediaActionMenuTrigger(props: {
 						: "flex size-7 items-center justify-center rounded-full bg-foreground/45 text-background backdrop-blur-xs sm:contents"
 				}
 			>
-				<Ellipsis aria-hidden="true" size={14} />
+				<svg
+					aria-hidden="true"
+					width="14"
+					height="14"
+					viewBox="0 0 24 24"
+					fill="currentColor"
+				>
+					<circle cx="5" cy="12" r="2" />
+					<circle cx="12" cy="12" r="2" />
+					<circle cx="19" cy="12" r="2" />
+				</svg>
 			</span>
 		</button>
 	);

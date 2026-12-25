@@ -7,7 +7,6 @@
 
 import { downloadCompletedJobArtifact } from "@solid-imager/client";
 import type { mediaSourceInfoSchema } from "@solid-imager/core/sources";
-import type { z } from "zod";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
 /**
@@ -32,7 +31,7 @@ export function fetchMediaSource(id: string) {
  * @param data - Media source data
  * @returns Created media source
  */
-export function createMediaSource(data: z.infer<typeof mediaSourceInfoSchema>) {
+export function createMediaSource(data: typeof mediaSourceInfoSchema.infer) {
 	return orpc.sources.create(data);
 }
 
@@ -44,7 +43,7 @@ export function createMediaSource(data: z.infer<typeof mediaSourceInfoSchema>) {
  */
 export function updateMediaSource(
 	id: string,
-	data: Partial<z.infer<typeof mediaSourceInfoSchema>>,
+	data: Partial<typeof mediaSourceInfoSchema.infer>,
 ) {
 	return orpc.sources.update({
 		id,

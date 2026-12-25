@@ -1,9 +1,14 @@
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 import { Alert, AlertDescription } from "./alert";
+import {
+	isValidationIssue,
+	formatValidationIssue,
+} from "../shared/validation-locale";
 import { cn } from "../utils/cn";
 
 export function getFormErrorMessage(error: unknown): string | undefined {
+	if (isValidationIssue(error)) return formatValidationIssue(error);
 	if (typeof error === "string") {
 		return error;
 	}

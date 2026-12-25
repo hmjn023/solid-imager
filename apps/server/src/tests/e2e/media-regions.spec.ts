@@ -208,7 +208,7 @@ test("manual region persists without running detection and can be rendered", asy
 	});
 	const region = regionSchema
 		.array()
-		.parse(await response.json())
+		.assert(await response.json())
 		.find((row) => `#region-${row.id}` === new URL(regionUrl).hash);
 	if (!region) throw new Error("Missing saved manual region");
 	await expect(
@@ -279,7 +279,7 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 	});
 	const row = regionSchema
 		.array()
-		.parse(await add.json())
+		.assert(await add.json())
 		.find((item) => item.manualReason === "job-refresh");
 	if (!row) throw new Error("Missing job fixture");
 	const rename = async (revision: number, label: string) => {
@@ -375,7 +375,7 @@ test("region similarity opens the winning crop on a different parent with real C
 		});
 		const row = regionSchema
 			.array()
-			.parse(await response.json())
+			.assert(await response.json())
 			.find((item) => item.manualReason === reason);
 		if (!row) throw new Error("Missing crop");
 		return row;
@@ -403,7 +403,7 @@ test("region similarity opens the winning crop on a different parent with real C
 					topK: 24,
 				});
 				return similarRegionsResultSchema
-					.parse(await response.json())
+					.assert(await response.json())
 					.matches.map((row) => row.id);
 			},
 			{ timeout: 90000, intervals: [500, 1000, 2000] },
