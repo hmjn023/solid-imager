@@ -1,5 +1,6 @@
+import { debounce } from "@solid-primitives/scheduled";
 import { t } from "@solid-imager/i18n";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
 import { toast } from "./toast";
 import { cn } from "../utils/cn";
 
@@ -60,14 +61,7 @@ export function ClipboardCopy(props: ClipboardCopyProps) {
 	const local = props,
 		others = omit(props, "text", "label", "class", "iconSize", "compact");
 
-	let timeoutId: number | undefined;
-
-	onCleanup(() => {
-		if (timeoutId) {
-			window.clearTimeout(timeoutId);
-		}
-	});
-
+	const reset = debounce(() => setCopied(false), RESET_TIMEOUT);
 	const handleCopy = async (e: MouseEvent) => {
 		e.preventDefault();
 		e.stopPropagation();
@@ -82,19 +76,12 @@ export function ClipboardCopy(props: ClipboardCopyProps) {
 			return;
 		}
 
-		if (timeoutId) {
-			window.clearTimeout(timeoutId);
-		}
-
 		try {
 			await navigator.clipboard.writeText(local.text);
 			setCopied(true);
 			toast.success(t("clipboardCopy.copiedToClipboard"));
 
-			timeoutId = window.setTimeout(() => {
-				setCopied(false);
-				timeoutId = undefined;
-			}, RESET_TIMEOUT);
+			reset();
 		} catch (_error) {
 			toast.error(t("clipboardCopy.failedToCopy"));
 		}

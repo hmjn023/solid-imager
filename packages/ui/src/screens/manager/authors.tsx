@@ -1,3 +1,4 @@
+import { ReactiveSet } from "@solid-primitives/set";
 import type { Author, NewAuthor } from "@solid-imager/core/authors";
 import { t } from "@solid-imager/i18n";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
@@ -25,7 +26,7 @@ export function AuthorManagementPanel(props: {
 	const [targetId, setTargetId] = createSignal<string | null>(null);
 	const [mediaSourceId, setMediaSourceId] = createSignal<string | undefined>();
 	const [offset, setOffset] = createSignal(0);
-	const [selected, setSelected] = createSignal(new Set<string>());
+	const selected = new ReactiveSet<string>();
 	const [busy, setBusy] = createSignal(false);
 	const [error, setError] = createSignal("");
 	const [status, setStatus] = createSignal("");
@@ -61,7 +62,7 @@ export function AuthorManagementPanel(props: {
 	}));
 
 	const resetSelection = () => {
-		setSelected(new Set<string>());
+		selected.clear();
 		setOffset(0);
 		setStatus("");
 		setError("");
@@ -110,7 +111,7 @@ export function AuthorManagementPanel(props: {
 				});
 				setSourceId(replacement.id);
 				setTargetId(null);
-				setSelected(new Set<string>());
+				selected.clear();
 				setOffset(0);
 				setStatus(
 					t("authors.authorsMergedValueMediaItems", {
@@ -119,12 +120,12 @@ export function AuthorManagementPanel(props: {
 				);
 			} else {
 				const result = await props.actions.correctMedia({
-					mediaIds: [...selected()],
+					mediaIds: [...selected],
 					sourceAuthorId: current.id,
 					targetAuthorId:
 						operation === "remove" ? null : (replacement?.id ?? null),
 				});
-				setSelected(new Set<string>());
+				selected.clear();
 				// Stay on a valid page after removing the final rows on the current page.
 				const remaining = Math.max(
 					0,
@@ -216,7 +217,7 @@ export function AuthorManagementPanel(props: {
 					isError={media.isError}
 					isFetching={media.isFetching}
 					offset={offset()}
-					selected={selected()}
+					selected={selected}
 					hasTarget={Boolean(target())}
 					busy={busy()}
 					onChangeMediaSource={(nextSourceId) => {
@@ -231,23 +232,23 @@ export function AuthorManagementPanel(props: {
 							await media.refetch();
 						})
 					}
-					onSelectPage={(ids) => setSelected(new Set(ids))}
-					onClearSelection={() => setSelected(new Set<string>())}
-					onToggleItem={(id, checked) =>
-						setSelected((previous) => {
-							const next = new Set(previous);
-							if (checked) next.add(id);
-							else next.delete(id);
-							return next;
-						})
-					}
+					onSelectPage={(ids) => {
+						const page = new Set(ids);
+						for (const id of selected) if (!page.has(id)) selected.delete(id);
+						for (const id of page) selected.add(id);
+					}}
+					onClearSelection={() => selected.clear()}
+					onToggleItem={(id, checked) => {
+						if (checked) selected.add(id);
+						else selected.delete(id);
+					}}
 					onPreviousPage={() => {
 						setOffset(Math.max(0, offset() - 50));
-						setSelected(new Set<string>());
+						selected.clear();
 					}}
 					onNextPage={() => {
 						setOffset(offset() + 50);
-						setSelected(new Set<string>());
+						selected.clear();
 					}}
 					onRequestAction={setConfirmation}
 				/>
@@ -264,7 +265,7 @@ export function AuthorManagementPanel(props: {
 				confirmation={confirmation()}
 				sourceName={source()?.name}
 				targetName={target()?.name}
-				selectedCount={selected().size}
+				selectedCount={selected.size}
 				busy={busy()}
 				error={error()}
 				onClose={() => setConfirmation(null)}

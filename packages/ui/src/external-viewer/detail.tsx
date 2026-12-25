@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { t } from "@solid-imager/i18n";
 import type { DownloadItem } from "@solid-imager/core/media";
 import ExternalLink from "@lucide/solid/icons/external-link";
@@ -132,49 +133,48 @@ export function ViewerDetail<Post extends { id: number }>(
 	let region!: HTMLElement;
 	onSettled(() => {
 		region.focus({ preventScroll: true });
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (
-				event.repeat ||
-				event.defaultPrevented ||
-				event.isComposing ||
-				document.fullscreenElement ||
-				document.querySelector('[role="dialog"], [role="alertdialog"]')
-			) {
-				return;
-			}
-			if (event.key === "Escape") {
-				if (
-					!(event.target instanceof Node) ||
-					(!region.contains(event.target) && event.target !== document.body)
-				) {
-					return;
-				}
-				event.preventDefault();
-				props.onBack();
-				return;
-			}
-			if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-				return;
-			}
-			if (
-				event.target instanceof Element &&
-				event.target.closest(
-					"input, textarea, select, [contenteditable], video, audio, media-controller, [role='textbox'], [role='slider'], [role='spinbutton']",
-				)
-			) {
-				return;
-			}
-			if (event.key === "ArrowLeft" && props.previousId !== undefined) {
-				event.preventDefault();
-				props.onNavigate(props.previousId);
-			} else if (event.key === "ArrowRight" && props.nextId !== undefined) {
-				event.preventDefault();
-				props.onNavigate(props.nextId);
-			}
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
 	});
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (
+			event.repeat ||
+			event.defaultPrevented ||
+			event.isComposing ||
+			document.fullscreenElement ||
+			document.querySelector('[role="dialog"], [role="alertdialog"]')
+		) {
+			return;
+		}
+		if (event.key === "Escape") {
+			if (
+				!(event.target instanceof Node) ||
+				(!region.contains(event.target) && event.target !== document.body)
+			) {
+				return;
+			}
+			event.preventDefault();
+			props.onBack();
+			return;
+		}
+		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+			return;
+		}
+		if (
+			event.target instanceof Element &&
+			event.target.closest(
+				"input, textarea, select, [contenteditable], video, audio, media-controller, [role='textbox'], [role='slider'], [role='spinbutton']",
+			)
+		) {
+			return;
+		}
+		if (event.key === "ArrowLeft" && props.previousId !== undefined) {
+			event.preventDefault();
+			props.onNavigate(props.previousId);
+		} else if (event.key === "ArrowRight" && props.nextId !== undefined) {
+			event.preventDefault();
+			props.onNavigate(props.nextId);
+		}
+	};
+	createEventListener(() => window, "keydown", handleKeyDown);
 	return (
 		<section
 			ref={(el) => {

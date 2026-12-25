@@ -1,4 +1,11 @@
-import { type Accessor, createMemo, createSignal, untrack } from "solid-js";
+import { ReactiveSet } from "@solid-primitives/set";
+import {
+	type Accessor,
+	createMemo,
+	createRenderEffect,
+	createSignal,
+	untrack,
+} from "solid-js";
 
 /** Selection and navigation cursors for an ordered media collection. The anchor starts range selections; focus can differ from the active item. */
 export type MediaCollectionSelectionState<Id extends string = string> = {
@@ -350,7 +357,15 @@ export function useMediaCollectionSelection<Id extends string>(
 	);
 	const state = () => resolved().state;
 	const selectedIds = () => state().selectedIds;
-	const isSelected = (id: Id) => selectedIds().has(id);
+	// Keep immutable reducer snapshots for range selection and index membership
+	// separately so each tile only subscribes to changes for its own ID.
+	const membership = new ReactiveSet(initialState.selectedIds);
+	createRenderEffect(selectedIds, (next, previous) => {
+		for (const id of previous ?? initialState.selectedIds)
+			if (!next.has(id)) membership.delete(id);
+		for (const id of next) membership.add(id);
+	});
+	const isSelected = (id: Id) => membership.has(id);
 
 	const dispatch = (action: MediaCollectionSelectionAction<Id>) => {
 		const visible = visibleIds();

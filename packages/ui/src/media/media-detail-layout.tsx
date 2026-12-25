@@ -1,3 +1,4 @@
+import { makeMediaQueryListener } from "@solid-primitives/media";
 import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import { t } from "@solid-imager/i18n";
 import {
@@ -109,23 +110,20 @@ export function MediaDetailLayout(props: {
 					const entry = entries[0];
 					if (entry) updateWidth(entry.contentRect.width);
 				});
+	if (!observer) {
+		makeMediaQueryListener(
+			`(min-width: ${DETAIL_TWO_PANE_MIN_REM}rem)`,
+			(event) => {
+				setPanel("metadata");
+				setIsTwoPane(event.matches);
+			},
+		);
+	}
 	onSettled(() => {
 		if (!containerRef) return;
 		updateWidth(containerRef.getBoundingClientRect().width);
-		if (!observer) {
-			const media = window.matchMedia(
-				`(min-width: ${DETAIL_TWO_PANE_MIN_REM}rem)`,
-			);
-			const update = () => {
-				setPanel("metadata");
-				setIsTwoPane(media.matches);
-			};
-			media.addEventListener("change", update);
-			return () => media.removeEventListener("change", update);
-		}
-		observer.observe(containerRef);
+		observer?.observe(containerRef);
 	});
-
 	const selectPanel = (value: string) => {
 		setPanel(value === "related" ? "related" : "metadata");
 	};

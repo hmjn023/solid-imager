@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { JobDto } from "@solid-imager/core/jobs";
 import type { SimilarityModel } from "@solid-imager/core/search";
 import { getErrorMessage } from "@solid-imager/core/utils";
@@ -176,9 +177,9 @@ export function createManagerBatchController(options: {
 		clearTimeout(refreshTimer);
 	});
 
-	let trackedRefreshTimer: ReturnType<typeof setTimeout> | undefined;
-	onCleanup(() => clearTimeout(trackedRefreshTimer));
-
+	const scheduleTrackedRefresh = debounce(() => {
+		if (!disposed) void trackedJob.refetch();
+	}, 250);
 	const trackedJob = useQuery<JobDto>(() => {
 		const jobId = trackedRun()?.jobId;
 		return {
@@ -213,10 +214,7 @@ export function createManagerBatchController(options: {
 					!disposed &&
 					trackedRun()?.jobId === jobId
 				) {
-					clearTimeout(trackedRefreshTimer);
-					trackedRefreshTimer = setTimeout(() => {
-						if (!disposed) void trackedJob.refetch();
-					}, 250);
+					scheduleTrackedRefresh();
 				}
 				return job;
 			},

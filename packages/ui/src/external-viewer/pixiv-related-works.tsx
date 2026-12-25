@@ -1,3 +1,6 @@
+import { createEventListener } from "@solid-primitives/event-listener";
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
+import { debounce } from "@solid-primitives/scheduled";
 import type { PixivRelatedPage } from "@solid-imager/core/external-viewer";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import { t } from "@solid-imager/i18n";
@@ -60,7 +63,7 @@ export function PixivRelatedWorks(props: {
 	});
 	const [isOnline, setOnline] = createSignal(true);
 	let restoring = false;
-	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
 	const queryKey = () => [
 		"pixiv",
 		"related-pages",
@@ -71,12 +74,11 @@ export function PixivRelatedWorks(props: {
 	let disposed = false;
 	let section!: HTMLElement;
 	let frame: number | undefined;
-	let restoreObserver: ResizeObserver | undefined;
+	let retryRestore: (() => boolean) | undefined;
+	const restoreObserver = makeResizeObserver(() => retryRestore?.());
 	onCleanup(() => {
 		disposed = true;
 		if (frame !== undefined) cancelAnimationFrame(frame);
-		if (saveTimer !== undefined) clearTimeout(saveTimer);
-		restoreObserver?.disconnect();
 	});
 	function scroller() {
 		let element = section.parentElement;
@@ -94,12 +96,13 @@ export function PixivRelatedWorks(props: {
 				area.scrollTop = top;
 			}
 			restoring = false;
-			restoreObserver?.disconnect();
+			if (retryRestore) restoreObserver.unobserve(section);
+			retryRestore = undefined;
 			return true;
 		};
 		if (restore()) return;
 		// A restored grid can mount while its compact detail tab is still inactive.
-		restoreObserver = new ResizeObserver(restore);
+		retryRestore = restore;
 		restoreObserver.observe(section);
 	}
 	function remember(entry: ReturnType<typeof historyEntry>, focusId?: number) {
@@ -125,26 +128,19 @@ export function PixivRelatedWorks(props: {
 	}
 	onSettled(() => {
 		setOnline(onlineManager.isOnline());
-		const unsubscribeOnline = onlineManager.subscribe(setOnline);
-		const save = (event: Event) => {
-			if (event.target !== scroller()) return;
-			if (saveTimer !== undefined) clearTimeout(saveTimer);
-			saveTimer = setTimeout(() => {
-				saveTimer = undefined;
-				remember(historyEntry());
-			}, 200);
-		};
-		document.addEventListener("scroll", save, { capture: true, passive: true });
-		window.addEventListener("pagehide", rememberPage);
-		function rememberPage() {
-			remember(historyEntry());
-		}
-		return () => {
-			unsubscribeOnline();
-			document.removeEventListener("scroll", save, true);
-			window.removeEventListener("pagehide", rememberPage);
-		};
+		return onlineManager.subscribe(setOnline);
 	});
+	const rememberPage = () => remember(historyEntry());
+	const save = debounce(rememberPage, 200);
+	createEventListener(
+		() => document,
+		"scroll",
+		(event) => {
+			if (event.target === scroller()) save();
+		},
+		{ capture: true, passive: true },
+	);
+	createEventListener(() => window, "pagehide", rememberPage);
 	type RelatedOptions = InfiniteQueryObserverOptions<
 		PixivRelatedPage,
 		Error,

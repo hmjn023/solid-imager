@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { getLocale, t } from "@solid-imager/i18n";
 import {
 	createEffect,
@@ -32,13 +33,14 @@ export function VideoPlayer(props: VideoPlayerProps) {
 	const [controlsReady, setControlsReady] = createSignal(false);
 	const [isLooping, setIsLooping] = createSignal(true);
 	let video: HTMLVideoElement | undefined;
-	let loopButton: HTMLButtonElement | undefined;
+	const [loopButton, setLoopButton] = createSignal<HTMLButtonElement>();
 	let disposed = false;
 	const handleLoopKey = (event: KeyboardEvent) => {
 		// Preserve native button activation before the controller handles playback hotkeys.
 		if (event.key === " " || event.key === "Enter") event.stopPropagation();
 	};
 
+	createEventListener(loopButton, ["keydown", "keyup"], handleLoopKey);
 	createEffect(
 		() => props.src,
 		() => {
@@ -69,12 +71,6 @@ export function VideoPlayer(props: VideoPlayerProps) {
 
 	onCleanup(() => {
 		disposed = true;
-		loopButton?.removeEventListener("keydown", handleLoopKey);
-		loopButton?.removeEventListener("keyup", handleLoopKey);
-		video?.pause();
-		video?.removeAttribute("src");
-		// Reset the resource selection algorithm to cancel a pending native media download.
-		video?.load();
 	});
 
 	return (
@@ -113,11 +109,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
 							aria-pressed={isLooping()}
 							class="video-player-loop"
 							onClick={() => setIsLooping((current) => !current)}
-							ref={(element) => {
-								loopButton = element;
-								element.addEventListener("keydown", handleLoopKey);
-								element.addEventListener("keyup", handleLoopKey);
-							}}
+							ref={setLoopButton}
 							size="icon"
 							title={
 								isLooping() ? t("videoPlayer.loopOn") : t("videoPlayer.loopOff")

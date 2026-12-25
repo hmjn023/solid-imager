@@ -103,11 +103,8 @@ export function ManagerScreen(props: {
 				// Storage can be disabled.
 			}
 		}
-		const unsubscribe = subscribeManagerCategoryRequests((category) => {
-			changeCategory(category);
-		});
-		return unsubscribe;
 	});
+	subscribeManagerCategoryRequests((category) => changeCategory(category));
 	createEffect(
 		() => props.manager.activeTab(),
 		(tab, previous) => {

@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { t } from "@solid-imager/i18n";
 import { useIsFetching, useIsMutating } from "@tanstack/solid-query";
 import {
@@ -55,17 +56,17 @@ export function ApiActivityIndicator() {
 
 	onSettled(() => {
 		setIsOnline(getOnlineStatus());
-		const handleOnline = () => setIsOnline(true);
-		const handleOffline = () => setIsOnline(false);
-
-		window.addEventListener("online", handleOnline);
-		window.addEventListener("offline", handleOffline);
-
-		return () => {
-			window.removeEventListener("online", handleOnline);
-			window.removeEventListener("offline", handleOffline);
-		};
 	});
+	createEventListener(
+		() => window,
+		"online",
+		() => setIsOnline(true),
+	);
+	createEventListener(
+		() => window,
+		"offline",
+		() => setIsOnline(false),
+	);
 
 	return (
 		<div aria-atomic="true" aria-live="polite">

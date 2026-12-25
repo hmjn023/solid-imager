@@ -1,9 +1,10 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { JobProgressEvent } from "@solid-imager/core/events";
 import type { MediaSearchResponse } from "@solid-imager/core/media";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
 import type { InfiniteData, QueryClient } from "@tanstack/solid-query";
-import { createSignal, onCleanup } from "solid-js";
+import { createSignal } from "solid-js";
 import {
 	isSourceMediaResultsQueryKey,
 	removeMediaFromInfiniteQueryData,
@@ -30,54 +31,27 @@ export function useSourceMediaEventsAndSync(options: {
 	const [jobProgress, setJobProgress] = createSignal<JobProgressEvent | null>(
 		null,
 	);
-	const [mediaRefreshTimer, setMediaRefreshTimer] = createSignal<ReturnType<
-		typeof setTimeout
-	> | null>(null);
-	const [addedCount, setAddedCount] = createSignal(0);
-	const [debounceTimer, setDebounceTimer] = createSignal<ReturnType<
-		typeof setTimeout
-	> | null>(null);
-
-	const scheduleMediaRefresh = () => {
-		const timer = mediaRefreshTimer();
-		if (timer) clearTimeout(timer);
-		setMediaRefreshTimer(
-			setTimeout(() => {
-				options.refreshMediaQuery();
-				setMediaRefreshTimer(null);
-			}, MEDIA_REFRESH_DEBOUNCE_MS),
+	const scheduleMediaRefresh = debounce(
+		() => options.refreshMediaQuery(),
+		MEDIA_REFRESH_DEBOUNCE_MS,
+	);
+	let addedCount = 0;
+	const notifyAdded = debounce(() => {
+		toast.success(
+			t("useSourceMediaPage.valueNewMediaDetectedRefreshingList", {
+				value0: String(addedCount),
+			}),
 		);
-	};
-
-	onCleanup(() => {
-		const timer = debounceTimer();
-		if (timer) clearTimeout(timer);
-		const refreshTimer = mediaRefreshTimer();
-		if (refreshTimer) clearTimeout(refreshTimer);
-	});
-
+		addedCount = 0;
+		options.refreshMediaQuery();
+	}, DEBOUNCE_DELAY_MS);
 	useMediaSourceEvents({
 		get transport() {
 			return options.getTransport();
 		},
 		onMediaAdded: () => {
-			setAddedCount((prev) => prev + 1);
-			const timer = debounceTimer();
-			if (timer) clearTimeout(timer);
-			setDebounceTimer(
-				setTimeout(() => {
-					const count = addedCount();
-					if (count > 0) {
-						toast.success(
-							t("useSourceMediaPage.valueNewMediaDetectedRefreshingList", {
-								value0: String(count),
-							}),
-						);
-						setAddedCount(0);
-					}
-					options.refreshMediaQuery();
-				}, DEBOUNCE_DELAY_MS),
-			);
+			addedCount++;
+			notifyAdded();
 		},
 		onMediaDeleted: (data) => {
 			const sourceId = options.sourceId();

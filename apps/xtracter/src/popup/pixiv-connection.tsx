@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { createSignal, onSettled, Show } from "solid-js";
 import { readConnectionSettings } from "../connection-settings";
 import { t } from "../i18n";
@@ -57,12 +58,9 @@ export function PixivConnectionTab(props: { pixivTabId?: number }) {
 		void readConnectionSettings()
 			.then(({ apiUrl }) => setServer(apiUrl))
 			.catch(() => setMessage(t("index.failedToLoadSettings")));
-		window.addEventListener("pagehide", stop);
-		return () => {
-			window.removeEventListener("pagehide", stop);
-			stop();
-		};
+		return stop;
 	});
+	createEventListener(() => window, "pagehide", stop);
 	async function issue() {
 		const destination = server();
 		if (!destination || connection) return;

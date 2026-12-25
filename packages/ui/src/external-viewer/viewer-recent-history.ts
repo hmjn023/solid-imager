@@ -1,5 +1,6 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { type, type ArkErrors } from "arktype";
-import { createEffect, createSignal, onSettled, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 
 export function createViewerRecentHistory<Entry>(
 	prefix: string,
@@ -47,15 +48,12 @@ export function createViewerRecentHistory<Entry>(
 	createEffect(key, (storageKey) => {
 		if (storageKey) refresh(storageKey);
 	});
-	onSettled(() => {
-		const sync = (event: StorageEvent) => {
-			const storageKey = key();
-			if (storageKey && (event.key === storageKey || event.key === null))
-				refresh(storageKey);
-		};
-		window.addEventListener("storage", sync);
-		return () => window.removeEventListener("storage", sync);
-	});
+	const sync = (event: StorageEvent) => {
+		const storageKey = key();
+		if (storageKey && (event.key === storageKey || event.key === null))
+			refresh(storageKey);
+	};
+	createEventListener(() => window, "storage", sync);
 
 	function update(apply: (current: Entry[]) => Entry[]) {
 		const storageKey = key();

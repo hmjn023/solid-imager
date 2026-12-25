@@ -159,6 +159,7 @@
         "@solid-imager/core": "workspace:*",
         "@solid-imager/i18n": "workspace:*",
         "@solid-imager/pixiv-client": "workspace:*",
+        "@solid-primitives/event-listener": "3.0.1",
         "arktype": "3.0.11",
       },
       "devDependencies": {

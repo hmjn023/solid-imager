@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type { Author } from "@solid-imager/core/authors";
@@ -27,7 +28,6 @@ import {
 	createMemo,
 	createSignal,
 	isHydrating,
-	onCleanup,
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
@@ -367,30 +367,12 @@ export function useSearchPage(
 		return connectionInfo.path;
 	};
 
-	const [refreshTimer, setRefreshTimer] = createSignal<ReturnType<
-		typeof setTimeout
-	> | null>(null);
-
-	const refreshSearchResults = () => {
-		const timer = refreshTimer();
-		if (timer) {
-			clearTimeout(timer);
-		}
-		if (refreshDebounceMs <= 0) {
-			// Refetching the observer targets its current exact query key. Do not
-			// invalidate cached results for other sources, modes, or conditions.
-			results.refresh();
-			setRefreshTimer(null);
-			return;
-		}
-		setRefreshTimer(
-			setTimeout(() => {
-				results.refresh();
-				setRefreshTimer(null);
-			}, refreshDebounceMs),
-		);
+	// Refresh only the observer's current exact query, leaving other searches cached.
+	const refresh = () => {
+		results.refresh();
 	};
-
+	const refreshSearchResults =
+		refreshDebounceMs <= 0 ? refresh : debounce(refresh, refreshDebounceMs);
 	const isRestored = useScrollRestoration({
 		restoreKey: () => historyEntryKey?.() ?? "search",
 		getPosition: () => scrollY(),
@@ -402,13 +384,6 @@ export function useSearchPage(
 		isFetchingNextPage: results.isFetchingNextPage,
 		fetchNextPage: results.fetchNextPage,
 		scrollContainerSelector: options.scrollContainerSelector,
-	});
-
-	onCleanup(() => {
-		const timer = refreshTimer();
-		if (timer) {
-			clearTimeout(timer);
-		}
 	});
 
 	const handleSearch = () => {
