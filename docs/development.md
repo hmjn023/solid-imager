@@ -143,7 +143,9 @@ bun run --cwd apps/server build:aot
 bun run --cwd apps/server start:aot
 ```
 
-`build:aot` は通常の本番ビルド後に Nitro のエントリーをコンパイルする。`--compile-in-place` を使うため、生成した `apps/server/.output/server/imager-aot` はビルドしたマシンの同じ場所で実行する。静的ファイルやネイティブ依存も使うため、`.output` と依存パッケージを残しておく。通常の `build` で `.output` を作り直した場合は `build:aot` を再実行する。
+`build:aot` は通常の本番ビルド後に Nitro のエントリーをコンパイルし、公開ファイル、PGlite の拡張、`dghs-imgutils-rs` のランタイムファイルを埋め込む。生成した `apps/server/.output/server/imager-aot` を同じ OS・アーキテクチャと互換性のある実行環境にコピーし、配置先で `./imager-aot` を起動する。画面配信・検索・静止画の取り込みとサムネイル生成には、外部の Bun や `node_modules` は不要。DB、設定、メディアは別途用意する。通常の `build` で `.output` を作り直した場合は `build:aot` を再実行する。
+
+動画処理には `ffmpeg` と `ffprobe` を実行環境に用意する。
 
 AI 推論は通常版と同じく別プロセスでネイティブモジュールを実行する。AOT 版では子プロセス用に `PATH` から `bun` を起動できるようにしておく。CPU での動作確認にはモデルキャッシュを用意し、`bun run bench tagging --smoke --prebuilt aot` と `bun run bench embedding --smoke --prebuilt aot` を使う。比較時は `aot` を `bun` に変更する。
 

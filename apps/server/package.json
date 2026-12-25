@@ -14,7 +14,7 @@
     "bench": "bun scripts/bench/main.ts",
     "dev": "bun --bun run vite dev",
     "build": "bun --bun run vite build",
-    "build:aot": "bun run build && bun build .output/server/index.mjs --compile --aot --compile-in-place --compile-autoload-dotenv --compile-autoload-bunfig --outfile .output/server/imager-aot",
+    "build:aot": "bun run build && bun build .output/server/index.mjs --compile --aot --compile-autoload-dotenv --compile-autoload-bunfig --asset .output/public --asset .output/server/assets --asset .output/server/_libs/dghs-imgutils-rs --outfile .output/server/imager-aot",
     "preview": "bun --bun run vite preview",
     "start": "bun --bun .output/server/index.mjs",
     "start:aot": "./.output/server/imager-aot",
