@@ -147,7 +147,7 @@ bun run --cwd apps/server start:aot
 
 動画処理には `ffmpeg` と `ffprobe` を実行環境に用意する。
 
-AI 推論は通常版と同じく別プロセスでネイティブモジュールを実行する。AOT 版では子プロセス用に `PATH` から `bun` を起動できるようにしておく。CPU での動作確認にはモデルキャッシュを用意し、`bun run bench tagging --smoke --prebuilt aot` と `bun run bench embedding --smoke --prebuilt aot` を使う。比較時は `aot` を `bun` に変更する。
+AI 推論は通常版と同じく別プロセスでネイティブモジュールを実行する。AOT 版は同じ実行ファイルを `--inference-worker` 付きで起動し、子プロセス内で埋め込みモジュールを読み込む。外部の Bun は不要。推論モデルと対応する ONNX Runtime は別途用意する。CPU での動作確認にはモデルキャッシュを用意し、`bun run bench tagging --smoke --prebuilt aot` と `bun run bench embedding --smoke --prebuilt aot` を使う。比較時は `aot` を `bun` に変更する。
 
 ## mise でサービスを起動
 
