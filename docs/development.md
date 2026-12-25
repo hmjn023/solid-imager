@@ -2,6 +2,34 @@
 
 構成・共通規約・検証コマンドは [AGENTS.md](../AGENTS.md) を参照する。
 
+## デザインシステムの差分確認
+
+`bun run design:lint` は現在の `DESIGN.md` を検査する。`bun run design:diff` はローカルに取得済みの `origin/develop`（なければ `develop`）の `DESIGN.md` と作業ツリーを比較し、色・書体・角丸・余白・コンポーネントの変更と指摘件数の増減を JSON で出力する。自動で fetch はしない。
+
+```bash
+bun run design:diff
+bun run design:diff HEAD
+bun run design:diff origin/develop /tmp/proposed-design.md
+```
+
+終了コードは指摘の増加なしが 0、エラーまたは警告の件数が増えると 1、比較元の不明な参照や入力の読み込み失敗は 2。トークンの値が変わっただけでは失敗しない。
+
+## TanStack Intent
+
+ルートの `package.json` の `intent.skills` に、利用するスキルを `パッケージ名#スキル名` で個別に登録する。スキル本体は依存パッケージに同梱される。サブディレクトリでは一覧の範囲が変わるため、リポジトリのルートで実行する。
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+bunx --no-install --package @tanstack/intent intent list
+bunx --no-install --package @tanstack/intent intent load @tanstack/solid-router#solid-router
+bunx --no-install --package @tanstack/intent intent load @tanstack/router-core#router-core
+bunx --no-install --package @tanstack/intent intent load solid-js#solid-2.0
+```
+
+`load` は指定したスキルだけを出力する。上の例では `solid-router` の `requires` にある `router-core` を一覧から探して読み、Solid 2 の仕様と照合する。プロジェクト固有の指示は `AGENTS.md` の Intent 自動生成ブロックの外に置く。
+
+依存更新・許可リスト変更後は `bun run skills:check` を実行する。`bun run check` でも同じ検査を行う。重複、検出結果との不一致、読み込みエラー、前提スキルの不足や曖昧な参照があると失敗する。依存のインストール状況とスキル名を確認し、追加が必要な前提は内容を確認してから個別に許可する。
+
 ## セットアップ
 
 リポジトリルートで依存をインストールし、初回はサーバー環境変数を設定する。
@@ -24,14 +52,75 @@ PGlite と PostgreSQL のどちらも、次のコマンドでマイグレーシ�
 bun run --cwd apps/server db:migrate
 ```
 
-Drizzle 0.x から更新する既存環境では、DBをバックアップしてから `db:migrate` を実行する。初回実行時にDrizzleが適用履歴をv1形式に更新し、未適用のマイグレーションを実行する。リポジトリの履歴は `bun run --cwd apps/server db:check` で検証できる。schemaやrepositoryの変更は `database-schema` を参照する。
+Drizzle 0.x から更新する既存環境では、DBをバックアップしてから `db:migrate` を実行する。初回実行時にDrizzleが適用履歴をv1形式に更新し、未適用のマイグレーションを実行する。リポジトリの履歴は `bun run --cwd apps/server db:check` で検証できる。
+
+スキーマやリポジトリの変更時は [TanStack Intent](#tanstack-intent) で `drizzle-kit#drizzle` を参照する。スキーマを変更したら `bun run --cwd apps/server db:generate` でマイグレーションを生成し、SQL の差分を確認してから `bun run --cwd apps/server db:check` を実行する。適用には上記の `db:migrate` を使う。
 
 ### 既存の PGlite を更新するとき
+
+PGlite 0.6 は PostgreSQL 19 を使用します。データディレクトリの `PG_VERSION` が `18` の場合は、通常の `db:migrate` の前に、[PGlite の移行手順](https://github.com/electric-sql/pglite/blob/@electric-sql/pglite@0.6.0/docs/docs/upgrade.md) に従って別のディレクトリへ論理移行します。外部 PostgreSQL には不要です。
+
+1. サーバーと Studio を停止し、旧ディレクトリ全体のバックアップを保管します。以下はリポジトリのルートで実行します。`old` は実際の旧 DB の絶対パスに合わせ、`new` には存在しないパスを指定してください。コピー、SQL、新 DB の空き容量と、SQL 全体を読み込めるメモリが必要です。
+2. 旧版のツールでコピーから SQL を書き出し、新版で復元します。ダンプには非公開データが含まれ、復元時には SQL が実行されます。自身で作成した信頼できるダンプだけを使用してください。
+
+```bash
+set -e
+old="$PWD/apps/server/.data/pglite"
+new="$PWD/apps/server/.data/pglite19"
+test "$(cat "$old/PG_VERSION")" = 18
+work=$(mktemp -d)
+cp -R "$old" "$work/source"
+(
+  cd "$work"
+  npm install --ignore-scripts --no-audit --no-fund --prefix . @electric-sql/pglite@0.5.17 @electric-sql/pglite-pgvector@0.0.18 @electric-sql/pglite-tools@0.4.17
+  node --input-type=module <<'JS'
+import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { vector } from "@electric-sql/pglite-pgvector";
+import { pgDump } from "@electric-sql/pglite-tools/pg_dump";
+import { writeFile } from "node:fs/promises";
+const db = new PGlite("./source", { extensions: { vector, pg_trgm } });
+try {
+  await db.waitReady;
+  const dump = await pgDump({ pg: db, args: ["--no-owner", "--no-privileges"] });
+  await writeFile("dump.sql", await dump.text(), { flag: "wx", mode: 0o600 });
+} finally {
+  await db.close();
+}
+JS
+)
+bun apps/server/scripts/import-pglite19.ts "$work/dump.sql" "$new"
+DB_HOST=pglite PGLITE_DATA_DIR="$new" bun run --cwd apps/server db:migrate
+```
+
+3. 件数、検索結果、ジョブ状態を照合してから、サーバーの `PGLITE_DATA_DIR` を新しい絶対パスへ切り替えます。検証後は `$work` 内のコピーとダンプを安全に処分してください。失敗した場合は旧 DB を保持し、再試行時に別の新規パスを指定します。旧版に戻す場合はアプリと DB の両方を旧版の組み合わせに戻してください。
 
 - `DB_HOST=pglite` の `db:migrate` はサーバーと同じファイルロックを取り、索引を検査し、Drizzle の移行を実行して DB を閉じる。更新後は同じ `PGLITE_DATA_DIR` を指定して起動する。PostgreSQL は従来どおり Drizzle Kit を使う。
 - `already in use` が出た場合は、表示された所有プロセスを調べる。稼働中のロックは削除しない。同じローカル環境で所有プロセスの終了を確認できた場合は次の接続時に回収する。別コンテナや外部ツールとの共有は対象外。
 - `missing or empty indexes` または `XX001` が出た場合はそのまま停止し、元ディレクトリを保全する。復旧は独立したコピーで行い、元データとの件数・内容の照合後に切り替える。索引の再構築だけでは消失したテーブル本体の行は戻らない。
 - `schema is out of date` の場合はサーバーを停止し、上記のバックアップと移行を行ってから再起動する。[再現試験と適用範囲](jobs-619.md#既存-pglite-の移行)も参照。
+
+### ファイル公開や後続処理の途中で取り込みが中断したとき
+
+単独・バッチのアップロードと直接 URL からのダウンロードでは、ファイルを公開する前に `media_publications` に保存先と復旧情報を記録します。起動時とワーカーのリース回収前に、同じソースの同じファイルかをデバイス番号、inode、サイズ、更新時刻、作成時刻で確認します。
+
+- 単独アップロードは出典・説明と必要な処理要求をまとめて登録します。DB 確定済みなら一時ファイルの片付けだけを行います。
+- バッチアップロードと直接ダウンロードは、取消のない同じ試行に保存先を戻します。ワーカーはリース失効後にその保存先から再開します。入力の一時保管期限が切れたアップロードでは再送が必要になることがあります。
+- 公開先が別ファイルに置き換わっていた場合、そのファイルには手を加えません。`Media publication recovery deferred` が出た場合は、ソースの接続先や権限、DB のエラーを確認し、原因を解消してください。ワーカーが定期的に復旧を再試行します。復旧が終わるまで、同じ DB を共有する他のワーカーも該当ジョブのリースを回収できません。
+
+書き込み前に一時ディレクトリを記録し、復旧時には作成時と同じディレクトリだけを回収します。アップロードと直接ダウンロードの準備中は 5 分ごとに期限を延長し、最終更新から 1 時間後に回収対象になります。動画は実行中の試行や再開用の記録が参照する間は保持します。X の添付一覧の取得途中で失敗や取消が確定した場合は、未公開の一時ファイルと途中記録を破棄します。
+
+X の動画とうごイラの公開先にはハードリンクが必要です。非対応の場合は公開前に停止します。X の複数動画とうごイラの MP4 は、取得・変換が完了したファイルごとにジョブに保存先とファイルの識別情報を記録します。各動画の登録、後続処理の要求、次に登録する位置を同時に確定します。X の一部だけ取得済みなら、再取得した投稿の添付一覧を照合して残りを取得します。変換中だったうごイラは取得からやり直します。公開後のファイルが消失・置換された場合や、旧形式の記録から所有を確認できない場合は、別の動画を誤登録しないよう停止します。
+
+メタデータ抽出やサムネイル生成中にジョブのリースが切れると、ワーカーがジョブと処理中の工程を一緒に再試行待ちに戻します。取り消されたジョブは再開しません。処理工程は元のジョブに紐付いたままなので、単独のワーカーが二重に実行することはありません。
+
+回帰試験は次のコマンドで実行します。一時 PostgreSQL 18 と Bun.SQL の試験では、アップロードの一時ファイル書き込み後、ファイル公開直後、DB 確定直後、サムネイル公開から DB 確定までの間に子プロセスを SIGKILL します。
+
+```bash
+ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run publication.oracle registration.oracle import-checkpoints.oracle pglite-migration-recovery.oracle
+ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle media-tasks.oracle media-processing-state.oracle import-checkpoints.oracle download-jobs.test --maxWorkers=2
+bun run --cwd apps/server test:postgres-recovery
+```
 
 ## mise でサービスを起動
 
@@ -68,6 +157,48 @@ ETag は配信経路にかかわらずアプリが決めます。nginx 側は `e
 
 PostgreSQL の検索用マイグレーションは `pg_trgm` を使用します。本番で適用する前にデータベース側で拡張が利用可能であることを確認してください。大きいライブラリではインデックス作成中の書き込み待ちを見込んで適用します。
 
+## ベンチマーク
+
+リポジトリルートから実行する。通常のテストは実測を走らせない。最初に Chromium を用意し、短い動作確認でデータ・画面・ジョブの整合性を確認する。
+
+```sh
+(cd apps/server && bun x playwright install chromium --only-shell)
+bun run bench all --smoke
+bun run bench db --size 10000 --seed 42
+bun run bench api --size 1000 --seconds 1
+bun run bench web --size 1000
+bun run bench jobs
+bun run bench compare <変更前の結果ディレクトリ> <変更後の結果ディレクトリ>
+```
+
+`all` は db、api、web、jobs の順に実行する。計測ごとに一時領域を作り、専用の DB、設定、画像、サムネイルを使う。サーバーは本番ビルドを loopback で起動し、初期同期を待つ。普段使っている DB の接続情報は不要。比較時は他の負荷を止め、同じマシンで同じコマンドを実行する。合成画像は16種類の単純な図形を使うため、実際の写真や大きなイラストの処理時間とは差が出る。
+
+| コマンド | 計測区間と条件 |
+| --- | --- |
+| db | 全体、ソース限定、タグ、複合、次ページ、0件の6条件。リポジトリ呼び出しから結果変換まで。予熱10回、100回×3セット |
+| api | 同じ6条件を型付き HTTP クライアントから実行。並列度1・4・16で各30秒×3セット、計約27分。短縮時は `--seconds 1` など1〜300秒を指定。成功した応答のデコードまでの時間、成功 RPS、試行数、エラー率、タイムアウトを記録。異常時は実行を打ち切り、その結果を無効にする |
+| web | Chromium 1440×900。新規コンテキストと再訪、検索、タグ、プレビュー、次画像を各30回。操作イベントから対象画像のデコード後の描画機会までを近似する。最初のコンテキストでスクロール時のフレーム間隔と詳細画面で画像ビューアーを50回開閉した際の JS ヒープ推移も記録。サーバーや OS のキャッシュは消去しない |
+| jobs | 100枚×3バッチ、並列度1。専用ソースのキャッシュを削除して512pxのサムネイル生成を投入し、完了確認までを計測。WebPの寸法と件数を検証。待機、実行、合計を分け、再試行は時間集計から外す |
+
+一覧系の件数は `--size` で100〜100000件、既定は10000件。固定 seed は `--seed` で変更できる。`--smoke` は既定1000件、反復を省略し、バッチは4枚のみ。バッチの枚数は固定。ジョブの完了確認は100ms間隔なので、小さいバッチでは観測の遅れが影響する。
+
+### 追加の計測
+
+以下は `all` に含まれない。個別に `--smoke` を指定できる。
+
+- `bun run bench vector` は固定の768次元ベクトルを登録して既知の近傍10件を検証する。推論は含めない。
+- `bun run bench db --postgres` と `bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
+- `bun run bench memory --size 10000 --seed 42` はビューアー開閉、隣の画像との往復、検索一覧と詳細の往復を別々の Chromium コンテキストで実行する。5回の予熱後、0〜100回を10回ごとに500ms待って強制GCを2回実行し、JSヒープ、DOMノード数、イベントリスナー数、ドキュメント数、LinuxではサーバーのRSSも記録する。`samples.jsonl` は時系列、`.delta` は最終値と予熱後の差。`--smoke` は予熱1回、計測2回。
+- `bun run bench tauri` は E2E の Tauri SPA を Chromium で実行する。ネイティブ WebView と IPC の時間は含まない。
+- `bun run bench import` は新規ローカルソース登録から初期同期完了までを測り、ファイル名と件数を確認する。後続ジョブの完了時間は含まない。
+- `bun run bench tagging` と `bun run bench embedding` は CPU で実モデルを使う。ネイティブモジュールとモデルキャッシュを事前に用意する。E2E 用の縮小推論を無効にし、初回バッチ（ロード込み）を cold として分離する。個別時刻が公開されない場合はバッチ全体の観測時間と処理速度を使う。missing は時間集計から外した件数を表す。
+
+### 結果の読み方
+
+`apps/server/test-results/bench/<run-id>/` に条件と Git 情報の manifest.json、系列ごとの生値 samples.jsonl、セット別集計と代表値 summary.json、一覧 summary.md が残る。終了時に表示された絶対パスを compare に渡す。Git 管理外なので長期間の比較には結果ディレクトリを保管する。
+
+分位点は昇順で ceil(p × n) 番目を採用する。20件未満は p95、100件未満は p99 を出さない。3セットの場合、各セットの分位点の中央値を比較する。compare は条件不一致、欠測、失敗、smoke を拒否する。時間は短いほど、FPS と処理速度は大きいほど良い。自然変動を把握するまで差分に対する合否判定は行わない。
+
 ## 読み取り経路の性能計測
 
 2026-12-07 に最初の改修の前後を同じローカル環境で測定しました。PostgreSQL 18.7 は同一の合成データ25万件と適用済みマイグレーションを使用し、各クエリを１回ウォームアップしてから９回測定しました。HTTP は nginx 1.30.8 と Bun 1.4.5 の本番ビルドに602件の E2E フィクスチャを入れ、２回ウォームアップしてから11回測定しました。
@@ -94,6 +225,10 @@ PostgreSQL の検索用マイグレーションは `pg_trgm` を使用します�
 ブラウザ計測は５回の詳細オープンで各４回、前後に交互に移動し、キー入力直前から対象画像の読み込み完了までを測定しました。転送量は原寸リクエストの Resource Timing の `transferSize` を操作ごとに合計した中央値です。数値はローカルの合成データとフィクスチャに対する結果です。
 
 レビュー後に同じフィクスチャで原寸配信と画像送りを再計測しました。nginx 経由では再検証の TTFB が 1.50 ms、本文は 0 B でした。8 B の範囲取得は 1.48 ms でした。どちらもウォームアップ２回後の11回の中央値です。Bun に直接接続した Chromium では画像送りが 26.60 ms、詳細を開いて４回送ったときの原寸転送量が 1,200 B でした。送る画像や操作回数は表と同じです。
+
+## 生成テストの互換性
+
+テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.7 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
 
 ## 通常テストの性能計測
 

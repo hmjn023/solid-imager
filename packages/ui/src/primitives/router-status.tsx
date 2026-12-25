@@ -111,9 +111,9 @@ export function RouteErrorScreen(props: ErrorComponentProps) {
 	};
 
 	return (
-		<div class="flex min-h-full items-center justify-center p-4">
+		<div class="flex min-h-full w-full min-w-0 items-center justify-center p-4">
 			<ErrorState
-				class="mx-auto max-w-xl"
+				class="mx-auto w-full max-w-xl"
 				description={t("routerStatus.checkYourNetworkConnectionAndTryAgain")}
 				headingLevel={1}
 				onRetry={retry}
@@ -150,7 +150,7 @@ export function BootstrapStatusScreen(props: BootstrapStatusScreenProps) {
 			when={props.error}
 		>
 			<ErrorState
-				class="mx-auto max-w-xl"
+				class="mx-auto w-full max-w-xl"
 				description={t("routerStatus.couldNotInitializeLocalData")}
 				headingLevel={1}
 				onRetry={props.onRetry}

@@ -1,3 +1,4 @@
+import ImageOff from "@lucide/solid/icons/image-off";
 import type { JSX } from "@solidjs/web";
 import {
 	createEffect,
@@ -9,6 +10,7 @@ import {
 	Show,
 	untrack,
 } from "solid-js";
+import { cn } from "../utils/cn";
 
 export interface ThumbnailSource {
 	getUrl(): string | Promise<string>;
@@ -36,13 +38,26 @@ export interface ThumbnailImageProps {
 	fetchpriority?: "high" | "low" | "auto";
 	height?: number | null;
 	loading?: "eager" | "lazy";
+	onTerminalError?: () => void;
 	referrerPolicy?: JSX.ImgHTMLAttributes<HTMLImageElement>["referrerpolicy"];
+	showErrorIcon?: boolean;
+	showLoadingShimmer?: boolean;
 	sizes?: string;
 	source: ThumbnailSource | StaticThumbnailSource | null;
 	width?: number | null;
 }
 
 type ThumbnailPresentationProps = Omit<ThumbnailImageProps, "source">;
+
+function revealThumbnail(image: HTMLImageElement | undefined) {
+	if (
+		!image ||
+		!image.closest("[data-media-results]") ||
+		image.dataset.revealed !== undefined
+	)
+		return;
+	image.dataset.revealed = "";
+}
 
 function cancelPendingImage(image: HTMLImageElement | undefined) {
 	if (!image || image.complete) return;
@@ -51,11 +66,25 @@ function cancelPendingImage(image: HTMLImageElement | undefined) {
 }
 
 function ThumbnailFallback(
-	props: Pick<ThumbnailPresentationProps, "alt" | "fallback">,
+	props: Pick<ThumbnailPresentationProps, "alt" | "fallback" | "showErrorIcon">,
 ) {
 	return (
-		<div class="flex h-full w-full items-center justify-center overflow-hidden bg-muted p-2 text-center text-muted-foreground text-xs break-words">
+		<div class="flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden bg-muted p-2 text-center text-muted-foreground text-xs break-words">
+			<Show when={props.showErrorIcon}>
+				<ImageOff aria-hidden="true" class="size-5 shrink-0 opacity-70" />
+			</Show>
 			<span class="line-clamp-3">{props.fallback ?? props.alt}</span>
+		</div>
+	);
+}
+
+function ThumbnailShimmer() {
+	return (
+		<div
+			aria-hidden="true"
+			class="pointer-events-none absolute inset-0 overflow-hidden bg-muted"
+		>
+			<div class="h-full w-full -translate-x-full bg-gradient-to-r from-transparent via-background/50 to-transparent motion-safe:animate-shimmer" />
 		</div>
 	);
 }
@@ -100,8 +129,12 @@ export function StaticThumbnailImage(
 	const clearTimer = () => clearTimeout(timer);
 	const onLoad = () => {
 		const source = current();
-		if (props.cancelOnUnmount && source) {
-			const key = thumbnailDisplayKey(source, props.sizes);
+		const key =
+			source && props.cancelOnUnmount
+				? thumbnailDisplayKey(source, props.sizes)
+				: undefined;
+		if (!key || !displayedThumbnails.has(key)) revealThumbnail(image);
+		if (key) {
 			if (
 				displayedThumbnails.size >= DISPLAYED_THUMBNAIL_LIMIT &&
 				!displayedThumbnails.has(key)
@@ -207,6 +240,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 		request: Request;
 		fallback?: Load;
 	}>();
+	const [loadedUrl, setLoadedUrl] = createSignal<string>();
 	let image: HTMLImageElement | undefined;
 	let generation = 0;
 
@@ -314,6 +348,7 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 			}
 			setFailure({ request: load.request });
 			load.settle();
+			untrack(() => props.onTerminalError?.());
 			return;
 		}
 		setDynamic(undefined);
@@ -339,25 +374,35 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 	onSettled(() => {
 		const load = active();
 		if (
-			hydrating &&
 			load &&
 			"url" in load.request.source &&
 			image?.currentSrc &&
 			image.complete
 		) {
-			if (image.naturalWidth) load.settle();
-			else handleError(image, load);
+			if (image.naturalWidth) {
+				setLoadedUrl(load.url);
+				if (hydrating) load.settle();
+			} else if (hydrating) {
+				handleError(image, load);
+			}
 		}
 	});
 
 	return (
 		<Show
-			fallback={<ThumbnailFallback alt={props.alt} fallback={props.fallback} />}
+			fallback={
+				<ThumbnailFallback
+					alt={props.alt}
+					fallback={props.fallback}
+					showErrorIcon={props.showErrorIcon}
+				/>
+			}
 			keyed
 			when={active()}
 		>
 			{(load) => {
 				const { source } = load.request;
+				const isLoaded = () => loadedUrl() === load.url;
 				const imageSrcSet = () =>
 					"url" in source
 						? load.fallback
@@ -369,10 +414,18 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 					if (props.cancelOnUnmount) cancelPendingImage(elementForLoad);
 					if (image === elementForLoad) image = undefined;
 				});
-				return (
+				const imageElement = (
 					<img
 						alt={props.alt}
-						class={props.class}
+						class={
+							props.showLoadingShimmer
+								? cn(
+										props.class,
+										"motion-safe:transition-opacity motion-safe:duration-200",
+										isLoaded() ? "opacity-100" : "opacity-0",
+									)
+								: props.class
+						}
 						decoding="async"
 						draggable="false"
 						fetchpriority={props.fetchpriority}
@@ -382,12 +435,22 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 						onError={(event) => handleError(event.currentTarget, load)}
 						onLoad={(event) => {
 							if (!isActive(event.currentTarget, load)) return;
+							if (!props.showLoadingShimmer)
+								revealThumbnail(event.currentTarget);
+							setLoadedUrl(load.url);
 							load.settle();
 							if (!("url" in source)) source.onLoad?.();
 						}}
 						ref={(element) => {
 							elementForLoad = element;
 							image = element;
+							if (
+								props.showLoadingShimmer &&
+								element.complete &&
+								element.naturalWidth > 0
+							) {
+								setLoadedUrl(load.url);
+							}
 						}}
 						referrerpolicy={props.referrerPolicy}
 						sizes={!("url" in source) && srcSet() ? props.sizes : undefined}
@@ -395,6 +458,14 @@ export function ThumbnailImage(props: ThumbnailImageProps) {
 						src={load.url}
 						width={props.width ?? undefined}
 					/>
+				);
+				return (
+					<Show when={props.showLoadingShimmer} fallback={imageElement}>
+						<Show when={!isLoaded()}>
+							<ThumbnailShimmer />
+						</Show>
+						{imageElement}
+					</Show>
 				);
 			}}
 		</Show>

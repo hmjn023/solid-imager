@@ -2,7 +2,12 @@ import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
-import { ShortcutPreferencesProvider } from "../shortcuts/preferences-provider";
+import { ShortcutHint } from "../shortcuts/shortcut-kbd";
+import {
+	CHARACTER_KEYS_KEY,
+	HINT_MODE_KEY,
+	ShortcutPreferencesProvider,
+} from "../shortcuts/preferences-provider";
 import { SHORTCUT_PREFERENCES_STORAGE_KEY } from "../shortcuts/preferences-storage";
 import { ShortcutSettingsPanel } from "../shortcuts/shortcut-settings-panel";
 import { renderComponent } from "./render-component";
@@ -107,6 +112,19 @@ test("rejects a conflicting shortcut and applies the replacement across mounts",
 	await heading.click();
 	pressNonConvert(heading.element());
 	expect(onGrid).toHaveBeenCalledTimes(2);
+	const stored = () =>
+		JSON.parse(
+			localStorage.getItem(SHORTCUT_PREFERENCES_STORAGE_KEY) ?? "null",
+		);
+	expect(stored()).toEqual({
+		version: 1,
+		bindings: { viewGrid: "NonConvert" },
+	});
+	await page
+		.getByRole("button", { name: t("shortcutSettingsPanel.resetAll") })
+		.click();
+	await expect.element(gridBinding).toHaveValue("1");
+	expect(stored()).toEqual({ version: 1, bindings: {} });
 });
 
 test("sizes shortcut recording inputs for narrow and desktop viewports", async ({
@@ -127,4 +145,98 @@ test("sizes shortcut recording inputs for narrow and desktop viewports", async (
 	await expect.element(input).toHaveStyle({ height: "44px" });
 	await page.viewport(1024, 768);
 	await expect.element(input).toHaveStyle({ height: "36px" });
+});
+
+function LibraryHint() {
+	createAppShortcut("goLibrary", () => {});
+	return <ShortcutHint shortcutId="goLibrary" />;
+}
+
+test("reveals registered hints on hold and remembers the display mode", async ({
+	onTestFinished,
+}) => {
+	const previous = localStorage.getItem(HINT_MODE_KEY);
+	localStorage.removeItem(HINT_MODE_KEY);
+	const mount = () =>
+		renderComponent(() => (
+			<ShortcutPreferencesProvider>
+				<ShortcutSettingsPanel />
+				<LibraryHint />
+			</ShortcutPreferencesProvider>
+		));
+	let dispose = mount();
+	onTestFinished(() => {
+		dispose();
+		if (previous === null) localStorage.removeItem(HINT_MODE_KEY);
+		else localStorage.setItem(HINT_MODE_KEY, previous);
+	});
+	const select = page.getByRole("combobox", {
+		name: t("shortcutSettingsPanel.hints"),
+	});
+	const hint = page.getByText("Alt+1", { exact: true });
+	await expect.element(select).toHaveValue("matching");
+	await expect.element(hint).not.toBeInTheDocument();
+	await userEvent.keyboard("{Alt>}");
+	try {
+		await expect.element(hint).toBeVisible();
+	} finally {
+		await userEvent.keyboard("{/Alt}");
+	}
+	await expect.element(hint).not.toBeInTheDocument();
+	await select.selectOptions("all");
+	await expect.element(hint).toBeVisible();
+	dispose();
+	dispose = mount();
+	await expect.element(select).toHaveValue("all");
+	await select.selectOptions("off");
+	await expect.element(hint).not.toBeInTheDocument();
+});
+
+test("suspends only unmodified character shortcuts across mounts", async ({
+	onTestFinished,
+}) => {
+	const previous = localStorage.getItem(CHARACTER_KEYS_KEY);
+	localStorage.removeItem(CHARACTER_KEYS_KEY);
+	const single = vi.fn(),
+		modified = vi.fn();
+	function Bindings() {
+		createAppShortcut("goLibrary", modified);
+		createAppShortcut("focusSearch", single);
+		createAppShortcut("viewGrid", single);
+		createAppShortcut("viewList", single);
+		return null;
+	}
+	const mount = () =>
+		renderComponent(() => (
+			<ShortcutPreferencesProvider>
+				<ShortcutSettingsPanel />
+				<Bindings />
+			</ShortcutPreferencesProvider>
+		));
+	let dispose = mount();
+	onTestFinished(() => {
+		dispose();
+		if (previous === null) localStorage.removeItem(CHARACTER_KEYS_KEY);
+		else localStorage.setItem(CHARACTER_KEYS_KEY, previous);
+	});
+	const checkbox = page.getByRole("checkbox", {
+		name: t("shortcutSettingsPanel.suspendCharacters"),
+	});
+	const heading = page.getByRole("heading", {
+		name: t("configScreen.keyboardShortcuts"),
+	});
+	await checkbox.click();
+	await heading.click();
+	await userEvent.keyboard("/12{Alt>}1{/Alt}");
+	expect(single).not.toHaveBeenCalled();
+	expect(modified).toHaveBeenCalledTimes(1);
+	dispose();
+	dispose = mount();
+	await expect.element(checkbox).toBeChecked();
+	await userEvent.keyboard("/12");
+	expect(single).not.toHaveBeenCalled();
+	await checkbox.click();
+	await heading.click();
+	await userEvent.keyboard("/12");
+	expect(single).toHaveBeenCalledTimes(3);
 });

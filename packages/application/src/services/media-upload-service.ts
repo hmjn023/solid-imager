@@ -1,10 +1,12 @@
-import { createProcessMediaJob } from "./process-media-job";
+import { admitRegisteredMedia } from "./process-media-job";
 import type { UploadPhase } from "../ports/media-service";
 import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 import path from "node:path";
 import type {
 	IMediaStorage,
 	MediaStorageResult,
+	Transaction,
+	TransactionManager,
 } from "@solid-imager/core/ports";
 import {
 	MediaFileConflictError,
@@ -12,17 +14,17 @@ import {
 } from "@solid-imager/core/errors";
 import {
 	type AddMediaRequest,
-	type Media,
 	mediaSourceIdSchema,
 	type UploadMediaRequest,
 	type UploadResponse,
 	uploadMediaRequestSchema,
+	uploadCheckpoint,
 	type MediaReader,
 	type MediaWriter,
 } from "@solid-imager/core/media";
 import { getMediaTypeFromExtension } from "@solid-imager/core/media/files";
 import { isRecord } from "@solid-imager/core/utils";
-import type { MediaRuns } from "@solid-imager/core/jobs";
+import type { MediaRuns, RunAdmission } from "@solid-imager/core/jobs";
 import {
 	type SourceRepository,
 	localConnectionSchema,
@@ -75,13 +77,57 @@ export async function validateFileSignature(
 export type MediaUploadRepository = Pick<MediaReader, "findByPath"> &
 	Pick<MediaWriter, "upsert" | "addUrls">;
 
-/** Uploads to local sources, registers media and queues processing. A failed registration attempts file cleanup. */
+/** Normal publication and crash recovery must admit the same downstream work. */
+export async function registerUploadedMedia(
+	mediaRepository: Pick<MediaUploadRepository, "upsert" | "addUrls">,
+	jobRepo: RunAdmission,
+	tx: Transaction,
+	validatedSourceId: string,
+	basePath: string,
+	fileInfo: MediaStorageResult,
+	uploadRequest: UploadMediaRequest,
+	owner?: ImportWorkOwner,
+) {
+	const mediaType = getMediaTypeFromExtension(fileInfo.fileName);
+
+	const newMedia: AddMediaRequest = {
+		mediaSourceId: validatedSourceId,
+		filePath: fileInfo.filePath,
+		fileName: fileInfo.fileName,
+		mediaType,
+		description: uploadRequest.description || null,
+		width: fileInfo.width,
+		height: fileInfo.height,
+		fileSize: fileInfo.size,
+		createdAt: fileInfo.createdAt,
+		modifiedAt: fileInfo.modifiedAt,
+	};
+
+	const insertedMedia = await mediaRepository.upsert(newMedia, tx);
+	if (uploadRequest.sourceUrl)
+		await mediaRepository.addUrls(
+			insertedMedia.id,
+			[uploadRequest.sourceUrl],
+			tx,
+		);
+	await admitRegisteredMedia(
+		jobRepo,
+		tx,
+		validatedSourceId,
+		insertedMedia.id,
+		basePath,
+		owner,
+	);
+}
+
+/** Uploads to local sources, registers media and queues processing. Keep published files available for recovery if the database commit is uncertain. */
 export class MediaUploadService {
 	constructor(
 		private readonly mediaRepository: MediaUploadRepository,
 		private readonly sourceRepository: SourceRepository,
 		private readonly storageService: IMediaStorage,
 		private readonly jobRepo: MediaRuns,
+		private readonly transactionManager: TransactionManager,
 	) {}
 
 	async uploadMedia(
@@ -115,6 +161,28 @@ export class MediaUploadService {
 
 		await validateFileSignature(file, uploadRequest.filename ?? file.name);
 
+		// Standalone uploads publish the staged file only after every database write
+		// succeeds. Batch uploads keep their independent savedUploadPath checkpoint.
+		let registered = false;
+		const register = async (
+			fileInfo: MediaStorageResult,
+			publish?: (tx: Transaction) => Promise<void>,
+		) => {
+			await this.transactionManager.transaction(async (tx) => {
+				await registerUploadedMedia(
+					this.mediaRepository,
+					this.jobRepo,
+					tx,
+					validatedSourceId,
+					basePath,
+					fileInfo,
+					uploadRequest,
+					owner,
+				);
+				await publish?.(tx);
+			});
+			registered = true;
+		};
 		// Commit savedUploadPath independently of registration and downstream admission.
 		let fileInfo: MediaStorageResult;
 		try {
@@ -154,7 +222,7 @@ export class MediaUploadService {
 					if (owner && !savedPath)
 						await this.jobRepo.update(
 							owner.workId,
-							{ payload: { ...payload, savedUploadPath: stored.filePath } },
+							{ payload: { ...payload, ...uploadCheckpoint(stored.filePath) } },
 							owner.attempt,
 							owner.claimToken,
 						);
@@ -168,18 +236,34 @@ export class MediaUploadService {
 								overwrite: uploadRequest.overwrite,
 								autoIncrement: uploadRequest.autoIncrement,
 							}),
-					...(owner && {
-						publish: async (
-							info: MediaStorageResult,
-							commit: () => Promise<void>,
-						) => {
+					recovery: {
+						sourceId: validatedSourceId,
+						intent: () => {
+							if (!owner)
+								return {
+									kind: "upload",
+									description: uploadRequest.description,
+									sourceUrl: uploadRequest.sourceUrl,
+								};
+							if (!owner.claimToken)
+								throw new Error("Batch upload requires a claim token");
+							return {
+								kind: "import_upload",
+								workId: owner.workId,
+								claimToken: owner.claimToken,
+								attempt: owner.attempt,
+							};
+						},
+					},
+					publish: async (info, commit) => {
+						if (owner) {
 							await phase(async () => {
 								await checkpoint(info);
 								await commit();
 							});
 							published = true;
-						},
-					}),
+						} else await phase(() => register(info, commit));
+					},
 				});
 				if (owner && !published) await phase(() => checkpoint(stored));
 				return stored;
@@ -198,69 +282,21 @@ export class MediaUploadService {
 			throw error;
 		}
 
-		const mediaType = getMediaTypeFromExtension(fileInfo.fileName);
-
-		const newMedia: AddMediaRequest = {
-			mediaSourceId: validatedSourceId,
+		if (!registered) await phase(() => register(fileInfo));
+		return {
+			success: true,
 			filePath: fileInfo.filePath,
-			fileName: fileInfo.fileName,
-			mediaType,
-			description: uploadRequest.description || null,
-			width: fileInfo.width,
-			height: fileInfo.height,
-			fileSize: fileInfo.size,
-			createdAt: fileInfo.createdAt,
-			modifiedAt: fileInfo.modifiedAt,
+			conflict: fileInfo.conflict as
+				| { existingFile: string; suggestedName: string }
+				| undefined,
 		};
-
-		return phase(async () => {
-			let insertedMedia: Media;
-			try {
-				insertedMedia = await this.mediaRepository.upsert(newMedia);
-			} catch (error) {
-				if (owner) throw error;
-				try {
-					await this.storageService.deleteFile(basePath, fileInfo.filePath);
-				} catch (_deleteError) {
-					// Ignore rollback error
-				}
-				throw error;
-			}
-
-			if (uploadRequest.sourceUrl) {
-				await this.mediaRepository.addUrls(insertedMedia.id, [
-					uploadRequest.sourceUrl,
-				]);
-			}
-
-			const prepareJob = createProcessMediaJob(
-				validatedSourceId,
-				insertedMedia.id,
-				basePath,
-			);
-			if (owner) await this.jobRepo.createIfUnique(prepareJob, owner);
-			else if (this.jobRepo.requestMediaProcessing)
-				await this.jobRepo.requestMediaProcessing(
-					validatedSourceId,
-					insertedMedia.id,
-				);
-			else await this.jobRepo.create(prepareJob);
-
-			return {
-				success: true,
-				filePath: fileInfo.filePath,
-				conflict: fileInfo.conflict as
-					| { existingFile: string; suggestedName: string }
-					| undefined,
-			};
-		});
 	}
 
 	async registerExistingMedia(mediaSourceId: string, directoryPath: string) {
 		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
 		const files = await this.storageService.scanDirectory(directoryPath);
-		const newMediaItems: { id: string; filePath: string }[] = [];
-
+		let failed = 0;
+		let firstFailure: Error | undefined;
 		for (const file of files) {
 			try {
 				const relativePath = path.relative(directoryPath, file);
@@ -269,43 +305,44 @@ export class MediaUploadService {
 					relativePath,
 				);
 
-				if (!existing) {
-					try {
-						const metadata = await this.storageService.getFileMetadata(file);
-						const mediaType = getMediaTypeFromExtension(file);
+				if (existing) continue;
 
-						const newMedia: AddMediaRequest = {
-							mediaSourceId: validatedSourceId,
-							filePath: relativePath,
-							fileName: path.basename(file),
-							mediaType,
-							width: metadata.width,
-							height: metadata.height,
-							fileSize: metadata.size,
-							createdAt: metadata.createdAt,
-							modifiedAt: metadata.modifiedAt,
-							description: null,
-						};
+				const metadata = await this.storageService.getFileMetadata(file);
+				const mediaType = getMediaTypeFromExtension(file);
 
-						const created = await this.mediaRepository.upsert(newMedia);
-						newMediaItems.push({ id: created.id, filePath: relativePath });
-					} catch (_e) {
-						// Ignore creation errors
-					}
-				}
-			} catch (_e) {
-				// Ignore finding errors
+				const newMedia: AddMediaRequest = {
+					mediaSourceId: validatedSourceId,
+					filePath: relativePath,
+					fileName: path.basename(file),
+					mediaType,
+					width: metadata.width,
+					height: metadata.height,
+					fileSize: metadata.size,
+					createdAt: metadata.createdAt,
+					modifiedAt: metadata.modifiedAt,
+					description: null,
+				};
+
+				await this.transactionManager.transaction(async (tx) => {
+					const created = await this.mediaRepository.upsert(newMedia, tx);
+					await admitRegisteredMedia(
+						this.jobRepo,
+						tx,
+						validatedSourceId,
+						created.id,
+						directoryPath,
+					);
+				});
+			} catch (error) {
+				failed++;
+				firstFailure ??= new Error("Failed to register media", {
+					cause: error,
+				});
 			}
 		}
-
-		for (const item of newMediaItems) {
-			if (this.jobRepo.requestMediaProcessing) {
-				await this.jobRepo.requestMediaProcessing(validatedSourceId, item.id);
-				continue;
-			}
-			await this.jobRepo.create(
-				createProcessMediaJob(validatedSourceId, item.id, directoryPath),
-			);
-		}
+		if (firstFailure)
+			throw new Error(`Failed to register ${failed} file(s)`, {
+				cause: firstFailure,
+			});
 	}
 }

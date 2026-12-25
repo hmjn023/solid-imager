@@ -1,3 +1,4 @@
+export { batchedWrite } from "../domain/jobs/batched-write";
 export type {
 	JobDto,
 	JobListRequest,
@@ -12,12 +13,14 @@ export {
 	MAX_JOB_RETRIES,
 	batchParentJobTypes,
 	canRetryJob,
+	canDeleteJob,
 	canResumeCancelledItems,
 	canCancelJobType,
 	hasBatchTargetHistory,
 	jobProgressSchema,
 	isBatchParentJobType,
 	jobIdRequestSchema,
+	jobListRequestSchema,
 	jobStatusSchema,
 	jobTerminalStatusSchema,
 	sourceExportJobPayloadSchema,
@@ -25,6 +28,7 @@ export {
 } from "../domain/jobs/schemas";
 export type {
 	BatchProgress,
+	PreparedAiJob,
 	JobOutput,
 	RunAdmission,
 	BatchRuns,

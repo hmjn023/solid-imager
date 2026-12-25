@@ -5,6 +5,7 @@ import type {
 	QueueRegions,
 	MediaRegion,
 	RegionRef,
+	RegionSimilarityStatus,
 	RegionTarget,
 	RegionSearch,
 } from "@solid-imager/core/tagging";
@@ -48,6 +49,9 @@ export type MediaRuntimeClient = {
 	};
 	ai: {
 		listRegions: (input: { mediaId: string }) => Promise<MediaRegion[]>;
+		regionSimilarityStatus: (
+			input: Pick<RegionRef, "mediaId" | "id">,
+		) => Promise<RegionSimilarityStatus>;
 		similarRegions: (
 			input: SimilarRegionsInput,
 		) => Promise<SimilarRegionsResult>;

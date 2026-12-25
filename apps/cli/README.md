@@ -2,6 +2,8 @@
 
 Solid Imagerを管理するBun製CLI。incurでコマンドを定義し、サーバー通信には共有oRPC clientを使う。`db` はローカル／Dockerの `pg_dump`・`psql` を使う管理コマンド。
 
+端末での `media search` は件数と種類・寸法・ID・ファイル名の一覧、`ai status` は接続先の種別と応答時間、`db dump` は保存先を表示する。パイプ、`--json`、出力形式を明示した場合は従来の構造化出力を使う。
+
 ## 実行・ビルド
 
 リポジトリルートから実行する。
@@ -11,7 +13,7 @@ bun run --filter @solid-imager/cli dev --help
 bun run --cwd apps/cli build
 ```
 
-ビルド結果は `apps/cli/dist/imager-cli`。コマンド・オプションの現行一覧は `--help` と各サブコマンドのhelpで確認する。
+Bun 1.5 の実験的な AOT コンパイルを使用し、従来どおり起動時に `.env` と `bunfig.toml` を読み込む。ビルド結果は `apps/cli/dist/imager-cli`。コマンド・オプションの現行一覧は `--help` と各サブコマンドのhelpで確認する。
 
 ## コマンドの開発
 

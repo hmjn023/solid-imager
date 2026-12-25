@@ -95,11 +95,10 @@ export function createMediaMenusController(
 	const openActionMenu = (
 		mediaId: Media["id"],
 		trigger: HTMLButtonElement,
-		event: Event,
 		focus: "first" | "last",
 	) => {
 		if (activeActionTrigger === trigger && actionMenu.isOpen()) {
-			actionMenu.close({ event });
+			actionMenu.close();
 			return;
 		}
 		activeActionTrigger = trigger;
@@ -114,7 +113,7 @@ export function createMediaMenusController(
 			actionAnchorObserver.observe(root, { childList: true, subtree: true });
 		}
 		void actionMenu
-			.open({ payload: mediaId, anchor: trigger, event, focus })
+			.open({ payload: mediaId, anchor: trigger, focus })
 			.then(() => {
 				if (activeActionTrigger !== trigger || actionMenu.isOpen()) return;
 				actionAnchorObserver?.disconnect();

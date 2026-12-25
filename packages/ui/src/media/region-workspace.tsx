@@ -1,11 +1,14 @@
 import type { MediaRegion } from "@solid-imager/core/tagging";
 import { t } from "@solid-imager/i18n";
+import { skipToken, useQuery } from "@tanstack/solid-query";
+import { readQueryData } from "../shared/query-state";
 import { useNavigate } from "@tanstack/solid-router";
 import {
 	createEffect,
 	createMemo,
 	createProjection,
 	createSignal,
+	createUniqueId,
 	createStore,
 	For,
 	Show,
@@ -44,6 +47,65 @@ export function RegionWorkspace() {
 	const workspace = useRegionWorkspace();
 	if (!workspace) return null;
 	const navigate = useNavigate();
+	const similarityHintId = createUniqueId();
+	const similarity = useQuery(() => {
+		const active = workspace.activeRegion();
+		const id = active?.id;
+		const mediaId = active?.mediaId;
+		return {
+			queryKey: ["region-similarity-status", mediaId, id, active?.revision],
+			enabled:
+				Boolean(active) &&
+				workspace.activeTab() === "regions" &&
+				!workspace.busy(),
+			staleTime: 0,
+			queryFn:
+				id && mediaId
+					? () =>
+							workspace.runtime.client.ai.regionSimilarityStatus({
+								id,
+								mediaId,
+							})
+					: skipToken,
+			refetchInterval: (query) =>
+				query.state.status === "success" &&
+				query.state.data?.status === "pending"
+					? 1500
+					: false,
+			retry: false,
+		};
+	});
+	const similarityModel = () => {
+		if (
+			workspace.dirty() ||
+			workspace.busy() ||
+			similarity.isError ||
+			similarity.isFetching
+		)
+			return undefined;
+		const data = readQueryData(similarity);
+		return data?.status === "ready" ? data.model : undefined;
+	};
+	const similarityHint = () => {
+		if (similarity.isError) return t("regions.similarityCheckFailed");
+		const data = readQueryData(similarity);
+		if (data?.status === "ready" && similarity.isFetching)
+			return t("regions.similarityChecking");
+		switch (data?.status) {
+			case "pending":
+				return t("regions.similarityPending");
+			case "missing":
+				return t("regions.similarityMissing");
+			case "failed":
+				return t("regions.similarityFailed");
+			case "ready":
+				return data.model === "ccip"
+					? t("regions.similarityReadyCcip")
+					: t("regions.similarityReadyGemma");
+			default:
+				return t("regions.similarityChecking");
+		}
+	};
 
 	const [selectedMap, setSelectedMap] = createStore<Record<string, boolean>>(
 		{},
@@ -272,13 +334,16 @@ export function RegionWorkspace() {
 													<Button
 														size="sm"
 														variant="outline"
-														disabled={workspace.dirty()}
+														aria-describedby={similarityHintId}
+														disabled={!similarityModel()}
 														onClick={() => {
+															const model = similarityModel();
+															if (!model) return;
 															const active = activeRow();
-															activateRegionSimilaritySearch({
-																id: active.id,
-																mediaId: active.mediaId,
-															});
+															activateRegionSimilaritySearch(
+																{ id: active.id, mediaId: active.mediaId },
+																model,
+															);
 															void navigate({ to: "/search" });
 														}}
 													>
@@ -294,6 +359,21 @@ export function RegionWorkspace() {
 														{t("actions.edit")}
 													</Button>
 												</div>
+											</div>
+											<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+												<output id={similarityHintId} aria-live="polite">
+													{similarityHint()}
+												</output>
+												<Show when={similarity.isError}>
+													<Button
+														size="sm"
+														variant="outline"
+														disabled={similarity.isFetching}
+														onClick={() => void similarity.refetch()}
+													>
+														{t("actions.retry")}
+													</Button>
+												</Show>
 											</div>
 											<Show
 												when={activeCrop()}

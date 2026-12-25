@@ -12,7 +12,7 @@ import {
 	type Job,
 	type JobOutput,
 } from "@solid-imager/core/jobs";
-import type { Media } from "~/infrastructure/db/schema";
+import type { Media } from "@solid-imager/core/media";
 import {
 	notifyJob,
 	notifySource,
@@ -193,6 +193,29 @@ async function generateThumbnailAtSize(
 	return rendering;
 }
 
+async function renderThumbnail(
+	inputPath: string,
+	outputPath: string,
+	size: ThumbnailSize,
+	storageConfig: ReturnType<typeof getStorageConfig>,
+) {
+	if (
+		size === THUMBNAIL_SIZE_SMALL &&
+		storageConfig.thumbnailSize <= THUMBNAIL_SIZE_SMALL
+	) {
+		await fs.copyFile(inputPath, outputPath);
+	} else {
+		await ImageProcessor.generateThumbnail(
+			inputPath,
+			outputPath,
+			size === THUMBNAIL_SIZE_LARGE
+				? storageConfig.thumbnailSize
+				: THUMBNAIL_SIZE_SMALL,
+			storageConfig.thumbnailQuality,
+		);
+	}
+}
+
 async function publishThumbnail(
 	inputPath: string,
 	inputBefore: Stats,
@@ -204,21 +227,7 @@ async function publishThumbnail(
 	await fs.mkdir(path.dirname(outputPath), { recursive: true });
 	const temporaryPath = `${outputPath}.${randomUUID()}.webp`;
 	try {
-		if (
-			size === THUMBNAIL_SIZE_SMALL &&
-			storageConfig.thumbnailSize <= THUMBNAIL_SIZE_SMALL
-		) {
-			await fs.copyFile(inputPath, temporaryPath);
-		} else {
-			await ImageProcessor.generateThumbnail(
-				inputPath,
-				temporaryPath,
-				size === THUMBNAIL_SIZE_LARGE
-					? storageConfig.thumbnailSize
-					: THUMBNAIL_SIZE_SMALL,
-				storageConfig.thumbnailQuality,
-			);
-		}
+		await renderThumbnail(inputPath, temporaryPath, size, storageConfig);
 		const inputAfter = await fs.stat(inputPath);
 		if (inputRevision(inputBefore) !== inputRevision(inputAfter)) {
 			throw new Error(
@@ -598,14 +607,16 @@ export async function stageThumbnails(
 		else await fs.rm(folder, { recursive: true, force: true });
 	};
 	try {
-		await publishThumbnail(input, before, first, THUMBNAIL_SIZE_LARGE, storage);
-		await publishThumbnail(
-			first,
-			await fs.stat(first),
-			second,
-			THUMBNAIL_SIZE_SMALL,
-			storage,
-		);
+		// The staging directory is private. Only the journaled publish below
+		// exposes the pair, so neither candidate needs its own temporary rename.
+		await renderThumbnail(input, first, THUMBNAIL_SIZE_LARGE, storage);
+		await renderThumbnail(first, second, THUMBNAIL_SIZE_SMALL, storage);
+		if (inputRevision(before) !== inputRevision(await fs.stat(input)))
+			throw new Error(
+				"Media changed during thumbnail generation; retry the operation",
+			);
+		await fs.utimes(first, before.atime, before.mtime);
+		await fs.utimes(second, before.atime, before.mtime);
 		return {
 			cleanup,
 			publish: async (tx: DrizzleExecutor) => {

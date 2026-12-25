@@ -50,7 +50,9 @@ export function JobsGallery() {
 		startedAt: date,
 	}));
 	const [jobs, setJobs] = createSignal(detailDemo ? demoJobs : initialJobs);
-	const [selected, setSelected] = createSignal(demoJobs[0].id);
+	const [selected, setSelected] = createSignal<string | undefined>(
+		demoJobs[0].id,
+	);
 	const [refreshing, setRefreshing] = createSignal(false);
 	const [status, setStatus] = createSignal<JobListRequest["status"]>();
 	const [type, setType] = createSignal<string>();
@@ -95,10 +97,13 @@ export function JobsGallery() {
 				</Show>
 				<div class="min-h-0 min-w-0 flex-1">
 					<JobsScreen
+						onOpenMedia={() => {}}
 						inspection={
 							detailDemo
 								? {
+										id: selected,
 										select: setSelected,
+										clear: () => setSelected(undefined),
 										job: () => jobs().find((job) => job.id === selected()),
 										failed: () => false,
 										retry: () => {},
@@ -146,7 +151,7 @@ export function JobsGallery() {
 						isRefreshing={refreshing}
 						onRefresh={() => {}}
 						onRetry={() => {}}
-						onRetryMany={() => {}}
+						onBulkAction={() => {}}
 						onCancel={() => {}}
 						onDownload={() => {}}
 						status={status}

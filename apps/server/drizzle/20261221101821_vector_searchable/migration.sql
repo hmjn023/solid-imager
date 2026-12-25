@@ -1,0 +1,3 @@
+ALTER TABLE "ccip_embeddings" ADD COLUMN "searchable" boolean GENERATED ALWAYS AS (embedding <#> embedding < 0) STORED NOT NULL;--> statement-breakpoint
+ALTER TABLE "image_embeddings" ADD COLUMN "searchable" boolean GENERATED ALWAYS AS (embedding <#> embedding < 0) STORED NOT NULL;--> statement-breakpoint
+ALTER TABLE "region_image_embeddings" ADD COLUMN "searchable" boolean GENERATED ALWAYS AS (embedding <#> embedding < 0) STORED NOT NULL;

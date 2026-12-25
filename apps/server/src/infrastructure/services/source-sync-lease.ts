@@ -1,6 +1,7 @@
 import {
 	claimSourceSync,
 	renewSourceSync,
+	registrationProgress,
 	finishSourceSync,
 	recordSourceChange,
 } from "@solid-imager/db";
@@ -84,6 +85,7 @@ export async function beginScan(sourceId: string) {
 					),
 				),
 		renew,
+		registrationProgress: (id: string) => registrationProgress(db, claim, id),
 		persist: (
 			status: "idle" | "syncing" | "error",
 			work: () => Promise<void>,

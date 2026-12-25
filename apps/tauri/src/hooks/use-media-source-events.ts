@@ -1,3 +1,4 @@
+import type { SourceEvent } from "@solid-imager/core/events";
 import { createSharedEventSubscription } from "@solid-imager/ui/event-stream";
 import {
 	createSourceEventTransport,
@@ -23,9 +24,10 @@ export type {
 
 type MediaSourceEventsOptions = Omit<UseMediaSourceEventsOptions, "transport">;
 
-export const subscribeAllSourceEvents = createSharedEventSubscription(
-	(signal) => orpc.sources.events({ id: "*" }, { signal }),
-);
+export const subscribeAllSourceEvents =
+	createSharedEventSubscription<SourceEvent>((signal) =>
+		orpc.sources.events({ id: "*" }, { signal }),
+	);
 
 const ALL_SOURCE_TRANSPORT: MediaSourceEventTransport = {
 	listen: subscribeAllSourceEvents,

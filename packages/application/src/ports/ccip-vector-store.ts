@@ -59,7 +59,7 @@ export interface ICcipVectorStore {
 	search(
 		vector: number[],
 		limit: number,
-		query: CcipVectorReadQuery,
+		query: CcipVectorReadQuery & { topK?: number },
 		offset: number,
 		anchorMediaId: string,
 	): Promise<{ candidates: CcipVectorCandidate[]; total: number }>;

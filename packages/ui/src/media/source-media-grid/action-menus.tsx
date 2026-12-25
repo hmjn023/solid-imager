@@ -45,13 +45,13 @@ export function MediaActionMenuTrigger(props: {
 			class={
 				props.inList
 					? "flex size-11 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:size-8"
-					: "absolute top-0 left-0 z-20 flex size-11 items-start justify-start p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:top-1.5 sm:left-1.5 sm:size-8 sm:items-center sm:justify-center sm:rounded-md sm:border sm:border-border sm:bg-card/90 sm:p-0 sm:text-foreground sm:opacity-0 sm:shadow-2xs sm:transition-opacity sm:hover:bg-muted sm:focus-visible:opacity-100 sm:group-focus-within/tile:opacity-100 sm:group-hover/tile:opacity-100"
+					: "absolute top-0 right-0 z-20 flex size-11 items-start justify-end p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:top-1.5 sm:right-1.5 sm:size-8 sm:items-center sm:justify-center sm:rounded-md sm:border sm:border-border sm:bg-card/90 sm:p-0 sm:text-foreground sm:opacity-0 sm:shadow-2xs sm:transition-opacity sm:hover:bg-muted sm:focus-visible:opacity-100 sm:group-focus-within/tile:opacity-100 sm:group-hover/tile:opacity-100"
 			}
 			data-media-action-trigger={props.mediaId}
 			data-collection-row-control={props.inList ? "" : undefined}
 			onClick={(event) => {
 				event.stopPropagation();
-				props.onOpen(props.mediaId, event.currentTarget, event, "first");
+				props.onOpen(props.mediaId, event.currentTarget, "first");
 			}}
 			onKeyDown={(event) => {
 				if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -59,7 +59,6 @@ export function MediaActionMenuTrigger(props: {
 				props.onOpen(
 					props.mediaId,
 					event.currentTarget,
-					event,
 					event.key === "ArrowUp" ? "last" : "first",
 				);
 			}}
@@ -196,7 +195,7 @@ export function MediaCollectionMenus(props: {
 					details.cancel();
 					queueMicrotask(() => {
 						if (trigger.isConnected)
-							props.menus.openActionMenu(mediaId, trigger, event, "first");
+							props.menus.openActionMenu(mediaId, trigger, "first");
 					});
 				}}
 				placement={props.viewMode() === "list" ? "bottom-end" : "bottom-start"}

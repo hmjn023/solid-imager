@@ -1,3 +1,5 @@
+import { thumbnailTransitionName } from "./media-transition";
+import Check from "@lucide/solid/icons/check";
 import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import {
@@ -9,6 +11,8 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
+import { cn } from "../utils/cn";
+import { MediaGridSelectionControlContext } from "./media-grid-item";
 import { createMediaPreviewSelectHandler } from "./media-preview-selection";
 import { MediaTileGrid } from "./media-tile-grid";
 import {
@@ -117,69 +121,133 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 			: undefined,
 	);
 
-	const GridContent = () => (
-		<MediaTileGrid
-			delegateTileLinks
-			hasThumbnail={(media) => media.mediaType !== "audio"}
-			items={props.mediaResults()}
-			ariaLabel={t("sourceMediaScreen.mediaList")}
-			itemAspectRatio={props.itemAspectRatio}
-			enableVirtualization={props.enableVirtualization}
-			scrollMode={props.scrollMode}
-			onNavigate={props.onPreviewSelect}
-			onDelete={props.onDelete}
-			loadMoreTarget={loadMoreTarget}
-			onNearEnd={gridLoadMore()}
-			renderItem={(media, imageLoadPolicy, priority) => {
-				const tile = props.renderItem(media, {
-					get detailHash() {
-						return props.getDetailHash?.(media.id);
-					},
-					imageLoadPolicy,
-					priority,
-					onContextMenu: menus.onContextMenuHandler(media),
-					onOpenMediaDetail: props.onOpenMediaDetail
-						? () => props.onOpenMediaDetail?.(media)
-						: undefined,
-					onPrepareMediaDetail: () => props.onPrepareMediaDetail?.(media),
-					get isBulkSelectMode() {
-						return props.isBulkSelectMode?.();
-					},
-					get isSelected() {
-						return props.isSelected?.(media.id);
-					},
-					onToggleSelect: props.onToggleSelect
-						? () => props.onToggleSelect?.(media.id)
-						: undefined,
-					get onPreviewSelect() {
-						return createMediaPreviewSelectHandler(
-							media,
-							props.onPreviewSelect,
-						);
-					},
-					onSelectGesture: props.onSelectMedia
-						? (event) => selectFromGesture(media, event)
-						: undefined,
-					get isPreviewSelected() {
-						return isPreviewSelected(media.id);
-					},
-				});
+	const hasQuickSelect = () =>
+		Boolean(props.onToggleSelect || props.onSelectMedia);
 
-				return (
-					<div class="group/tile relative min-w-0">
-						{tile}
-						<Show when={!disableContextMenu() && menus.hasActions(media)}>
-							<MediaActionMenuTrigger
-								fileName={media.fileName}
-								isOpen={Boolean(menus.openActionTrigger[media.id])}
-								mediaId={media.id}
-								onOpen={menus.openActionMenu}
-							/>
-						</Show>
-					</div>
-				);
-			}}
-		/>
+	const GridContent = () => (
+		<MediaGridSelectionControlContext value={hasQuickSelect()}>
+			<MediaTileGrid
+				delegateTileLinks
+				density={props.density?.()}
+				hasThumbnail={(media) => media.mediaType !== "audio"}
+				items={props.mediaResults()}
+				ariaLabel={t("sourceMediaScreen.mediaList")}
+				itemAspectRatio={props.itemAspectRatio}
+				enableVirtualization={props.enableVirtualization}
+				scrollMode={props.scrollMode}
+				onNavigate={props.onPreviewSelect}
+				onDelete={props.onDelete}
+				loadMoreTarget={loadMoreTarget}
+				onNearEnd={gridLoadMore()}
+				renderItem={(media, imageLoadPolicy, priority) => {
+					const tile = props.renderItem(media, {
+						get detailHash() {
+							return props.getDetailHash?.(media.id);
+						},
+						imageLoadPolicy,
+						priority,
+						onContextMenu: menus.onContextMenuHandler(media),
+						onOpenMediaDetail: props.onOpenMediaDetail
+							? () => props.onOpenMediaDetail?.(media)
+							: undefined,
+						onPrepareMediaDetail: () => props.onPrepareMediaDetail?.(media),
+						get isBulkSelectMode() {
+							return props.isBulkSelectMode?.();
+						},
+						get isSelected() {
+							return props.isSelected?.(media.id);
+						},
+						onToggleSelect: props.onToggleSelect
+							? () => props.onToggleSelect?.(media.id)
+							: undefined,
+						get onPreviewSelect() {
+							return createMediaPreviewSelectHandler(
+								media,
+								props.onPreviewSelect,
+							);
+						},
+						onSelectGesture: props.onSelectMedia
+							? (event) => selectFromGesture(media, event)
+							: undefined,
+						get isPreviewSelected() {
+							return isPreviewSelected(media.id);
+						},
+					});
+					const selected = () => Boolean(props.isSelected?.(media.id));
+					const bulkActive = () => Boolean(props.isBulkSelectMode?.());
+
+					return (
+						<div
+							data-motion-image={
+								media.mediaType === "image" ? media.id : undefined
+							}
+							style={{
+								"--thumbnail-transition": thumbnailTransitionName(media.id),
+							}}
+							class="group/tile relative min-w-0"
+						>
+							{tile}
+							<Show when={hasQuickSelect()}>
+								<button
+									aria-label={
+										selected()
+											? t("sourceMediaGrid.deselectValue", {
+													value0: media.fileName,
+												})
+											: t("sourceMediaGrid.selectValue", {
+													value0: media.fileName,
+												})
+									}
+									aria-pressed={selected() ? "true" : "false"}
+									class={cn(
+										"absolute top-1.5 left-1.5 z-20 flex size-6 items-center justify-center rounded-full border shadow-sm backdrop-blur-xs outline-none motion-safe:transition-all focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+										selected()
+											? "border-primary bg-primary text-primary-foreground opacity-100"
+											: bulkActive()
+												? "border-white/90 bg-black/45 text-white opacity-100 hover:bg-black/65"
+												: "border-white/90 bg-black/45 text-white opacity-0 hover:bg-black/65 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100",
+									)}
+									data-media-select-button={media.id}
+									onClick={(event) => {
+										event.preventDefault();
+										event.stopPropagation();
+										if (props.onSelectMedia && event.shiftKey) {
+											selectFromGesture(media, event);
+										} else {
+											toggleRowSelection(media);
+										}
+									}}
+									onPointerDown={(event) => {
+										event.stopPropagation();
+									}}
+									type="button"
+								>
+									<Check
+										aria-hidden="true"
+										class={cn(
+											"motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out",
+											selected()
+												? "opacity-100"
+												: "opacity-80 motion-safe:scale-75",
+										)}
+										size={14}
+										stroke-width={selected() ? 2.75 : 2}
+									/>
+								</button>
+							</Show>
+							<Show when={!disableContextMenu() && menus.hasActions(media)}>
+								<MediaActionMenuTrigger
+									fileName={media.fileName}
+									isOpen={Boolean(menus.openActionTrigger[media.id])}
+									mediaId={media.id}
+									onOpen={menus.openActionMenu}
+								/>
+							</Show>
+						</div>
+					);
+				}}
+			/>
+		</MediaGridSelectionControlContext>
 	);
 
 	const CollectionContent = () => (
@@ -207,6 +275,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 			<Switch>
 				<Match when={props.state().phase === "pending"}>
 					<SourceMediaPendingState
+						density={props.density?.()}
 						itemAspectRatio={props.itemAspectRatio}
 						scrollMode={props.scrollMode}
 						viewMode={viewMode()}

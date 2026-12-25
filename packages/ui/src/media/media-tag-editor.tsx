@@ -5,7 +5,15 @@ import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
 import { useInfiniteQuery } from "@tanstack/solid-query";
 import X from "@lucide/solid/icons/x";
-import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
+import {
+	createMemo,
+	createSignal,
+	createUniqueId,
+	For,
+	onSettled,
+	Show,
+	useContext,
+} from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isServer } from "@solidjs/web";
 import {
@@ -42,6 +50,11 @@ import { TAG_DICTIONARY_QUERY_KEY } from "../query-options/tags-query";
 import type { TagDictionaryLookup } from "../search/tag-dictionary-browser";
 import { createDebouncedSignal } from "../utils/debounce";
 import { Plus } from "../workspace/icons";
+import {
+	MediaDetailMetadataActiveContext,
+	shouldIgnoreDetailShortcut,
+	useDetailShortcutPreferences,
+} from "./media-detail-layout";
 
 type TagUpdate = Pick<UpdatePositiveMediaTags, "entries" | "expected">;
 type TagOption = {
@@ -104,12 +117,15 @@ export function MediaTagEditor(props: {
 	tags: TagUpdate["expected"];
 	dictionary?: TagDictionaryLookup;
 	disabled?: boolean;
+	shortcutFocus?: boolean;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	onDirtyChange: (dirty: boolean) => void;
 	onSave: (tags: TagUpdate) => Promise<void>;
 	onUpdated?: () => void;
 }) {
+	const isMetadataActive = useContext(MediaDetailMetadataActiveContext);
+	const shortcutPreferences = useDetailShortcutPreferences();
 	const [input, setInput] = createSignal("");
 	const [expected, setExpected] = createSignal<TagUpdate["expected"]>([]);
 	const [assignments, setAssignments] = createSignal<
@@ -177,6 +193,7 @@ export function MediaTagEditor(props: {
 		);
 	let assignedHeading: HTMLHeadingElement | undefined;
 	let entryInput: HTMLInputElement | undefined;
+	let openedByShortcut = false;
 
 	createEffect(
 		() => ({
@@ -202,6 +219,28 @@ export function MediaTagEditor(props: {
 		setConfirm(false);
 		props.onOpenChange(true);
 	};
+	onSettled(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (
+				!props.shortcutFocus ||
+				!isMetadataActive() ||
+				props.disabled ||
+				props.open ||
+				event.key.toLowerCase() !== "t" ||
+				shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
+			) {
+				return;
+			}
+			event.preventDefault();
+			openedByShortcut = true;
+			begin();
+			requestAnimationFrame(() => {
+				entryInput?.focus({ preventScroll: true });
+			});
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	});
 	const requestClose = () => {
 		if (saving()) return;
 		if (dirty()) setConfirm(true);
@@ -434,14 +473,40 @@ export function MediaTagEditor(props: {
 			>
 				<DialogTrigger
 					as={Button}
+					class="gap-1.5"
 					size="sm"
+					title={
+						props.shortcutFocus
+							? t("mediaTagEditor.editShortcutHint")
+							: undefined
+					}
 					variant="outline"
 					disabled={props.disabled}
 				>
-					{t("actions.edit")}
+					<span>{t("actions.edit")}</span>
+					<Show when={props.shortcutFocus}>
+						<kbd
+							aria-hidden="true"
+							class="hidden rounded border border-border bg-muted px-1 font-sans text-label-xs text-muted-foreground sm:inline-flex"
+						>
+							{t("mediaTagEditor.editShortcutKey")}
+						</kbd>
+					</Show>
 				</DialogTrigger>
 				<DialogContent
 					closeDisabled={saving()}
+					onOpenAutoFocus={(event) => {
+						if (!openedByShortcut) return;
+						openedByShortcut = false;
+						event.preventDefault();
+						if (entryInput) {
+							entryInput.focus({ preventScroll: true });
+						} else {
+							requestAnimationFrame(() => {
+								entryInput?.focus({ preventScroll: true });
+							});
+						}
+					}}
 					class="workspace-theme flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-144 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
 				>
 					<DialogHeader class="border-b border-border bg-card p-4 pr-14 text-start sm:px-5 sm:pr-14">

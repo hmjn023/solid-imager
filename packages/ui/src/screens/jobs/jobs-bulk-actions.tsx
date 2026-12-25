@@ -1,4 +1,14 @@
-import RotateCcw from "@lucide/solid/icons/rotate-ccw";
+import { createSignal } from "solid-js";
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "../../primitives/alert-dialog";
 import { t } from "@solid-imager/i18n";
 import { Button } from "../../primitives/button";
 import {
@@ -30,10 +40,13 @@ export function JobsBulkActions(props: {
 	selectableCount: number;
 	selectedCount: number;
 }) {
+	const [confirming, setConfirming] = createSignal(false);
+	let keepButton: HTMLButtonElement | undefined;
 	return (
 		<div class="mb-3 flex flex-col gap-3 rounded-md border border-border bg-card p-3 @2xl/jobs-list:flex-row @2xl/jobs-list:items-center @2xl/jobs-list:justify-between">
 			<div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
 				<Checkbox
+					disabled={props.isApplying || !props.selectableCount}
 					checked={props.allSelected}
 					class="flex min-h-11 min-w-0 items-center gap-2 sm:min-h-9"
 					indeterminate={props.hasSelection && !props.allSelected}
@@ -42,14 +55,14 @@ export function JobsBulkActions(props: {
 					<CheckboxControl class="border-input bg-card data-[checked]:border-primary data-[checked]:bg-primary" />
 					<CheckboxLabel class="font-medium text-xs text-muted-foreground">
 						{props.allSelected
-							? t("jobsScreen.clearFailedSelection")
-							: t("jobsScreen.selectAllFailedJobs")}
+							? t("actions.clearSelection")
+							: t("jobsScreen.selectAllJobs")}
 					</CheckboxLabel>
 				</Checkbox>
 				<span aria-live="polite" class="text-xs text-muted-foreground">
-					{t("jobsScreen.valueOfValueValueFailedJobsSelected", {
+					{t("jobsScreen.selectedJobs", {
 						value0: String(props.selectedCount.toLocaleString()),
-						value2: String(props.selectableCount.toLocaleString()),
+						value1: String(props.selectableCount.toLocaleString()),
 					})}
 				</span>
 			</div>
@@ -69,7 +82,7 @@ export function JobsBulkActions(props: {
 					<SelectTrigger
 						aria-label={t("jobsScreen.bulkJobAction")}
 						class="gap-2 bg-card text-start sm:min-h-9"
-						disabled={props.isApplying || !props.hasSelection}
+						disabled={props.isApplying}
 					>
 						<SelectValue<JobBulkAction>>
 							{(state) => {
@@ -88,12 +101,46 @@ export function JobsBulkActions(props: {
 					disabled={
 						props.isApplying || !props.hasSelection || props.action === null
 					}
-					onClick={() => void props.onApply()}
+					variant={props.action === "delete" ? "destructive" : "default"}
+					onClick={() =>
+						props.action === "delete"
+							? setConfirming(true)
+							: void props.onApply()
+					}
 					size="sm"
 				>
-					<RotateCcw aria-hidden="true" size={14} />
-					{props.isApplying ? t("status.retrying") : t("actions.apply")}
+					{props.isApplying ? t("jobsScreen.applying") : t("actions.apply")}
 				</Button>
+				<AlertDialog open={confirming()} onOpenChange={setConfirming}>
+					<AlertDialogContent initialFocus={() => keepButton}>
+						<AlertDialogHeader>
+							<AlertDialogTitle>
+								{t("jobsScreen.confirmDelete", {
+									value0: props.selectedCount.toLocaleString(),
+								})}
+							</AlertDialogTitle>
+							<AlertDialogDescription>
+								{t("jobsScreen.deleteDescription")}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel
+								ref={(button) => {
+									keepButton = button;
+								}}
+							>
+								{t("actions.cancel")}
+							</AlertDialogCancel>
+							<AlertDialogAction
+								disabled={!props.hasSelection || props.isApplying}
+								variant="destructive"
+								onClick={() => void props.onApply()}
+							>
+								{t("actions.delete")}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
 			</div>
 		</div>
 	);

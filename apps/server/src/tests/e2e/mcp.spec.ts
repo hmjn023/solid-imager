@@ -899,6 +899,10 @@ test("CCIP WebMCP follows the returned job only when requested", async ({
 	request,
 	browserHealth,
 }) => {
+	browserHealth.allowRequestFailure(
+		apiPathPattern("jobs/processingSummary"),
+		"net::ERR_ABORTED",
+	);
 	test.setTimeout(120_000);
 	const tool = "ai_startCcipExtraction";
 	const settings = await apiRequest(request, "config/get");

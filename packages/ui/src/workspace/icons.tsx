@@ -31,6 +31,11 @@ function icon(draw: () => JSX.Element): Component<IconProps> {
 
 // Inline Lucide geometry keeps SVGs visible without leaking lucide-solid's
 // CommonJS defaults into TanStack Start route modules (`template` regression).
+export const ArrowDownUp = icon(() => (
+	<>
+		<path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4m4-4v16" />
+	</>
+));
 export const ArrowLeft = icon(() => (
 	<>
 		<path d="m12 19-7-7 7-7" />
@@ -78,6 +83,13 @@ export const Clock3 = icon(() => (
 		<path d="M12 6v6h4" />
 	</>
 ));
+export const CopyCheck = icon(() => (
+	<>
+		<path d="m12 15 2 2 4-4" />
+		<rect height="14" rx="2" width="14" x="8" y="8" />
+		<path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+	</>
+));
 export const Database = icon(() => (
 	<>
 		<ellipse cx="12" cy="5" rx="9" ry="3" />
@@ -104,6 +116,9 @@ export const FileText = icon(() => (
 		<path d="M14 2v5a1 1 0 0 0 1 1h5M8 13h8M8 17h8" />
 	</>
 ));
+export const Folder = icon(() => (
+	<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+));
 export const Image = icon(() => (
 	<>
 		<rect height="18" rx="2" width="18" x="3" y="3" />
@@ -115,6 +130,13 @@ export const Inbox = icon(() => (
 	<>
 		<polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
 		<path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+	</>
+));
+export const Layers = icon(() => (
+	<>
+		<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" />
+		<path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" />
+		<path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
 	</>
 ));
 export const Library = icon(() => (
@@ -182,6 +204,12 @@ export const Scan = icon(() => (
 		<circle cx="12" cy="12" r="3" />
 	</>
 ));
+export const ScanFace = icon(() => (
+	<>
+		<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2" />
+		<path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
+	</>
+));
 export const ScanSearch = icon(() => (
 	<>
 		<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2" />
@@ -216,6 +244,12 @@ export const Trash2 = icon(() => (
 	<>
 		<path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
 		<path d="M10 11v6M14 11v6" />
+	</>
+));
+export const UserRound = icon(() => (
+	<>
+		<circle cx="12" cy="8" r="5" />
+		<path d="M20 21a8 8 0 0 0-16 0" />
 	</>
 ));
 

@@ -1,9 +1,10 @@
 import { t } from "@solid-imager/i18n";
 import {
+	createHotkeyHint,
 	detectPlatform,
 	createFormatForDisplay,
 } from "@tanstack/solid-hotkeys";
-import { type Accessor, createSignal, onSettled } from "solid-js";
+import { Show, type Accessor, createSignal, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 import { cn } from "../utils/cn";
@@ -24,6 +25,22 @@ export function createShortcutDisplayPlatform(): Accessor<ShortcutPlatform> {
 		setPlatform(detectPlatform());
 	});
 	return platform;
+}
+
+/** Contextual hints follow the active registration, including user remaps. */
+export function ShortcutHint(props: {
+	shortcutId: ShortcutId;
+	class?: string;
+}) {
+	const preferences = useShortcutPreferences();
+	const visible = createHotkeyHint(() =>
+		preferences.getBinding(props.shortcutId),
+	);
+	return (
+		<Show when={visible()}>
+			<ShortcutKbd shortcutId={props.shortcutId} class={props.class} />
+		</Show>
+	);
 }
 
 export function ShortcutKbd(props: ShortcutKbdProps): JSX.Element {

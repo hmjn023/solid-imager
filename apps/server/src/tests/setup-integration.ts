@@ -113,12 +113,6 @@ if (typeof (globalThis as any).Bun === "undefined") {
 			return bytesLength;
 		},
 		Archive: class {
-			private map: any;
-			private options: any;
-			constructor(input: any, options: any) {
-				this.map = input;
-				this.options = options;
-			}
 			async bytes() {
 				return new Uint8Array();
 			}
@@ -146,10 +140,6 @@ vi.mock("bun", () => {
 			async end() {}
 		},
 		Glob: class {
-			private pattern: string;
-			constructor(pattern: string) {
-				this.pattern = pattern;
-			}
 			async *scan(options: any) {
 				const fs = await import("node:fs/promises");
 				const path = await import("node:path");

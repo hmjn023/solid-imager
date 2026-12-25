@@ -7,6 +7,8 @@ import {
 	type SimilarityModel,
 } from "@solid-imager/core/search";
 import type {
+	RegionRef,
+	RegionSimilarityStatus,
 	SimilarRegionsInput,
 	SimilarRegionsResult,
 } from "@solid-imager/core/tagging";
@@ -443,6 +445,44 @@ export async function similarRegions(
 			metric: "cosine",
 		},
 		matches,
+	};
+}
+
+/** Check the same vector constraints as search without loading embeddings or ranking matches. */
+export async function regionSimilarityStatus(
+	input: Pick<RegionRef, "id" | "mediaId">,
+): Promise<RegionSimilarityStatus> {
+	const condition = and(eq(r.id, input.id), eq(r.mediaId, input.mediaId));
+	const tasks = await db
+		.select({ kind: s.taskKind, status: s.status })
+		.from(s)
+		.innerJoin(r, eq(r.id, s.regionId))
+		.where(and(condition, eq(r.state, "registered"), ne(r.kind, "full")));
+	// Polling in-flight tasks must not read or hash the original image.
+	let source: Awaited<ReturnType<typeof regionSource>> | undefined;
+	for (const kind of ["ccip", "gemma2"] as const) {
+		if (!tasks.some((task) => task.kind === kind && task.status === "ready"))
+			continue;
+		const [row] = await vectors(undefined, condition, "metadata", kind);
+		if (!row) continue;
+		source ??= await regionSource(input.mediaId);
+		if (current(row, source, kind)) {
+			return {
+				status: "ready",
+				model: kind === "ccip" ? "ccip" : "embeddinggemma2",
+			};
+		}
+	}
+	if (
+		tasks.some(
+			(task) => task.status === "pending" || task.status === "in_progress",
+		)
+	)
+		return { status: "pending" };
+	return {
+		status: tasks.some((task) => task.status === "failed")
+			? "failed"
+			: "missing",
 	};
 }
 

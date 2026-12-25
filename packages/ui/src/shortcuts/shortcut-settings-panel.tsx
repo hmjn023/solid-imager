@@ -297,6 +297,54 @@ export function ShortcutSettingsPanel(
 					{feedback()?.message ?? ""}
 				</output>
 			</header>
+			<div class="flex flex-wrap items-end gap-4 border-border border-b px-4 py-3 text-sm">
+				<div class="grid gap-1">
+					<label for={idPrefix + "-hints"} class="font-medium">
+						{t("shortcutSettingsPanel.hints")}
+					</label>
+					<select
+						class="min-h-10 max-w-full rounded-md border border-border bg-background px-3 text-foreground"
+						id={idPrefix + "-hints"}
+						disabled={!optionalPreferences}
+						value={preferences.hintMode()}
+						onChange={(event) =>
+							preferences.setHintMode(event.currentTarget.value)
+						}
+					>
+						<option value="matching">
+							{t("shortcutSettingsPanel.matching")}
+						</option>
+						<option value="all">{t("shortcutSettingsPanel.always")}</option>
+						<option value="off">{t("shortcutSettingsPanel.never")}</option>
+					</select>
+				</div>
+				<div class="grid min-w-0 gap-1">
+					<div class="flex items-center gap-2">
+						<input
+							type="checkbox"
+							id={idPrefix + "-characters"}
+							class="size-4 accent-primary"
+							disabled={!optionalPreferences}
+							checked={preferences.characterKeysSuspended()}
+							aria-describedby={idPrefix + "-characters-help"}
+							onChange={(event) =>
+								preferences.setCharacterKeysSuspended(
+									event.currentTarget.checked,
+								)
+							}
+						/>
+						<label for={idPrefix + "-characters"} class="font-medium">
+							{t("shortcutSettingsPanel.suspendCharacters")}
+						</label>
+					</div>
+					<p
+						id={idPrefix + "-characters-help"}
+						class="text-muted-foreground text-xs"
+					>
+						{t("shortcutSettingsPanel.suspendHelp")}
+					</p>
+				</div>
+			</div>
 
 			<div class="divide-y divide-border">
 				<For each={SHORTCUT_GROUPS}>

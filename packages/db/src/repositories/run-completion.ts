@@ -1,6 +1,8 @@
+import { finishAiBatch } from "./ai-batch-completion";
 import { bindJsonb } from "../jsonb";
 import {
 	activeClaim,
+	publicationSettled,
 	JobOutputError,
 	jobClock,
 	releaseLease,
@@ -75,6 +77,8 @@ function failedItemProgress(
 
 export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 	const service: RunCompletion = {
+		finishAiBatch: (items) =>
+			finishAiBatch(db(), items, createPublicationQueue),
 		async finishAttempt(id, attemptCount, outcome, claimToken, output) {
 			const lostClaim = new Error("Claim lost during output");
 			try {
@@ -120,6 +124,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 									eq(jobs.status, "in_progress"),
 									eq(jobs.attemptCount, attemptCount),
 									activeClaim(claimToken),
+									publicationSettled,
 									isNull(jobs.cancelRequestedAt),
 									outcome.beforeStart
 										? undefined
@@ -150,6 +155,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 									eq(jobs.status, "in_progress"),
 									eq(jobs.attemptCount, attemptCount),
 									activeClaim(claimToken),
+									publicationSettled,
 								),
 							)
 							.for("update");
@@ -217,6 +223,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 								eq(jobs.status, "in_progress"),
 								eq(jobs.attemptCount, attemptCount),
 								activeClaim(claimToken),
+								publicationSettled,
 							),
 						)
 						.returning({

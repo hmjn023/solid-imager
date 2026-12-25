@@ -229,177 +229,179 @@ export function SearchFilters(props: SearchFiltersProps) {
 	};
 
 	return (
-		<div class={cn("space-y-4", props.className)}>
-			<TextField class="space-y-2">
-				<TextFieldLabel>{t("searchFilters.filenameSearch")}</TextFieldLabel>
-				<TextFieldInput
-					onBlur={commitFilename}
-					onCompositionStart={() => {
-						isComposingFilename = true;
-						cancelFilenameQuery();
-					}}
-					onCompositionEnd={(e) => {
-						isComposingFilename = false;
-						const next = e.currentTarget.value;
-						setFilenameDraft(next);
-						scheduleFilenameQuery(next);
-					}}
-					onInput={(e) => {
-						const next = e.currentTarget.value;
-						setFilenameDraft(next);
-						if (!isComposingFilename && !e.isComposing) {
+		<div class={cn("@container", props.className)}>
+			<div class="grid grid-cols-1 gap-x-4 gap-y-3 @[28rem]:grid-cols-2">
+				<TextField class="space-y-1.5 @[28rem]:col-span-2">
+					<TextFieldLabel>{t("searchFilters.filenameSearch")}</TextFieldLabel>
+					<TextFieldInput
+						onBlur={commitFilename}
+						onCompositionStart={() => {
+							isComposingFilename = true;
+							cancelFilenameQuery();
+						}}
+						onCompositionEnd={(e) => {
+							isComposingFilename = false;
+							const next = e.currentTarget.value;
+							setFilenameDraft(next);
 							scheduleFilenameQuery(next);
-						}
-					}}
-					onKeyDown={(e) => {
-						if (e.key === "Enter" && !isComposingFilename && !e.isComposing) {
-							flushFilenameQuery(e.currentTarget.value);
-						}
-					}}
-					placeholder={t("searchFilters.enterAFilename")}
-					type="text"
-					value={filenameDraft()}
+						}}
+						onInput={(e) => {
+							const next = e.currentTarget.value;
+							setFilenameDraft(next);
+							if (!isComposingFilename && !e.isComposing) {
+								scheduleFilenameQuery(next);
+							}
+						}}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" && !isComposingFilename && !e.isComposing) {
+								flushFilenameQuery(e.currentTarget.value);
+							}
+						}}
+						placeholder={t("searchFilters.enterAFilename")}
+						type="text"
+						value={filenameDraft()}
+					/>
+				</TextField>
+
+				<FilterSection
+					badgeVariant="default"
+					getItemKey={(tag) => tag.name}
+					getItemLabel={(tag) => tag.name}
+					items={props.tags}
+					label={t("searchFilters.tagsMatchAll")}
+					onRemove={(id) => removeTag(id)}
+					onSelect={(tag) => addTag(tag.name)}
+					placeholder={t("searchFilters.searchTags")}
+					selectedItems={props.state.selectedTags}
 				/>
-			</TextField>
 
-			<FilterSection
-				badgeVariant="default"
-				getItemKey={(tag) => tag.name}
-				getItemLabel={(tag) => tag.name}
-				items={props.tags}
-				label={t("searchFilters.tagsMatchAll")}
-				onRemove={(id) => removeTag(id)}
-				onSelect={(tag) => addTag(tag.name)}
-				placeholder={t("searchFilters.searchTags")}
-				selectedItems={props.state.selectedTags}
-			/>
-
-			<FilterSection
-				badgeVariant="secondary"
-				getItemDescription={(ip) => ip.description}
-				getItemKey={(ip) => ip.name}
-				getItemLabel={(ip) => ip.name}
-				items={props.ips}
-				label={t("searchFilters.iP")}
-				onRemove={(name) =>
-					props.setState((draft) => {
-						draft.selectedIps = props.state.selectedIps.filter(
-							(iName) => iName !== name,
-						);
-					})
-				}
-				onSelect={(ip) => {
-					if (!props.state.selectedIps.includes(ip.name)) {
+				<FilterSection
+					badgeVariant="secondary"
+					getItemDescription={(ip) => ip.description}
+					getItemKey={(ip) => ip.name}
+					getItemLabel={(ip) => ip.name}
+					items={props.ips}
+					label={t("searchFilters.iP")}
+					onRemove={(name) =>
 						props.setState((draft) => {
-							draft.selectedIps = [...props.state.selectedIps, ip.name];
-						});
+							draft.selectedIps = props.state.selectedIps.filter(
+								(iName) => iName !== name,
+							);
+						})
 					}
-				}}
-				placeholder={t("searchFilters.searchIPs")}
-				selectedItems={props.state.selectedIps}
-			/>
+					onSelect={(ip) => {
+						if (!props.state.selectedIps.includes(ip.name)) {
+							props.setState((draft) => {
+								draft.selectedIps = [...props.state.selectedIps, ip.name];
+							});
+						}
+					}}
+					placeholder={t("searchFilters.searchIPs")}
+					selectedItems={props.state.selectedIps}
+				/>
 
-			<FilterSection
-				badgeVariant="secondary"
-				getItemDescription={(char) => char.description}
-				getItemKey={(char) => char.name}
-				getItemLabel={(char) => char.name}
-				items={props.characters}
-				label={t("labels.characters")}
-				onRemove={(name) =>
-					props.setState((draft) => {
-						draft.selectedCharacters = props.state.selectedCharacters.filter(
-							(cName) => cName !== name,
-						);
-					})
-				}
-				onSelect={(char) => {
-					if (!props.state.selectedCharacters.includes(char.name)) {
+				<FilterSection
+					badgeVariant="secondary"
+					getItemDescription={(char) => char.description}
+					getItemKey={(char) => char.name}
+					getItemLabel={(char) => char.name}
+					items={props.characters}
+					label={t("labels.characters")}
+					onRemove={(name) =>
 						props.setState((draft) => {
-							draft.selectedCharacters = [
-								...props.state.selectedCharacters,
-								char.name,
-							];
-						});
+							draft.selectedCharacters = props.state.selectedCharacters.filter(
+								(cName) => cName !== name,
+							);
+						})
 					}
-				}}
-				placeholder={t("searchFilters.searchCharacters")}
-				selectedItems={props.state.selectedCharacters}
-			/>
+					onSelect={(char) => {
+						if (!props.state.selectedCharacters.includes(char.name)) {
+							props.setState((draft) => {
+								draft.selectedCharacters = [
+									...props.state.selectedCharacters,
+									char.name,
+								];
+							});
+						}
+					}}
+					placeholder={t("searchFilters.searchCharacters")}
+					selectedItems={props.state.selectedCharacters}
+				/>
 
-			<FilterSection
-				badgeVariant="destructive"
-				getItemKey={(tag) => tag.name}
-				getItemLabel={(tag) => tag.name}
-				items={props.tags}
-				label={t("searchFilters.excludedTags")}
-				onRemove={(id) => removeExcludeTag(id)}
-				onSelect={(tag) => addExcludeTag(tag.name)}
-				placeholder={t("searchFilters.searchExcludedTags")}
-				selectedItems={props.state.excludeTags}
-			/>
+				<FilterSection
+					badgeVariant="destructive"
+					getItemKey={(tag) => tag.name}
+					getItemLabel={(tag) => tag.name}
+					items={props.tags}
+					label={t("searchFilters.excludedTags")}
+					onRemove={(id) => removeExcludeTag(id)}
+					onSelect={(tag) => addExcludeTag(tag.name)}
+					placeholder={t("searchFilters.searchExcludedTags")}
+					selectedItems={props.state.excludeTags}
+				/>
 
-			<FilterSection
-				badgeVariant="secondary"
-				getItemKey={(author) => author.id}
-				getItemLabel={getAuthorLabel}
-				getSelectedItemValue={(author) => author.name}
-				items={props.authors}
-				label={t("labels.authors")}
-				onRemove={(name) =>
-					props.setState((draft) => {
-						draft.selectedAuthors = props.state.selectedAuthors.filter(
-							(aName) => aName !== name,
-						);
-					})
-				}
-				onSelect={(author) => {
-					if (!props.state.selectedAuthors.includes(author.name)) {
+				<FilterSection
+					badgeVariant="secondary"
+					getItemKey={(author) => author.id}
+					getItemLabel={getAuthorLabel}
+					getSelectedItemValue={(author) => author.name}
+					items={props.authors}
+					label={t("labels.authors")}
+					onRemove={(name) =>
 						props.setState((draft) => {
-							draft.selectedAuthors = [
-								...props.state.selectedAuthors,
-								author.name,
-							];
-						});
+							draft.selectedAuthors = props.state.selectedAuthors.filter(
+								(aName) => aName !== name,
+							);
+						})
 					}
-				}}
-				placeholder={t("searchFilters.searchAuthorsOrIDs")}
-				selectedItems={props.state.selectedAuthors}
-			/>
+					onSelect={(author) => {
+						if (!props.state.selectedAuthors.includes(author.name)) {
+							props.setState((draft) => {
+								draft.selectedAuthors = [
+									...props.state.selectedAuthors,
+									author.name,
+								];
+							});
+						}
+					}}
+					placeholder={t("searchFilters.searchAuthorsOrIDs")}
+					selectedItems={props.state.selectedAuthors}
+				/>
 
-			<FilterSection
-				badgeVariant="secondary"
-				getItemDescription={(project) => project.description}
-				getItemKey={(project) => project.id}
-				getItemLabel={(project) => project.name}
-				items={props.projects}
-				label={t("labels.projects")}
-				onRemove={(name) =>
-					props.setState((draft) => {
-						draft.selectedProjects = props.state.selectedProjects.filter(
-							(pName) => pName !== name,
-						);
-					})
-				}
-				onSelect={(project) => {
-					if (!props.state.selectedProjects.includes(project.name)) {
+				<FilterSection
+					badgeVariant="secondary"
+					getItemDescription={(project) => project.description}
+					getItemKey={(project) => project.id}
+					getItemLabel={(project) => project.name}
+					items={props.projects}
+					label={t("labels.projects")}
+					onRemove={(name) =>
 						props.setState((draft) => {
-							draft.selectedProjects = [
-								...props.state.selectedProjects,
-								project.name,
-							];
-						});
+							draft.selectedProjects = props.state.selectedProjects.filter(
+								(pName) => pName !== name,
+							);
+						})
 					}
-				}}
-				placeholder={t("searchFilters.searchProjects")}
-				selectedItems={props.state.selectedProjects}
-			/>
+					onSelect={(project) => {
+						if (!props.state.selectedProjects.includes(project.name)) {
+							props.setState((draft) => {
+								draft.selectedProjects = [
+									...props.state.selectedProjects,
+									project.name,
+								];
+							});
+						}
+					}}
+					placeholder={t("searchFilters.searchProjects")}
+					selectedItems={props.state.selectedProjects}
+				/>
 
-			{props.onSearch && (
-				<Button class="w-full" onClick={props.onSearch}>
-					{t("actions.search")}
-				</Button>
-			)}
+				{props.onSearch && (
+					<Button class="w-full @[28rem]:col-span-2" onClick={props.onSearch}>
+						{t("actions.search")}
+					</Button>
+				)}
+			</div>
 		</div>
 	);
 }

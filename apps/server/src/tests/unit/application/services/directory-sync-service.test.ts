@@ -1,17 +1,17 @@
 import fs from "node:fs/promises";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const registrationProgress = vi.hoisted(() => vi.fn(async () => 0));
+
 // Mocks
 vi.mock("~/infrastructure/services/import-submission", () => ({
 	reserveImportFiles: vi.fn(async (_source: string, paths: string[]) => ({
+		jobId: "batch",
 		reservations: paths,
 	})),
-	runImportSubmission: (
-		_source: string,
-		_id: string,
-		_type: string,
-		submit: () => Promise<unknown>,
-	) => submit(),
+	claimDirectoryRegistrations:
+		async () => (_id: string, submit: () => Promise<unknown>) =>
+			submit(),
 	finishDirectoryImport: vi.fn(),
 }));
 vi.mock("~/infrastructure/logger", () => ({
@@ -332,6 +332,29 @@ describe("large source sync and recovery", () => {
 		expect(peak).toBe(2);
 	});
 
+	it("reduces registration concurrency while the worker is behind and restores it after catch-up", async () => {
+		vi.mocked(fs.opendir).mockResolvedValueOnce(directoryWithFiles(60));
+		vi.mocked(MediaRepository.findAllPathsBySourceId).mockResolvedValueOnce([]);
+		const waves: number[] = [];
+		let registered = 0;
+		registrationProgress.mockImplementation(async () => {
+			waves.push(registered);
+			return registered < 48 ? 1 : registered;
+		});
+		vi.mocked(MediaProcessingService.registerAndProcess).mockImplementation(
+			async (sourceId, filePath) => {
+				registered++;
+				return mediaRecord(sourceId, filePath);
+			},
+		);
+		const { DirectorySyncService } =
+			await import("~/infrastructure/services/directory-sync-service");
+		await expect(
+			DirectorySyncService.syncMediaSource("balanced-source"),
+		).resolves.toMatchObject({ added: 60, failed: 0 });
+		expect(waves.slice(-5)).toEqual([40, 45, 49, 54, 59]);
+	});
+
 	it("bounds deletion concurrency as well", async () => {
 		const count = 2048;
 		vi.mocked(fs.opendir).mockResolvedValueOnce(directoryWithFiles(0));
@@ -586,6 +609,7 @@ vi.mock("~/infrastructure/services/source-sync-lease", () => ({
 		dirtyPaths: async () => [],
 		stop: vi.fn(),
 		renew: vi.fn(),
+		registrationProgress,
 		guarded: (work: () => Promise<void>) => work(),
 		persist: (_status: string, work: () => Promise<void>) => work(),
 	}),

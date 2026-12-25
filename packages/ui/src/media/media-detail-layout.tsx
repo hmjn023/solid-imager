@@ -1,5 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import {
+	type Accessor,
 	children,
 	createContext,
 	createSignal,
@@ -11,23 +12,62 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Button } from "../primitives/button";
+import { ClipboardCopy } from "../primitives/clipboard-copy";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../primitives/tooltip";
+import { useShortcutPreferences } from "../shortcuts/preferences-provider";
+import { cn } from "../utils/cn";
 import {
 	ArrowLeft,
 	ChevronLeft,
 	ChevronRight,
 	FileText,
 } from "../workspace/icons";
+import {
+	DETAIL_TWO_PANE_MIN_REM,
+	type DetailPanel,
+	type DetailShortcutPreferences,
+	getDetailTwoPaneMinWidth,
+	isDetailMetadataActive,
+	MediaDetailMetadataActiveContext,
+	MediaDetailOwnedSidebar,
+	shouldIgnoreDetailShortcut,
+} from "./media-detail-helpers";
+
+export {
+	getDetailTwoPaneMinWidth,
+	isDetailMetadataActive,
+	MediaDetailMetadataActiveContext,
+	shouldIgnoreDetailShortcut,
+};
 
 const MEDIA_DETAIL_METADATA_ID = "media-detail-metadata";
-// Keep both panels swipeable without reserving vertical space for the inactive one.
-const DETAIL_PANEL_CLASS =
-	"mt-0 w-full min-w-0 shrink-0 snap-start not-data-[selected]:overflow-clip not-data-[selected]:contain-size";
+const DETAIL_PANEL_CLASS = "mt-0 w-full min-w-0";
 const MediaDetailNavigationContext = createContext<(() => void) | null>(null);
+const MediaDetailTwoPaneContext = createContext<Accessor<boolean>>(() => false);
+export const MediaDetailPlaceholderContext = createContext<Accessor<boolean>>(
+	() => false,
+);
 export const MediaDetailStatusContext = createContext<
 	(() => JSX.Element) | null
 >(null);
-type DetailPanel = "metadata" | "related";
+
+/** Captures shortcut preferences during component setup for use in keydown handlers. */
+export function useDetailShortcutPreferences(): DetailShortcutPreferences {
+	return useShortcutPreferences();
+}
+
+/** Formats metadata timestamps, falling back to "—" for missing, invalid, or Unix-epoch (<= 0) values. */
+export function formatMetadataDate(
+	value: Date | string | number | null | undefined,
+	locale?: string,
+): string {
+	if (value === null || value === undefined || value === "") return "—";
+	const date = value instanceof Date ? value : new Date(value);
+	const time = date.getTime();
+	if (!Number.isFinite(time) || time <= 0) return "—";
+	return date.toLocaleString(locale);
+}
 
 export function MediaDetailLayout(props: {
 	header?: JSX.Element;
@@ -39,40 +79,59 @@ export function MediaDetailLayout(props: {
 	switchDetailsOnMobile?: boolean;
 }) {
 	const related = children(() => props.related);
-	const sidebar = children(() => props.sidebar);
-	const [isDesktop, setIsDesktop] = createSignal(true);
+	const [isTwoPane, setIsTwoPane] = createSignal(true);
 	const [panel, setPanel] = createSignal<DetailPanel>("metadata");
 	const mobilePanels = () =>
-		props.switchDetailsOnMobile && !isDesktop() && Boolean(related());
-	let panelScroller: HTMLDivElement | undefined;
-	let metadata: HTMLElement | undefined;
+		Boolean(props.switchDetailsOnMobile && !isTwoPane() && related());
+	const isMetadataActive = () =>
+		isDetailMetadataActive({
+			inert: props.inert,
+			mobilePanels: mobilePanels(),
+			panel: panel(),
+		});
+	let containerRef: HTMLDivElement | undefined;
+	let panelContainer: HTMLDivElement | undefined;
 	let swipeStart: { x: number; y: number } | undefined;
+	let metadata: HTMLElement | undefined;
 
 	onSettled(() => {
-		const media = window.matchMedia("(min-width: 1024px)");
-		const update = () => {
-			setPanel("metadata");
-			setIsDesktop(media.matches);
+		const updateWidth = (width: number) => {
+			const next = width >= getDetailTwoPaneMinWidth();
+			if (next !== isTwoPane()) {
+				setPanel("metadata");
+				setIsTwoPane(next);
+			}
 		};
-		update();
-		media.addEventListener("change", update);
-		return () => media.removeEventListener("change", update);
+		if (!containerRef) return;
+		updateWidth(containerRef.getBoundingClientRect().width);
+		if (typeof ResizeObserver === "undefined") {
+			const media = window.matchMedia(
+				`(min-width: ${DETAIL_TWO_PANE_MIN_REM}rem)`,
+			);
+			const update = () => {
+				setPanel("metadata");
+				setIsTwoPane(media.matches);
+			};
+			media.addEventListener("change", update);
+			return () => media.removeEventListener("change", update);
+		}
+		const observer = new ResizeObserver((entries) => {
+			const entry = entries[0];
+			if (entry) updateWidth(entry.contentRect.width);
+		});
+		observer.observe(containerRef);
+		return () => observer.disconnect();
 	});
 
 	const selectPanel = (value: string) => {
-		const next = value === "related" ? "related" : "metadata";
-		setPanel(next);
-		panelScroller?.scrollTo({
-			left: next === "related" ? panelScroller.clientWidth : 0,
-			behavior: "instant",
-		});
+		setPanel(value === "related" ? "related" : "metadata");
 	};
 
 	const showMetadata = () => {
 		if (mobilePanels()) selectPanel("metadata");
 		requestAnimationFrame(() => {
 			const section =
-				panelScroller?.querySelector<HTMLElement>(
+				panelContainer?.querySelector<HTMLElement>(
 					`#${MEDIA_DETAIL_METADATA_ID}`,
 				) ?? metadata;
 			section?.focus({ preventScroll: true });
@@ -80,10 +139,10 @@ export function MediaDetailLayout(props: {
 		});
 	};
 
-	const renderMetadata = (mobile = false) => (
+	const renderMetadata = (sidebar: Accessor<JSX.Element>, mobile = false) => (
 		<section
 			aria-label={t("mediaDetailLayout.metadata")}
-			class="min-w-0 scroll-mt-14 border-border border-t outline-none lg:min-h-0 lg:border-t-0 lg:border-l"
+			class="min-w-0 scroll-mt-14 border-border border-t outline-none @[50rem]/detail:min-h-0 @[50rem]/detail:overflow-hidden @[50rem]/detail:border-t-0 @[50rem]/detail:border-l"
 			id={MEDIA_DETAIL_METADATA_ID}
 			inert={mobile && panel() !== "metadata"}
 			ref={(element) => {
@@ -97,103 +156,124 @@ export function MediaDetailLayout(props: {
 
 	return (
 		<MediaDetailNavigationContext value={showMetadata}>
-			<div inert={props.inert} class="flex min-h-0 flex-1 flex-col">
-				{props.header}
-				{props.tabs}
-				<div
-					class="min-h-0 flex-1 overflow-y-auto overscroll-contain @container-size lg:grid lg:grid-cols-detail-sidebar lg:overflow-hidden scrollbar-stable"
-					data-media-scroll={isDesktop() ? undefined : "detail"}
-				>
-					<div
-						class="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:@container-size scrollbar-stable"
-						data-media-scroll={isDesktop() ? "detail" : undefined}
-					>
-						<div class="lg:h-full">{props.viewer}</div>
-						<Show
-							when={mobilePanels()}
-							fallback={
-								<Show when={related()}>
-									<div class="empty:hidden lg:min-h-scrollport">
-										{related()}
-									</div>
-								</Show>
-							}
-						>
-							<Tabs
-								activationMode="manual"
-								onChange={selectPanel}
-								value={panel()}
-								variant="underline"
+			<MediaDetailTwoPaneContext value={isTwoPane}>
+				<MediaDetailMetadataActiveContext value={isMetadataActive}>
+					<MediaDetailOwnedSidebar sidebar={props.sidebar}>
+						{(sidebar) => (
+							<div
+								class="@container/detail flex min-h-0 flex-1 flex-col"
+								data-detail-transitioning={props.inert ? "" : undefined}
+								inert={props.inert}
+								ref={(element) => {
+									containerRef = element;
+								}}
 							>
-								<TabsList
-									aria-label={t("mediaDetailLayout.detailPanels")}
-									class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
-								>
-									<TabsTrigger class="flex-1" value="metadata">
-										{t("mediaDetailLayout.metadata")}
-									</TabsTrigger>
-									<TabsTrigger class="flex-1" value="related">
-										{t("relatedMedia.relatedMedia")}
-									</TabsTrigger>
-								</TabsList>
+								{props.header}
+								{props.tabs}
 								<div
-									class="flex touch-pan-y touch-pinch-zoom snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain"
-									data-media-detail-panels
-									onScroll={({ currentTarget }) => {
-										const { scrollLeft, clientWidth } = currentTarget;
-										if (scrollLeft >= clientWidth - 1) setPanel("related");
-										else if (scrollLeft <= 1) setPanel("metadata");
-									}}
-									onTouchStart={(event) => {
-										const touch =
-											event.touches.length === 1 ? event.touches[0] : undefined;
-										swipeStart = touch
-											? { x: touch.clientX, y: touch.clientY }
-											: undefined;
-									}}
-									onTouchEnd={(event) => {
-										const start = swipeStart;
-										swipeStart = undefined;
-										const touch = event.changedTouches[0];
-										if (!start || !touch) return;
-										const horizontal = touch.clientX - start.x;
-										const vertical = touch.clientY - start.y;
-										if (
-											Math.abs(horizontal) > Math.max(64, Math.abs(vertical))
-										) {
-											selectPanel(horizontal < 0 ? "related" : "metadata");
-										}
-									}}
-									onTouchCancel={() => {
-										swipeStart = undefined;
-									}}
-									ref={(element) => {
-										panelScroller = element;
-									}}
+									class={cn(
+										"min-h-0 flex-1 overflow-y-auto overscroll-contain @container-size @[50rem]/detail:grid @[50rem]/detail:grid-cols-detail-sidebar @[50rem]/detail:overflow-hidden",
+										!isTwoPane() && "scrollbar-stable",
+									)}
+									data-media-scroll={isTwoPane() ? undefined : "detail"}
 								>
-									<TabsContent
-										aria-hidden={panel() !== "metadata"}
-										class={DETAIL_PANEL_CLASS}
-										forceMount
-										value="metadata"
+									<div
+										class={cn(
+											"min-w-0 @[50rem]/detail:min-h-0 @[50rem]/detail:overflow-y-auto @[50rem]/detail:overscroll-contain @[50rem]/detail:@container-size",
+											isTwoPane() && "scrollbar-stable",
+										)}
+										data-media-scroll={isTwoPane() ? "detail" : undefined}
 									>
-										{renderMetadata(true)}
-									</TabsContent>
-									<TabsContent
-										aria-hidden={panel() !== "related"}
-										class={DETAIL_PANEL_CLASS}
-										forceMount
-										value="related"
-									>
-										<div inert={panel() !== "related"}>{related()}</div>
-									</TabsContent>
+										<div class="@[50rem]/detail:h-full">{props.viewer}</div>
+										<Show
+											when={mobilePanels()}
+											fallback={
+												<Show when={related()}>
+													<div class="empty:hidden @[50rem]/detail:min-h-scrollport">
+														{related()}
+													</div>
+												</Show>
+											}
+										>
+											<Tabs
+												activationMode="manual"
+												onChange={selectPanel}
+												value={panel()}
+												variant="underline"
+											>
+												<TabsList
+													aria-label={t("mediaDetailLayout.detailPanels")}
+													class="sticky top-0 z-10 flex w-full gap-0 border-border border-y bg-card"
+												>
+													<TabsTrigger class="flex-1" value="metadata">
+														{t("mediaDetailLayout.metadata")}
+													</TabsTrigger>
+													<TabsTrigger class="flex-1" value="related">
+														{t("relatedMedia.relatedMedia")}
+													</TabsTrigger>
+												</TabsList>
+												<div
+													class="min-w-0"
+													data-media-detail-panels
+													onTouchStart={(event) => {
+														const touch =
+															event.touches.length === 1
+																? event.touches[0]
+																: undefined;
+														swipeStart =
+															touch &&
+															!(
+																event.target instanceof Element &&
+																event.target.closest(
+																	"input,textarea,select,[contenteditable=true],[role=slider]",
+																)
+															)
+																? { x: touch.clientX, y: touch.clientY }
+																: undefined;
+													}}
+													onTouchCancel={() => {
+														swipeStart = undefined;
+													}}
+													onTouchEnd={(event) => {
+														const start = swipeStart;
+														swipeStart = undefined;
+														const touch = event.changedTouches[0];
+														if (!start || !touch || event.touches.length)
+															return;
+														const dx = touch.clientX - start.x;
+														const dy = touch.clientY - start.y;
+														if (Math.abs(dx) > Math.max(64, Math.abs(dy)))
+															selectPanel(dx < 0 ? "related" : "metadata");
+													}}
+													ref={(element) => {
+														panelContainer = element;
+													}}
+												>
+													<TabsContent
+														class={DETAIL_PANEL_CLASS}
+														forceMount
+														value="metadata"
+													>
+														{renderMetadata(sidebar, true)}
+													</TabsContent>
+													<TabsContent
+														class={DETAIL_PANEL_CLASS}
+														forceMount
+														value="related"
+													>
+														<div inert={panel() !== "related"}>{related()}</div>
+													</TabsContent>
+												</div>
+											</Tabs>
+										</Show>
+									</div>
+									<Show when={!mobilePanels()}>{renderMetadata(sidebar)}</Show>
 								</div>
-							</Tabs>
-						</Show>
-					</div>
-					<Show when={!mobilePanels()}>{renderMetadata()}</Show>
-				</div>
-			</div>
+							</div>
+						)}
+					</MediaDetailOwnedSidebar>
+				</MediaDetailMetadataActiveContext>
+			</MediaDetailTwoPaneContext>
 		</MediaDetailNavigationContext>
 	);
 }
@@ -226,13 +306,28 @@ export function MediaDetailToolbar(props: {
 				>
 					<ArrowLeft aria-hidden="true" size={17} />
 				</Button>
-				<div class="min-w-0 flex-1">
-					<h1
-						class="truncate font-semibold text-sm text-foreground"
-						title={props.title}
-					>
-						{props.title}
-					</h1>
+				<div class="min-w-0 grow shrink-0 basis-32">
+					<div class="flex min-w-0 items-center gap-1">
+						<Tooltip openDelay={350} placement="bottom-start">
+							<TooltipTrigger
+								as="h1"
+								class="min-w-0 truncate font-semibold text-sm text-foreground"
+								title={props.title}
+							>
+								{props.title}
+							</TooltipTrigger>
+							<TooltipContent class="max-w-md break-all px-2.5 py-1.5 text-xs">
+								{props.title}
+							</TooltipContent>
+						</Tooltip>
+						<ClipboardCopy
+							compact
+							class="shrink-0"
+							iconSize={13}
+							label={t("mediaDetailLayout.copyFileName")}
+							text={props.title}
+						/>
+					</div>
 					<Show when={props.sourceName}>
 						{(sourceName) => (
 							<p class="truncate text-label-sm text-muted-foreground">
@@ -263,6 +358,11 @@ export function MediaDetailToolbar(props: {
 							disabled={!props.onPrevious}
 							onClick={() => props.onPrevious?.()}
 							size="icon"
+							title={
+								props.onPrevious
+									? t("mediaDetailLayout.previousMediaShortcut")
+									: undefined
+							}
 							variant="ghost"
 						>
 							<ChevronLeft aria-hidden="true" size={16} />
@@ -273,6 +373,11 @@ export function MediaDetailToolbar(props: {
 							disabled={!props.onNext}
 							onClick={() => props.onNext?.()}
 							size="icon"
+							title={
+								props.onNext
+									? t("mediaDetailLayout.nextMediaShortcut")
+									: undefined
+							}
 							variant="ghost"
 						>
 							<ChevronRight aria-hidden="true" size={16} />
@@ -282,7 +387,7 @@ export function MediaDetailToolbar(props: {
 				<Show when={props.showMetadataLink}>
 					<Button
 						aria-controls={MEDIA_DETAIL_METADATA_ID}
-						class="size-11 shrink-0 gap-1 p-0 sm:w-auto sm:px-2.5 lg:hidden"
+						class="size-11 shrink-0 gap-1 p-0 sm:w-auto sm:px-2.5 @[50rem]/detail:hidden"
 						onClick={showMetadata}
 						size="sm"
 						title={t("mediaDetailLayout.editMetadata")}
@@ -303,10 +408,14 @@ export function MediaDetailToolbar(props: {
 }
 
 export function MediaDetailInspector(props: ParentProps<{ label?: string }>) {
+	const isTwoPane = useContext(MediaDetailTwoPaneContext);
 	return (
 		<aside
 			aria-label={props.label}
-			class="min-w-0 divide-y divide-border bg-surface-subtle px-4 pb-6 text-foreground lg:h-full lg:overflow-y-auto lg:overscroll-contain [&>div]:py-4 scrollbar-stable"
+			class={cn(
+				"min-w-0 divide-y divide-border bg-surface-subtle px-4 pb-6 text-foreground @[50rem]/detail:h-full @[50rem]/detail:overflow-y-auto @[50rem]/detail:overscroll-contain [&>div]:py-4",
+				isTwoPane() && "scrollbar-stable",
+			)}
 		>
 			{props.children}
 		</aside>

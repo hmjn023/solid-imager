@@ -1,4 +1,4 @@
-import { mediaContentPath } from "@solid-imager/core/http";
+import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
 import type { MediaDetails } from "@solid-imager/core/media";
 import { MediaViewer as SharedMediaViewer } from "@solid-imager/ui/media-viewer";
 import { createMemo } from "solid-js";
@@ -12,10 +12,19 @@ export function MediaViewer(props: { media: MediaDetails }) {
 			props.media.modifiedAt,
 		),
 	}));
+	const placeholderUrl = createMemo(() =>
+		props.media.mediaType === "image"
+			? mediaThumbnailPath(props.media.mediaSourceId, props.media.id, {
+					cacheKey: new Date(props.media.modifiedAt).getTime(),
+					size: 512,
+				})
+			: undefined,
+	);
 	return (
 		<SharedMediaViewer
 			fileName={props.media.fileName}
 			height={props.media.height}
+			placeholderUrl={placeholderUrl()}
 			source={source()}
 			width={props.media.width}
 		/>

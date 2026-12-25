@@ -1,7 +1,7 @@
 import { afterJobCommit } from "../db/job-effects";
 import {
 	jobBadgeCache,
-	libraryStatisticsCache,
+	invalidateLibraryReads,
 	sourceMediaCountsCache,
 } from "../services/library-read-cache";
 import { EventEmitter } from "node:events";
@@ -89,11 +89,11 @@ function publishSourceEvent(mediaSourceId: string, event: SourceEvent) {
 		case "media-copied":
 		case "media-moved":
 			sourceMediaCountsCache.clear();
-			libraryStatisticsCache.clear();
+			invalidateLibraryReads();
 			break;
 		case "media-changed":
 		case "all-jobs-completed":
-			libraryStatisticsCache.clear();
+			invalidateLibraryReads();
 			break;
 	}
 	publish(`source:${mediaSourceId}`, event);
@@ -161,8 +161,9 @@ export const RealtimeEventBus = {
 
 	subscribeToJobs(
 		listener: (event: JobEvent) => void,
-		replaySince?: number,
+		replaySince?: number | false,
 	): () => void {
+		if (replaySince === false) return subscribe(JOB_EVENTS_CHANNEL, listener);
 		// Deduplicate only during replay, when a reentrant publish can deliver
 		// the same event through both the live subscription and replay buffer.
 		let replaying = true;

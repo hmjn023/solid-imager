@@ -1,3 +1,4 @@
+import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { reserveImportFiles } from "~/infrastructure/services/import-submission";
 import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
@@ -15,7 +16,7 @@ import { requireJobTransaction, createRepositories } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { getExecutor } from "~/infrastructure/db/executor";
@@ -157,6 +158,7 @@ async function replay(autoIncrement: boolean, failQueue: boolean) {
 		new Error("registration interrupted"),
 	);
 	const service = createMediaService({
+		transactionManager: DrizzleTransactionManager,
 		sourceRepository: repos.source,
 		mediaRepository: { upsert },
 		jobRepository: { ...repos.job, createIfUnique },
@@ -449,6 +451,7 @@ oracleProperty({
 			return { id: crypto.randomUUID() };
 		});
 		const service = createMediaService({
+			transactionManager: DrizzleTransactionManager,
 			sourceRepository: repos.source,
 			mediaRepository: { upsert },
 			jobRepository: { ...repos.job, createIfUnique: async () => null },

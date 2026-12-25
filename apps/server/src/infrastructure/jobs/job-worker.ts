@@ -1,3 +1,4 @@
+import { groupAiClaims, executeAiGroup } from "./ai-batch";
 import { batchParentPayloadSchema } from "@solid-imager/core/tagging";
 import { JobOutputError } from "@solid-imager/db";
 import { shouldRetryJob } from "./job-retry";
@@ -60,6 +61,8 @@ function toJsonSafeValue(value: unknown): JsonSafeValue {
 const SingleAdmissionInterval = 16;
 const JobHeartbeatMs = 5 * 60 * 1000;
 const PublicJobFailureMessage = "Job failed";
+const INITIAL_OFFLOAD_RETRY_MS = 5_000;
+const MAX_OFFLOAD_RETRY_MS = 60_000;
 
 // A poll only needs one cheap read to rule out empty pools. Keep all actual
 // claims in the repository so locking, import dependencies and cutoffs apply.
@@ -91,7 +94,10 @@ async function prepareClaims(
 	};
 }
 
+const MEDIA_REFILL_DELAY_MS = 5;
+
 export class JobWorker {
+	private refillTimer?: NodeJS.Timeout;
 	private isRunning = false;
 	private timeoutId: NodeJS.Timeout | null = null;
 	private isPolling = false;
@@ -115,6 +121,8 @@ export class JobWorker {
 	private preferRegion = true;
 	private generalClaims = 0;
 	private offloading?: Promise<void>;
+	private offloadRetryAt = 0;
+	private offloadRetryDelayMs = 0;
 	private activeThumbnailJobs = 0;
 	private activeExportJobs = 0;
 
@@ -168,6 +176,7 @@ export class JobWorker {
 
 	stop() {
 		this.isRunning = false;
+		this.clearRefill();
 		this.unsubscribeJobs?.();
 		this.unsubscribeJobs = undefined;
 		if (this.timeoutId) {
@@ -241,6 +250,7 @@ export class JobWorker {
 		if (!this.isRunning || this.isPolling) {
 			return;
 		}
+		this.clearRefill();
 		this.isPolling = true;
 		this.pollRequested = false;
 
@@ -337,6 +347,10 @@ export class JobWorker {
 	}
 
 	private async pollAiStage(claim: RunWorker["claimPending"]) {
+		if (this.offloadRetryDelayMs) {
+			this.releaseStage();
+			return;
+		}
 		const slots = this.aiConcurrency - this.activeAiJobs;
 		if (slots <= 0) return;
 		for (let checked = 0; checked < workerAiStages.length; checked++) {
@@ -399,12 +413,21 @@ export class JobWorker {
 				includeTypes,
 				createdBefore: cutoff,
 				preferStandalone: true,
+				...(this.jobRepo.finishAiBatch && {
+					groupAi: true,
+					maxAiClaimItems: SingleAdmissionInterval - this.stageClaims,
+				}),
 			});
 			if (work.length) {
 				this.stageStartedAt = cutoff;
+				const groups = groupAiClaims(work);
+				// Count images so batching does not postpone late standalone requests for 16 groups.
 				this.stageClaims += work.length;
 				this.needsOffload = true;
-				for (const job of work) void this.processJob(job);
+				for (const group of groups) {
+					if (group.length === 1) void this.processJob(group[0]);
+					else void this.processAiGroup(group);
+				}
 				return;
 			}
 			if (await tryMedia()) return;
@@ -423,10 +446,7 @@ export class JobWorker {
 				}
 			}
 			if (this.needsOffload) {
-				void this.releaseStage().then(
-					() => this.requestPoll(),
-					(err) => logger.error({ err }, "Failed to offload AI job stage"),
-				);
+				this.releaseStage();
 				return;
 			}
 			this.advanceStage();
@@ -441,16 +461,38 @@ export class JobWorker {
 		this.stageIndex = (this.stageIndex + 1) % workerAiStages.length;
 	}
 
-	private releaseStage(): Promise<void> {
-		this.offloading ??= this.offload()
-			.then(() => {
-				this.needsOffload = false;
-				this.advanceStage();
-			})
+	private releaseStage() {
+		if (this.offloading || Date.now() < this.offloadRetryAt) return;
+
+		this.offloading = Promise.resolve()
+			.then(() => this.offload())
+			.then(
+				() => {
+					if (this.offloadRetryDelayMs)
+						logger.info("AI job stage offload recovered");
+					this.offloadRetryDelayMs = 0;
+					this.offloadRetryAt = 0;
+					this.needsOffload = false;
+					this.advanceStage();
+				},
+				(err) => {
+					this.offloadRetryDelayMs = Math.min(
+						MAX_OFFLOAD_RETRY_MS,
+						Math.max(INITIAL_OFFLOAD_RETRY_MS, this.offloadRetryDelayMs * 2),
+					);
+					this.offloadRetryAt = Date.now() + this.offloadRetryDelayMs;
+					logger.error(
+						{ err, retryDelayMs: this.offloadRetryDelayMs },
+						this.isRunning
+							? "Failed to offload AI job stage"
+							: "Failed to offload stopped job worker",
+					);
+				},
+			)
 			.finally(() => {
 				this.offloading = undefined;
+				if (!this.needsOffload) this.requestPoll();
 			});
-		return this.offloading;
 	}
 
 	private releaseIfStopped() {
@@ -460,9 +502,7 @@ export class JobWorker {
 			!this.activeAiJobs &&
 			this.needsOffload
 		) {
-			void this.releaseStage().catch((err) =>
-				logger.error({ err }, "Failed to offload stopped job worker"),
-			);
+			this.releaseStage();
 		}
 	}
 
@@ -483,10 +523,32 @@ export class JobWorker {
 		}, delayMs);
 	}
 
+	private clearRefill() {
+		clearTimeout(this.refillTimer);
+		this.refillTimer = undefined;
+	}
+
+	// Give siblings that finish together one chance to share the next
+	// claim transaction. Never delay an empty pool or a new submission.
+	private refillAfterMedia() {
+		const active =
+			this.activeJobs -
+			this.activeAiJobs -
+			this.activeThumbnailJobs -
+			this.activeExportJobs;
+		if (active === 0) return this.requestPoll();
+		if (!this.isRunning || this.pollRequested || this.refillTimer) return;
+		this.refillTimer = setTimeout(
+			() => this.requestPoll(),
+			Math.min(MEDIA_REFILL_DELAY_MS, this.pollIntervalMs),
+		);
+	}
+
 	private requestPoll(): void {
 		if (!this.isRunning || this.pollRequested) {
 			return;
 		}
+		this.clearRefill();
 		this.pollRequested = true;
 		if (!this.isPolling) {
 			this.schedulePoll(0);
@@ -501,6 +563,100 @@ export class JobWorker {
 				if (attempt >= 2) throw error;
 				await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
 			}
+		}
+	}
+	private async processAiGroup(group: Job[]) {
+		this.activeAiJobs++;
+		this.activeJobs++;
+		try {
+			await executeAiGroup(
+				group,
+				this.jobRepo,
+				{
+					prepare: (job, signal, output) =>
+						this.prepareAttempt(job, signal, output),
+					commit: (job, outcome, output) =>
+						this.commitAttempt(job, outcome, output),
+					notify: (job, output, notifyParent) =>
+						this.notifyAttempt(job, "completed", output, notifyParent),
+				},
+				JobHeartbeatMs,
+			);
+		} catch (error) {
+			logger.error(
+				{ err: error, jobId: group[0].id },
+				"Unable to confirm AI batch",
+			);
+		} finally {
+			this.activeAiJobs--;
+			this.activeJobs--;
+			this.releaseIfStopped();
+			this.requestPoll();
+		}
+	}
+
+	private async prepareAttempt(
+		job: Job,
+		signal: AbortSignal,
+		output: JobOutput,
+	) {
+		const attemptCount = job.attemptCount ?? 0;
+		let outcome: JobAttemptOutcome;
+		let started = false;
+		try {
+			if (await this.cancellationBeforeStart(job.id))
+				outcome = { status: "cancelled" };
+			else {
+				started = true;
+				const result = await this.processor(job, signal, output);
+				outcome = {
+					status: "completed",
+					result:
+						result !== undefined ? toJsonSafeValue(result) : { success: true },
+				};
+			}
+		} catch (error) {
+			const retryable = !started || shouldRetryJob(job, error);
+			logger.warn(
+				{ err: error, jobId: job.id, attemptCount, retryable },
+				"Job processor failed",
+			);
+			outcome = {
+				status: "failed",
+				error: error instanceof Error ? error.message : String(error),
+				...(retryable && { retryable: true }),
+				...(!started && { beforeStart: true }),
+			};
+		}
+		return outcome;
+	}
+	private async commitAttempt(
+		job: Job,
+		outcome: JobAttemptOutcome,
+		output: JobOutput,
+	) {
+		try {
+			await this.finishAttempt(
+				job,
+				outcome,
+				output.media || output.write || output.progress || output.afterCommit
+					? output
+					: undefined,
+			);
+		} catch (error) {
+			// Only a known rolled-back output error may be submitted as a failure.
+			if (!(error instanceof JobOutputError)) throw error;
+			const cause = error.cause;
+			logger.warn({ err: cause, jobId: job.id }, "Job output rolled back");
+			await this.finishAttempt(
+				job,
+				{
+					status: "failed",
+					error: cause instanceof Error ? cause.message : String(cause),
+					retryable: shouldRetryJob(job, cause),
+				},
+				output.media ? { media: output.media } : undefined,
+			);
 		}
 	}
 	private async processJob(job: Job) {
@@ -559,58 +715,8 @@ export class JobWorker {
 			"Job started",
 		);
 		try {
-			let outcome: JobAttemptOutcome;
-			let started = false;
-			try {
-				if (await this.cancellationBeforeStart(job.id))
-					outcome = { status: "cancelled" };
-				else {
-					started = true;
-					const result = await this.processor(job, controller.signal, output);
-					outcome = {
-						status: "completed",
-						result:
-							result !== undefined
-								? toJsonSafeValue(result)
-								: { success: true },
-					};
-				}
-			} catch (error) {
-				const retryable = !started || shouldRetryJob(job, error);
-				logger.warn(
-					{ err: error, jobId: job.id, attemptCount, retryable },
-					"Job processor failed",
-				);
-				outcome = {
-					status: "failed",
-					error: error instanceof Error ? error.message : String(error),
-					...(retryable && { retryable: true }),
-					...(!started && { beforeStart: true }),
-				};
-			}
-			try {
-				await this.finishAttempt(
-					job,
-					outcome,
-					output.media || output.write || output.progress || output.afterCommit
-						? output
-						: undefined,
-				);
-			} catch (error) {
-				// Only a known rolled-back output error may be submitted as a failure.
-				if (!(error instanceof JobOutputError)) throw error;
-				const cause = error.cause;
-				logger.warn({ err: cause, jobId: job.id }, "Job output rolled back");
-				await this.finishAttempt(
-					job,
-					{
-						status: "failed",
-						error: cause instanceof Error ? cause.message : String(cause),
-						retryable: shouldRetryJob(job, cause),
-					},
-					output.media ? { media: output.media } : undefined,
-				);
-			}
+			const outcome = await this.prepareAttempt(job, controller.signal, output);
+			await this.commitAttempt(job, outcome, output);
 			logger.info(
 				{ jobId: job.id, attemptCount, durationMs: Date.now() - startedAt },
 				"Job attempt finished",
@@ -640,7 +746,8 @@ export class JobWorker {
 			if (isExportJob) {
 				this.activeExportJobs--;
 			}
-			this.requestPoll();
+			if (job.type === "processMedia") this.refillAfterMedia();
+			else this.requestPoll();
 		}
 	}
 
@@ -663,6 +770,14 @@ export class JobWorker {
 			);
 			return;
 		}
+		await this.notifyAttempt(job, status, output, true);
+	}
+	private async notifyAttempt(
+		job: Job,
+		status: NonNullable<Awaited<ReturnType<RunWorker["finishAttempt"]>>>,
+		output: JobOutput | undefined,
+		notifyParent: boolean,
+	) {
 		// Notification failures cannot undo a committed outcome or turn success into failure.
 		try {
 			if (status === "pending") {
@@ -707,6 +822,7 @@ export class JobWorker {
 					message: "Job cancelled",
 				});
 			}
+			if (!notifyParent) return;
 			if (batch) {
 				await notifyBatchState(this.jobRepo, batch.importBatchId);
 				return;

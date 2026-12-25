@@ -1,3 +1,4 @@
+import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import { createRepositories } from "@solid-imager/db";
@@ -10,7 +11,7 @@ import {
 } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
 import { getExecutor } from "~/infrastructure/db/executor";
@@ -59,6 +60,7 @@ beforeAll(async () => {
 	} as any);
 	services.registerMediaProcessingService(
 		createMediaProcessingService({
+			transactionManager: DrizzleTransactionManager,
 			sourceRepo: repos.source,
 			mediaRepo: repos.media,
 			tagRepo: repos.tag,

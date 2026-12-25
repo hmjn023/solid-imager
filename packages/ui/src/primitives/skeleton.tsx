@@ -3,20 +3,28 @@ import type { ParentProps } from "solid-js";
 import type { ComponentProps } from "@solidjs/web";
 import { Repeat } from "solid-js";
 import { Card, CardContent, CardHeader } from "./card";
+import {
+	getMediaGridClassName,
+	getMediaGridColumnCount,
+	getMediaGridGapPx,
+	getRootFontSizePx,
+	MEDIA_GRID_DENSITY_VALUES,
+	mediaGridClassName,
+	parseMediaGridDensity,
+	type MediaGridDensity,
+} from "./media-grid-layout";
 import { cn } from "../utils/cn";
 
-export const mediaGridClassName =
-	"grid grid-cols-2 gap-3 @[30rem]:grid-cols-3 @[40rem]:grid-cols-4 @[50rem]:grid-cols-5 @[60rem]:grid-cols-6 @[65rem]:grid-cols-7 @[70rem]:grid-cols-8";
-
-export function getMediaGridColumnCount(width: number): number {
-	if (width >= 1120) return 8;
-	if (width >= 1040) return 7;
-	if (width >= 960) return 6;
-	if (width >= 800) return 5;
-	if (width >= 640) return 4;
-	if (width >= 480) return 3;
-	return 2;
-}
+export {
+	getMediaGridClassName,
+	getMediaGridColumnCount,
+	getMediaGridGapPx,
+	getRootFontSizePx,
+	MEDIA_GRID_DENSITY_VALUES,
+	mediaGridClassName,
+	parseMediaGridDensity,
+	type MediaGridDensity,
+};
 
 export type SkeletonProps = Omit<ComponentProps<"div">, "aria-hidden">;
 
@@ -119,6 +127,7 @@ export type MediaGridSkeletonProps = {
 	aspectRatio?: "3/4" | "4/3";
 	class?: string;
 	count?: number;
+	density?: MediaGridDensity;
 };
 
 export function MediaGridSkeleton(props: MediaGridSkeletonProps) {
@@ -128,7 +137,7 @@ export function MediaGridSkeleton(props: MediaGridSkeletonProps) {
 			class="@container w-full"
 			data-skeleton="media-grid"
 		>
-			<div class={cn(mediaGridClassName, props.class)}>
+			<div class={cn(getMediaGridClassName(props.density), props.class)}>
 				<Repeat count={normalizeSkeletonCount(props.count ?? 32)}>
 					{() => (
 						<Skeleton
@@ -177,14 +186,14 @@ export function ConfigSkeleton(props: ConfigSkeletonProps) {
 		<div
 			aria-hidden="true"
 			class={cn(
-				"grid w-full min-w-0 gap-6 lg:grid-cols-settings-sidebar xl:gap-8",
+				"grid w-full min-w-0 gap-6 @3xl/config:grid-cols-settings-sidebar @5xl/config:gap-8",
 				props.class,
 			)}
 			data-skeleton="config"
 		>
-			<div class="flex gap-2 overflow-hidden lg:flex-col">
+			<div class="flex gap-2 overflow-hidden @3xl/config:flex-col">
 				<Repeat count={6}>
-					{() => <Skeleton class="h-10 w-24 shrink-0 lg:w-full" />}
+					{() => <Skeleton class="h-10 w-24 shrink-0 @3xl/config:w-full" />}
 				</Repeat>
 			</div>
 			<div class="min-w-0 space-y-5 rounded-lg border bg-card p-4">

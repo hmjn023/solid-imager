@@ -52,7 +52,7 @@ export function getLogLevelOptions(): LogLevelOption[] {
 export const SETTINGS_CATEGORIES = [
 	{
 		get description() {
-			return t("locale.description");
+			return t("theme.categoryDescription");
 		},
 		icon: Languages,
 		get label() {

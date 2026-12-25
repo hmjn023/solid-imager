@@ -87,6 +87,13 @@ export function createUploadDraft(options: {
 					: [];
 			reset(next);
 		},
+		dispose: () => {
+			active = false;
+			requestId++;
+			currentRequest = null;
+			if (activePreview) options.revokePreview(activePreview);
+			activePreview = null;
+		},
 		close: () => {
 			active = false;
 			reset([]);

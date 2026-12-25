@@ -1,3 +1,4 @@
+import { openPrimarySearch } from "./support/library";
 import { apiPathPattern, apiRequest, routeApi } from "./support/api";
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
@@ -183,7 +184,13 @@ test.describe("loading and recovery", () => {
 
 	test("keeps existing results and form input during a background refresh", async ({
 		page,
+		browserHealth,
 	}) => {
+		// Filtering removes tiles whose thumbnails may still be downloading.
+		browserHealth.allowRequestFailure(
+			apiPathPattern("media/getThumbnail"),
+			"net::ERR_ABORTED",
+		);
 		let holdBackgroundRequest = false;
 		let releaseRequest: () => void = () => {};
 		const backgroundGate = new Promise<void>((resolve) => {
@@ -196,8 +203,9 @@ test.describe("loading and recovery", () => {
 			await route.continue();
 		});
 
-		await page.goto("/search");
-		await waitForAppHydration(page);
+		// Use one page so a concurrent next-page prefetch cannot replace the
+		// static grid with virtual rows while testing background refresh.
+		await openPrimarySearch(page);
 		const primaryLink = page.getByRole("link", {
 			name: new RegExp(E2E_PRIMARY_FILE_NAME),
 		});
@@ -211,7 +219,7 @@ test.describe("loading and recovery", () => {
 		await primaryLink.evaluate((element) => {
 			element.setAttribute("data-existing-result", "true");
 		});
-		await searchInput.fill(E2E_PRIMARY_FILE_NAME);
+		await searchInput.fill(E2E_PRIMARY_FILE_NAME.split(".")[0]);
 		await searchInput.press("Enter");
 		await searchInput.fill("unsent draft");
 		await expect(
@@ -232,39 +240,41 @@ test.describe("loading and recovery", () => {
 		await expect(primaryLink).toBeVisible();
 	});
 
-	test("keeps the shell and detail skeleton visible while SPA media-detail data is delayed", async ({
+	test("shows a read-only cached preview until SPA media details arrive", async ({
 		page,
+		browserHealth,
 	}) => {
-		let releaseRequest: () => void = () => {};
-		let markRequestSeen: () => void = () => {};
-		const requestGate = new Promise<void>((resolve) => {
-			releaseRequest = resolve;
-		});
-		const requestSeen = new Promise<void>((resolve) => {
-			markRequestSeen = resolve;
-		});
+		browserHealth.allowRequestFailure(
+			apiPathPattern("media/getThumbnail"),
+			"net::ERR_ABORTED",
+		);
+		const gate = Promise.withResolvers<void>();
 		await page.route(mediaDetailsEndpoint, async (route) => {
-			markRequestSeen();
-			await requestGate;
+			await gate.promise;
 			await route.continue();
 		});
-
 		await page.goto(sourcePath());
 		await waitForAppHydration(page);
-		const mediaLink = page.getByRole("link", {
-			name: new RegExp(E2E_PRIMARY_FILE_NAME),
-		});
-		await expect(mediaLink).toBeVisible();
-
-		const navigation = mediaLink.dblclick();
-		await requestSeen;
-		await expect(
-			page.getByRole("link", { name: "ライブラリ", exact: true }),
-		).toBeVisible();
-		await expect(page.locator('[data-skeleton="media-detail"]')).toBeVisible();
-
-		releaseRequest();
-		await navigation;
+		const rating = page.getByRole("radiogroup", { name: "評価", exact: true });
+		try {
+			await Promise.all([
+				page.waitForRequest(mediaDetailsEndpoint),
+				page
+					.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) })
+					.click(),
+			]);
+			await expect(page).toHaveURL(new RegExp(`${mediaPath()}/?$`));
+			await expect(
+				page.getByRole("link", { name: "ライブラリ", exact: true }),
+			).toBeVisible();
+			await expect(
+				page.getByRole("img", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
+			).toBeVisible();
+			await expect(rating).toBeDisabled();
+		} finally {
+			gate.resolve();
+		}
+		await expect(rating).toBeEnabled();
 		await expect(
 			page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 		).toBeVisible();
@@ -274,6 +284,17 @@ test.describe("loading and recovery", () => {
 		page,
 		browserHealth,
 	}) => {
+		// Replacing the cached preview with the error state cancels its secondary requests.
+		for (const operation of [
+			"media/getThumbnail",
+			"media/getRelated",
+			"projects/listForMedia",
+		]) {
+			browserHealth.allowRequestFailure(
+				apiPathPattern(operation),
+				"net::ERR_ABORTED",
+			);
+		}
 		browserHealth.allowResponseFailure(apiPathPattern("media/getDetails"));
 		browserHealth.allowConsole(
 			"Failed to load resource: the server responded with a status of 503",
@@ -290,7 +311,7 @@ test.describe("loading and recovery", () => {
 		await waitForAppHydration(page);
 		await page
 			.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) })
-			.dblclick();
+			.click();
 		await expect(page).toHaveURL(new RegExp(`${mediaPath()}/?$`));
 		await expect(
 			page.getByRole("link", { name: "ライブラリ", exact: true }),
@@ -306,6 +327,9 @@ test.describe("loading and recovery", () => {
 		await retryButton.focus();
 		await expect(retryButton).toBeFocused();
 		await retryButton.press("Enter");
+		await expect(
+			page.getByRole("radiogroup", { name: "評価", exact: true }),
+		).toBeEnabled();
 		await expect(
 			page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 		).toBeVisible();

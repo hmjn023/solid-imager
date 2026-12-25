@@ -85,6 +85,19 @@ export function canCancelJobType(type: string, progress?: unknown) {
 	);
 }
 
+export function canDeleteJob(
+	job: Pick<JobDto, "status" | "type" | "parentId">,
+) {
+	return (
+		!job.parentId &&
+		job.type !== "import_request" &&
+		job.type !== "import_batch_target" &&
+		(job.status === "completed" ||
+			job.status === "failed" ||
+			job.status === "cancelled")
+	);
+}
+
 /** Batch history and approval requests cannot be retried as standalone worker jobs. */
 export function canRetryJob(job: {
 	status: string;

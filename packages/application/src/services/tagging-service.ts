@@ -1,6 +1,10 @@
 import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import path from "node:path";
-import type { JobOutput } from "@solid-imager/core/jobs";
+import {
+	batchedWrite,
+	type JobOutput,
+	type PublicationQueue,
+} from "@solid-imager/core/jobs";
 import type {
 	IAiClient,
 	Transaction,
@@ -199,11 +203,8 @@ class TaggingServiceImpl implements ITaggingService {
 			response = await this.aiClient.tagImage(buffer);
 		}
 
-		// Save to DB
-		const save = async (tx: Transaction) => {
-			await this.mediaRepo.clearAiAssociations(mediaId, tx);
-			await this.saveTags(mediaId, response, tx);
-		};
+		const save = (tx: Transaction, queue?: PublicationQueue) =>
+			this.saveTags(tx, { mediaId, response }, queue);
 		const notify = () =>
 			this.publishSourceEvent(mediaSourceId, "media-changed", {
 				filePath: media.filePath,
@@ -220,22 +221,37 @@ class TaggingServiceImpl implements ITaggingService {
 		return response;
 	}
 
-	private async saveTags(
-		mediaId: string,
-		response: TaggingResponse,
-		tx: Transaction,
-	): Promise<void> {
-		// 1. Tags
-		const tagsToInsert = Object.entries(response.general).map(
-			([name, confidence]) => ({
+	private readonly saveTags = batchedWrite<{
+		mediaId: string;
+		response: TaggingResponse;
+	}>(async (tx, items) => {
+		await this.mediaRepo.clearAiAssociations(
+			items.length === 1 ? items[0].mediaId : items.map((item) => item.mediaId),
+			tx,
+		);
+		const rows = items.map(({ mediaId, response }) => ({
+			mediaId,
+			tags: Object.entries(response.general).map(([name, confidence]) => ({
 				name,
 				type: "positive" as const,
 				confidence,
 				attribute: response.attributes?.[name],
-			}),
-		);
-		await this.tagRepo.addTagsToMedia(mediaId, tagsToInsert, "AI", tx);
+			})),
+		}));
+		if (rows.length > 1 && this.tagRepo.addAiTagsMany)
+			await this.tagRepo.addAiTagsMany(rows, tx);
+		else
+			for (const row of rows)
+				await this.tagRepo.addTagsToMedia(row.mediaId, row.tags, "AI", tx);
+		for (const { mediaId, response } of items)
+			await this.saveEntities(mediaId, response, tx);
+	});
 
+	private async saveEntities(
+		mediaId: string,
+		response: TaggingResponse,
+		tx: Transaction,
+	) {
 		// 2. IPs — bulk find-or-create
 		const ipNames = response.ips;
 		const ipNameIdMap = new Map<string, string>();

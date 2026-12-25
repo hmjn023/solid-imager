@@ -1,3 +1,4 @@
+import { mediaViewTransition } from "@solid-imager/ui/media-transition";
 import {
 	ROUTE_PENDING_DELAY_MS,
 	ROUTE_PENDING_MIN_DURATION_MS,
@@ -18,6 +19,7 @@ export function createAppRouter() {
 		history: createHashHistory(),
 		context: { queryClient },
 		scrollRestoration: true,
+		defaultViewTransition: mediaViewTransition(),
 		// Loader-heavy routes opt into intent preloading individually. Keeping the
 		// global default disabled avoids stale matches from aborted preloads and
 		// matches the web router.

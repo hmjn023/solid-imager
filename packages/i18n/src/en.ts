@@ -355,6 +355,17 @@ export const en = defineMessages({
 	"regions.registeredOnly": "Search registered regions.",
 	"regions.parents": "Group by original image",
 	"regions.similar": "Find similar regions",
+	"regions.similarityChecking": "Checking similarity search availability…",
+	"regions.similarityPending":
+		"Extracting vectors. Similarity search will be available when extraction finishes.",
+	"regions.similarityMissing":
+		"To search for similar regions, select this region, enable CCIP or Gemma2 extraction, and save.",
+	"regions.similarityFailed":
+		"Vector extraction failed. Select this region and an extraction method, then save again.",
+	"regions.similarityCheckFailed":
+		"Could not check similarity search availability.",
+	"regions.similarityReadyCcip": "Similarity search is available with CCIP.",
+	"regions.similarityReadyGemma": "Similarity search is available with Gemma2.",
 	"regions.similarAllSources": "Search all sources",
 	"regions.similarGemmaUnavailable":
 		"The EmbeddingGemma 2 vector is missing or outdated. Select Gemma2 vectors in the Regions tab and save this region.",
@@ -410,14 +421,16 @@ export const en = defineMessages({
 	"charts.busiestDay": "Busiest day",
 	"charts.busiestMonth": "Busiest month",
 	"charts.characterRankings": "Character rankings",
+	"charts.charactersInIP": "Ranked within media associated with {name}",
 	"charts.count": "Count",
 	"charts.countsDirectAssociationsForMediaRegisteredInValue":
-		"Counts direct associations for media registered in {value0}",
+		"Direct matches · {value0}. Select a row to view media.",
 	"charts.countsMediaCurrentlyInTheLibraryByDatabaseRegistration":
 		"Counts media currently in the library by database registration date. Cumulative totals also include registrations before the displayed period.",
 	"charts.cumulative": "Cumulative",
 	"charts.cumulativeMediaInLibrary": "Cumulative media in library",
 	"charts.daily": "Daily",
+	"charts.dailyAverage": "Daily average",
 	"charts.favoritesByGenerationModel": "Favorites by generation model",
 	"charts.images": "Images",
 	"charts.imageVideoAndAudioDistribution":
@@ -432,6 +445,7 @@ export const en = defineMessages({
 	"charts.mediaInTheReportingPeriod": "Media in the reporting period",
 	"charts.mediaMatchingTheFilter": "Media matching the filter",
 	"charts.monthly": "Monthly",
+	"charts.monthlyAverage": "Monthly average",
 	"charts.noAssociatedMedia": "No associated media.",
 	"charts.noImports": "No imports",
 	"charts.noMediaWithARecordedGenerationModelInThis":
@@ -887,7 +901,9 @@ export const en = defineMessages({
 	"processing.reason.expired": "Worker lease expired",
 	"processing.reason.changed": "Input changed",
 	"processing.reason.processing": "Output could not be saved",
-	"jobsScreen.backToList": "Back to jobs",
+	"jobsScreen.closeDetails": "Close job details",
+	"jobsScreen.openMedia": "View media details",
+	"jobsScreen.openTargetMedia": "View media details for {name}",
 	"jobsScreen.executionInfo": "Execution details and job ID",
 	"jobsScreen.currentStage": "Current stage",
 	"jobsScreen.batchSummary":
@@ -901,6 +917,17 @@ export const en = defineMessages({
 	"jobsScreen.allJobs": "All jobs",
 	"jobsScreen.attempts": "Attempts",
 	"jobsScreen.bulkJobAction": "Bulk job action",
+	"jobsScreen.selectAllJobs": "Select all eligible jobs",
+	"jobsScreen.selectedJobs": "{value0} of {value1} jobs selected",
+	"jobsScreen.applying": "Applying…",
+	"jobsScreen.deleteJob": "Delete jobs",
+	"jobsScreen.confirmDelete": "Delete {value0} jobs?",
+	"jobsScreen.deleteDescription":
+		"This permanently deletes the selected jobs and their processing history. Export downloads will no longer be available. Images and videos will be kept.",
+	"jobs.bulkActionFailed":
+		"Could not apply the action to {value0} of {value1} jobs",
+	"jobs.cancellationsRequested": "Requested cancellation of {value0} jobs",
+	"jobs.jobsDeleted": "Deleted {value0} jobs",
 	"jobsScreen.cancelJob": "Cancel job",
 	"jobsScreen.cancellationRequestedAtValue":
 		"Cancellation requested at {value0}.",
@@ -909,7 +936,6 @@ export const en = defineMessages({
 	"jobsScreen.checkYourConnectionAndTryAgain":
 		"Check your connection and try again.",
 	"jobsScreen.chooseAction": "Choose action",
-	"jobsScreen.clearFailedSelection": "Clear failed selection",
 	"jobsScreen.couldNotLoadJobs": "Could not load jobs",
 	"jobsScreen.couldNotLoadTheSelectedJob": "Could not load the selected job",
 	"jobsScreen.created": "Created",
@@ -956,7 +982,6 @@ export const en = defineMessages({
 	"jobsScreen.select": "Select",
 	"jobsScreen.selectAJobToSeeItsTargetAndStatus":
 		"Select a job to see its target and status.",
-	"jobsScreen.selectAllFailedJobs": "Select all failed jobs",
 	"jobsScreen.selectValueJob": "Select {value0} job",
 	"jobsScreen.showingValueValueOfValueValueJobs":
 		"Showing {value1} of {value3} jobs",
@@ -972,8 +997,6 @@ export const en = defineMessages({
 	"jobsScreen.valueComplete": "{value0}% complete",
 	"jobsScreen.valueJobs": "{value0} jobs",
 	"jobsScreen.valueJobValue": "{value0} job {value1}",
-	"jobsScreen.valueOfValueValueFailedJobsSelected":
-		"{value0} of {value2} failed jobs selected",
 	"jobStatus.batchProgress": "Batch progress",
 	"jobStatus.batchRequest": "Batch request",
 	"jobStatus.currentRun": "Current run",
@@ -1225,9 +1248,12 @@ export const en = defineMessages({
 	"mediaActivityControls.couldNotSaveMediaPreferences":
 		"Could not save media preferences",
 	"mediaActivityControls.favorite": "Favorite",
+	"mediaActivityControls.favoriteShortcutHint": "Favorite (F)",
+	"mediaActivityControls.favoriteShortcutKey": "F",
 	"mediaActivityControls.lastViewed": "Last viewed:",
 	"mediaActivityControls.neverViewed": "Never",
 	"mediaActivityControls.oneStar": "1 star",
+	"mediaActivityControls.ratingShortcutHint": "Rating (1–5)",
 	"mediaActivityControls.stars": "{count} stars",
 	"mediaActivityControls.unrated": "Unrated",
 	"mediaActivityControls.viewsValue": "Views: {value0}",
@@ -1310,15 +1336,18 @@ export const en = defineMessages({
 	"mediaChrome.volume": "volume",
 	"mediaDetail.defaultSourceName": "Media source",
 	"mediaDetailLayout.backToList": "Back to list",
+	"mediaDetailLayout.copyFileName": "Copy file name",
 	"mediaDetailLayout.detailPanels": "Media detail sections",
 	"mediaDetailLayout.editMetadata": "Edit details",
 	"mediaDetailLayout.metadata": "Media details",
 	"mediaDetailLayout.navigateToPreviousOrNextMediaInTheList":
 		"Navigate to previous or next media in the list",
 	"mediaDetailLayout.nextMedia": "Next media",
+	"mediaDetailLayout.nextMediaShortcut": "Next media (→)",
 	"mediaDetailLayout.previousAndNextAreUnavailableWithoutListContext":
 		"Previous and next are unavailable without list context",
 	"mediaDetailLayout.previousMedia": "Previous media",
+	"mediaDetailLayout.previousMediaShortcut": "Previous media (←)",
 	"mediaDetailScreen.loadingMediaDetails": "Loading media details...",
 	"mediaDetailScreenCore.couldNotLoadMediaDetails":
 		"Could not load media details",
@@ -1341,6 +1370,8 @@ export const en = defineMessages({
 	"mediaSidebar.registered": "Registered",
 	"mediaSidebar.searchTagValue": "Search by tag {value0}",
 	"mediaTagEditor.title": "Assign tags",
+	"mediaTagEditor.editShortcutHint": "Edit tags (T)",
+	"mediaTagEditor.editShortcutKey": "T",
 	"mediaTagEditor.description":
 		"Choose tags and save to apply them to this media item.",
 	"mediaTagEditor.assignedCount": "Assigned tags · {count}",
@@ -1363,6 +1394,7 @@ export const en = defineMessages({
 		"You have unsaved changes to this description. Leave without saving?",
 	"mediaTileGrid.mediaGrid": "Media grid",
 	"mediaViewer.audioPreviewUnavailable": "Audio preview unavailable",
+	"mediaViewer.closeLightboxShortcutHint": "Close (Esc / Space)",
 	"mediaViewer.directionDown": "down",
 	"mediaViewer.directionLeft": "left",
 	"mediaViewer.directionRight": "right",
@@ -1377,6 +1409,7 @@ export const en = defineMessages({
 	"mediaViewer.imageZoomControls": "Image zoom controls",
 	"mediaViewer.loadingPreview": "Loading media preview",
 	"mediaViewer.openValueImageViewer": "Open {value0} image viewer",
+	"mediaViewer.openLightboxShortcutHint": "Expand image (Space)",
 	"mediaViewer.panImageValue": "Pan image {value0}",
 	"mediaViewer.panValueUseArrowKeysToMoveTheEnlarged":
 		"Pan {value0}. Use arrow keys to move the enlarged image.",
@@ -1737,6 +1770,8 @@ export const en = defineMessages({
 	"relationsEditor.yourRelationChangesHaveNotBeenSaved":
 		"Your relation changes have not been saved.",
 	"resultsGrid.open": " open",
+	"resultsGrid.thumbnailLoadFailed": "Load failed",
+	"resultsGrid.retryThumbnail": "Retry thumbnail",
 	"routerStatus.backToHome": "Back to home",
 	"routerStatus.checkYourNetworkConnectionAndTryAgain":
 		"Check your network connection and try again.",
@@ -1892,6 +1927,14 @@ export const en = defineMessages({
 	"shortcutSettingsPanel.recordingPressTheNewShortcutEscapeToCancelOr":
 		"Recording. Press the new shortcut, Escape to cancel, or Backspace/Delete to disable it.",
 	"shortcutSettingsPanel.reset": "Reset",
+	"shortcutSettingsPanel.hints": "Shortcut hints",
+	"shortcutSettingsPanel.matching": "Show when holding a modifier",
+	"shortcutSettingsPanel.always": "Always show",
+	"shortcutSettingsPanel.never": "Never show",
+	"shortcutSettingsPanel.suspendCharacters":
+		"Disable single-character shortcuts",
+	"shortcutSettingsPanel.suspendHelp":
+		"Applies to keys like /, 1 and 2. Shortcuts with Ctrl or Alt still work.",
 	"shortcutSettingsPanel.resetAll": "Reset all",
 	"shortcutSettingsPanel.shortcutPreferencesAreUnavailableBecauseTheSettingsProviderIs":
 		"Shortcut preferences are unavailable because the settings provider is not mounted.",
@@ -2023,6 +2066,8 @@ export const en = defineMessages({
 	"sourceMediaScreen.syncLoadedItems": "Sync loaded items",
 	"sourceMediaScreen.updatingMediaList": "Updating media list...",
 	"statisticsScreen.allTime": "All time",
+	"statisticsScreen.backToCharacters": "Back to character rankings",
+	"statisticsScreen.backToIPs": "Back to IP rankings",
 	"statisticsScreen.clearFilter": "Clear filter",
 	"statisticsScreen.collection": "Collection",
 	"statisticsScreen.couldNotLoadStatistics": "Could not load statistics",
@@ -2038,6 +2083,7 @@ export const en = defineMessages({
 		"Review import trends and breakdowns. Select a date or ranking to filter matching media.",
 	"statisticsScreen.selectedCharacter": "Selected character",
 	"statisticsScreen.selectedIP": "Selected IP",
+	"statisticsScreen.viewMedia": "View media",
 	"status.cancelled": "Cancelled",
 	"status.checking": "Checking...",
 	"status.completed": "Completed",
@@ -2223,4 +2269,53 @@ export const en = defineMessages({
 		"No local sources are available. Create a local source in the sidebar before importing.",
 	"jobsScreen.couldNotLoadBatchTargets": "Could not load batch targets",
 	"oppaiOracleModal.failedToAnalyzeImage": "Failed to run OppaiOracle analysis",
+	"commandCenter.managerGroup": "Manager",
+	"commandCenter.themeDark": "Theme: Dark",
+	"commandCenter.themeLight": "Theme: Light",
+	"commandCenter.themeSystem": "Theme: System",
+	"jobsScreen.openJobDetails": "View details",
+	"jobsScreen.targetCountSummary": "{count} items",
+	"manager.categoryGroupsLabel": "Manager category groups",
+	"manager.dataManagementGroup": "Data",
+	"sourceFormModal.requiredFieldNote": "* Required field",
+	"sourceList.justNow": "Just now",
+	"sourceList.minutesAgo": "{value0}m ago",
+	"sourceList.todayAt": "Today {value0}",
+	"sourceList.yesterdayAt": "Yesterday {value0}",
+	"configScreen.scrollCategoriesLeft": "Scroll categories left",
+	"configScreen.scrollCategoriesRight": "Scroll categories right",
+	"theme.category": "Color theme",
+	"theme.categoryDescription":
+		"Display language and color theme for this browser or device",
+	"theme.currentApplied": "Currently applied: {theme}",
+	"theme.dark": "Dark",
+	"theme.darkDescription": "Calm teal palette on a dark canvas",
+	"theme.description": "Color theme for this browser or device",
+	"theme.hint":
+		"Theme changes apply immediately and are stored on this device.",
+	"theme.light": "Light",
+	"theme.lightDescription": "Standard teal palette on a bright canvas",
+	"theme.saveFailed":
+		"Could not save the color theme. Check browser storage permissions.",
+	"theme.system": "System",
+	"theme.systemDescription": "Follow your operating system appearance",
+	"collectionBulkActions.selectHint":
+		"Click media to select (Shift+click for range)",
+	"searchToolbar.activeFilters": "Active filters",
+	"searchToolbar.gridDensity": "Thumbnail size",
+	"searchToolbar.gridDensityCompact": "S",
+	"searchToolbar.gridDensityCompactLabel": "Small (compact)",
+	"searchToolbar.gridDensityDefault": "M",
+	"searchToolbar.gridDensityDefaultLabel": "Medium (default)",
+	"searchToolbar.gridDensityLarge": "L",
+	"searchToolbar.gridDensityLargeLabel": "Large (comfortable)",
+	"searchToolbar.advancedConditionSummary": "Advanced ({count})",
+	"searchToolbar.removeAdvancedCondition": "Remove advanced conditions",
+	"searchToolbar.removeSourceFilter": "Remove source filter “{name}”",
+	"searchToolbar.sourcePrefix": "source",
+	"sortControls.sortAscending": "Sort ascending",
+	"sortControls.sortDescending": "Sort descending",
+	"sortControls.clickToToggleOrder": "Click again to toggle order",
+	"sourceMediaGrid.deselectValue": "Deselect {value0}",
+	"searchComposer.tagPostCount": "{count}",
 });

@@ -116,6 +116,22 @@ test(
 		const filterButton = page.getByRole("button", {
 			name: /検索フィルター、\d+件の条件/,
 		});
+		// The server-rendered toolbar is visible before its shortcuts are active.
+		await expect(
+			page.locator(".virtualized-media-row [data-media-id]").first(),
+		).toBeVisible();
+		const hint = page
+			.getByRole("navigation", { name: "主要ナビゲーション" })
+			.getByRole("link", { name: "ライブラリ", exact: true })
+			.locator("kbd");
+		await expect(hint).toBeHidden();
+		await page.keyboard.down("Alt");
+		try {
+			await expect(hint).toBeVisible();
+		} finally {
+			await page.keyboard.up("Alt");
+		}
+		await expect(hint).toBeHidden();
 		await filterButton.focus();
 		await expect(filterButton).toBeFocused();
 
@@ -373,7 +389,13 @@ test(
 		await expect(similarMedia).toHaveAttribute("aria-current", "true");
 		await expect(similarMedia).not.toHaveAttribute("aria-pressed");
 
+		// Let the detail query settle before navigating back to the collection.
+		const relatedLoaded = page.waitForEvent(
+			"requestfinished",
+			apiRequestMatches("media/getRelated"),
+		);
 		await similarMedia.dblclick();
+		await relatedLoaded;
 		await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
 		await expect(
 			page.locator(`[data-media-viewer] img[alt="${E2E_SIMILAR_FILE_NAME}"]`),

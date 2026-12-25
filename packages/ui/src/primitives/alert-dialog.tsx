@@ -86,7 +86,7 @@ const AlertDialogContent: Component<
 				)}
 				finalFocus={dialogFinalFocus(props.onCloseAutoFocus, props.finalFocus)}
 				class={cn(
-					"group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center gap-4 overflow-y-auto overscroll-contain scrollbar-stable rounded-lg border bg-card p-6 shadow-lg duration-200 data-[size=sm]:max-w-sm motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95 sm:max-h-dialog-safe",
+					"workspace-theme group/alert-dialog-content fixed top-1/2 left-1/2 z-50 flex max-h-dialog-safe w-dialog-inset max-w-lg -translate-x-1/2 -translate-y-1/2 origin-center flex-col gap-4 overflow-y-auto overscroll-contain rounded-lg border bg-card p-6 shadow-lg duration-200 data-[size=sm]:max-w-sm motion-safe:data-[closed]:animate-out motion-safe:data-[open]:animate-in motion-safe:data-[closed]:fade-out-0 motion-safe:data-[open]:fade-in-0 motion-safe:data-[closed]:zoom-out-95 motion-safe:data-[open]:zoom-in-95",
 					props.class,
 				)}
 				{...rest}
@@ -102,10 +102,7 @@ const AlertDialogHeader: Component<ComponentProps<"div">> = (props) => {
 	return (
 		<div
 			data-slot="alert-dialog-header"
-			class={cn(
-				"sticky top-0 z-10 -mt-6 shrink-0 space-y-2 bg-card pt-6 text-center sm:text-left",
-				props.class,
-			)}
+			class={cn("shrink-0 space-y-2 text-center sm:text-left", props.class)}
 			{...rest}
 		/>
 	);
@@ -117,7 +114,7 @@ const AlertDialogFooter: Component<ComponentProps<"div">> = (props) => {
 		<div
 			data-slot="alert-dialog-footer"
 			class={cn(
-				"sticky bottom-0 z-10 -mb-6 flex shrink-0 flex-col-reverse gap-2 bg-card pb-6 sm:flex-row sm:justify-end [&>button]:min-h-11 [&>button]:w-full sm:[&>button]:min-h-9 sm:[&>button]:w-auto",
+				"flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end [&>button]:min-h-11 [&>button]:w-full sm:[&>button]:min-h-9 sm:[&>button]:w-auto",
 				props.class,
 			)}
 			{...rest}

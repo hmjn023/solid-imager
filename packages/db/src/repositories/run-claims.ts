@@ -1,6 +1,7 @@
 import { mediaProcessingStates as states } from "../schema";
 import {
 	activeClaim,
+	publicationSettled,
 	jobClock,
 	leaseDeadline,
 	releaseLease,
@@ -40,13 +41,14 @@ import {
 	PARENT_CONTEXT,
 } from "./run-mapper";
 
-const PENDING_TYPE_SCAN_LIMIT = 64;
+const aiTypes = new Set<string>(workerAiStages.flat());
 
 function pendingWorkerJobs() {
 	// Match the partial pending-job indexes even with a generic query plan.
 	return sql`active_runs.status = 'pending' AND active_runs.type <> 'import_request'
  AND (active_runs.available_at IS NULL OR active_runs.available_at <= statement_timestamp())
-		AND active_runs.type NOT IN ${sqlTuple([...batchParentJobTypes, "import_batch_target"])}
+		AND active_runs.type <> 'import_batch_target'
+		AND active_runs.type NOT IN ${sqlTuple([...batchParentJobTypes])}
 		AND ${workerOwnedSubmission()}`;
 }
 
@@ -73,21 +75,71 @@ function buildSimpleClaimQuery(
 	`;
 }
 
-function buildClaimUpdate() {
+// Only fixed batches may share a slot. Keep individual IDs, attempts and
+// cancellation fences. A standalone request always gets its own token.
+function buildAiClaimQuery(
+	conditions: SQL[],
+	types: string[],
+	limit: number,
+	grouped = false,
+	maxAiClaimItems?: number,
+) {
+	const bound = grouped
+		? Math.min(limit * 25, maxAiClaimItems ?? limit * 25)
+		: limit;
+	const candidates = sql`
+  SELECT candidate.*
+  FROM unnest(ARRAY[${sql.join(
+		types.map((type) => sql`${type}`),
+		sql`,`,
+	)}]::text[]) AS requested(kind)
+  CROSS JOIN LATERAL (
+   SELECT id, type, source_id, parent_id, created_at, payload FROM active_runs
+   WHERE active_runs.type=requested.kind AND ${sql.join(conditions, sql` AND `)}
+   ORDER BY (parent_id IS NULL) DESC, created_at, id
+   LIMIT ${bound} FOR UPDATE SKIP LOCKED
+  ) candidate
+  ORDER BY (candidate.parent_id IS NULL) DESC, candidate.created_at, candidate.id
+  LIMIT ${bound}`;
+	if (!grouped)
+		return sql`WITH next_jobs AS (${candidates}) ${buildClaimUpdate()}`;
+	return sql`
+  WITH candidates AS (${candidates}), ordered AS (
+   SELECT c.id, c.type, c.source_id,
+    row_number() OVER (ORDER BY (c.parent_id IS NULL) DESC, c.created_at, c.id) AS pos,
+    CASE WHEN c.payload->>'mediaId' IS NOT NULL AND
+     ((c.type='auto_tagging' AND root.type='bulk_tagging_parent') OR
+      (c.type='extract_ccip_vector' AND root.type='batch_ccip_parent') OR
+      (c.type='extract_embedding_vector' AND root.type='batch_embedding_parent'))
+     THEN root.id ELSE c.id END AS scope
+   FROM candidates c LEFT JOIN active_runs root ON root.id=CASE
+    WHEN c.parent_id IS NULL THEN NULL
+    WHEN c.type='extract_embedding_vector' AND pg_input_is_valid(c.payload->>'importBatchId','uuid')
+     THEN (c.payload->>'importBatchId')::uuid ELSE c.parent_id END
+  ), slots AS MATERIALIZED (
+   SELECT array_agg(id) AS ids, gen_random_uuid() AS token FROM ordered
+   -- Spread the image budget across slots even when it is below 25 per slot.
+   GROUP BY ((pos-1) * ${limit}::int) / ${bound}::int, scope, type, source_id
+   ORDER BY min(pos) LIMIT ${limit}
+  ), next_jobs AS (SELECT unnest(ids) AS work_id, token AS slot_token FROM slots)
+  ${buildClaimUpdate(true)}`;
+}
+
+function buildClaimUpdate(grouped = false) {
 	// Match the UTC timestamps used by the typed job queries across driver parsers.
 	const claimedAt = jobClock;
 	return sql`
 		UPDATE active_runs
 		SET status = 'in_progress',available_at=NULL,
 			attempt_count = attempt_count + 1,
-			claim_token = gen_random_uuid(),
+			claim_token = ${grouped ? sql`slot_token` : sql`gen_random_uuid()`},
 			lease_expires_at = ${leaseDeadline},
 			started_at = ${claimedAt},
 			finished_at = NULL,
 			cancel_requested_at = NULL,
 			cancelled_at = NULL,
 			updated_at = ${claimedAt}
-		WHERE id IN (SELECT id FROM next_jobs)
+		${grouped ? sql`FROM next_jobs WHERE id = work_id` : sql`WHERE id IN (SELECT id FROM next_jobs)`}
 		RETURNING
 			id,
 			type,
@@ -144,11 +196,15 @@ export async function lockWorkerPool(tx: DrizzleExecutor, first?: string) {
 				? inArray(jobs.type, ai)
 				: notInArray(jobs.type, [...ai, "generate_thumbnail", "source_export"]);
 	const [busy] = await tx
-		.select({ count: sql<number>`count(*)::int` })
+		.select({
+			count: aiPool
+				? sql<number>`count(distinct ${jobs.claimToken})::int`
+				: sql<number>`count(*)::int`,
+		})
 		.from(jobs)
 		.where(
 			and(
-				eq(jobs.status, "in_progress"),
+				sql`${jobs.status} = 'in_progress'`,
 				isNotNull(jobs.claimToken),
 				pool,
 				workerOwnedSubmission(),
@@ -196,16 +252,23 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 			return !!renewed;
 		},
 		async peekPendingTypes() {
-			// Avoid scanning an entire import on every poll. A partial list could
-			// starve a less common type, so never use it to exclude a pool.
-			const rows = await db()
-				.select({ type: jobs.type })
-				.from(jobs)
-				.where(pendingWorkerJobs())
-				.limit(PENDING_TYPE_SCAN_LIMIT);
-			return rows.length === PENDING_TYPE_SCAN_LIMIT
-				? null
-				: [...new Set(rows.map((row) => row.type))];
+			// Seek past all rows of the last type in a single snapshot. A long
+			// backlog of one type must not hide other pools or trigger empty claims.
+			const pending = pendingWorkerJobs();
+			const rows = await db().select({ type: sql<string>`pending_types.type` })
+				.from(sql`(
+    WITH RECURSIVE kinds(type) AS (
+     (SELECT type FROM active_runs WHERE ${pending} ORDER BY type LIMIT 1)
+     UNION ALL
+     SELECT next_kind.type FROM kinds
+     CROSS JOIN LATERAL (
+      SELECT type FROM active_runs WHERE type > kinds.type AND ${pending}
+      ORDER BY type LIMIT 1
+     ) AS next_kind
+    )
+    SELECT type FROM kinds
+   ) AS pending_types`);
+			return rows.map((row) => row.type);
 		},
 
 		async findPending(
@@ -240,17 +303,13 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 			return rows.map(mapJob);
 		},
 
-		async claimPending(
-			limit: number,
-			options?: {
-				excludeTypes?: string[];
-				includeTypes?: string[];
-				poolLimit?: number;
-				createdBefore?: Date;
-				preferStandalone?: boolean;
-				standaloneOnly?: boolean;
-			},
-		): Promise<Job[]> {
+		async claimPending(limit, options): Promise<Job[]> {
+			if (
+				options?.groupAi &&
+				options.maxAiClaimItems !== undefined &&
+				options.maxAiClaimItems <= 0
+			)
+				return [];
 			if (limit <= 0) {
 				return [];
 			}
@@ -267,7 +326,14 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 				conditions.push(sql`type NOT IN ${sqlTuple(options.excludeTypes)}`);
 			}
 
-			if (options?.includeTypes?.length) {
+			const priorityTypes =
+				options?.preferStandalone &&
+				options.poolLimit !== undefined &&
+				options.includeTypes?.length &&
+				options.includeTypes.every((type) => aiTypes.has(type))
+					? [...new Set(options.includeTypes)]
+					: undefined;
+			if (!priorityTypes && options?.includeTypes?.length) {
 				conditions.push(sql`type IN ${sqlTuple(options.includeTypes)}`);
 			}
 
@@ -309,7 +375,19 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					conditions.push(pool);
 				}
 				return tx.execute(
-					buildSimpleClaimQuery(conditions, slots, options?.preferStandalone),
+					priorityTypes
+						? buildAiClaimQuery(
+								conditions,
+								priorityTypes,
+								slots,
+								options?.groupAi,
+								options?.maxAiClaimItems,
+							)
+						: buildSimpleClaimQuery(
+								conditions,
+								slots,
+								options?.preferStandalone,
+							),
 				);
 			});
 
@@ -319,7 +397,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 		async requeueStaleInProgress(): Promise<number> {
 			const olderThan = sql`(statement_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'`;
 			// A tokenless pre-migration job is recovered only after its old heartbeat goes stale.
-			const expiredLease = sql`(
+			const expiredLease = sql`(${publicationSettled} AND (
 				(active_runs.lease_expires_at <= statement_timestamp() AND active_runs.claim_token = (
 					SELECT candidate.claim_token FROM active_runs AS candidate
 					WHERE candidate.id=active_runs.id AND candidate.status='in_progress'
@@ -329,7 +407,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					active_runs.lease_expires_at IS NULL AND active_runs.claim_token IS NULL
 					AND active_runs.updated_at < ${olderThan}
 				)
-			)`;
+			))`;
 			const recovered = await db().transaction(async (tx) => {
 				const staleBaseCondition = and(
 					eq(jobs.status, "in_progress"),
@@ -355,7 +433,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 						updatedAt: jobClock,
 					})
 					.where(and(staleBaseCondition, isNotNull(jobs.cancelRequestedAt)))
-					.returning(PARENT_CONTEXT);
+					.returning({ ...PARENT_CONTEXT, id: jobs.id });
 				// A crashed worker will never call finishAttempt. Recovery owns both
 				// this terminal cancellation and the aggregate's early-failure policy.
 				for (const child of cancelledRows) {
@@ -426,6 +504,34 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					.where(and(staleBaseCondition, isNull(jobs.cancelRequestedAt)))
 					.returning({ id: jobs.id });
 
+				// The job owns these stages even when their own heartbeat expires later.
+				// Release them under the same job locks, keeping retries attached to the ticket.
+				for (const [tickets, cancelled] of [
+					[rows, false],
+					[cancelledRows, true],
+				] as const) {
+					if (!tickets.length) continue;
+					await tx
+						.update(states)
+						.set({
+							...releaseLease,
+							claimedAt: null,
+							heartbeatAt: null,
+							status: cancelled ? "failed" : "pending",
+							lastError: cancelled ? "Cancelled" : null,
+							availableAt: cancelled ? null : sql`clock_timestamp()`,
+							updatedAt: sql`clock_timestamp()`,
+						})
+						.where(
+							and(
+								inArray(
+									states.ticketId,
+									tickets.map((ticket) => ticket.id),
+								),
+								eq(states.status, "in_progress"),
+							),
+						);
+				}
 				return rows.length + cancelledRows.length + expired.length;
 			});
 			await reconcileStaleImportBatches(db(), olderThan);

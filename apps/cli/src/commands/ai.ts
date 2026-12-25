@@ -1,3 +1,4 @@
+import { renderStatus } from "./human-output";
 import { Cli, z } from "incur";
 import { getClient } from "../orpc-client.ts";
 import { getErrorMessage, globalOptions } from "../utils.ts";
@@ -56,4 +57,5 @@ export const aiCmd = Cli.create("ai", { description: "AI processing tools" })
 		description: "Check AI service health",
 		options: globalOptions,
 		run: statusHandler,
+		render: renderStatus,
 	});

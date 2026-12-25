@@ -8,9 +8,21 @@ import {
 import type { SearchCriterion, SearchGroup } from "@solid-imager/core/search";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { sql, TransactionRollbackError } from "drizzle-orm";
-import fc from "fast-check";
+import { drizzle } from "drizzle-orm/pglite";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { mediaDetails, medias, mediaSources, mediaTags, tags } from "../schema";
+import { relations } from "../relations";
+import {
+	mediaDetails,
+	mediaGenerationInfo,
+	mediaRegions,
+	medias,
+	mediaSources,
+	mediaTags,
+	regionLinks,
+	tagNameRedirects,
+	tags,
+} from "../schema";
 import { createTestDatabase } from "../tests/test-database";
 import { createMediaRepository } from "./media-repository";
 
@@ -78,9 +90,9 @@ const criterionArbitrary: fc.Arbitrary<SearchCriterion> = fc.oneof(
 	}),
 	fc.record({
 		type: fc.constant("criterion"),
-		target: fc.constant("description"),
+		target: fc.constantFrom("description", "keyword"),
 		operator: fc.constant("contains"),
-		value: fc.constantFrom("red", "blue", "_%", "absent"),
+		value: fc.constantFrom("red", "blue", "_%", "absent", "A.JPG"),
 		negate: fc.boolean(),
 	}),
 	fc.record({
@@ -165,6 +177,12 @@ function compareField(
 	row: Row,
 	{ target, operator, value }: SearchCriterion,
 ): Truth {
+	if (target === "keyword") {
+		// Generated paths always contain the file name, and these fixtures have no prompt.
+		return [row.fileName, row.description].some((text) =>
+			text?.toLowerCase().includes(String(value).toLowerCase()),
+		);
+	}
 	if (target === "tag") return row.tags.some((name) => name === value);
 	const actual = fieldValue(row, target);
 	if (operator === "isEmpty" || (operator === "equals" && value === null))
@@ -415,6 +433,13 @@ it("keeps every cursor page in offset order across NULLs, ties and sub-milliseco
 					createdAt: sql`timestamp '2025-01-01T00:00:00' + ${index % 2} * interval '1 microsecond'`,
 				})),
 			);
+			await tx.insert(mediaTags).values(
+				[0, 1, 2, 3].map((index) => ({
+					mediaId: mediaId(index),
+					tagId: tagIds.forest,
+				})),
+			);
+			const condition = group("and", [criterion("tag", "equals", "forest")]);
 			const repository = createMediaRepository(() => tx);
 			for (const sort of [
 				"date",
@@ -431,30 +456,519 @@ it("keeps every cursor page in offset order across NULLs, ties and sub-milliseco
 						limit: 4,
 						offset: 0,
 					});
-					let cursor: MediaSearchCursor | undefined;
-					const received: string[] = [];
-					for (let page = 0; page < 5; page++) {
-						const result = mediaSearchResponseSchema.parse(
-							await repository.search(sourceIds.first, {
-								sort,
-								order,
-								limit: 1,
-								offset: 0,
-								pagination: "cursor",
-								cursor,
-							}),
-						);
-						expect(result.total).toBe(expected.total);
-						received.push(...result.media.map(({ id }) => id));
-						if (!result.nextCursor) {
-							expect(result.nextCursor).toBeNull();
-							break;
+					for (const filter of [undefined, condition]) {
+						let cursor: MediaSearchCursor | undefined;
+						const received: string[] = [];
+						for (let page = 0; page < 5; page++) {
+							const result = mediaSearchResponseSchema.parse(
+								await repository.search(sourceIds.first, {
+									sort,
+									order,
+									limit: 1,
+									offset: 0,
+									pagination: "cursor",
+									condition: filter,
+									cursor,
+								}),
+							);
+							expect(result.total).toBe(expected.total);
+							received.push(...result.media.map(({ id }) => id));
+							if (!result.nextCursor) {
+								expect(result.nextCursor).toBeNull();
+								break;
+							}
+							cursor = result.nextCursor;
 						}
-						cursor = result.nextCursor;
+						expect(received).toEqual(expected.media.map(({ id }) => id));
 					}
-					expect(received).toEqual(expected.media.map(({ id }) => id));
 				}
 			}
+			tx.rollback();
+		}),
+	).rejects.toBeInstanceOf(TransactionRollbackError);
+});
+
+function traceSearchDatabase() {
+	const statements: string[] = [];
+	const traced = drizzle({
+		client,
+		relations,
+		logger: {
+			logQuery(query) {
+				statements.push(query);
+			},
+		},
+	});
+	return { traced, statements };
+}
+
+it("shares keyword matches across fields, totals and the first page", async () => {
+	const { traced, statements } = traceSearchDatabase();
+	await expect(
+		traced.transaction(async (tx) => {
+			await tx.insert(medias).values(
+				["a.png", "b.png", "c.png", "d.png", "e.png"].map(
+					(fileName, index) => ({
+						id: mediaId(index),
+						mediaSourceId: index === 3 ? sourceIds.second : sourceIds.first,
+						fileName,
+						filePath: index === 2 ? "hit/" + fileName : fileName,
+						description: index === 0 || index === 3 ? "HIT" : null,
+						mediaType: "image" as const,
+						width: 1,
+						height: 1,
+					}),
+				),
+			);
+			await tx
+				.insert(mediaGenerationInfo)
+				.values(
+					[0, 1].map((index) => ({ mediaId: mediaId(index), prompt: "hit" })),
+				);
+			const repo = createMediaRepository(() => tx);
+			const params: MediaSearchRequest = {
+				condition: group("and", [criterion("keyword", "contains", "hit")]),
+				sort: "name",
+				order: "asc",
+				pagination: "cursor",
+				limit: 2,
+				offset: 0,
+			};
+			statements.length = 0;
+			const first = await repo.search(sourceIds.first, params);
+			expect(statements).toHaveLength(1);
+			expect(first).toMatchObject({
+				total: 3,
+				media: [{ id: mediaId(0) }, { id: mediaId(1) }],
+				nextCursor: { total: 3, id: mediaId(1) },
+			});
+			statements.length = 0;
+			expect(
+				await repo.search(sourceIds.first, {
+					...params,
+					cursor: first.nextCursor ?? undefined,
+				}),
+			).toMatchObject({
+				total: 3,
+				media: [{ id: mediaId(2) }],
+				nextCursor: null,
+			});
+			expect(statements).toHaveLength(1);
+			expect(statements[0]).not.toMatch(/count\s*\(/i);
+			expect(
+				await repo.globalSearch({
+					...params,
+					pagination: undefined,
+					offset: 10,
+				}),
+			).toMatchObject({ total: 4, media: [] });
+			statements.length = 0;
+			expect(
+				await repo.globalSearch({
+					...params,
+					condition: group("and", [criterion("keyword", "contains", "absent")]),
+				}),
+			).toMatchObject({ total: 0, media: [], nextCursor: null });
+			expect(statements).toHaveLength(1);
+			tx.rollback();
+		}),
+	).rejects.toBeInstanceOf(TransactionRollbackError);
+});
+
+it("counts distinct exact tag matches across sources and cursor pages", async () => {
+	const { traced, statements } = traceSearchDatabase();
+	await expect(
+		traced.transaction(async (tx) => {
+			await tx.insert(medias).values(
+				[sourceIds.first, sourceIds.first, sourceIds.second].map(
+					(mediaSourceId, index) => ({
+						id: mediaId(index),
+						mediaSourceId,
+						fileName: "tag.png",
+						filePath: `tag-${index}.png`,
+						mediaType: "image" as const,
+						width: 1,
+						height: 1,
+					}),
+				),
+			);
+			await tx.insert(mediaTags).values([
+				{ mediaId: mediaId(0), tagId: tagIds.forest },
+				{ mediaId: mediaId(0), tagId: tagIds.forest, tagType: "negative" },
+				{ mediaId: mediaId(0), tagId: tagIds.portrait },
+				{ mediaId: mediaId(1), tagId: tagIds.portrait },
+				{ mediaId: mediaId(2), tagId: tagIds.forest, tagType: "negative" },
+			]);
+			const repo = createMediaRepository(() => tx);
+			const forest = criterion("tag", "equals", "forest");
+			const portrait = criterion("tag", "equals", "portrait");
+			const params: MediaSearchRequest = {
+				condition: group("or", [forest, portrait, forest]),
+				sort: "name",
+				order: "asc",
+				pagination: "cursor",
+				limit: 1,
+				offset: 0,
+			};
+			// Both tag types on one media must count once, including repeated criteria.
+			const single = { ...params, condition: group("and", [forest, forest]) };
+			const tagged = await repo.globalSearch(single);
+			expect(tagged.total).toBe(2);
+			expect(statements.at(-1)).toContain("tag_media_counts");
+			expect(tagged.nextCursor?.id).toBe(mediaId(0));
+			expect(await repo.search(sourceIds.first, single)).toMatchObject({
+				total: 1,
+				media: [{ id: mediaId(0) }],
+				nextCursor: null,
+			});
+			expect(
+				await repo.globalSearch({
+					...single,
+					cursor: tagged.nextCursor ?? undefined,
+				}),
+			).toMatchObject({
+				total: 2,
+				media: [{ id: mediaId(2) }],
+				nextCursor: null,
+			});
+			const beyondEnd = await repo.globalSearch({
+				...params,
+				pagination: undefined,
+				offset: 3,
+			});
+			expect(beyondEnd).toMatchObject({ media: [], total: 3 });
+			statements.length = 0;
+			const first = await repo.globalSearch(params);
+			expect(statements).toHaveLength(1);
+			expect(first.total).toBe(3);
+			expect(first.nextCursor?.id).toBe(mediaId(0));
+			const second = await repo.globalSearch({
+				...params,
+				cursor: first.nextCursor ?? undefined,
+			});
+			expect(second.total).toBe(3);
+			expect(second.media.map((row) => row.id)).toEqual([mediaId(1)]);
+			expect((await repo.search(sourceIds.first, params)).total).toBe(2);
+			expect(
+				(
+					await repo.globalSearch({
+						...params,
+						condition: group("and", [forest, portrait]),
+					})
+				).total,
+			).toBe(1);
+			expect(
+				await repo.globalSearch({
+					...params,
+					condition: group("and", [criterion("tag", "equals", "absent")]),
+				}),
+			).toMatchObject({ media: [], total: 0, nextCursor: null });
+			// Repeated terms do not introduce additional ranks. Two names can
+			// also refer to the same ID and tie on their stored counts.
+			await tx
+				.insert(tagNameRedirects)
+				.values({ name: "old_forest", tagId: tagIds.forest });
+			const alias = criterion("tag", "equals", "old_forest");
+			for (const terms of [
+				[forest, portrait],
+				[portrait, forest, portrait],
+				[portrait, alias, forest],
+			]) {
+				statements.length = 0;
+				const page = await repo.globalSearch({
+					...params,
+					condition: group("and", terms),
+				});
+				expect(page.total).toBe(1);
+				expect(page.media.map((row) => row.id)).toEqual([mediaId(0)]);
+				expect(statements).toHaveLength(1);
+				expect(statements[0]).toContain("tag_media_counts");
+			}
+			expect(
+				(
+					await repo.globalSearch({
+						...params,
+						condition: group("and", [
+							forest,
+							portrait,
+							criterion("tag", "equals", "missing"),
+						]),
+					})
+				).total,
+			).toBe(0);
+			// The current name and redirect overlap on media 0. Summing the
+			// two counters would report four matches instead of three.
+			await tx
+				.insert(tagNameRedirects)
+				.values({ name: "forest", tagId: tagIds.portrait });
+			expect((await repo.globalSearch(single)).total).toBe(3);
+			expect(
+				(
+					await repo.globalSearch({
+						...params,
+						condition: group("and", [forest, portrait]),
+					})
+				).total,
+			).toBe(2);
+			tx.rollback();
+		}),
+	).rejects.toBeInstanceOf(TransactionRollbackError);
+});
+
+it("switches cursor plans without recounting or losing source and redirected region matches", async () => {
+	const { traced, statements } = traceSearchDatabase();
+	await expect(
+		traced.transaction(async (tx) => {
+			const modifiedAt = date(2);
+			await tx.insert(medias).values(
+				[
+					sourceIds.first,
+					sourceIds.second,
+					sourceIds.first,
+					sourceIds.first,
+				].map((mediaSourceId, i) => ({
+					id: mediaId(i),
+					mediaSourceId,
+					filePath: `cursor-${i}.png`,
+					fileName: "tie.png",
+					mediaType: "image" as const,
+					width: 100,
+					height: 100,
+					modifiedAt,
+				})),
+			);
+			await tx
+				.insert(tagNameRedirects)
+				.values({ name: "old_forest", tagId: tagIds.forest });
+			await tx.insert(mediaTags).values([
+				...[0, 1, 2, 3].map((i) => ({
+					mediaId: mediaId(i),
+					tagId: tagIds.portrait,
+				})),
+				...[0, 1].map((i) => ({ mediaId: mediaId(i), tagId: tagIds.forest })),
+			]);
+			const [region] = await tx
+				.insert(mediaRegions)
+				.values({
+					mediaId: mediaId(2),
+					kind: "manual",
+					state: "registered",
+					sourceModifiedAt: modifiedAt,
+					x: 0.1,
+					y: 0.1,
+					width: 0.5,
+					height: 0.5,
+				})
+				.returning({ id: mediaRegions.id });
+			await tx.insert(regionLinks).values({
+				regionId: region.id,
+				tagId: tagIds.forest,
+				origin: "manual",
+			});
+			const repo = createMediaRepository(() => tx);
+			const oldName = criterion("tag", "equals", "old_forest");
+			const portrait = criterion("tag", "equals", "portrait");
+			const params: MediaSearchRequest = {
+				condition: group("and", [oldName, portrait]),
+				sort: "name",
+				order: "asc",
+				pagination: "cursor",
+				limit: 1,
+				offset: 0,
+			};
+			const first = await repo.search(sourceIds.first, params);
+			expect(first.total).toBe(2);
+			const cursor = first.nextCursor;
+			if (!cursor) throw Error("Expected a cursor");
+			expect(cursor.id).toBe(mediaId(0));
+			// Vary only the cached estimate to exercise the boundary on identical data.
+			for (const total of [2, 10_000, 10_001]) {
+				statements.length = 0;
+				const page = await repo.search(sourceIds.first, {
+					...params,
+					cursor: { ...cursor, total },
+				});
+				expect(page).toMatchObject({
+					total,
+					media: [{ id: mediaId(2) }],
+					nextCursor: null,
+				});
+				expect(statements).toHaveLength(1);
+				expect(statements[0]).not.toMatch(/count\s*\(/i);
+				expect(statements[0].includes("matched_media")).toBe(total <= 10_000);
+			}
+			// A zero stored count can still match through a registered region.
+			await tx.execute(
+				sql`delete from media_tags where tag_id = ${tagIds.forest}`,
+			);
+			for (const terms of [
+				[oldName, portrait],
+				[portrait, oldName],
+			]) {
+				const page = await repo.globalSearch({
+					...params,
+					condition: group("and", terms),
+				});
+				expect(page.total).toBe(1);
+				expect(page.media.map((row) => row.id)).toEqual([mediaId(2)]);
+			}
+			// A mixed condition still needs the general predicate builder.
+			statements.length = 0;
+			const mixed = await repo.search(sourceIds.first, {
+				...params,
+				condition: group("and", [
+					oldName,
+					criterion("fileName", "equals", "tie.png"),
+				]),
+				cursor,
+			});
+			expect(mixed.media.map((row) => row.id)).toEqual([mediaId(2)]);
+			expect(statements[0]).not.toContain("matched_media");
+			tx.rollback();
+		}),
+	).rejects.toBeInstanceOf(TransactionRollbackError);
+});
+
+it("keeps exact counts and region-only hits on a high-frequency first page", async () => {
+	await expect(
+		database.transaction(async (tx) => {
+			await tx.execute(sql`
+ with inserted as (
+ insert into media(source_id,file_path,file_name,media_type,width,height,created_at)
+ select ${sourceIds.first}, 'bulk-'||i, 'bulk.png', 'image',1,1, timestamp '2025-01-01'
+ from generate_series(1,10000) i returning id
+ )
+ insert into media_tags(media_id,tag_id) select id,${tagIds.forest} from inserted`);
+			const modifiedAt = date(1);
+			await tx.insert(medias).values(
+				[0, 1, 2].map((i) => ({
+					id: mediaId(i),
+					mediaSourceId: sourceIds.first,
+					fileName: "new.png",
+					filePath: `new-${i}`,
+					mediaType: "image" as const,
+					width: 10,
+					height: 10,
+					modifiedAt,
+					createdAt: date(i + 2),
+				})),
+			);
+			await tx.insert(mediaTags).values([
+				{ mediaId: mediaId(0), tagId: tagIds.forest },
+				{ mediaId: mediaId(0), tagId: tagIds.forest, tagType: "negative" },
+				{ mediaId: mediaId(2), tagId: tagIds.portrait },
+			]);
+			await tx
+				.insert(tagNameRedirects)
+				.values({ name: "old_forest", tagId: tagIds.forest });
+			const [region] = await tx
+				.insert(mediaRegions)
+				.values({
+					mediaId: mediaId(1),
+					kind: "manual",
+					state: "registered",
+					sourceModifiedAt: modifiedAt,
+					x: 0.1,
+					y: 0.1,
+					width: 0.5,
+					height: 0.5,
+				})
+				.returning({ id: mediaRegions.id });
+			await tx.insert(regionLinks).values({
+				regionId: region.id,
+				tagId: tagIds.forest,
+				origin: "manual",
+			});
+			const repo = createMediaRepository(() => tx);
+			const params: MediaSearchRequest = {
+				condition: group("and", [criterion("tag", "equals", "old_forest")]),
+				sort: "date",
+				order: "desc",
+				pagination: "cursor",
+				limit: 2,
+				offset: 0,
+			};
+			const result = await repo.globalSearch(params);
+			expect(result.total).toBe(10002);
+			expect(result.media.map((row) => row.id)).toEqual([
+				mediaId(1),
+				mediaId(0),
+			]);
+			expect(result.nextCursor).toMatchObject({ id: mediaId(0), total: 10002 });
+			// The same media now matches both directly and through its region.
+			await tx.insert(mediaTags).values({
+				mediaId: mediaId(1),
+				tagId: tagIds.forest,
+				tagType: "negative",
+			});
+			expect((await repo.globalSearch(params)).total).toBe(10002);
+			tx.rollback();
+		}),
+	).rejects.toBeInstanceOf(TransactionRollbackError);
+});
+
+it("combines hot tag bitmaps without losing empty intersections, totals or cursor order", async () => {
+	const { traced, statements } = traceSearchDatabase();
+	await expect(
+		traced.transaction(async (tx) => {
+			await tx.execute(sql`
+			with inserted as (
+				insert into media(source_id,file_path,file_name,media_type,width,height)
+				select ${sourceIds.first}, 'slot-'||i, lpad(i::text,5,'0'), 'image',1,1
+				from generate_series(1,5000) i returning id,file_name
+			)
+			insert into media_tags(media_id,tag_id)
+			select id, case when file_name::int <= 512 then ${tagIds.forest}::uuid
+				else ${tagIds.portrait}::uuid end
+			from inserted where file_name::int <= 512 or file_name::int > 4488`);
+			const repo = createMediaRepository(() => tx);
+			const terms = tagNames.map((name) => criterion("tag", "equals", name));
+			const both: MediaSearchRequest = {
+				condition: group("and", terms),
+				pagination: "cursor",
+				limit: 2,
+				offset: 0,
+				sort: "name",
+				order: "asc",
+			};
+			const either = { ...both, condition: group("or", terms) };
+			expect(await repo.globalSearch(both)).toMatchObject({
+				total: 0,
+				media: [],
+				nextCursor: null,
+			});
+			expect(statements.at(-1)).toContain("bit_and");
+			await tx.execute(sql`
+			insert into media_tags(media_id,tag_id,tag_type)
+			select id, ${tagIds.portrait}, 'negative' from media where file_name::int <= 3`);
+			const first = await repo.globalSearch(both);
+			expect(first.total).toBe(3);
+			expect(first.media.map((row) => row.fileName)).toEqual([
+				"00001",
+				"00002",
+			]);
+			expect(first.nextCursor).toBeTruthy();
+			const next = await repo.globalSearch({
+				...both,
+				cursor: first.nextCursor ?? undefined,
+			});
+			expect(next).toMatchObject({
+				total: 3,
+				media: [{ fileName: "00003" }],
+				nextCursor: null,
+			});
+			expect((await repo.globalSearch(either)).total).toBe(1024);
+			expect(statements.at(-1)).toContain("bit_or");
+			expect((await repo.search(sourceIds.second, either)).total).toBe(0);
+			expect(statements.at(-1)).not.toContain("bitmap_hits");
+			await tx.execute(sql`delete from media where file_name='00002'`);
+			expect((await repo.globalSearch(both)).total).toBe(2);
+			expect((await repo.globalSearch(either)).total).toBe(1023);
+			// A redirect can add a second tag ID to the same search name.
+			await tx
+				.insert(tagNameRedirects)
+				.values({ name: "forest", tagId: tagIds.portrait });
+			expect((await repo.globalSearch(both)).total).toBe(514);
 			tx.rollback();
 		}),
 	).rejects.toBeInstanceOf(TransactionRollbackError);
@@ -470,7 +984,7 @@ oracleProperty({
 		authority:
 			"The SearchGroup contract, media search request and response schemas, and the repository's offset pagination and activity defaults.",
 		limits:
-			"Ordinary media search on an unchanged fixture. The model covers named tag membership, numeric fields, favorite and ASCII description matching. Tag aliases and other relations, timestamp predicates, collation differences, and concurrent database writes are outside this law.",
+			"Ordinary media search on an unchanged fixture. The model covers named tag membership, numeric fields, favorite and ASCII description and keyword matching. Tag aliases and other relations, timestamp predicates, collation differences, and concurrent database writes are outside this law.",
 	},
 	owns: ["src/repositories/media-repository.ts#makeExecuteSearch"],
 	histories: {
@@ -478,6 +992,13 @@ oracleProperty({
 		runs: 36,
 		fixedSeeds: [61917],
 		fixed: [
+			{
+				name: "keyword across sorted pages",
+				history: {
+					...sizeTies,
+					condition: group("and", [criterion("keyword", "contains", "A.JPG")]),
+				},
+			},
 			{ name: "ascending NULL and size ties across pages", history: sizeTies },
 			{
 				name: "descending NULL and size ties across pages",

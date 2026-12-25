@@ -80,6 +80,54 @@ export function formatMediaFileSize(bytes: number | null): string {
 	});
 }
 
+export function getMediaFileExtension(fileName: string): string | undefined {
+	const dotIndex = fileName.lastIndexOf(".");
+	if (dotIndex <= 0 || dotIndex === fileName.length - 1) return undefined;
+	const ext = fileName.slice(dotIndex + 1).trim();
+	if (!ext || ext.length > 8 || /[\s/\\]/.test(ext)) return undefined;
+	return ext.toUpperCase();
+}
+
+export function getMediaParentDirectory(
+	filePath: string,
+	fileName: string,
+): string | undefined {
+	const trimmed = filePath.trim();
+	if (!trimmed || trimmed === fileName.trim()) return undefined;
+	const slashIndex = Math.max(
+		trimmed.lastIndexOf("/"),
+		trimmed.lastIndexOf("\\"),
+	);
+	if (slashIndex < 0) return undefined;
+	const directory = trimmed.slice(0, slashIndex).trim();
+	if (!directory || directory === "." || directory === fileName.trim()) {
+		return undefined;
+	}
+	return directory;
+}
+
+export function getListRowSubtitle(
+	media: Pick<Media, "fileName" | "filePath" | "mediaSourceId" | "modifiedAt">,
+	options?: { sourceName?: string; locale?: string },
+): { text: string; title?: string } {
+	const parts: string[] = [];
+	const extension = getMediaFileExtension(media.fileName);
+	if (extension) parts.push(extension);
+	if (options?.sourceName) parts.push(options.sourceName);
+	const parentDir = getMediaParentDirectory(media.filePath, media.fileName);
+	if (parentDir) {
+		parts.push(parentDir);
+		return { text: parts.join(" · "), title: media.filePath };
+	}
+	if (parts.length <= 1 && media.modifiedAt instanceof Date) {
+		const timestamp = media.modifiedAt.getTime();
+		if (Number.isFinite(timestamp) && timestamp > 0) {
+			parts.push(media.modifiedAt.toLocaleDateString(options?.locale));
+		}
+	}
+	return { text: parts.join(" · "), title: undefined };
+}
+
 export function openMediaDetailInNewTab(
 	media: Media,
 	detailBasePath?: string,

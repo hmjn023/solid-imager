@@ -11,7 +11,7 @@ export function MediaDetailSkeleton(props: MediaDetailSkeletonProps) {
 	return (
 		<div
 			aria-hidden="true"
-			class={cn("flex h-full min-h-0 flex-col", props.class)}
+			class={cn("@container/detail flex h-full min-h-0 flex-col", props.class)}
 			data-skeleton="media-detail"
 		>
 			<Show when={props.includeHeader !== false}>
@@ -24,11 +24,14 @@ export function MediaDetailSkeleton(props: MediaDetailSkeletonProps) {
 					<Skeleton class="h-9 w-28" />
 				</div>
 			</Show>
-			<div class="min-h-0 flex-1 lg:grid lg:grid-cols-detail-sidebar">
-				<div class="flex min-h-media-detail items-center justify-center p-4 lg:min-h-0">
-					<Skeleton class="h-full max-h-full w-full rounded-none" />
+			<div class="min-h-0 flex-1 @[50rem]/detail:grid @[50rem]/detail:grid-cols-detail-sidebar">
+				<div
+					data-media-viewer-placeholder
+					class="flex min-h-media-detail items-center justify-center p-4 @[50rem]/detail:min-h-0"
+				>
+					<Skeleton class="h-full max-h-media-detail-stack w-full rounded-none @[50rem]/detail:max-h-full" />
 				</div>
-				<div class="space-y-4 border-t p-4 lg:border-t-0 lg:border-l">
+				<div class="space-y-4 border-t p-4 @[50rem]/detail:border-t-0 @[50rem]/detail:border-l">
 					<Skeleton class="h-6 w-2/3" />
 					<Skeleton class="h-20 w-full" />
 					<Skeleton class="h-28 w-full" />

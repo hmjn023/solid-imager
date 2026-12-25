@@ -121,7 +121,11 @@ test("keeps search filters available when presets fail to load", async ({
 
 test("search keeps controls usable without horizontal overflow @390 @768", async ({
 	page,
+	browserHealth,
 }, testInfo) => {
+	const checkpoint = browserHealth.requestCheckpoint();
+	const tagRequests = () =>
+		browserHealth.apiRequestCountPathSince(checkpoint, "/api/tags");
 	await page.goto("/search");
 	const primaryResult = page.getByRole("link", {
 		name: new RegExp(E2E_PRIMARY_FILE_NAME),
@@ -137,7 +141,9 @@ test("search keeps controls usable without horizontal overflow @390 @768", async
 		await page.setViewportSize({ width: 768, height: 480 });
 	}
 	const filterButton = page.getByRole("button", { name: /^検索フィルター、/ });
+	expect(tagRequests()).toBe(0);
 	await filterButton.click();
+	await expect.poll(tagRequests).toBe(1);
 	const filterDialog = page.getByRole("dialog", {
 		name: "検索フィルター",
 		exact: true,
@@ -166,7 +172,8 @@ test("search keeps controls usable without horizontal overflow @390 @768", async
 				exact: true,
 			}),
 		).toBeInViewport();
-		await expect(filterDialog).toHaveCSS("width", "366px");
+		// w-viewport-gutter reserves 1rem on each side.
+		await expect(filterDialog).toHaveCSS("width", "358px");
 	}
 	await expect(
 		filterDialog.getByRole("textbox", {

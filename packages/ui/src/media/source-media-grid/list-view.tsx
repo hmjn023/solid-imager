@@ -127,7 +127,7 @@ export function SourceMediaListView(props: {
 	);
 	const listItemKey = createMemo(() => {
 		const items = props.gridProps.mediaResults();
-		return (index: number) => items[index]?.id ?? index;
+		return (index: number) => untrack(() => items[index]?.id ?? index);
 	});
 	const elementListVirtualizer = createVirtualizer<
 		HTMLElement,
@@ -240,25 +240,25 @@ export function SourceMediaListView(props: {
 							{t("labels.name")}
 						</TableHead>
 						<TableHead
-							class="hidden h-auto px-3 py-2 font-medium sm:table-cell"
+							class="hidden h-auto min-w-16 whitespace-nowrap px-3 py-2 font-medium sm:table-cell"
 							scope="col"
 						>
 							{t("jobsScreen.type")}
 						</TableHead>
 						<TableHead
-							class="hidden h-auto px-3 py-2 font-medium md:table-cell"
+							class="hidden h-auto min-w-28 whitespace-nowrap px-3 py-2 font-medium md:table-cell"
 							scope="col"
 						>
 							{t("sourceMediaGrid.dimensions")}
 						</TableHead>
 						<TableHead
-							class="hidden h-auto px-3 py-2 font-medium md:table-cell"
+							class="hidden h-auto min-w-20 whitespace-nowrap px-3 py-2 font-medium md:table-cell"
 							scope="col"
 						>
 							{t("collectionInspector.size")}
 						</TableHead>
 						<TableHead
-							class="hidden h-auto px-3 py-2 font-medium lg:table-cell"
+							class="hidden h-auto min-w-24 whitespace-nowrap px-3 py-2 font-medium lg:table-cell"
 							scope="col"
 						>
 							{t("sourceMediaGrid.modified")}

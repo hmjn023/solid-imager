@@ -323,9 +323,7 @@ describe("AI batch target counts", () => {
 				targets
 					.map((child) => child.payload)
 					.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
-			).toEqual(
-				expected.sort().map((mediaId) => ({ mediaIds: [mediaId], force })),
-			);
+			).toEqual(expected.sort().map((mediaId) => ({ mediaId, force })));
 			expect(targets.every((child) => child.mediaSourceId === local)).toBe(
 				true,
 			);

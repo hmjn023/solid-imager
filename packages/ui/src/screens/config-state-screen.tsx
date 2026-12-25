@@ -59,7 +59,11 @@ export function ConfigStateScreen(props: ConfigStateScreenProps) {
 				</Match>
 				<Match when={props.state.phase === "pending"}>
 					<ManagementScrollArea
-						class={cn(MANAGEMENT_CONTENT_PADDING, props.class)}
+						class={cn(
+							"@container/config",
+							MANAGEMENT_CONTENT_PADDING,
+							props.class,
+						)}
 					>
 						<LoadingRegion label={t("configStateScreen.loadingSettings")}>
 							<ConfigSkeleton />

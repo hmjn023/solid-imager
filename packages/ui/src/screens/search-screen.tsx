@@ -1,7 +1,15 @@
 import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
-import { createSignal, onSettled, Show, useContext } from "solid-js";
+import {
+	createMemo,
+	lazy,
+	Loading,
+	createSignal,
+	onSettled,
+	Show,
+	useContext,
+} from "solid-js";
 import {
 	EmptyState,
 	FilterErrorBanner,
@@ -10,11 +18,13 @@ import {
 import { Button } from "../primitives/button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
 import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
-import type { SearchSourceSelectController } from "../search/search-control-panel";
+import type { SearchSourceSelectController } from "../search/search-source-select";
 import {
 	ListSkeleton,
 	LoadingRegion,
+	type MediaGridDensity,
 	MediaGridSkeleton,
+	parseMediaGridDensity,
 } from "../primitives/skeleton";
 import {
 	SourceMediaGrid,
@@ -34,15 +44,16 @@ import {
 import { Database, Library, Plus } from "../workspace/icons";
 import { SearchToolbar } from "../workspace/search-toolbar";
 import type { SearchWorkspaceProps } from "./search-screen.types";
-import {
-	SearchActionDialogs,
-	type SearchBulkOperations,
-} from "./search-action-dialogs";
+import type { SearchBulkOperations } from "./search-action-dialogs";
+
+const SearchActionDialogs = lazy(async () => ({
+	default: (await import("./search-action-dialogs")).SearchActionDialogs,
+}));
 
 export {
 	createSearchSourceSelectController,
 	type SearchSourceSelectController,
-} from "../search/search-control-panel";
+} from "../search/search-source-select";
 
 type SearchWorkspaceComponentProps = Pick<
 	SearchScreenProps,
@@ -61,6 +72,14 @@ type SearchWorkspaceComponentProps = Pick<
 /** Connects the shared controller to the collection screen and its dialogs. */
 export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 	const { page, actions } = props.controller;
+	// Keep dialogs mounted after the first use for close animations and focus restoration.
+	const dialogsRequested = createMemo(
+		(previous?: boolean) =>
+			previous ||
+			actions.isDeleteDialogOpen() ||
+			actions.isMoveCopyDialogOpen() ||
+			actions.isBulkActionOpen(),
+	);
 	return (
 		<>
 			<SearchScreen
@@ -91,7 +110,14 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 				renderMediaItem={props.renderMediaItem}
 				renderMediaPreview={props.renderMediaPreview}
 			/>
-			<SearchActionDialogs actions={actions} operations={props.operations} />
+			<Show when={dialogsRequested()}>
+				<Loading>
+					<SearchActionDialogs
+						actions={actions}
+						operations={props.operations}
+					/>
+				</Loading>
+			</Show>
 		</>
 	);
 }
@@ -120,6 +146,8 @@ export function SearchScreen(props: SearchScreenProps) {
 	const addSource = useContext(AddSourceContext) ?? undefined;
 	const [isMounted, setIsMounted] = createSignal(false);
 	const [viewMode, setViewMode] = createSignal<SourceMediaViewMode>("grid");
+	const [gridDensity, setGridDensity] =
+		createSignal<MediaGridDensity>("default");
 	const page = () => props.page;
 	const inspector = createCollectionInspector({
 		enabled: () => Boolean(props.renderMediaPreview),
@@ -183,6 +211,14 @@ export function SearchScreen(props: SearchScreenProps) {
 			// Storage can be unavailable in hardened browser contexts.
 		}
 	};
+	const updateGridDensity = (density: MediaGridDensity) => {
+		setGridDensity(density);
+		try {
+			localStorage.setItem(UI_STORAGE_KEYS.gridDensity, density);
+		} catch {
+			// Storage can be unavailable in hardened browser contexts.
+		}
+	};
 	createEffect(
 		() =>
 			props.onVisibleMediaIdsChange
@@ -208,6 +244,11 @@ export function SearchScreen(props: SearchScreenProps) {
 			if (storedMode === "grid" || storedMode === "list") {
 				setViewMode(storedMode);
 			}
+			setGridDensity(
+				parseMediaGridDensity(
+					readUiStorageValue(localStorage, UI_STORAGE_KEYS.gridDensity),
+				),
+			);
 		} catch {
 			// Keep the SSR-safe default when storage cannot be read.
 		}
@@ -242,6 +283,8 @@ export function SearchScreen(props: SearchScreenProps) {
 				sourceSelectController={props.sourceSelectController}
 				sources={props.sources}
 				updatingLabel={t("searchScreen.updatingSearchResults")}
+				gridDensity={gridDensity()}
+				onGridDensityChange={updateGridDensity}
 				onViewModeChange={updateViewMode}
 				viewMode={viewMode()}
 			/>
@@ -271,13 +314,25 @@ export function SearchScreen(props: SearchScreenProps) {
 			<div class="flex min-h-0 flex-1 overflow-hidden">
 				<div
 					class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 scrollbar-stable"
+					data-media-results
+					data-results-updating={
+						!page().resultsCurrent() &&
+						page().contentState().fetchState === "background-fetching"
+							? ""
+							: undefined
+					}
 					data-media-scroll="search"
 				>
 					<Show
 						fallback={
 							<LoadingRegion label={t("searchScreen.loadingSearchResults")}>
 								<Show
-									fallback={<MediaGridSkeleton aspectRatio="4/3" />}
+									fallback={
+										<MediaGridSkeleton
+											aspectRatio="4/3"
+											density={gridDensity()}
+										/>
+									}
 									when={viewMode() === "list"}
 								>
 									<ListSkeleton />
@@ -287,7 +342,12 @@ export function SearchScreen(props: SearchScreenProps) {
 						when={canRenderContent()}
 					>
 						<SourceMediaGrid
+							density={gridDensity}
 							detailBasePath={props.detailBasePath}
+							getSourceName={(mediaSourceId) =>
+								props.sources?.find((source) => source.id === mediaSourceId)
+									?.name
+							}
 							emptyState={
 								isUnfiltered() ? (
 									<Show

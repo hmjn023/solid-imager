@@ -5,7 +5,7 @@ export async function checkPgliteIndexes(client: PGlite) {
 	const { rows } = await client.query<{ name: string }>(`
  SELECT i.indexrelid::regclass::text AS name
  FROM pg_index i JOIN pg_class t ON t.oid=i.indrelid
- WHERE t.relnamespace='public'::regnamespace AND t.relkind='r' AND (t.relname IN ('jobs','retired_jobs','media','media_processing_states','region_processing_states','import_requests','run_identities','source_sync_runs','source_sync_changes')
+ WHERE t.relnamespace='public'::regnamespace AND t.relkind='r' AND (t.relname IN ('jobs','retired_jobs','media','media_publications','media_processing_states','region_processing_states','import_requests','run_identities','source_sync_runs','source_sync_changes')
  OR EXISTS (SELECT 1 FROM pg_inherits WHERE inhparent=to_regclass('public.flow_runs') AND inhrelid=t.oid))
  AND i.indisvalid AND coalesce(pg_relation_size(i.indexrelid),0)=0`);
 	if (rows.length)
@@ -22,11 +22,15 @@ export async function checkPgliteRuntime(client: PGlite) {
  SELECT 1 FROM pg_class WHERE oid=coalesce(to_regclass('public.jobs'),to_regclass('public.retired_jobs'))
  AND num_nonnulls(to_regclass('public.jobs'),to_regclass('public.retired_jobs'))=1
  AND relpersistence='p' AND relkind='r'
+ AND (SELECT count(*) FROM pg_attribute WHERE attrelid IN (
+  to_regclass('public.ccip_embeddings'),to_regclass('public.image_embeddings'),to_regclass('public.region_image_embeddings'))
+ AND attname='searchable' AND attgenerated='s' AND NOT attisdropped)=3
  AND to_regclass('public.active_runs') IS NOT NULL
  AND to_regclass('public.flow_runs') IS NOT NULL
  AND (SELECT count(*) FROM pg_inherits WHERE inhparent=to_regclass('public.flow_runs')
  AND inhrelid IN (to_regclass('public.batch_runs'),to_regclass('public.batch_items'),to_regclass('public.batch_dispatch_runs')))=3
  AND to_regclass('public.region_runs') IS NOT NULL
+ AND to_regclass('public.media_publications') IS NOT NULL
  AND to_regclass('public.region_processing_states') IS NOT NULL
  AND to_regclass('public.source_sync_changes') IS NOT NULL
  AND to_regclass('public.run_authorities') IS NOT NULL

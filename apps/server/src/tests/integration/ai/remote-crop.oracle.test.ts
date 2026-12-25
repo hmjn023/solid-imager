@@ -28,7 +28,7 @@ import {
 } from "@solid-imager/db";
 import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import sharp from "sharp";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { db } from "~/infrastructure/db";
@@ -608,6 +608,9 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 	const queue = createRepositories(getExecutor, console).job;
 	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const [candidate] = await call(aiRouter.listRegions, { mediaId });
+	const status = () =>
+		call(aiRouter.regionSimilarityStatus, { mediaId, id: candidate.id });
+	expect(await status()).toEqual({ status: "missing" });
 	const inputs = { targets: [candidate] };
 	await expect(call(aiRouter.queueRegionTags, inputs)).rejects.toThrow();
 	const { ccipEmbeddings, regionImageEmbeddings, imageEmbeddings } =
@@ -620,6 +623,7 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 	});
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	expect(row.state).toBe("registered");
+	expect(await status()).toEqual({ status: "pending" });
 	const request = { targets: [row, row], extraction };
 	expect(
 		await call(aiRouter.queueRegionTags, {
@@ -664,10 +668,14 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 		current.claimToken,
 		accepted,
 	);
-	for (const kind of ["ccip", "gemma2"] as const) {
+	for (const kind of ["gemma2", "ccip"] as const) {
 		const run = await nextRegionVector(kind, 1);
 		if (!run) throw new Error("Missing independent region task");
 		await run();
+		expect(await status()).toEqual({
+			status: "ready",
+			model: kind === "ccip" ? "ccip" : "embeddinggemma2",
+		});
 	}
 	const [cv] = await db
 		.select()
@@ -1111,6 +1119,9 @@ it("requeues changed model inputs and respects the retry budget for the same rev
 	await call(aiRouter.queueRegionTags, request);
 	const initial = await claimRegionVector(db, "ccip", 1);
 	if (!initial) throw new Error("Expected queued region");
+	const status = () =>
+		call(aiRouter.regionSimilarityStatus, { mediaId, id: row.id });
+	expect(await status()).toEqual({ status: "pending" });
 	await requestRegionVector(db, {
 		...initial.input,
 		modelRevision: "old-model",
@@ -1140,6 +1151,7 @@ it("requeues changed model inputs and respects the retry budget for the same rev
 	expect(await db.select().from(vectorStates).where(key)).toMatchObject([
 		{ status: "failed", attemptCount: 4, availableAt: null },
 	]);
+	expect(await status()).toEqual({ status: "failed" });
 });
 
 it("drains independent region vectors after a worker restart without a generic job", async () => {
@@ -1443,7 +1455,10 @@ it("segments only the selected pixels on the peer for preview and saving", async
 			});
 		}
 		expect(spy).toHaveBeenCalledTimes(2);
-		expect(spy.mock.calls[0][0]).toBe("segmentPngBase64");
+		for (const [method, imagePath] of spy.mock.calls) {
+			expect(method).toBe("segmentPngBase64");
+			expect(imagePath).toMatch(/\.png$/);
+		}
 		segment.mockRejectedValueOnce(new Error("unavailable"));
 		await expect(call(aiRouter.renderRegion, input)).rejects.toThrow();
 		expect(spy).toHaveBeenCalledTimes(2);

@@ -1,0 +1,64 @@
+diff --git a/dist/dev.js b/dist/dev.js
+--- a/dist/dev.js
++++ b/dist/dev.js
+@@ -3840,5 +3840,5 @@
+     laneCarried = null;
+     for (const n of s)
+-      live(n) || n._host._fam?.node ? (laneCarried ??= new Set()).add(n) : release$2(n, true);
++      live(n) || (n._host._fam?.node && !isDisposed(n._host._fam.node)) ? (laneCarried ??= new Set()).add(n) : release$2(n, true);
+   }
+ }
+diff --git a/dist/prod/store/thin.js b/dist/prod/store/thin.js
+--- a/dist/prod/store/thin.js
++++ b/dist/prod/store/thin.js
+@@ -9,5 +9,5 @@
+ import { link, setSlotUnobserved } from "../core/graph.js";
+ 
+-import { getObserver } from "../core/owner.js";
++import { isDisposed, getObserver } from "../core/owner.js";
+ 
+ import { insertIntoHeap } from "../core/heap.js";
+@@ -59,3 +59,8 @@
+     // revert's kept guess, #4336): released once everything settled (S7).
+-        if (e.T !== null && !n) return void (laneCarried ??= new Set).add(e);
++        if (e.T !== null && !n) {
++            // Only thinOptimistic installs both echo and the releaseSettled consumer.
++            // Without it, leave the slot on its host without a permanent global root.
++            if (echo !== null) (laneCarried ??= new Set).add(e);
++            return;
++        }
+     const t = e.O;
+@@ -95,5 +100,5 @@
+     if (n !== null) {
+         laneCarried = null;
+-        for (const t of n) e(t) || t.O.rr?.node ? (laneCarried ??= new Set).add(t) : release(t, true);
++        for (const t of n) e(t) || (t.O.rr?.node && !isDisposed(t.O.rr.node)) ? (laneCarried ??= new Set).add(t) : release(t, true);
+     }
+ }
+diff --git a/dist/observe/store/thin.js b/dist/observe/store/thin.js
+--- a/dist/observe/store/thin.js
++++ b/dist/observe/store/thin.js
+@@ -11,5 +11,5 @@
+ import { link, setSlotUnobserved } from "../core/graph.js";
+ 
+-import { getObserver, getOwner } from "../core/owner.js";
++import { isDisposed, getObserver, getOwner } from "../core/owner.js";
+ 
+ import { insertIntoHeap } from "../core/heap.js";
+@@ -63,3 +63,8 @@
+     // revert's kept guess, #4336): released once everything settled (S7).
+-        if (e.T !== null && !n) return void (laneCarried ??= new Set).add(e);
++        if (e.T !== null && !n) {
++            // Only thinOptimistic installs both echo and the releaseSettled consumer.
++            // Without it, leave the slot on its host without a permanent global root.
++            if (echo !== null) (laneCarried ??= new Set).add(e);
++            return;
++        }
+     const t = e.O;
+@@ -99,5 +104,5 @@
+     if (n !== null) {
+         laneCarried = null;
+-        for (const t of n) e(t) || t.O.rr?.node ? (laneCarried ??= new Set).add(t) : release(t, true);
++        for (const t of n) e(t) || (t.O.rr?.node && !isDisposed(t.O.rr.node)) ? (laneCarried ??= new Set).add(t) : release(t, true);
+     }
+ }

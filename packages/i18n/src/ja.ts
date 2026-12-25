@@ -351,6 +351,16 @@ export const ja = defineLocale({
 	"regions.registeredOnly": "登録済みの領域を検索します。",
 	"regions.parents": "元画像ごとに表示",
 	"regions.similar": "似た領域を探す",
+	"regions.similarityChecking": "類似検索の準備状況を確認中…",
+	"regions.similarityPending":
+		"類似検索用のベクトルを抽出中です。完了すると検索できます。",
+	"regions.similarityMissing":
+		"類似検索には、この領域と「CCIP抽出」または「Gemma2抽出」を選択して保存してください。",
+	"regions.similarityFailed":
+		"ベクトル抽出に失敗しました。この領域と抽出方法を選択して、もう一度保存してください。",
+	"regions.similarityCheckFailed": "類似検索の準備状況を確認できませんでした。",
+	"regions.similarityReadyCcip": "CCIPで類似検索できます。",
+	"regions.similarityReadyGemma": "Gemma2で類似検索できます。",
 	"regions.similarAllSources": "すべてのソースを対象",
 	"regions.similarGemmaUnavailable":
 		"この領域のEmbeddingGemma 2ベクトルが未抽出か古くなっています。領域タブでGemma2抽出を選び、保存してください。",
@@ -406,14 +416,16 @@ export const ja = defineLocale({
 	"charts.busiestDay": "取り込み最多日",
 	"charts.busiestMonth": "取り込み最多月",
 	"charts.characterRankings": "キャラクターランキング",
+	"charts.charactersInIP": "「{name}」に関連するメディア内の順位",
 	"charts.count": "件数",
 	"charts.countsDirectAssociationsForMediaRegisteredInValue":
-		"{value0}に登録されたメディアの直接の関連付けを集計",
+		"{value0}の関連件数。行を選ぶとメディアを表示します。",
 	"charts.countsMediaCurrentlyInTheLibraryByDatabaseRegistration":
 		"現在ライブラリに残るメディアをDB登録日で数えています。累計には表示期間より前の登録分も含みます。",
 	"charts.cumulative": "累計",
 	"charts.cumulativeMediaInLibrary": "ライブラリの累計メディア数",
 	"charts.daily": "日別",
+	"charts.dailyAverage": "1日平均",
 	"charts.favoritesByGenerationModel": "生成モデル別のお気に入り",
 	"charts.images": "画像",
 	"charts.imageVideoAndAudioDistribution": "画像・動画・音声の構成比",
@@ -427,6 +439,7 @@ export const ja = defineLocale({
 	"charts.mediaInTheReportingPeriod": "集計期間内のメディア",
 	"charts.mediaMatchingTheFilter": "絞り込みに一致したメディア",
 	"charts.monthly": "月別",
+	"charts.monthlyAverage": "1か月平均",
 	"charts.noAssociatedMedia": "関連付けられたメディアがありません。",
 	"charts.noImports": "取り込みなし",
 	"charts.noMediaWithARecordedGenerationModelInThis":
@@ -882,7 +895,9 @@ export const ja = defineLocale({
 	"processing.reason.expired": "処理期限切れ",
 	"processing.reason.changed": "入力が変更されました",
 	"processing.reason.processing": "処理結果を保存できませんでした",
-	"jobsScreen.backToList": "一覧へ戻る",
+	"jobsScreen.closeDetails": "ジョブの詳細を閉じる",
+	"jobsScreen.openMedia": "メディア詳細を開く",
+	"jobsScreen.openTargetMedia": "{name} のメディア詳細を開く",
 	"jobsScreen.executionInfo": "実行情報・ジョブID",
 	"jobsScreen.currentStage": "現在の工程",
 	"jobsScreen.batchSummary":
@@ -897,6 +912,17 @@ export const ja = defineLocale({
 	"jobsScreen.allJobs": "すべての処理",
 	"jobsScreen.attempts": "試行回数",
 	"jobsScreen.bulkJobAction": "ジョブの一括操作",
+	"jobsScreen.selectAllJobs": "対象をすべて選択",
+	"jobsScreen.selectedJobs": "{value1}件中{value0}件を選択",
+	"jobsScreen.applying": "適用中…",
+	"jobsScreen.deleteJob": "ジョブを削除",
+	"jobsScreen.confirmDelete": "{value0}件のジョブを削除しますか？",
+	"jobsScreen.deleteDescription":
+		"ジョブと配下の処理履歴が削除され、元に戻せません。エクスポートの成果物もダウンロードできなくなります。画像や動画は残ります。",
+	"jobs.bulkActionFailed":
+		"{value1}件中{value0}件のジョブに操作を適用できませんでした",
+	"jobs.cancellationsRequested": "{value0}件のジョブのキャンセルを依頼しました",
+	"jobs.jobsDeleted": "{value0}件のジョブを削除しました",
 	"jobsScreen.cancelJob": "ジョブをキャンセル",
 	"jobsScreen.cancellationRequestedAtValue": "キャンセル依頼日時: {value0}。",
 	"jobsScreen.cancelledJobs": "キャンセルされた処理",
@@ -904,7 +930,6 @@ export const ja = defineLocale({
 	"jobsScreen.checkYourConnectionAndTryAgain":
 		"接続を確認して、もう一度お試しください。",
 	"jobsScreen.chooseAction": "操作を選択",
-	"jobsScreen.clearFailedSelection": "失敗項目の選択を解除",
 	"jobsScreen.couldNotLoadJobs": "ジョブ一覧を取得できませんでした",
 	"jobsScreen.couldNotLoadTheSelectedJob":
 		"選択したジョブを取得できませんでした",
@@ -952,7 +977,6 @@ export const ja = defineLocale({
 	"jobsScreen.select": "選択",
 	"jobsScreen.selectAJobToSeeItsTargetAndStatus":
 		"一覧からジョブを選択すると、対象と実行状態を表示します。",
-	"jobsScreen.selectAllFailedJobs": "失敗したジョブをすべて選択",
 	"jobsScreen.selectValueJob": "{value0}ジョブを選択",
 	"jobsScreen.showingValueValueOfValueValueJobs":
 		"全{value3}件中{value1}件を表示  ",
@@ -968,8 +992,6 @@ export const ja = defineLocale({
 	"jobsScreen.valueComplete": "{value0}%完了",
 	"jobsScreen.valueJobs": "{value0}件のジョブ",
 	"jobsScreen.valueJobValue": "{value0}ジョブ {value1}",
-	"jobsScreen.valueOfValueValueFailedJobsSelected":
-		"失敗した{value2}件中{value0}件を選択 ",
 	"jobStatus.batchProgress": "一括処理の進捗",
 	"jobStatus.batchRequest": "一括処理の依頼",
 	"jobStatus.currentRun": "現在の実行",
@@ -1221,9 +1243,12 @@ export const ja = defineLocale({
 	"mediaActivityControls.couldNotSaveMediaPreferences":
 		"メディアの設定を保存できませんでした",
 	"mediaActivityControls.favorite": "お気に入り",
+	"mediaActivityControls.favoriteShortcutHint": "お気に入り (F)",
+	"mediaActivityControls.favoriteShortcutKey": "F",
 	"mediaActivityControls.lastViewed": "最終閲覧:",
 	"mediaActivityControls.neverViewed": "未閲覧",
 	"mediaActivityControls.oneStar": "星1つ",
+	"mediaActivityControls.ratingShortcutHint": "星評価 (1〜5)",
 	"mediaActivityControls.stars": "星{count}つ",
 	"mediaActivityControls.unrated": "未評価",
 	"mediaActivityControls.viewsValue": "閲覧数: {value0}",
@@ -1307,15 +1332,18 @@ export const ja = defineLocale({
 	"mediaChrome.volume": "音量",
 	"mediaDetail.defaultSourceName": "メディアソース",
 	"mediaDetailLayout.backToList": "一覧に戻る",
+	"mediaDetailLayout.copyFileName": "ファイル名をコピー",
 	"mediaDetailLayout.detailPanels": "詳細の表示内容",
 	"mediaDetailLayout.editMetadata": "編集欄へ",
 	"mediaDetailLayout.metadata": "メディア情報",
 	"mediaDetailLayout.navigateToPreviousOrNextMediaInTheList":
 		"一覧の前後のメディアへ移動",
 	"mediaDetailLayout.nextMedia": "次のメディア",
+	"mediaDetailLayout.nextMediaShortcut": "次のメディア (→)",
 	"mediaDetailLayout.previousAndNextAreUnavailableWithoutListContext":
 		"一覧コンテキストがないため前後移動は利用できません",
 	"mediaDetailLayout.previousMedia": "前のメディア",
+	"mediaDetailLayout.previousMediaShortcut": "前のメディア (←)",
 	"mediaDetailScreen.loadingMediaDetails": "メディア情報を読み込んでいます...",
 	"mediaDetailScreenCore.couldNotLoadMediaDetails":
 		"メディア情報を読み込めませんでした",
@@ -1338,6 +1366,8 @@ export const ja = defineLocale({
 	"mediaSidebar.registered": "登録日時",
 	"mediaSidebar.searchTagValue": "タグ「{value0}」で検索",
 	"mediaTagEditor.title": "タグを割り当てる",
+	"mediaTagEditor.editShortcutHint": "タグを編集 (T)",
+	"mediaTagEditor.editShortcutKey": "T",
 	"mediaTagEditor.description":
 		"タグを選び、保存するとメディアに反映されます。",
 	"mediaTagEditor.assignedCount": "割り当てタグ · {count}件",
@@ -1360,6 +1390,7 @@ export const ja = defineLocale({
 		"説明に未保存の変更があります。保存せずに移動しますか？",
 	"mediaTileGrid.mediaGrid": "メディアグリッド",
 	"mediaViewer.audioPreviewUnavailable": "音声プレビューを利用できません",
+	"mediaViewer.closeLightboxShortcutHint": "閉じる (Esc / Space)",
 	"mediaViewer.directionDown": "下",
 	"mediaViewer.directionLeft": "左",
 	"mediaViewer.directionRight": "右",
@@ -1375,6 +1406,7 @@ export const ja = defineLocale({
 	"mediaViewer.imageZoomControls": "画像のズーム操作",
 	"mediaViewer.loadingPreview": "メディアのプレビューを読み込み中",
 	"mediaViewer.openValueImageViewer": "{value0}の画像ビューアーを開く",
+	"mediaViewer.openLightboxShortcutHint": "拡大表示 (Space)",
 	"mediaViewer.panImageValue": "画像を{value0}へ移動",
 	"mediaViewer.panValueUseArrowKeysToMoveTheEnlarged":
 		"{value0}へ移動。矢印キーで拡大した画像を移動できます。",
@@ -1734,6 +1766,8 @@ export const ja = defineLocale({
 	"relationsEditor.yourRelationChangesHaveNotBeenSaved":
 		"関連付けの変更は保存されていません。",
 	"resultsGrid.open": " を開く",
+	"resultsGrid.thumbnailLoadFailed": "読み込み失敗",
+	"resultsGrid.retryThumbnail": "サムネイルを再読み込み",
 	"routerStatus.backToHome": "ホームへ戻る",
 	"routerStatus.checkYourNetworkConnectionAndTryAgain":
 		"通信状態を確認して、もう一度お試しください。",
@@ -1890,6 +1924,14 @@ export const ja = defineLocale({
 	"shortcutSettingsPanel.recordingPressTheNewShortcutEscapeToCancelOr":
 		"記録中です。新しいショートカットを押してください。Escapeでキャンセル、BackspaceまたはDeleteで無効にします。",
 	"shortcutSettingsPanel.reset": "リセット",
+	"shortcutSettingsPanel.hints": "ショートカットのヒント",
+	"shortcutSettingsPanel.matching": "修飾キーの長押しで表示",
+	"shortcutSettingsPanel.always": "常に表示",
+	"shortcutSettingsPanel.never": "表示しない",
+	"shortcutSettingsPanel.suspendCharacters":
+		"文字キー単独のショートカットを無効にする",
+	"shortcutSettingsPanel.suspendHelp":
+		"「/」「1」「2」などが対象です。Ctrl や Alt との組み合わせは引き続き使えます。",
 	"shortcutSettingsPanel.resetAll": "すべてリセット",
 	"shortcutSettingsPanel.shortcutPreferencesAreUnavailableBecauseTheSettingsProviderIs":
 		"設定プロバイダーがないためショートカット設定を利用できません。",
@@ -1984,7 +2026,7 @@ export const ja = defineLocale({
 	"sourceMediaGrid.couldNotConnectToTheAPI": "API接続に失敗しました",
 	"sourceMediaGrid.couldNotLoadTheMediaList":
 		"メディア一覧を読み込めませんでした",
-	"sourceMediaGrid.dimensions": "サイズ",
+	"sourceMediaGrid.dimensions": "解像度",
 	"sourceMediaGrid.enter": "Enter",
 	"sourceMediaGrid.mediaListActionTarget": "メディア一覧の操作対象",
 	"sourceMediaGrid.mediaListValueItems": "メディア一覧。{value0}件。",
@@ -2020,6 +2062,8 @@ export const ja = defineLocale({
 	"sourceMediaScreen.syncLoadedItems": "表示分を同期",
 	"sourceMediaScreen.updatingMediaList": "メディア一覧を更新中...",
 	"statisticsScreen.allTime": "全期間",
+	"statisticsScreen.backToCharacters": "キャラクターランキングに戻る",
+	"statisticsScreen.backToIPs": "IPランキングに戻る",
 	"statisticsScreen.clearFilter": "絞り込みを解除",
 	"statisticsScreen.collection": "コレクション",
 	"statisticsScreen.couldNotLoadStatistics": "統計を取得できませんでした",
@@ -2035,6 +2079,7 @@ export const ja = defineLocale({
 		"取り込みの推移と内訳を確認できます。日付や順位を選ぶと、該当するメディアに絞り込めます。",
 	"statisticsScreen.selectedCharacter": "選択したキャラクター",
 	"statisticsScreen.selectedIP": "選択したIP",
+	"statisticsScreen.viewMedia": "メディアを見る",
 	"status.cancelled": "キャンセル済み",
 	"status.checking": "確認中...",
 	"status.completed": "完了",
@@ -2228,4 +2273,51 @@ export const ja = defineLocale({
 	"jobsScreen.couldNotLoadBatchTargets": "バッチ対象を読み込めませんでした",
 	"oppaiOracleModal.failedToAnalyzeImage":
 		"OppaiOracle解析の実行に失敗しました",
+	"commandCenter.managerGroup": "管理画面",
+	"commandCenter.themeDark": "テーマ: ダーク",
+	"commandCenter.themeLight": "テーマ: ライト",
+	"commandCenter.themeSystem": "テーマ: システムに合わせる",
+	"jobsScreen.openJobDetails": "詳細を表示",
+	"jobsScreen.targetCountSummary": "{count}件",
+	"manager.categoryGroupsLabel": "管理カテゴリのグループ",
+	"manager.dataManagementGroup": "データ管理",
+	"sourceFormModal.requiredFieldNote": "* は必須項目です",
+	"sourceList.justNow": "たった今",
+	"sourceList.minutesAgo": "{value0}分前",
+	"sourceList.todayAt": "今日 {value0}",
+	"sourceList.yesterdayAt": "昨日 {value0}",
+	"configScreen.scrollCategoriesLeft": "カテゴリを左にスクロール",
+	"configScreen.scrollCategoriesRight": "カテゴリを右にスクロール",
+	"theme.category": "カラーテーマ",
+	"theme.categoryDescription": "このブラウザー・端末の表示言語とテーマ",
+	"theme.currentApplied": "現在の適用: {theme}",
+	"theme.dark": "ダーク",
+	"theme.darkDescription": "暗い背景の落ち着いたティール配色",
+	"theme.description": "このブラウザー・端末の配色テーマ",
+	"theme.hint": "テーマの変更は即座に反映され、この端末に保存されます。",
+	"theme.light": "ライト",
+	"theme.lightDescription": "明るい背景の標準ティール配色",
+	"theme.saveFailed":
+		"カラーテーマを保存できませんでした。ブラウザーの保存設定を確認してください。",
+	"theme.system": "システムに合わせる",
+	"theme.systemDescription": "OSの外観設定に自動で連動",
+	"collectionBulkActions.selectHint":
+		"選択するメディアをクリック（Shift+クリックで範囲選択）",
+	"searchToolbar.activeFilters": "適用中の条件",
+	"searchToolbar.gridDensity": "サムネイルサイズ",
+	"searchToolbar.gridDensityCompact": "小",
+	"searchToolbar.gridDensityCompactLabel": "小（高密度）",
+	"searchToolbar.gridDensityDefault": "中",
+	"searchToolbar.gridDensityDefaultLabel": "中（標準）",
+	"searchToolbar.gridDensityLarge": "大",
+	"searchToolbar.gridDensityLargeLabel": "大（ゆったり）",
+	"searchToolbar.advancedConditionSummary": "詳細条件 ({count}件)",
+	"searchToolbar.removeAdvancedCondition": "詳細条件を解除",
+	"searchToolbar.removeSourceFilter": "ソース絞り込み「{name}」を解除",
+	"searchToolbar.sourcePrefix": "source",
+	"sortControls.sortAscending": "昇順で並び替え",
+	"sortControls.sortDescending": "降順で並び替え",
+	"sortControls.clickToToggleOrder": "再クリックで昇順・降順を切り替え",
+	"sourceMediaGrid.deselectValue": "{value0}の選択を解除",
+	"searchComposer.tagPostCount": "{count}件",
 });

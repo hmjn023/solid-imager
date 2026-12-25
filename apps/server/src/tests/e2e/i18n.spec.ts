@@ -128,7 +128,7 @@ test("English preferences render correctly on the first visit without hydration 
 		page.getByRole("combobox", { name: "Search media", exact: true }),
 	).toBeVisible();
 	await expect(page.locator("html")).toHaveAttribute("lang", "en");
-	await page.goto("/config");
+	await page.getByRole("link", { name: "Settings", exact: true }).click();
 	await waitForAppHydration(page);
 	await page.getByRole("tab", { name: /Interface/ }).click();
 	await page.getByLabel("Display language", { exact: true }).click();

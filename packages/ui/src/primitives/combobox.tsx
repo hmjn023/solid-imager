@@ -395,16 +395,16 @@ function VirtualComboboxList(props: { items: Sdk.ListData<unknown> }) {
 				class="relative w-full virtualized-combobox-list"
 				style={{ "--combobox-list-height": `${virtualizer.getTotalSize()}px` }}
 			>
-				<For each={virtualizer.getVirtualItems()}>
+				<For each={virtualizer.getVirtualItems()} keyed={(row) => row.key}>
 					{(row) => (
 						<div
 							class="absolute top-0 left-0 w-full virtualized-combobox-row"
 							style={{
-								"--combobox-row-height": `${row.size}px`,
-								"--combobox-row-offset": `${row.start}px`,
+								"--combobox-row-height": `${row().size}px`,
+								"--combobox-row-offset": `${row().start}px`,
 							}}
 						>
-							{context.renderItem(keys()[row.index] ?? "", row.index)}
+							{context.renderItem(keys()[row().index] ?? "", row().index)}
 						</div>
 					)}
 				</For>

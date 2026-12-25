@@ -96,6 +96,7 @@ export {
 	recordSourceChange,
 	claimSourceSync,
 	renewSourceSync,
+	registrationProgress,
 	finishSourceSync,
 } from "./repositories/source-sync";
 export {

@@ -107,7 +107,7 @@ async function loadDevApi() {
 		await runtimeImport(serverModuleUrl("scripts/e2e-external-viewer.ts"));
 	const [
 		{ handleApiRequest },
-		{ initServices, startBackgroundWorker, ensurePgliteReady },
+		{ initServices, startBackgroundWorker, prepareServer },
 		{ logger },
 	] = await Promise.all([
 		runtimeImport<typeof import("./src/infrastructure/api/http-handler")>(
@@ -120,7 +120,7 @@ async function loadDevApi() {
 			serverModuleUrl("src/infrastructure/logger.ts"),
 		),
 	]);
-	await ensurePgliteReady();
+	await prepareServer();
 	const handle = (request: Request) => handleApiRequest(request, initServices);
 	return {
 		handle: toNodeHandler(handle),

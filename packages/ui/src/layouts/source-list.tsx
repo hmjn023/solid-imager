@@ -1,7 +1,7 @@
-import { getLocale, t } from "@solid-imager/i18n";
+import { t } from "@solid-imager/i18n";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { Link, useLocation } from "@tanstack/solid-router";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import { Button } from "../primitives/button";
 import {
 	Collapsible,
@@ -25,6 +25,7 @@ import {
 } from "../workspace/icons";
 import { sourceTypeLabel } from "../shared/display-labels";
 import { SidebarTooltip } from "./sidebar-tooltip";
+import { sourceSyncDetail, SYNC_MINUTE_MS } from "./source-sync-timestamp";
 
 export type SourceListProps = {
 	expanded: boolean;
@@ -37,30 +38,19 @@ export type SourceListProps = {
 	onSyncSource: (source: SafeMediaSource) => void;
 };
 
-const syncDateFormatOptions = {
-	dateStyle: "short",
-	timeStyle: "short",
-} as const;
-const syncDateFormatters = {
-	ja: new Intl.DateTimeFormat("ja", syncDateFormatOptions),
-	en: new Intl.DateTimeFormat("en", syncDateFormatOptions),
-};
-
-function sourceSyncDetail(source: SafeMediaSource): string {
-	if (source.syncStatus === "syncing") return t("sourceList.syncing");
-	if (source.syncStatus === "error") {
-		return source.lastSyncError
-			? t("useManagerPage.errorValue", { value0: String(source.lastSyncError) })
-			: t("sourceList.syncError");
-	}
-	if (source.lastSyncCompletedAt) {
-		return t("sourceList.lastSyncValue", {
-			value0: syncDateFormatters[getLocale()].format(
-				source.lastSyncCompletedAt,
-			),
-		});
-	}
-	return t("sourceList.notSynced");
+function SourceSyncLabel(props: {
+	source: SafeMediaSource;
+	nowMs: number | null;
+}) {
+	const syncDetail = () => sourceSyncDetail(props.source, props.nowMs);
+	return (
+		<span
+			class="mt-0.5 block truncate text-label-xs text-muted-foreground tabular-nums"
+			title={syncDetail().title}
+		>
+			{syncDetail().text}
+		</span>
+	);
 }
 
 function SourceActions(props: {
@@ -105,6 +95,15 @@ function SourceActions(props: {
 
 export function SourceList(props: SourceListProps) {
 	const [sourcesOpen, setSourcesOpen] = createSignal(true);
+	const [nowMs, setNowMs] = createSignal<number | null>(null);
+	onSettled(() => {
+		setNowMs(Date.now());
+		const timer = window.setInterval(
+			() => setNowMs(Date.now()),
+			SYNC_MINUTE_MS,
+		);
+		return () => window.clearInterval(timer);
+	});
 	const currentSourceId = useLocation({
 		select: ({ pathname }) => {
 			const match = /^\/sources\/([^/]+)/.exec(pathname);
@@ -138,7 +137,8 @@ export function SourceList(props: SourceListProps) {
 				>
 					<Database aria-hidden="true" class="shrink-0" size={18} />
 					<span
-						class={cn("min-w-0 flex-1 truncate", { hidden: !props.expanded })}
+						class="workspace-nav-label min-w-0 flex-1 truncate"
+						aria-hidden={props.expanded ? undefined : "true"}
 					>
 						{t("sourceList.sources")}
 					</span>
@@ -155,7 +155,7 @@ export function SourceList(props: SourceListProps) {
 				<TooltipContent>{t("sourceList.sources")}</TooltipContent>
 			</SidebarTooltip>
 			<CollapsibleContent>
-				<div class="ml-4 max-h-menu-source overflow-y-auto overscroll-contain border-border border-l py-1 pl-2 scrollbar-stable">
+				<div class="ml-4 border-border border-l py-1 pl-2">
 					<Show
 						fallback={
 							<p class="px-2 py-3 text-muted-foreground text-xs">
@@ -205,12 +205,7 @@ export function SourceList(props: SourceListProps) {
 												),
 											})}
 										</span>
-										<span
-											class="mt-0.5 block truncate text-label-xs text-muted-foreground"
-											title={source().lastSyncError ?? undefined}
-										>
-											{sourceSyncDetail(source())}
-										</span>
+										<SourceSyncLabel nowMs={nowMs()} source={source()} />
 									</Link>
 									<SourceActions
 										onDelete={() => props.onDeleteSource(source())}

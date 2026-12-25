@@ -58,7 +58,7 @@ function mapState(row: typeof states.$inferSelect) {
 }
 
 // Match cascade deletion order: source, media, processing state. Recheck membership under lock.
-async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
+async function readInputs(tx: DrizzleExecutor, ids: string[], task: MediaTask) {
 	const [source] = await tx
 		.select({
 			id: mediaSources.id,
@@ -67,11 +67,11 @@ async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
 		})
 		.from(mediaSources)
 		.where(
-			sql`${mediaSources.id}=(select ${medias.mediaSourceId} from ${medias} where ${medias.id}=${id})`,
+			sql`${mediaSources.id}=(select ${medias.mediaSourceId} from ${medias} where ${medias.id}=${ids[0]})`,
 		)
 		.for("share");
-	if (source?.type !== "local") return null;
-	const [media] = await tx
+	if (source?.type !== "local") return [];
+	const rows = await tx
 		.select({
 			mediaId: medias.id,
 			sourceId: medias.mediaSourceId,
@@ -81,14 +81,21 @@ async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
 			modifiedAtEpoch: vectorStamp,
 		})
 		.from(medias)
-		.where(eq(medias.id, id))
+		.where(and(inArray(medias.id, ids), eq(medias.mediaSourceId, source.id)))
+		.orderBy(medias.id)
 		.for("update");
-	if (!media || media.sourceId !== source.id) return null;
-	return mediaTaskInputSchema.parse({
-		...media,
-		sourcePath: localConnectionSchema.parse(source.connection).path,
-		task,
-	});
+	const sourcePath = localConnectionSchema.parse(source.connection).path;
+	return rows.map((media) =>
+		mediaTaskInputSchema.parse({
+			...media,
+			sourcePath,
+			task,
+		}),
+	);
+}
+
+async function readInput(tx: DrizzleExecutor, id: string, task: MediaTask) {
+	return (await readInputs(tx, [id], task))[0] ?? null;
 }
 
 async function enqueue(
@@ -142,6 +149,64 @@ async function lockClaim(tx: DrizzleExecutor, claim: MediaProcessingClaim) {
 }
 const LIVE = sql`${states.leaseExpiresAt} > clock_timestamp()`;
 const EXPIRED = sql`${states.leaseExpiresAt} <= statement_timestamp()`;
+// Lock in the same order as complete(). Recheck ticket, revision and
+// expiry after the batched writes. Any mismatch rolls the whole group back.
+export async function lockAiTickets(
+	tx: DrizzleExecutor,
+	claims: MediaProcessingClaim[],
+) {
+	const { task } = claims[0].input;
+	if (task.kind !== "tagging" && task.kind !== "ccip")
+		throw new Error("Unexpected AI task");
+	if (task.kind === "tagging") await lockTagNames(tx, true);
+	const ids = claims.map((c) => c.input.mediaId);
+	const inputs = await readInputs(tx, ids, task);
+	const byId = new Map(inputs.map((input) => [input.mediaId, revision(input)]));
+	if (
+		claims.some(
+			(c) =>
+				byId.get(c.input.mediaId) !== c.requestedRevision ||
+				revision(c.input) !== c.requestedRevision,
+		)
+	)
+		throw new Error("AI input changed");
+	const keys = sql.join(
+		claims.map(
+			(c) =>
+				sql`(${c.input.mediaId}::uuid,${c.ticketId}::uuid,${c.claimToken}::uuid,${c.requestedRevision})`,
+		),
+		sql`,`,
+	);
+	const current = and(
+		eq(states.taskKind, task.kind),
+		eq(states.status, "in_progress"),
+		LIVE,
+		sql`(${states.mediaId},${states.ticketId},${states.claimToken},${states.requestedRevision}) IN (${keys})`,
+	);
+	const locked = await tx
+		.select({ id: states.mediaId })
+		.from(states)
+		.where(current)
+		.orderBy(states.mediaId)
+		.for("update");
+	if (locked.length !== claims.length) throw new Error("AI ticket lost");
+	return async () => {
+		const done = await tx
+			.update(states)
+			.set({
+				...RELEASE,
+				status: "ready",
+				ticketId: null,
+				completedRevision: states.requestedRevision,
+				lastError: null,
+				updatedAt: NOW,
+			})
+			.where(current)
+			.returning({ id: states.mediaId });
+		if (done.length !== claims.length) throw new Error("AI ticket expired");
+	};
+}
+
 function failure(error: string, retryable: boolean) {
 	const retry = sql`${retryable} AND ${states.attemptCount}<${MAX_ATTEMPTS}`;
 	return {
@@ -233,14 +298,12 @@ export function createMediaProcessingStateRepository(
 			if (entries.length)
 				await tx.insert(states).values(entries).onConflictDoNothing();
 		},
-		async claimTicket(mediaId, task, ticketId, token, transaction) {
+		async claimTicket(mediaId, tasks, ticketId, token, transaction) {
+			if (!tasks.length) return [];
 			const tx = requireJobTransaction(transaction);
-			const input = await readInput(tx, mediaId, task);
-			if (!input) throw new Error("Local media required for processing");
-			const requestedRevision = revision(input);
+			const snapshot = await readInput(tx, mediaId, tasks[0]);
+			if (!snapshot) throw new Error("Local media required for processing");
 			const next = {
-				input,
-				requestedRevision,
 				ticketId,
 				status: "in_progress",
 				availableAt: null,
@@ -251,20 +314,39 @@ export function createMediaProcessingStateRepository(
 				lastError: null,
 				updatedAt: NOW,
 			};
-			const [row] = await tx
+			const rows = await tx
 				.insert(states)
-				.values({ ...next, mediaId, taskKind: task.kind, attemptCount: 1 })
+				.values(
+					tasks.map((task) => {
+						const input = { ...snapshot, task };
+						return {
+							...next,
+							mediaId,
+							taskKind: task.kind,
+							input,
+							requestedRevision: revision(input),
+							attemptCount: 1,
+						};
+					}),
+				)
 				.onConflictDoUpdate({
 					target: [states.mediaId, states.taskKind],
 					set: {
 						...next,
-						attemptCount: sql`case when ${states.ticketId}=${ticketId} and ${states.requestedRevision}=${requestedRevision} then ${states.attemptCount}+1 else 1 end`,
+						input: sql`excluded.input`,
+						requestedRevision: sql`excluded.requested_revision`,
+						attemptCount: sql`case when ${states.ticketId}=${ticketId} and ${states.requestedRevision}=excluded.requested_revision then ${states.attemptCount}+1 else 1 end`,
 					},
-					setWhere: sql`${states.status}<>'in_progress' or ${states.ticketId}=${ticketId} or ${states.leaseExpiresAt} <= clock_timestamp() or ${states.requestedRevision}<>${requestedRevision}`,
+					setWhere: sql`${states.status}<>'in_progress' or ${states.ticketId}=${ticketId} or ${states.leaseExpiresAt} <= clock_timestamp() or ${states.requestedRevision}<>excluded.requested_revision`,
 				})
 				.returning();
-			if (!row) return null;
-			return mediaProcessingClaimSchema.parse(mapState(row));
+			if (rows.length !== tasks.length) return null;
+			// RETURNING does not guarantee input order.
+			return tasks.map((task) => {
+				const row = rows.find((item) => item.taskKind === task.kind);
+				if (!row) throw new Error("Missing claimed media task");
+				return mediaProcessingClaimSchema.parse(mapState(row));
+			});
 		},
 		async list(mediaId) {
 			return (
@@ -429,7 +511,9 @@ export function createMediaProcessingStateRepository(
 				.where(
 					and(
 						sql`${states.ticketId} is not null`,
-						sql`((${states.status}='in_progress' and ${EXPIRED}) or (${states.status}='pending' and not exists(select 1 from active_runs j where j.id=${states.ticketId} and j.status in ('pending','in_progress'))))`,
+						sql`((${states.status}='in_progress' and ${EXPIRED}) or ${states.status}='pending')`,
+						// A different worker may sweep stages before the owning job is requeued.
+						sql`not exists(select 1 from active_runs j where j.id=${states.ticketId} and j.status in ('pending','in_progress'))`,
 					),
 				)
 				.orderBy(states.leaseExpiresAt, states.mediaId, states.taskKind)

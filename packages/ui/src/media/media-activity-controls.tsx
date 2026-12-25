@@ -1,3 +1,4 @@
+import Heart from "@lucide/solid/icons/heart";
 import Star from "@lucide/solid/icons/star";
 import { getLocale, t } from "@solid-imager/i18n";
 import type {
@@ -7,9 +8,21 @@ import type {
 } from "@solid-imager/core/media";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Rating, RatingItem } from "@ui-sdk/solid/rating";
-import { createUniqueId, onSettled, Show } from "solid-js";
+import {
+	createEffect,
+	createUniqueId,
+	onSettled,
+	Show,
+	useContext,
+} from "solid-js";
 import { v7 as uuidv7 } from "uuid";
 import { Button } from "../primitives/button";
+import {
+	MediaDetailMetadataActiveContext,
+	MediaDetailPlaceholderContext,
+	shouldIgnoreDetailShortcut,
+	useDetailShortcutPreferences,
+} from "./media-detail-layout";
 import {
 	mediaDetailsQueryKeys,
 	searchQueryKeys,
@@ -37,6 +50,26 @@ export function ActivityControlsSection(props: {
 	visitError?: { onRetry: () => void };
 }) {
 	const ratingLabelId = createUniqueId();
+	let heart: SVGSVGElement | undefined;
+	let initialized = false;
+	createEffect(
+		() => props.favorite,
+		(favorite) => {
+			const added = initialized && favorite;
+			initialized = true;
+			if (
+				!added ||
+				!heart ||
+				matchMedia("(prefers-reduced-motion: reduce)").matches
+			)
+				return;
+			const animation = heart.animate(
+				[{ scale: 0.8 }, { scale: 1.28, offset: 0.42 }, { scale: 1 }],
+				{ duration: 240, easing: "ease-out" },
+			);
+			return () => animation.cancel();
+		},
+	);
 	const saveRating = (score: number | null) => {
 		const nextRating = score ?? 0;
 		if (nextRating !== props.rating) props.onRatingChange(nextRating);
@@ -53,15 +86,41 @@ export function ActivityControlsSection(props: {
 					disabled={props.pending}
 					onChange={props.onFavoriteChange}
 					pressed={props.favorite}
+					title={t("mediaActivityControls.favoriteShortcutHint")}
 					variant="outline"
 				>
-					<span aria-hidden="true">{props.favorite ? "♥" : "♡"}</span>{" "}
-					{t("mediaActivityControls.favorite")}
+					<Heart
+						aria-hidden="true"
+						ref={(element) => {
+							heart = element;
+						}}
+						class="size-4"
+						fill={props.favorite ? "currentColor" : "none"}
+					/>
+					<span>{t("mediaActivityControls.favorite")}</span>
+					<kbd
+						aria-hidden="true"
+						class="hidden rounded border border-current/25 px-1 font-sans text-label-xs opacity-75 sm:inline-flex"
+					>
+						{t("mediaActivityControls.favoriteShortcutKey")}
+					</kbd>
 				</Toggle>
 			</div>
-			<div class="flex flex-wrap items-center gap-x-1">
-				<span class="w-full text-muted-foreground text-xs" id={ratingLabelId}>
-					{t("sortOptions.rating")}
+			<div
+				class="flex flex-wrap items-center gap-x-1"
+				title={t("mediaActivityControls.ratingShortcutHint")}
+			>
+				<span
+					class="flex w-full items-center gap-1.5 text-muted-foreground text-xs"
+					id={ratingLabelId}
+				>
+					<span>{t("sortOptions.rating")}</span>
+					<kbd
+						aria-hidden="true"
+						class="hidden rounded border border-border bg-muted px-1 font-sans text-label-xs text-muted-foreground sm:inline-flex"
+					>
+						1–5
+					</kbd>
 				</span>
 				<Rating
 					aria-disabled={props.pending ? "true" : undefined}
@@ -139,6 +198,9 @@ export function MediaActivityControls(props: {
 	api: MediaActivityApi;
 }) {
 	const client = useQueryClient();
+	const isPlaceholder = useContext(MediaDetailPlaceholderContext);
+	const isMetadataActive = useContext(MediaDetailMetadataActiveContext);
+	const shortcutPreferences = useDetailShortcutPreferences();
 	const location = () => ({
 		sourceId: props.media.mediaSourceId,
 		mediaId: props.media.id,
@@ -169,6 +231,9 @@ export function MediaActivityControls(props: {
 	};
 
 	const visit = useMutation(() => ({
+		// Release the inspector promptly. Pending visits reschedule this timer,
+		// so avoid a zero-delay loop while offline or waiting for a retry.
+		gcTime: 250,
 		meta: { showGlobalActivity: false },
 		mutationFn: (input: MediaLocation & { viewId: string }) =>
 			props.api.recordView(input),
@@ -176,12 +241,16 @@ export function MediaActivityControls(props: {
 		onSuccess: ({ viewCount, lastViewedAt }, input) =>
 			refresh(input, { viewCount, lastViewedAt }),
 	}));
-	// Only a mounted detail inspector represents a visit. Prefetches and query refreshes are reads.
-	onSettled(() => {
-		void visit
-			.mutate({ ...location(), viewId: uuidv7() })
-			.catch(() => undefined);
-	});
+	// Only a mounted detail inspector with resolved details represents a visit.
+	let recordedVisit = false;
+	createEffect(
+		() => (isPlaceholder() ? undefined : location()),
+		(target) => {
+			if (!target || recordedVisit) return;
+			recordedVisit = true;
+			void visit.mutate({ ...target, viewId: uuidv7() }).catch(() => undefined);
+		},
+	);
 
 	const save = useMutation(() => ({
 		mutationFn: (input: MediaLocation & { data: MediaPreferencesPatch }) =>
@@ -193,7 +262,7 @@ export function MediaActivityControls(props: {
 	}));
 	let savingPreferences = false;
 	const savePreferences = async (data: MediaPreferencesPatch) => {
-		if (savingPreferences) return;
+		if (savingPreferences || isPlaceholder()) return;
 		savingPreferences = true;
 		try {
 			await save.mutate({ ...location(), data });
@@ -204,13 +273,43 @@ export function MediaActivityControls(props: {
 		}
 	};
 	const rating = () => props.media.activity?.rating ?? 0;
+	const favorite = () => props.media.activity?.favorite ?? false;
 	const lastViewed = () => props.media.activity?.lastViewedAt;
+
+	onSettled(() => {
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (
+				savingPreferences ||
+				save.isPending ||
+				isPlaceholder() ||
+				!isMetadataActive() ||
+				shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
+			) {
+				return;
+			}
+			const key = event.key.toLowerCase();
+			if (key === "f") {
+				event.preventDefault();
+				void savePreferences({ favorite: !favorite() });
+				return;
+			}
+			if (event.key >= "1" && event.key <= "5") {
+				const nextRating = Number(event.key);
+				event.preventDefault();
+				if (nextRating !== rating()) {
+					void savePreferences({ rating: nextRating });
+				}
+			}
+		};
+		window.addEventListener("keydown", handleKeyDown);
+		return () => window.removeEventListener("keydown", handleKeyDown);
+	});
 
 	return (
 		<ActivityControlsSection
-			favorite={props.media.activity?.favorite ?? false}
+			favorite={favorite()}
 			rating={rating()}
-			pending={save.isPending}
+			pending={save.isPending || isPlaceholder()}
 			viewCount={props.media.activity?.viewCount ?? 0}
 			lastViewed={lastViewed()}
 			onFavoriteChange={(favorite) => void savePreferences({ favorite })}

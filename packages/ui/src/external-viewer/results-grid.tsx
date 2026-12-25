@@ -1,5 +1,7 @@
+import RotateCcw from "@lucide/solid/icons/rotate-ccw";
 import { t } from "@solid-imager/i18n";
-import { createMemo, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
+import { Button } from "../primitives/button";
 import { MediaGridTile } from "../media/media-grid-item";
 import { isPlainPrimaryClick } from "../media/media-grid-item-link";
 import {
@@ -12,6 +14,43 @@ import {
 	ThumbnailImage,
 	type StaticThumbnailSource,
 } from "../media/thumbnail-image";
+
+function appendRetryParam(url: string, attempt: number): string {
+	if (attempt <= 0 || !/^https?:/i.test(url)) return url;
+	try {
+		const parsed = new URL(url);
+		parsed.searchParams.set("_retry", String(attempt));
+		return parsed.href;
+	} catch {
+		return url;
+	}
+}
+
+function withRetryAttempt(
+	source: StaticThumbnailSource | null,
+	attempt: number,
+): StaticThumbnailSource | null {
+	if (!source || attempt <= 0) return source;
+	const srcSet = source.srcSet
+		?.split(",")
+		.map((entry) => {
+			const trimmed = entry.trim();
+			const space = trimmed.search(/\s+/);
+			if (space < 0) return appendRetryParam(trimmed, attempt);
+			return (
+				appendRetryParam(trimmed.slice(0, space), attempt) +
+				trimmed.slice(space)
+			);
+		})
+		.join(", ");
+	return {
+		url: appendRetryParam(source.url, attempt),
+		...(srcSet ? { srcSet } : {}),
+		...(source.fallbackUrl
+			? { fallbackUrl: appendRetryParam(source.fallbackUrl, attempt) }
+			: {}),
+	};
+}
 
 export type ViewerGridItemDescription = {
 	title: string;
@@ -59,51 +98,93 @@ export function ViewerResultsGrid<T extends { id: number }>(
 			}
 			renderItem={(post, imageLoadPolicy) => {
 				const item = createMemo(() => props.describe(post));
+				const [failed, setFailed] = createSignal(false);
+				const [retryAttempt, setRetryAttempt] = createSignal(0);
+				createEffect(
+					() => `${post.id}:${item().thumbnail?.url ?? ""}`,
+					() => {
+						setFailed(false);
+						setRetryAttempt(0);
+					},
+				);
+				const thumbnailSource = createMemo(() =>
+					withRetryAttempt(item().thumbnail, retryAttempt()),
+				);
+				const canRetry = () => failed() && Boolean(item().thumbnail);
+				const handleRetry = (event: MouseEvent) => {
+					event.preventDefault();
+					event.stopPropagation();
+					setFailed(false);
+					setRetryAttempt((attempt) => attempt + 1);
+				};
 				return (
-					<MediaGridTile
-						id={String(post.id)}
-						title={item().title}
-						info={item().info}
-						width={item().width}
-						height={item().height}
-						href={props.postHref(post.id)}
-						hasThumbnail={!!item().thumbnail}
-						imageLoadPolicy={imageLoadPolicy}
-						fallbackLabel={t("importReviewModal.noPreview")}
-						linkComponent={(link) => (
-							<a
-								class={link.class}
-								data-media-id={link["data-media-id"]}
-								href={link.href}
-								aria-label={item().title + t("resultsGrid.open")}
-								onClick={(event) => {
-									if (!isPlainPrimaryClick(event)) return;
-									event.preventDefault();
-									props.onOpenPost(post.id);
-								}}
+					<div class="relative w-full">
+						<MediaGridTile
+							id={String(post.id)}
+							title={item().title}
+							info={item().info}
+							width={item().width}
+							height={item().height}
+							href={props.postHref(post.id)}
+							hasThumbnail={!!item().thumbnail}
+							imageLoadPolicy={imageLoadPolicy}
+							fallbackLabel={t("importReviewModal.noPreview")}
+							linkComponent={(link) => (
+								<a
+									class={link.class}
+									data-media-id={link["data-media-id"]}
+									href={link.href}
+									aria-label={item().title + t("resultsGrid.open")}
+									onClick={(event) => {
+										if (!isPlainPrimaryClick(event)) return;
+										event.preventDefault();
+										props.onOpenPost(post.id);
+									}}
+								>
+									<Show when={item().badge}>
+										{(badge) => (
+											<span
+												aria-hidden="true"
+												class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-foreground/75 px-1.5 py-0.5 font-medium text-background text-label-sm leading-none tabular-nums"
+											>
+												{badge()}
+											</span>
+										)}
+									</Show>
+									{link.children}
+								</a>
+							)}
+							renderThumbnail={(thumbnail) => (
+								<ThumbnailImage
+									{...thumbnail}
+									referrerPolicy="no-referrer"
+									showErrorIcon={failed()}
+									showLoadingShimmer
+									onTerminalError={() => setFailed(true)}
+									fallback={
+										failed()
+											? t("resultsGrid.thumbnailLoadFailed")
+											: t("importReviewModal.noPreview")
+									}
+									source={thumbnailSource()}
+								/>
+							)}
+						/>
+						<Show when={canRetry()}>
+							<Button
+								aria-label={t("resultsGrid.retryThumbnail")}
+								class="absolute top-2 left-2 z-20 h-7 gap-1 rounded-md border border-border bg-background/90 px-2 text-foreground text-label-sm shadow-sm backdrop-blur-sm hover:bg-background"
+								onClick={handleRetry}
+								size="sm"
+								title={t("resultsGrid.retryThumbnail")}
+								type="button"
+								variant="outline"
 							>
-								<Show when={item().badge}>
-									{(badge) => (
-										<span
-											aria-hidden="true"
-											class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-foreground/75 px-1.5 py-0.5 font-medium text-background text-label-sm leading-none tabular-nums"
-										>
-											{badge()}
-										</span>
-									)}
-								</Show>
-								{link.children}
-							</a>
-						)}
-						renderThumbnail={(thumbnail) => (
-							<ThumbnailImage
-								{...thumbnail}
-								referrerPolicy="no-referrer"
-								fallback={t("importReviewModal.noPreview")}
-								source={item().thumbnail}
-							/>
-						)}
-					/>
+								<RotateCcw aria-hidden="true" size={12} />
+								<span>{t("actions.retry")}</span>
+							</Button>
+						</Show>
+					</div>
 				);
 			}}
 		/>

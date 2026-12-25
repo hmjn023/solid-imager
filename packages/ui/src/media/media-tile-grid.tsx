@@ -25,8 +25,11 @@ import {
 } from "./scroll-thumbnail-queue";
 import { MediaGridLinkScope } from "./media-grid-item-link";
 import {
+	getMediaGridClassName,
 	getMediaGridColumnCount,
-	mediaGridClassName,
+	getMediaGridGapPx,
+	getRootFontSizePx,
+	type MediaGridDensity,
 } from "../primitives/skeleton";
 import {
 	getCollectionNavigationIndex,
@@ -34,7 +37,6 @@ import {
 } from "../workspace/collection-navigation";
 
 const VIRTUALIZATION_THRESHOLD = 100;
-const GRID_GAP_PX = 12;
 const WINDOW_VIRTUAL_ROWS_OVERSCAN = 4;
 const ELEMENT_PREFETCH_ROWS = 2;
 const ELEMENT_RETAIN_ROWS = 1;
@@ -44,7 +46,7 @@ const THUMBNAIL_SCROLL_IDLE_MS = 48;
 // the number of mounted grid items.
 const LOAD_MORE_ROWS_AHEAD = 12;
 const INITIAL_PRIORITY_ROWS = 2;
-const INITIAL_GRID_ITEMS = 24;
+const INITIAL_GRID_ITEMS = 36;
 const FOCUS_RESTORE_FRAME_LIMIT = 6;
 
 export const HIGH_PRIORITY_THUMBNAILS = 2;
@@ -75,6 +77,7 @@ export type MediaGridHandle<Id> = {
 
 type TileGridProps<T extends { id: string | number }> = {
 	items: readonly T[];
+	density?: MediaGridDensity;
 	itemAspectRatio?: number;
 	scrollMode?: "element" | "window";
 	enableVirtualization?: boolean;
@@ -100,6 +103,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 ) {
 	const [windowWidth, setWindowWidth] = createSignal(0);
 	const [mediaGridWidth, setMediaGridWidth] = createSignal(0);
+	const [rootFontSizePx, setRootFontSizePx] = createSignal(16);
 	const [scrollElement, setScrollElement] = createSignal<HTMLElement | null>(
 		null,
 	);
@@ -117,16 +121,20 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	let focusRequest = 0;
 	let disposed = false;
 
+	const density = () => props.density ?? "default";
+	const gridGapPx = () => getMediaGridGapPx(density(), rootFontSizePx());
+	const gridClassName = () => getMediaGridClassName(density());
+
 	const columnCount = createMemo(() => {
 		const width = mediaGridWidth() || windowWidth();
-		return getMediaGridColumnCount(width);
+		return getMediaGridColumnCount(width, density(), rootFontSizePx());
 	});
 
 	const mediaItemWidth = createMemo(() => {
 		const width = mediaGridWidth();
 		const columns = columnCount();
 		if (!(width > 0 && columns > 0)) return 0;
-		return Math.max((width - GRID_GAP_PX * (columns - 1)) / columns, 0);
+		return Math.max((width - gridGapPx() * (columns - 1)) / columns, 0);
 	});
 
 	const mediaItemHeight = createMemo(() => {
@@ -159,7 +167,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			const height = mediaItemHeight() || 320;
 			return () => height;
 		},
-		gap: GRID_GAP_PX,
+		get gap() {
+			return gridGapPx();
+		},
 		getItemKey: (index) => index,
 		overscan: WINDOW_VIRTUAL_ROWS_OVERSCAN,
 		get scrollMargin() {
@@ -178,14 +188,11 @@ export function MediaTileGrid<T extends { id: string | number }>(
 					? "fast"
 					: "slow"
 				: "idle";
-			if (
-				thumbnailQueue.update(
-					virtualizer.range,
-					motion,
-					virtualizer.scrollDirection,
-				)
-			)
-				scheduleThumbnails();
+			thumbnailQueue.update(
+				virtualizer.range,
+				motion,
+				virtualizer.scrollDirection,
+			);
 		});
 	};
 
@@ -209,7 +216,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			const height = mediaItemHeight() || 320;
 			return () => height;
 		},
-		gap: GRID_GAP_PX,
+		get gap() {
+			return gridGapPx();
+		},
 		getItemKey: (index) => index,
 		overscan: 0,
 		isScrollingResetDelay: THUMBNAIL_SCROLL_IDLE_MS,
@@ -256,14 +265,18 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			props.items.length > VIRTUALIZATION_THRESHOLD &&
 			mediaItemWidth() > 0,
 	);
+	// Hydrate the first screen in place, then append off-screen tiles. Avoid
+	// replacing the first page with virtual rows during hydration.
+	const [firstFrame, setFirstFrame] = createSignal(false);
 	const virtualizationPending = createMemo(
 		() =>
 			props.enableVirtualization &&
-			props.items.length > VIRTUALIZATION_THRESHOLD &&
-			!shouldVirtualize(),
+			props.items.length > INITIAL_GRID_ITEMS &&
+			(!firstFrame() ||
+				(props.items.length > VIRTUALIZATION_THRESHOLD && !shouldVirtualize())),
 	);
-	const rowStride = () => mediaItemHeight() + GRID_GAP_PX;
-	const totalVirtualHeight = () => rowCount() * rowStride() - GRID_GAP_PX;
+	const rowStride = () => mediaItemHeight() + gridGapPx();
+	const totalVirtualHeight = () => rowCount() * rowStride() - gridGapPx();
 
 	// While the virtualizer attaches to a new scroll container, display the
 	// estimated viewport at its real scroll position instead of blanking it.
@@ -368,6 +381,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	const updateMediaGridMetrics = () => {
 		if (!mediaGridRef) return;
+		setRootFontSizePx(getRootFontSizePx());
 		const gridRect = mediaGridRef.getBoundingClientRect();
 		setMediaGridWidth(gridRect.width);
 		const resolvedScrollElement = resolveScrollElement();
@@ -392,11 +406,14 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	};
 
 	onSettled(() => {
+		const initialFrame = requestAnimationFrame(() => setFirstFrame(true));
+		setRootFontSizePx(getRootFontSizePx());
 		setWindowWidth(window.innerWidth);
 		setScrollElement(resolveScrollElement());
 		updateMediaGridMetrics();
 
 		const handleResize = () => {
+			setRootFontSizePx(getRootFontSizePx());
 			setWindowWidth(window.innerWidth);
 			scheduleMediaGridMetrics();
 		};
@@ -413,6 +430,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		}
 
 		return () => {
+			cancelAnimationFrame(initialFrame);
 			window.removeEventListener("resize", handleResize);
 			if (metricsFrameId !== undefined) {
 				cancelAnimationFrame(metricsFrameId);
@@ -446,10 +464,12 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		return () => element.removeEventListener("scroll", sample);
 	});
 
-	// Fixed row sizes only need a manual refresh when the estimate changes.
-	createEffect(mediaItemHeight, () => mediaRowVirtualizer().measure(), {
-		defer: true,
-	});
+	// Fixed row sizes only need a manual refresh when the estimate or density changes.
+	createEffect(
+		() => [mediaItemHeight(), density()] as const,
+		() => mediaRowVirtualizer().measure(),
+		{ defer: true },
+	);
 
 	// A virtualization-enabled library can receive a short page. Observe its
 	// footer until row virtualization takes over; ordinary grids have their
@@ -462,6 +482,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				props.enableVirtualization &&
 				mediaItemWidth() > 0 &&
 				!shouldVirtualize() &&
+				!virtualizationPending() &&
 				props.onNearEnd,
 			),
 		rootMargin: "0px 0px 480px",
@@ -546,6 +567,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 
 	async function focusItem(id: T["id"]) {
 		const request = ++focusRequest;
+		let settledRow: number | undefined;
 		for (
 			let attempt = 0;
 			attempt <= FOCUS_RESTORE_FRAME_LIMIT &&
@@ -560,8 +582,8 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				const viewport = scrollElement()?.getBoundingClientRect();
 				const rect = tile.getBoundingClientRect();
 				if (
-					rect.bottom <= (viewport?.top ?? 0) ||
-					rect.top >= (viewport?.bottom ?? window.innerHeight)
+					rect.top < (viewport?.top ?? 0) ||
+					rect.bottom > (viewport?.bottom ?? window.innerHeight)
 				) {
 					tile.scrollIntoView({ block: "nearest", inline: "nearest" });
 				}
@@ -570,10 +592,19 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			}
 			if (shouldVirtualize()) {
 				if (measuredVirtualRows().length) {
-					mediaRowVirtualizer().scrollToIndex(
-						Math.floor(index / columnCount()),
-						{ align: "auto" },
-					);
+					const row = Math.floor(index / columnCount());
+					// Scroll once per target. Solid may mount the tile after the
+					// virtualizer settles, so allow paints without restarting it.
+					if (row !== settledRow) {
+						const reached = await new Promise<boolean>((onSettled) => {
+							mediaRowVirtualizer().scrollToIndex(row, {
+								align: "auto",
+								onSettled,
+							});
+						});
+						if (!reached || disposed || request !== focusRequest) return false;
+						settledRow = row;
+					}
 				} else {
 					const target =
 						props.scrollMode === "element" ? scrollElement() : window;
@@ -657,7 +688,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			<Show
 				when={shouldVirtualize()}
 				fallback={
-					<div class={mediaGridClassName}>
+					<div class={gridClassName()}>
 						<For
 							each={
 								virtualizationPending()
@@ -694,28 +725,29 @@ export function MediaTileGrid<T extends { id: string | number }>(
 					</div>
 				}
 			>
-				<For each={visibleRows()}>
+				<For each={visibleRows()} keyed={(row) => row.index}>
 					{(row) => {
+						const rowIndex = untrack(row).index;
 						return (
 							<div
-								class={`absolute top-0 left-0 w-full ${mediaGridClassName} virtualized-media-row`}
+								class={`absolute top-0 left-0 w-full ${gridClassName()} virtualized-media-row`}
 								style={{
 									"--media-grid-columns": columnCount(),
-									"--media-grid-row-height": `${row.size}px`,
-									"--media-grid-row-offset": `${row.start - scrollMargin()}px`,
+									"--media-grid-row-height": `${row().size}px`,
+									"--media-grid-row-offset": `${row().start - scrollMargin()}px`,
 								}}
 							>
-								<For each={getRowMedia(row.index)}>
+								<For each={getRowMedia(rowIndex)}>
 									{(item, index) =>
 										untrack(() =>
 											props.renderItem(
 												item,
 												props.scrollMode === "element" &&
 													(props.hasThumbnail?.(item) ?? true)
-													? createElementImageLoadPolicy(row.index, index())
+													? createElementImageLoadPolicy(rowIndex, index())
 													: undefined,
 												props.scrollMode === "element" &&
-													row.index < INITIAL_PRIORITY_ROWS,
+													rowIndex < INITIAL_PRIORITY_ROWS,
 											),
 										)
 									}

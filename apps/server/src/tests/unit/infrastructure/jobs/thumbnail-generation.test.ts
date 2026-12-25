@@ -38,6 +38,7 @@ import {
 	generateThumbnail,
 	generateThumbnailForMedia,
 	getThumbnailPath,
+	stageThumbnails,
 } from "~/infrastructure/jobs/thumbnails";
 
 const mediaSourceId = "11111111-1111-4111-8111-111111111111";
@@ -90,6 +91,26 @@ describe("thumbnail generation publication", () => {
 			`${mediaId}.webp`,
 		]);
 	}
+
+	it("discards both private candidates when the input changes while rendering the small thumbnail", async () => {
+		const small = getThumbnailPath(mediaSourceId, mediaId, 256);
+		await fs.mkdir(path.dirname(small), { recursive: true });
+		await fs.writeFile(small, "previous small");
+		mocks.generateThumbnail.mockImplementation(
+			async (from: string, to: string, size: number) => {
+				await fs.copyFile(from, to);
+				if (size === 256) await fs.appendFile(inputPath, "changed");
+			},
+		);
+		await expect(
+			stageThumbnails(inputPath, mediaSourceId, mediaId, "test"),
+		).rejects.toThrow("Media changed during thumbnail generation");
+		expect(await fs.readFile(outputPath, "utf8")).toBe("previous thumbnail");
+		expect(await fs.readFile(small, "utf8")).toBe("previous small");
+		expect((await fs.readdir(path.dirname(outputPath))).sort()).toEqual(
+			[`${mediaId}.webp`, "256"].sort(),
+		);
+	});
 
 	it("publishes a complete thumbnail with the source timestamp and no temporary files", async () => {
 		mocks.generateThumbnail.mockImplementation(

@@ -74,7 +74,8 @@ function includesSpec(specs: string[]): boolean {
 	);
 }
 
-const shouldStartTauriFixture =
+// The shared server builds the SPA in parallel and reserves its API origin.
+const reserveTauriServer =
 	(!projects.length ||
 		projects.some((name) => matchesGlob("tauri", name.toLowerCase()))) &&
 	includesSpec(tauriSpecs);
@@ -85,11 +86,27 @@ const shareEmbeddings =
 	(fullMatrix || includesSpec(["video-ai.spec.ts"])) &&
 	includesSpec(["embedding-search.responsive.spec.ts"]);
 
-if (shouldStartTauriFixture && !tauriBaseURL) {
+if (reserveTauriServer && !tauriBaseURL) {
 	throw new Error(
 		"E2E_TAURI_PORT must be set when running the Tauri E2E fixture.",
 	);
 }
+
+const serverOptions = {
+	cwd: process.cwd(),
+	env: {
+		...getEnvironment(),
+		E2E: "1",
+		E2E_MODE: mode,
+		E2E_PORT: port,
+		E2E_RUNTIME_DIR: runtimeDir,
+	},
+	timeout: mode === "production" ? 240_000 : 120_000,
+	reuseExistingServer: false,
+	gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
+	stdout: "pipe",
+	stderr: "pipe",
+} as const;
 
 export default defineConfig({
 	globalSetup: [
@@ -108,7 +125,7 @@ export default defineConfig({
 		process.argv.slice(3),
 		availableParallelism(),
 	),
-	metadata: { hasTauriServer: shouldStartTauriFixture },
+	metadata: { hasTauriServer: reserveTauriServer },
 	timeout: 120_000,
 	expect: {
 		timeout: 15_000,
@@ -131,6 +148,19 @@ export default defineConfig({
 	projects: [
 		{
 			name: "tauri",
+			// UI mode starts every configured project server, even when --project
+			// excludes Tauri. Only serve the SPA when its build and API are reserved.
+			webServer:
+				reserveTauriServer && tauriBaseURL
+					? {
+							command:
+								mode === "dev"
+									? `bun x vite dev --config src/tests/e2e/tauri-app/vite.config.ts --host 127.0.0.1 --port ${tauriPort} --strictPort`
+									: "bun src/tests/e2e/tauri-app/serve-production.ts",
+							...serverOptions,
+							url: tauriBaseURL,
+						}
+					: undefined,
 			// The SPA is built with a single API origin.
 			workers: 1,
 			testMatch: tauriSpecs.map((spec) => `**/${spec}`),
@@ -208,45 +238,12 @@ export default defineConfig({
 	webServer: [
 		{
 			command: "bun scripts/e2e-server.ts",
-			cwd: process.cwd(),
+			...serverOptions,
 			env: {
-				...getEnvironment(),
-				E2E: "1",
-				E2E_MODE: mode,
-				E2E_PORT: port,
-				E2E_BUILD_TAURI: shouldStartTauriFixture ? "1" : "0",
-				E2E_RUNTIME_DIR: runtimeDir,
+				...serverOptions.env,
+				E2E_BUILD_TAURI: reserveTauriServer ? "1" : "0",
 			},
 			url: mode === "dev" ? `${baseURL}/__e2e_ready` : baseURL,
-			timeout: mode === "production" ? 240_000 : 120_000,
-			reuseExistingServer: false,
-			gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
-			stdout: "pipe",
-			stderr: "pipe",
 		},
-		...(shouldStartTauriFixture
-			? [
-					{
-						command:
-							mode === "dev"
-								? `bun x vite dev --config src/tests/e2e/tauri-app/vite.config.ts --host 127.0.0.1 --port ${tauriPort} --strictPort`
-								: "bun src/tests/e2e/tauri-app/serve-production.ts",
-						cwd: process.cwd(),
-						env: {
-							...getEnvironment(),
-							E2E: "1",
-							E2E_MODE: mode,
-							E2E_PORT: port,
-							E2E_RUNTIME_DIR: runtimeDir,
-						},
-						url: resolvedTauriBaseURL,
-						timeout: mode === "production" ? 240_000 : 120_000,
-						reuseExistingServer: false,
-						gracefulShutdown: { signal: "SIGTERM", timeout: 10_000 },
-						stdout: "pipe" as const,
-						stderr: "pipe" as const,
-					},
-				]
-			: []),
 	],
 });

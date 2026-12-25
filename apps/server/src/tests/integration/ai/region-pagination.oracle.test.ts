@@ -2,7 +2,7 @@ import { regionSearchSchema } from "@solid-imager/core/tagging";
 import { searchRegions } from "@solid-imager/db";
 import { mediaRegions, medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll } from "vitest";
 import { db } from "~/infrastructure/db";
 

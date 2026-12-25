@@ -139,7 +139,7 @@ export class EmbeddingSearchService {
 		const result = await this.deps.store.search(vector, {
 			mediaSourceId: input.mediaSourceId,
 			excludeMediaId,
-			...(scope ? { scope } : {}),
+			...(scope ? { scope, topK: input.topK } : {}),
 			limit: Math.min(input.limit, input.topK - input.offset),
 			offset: input.offset,
 		});

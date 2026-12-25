@@ -1,4 +1,4 @@
-import { createStore } from "solid-js";
+import { createSignal } from "solid-js";
 import { z } from "zod";
 import { getSessionStorage, readUiStorageValue } from "../shared/ui-storage";
 
@@ -56,8 +56,16 @@ function getInitialState(): SourcesState {
 	}
 }
 
-export const [sourcesState, setSourcesState] =
-	createStore<SourcesState>(getInitialState());
+// Positions are one ordered snapshot. A store proxy coalesces delete and
+// reinsert of the same key, losing the recency order used for eviction.
+const [positions, setPositions] = createSignal(
+	getInitialState().scrollPositions,
+);
+export const sourcesState = {
+	get scrollPositions() {
+		return positions();
+	},
+};
 
 export function getScrollKey(
 	mediaSourceId: string,
@@ -87,13 +95,13 @@ export const setScrollPosition = (
 	historyEntryKey?: string,
 ) => {
 	const key = getScrollKey(mediaSourceId, historyEntryKey);
-	setSourcesState((draft) => {
-		const scrollPositions = { ...draft.scrollPositions };
+	setPositions((previous) => {
+		const scrollPositions = { ...previous };
 		// JSON preserves insertion order for history keys. Refresh recency on write.
 		delete scrollPositions[key];
 		scrollPositions[key] = scrollY;
 		trimHistory(scrollPositions);
-		draft.scrollPositions = scrollPositions;
 		persistToStorage(scrollPositions);
+		return scrollPositions;
 	});
 };

@@ -11,6 +11,14 @@ export const newLease = {
 };
 export const releaseLease = { claimToken: null, leaseExpiresAt: null };
 
+// Neither a failed attempt nor a different worker may release the claim until
+// recovery can restore the checkpoint under the original token.
+export const publicationSettled = sql`NOT EXISTS (
+	SELECT 1 FROM media_publications p
+	WHERE NOT p.committed AND p.intent->>'workId' = active_runs.id::text
+	  AND p.intent->>'claimToken' = active_runs.claim_token::text
+)`;
+
 /** Test the clock after acquiring the row lock. A statement can wait past
  * the deadline even when the blocking transaction never changed the row. */
 export function activeClaim(token: string | null | undefined) {

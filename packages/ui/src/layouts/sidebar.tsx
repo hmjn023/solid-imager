@@ -6,7 +6,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import { Button } from "../primitives/button";
-import { ShortcutKbd } from "../shortcuts/shortcut-kbd";
+import { ShortcutHint } from "../shortcuts/shortcut-kbd";
 import {
 	SidebarContent,
 	SidebarFooter,
@@ -92,6 +92,7 @@ export function Sidebar(props: SidebarProps) {
 					: "h-full overflow-y-auto overscroll-contain scrollbar-stable",
 				props.class,
 			)}
+			data-workspace-sidebar
 			data-state={props.expanded ? "expanded" : "collapsed"}
 		>
 			<SidebarHeader>
@@ -118,12 +119,7 @@ export function Sidebar(props: SidebarProps) {
 							<span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
 								<Image aria-hidden="true" size={17} />
 							</span>
-							<strong
-								class={cn(
-									"min-w-0 flex-1 truncate font-semibold text-base text-foreground",
-									{ hidden: !props.expanded },
-								)}
-							>
+							<strong class="workspace-nav-label min-w-0 flex-1 truncate font-semibold text-base text-foreground">
 								{t("sidebar.solidImager")}
 							</strong>
 						</TooltipTrigger>
@@ -177,15 +173,11 @@ export function Sidebar(props: SidebarProps) {
 								variant="outline"
 							>
 								<Search aria-hidden="true" class="shrink-0" size={15} />
-								<span
-									class={cn("min-w-0 flex-1 truncate text-left text-xs", {
-										hidden: !props.expanded,
-									})}
-								>
+								<span class="workspace-nav-label min-w-0 flex-1 truncate text-left text-xs">
 									{t("sidebar.quickActions")}
 								</span>
 								<Show when={props.expanded}>
-									<ShortcutKbd
+									<ShortcutHint
 										class="min-h-5 shrink-0 px-1 text-label-xs"
 										shortcutId="commandPalette"
 									/>
@@ -207,7 +199,7 @@ export function Sidebar(props: SidebarProps) {
 							onClick={props.onNavigate}
 							to={NAVIGATION_ITEMS[0].to}
 						>
-							<ShortcutKbd
+							<ShortcutHint
 								class="min-h-5 text-label-xs"
 								shortcutId={NAVIGATION_ITEMS[0].shortcutId}
 							/>
@@ -313,7 +305,7 @@ export function Sidebar(props: SidebarProps) {
 										<Show when={item.shortcutId && !hasJobsBadge()}>
 											<Show when={item.shortcutId}>
 												{(id) => (
-													<ShortcutKbd
+													<ShortcutHint
 														class="min-h-5 text-label-xs"
 														shortcutId={id()}
 													/>

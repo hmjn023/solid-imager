@@ -17,9 +17,12 @@ import List from "@lucide/solid/icons/list";
 import SquareCheck from "@lucide/solid/icons/square-check";
 import type { JSX } from "@solidjs/web";
 import {
+	lazy,
+	Loading,
 	createEffect,
 	createMemo,
 	createSignal,
+	For,
 	onCleanup,
 	Show,
 } from "solid-js";
@@ -36,12 +39,10 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "../primitives/popover";
+import type { MediaGridDensity } from "../primitives/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "../primitives/toggle-group";
-import {
-	SearchControlPanel,
-	type PresetManagerClient,
-	type SearchSourceSelectController,
-} from "../search/search-control-panel";
+import type { SearchSourceSelectController } from "../search/search-source-select";
+import type { PresetManagerClient } from "../search/search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { getSortLabel } from "../search/sort-options";
 import { SortControls } from "../search/sort-controls";
@@ -64,9 +65,15 @@ import {
 	type SearchToken,
 } from "./search-composer";
 import {
+	getAdvancedConditionChips,
 	parseSemanticSearchDraft,
 	SEARCH_APPLY_DEBOUNCE_MS,
 } from "./search-composer-utils";
+import { SearchTokenChip } from "./search-token-chip";
+
+const SearchControlPanel = lazy(async () => ({
+	default: (await import("../search/search-control-panel")).SearchControlPanel,
+}));
 
 export type SearchToolbarProps = {
 	actions?: JSX.Element;
@@ -77,6 +84,7 @@ export type SearchToolbarProps = {
 	};
 	context: "global" | "source";
 	filterData: {
+		requestTags?: () => void;
 		authors: import("@solid-imager/core/authors").Author[] | undefined;
 		characters: import("@solid-imager/core/characters").Character[] | undefined;
 		ips: import("@solid-imager/core/ips").Ip[] | undefined;
@@ -99,6 +107,8 @@ export type SearchToolbarProps = {
 	updatingLabel?: string;
 	viewMode?: SourceMediaViewMode;
 	onViewModeChange?: (mode: SourceMediaViewMode) => void;
+	gridDensity?: MediaGridDensity;
+	onGridDensityChange?: (density: MediaGridDensity) => void;
 };
 
 function parseValues(value: string): string[] {
@@ -360,7 +370,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 			if (encodeSearchSession(state()) !== initialFilters) props.onSearch();
 		});
 	};
-	const tokens = createMemo(() => {
+	const tokens = createMemo<SearchToken[]>(() => {
 		const removalIds = new Set(pendingRemovals().map(tokenId));
 		return [
 			...getSearchComposerTokens(state()).filter(
@@ -378,6 +388,54 @@ export function SearchToolbar(props: SearchToolbarProps) {
 			? getSearchConditionCount(state())
 			: 0,
 	);
+	const advancedChips = createMemo(() =>
+		getSearchExecutionKind(state()) === "ordinary" &&
+		state().mode === "pro" &&
+		state().advancedCondition
+			? getAdvancedConditionChips(state().advancedCondition)
+			: [],
+	);
+	const activeSourceChip = createMemo(() => {
+		if (props.context !== "global" || !props.selectedSource) return undefined;
+		const matched = props.sources?.find(
+			(source) => source.id === props.selectedSource,
+		);
+		return matched ? { id: matched.id, name: matched.name } : undefined;
+	});
+	const hasActiveFiltersBar = createMemo(
+		() =>
+			tokens().length > 0 ||
+			advancedChips().length > 0 ||
+			activeSourceChip() !== undefined,
+	);
+	const removeSingleToken = (token: SearchToken) => {
+		if (token.removable === false) return;
+		const id = tokenId(token);
+		const pending = pendingSuggestions();
+		if (pending.some((item) => tokenId(item) === id)) {
+			setPendingSuggestions((current) =>
+				current.filter((item) => tokenId(item) !== id),
+			);
+			scheduleSearchApply();
+			return;
+		}
+		setPendingRemovals((current) =>
+			current.some((item) => tokenId(item) === id)
+				? current
+				: [...current, token],
+		);
+		scheduleSearchApply();
+	};
+	const clearAllActiveFilters = () => {
+		clearPresetFilters();
+		if (props.context === "global" && props.selectedSource) {
+			props.onSelectSource?.("");
+		}
+		queueMicrotask(() => {
+			filtersOnOpen = encodeSearchSession(state());
+			props.onSearch();
+		});
+	};
 	let composerInput: HTMLInputElement | undefined;
 	let searchApplyTimer: ReturnType<typeof setTimeout> | undefined;
 	const applySuggestionAdditions = (
@@ -532,7 +590,8 @@ export function SearchToolbar(props: SearchToolbarProps) {
 				when={
 					getSearchExecutionKind(state()) === "ordinary" &&
 					state().mode === "pro" &&
-					state().advancedCondition
+					state().advancedCondition &&
+					advancedChips().length === 0
 				}
 			>
 				<p class="mb-2 text-xs text-muted-foreground">
@@ -546,29 +605,13 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					draft={draft()}
 					filterData={props.filterData}
 					onDraftChange={(value) => setDraft(value)}
-					onRemoveToken={(token) => {
-						if (token.removable === false) return;
-						const id = tokenId(token);
-						const pending = pendingSuggestions();
-						if (pending.some((item) => tokenId(item) === id)) {
-							setPendingSuggestions((current) =>
-								current.filter((item) => tokenId(item) !== id),
-							);
-							scheduleSearchApply();
-							return;
-						}
-						setPendingRemovals((current) =>
-							current.some((item) => tokenId(item) === id)
-								? current
-								: [...current, token],
-						);
-						scheduleSearchApply();
-					}}
+					onRemoveToken={removeSingleToken}
 					onSelectSuggestion={selectSuggestion}
 					onSubmit={submitDraft}
 					inputRef={(element) => {
 						composerInput = element;
 					}}
+					showTokens={false}
 					tokens={tokens()}
 				/>
 
@@ -577,13 +620,14 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						onOpenChange={(open) => {
 							if (open) {
 								filtersOnOpen = encodeSearchSession(state());
+								props.filterData.requestTags?.();
 								setFilterOpen(true);
 							} else {
 								applyAndCloseFilters();
 							}
 						}}
 						open={filterOpen()}
-						placement="bottom-end"
+						placement="bottom-start"
 					>
 						<PopoverTrigger
 							aria-label={t("searchToolbar.searchFiltersValueConditions", {
@@ -604,7 +648,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						</PopoverTrigger>
 						<PopoverContent
 							aria-label={t("searchToolbar.searchFilters")}
-							class="workspace-theme relative flex min-h-0 max-h-popover-fit-available w-popover-compact! flex-col overflow-hidden bg-card p-0 text-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none"
+							class="workspace-theme relative flex min-h-0 max-h-popover-fit-available w-viewport-gutter! max-w-dialog-reading flex-col overflow-hidden bg-card p-0 text-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none lg:max-w-dialog-md"
 						>
 							<div class="flex shrink-0 items-start justify-between border-border border-b px-4 py-3">
 								<div>
@@ -631,30 +675,34 @@ export function SearchToolbar(props: SearchToolbarProps) {
 								</Button>
 							</div>
 							<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-								<SearchControlPanel
-									context={props.context}
-									filterData={props.filterData}
-									onSearch={() => {
-										setFilterOpen(false);
-										queueMicrotask(() => props.onSearch());
-									}}
-									onSelectSource={props.onSelectSource}
-									presetClient={props.presetClient}
-									registerFilenameCommit={(commit) => {
-										commitFilenameDraft = commit;
-									}}
-									registerSemanticCommit={(commit) => {
-										commitSemanticDraft = commit;
-									}}
-									selectedSource={props.selectedSource}
-									showSearchButton={false}
-									showSortControls={false}
-									sourceSelectController={
-										filterOpen() ? props.sourceSelectController : undefined
-									}
-									sources={props.sources}
-									usePopover={false}
-								/>
+								<Show when={filterOpen()}>
+									<Loading>
+										<SearchControlPanel
+											context={props.context}
+											filterData={props.filterData}
+											onSearch={() => {
+												setFilterOpen(false);
+												queueMicrotask(() => props.onSearch());
+											}}
+											onSelectSource={props.onSelectSource}
+											presetClient={props.presetClient}
+											registerFilenameCommit={(commit) => {
+												commitFilenameDraft = commit;
+											}}
+											registerSemanticCommit={(commit) => {
+												commitSemanticDraft = commit;
+											}}
+											selectedSource={props.selectedSource}
+											showSearchButton={false}
+											showSortControls={false}
+											sourceSelectController={
+												filterOpen() ? props.sourceSelectController : undefined
+											}
+											sources={props.sources}
+											usePopover={false}
+										/>
+									</Loading>
+								</Show>
 							</div>
 							<div class="flex shrink-0 justify-end gap-2 border-border border-t bg-card p-3">
 								<Button
@@ -689,7 +737,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							</span>
 							<ChevronDown aria-hidden="true" size={13} />
 						</PopoverTrigger>
-						<PopoverContent class="workspace-theme w-72 p-4 shadow-xl">
+						<PopoverContent class="workspace-theme w-64! overflow-x-hidden border-border bg-popover p-2 text-popover-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none">
 							<PopoverTitle class="sr-only">
 								{t("sortControls.sort")}
 							</PopoverTitle>
@@ -745,6 +793,51 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							<List aria-hidden="true" size={15} />
 						</ToggleGroupItem>
 					</ToggleGroup>
+					<Show
+						when={
+							(props.viewMode ?? "grid") === "grid" && props.onGridDensityChange
+						}
+					>
+						<ToggleGroup
+							aria-label={t("searchToolbar.gridDensity")}
+							class="hidden gap-0 rounded-md border border-input bg-card p-0.5 sm:inline-flex"
+							onChange={(next) => {
+								if (
+									next === "compact" ||
+									next === "default" ||
+									next === "large"
+								) {
+									props.onGridDensityChange?.(next);
+								}
+							}}
+							value={props.gridDensity ?? "default"}
+						>
+							<ToggleGroupItem
+								aria-label={t("searchToolbar.gridDensityCompactLabel")}
+								class="h-8 min-w-7 px-1.5 font-medium text-xs data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground"
+								title={t("searchToolbar.gridDensityCompactLabel")}
+								value="compact"
+							>
+								{t("searchToolbar.gridDensityCompact")}
+							</ToggleGroupItem>
+							<ToggleGroupItem
+								aria-label={t("searchToolbar.gridDensityDefaultLabel")}
+								class="h-8 min-w-7 px-1.5 font-medium text-xs data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground"
+								title={t("searchToolbar.gridDensityDefaultLabel")}
+								value="default"
+							>
+								{t("searchToolbar.gridDensityDefault")}
+							</ToggleGroupItem>
+							<ToggleGroupItem
+								aria-label={t("searchToolbar.gridDensityLargeLabel")}
+								class="h-8 min-w-7 px-1.5 font-medium text-xs data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground"
+								title={t("searchToolbar.gridDensityLargeLabel")}
+								value="large"
+							>
+								{t("searchToolbar.gridDensityLarge")}
+							</ToggleGroupItem>
+						</ToggleGroup>
+					</Show>
 					<Show when={props.bulkSelection}>
 						{(selection) => (
 							<Button
@@ -793,6 +886,83 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					{props.actions}
 				</div>
 			</div>
+			<Show when={hasActiveFiltersBar()}>
+				<section
+					aria-label={t("searchToolbar.activeFilters")}
+					class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5"
+				>
+					<Show when={activeSourceChip()}>
+						{(source) => (
+							<SearchTokenChip
+								label={`${t("searchToolbar.sourcePrefix")}:${source().name}`}
+								onRemove={
+									props.onSelectSource
+										? () => props.onSelectSource?.("")
+										: undefined
+								}
+								removable={Boolean(props.onSelectSource)}
+								removeLabel={t("searchToolbar.removeSourceFilter", {
+									name: source().name,
+								})}
+							/>
+						)}
+					</Show>
+					<For each={tokens()}>
+						{(token) => (
+							<SearchTokenChip
+								destructive={token.destructive}
+								label={`${token.prefix}:${token.value}`}
+								onRemove={() => removeSingleToken(token)}
+								removable={token.removable}
+								removeLabel={t("searchComposer.removeValueValue", {
+									value0: String(token.prefix),
+									value1: String(token.value),
+								})}
+							/>
+						)}
+					</For>
+					<Show when={advancedChips().length > 0}>
+						<For each={advancedChips().slice(0, 6)}>
+							{(chip) => (
+								<SearchTokenChip
+									destructive={chip.destructive}
+									label={chip.label}
+									removable={false}
+								/>
+							)}
+						</For>
+						<Show when={advancedChips().length > 6}>
+							<SearchTokenChip
+								label={t("searchToolbar.advancedConditionSummary", {
+									count: String(advancedChips().length - 6),
+								})}
+								removable={false}
+							/>
+						</Show>
+						<SearchTokenChip
+							label={t("searchControlPanel.advanced")}
+							onRemove={() => {
+								setSearchState((draftState) => {
+									draftState.advancedCondition = null;
+									draftState.mode = "simple";
+								});
+								queueMicrotask(() => props.onSearch());
+							}}
+							removable
+							removeLabel={t("searchToolbar.removeAdvancedCondition")}
+						/>
+					</Show>
+					<Button
+						class="ml-auto h-6 min-h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+						onClick={clearAllActiveFilters}
+						size="sm"
+						type="button"
+						variant="ghost"
+					>
+						{t("searchToolbar.clearAll")}
+					</Button>
+				</section>
+			</Show>
 		</CollectionHeader>
 	);
 }

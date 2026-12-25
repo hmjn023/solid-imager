@@ -1,3 +1,4 @@
+import { thumbnailTransitionName } from "../media-transition";
 import type { Media } from "@solid-imager/core/media";
 import { getLocale, t } from "@solid-imager/i18n";
 import type { Accessor } from "solid-js";
@@ -22,7 +23,11 @@ import {
 	MediaActionMenuTrigger,
 	type MediaMenusController,
 } from "./action-menus";
-import { formatMediaFileSize, isRowClickTarget } from "./helpers";
+import {
+	formatMediaFileSize,
+	getListRowSubtitle,
+	isRowClickTarget,
+} from "./helpers";
 import type { SourceMediaGridProps } from "./types";
 
 export function SourceMediaListRow(props: {
@@ -65,6 +70,12 @@ export function SourceMediaListRow(props: {
 		props.gridProps.isBulkSelectMode?.()
 			? props.gridProps.isSelected?.(props.id)
 			: props.isPreviewSelected(props.id);
+
+	const subtitle = () =>
+		getListRowSubtitle(props.media(), {
+			sourceName: props.gridProps.getSourceName?.(props.media().mediaSourceId),
+			locale: getLocale(),
+		});
 
 	return (
 		<TableRow
@@ -237,7 +248,19 @@ export function SourceMediaListRow(props: {
 			<Show when={props.gridProps.renderListThumbnail}>
 				{(renderThumbnail) => (
 					<TableCell class="w-14 px-2 py-1.5">
-						<div class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-label-xs text-muted-foreground [&_img]:h-full [&_img]:w-full [&_img]:object-cover">
+						<div
+							data-motion-image={
+								props.media().mediaType === "image"
+									? props.media().id
+									: undefined
+							}
+							style={{
+								"--thumbnail-transition": thumbnailTransitionName(
+									props.media().id,
+								),
+							}}
+							class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded bg-muted text-label-xs text-muted-foreground [&_img]:h-full [&_img]:w-full [&_img]:object-cover"
+						>
 							<Show
 								fallback={
 									<span aria-hidden="true">
@@ -267,26 +290,28 @@ export function SourceMediaListRow(props: {
 					>
 						{props.media().fileName}
 					</span>
-					<span
-						class="mt-0.5 block truncate text-muted-foreground text-xs"
-						title={props.media().filePath}
-					>
-						{props.media().filePath}
-					</span>
+					<Show when={subtitle().text}>
+						<span
+							class="mt-0.5 block truncate text-muted-foreground text-xs"
+							title={subtitle().title}
+						>
+							{subtitle().text}
+						</span>
+					</Show>
 				</div>
 			</TableHead>
-			<TableCell class="hidden px-3 py-2 text-muted-foreground sm:table-cell">
+			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground sm:table-cell">
 				{mediaTypeLabel(props.media().mediaType)}
 			</TableCell>
-			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
+			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground tabular-nums md:table-cell">
 				{props.media().width && props.media().height
 					? `${props.media().width} × ${props.media().height}`
 					: "—"}
 			</TableCell>
-			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground md:table-cell">
+			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground tabular-nums md:table-cell">
 				{formatMediaFileSize(props.media().fileSize)}
 			</TableCell>
-			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground lg:table-cell">
+			<TableCell class="hidden whitespace-nowrap px-3 py-2 text-muted-foreground tabular-nums lg:table-cell">
 				{props.media().modifiedAt.toLocaleDateString(getLocale())}
 			</TableCell>
 			<Show when={!props.disableContextMenu()}>

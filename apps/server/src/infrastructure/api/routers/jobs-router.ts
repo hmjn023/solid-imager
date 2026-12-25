@@ -14,6 +14,7 @@ import type { ResponseHeadersHandlerPluginContext } from "@orpc/server/plugins";
 import { jobsContract } from "@solid-imager/core/contract";
 import {
 	canCancelJobType,
+	canDeleteJob,
 	sourceRestoreJobPayloadSchema,
 	hasBatchTargetHistory,
 	canRetryJob,
@@ -38,7 +39,10 @@ import { listedJobs as jobs, addressableJobs } from "./job-history";
 
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 import { notifyJob } from "~/infrastructure/events/state-notifications";
-import { notifyBatchState } from "~/infrastructure/events/batch-state";
+import {
+	clearBatchProgress,
+	notifyBatchState,
+} from "~/infrastructure/events/batch-state";
 import {
 	JobRepository,
 	MediaRepository,
@@ -372,6 +376,41 @@ export const jobsRouter = os.router({
 		return toJobDto(requeued, await findTargetMediaModifiedAt(requeued));
 	}),
 
+	delete: os.delete.handler(async ({ input }) => {
+		await db.transaction(async (tx) => {
+			const [job] = await tx
+				.select()
+				.from(activeRuns)
+				.where(eq(activeRuns.id, input.id))
+				.for("update");
+			if (!job) throw new ORPCError("NOT_FOUND", { message: "Job not found" });
+			if (!canDeleteJob(job)) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Only finished top-level runs can be deleted",
+				});
+			}
+			// Deleting a parent cascades through targets and their worker runs.
+			const noActiveDescendants = sql`not exists (
+				with recursive descendants(id, status) as (
+					select id, status from active_runs where parent_id = ${input.id}
+					union
+					select child.id, child.status from active_runs child
+					join descendants parent on child.parent_id = parent.id
+				)
+				select 1 from descendants where status in ('pending', 'in_progress')
+			)`;
+			const [deleted] = await tx
+				.delete(activeRuns)
+				.where(and(eq(activeRuns.id, input.id), noActiveDescendants))
+				.returning({ id: activeRuns.id });
+			if (!deleted)
+				throw new ORPCError("CONFLICT", {
+					message: "Job still has active work",
+				});
+		});
+		jobBadgeCache.clear();
+		return input;
+	}),
 	cancel: os.cancel.handler(async ({ input }) => {
 		const run = await JobRepository.findById(input.id);
 		const job = run ?? (await findAddressableJob(input.id));
@@ -420,6 +459,7 @@ export const jobsRouter = os.router({
 		if (cancelled.status === "completed" || cancelled.status === "failed") {
 			return toJobDto(cancelled, await findTargetMediaModifiedAt(cancelled));
 		}
+		clearBatchProgress(input.id);
 		notifyJob(
 			cancelled.status === "cancelled"
 				? "job-cancelled"
