@@ -1,4 +1,5 @@
-import { createSignal, onCleanup } from "solid-js";
+import { debounce } from "@solid-primitives/scheduled";
+import { createSignal } from "solid-js";
 
 /** Creates a signal whose setter applies only the latest value after the delay; pending updates are cancelled on cleanup. */
 export function createDebouncedSignal<T>(
@@ -6,19 +7,7 @@ export function createDebouncedSignal<T>(
 	delayMs: number,
 ): [() => T, (value: T) => void] {
 	const [debounced, setDebounced] = createSignal<T>(() => initialValue);
-	let timer: ReturnType<typeof setTimeout> | null = null;
-
-	const setter = (newValue: T) => {
-		if (timer) clearTimeout(timer);
-		timer = setTimeout(() => {
-			setDebounced(() => newValue);
-			timer = null;
-		}, delayMs);
-	};
-
-	onCleanup(() => {
-		if (timer) clearTimeout(timer);
-	});
+	const setter = debounce((value: T) => setDebounced(() => value), delayMs);
 
 	return [debounced, setter];
 }

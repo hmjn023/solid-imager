@@ -1,3 +1,4 @@
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import { t } from "@solid-imager/i18n";
 import {
 	type Accessor,
@@ -94,17 +95,24 @@ export function MediaDetailLayout(props: {
 	let swipeStart: { x: number; y: number } | undefined;
 	let metadata: HTMLElement | undefined;
 
+	const updateWidth = (width: number) => {
+		const next = width >= getDetailTwoPaneMinWidth();
+		if (next !== isTwoPane()) {
+			setPanel("metadata");
+			setIsTwoPane(next);
+		}
+	};
+	const observer =
+		typeof ResizeObserver === "undefined"
+			? undefined
+			: makeResizeObserver((entries) => {
+					const entry = entries[0];
+					if (entry) updateWidth(entry.contentRect.width);
+				});
 	onSettled(() => {
-		const updateWidth = (width: number) => {
-			const next = width >= getDetailTwoPaneMinWidth();
-			if (next !== isTwoPane()) {
-				setPanel("metadata");
-				setIsTwoPane(next);
-			}
-		};
 		if (!containerRef) return;
 		updateWidth(containerRef.getBoundingClientRect().width);
-		if (typeof ResizeObserver === "undefined") {
+		if (!observer) {
 			const media = window.matchMedia(
 				`(min-width: ${DETAIL_TWO_PANE_MIN_REM}rem)`,
 			);
@@ -115,12 +123,7 @@ export function MediaDetailLayout(props: {
 			media.addEventListener("change", update);
 			return () => media.removeEventListener("change", update);
 		}
-		const observer = new ResizeObserver((entries) => {
-			const entry = entries[0];
-			if (entry) updateWidth(entry.contentRect.width);
-		});
 		observer.observe(containerRef);
-		return () => observer.disconnect();
 	});
 
 	const selectPanel = (value: string) => {

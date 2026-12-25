@@ -1,4 +1,5 @@
 import "@solid-imager/core/ark-config";
+import { createEventListener } from "@solid-primitives/event-listener";
 import {
 	type DownloadItem,
 	downloadItemSchema,
@@ -7,7 +8,7 @@ import { urlSchema } from "@solid-imager/core/primitives";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
 import { type } from "arktype";
-import { createSignal, onSettled, type Setter } from "solid-js";
+import { createSignal, type Setter } from "solid-js";
 import { toast } from "../primitives/toast";
 import type {
 	SourceMediaPageActions,
@@ -205,14 +206,13 @@ export function useSourceMediaUploadIntake(options: {
 		}
 	};
 
-	const handlePasteListener = (event: ClipboardEvent) => {
-		void handlePaste(event);
-	};
-
-	onSettled(() => {
-		document.addEventListener("paste", handlePasteListener);
-		return () => document.removeEventListener("paste", handlePasteListener);
-	});
+	createEventListener(
+		() => document,
+		"paste",
+		(event) => {
+			void handlePaste(event);
+		},
+	);
 
 	return {
 		showUploadModal,

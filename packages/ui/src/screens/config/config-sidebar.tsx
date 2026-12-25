@@ -1,3 +1,4 @@
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import ChevronLeft from "@lucide/solid/icons/chevron-left";
 import ChevronRight from "@lucide/solid/icons/chevron-right";
 import { t } from "@solid-imager/i18n";
@@ -37,12 +38,11 @@ export function ConfigSidebar(props: { form: ConfigForm }) {
 		});
 	};
 
+	const observer = makeResizeObserver(updateScrollIndicators);
 	onSettled(() => {
 		if (!listEl) return;
 		updateScrollIndicators();
-		const observer = new ResizeObserver(updateScrollIndicators);
 		observer.observe(listEl);
-		return () => observer.disconnect();
 	});
 
 	return (
