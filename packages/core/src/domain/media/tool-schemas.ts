@@ -55,11 +55,9 @@ export const mediaToolInputs = {
 		"+": "reject",
 		"sourceId?": "string.uuid",
 		query: type("string.trim").to("string <= 500").default(""),
-		tags: type("string.trim")
-			.to("string >= 1")
-			.array()
-			.atMostLength(20)
-			.default(() => []),
+		// MCP discovery serializes this schema. Apply the array default in
+		// both handlers because a factory cannot be exported as JSON Schema.
+		"tags?": type("string.trim").to("string >= 1").array().atMostLength(20),
 		limit: "1 <= number.integer <= 100 = 20",
 		offset: "0 <= number.integer <= 9007199254740991 = 0",
 	}),
