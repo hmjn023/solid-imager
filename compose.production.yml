@@ -6,8 +6,8 @@ services:
     image: ${APP_RUNTIME_IMAGE:-solid-imager-runtime:latest}
     container_name: solid-imager-app
     restart: always
-    working_dir: /app
     environment:
+      CHARACTER_CLUSTERING_DIR: .cache/character-clustering
       DB_HOST: db
       PGPORT: 5432
       POSTGRES_DB: ${POSTGRES_DB:-${DB_DATABASE:-}}
@@ -19,10 +19,8 @@ services:
       NITRO_HOST: 0.0.0.0
       NITRO_PORT: ${NITRO_PORT:-${PORT:-3000}}
     volumes:
-      # APP_ARTIFACT_DIR must point to the host directory that already
-      # contains node_modules and apps/server/.output.
-      - ${APP_ARTIFACT_DIR:-.}:/app
-    command: ["bun", "run", "start"]
+      - app-data:/app/apps/server
+      - model-cache:/home/bun/.cache
     depends_on:
       - db
 
@@ -45,3 +43,7 @@ services:
       - ${HOME}/.config/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - app
+
+volumes:
+  app-data:
+  model-cache:
