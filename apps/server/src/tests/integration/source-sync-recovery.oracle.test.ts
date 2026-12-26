@@ -16,6 +16,7 @@ import * as fc from "fast-check";
 import { expect, it, vi } from "vitest";
 import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
 import {
+	acknowledgeSourceChange,
 	beginScan,
 	applySourceChange,
 } from "~/infrastructure/services/source-sync-lease";
@@ -199,6 +200,7 @@ it("fences stale callbacks before and after scan acknowledgement and refreshes u
 		const second = await recordSourceChange(db, sourceId, filePath, "upsert");
 		const width = async () =>
 			(await db.select().from(medias).where(eq(medias.id, mediaId)))[0].width;
+		await acknowledgeSourceChange(first);
 		await refreshChangedMedia(sourceId, mediaId, dir, first);
 		expect(await width()).toBe(10);
 		await refreshChangedMedia(sourceId, mediaId, dir, second);
@@ -217,6 +219,11 @@ it("fences stale callbacks before and after scan acknowledgement and refreshes u
 				.select()
 				.from(activeRuns)
 				.where(eq(activeRuns.mediaSourceId, sourceId));
+		// A startup scan after successful watcher processing must leave ready AI tasks alone.
+		expect((await DirectorySyncService.syncMediaSource(sourceId)).success).toBe(
+			true,
+		);
+		expect(await jobs()).toEqual([]);
 		await requestMediaProcessing(sourceId, mediaId, {
 			refresh: true,
 			repairOnly: true,

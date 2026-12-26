@@ -361,6 +361,7 @@ describe("real sync and watcher preparation after path edits", () => {
 });
 
 vi.mock("~/infrastructure/services/source-sync-lease", () => ({
+	acknowledgeSourceChange: vi.fn(),
 	markSourcePath: vi.fn(),
 	applySourceChange: async (_change: unknown, work: () => Promise<void>) => {
 		await work();

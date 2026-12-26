@@ -1,3 +1,4 @@
+import { acknowledgeSourceChange } from "~/infrastructure/services/source-sync-lease";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshChangedMedia } from "~/infrastructure/services/refresh-changed-media";
 vi.mock("~/infrastructure/services/refresh-changed-media", () => ({
@@ -239,7 +240,18 @@ describe("pending monitor requests", () => {
 					revision: 1n,
 				}),
 			);
+			vi.mocked(acknowledgeSourceChange).mockClear();
+			vi.mocked(
+				MediaProcessingService.registerAndProcess,
+			).mockRejectedValueOnce(new Error("registration failed"));
+			await callbacks.onAdd("failed.png");
+			expect(acknowledgeSourceChange).not.toHaveBeenCalled();
 			await callbacks.onAdd("live.png");
+			expect(acknowledgeSourceChange).toHaveBeenCalledExactlyOnceWith({
+				id: item.id,
+				filePath: "live.png",
+				revision: 1n,
+			});
 			expect(
 				MediaProcessingService.registerAndProcess,
 			).toHaveBeenLastCalledWith(item.id, "live.png");
@@ -381,6 +393,7 @@ describe("pending monitor requests", () => {
 });
 
 vi.mock("~/infrastructure/services/source-sync-lease", () => ({
+	acknowledgeSourceChange: vi.fn(),
 	markSourcePath: async (id: string, filePath: string) => ({
 		id,
 		filePath,
