@@ -1,4 +1,5 @@
 import {
+	acknowledgeSourceChange,
 	applySourceChange,
 	markSourcePath,
 	type PathChange,
@@ -58,6 +59,7 @@ async function handleFileUpsert(
 				mediaSourceId,
 				relativePath,
 			);
+			await acknowledgeSourceChange(change);
 			return;
 		}
 		const source = await sourceRepo.findById(mediaSourceId);

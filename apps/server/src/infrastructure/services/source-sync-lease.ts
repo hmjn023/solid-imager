@@ -1,4 +1,5 @@
 import {
+	type DrizzleExecutor,
 	claimSourceSync,
 	renewSourceSync,
 	registrationProgress,
@@ -23,6 +24,21 @@ export type PathChange = Pick<
 	"id" | "revision" | "filePath"
 >;
 
+// A newer event can reuse the same row while registration is in flight.
+export async function acknowledgeSourceChange(
+	change: PathChange,
+	executor: DrizzleExecutor = db,
+) {
+	await executor
+		.delete(sourceChanges)
+		.where(
+			and(
+				eq(sourceChanges.id, change.id),
+				eq(sourceChanges.revision, change.revision),
+			),
+		);
+}
+
 // Reading metadata can outlive the event. Fence publication against a newer
 // revision of this path and against a full scan that already consumed it.
 export async function applySourceChange(
@@ -44,17 +60,8 @@ export async function applySourceChange(
 			.for("update");
 		if (!current) return false;
 		await withJobExecutor(tx, work);
-		// A buffered watcher may still be reading this same generation. Acknowledge
-		// the locked row with its writes rather than at the end of a long scan.
-		if (scan)
-			await tx
-				.delete(sourceChanges)
-				.where(
-					and(
-						eq(sourceChanges.id, change.id),
-						eq(sourceChanges.revision, change.revision),
-					),
-				);
+		// Both watchers and scans must consume the revision with their writes.
+		await acknowledgeSourceChange(change, tx);
 		return true;
 	});
 }
