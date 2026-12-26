@@ -83,7 +83,13 @@ test("Tauri copies the original image and opens the original file in a new tab",
 
 test("Tauri tag recommendations refresh and survive reload", async ({
 	page,
+	browserHealth,
 }) => {
+	// Reloading the page can interrupt primary image revalidation.
+	browserHealth.allowRequestFailure(
+		mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		"net::ERR_ABORTED",
+	);
 	await withRelatedMediaTag(
 		page.request,
 		async () => {

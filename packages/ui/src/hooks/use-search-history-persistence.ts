@@ -381,10 +381,13 @@ export function useSearchHistoryPersistence(
 		HISTORY_COMMIT_DEBOUNCE_MS,
 	);
 	createEffect(
-		() => (isServer || !isRestored() ? undefined : readSnapshotState()),
-		(state) => {
-			if (!state) return;
-			const key = stateKey(state);
+		() => {
+			if (isServer || !isRestored()) return;
+			const state = readSnapshotState();
+			return state && stateKey(state);
+		},
+		(key) => {
+			if (!key) return;
 			if (skipNextCommitState === key) {
 				skipNextCommitState = null;
 				return;

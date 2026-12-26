@@ -286,9 +286,8 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	// estimated viewport at its real scroll position instead of blanking it.
 	const [firstRow, setFirstRow] = createSignal(0);
 	const [viewportHeight, setViewportHeight] = createSignal(0);
-	const hasMeasuredRows = createMemo(() => measuredVirtualRows().length > 0);
 	const estimateTarget = () =>
-		shouldVirtualize() && !hasMeasuredRows()
+		shouldVirtualize()
 			? ((props.scrollMode === "element" ? scrollElement() : undefined) ??
 				window)
 			: undefined;
@@ -315,7 +314,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	createEventListener(
 		estimateTarget,
 		"scroll",
-		() => updateRange(rangeInputs()),
+		() => {
+			if (!measuredVirtualRows().length) updateRange(rangeInputs());
+		},
 		{ passive: true },
 	);
 	const visibleRows = createMemo(() => {

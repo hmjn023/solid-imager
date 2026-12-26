@@ -107,13 +107,14 @@ export function SourceMediaListView(props: {
 
 	createEventListener(scrollTarget, "scroll", handleScroll, { passive: true });
 	createEffect(
-		() => [
-			props.gridProps.mediaResults().length,
-			props.gridProps.hasNextPage,
-			scrollTarget(),
-		],
-		() => {
-			if (!scrollTarget()) return;
+		() =>
+			[
+				props.gridProps.mediaResults().length,
+				props.gridProps.hasNextPage,
+				scrollTarget(),
+			] as const,
+		([, , target]) => {
+			if (!target) return;
 			const frameId = requestAnimationFrame(handleScroll);
 			return () => cancelAnimationFrame(frameId);
 		},

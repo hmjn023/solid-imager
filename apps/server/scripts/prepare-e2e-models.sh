@@ -6,6 +6,12 @@ tests=${1:?Expected the Playwright test list}
 test -s "$tests"
 python3 -m venv "$RUNNER_TEMP/hf"
 "$RUNNER_TEMP/hf/bin/pip" install -q huggingface-hub==0.36.0
+# The native addon dynamically loads the CPU runtime. Only its shared
+# library is needed, not the Python inference stack.
+"$RUNNER_TEMP/hf/bin/pip" install -q --no-deps onnxruntime==1.29.0
+runtime=("$RUNNER_TEMP"/hf/lib/python*/site-packages/onnxruntime/capi/libonnxruntime.so.*)
+test -f "${runtime[0]}"
+export ORT_DYLIB_PATH="${runtime[0]}"
 hf="$RUNNER_TEMP/hf/bin/hf"
 export HF_HUB_DOWNLOAD_TIMEOUT=120
 if grep -Eq '(ccip-flow|media-regions|mcp|video-ai)\.spec\.ts:' "$tests"; then
