@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
 import {
 	AppConfigUpdateSchema,
 	defaultAppConfig,
@@ -22,6 +24,100 @@ describe("ConfigService", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllEnvs();
+	});
+
+	describe("configuration location", () => {
+		beforeEach(() => {
+			vi.stubGlobal("Bun", { isStandaloneExecutable: true });
+			vi.stubEnv("CONFIG_PATH", undefined);
+			vi.stubEnv("SOLID_IMAGER_HOME", undefined);
+			vi.stubEnv("XDG_CONFIG_HOME", undefined);
+			vi.mocked(fs.existsSync).mockReturnValue(false);
+		});
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+
+		it.each([undefined, "", "relative"])(
+			"uses the home directory for standalone builds with XDG_CONFIG_HOME=%s",
+			(value) => {
+				vi.stubEnv("XDG_CONFIG_HOME", value);
+				new ServerConfigService().load();
+				const dir = path.join(homedir(), ".config", "solid-imager");
+				expect(fs.mkdirSync).toHaveBeenCalledWith(dir, {
+					recursive: true,
+					mode: 0o700,
+				});
+				expect(fs.writeFileSync).toHaveBeenCalledWith(
+					path.join(dir, "config.json"),
+					expect.any(String),
+				);
+			},
+		);
+
+		it("reads the standalone config from an absolute XDG directory even in a checkout", () => {
+			const dir = path.resolve("custom-config");
+			vi.stubEnv("XDG_CONFIG_HOME", dir);
+			vi.mocked(fs.existsSync).mockReturnValue(true);
+			vi.mocked(fs.readFileSync).mockReturnValue(
+				JSON.stringify(defaultAppConfig),
+			);
+			new ServerConfigService().load();
+			expect(fs.readFileSync).toHaveBeenCalledWith(
+				path.join(dir, "solid-imager", "config.json"),
+				"utf-8",
+			);
+		});
+
+		it("prefers CONFIG_PATH over XDG_CONFIG_HOME", () => {
+			vi.stubEnv("XDG_CONFIG_HOME", path.resolve("custom-config"));
+			vi.stubEnv("CONFIG_PATH", "instance/config.json");
+			new ServerConfigService().load();
+			expect(fs.writeFileSync).toHaveBeenCalledWith(
+				path.resolve("instance/config.json"),
+				expect.any(String),
+			);
+		});
+
+		it("resolves thumbnail paths at runtime without persisting the XDG root", async () => {
+			const root = path.resolve("cache");
+			vi.stubEnv("XDG_CACHE_HOME", root);
+			vi.stubEnv("CONFIG_STORAGE_THUMBNAIL_DIR", undefined);
+			const server = new ServerConfigService();
+			server.load();
+			expect(server.getConfig().storage.thumbnailDir).toBe(
+				path.join(root, "solid-imager/thumbnails"),
+			);
+			await server.updateConfig(
+				AppConfigUpdateSchema.assert({ logging: { level: "debug" } }),
+			);
+			expect(vi.mocked(fsPromises.writeFile).mock.lastCall?.[1]).toContain(
+				'".cache/thumbnails"',
+			);
+			await server.updateConfig(
+				AppConfigUpdateSchema.assert({ storage: { thumbnailDir: "preview" } }),
+			);
+			expect(server.getConfig().storage.thumbnailDir).toBe(
+				path.join(root, "solid-imager/preview"),
+			);
+			expect(vi.mocked(fsPromises.writeFile).mock.lastCall?.[1]).toContain(
+				'"preview"',
+			);
+			expect(defaultAppConfig.storage.thumbnailDir).toBe(".cache/thumbnails");
+		});
+
+		it("keeps the workspace config for non-compiled servers", () => {
+			vi.stubGlobal("Bun", { isStandaloneExecutable: false });
+			vi.mocked(fs.existsSync).mockImplementation(
+				(file) => file === path.resolve("apps/server"),
+			);
+			new ServerConfigService().load();
+			expect(fs.writeFileSync).toHaveBeenCalledWith(
+				path.resolve("apps/server/config.json"),
+				expect.any(String),
+			);
+		});
 	});
 
 	it("should load default config if file does not exist", () => {

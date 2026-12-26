@@ -36,5 +36,6 @@ RUN apt-get update \
 
 COPY --from=builder /build/apps/server/.output/server/imager-aot /usr/local/bin/imager-aot
 WORKDIR /app/apps/server
+ENV SOLID_IMAGER_HOME=/app/apps/server
 USER bun
 CMD ["/usr/local/bin/imager-aot"]

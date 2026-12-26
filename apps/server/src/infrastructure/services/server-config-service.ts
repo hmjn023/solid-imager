@@ -1,6 +1,7 @@
 import "@solid-imager/core/ark-config";
 import fs from "node:fs";
 import fsPromises from "node:fs/promises";
+import { resolveConfigPath, resolveThumbnailDirectory } from "../runtime-paths";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { IConfigService } from "@solid-imager/core/ports";
@@ -16,23 +17,21 @@ import { logger } from "~/infrastructure/logger";
 
 type ConfigChangeListener = (config: AppConfig) => void;
 
+function withResolvedStorage(config: AppConfig): AppConfig {
+	const thumbnailDir = resolveThumbnailDirectory(config.storage.thumbnailDir);
+	if (thumbnailDir === config.storage.thumbnailDir) return config;
+	return { ...config, storage: { ...config.storage, thumbnailDir } };
+}
+
 export class ServerConfigService implements IConfigService {
-	private config: AppConfig;
+	private config = withResolvedStorage(defaultAppConfig);
+	private configuredThumbnailDir = defaultAppConfig.storage.thumbnailDir;
 	private readonly configPath: string;
 	private pendingSave = Promise.resolve();
 	private listeners: ConfigChangeListener[] = [];
 
 	constructor() {
-		let defaultPath = "config.json";
-		if (fs.existsSync(path.resolve(process.cwd(), "apps/server"))) {
-			defaultPath = path.resolve(process.cwd(), "apps/server/config.json");
-		} else {
-			defaultPath = path.resolve(process.cwd(), "config.json");
-		}
-		this.configPath = process.env.CONFIG_PATH
-			? path.resolve(process.env.CONFIG_PATH)
-			: defaultPath;
-		this.config = defaultAppConfig;
+		this.configPath = resolveConfigPath();
 	}
 
 	/**
@@ -73,7 +72,14 @@ export class ServerConfigService implements IConfigService {
 					fileContent = merged;
 				}
 			} else {
-				logger.info("config.json not found, creating default");
+				fs.mkdirSync(path.dirname(this.configPath), {
+					recursive: true,
+					mode: 0o700,
+				});
+				logger.info(
+					{ path: this.configPath },
+					"config.json not found, creating default",
+				);
 				// For init, we can write sync.
 				fs.writeFileSync(
 					this.configPath,
@@ -91,7 +97,8 @@ export class ServerConfigService implements IConfigService {
 
 			if (!(result instanceof type.errors)) {
 				this.generation++;
-				this.config = result;
+				this.configuredThumbnailDir = result.storage.thumbnailDir;
+				this.config = withResolvedStorage(result);
 			} else {
 				const errors = result.issues;
 				logger.error(
@@ -134,9 +141,15 @@ export class ServerConfigService implements IConfigService {
 			);
 		}
 
-		const validatedConfig = result;
-
-		await this.saveToDisk(validatedConfig);
+		// Keep relative paths portable when unrelated settings are saved.
+		const thumbnailDir =
+			result.storage.thumbnailDir === this.config.storage.thumbnailDir
+				? this.configuredThumbnailDir
+				: result.storage.thumbnailDir;
+		const stored = { ...result, storage: { ...result.storage, thumbnailDir } };
+		await this.saveToDisk(stored);
+		this.configuredThumbnailDir = thumbnailDir;
+		const validatedConfig = withResolvedStorage(stored);
 
 		if (!isDeepStrictEqual(this.config.ai, validatedConfig.ai))
 			this.generation++;
