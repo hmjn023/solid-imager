@@ -71,6 +71,10 @@ export function VideoPlayer(props: VideoPlayerProps) {
 
 	onCleanup(() => {
 		disposed = true;
+		video?.pause();
+		video?.removeAttribute("src");
+		// Reset resource selection to cancel the native download on disposal.
+		video?.load();
 	});
 
 	return (
