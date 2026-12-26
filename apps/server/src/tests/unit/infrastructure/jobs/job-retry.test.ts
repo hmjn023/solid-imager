@@ -23,7 +23,7 @@ it("requires a classified temporary cause for every failure", () => {
 		new AggregateError([]),
 		{ status: 403, cause: BUSY },
 		{ name: "AbortError", cause: BUSY },
-		{ name: "ZodError", cause: BUSY },
+		{ name: "SchemaValidationError", cause: BUSY },
 		new Error("503 ETIMEDOUT"),
 		{ code: "23505" },
 	]) {

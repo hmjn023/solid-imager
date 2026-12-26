@@ -1,21 +1,19 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { asyncIteratorObject, oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
 import { jobDtoSchema } from "../jobs/schemas";
+import { fileSchema, uuidSchema } from "../shared/primitives";
 import { sourceEventSchema } from "../sources/events";
 import {
-	directorySyncResultSchema,
+	sourceSyncResultSchema,
 	mediaSourceInfoSchema,
 	mediaSourceStatusSchema,
 	safeMediaSourceSchema,
 } from "../sources/schemas";
 
-const sourceSyncResultSchema = directorySyncResultSchema.and(
-	z.object({ id: z.uuid() }),
-);
-
 /** Per-source outcome, retaining completed counts when a scan partially fails. */
-export type SourceSyncResult = z.infer<typeof sourceSyncResultSchema>;
+export type SourceSyncResult = typeof sourceSyncResultSchema.infer;
 
 export const sourcesContract = {
 	list: oc
@@ -29,7 +27,7 @@ export const sourcesContract = {
 					"登録されているメディアソースの一覧を取得します。接続情報に含まれる機密情報は除外されます。",
 			}),
 		)
-		.output(z.array(safeMediaSourceSchema)),
+		.output(safeMediaSourceSchema.array()),
 
 	get: oc
 		.meta(
@@ -42,7 +40,7 @@ export const sourcesContract = {
 					"UUIDで指定したメディアソースの情報を取得します。機密情報はレスポンスから除外されます。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(safeMediaSourceSchema),
 
 	create: oc
@@ -70,8 +68,8 @@ export const sourcesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			type({
+				id: uuidSchema,
 				data: mediaSourceInfoSchema.partial(),
 			}),
 		)
@@ -88,8 +86,8 @@ export const sourcesContract = {
 					"メディアソースを登録から削除し、そのソースのファイル監視を停止します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
-		.output(z.object({ success: z.boolean() })),
+		.input(type({ id: uuidSchema }))
+		.output(type({ success: "boolean" })),
 
 	sync: oc
 		.meta(
@@ -102,10 +100,10 @@ export const sourcesContract = {
 					"指定したメディアソースを走査し、ファイルシステムとデータベースの登録内容を同期します。ソースごとの成功・失敗と、部分成功を含む追加・削除・失敗件数を返します。失敗時のfailureKindは、走査完了後の個別ファイル失敗をpartial、同期継続不能をfatalとして区別します。partialではファイル監視を継続します。",
 			}),
 		)
-		.input(z.object({ ids: z.array(z.uuid()) }))
+		.input(type({ ids: uuidSchema.array() }))
 		.output(
-			z.object({
-				results: z.array(sourceSyncResultSchema),
+			type({
+				results: sourceSyncResultSchema.array(),
 			}),
 		),
 
@@ -121,10 +119,10 @@ export const sourcesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
-				mode: z.enum(["ndjson", "tar"]).default("ndjson"),
-				includeImages: z.boolean().default(false),
+			type({
+				id: uuidSchema,
+				mode: "'ndjson' | 'tar' = 'ndjson'",
+				includeImages: "boolean = false",
 			}),
 		)
 		.output(jobDtoSchema),
@@ -141,10 +139,10 @@ export const sourcesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
-				mode: z.enum(["ndjson", "tar"]),
-				file: z.file(),
+			type({
+				id: uuidSchema,
+				mode: "'ndjson' | 'tar'",
+				file: fileSchema,
 			}),
 		)
 		.output(jobDtoSchema),
@@ -160,7 +158,7 @@ export const sourcesContract = {
 					"メディアソースの走査状態、進捗、ファイル数などの統計情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
+		.input(type({ id: uuidSchema }))
 		.output(mediaSourceStatusSchema),
 
 	events: oc
@@ -174,6 +172,6 @@ export const sourcesContract = {
 					"指定したメディアソース、または全ソースの状態変化をリアルタイムに受け取るイベントストリームを開始します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid().or(z.literal("*")) }))
+		.input(type({ id: uuidSchema.or("'*'") }))
 		.output(asyncIteratorObject(sourceEventSchema)),
 };

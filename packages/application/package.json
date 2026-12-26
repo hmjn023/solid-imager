@@ -31,7 +31,8 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@solid-imager/core": "workspace:*"
+    "@solid-imager/core": "workspace:*",
+    "arktype": "3.0.11"
   },
   "devDependencies": {
     "@tanstack/oracles": "0.0.7",

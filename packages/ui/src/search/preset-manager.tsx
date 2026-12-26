@@ -75,7 +75,7 @@ type PresetManagerProps = {
 };
 
 function normalizeSearchCondition(condition: SearchGroup | undefined) {
-	return searchGroupSchema.parse(
+	return searchGroupSchema.assert(
 		condition ?? {
 			type: "group",
 			operator: "and",

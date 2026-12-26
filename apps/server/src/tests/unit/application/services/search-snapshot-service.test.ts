@@ -11,7 +11,7 @@ import {
 	setSearchSnapshotRepository,
 } from "~/infrastructure/services/search-snapshot-service";
 
-const snapshotState = searchSnapshotStateSchema.parse({
+const snapshotState = searchSnapshotStateSchema.assert({
 	...defaultState,
 	activePresetId: undefined,
 	offset: undefined,

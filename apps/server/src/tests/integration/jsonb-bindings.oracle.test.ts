@@ -1,5 +1,6 @@
 import { bindJsonb } from "@solid-imager/db";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { type } from "arktype";
 import { sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { expect, it } from "vitest";
@@ -92,10 +93,10 @@ it("validates legacy upload checkpoints after decoding only one layer", () => {
 		options: { overwrite: false },
 	};
 	const encoded = JSON.stringify(input);
-	expect(retryPayload.parse({ uploadInput: encoded }).uploadInput).toEqual(
+	expect(retryPayload.assert({ uploadInput: encoded }).uploadInput).toEqual(
 		input,
 	);
 	for (const uploadInput of ["bad", JSON.stringify(encoded), '{"attempt":0}']) {
-		expect(retryPayload.safeParse({ uploadInput }).success).toBe(false);
+		expect(retryPayload({ uploadInput }) instanceof type.errors).toBe(true);
 	}
 });

@@ -1,59 +1,60 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
+import { isPlainObject } from "../shared/primitives";
 
-export const MediaAddedEventSchema = z.object({
-	filePath: z.string(),
-	mediaId: z.string().optional(),
-	timestamp: z.string().optional(),
+export const MediaAddedEventSchema = type({
+	filePath: "string",
+	"mediaId?": "string",
+	"timestamp?": "string",
 });
-export type MediaAddedEvent = z.infer<typeof MediaAddedEventSchema>;
+export type MediaAddedEvent = typeof MediaAddedEventSchema.infer;
 
-export const MediaDeletedEventSchema = z.object({
-	filePath: z.string(),
-	timestamp: z.string().optional(),
+export const MediaDeletedEventSchema = type({
+	filePath: "string",
+	"timestamp?": "string",
 });
-export type MediaDeletedEvent = z.infer<typeof MediaDeletedEventSchema>;
+export type MediaDeletedEvent = typeof MediaDeletedEventSchema.infer;
 
-export const MediaChangedEventSchema = z.object({
-	filePath: z.string(),
-	mediaId: z.string().optional(),
-	timestamp: z.string().optional(),
+export const MediaChangedEventSchema = type({
+	filePath: "string",
+	"mediaId?": "string",
+	"timestamp?": "string",
 });
-export type MediaChangedEvent = z.infer<typeof MediaChangedEventSchema>;
+export type MediaChangedEvent = typeof MediaChangedEventSchema.infer;
 
-export const MediaCopiedEventSchema = z.object({
-	sourceId: z.string(),
-	media: z.unknown(),
-	timestamp: z.string(),
+export const MediaCopiedEventSchema = type({
+	sourceId: "string",
+	media: "unknown",
+	timestamp: "string",
 });
-export type MediaCopiedEvent = z.infer<typeof MediaCopiedEventSchema>;
+export type MediaCopiedEvent = typeof MediaCopiedEventSchema.infer;
 
 /** Move notification: type identifies the source or target side of the move. */
-export const MediaMovedEventSchema = z.object({
-	type: z.enum(["source", "target"]),
-	mediaId: z.string().optional(),
-	targetId: z.string().optional(),
-	media: z.unknown().optional(),
-	sourceId: z.string().optional(),
-	timestamp: z.string(),
+export const MediaMovedEventSchema = type({
+	type: "'source' | 'target'",
+	"mediaId?": "string",
+	"targetId?": "string",
+	"media?": "unknown",
+	"sourceId?": "string",
+	timestamp: "string",
 });
-export type MediaMovedEvent = z.infer<typeof MediaMovedEventSchema>;
+export type MediaMovedEvent = typeof MediaMovedEventSchema.infer;
 
-export const ThumbnailGeneratedEventSchema = z.object({
-	mediaId: z.string(),
+export const ThumbnailGeneratedEventSchema = type({
+	mediaId: "string",
 });
-export type ThumbnailGeneratedEvent = z.infer<
-	typeof ThumbnailGeneratedEventSchema
->;
+export type ThumbnailGeneratedEvent =
+	typeof ThumbnailGeneratedEventSchema.infer;
 
-export const AllJobsCompletedEventSchema = z.object({
-	processed: z.number(),
+export const AllJobsCompletedEventSchema = type({
+	processed: "number",
 });
-export type AllJobsCompletedEvent = z.infer<typeof AllJobsCompletedEventSchema>;
+export type AllJobsCompletedEvent = typeof AllJobsCompletedEventSchema.infer;
 
-export const WatcherErrorEventSchema = z.object({
-	error: z.string().optional(),
-});
-export type WatcherErrorEvent = z.infer<typeof WatcherErrorEventSchema>;
+export const WatcherErrorEventSchema = type({
+	"error?": "string",
+}).narrow(isPlainObject);
+export type WatcherErrorEvent = typeof WatcherErrorEventSchema.infer;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

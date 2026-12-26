@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { Media } from "@solid-imager/core/media";
 import { Link, type RouterHistory, useRouter } from "@tanstack/solid-router";
 import {
@@ -5,7 +6,6 @@ import {
 	createContext,
 	createEffect,
 	createMemo,
-	onCleanup,
 	type ParentProps,
 	Show,
 	useContext,
@@ -28,23 +28,27 @@ type CollectionLink = {
 	preload: () => void;
 };
 
-const MediaGridLinks = createContext<WeakMap<
-	HTMLAnchorElement,
-	CollectionLink
-> | null>(null);
+const MediaGridLinks = createContext<{
+	links: WeakMap<HTMLAnchorElement, CollectionLink>;
+	router: ReturnType<typeof useRouter>;
+} | null>(null);
 
 export function MediaGridLinkScope(
 	props: ParentProps<{ isScrolling: () => boolean }>,
 ) {
+	const router = useRouter();
 	const links = new WeakMap<HTMLAnchorElement, CollectionLink>();
 	let pending: HTMLAnchorElement | undefined;
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const preload = debounce((anchor: HTMLAnchorElement) => {
+		if (anchor.isConnected && !props.isScrolling())
+			links.get(anchor)?.preload();
+	}, 50);
 	const anchorFor = (target: EventTarget | null) =>
 		target instanceof Element
 			? target.closest<HTMLAnchorElement>("a[data-media-tile-link]")
 			: null;
 	const cancelIntent = () => {
-		clearTimeout(timer);
+		preload.clear();
 		pending = undefined;
 	};
 	const queueIntent = (event: PointerEvent | FocusEvent) => {
@@ -59,10 +63,7 @@ export function MediaGridLinkScope(
 			return;
 		cancelIntent();
 		pending = anchor;
-		timer = setTimeout(() => {
-			if (anchor.isConnected && !props.isScrolling())
-				links.get(anchor)?.preload();
-		}, 50);
+		preload(anchor);
 	};
 	const leave = (event: PointerEvent | FocusEvent) => {
 		if (
@@ -75,10 +76,9 @@ export function MediaGridLinkScope(
 		)
 			cancelIntent();
 	};
-	onCleanup(cancelIntent);
 
 	return (
-		<MediaGridLinks value={links}>
+		<MediaGridLinks value={{ links, router }}>
 			{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Delegate clicks for native tile anchors. */}
 			<div
 				class="contents"
@@ -142,8 +142,9 @@ export function MediaGridItemLink(props: MediaGridItemLinkProps) {
 		tileRef?.focus({ preventScroll: true });
 	});
 
-	const links = useContext(MediaGridLinks);
-	const router = links ? useRouter() : undefined;
+	const scope = useContext(MediaGridLinks);
+	const links = scope?.links;
+	const router = scope?.router;
 	const history = router?.history as RouterHistory | undefined;
 	const to = "/sources/$mediaSourceId/$mediaId" as const;
 	const params = () => ({

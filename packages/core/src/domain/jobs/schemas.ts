@@ -1,15 +1,16 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
+import {
+	coercedDateSchema,
+	nullableCoercedDateSchema,
+} from "../shared/primitives";
 import { TAG_DICTIONARY_JOB } from "../tags/dictionary-job";
 import { importWorkProgressSchema } from "./import-batch";
 
-export const jobStatusSchema = z.enum([
-	"pending",
-	"in_progress",
-	"completed",
-	"failed",
-	"cancelled",
-]);
-export type JobStatus = z.infer<typeof jobStatusSchema>;
+export const jobStatusSchema = type(
+	"'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled'",
+);
+export type JobStatus = typeof jobStatusSchema.infer;
 
 /** Retry only work with repeatable, claim-guarded writes. */
 export const AUTO_RETRY_TYPES = [
@@ -26,24 +27,25 @@ export const CONFIG_RETRY_TICKET_TYPES = [
 export const MAX_JOB_RETRIES = 3;
 
 /** A processor's proposed outcome; cancellation is resolved atomically in storage. */
-export const jobAttemptOutcomeSchema = z.discriminatedUnion("status", [
-	z.object({ status: z.literal("completed"), result: z.unknown() }),
-	z.object({
-		status: z.literal("failed"),
-		error: z.string(),
-		retryable: z.boolean().optional(),
+export const jobAttemptOutcomeSchema = type({
+	status: "'completed'",
+	result: "unknown",
+})
+	.or({
+		status: "'failed'",
+		error: "string",
+		"retryable?": "boolean",
 		// Only the worker preflight may retry a non-idempotent handler that never ran.
-		beforeStart: z.literal(true).optional(),
-	}),
-	z.object({ status: z.literal("cancelled") }),
-]);
-export type JobAttemptOutcome = z.infer<typeof jobAttemptOutcomeSchema>;
-export const jobTerminalStatusSchema = z.enum([
-	"completed",
-	"failed",
-	"cancelled",
-]);
-export type JobTerminalStatus = z.infer<typeof jobTerminalStatusSchema>;
+		"beforeStart?": "true",
+	})
+	.or({
+		status: "'cancelled'",
+	});
+export type JobAttemptOutcome = typeof jobAttemptOutcomeSchema.infer;
+export const jobTerminalStatusSchema = type(
+	"'completed' | 'failed' | 'cancelled'",
+);
+export type JobTerminalStatus = typeof jobTerminalStatusSchema.infer;
 
 /** Job types whose progress is aggregated from child jobs. */
 export const batchParentJobTypes = [
@@ -125,135 +127,125 @@ export function canRetryJob(job: {
 }
 
 /** Batch counts, or null when progress is unavailable for the job. */
-const jobProgressCountsSchema = z.object({
-	processed: z.number().int().nonnegative(),
-	failed: z.number().int().nonnegative(),
-	cancelled: z.number().int().nonnegative().optional(),
-	total: z.number().int().nonnegative(),
+const jobProgressCountsSchema = type({
+	processed: "0 <= number.integer <= 9007199254740991",
+	failed: "0 <= number.integer <= 9007199254740991",
+	"cancelled?": "0 <= number.integer <= 9007199254740991",
+	total: "0 <= number.integer <= 9007199254740991",
 });
 
 export const jobProgressSchema = jobProgressCountsSchema
-	.extend({
-		itemized: z.boolean().optional(),
-		importWork: importWorkProgressSchema
-			.optional()
-			.describe("Work counts and overall progress for an active import."),
+	.merge({
+		"itemized?": "boolean",
+		"importWork?": importWorkProgressSchema.describe(
+			"Work counts and overall progress for an active import.",
+		),
 	})
-	.nullable();
+	.or("null");
+
+const jobArtifactSchema = type({
+	fileName: "string",
+	contentType: "string",
+	size: "0 <= number.integer <= 9007199254740991 | null",
+});
 
 /**
  * Public job representation. Raw payload/result JSON is deliberately omitted
  * because job payloads may contain local paths or other implementation data.
  */
-export const jobDtoSchema = z.object({
-	id: z.uuid(),
-	type: z.string(),
-	mediaSourceId: z.uuid().nullable(),
+export const jobDtoSchema = type({
+	id: "string.uuid",
+	type: "string",
+	mediaSourceId: "string.uuid | null",
 	status: jobStatusSchema,
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	parentId: z.uuid().nullable(),
-	error: z.string().nullable(),
-	cancelRequestedAt: z.coerce.date().nullable(),
-	cancelledAt: z.coerce.date().nullable(),
-	attemptCount: z.number().int().nonnegative(),
-	startedAt: z.coerce.date().nullable(),
-	finishedAt: z.coerce.date().nullable(),
-	targetMediaId: z.uuid().nullable(),
-	targetMediaModifiedAt: z.coerce.date().nullable(),
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	parentId: "string.uuid | null",
+	error: "string | null",
+	cancelRequestedAt: nullableCoercedDateSchema,
+	cancelledAt: nullableCoercedDateSchema,
+	attemptCount: "0 <= number.integer <= 9007199254740991",
+	startedAt: nullableCoercedDateSchema,
+	finishedAt: nullableCoercedDateSchema,
+	targetMediaId: "string.uuid | null",
+	targetMediaModifiedAt: nullableCoercedDateSchema,
 	progress: jobProgressSchema,
-	artifact: z
-		.object({
-			fileName: z.string(),
-			contentType: z.string(),
-			size: z.number().int().nonnegative().nullable(),
-		})
-		.nullable(),
+	artifact: jobArtifactSchema.or("null"),
 });
-export type JobDto = z.infer<typeof jobDtoSchema>;
+export type JobDto = typeof jobDtoSchema.infer;
 
 /** Job listing filtered before pagination and counting. Active includes queued and running jobs. */
-export const jobListRequestSchema = z.object({
-	status: jobStatusSchema.or(z.literal("active")).optional(),
-	type: z.string().min(1).optional(),
-	limit: z.number().int().min(1).max(200).default(50),
-	offset: z.number().int().min(0).default(0),
+export const jobListRequestSchema = type({
+	"status?": jobStatusSchema.or("'active'"),
+	"type?": "string >= 1",
+	limit: "1 <= number.integer <= 200 = 50",
+	offset: "0 <= number.integer <= 9007199254740991 = 0",
 });
-export type JobListRequest = z.infer<typeof jobListRequestSchema>;
+export type JobListRequest = typeof jobListRequestSchema.infer;
 
-export const jobListResponseSchema = z.object({
-	items: z.array(jobDtoSchema),
-	total: z.number().int().nonnegative(),
+export const jobListResponseSchema = type({
+	items: jobDtoSchema.array(),
+	total: "0 <= number.integer <= 9007199254740991",
 });
-export type JobListResponse = z.infer<typeof jobListResponseSchema>;
+export type JobListResponse = typeof jobListResponseSchema.infer;
 
-export const jobIdRequestSchema = z.object({
-	id: z.uuid(),
+export const jobIdRequestSchema = type({
+	id: "string.uuid",
 });
-export const retryJobRequestSchema = jobIdRequestSchema.extend({
-	replacementUploadId: z.uuid().optional(),
+export const retryJobRequestSchema = jobIdRequestSchema.merge({
+	"replacementUploadId?": "string.uuid",
 });
-export type JobIdRequest = z.infer<typeof jobIdRequestSchema>;
+export type JobIdRequest = typeof jobIdRequestSchema.infer;
 
 /** Export format and whether image files should be included. */
-export const sourceExportJobPayloadSchema = z.object({
-	mode: z.enum(["ndjson", "tar"]),
-	includeImages: z.boolean(),
+export const sourceExportJobPayloadSchema = type({
+	mode: "'ndjson' | 'tar'",
+	includeImages: "boolean",
 });
-export type SourceExportJobPayload = z.infer<
-	typeof sourceExportJobPayloadSchema
->;
+export type SourceExportJobPayload = typeof sourceExportJobPayloadSchema.infer;
 
 /** Restore format and server-side path to the input archive or dump. */
-export const sourceRestoreJobPayloadSchema = z.object({
-	mode: z.enum(["ndjson", "tar"]),
-	inputPath: z.string().min(1),
+export const sourceRestoreJobPayloadSchema = type({
+	mode: "'ndjson' | 'tar'",
+	inputPath: "string >= 1",
 });
-export type SourceRestoreJobPayload = z.infer<
-	typeof sourceRestoreJobPayloadSchema
->;
+export type SourceRestoreJobPayload =
+	typeof sourceRestoreJobPayloadSchema.infer;
 
-export const batchTargetsInputSchema = jobIdRequestSchema.extend({
-	limit: z.number().int().min(1).max(200).default(25),
-	offset: z.number().int().nonnegative().default(0),
+export const batchTargetsInputSchema = jobIdRequestSchema.merge({
+	limit: "1 <= number.integer <= 200 = 25",
+	offset: "0 <= number.integer <= 9007199254740991 = 0",
 });
 
-export const importStageTypeSchema = z.enum([
-	"downloadImage",
-	"import_upload",
-	"import_register",
-	"processMedia",
-	"auto_tagging",
-	"extract_embedding_vector",
-	"extract_ccip_vector",
-]);
+export const importStageTypeSchema = type(
+	"'downloadImage' | 'import_upload' | 'import_register' | 'processMedia' | 'auto_tagging' | 'extract_embedding_vector' | 'extract_ccip_vector'",
+);
 
-const importStageProgressSchema = jobProgressCountsSchema.extend({
+const importStageProgressSchema = jobProgressCountsSchema.merge({
 	type: importStageTypeSchema,
-	pending: z.number().int().nonnegative(),
-	running: z.number().int().nonnegative(),
-	cancelled: z.number().int().nonnegative(),
+	pending: "0 <= number.integer <= 9007199254740991",
+	running: "0 <= number.integer <= 9007199254740991",
+	cancelled: "0 <= number.integer <= 9007199254740991",
 });
 
-export const batchTargetsSchema = z.object({
-	items: z.array(
-		z.object({
-			label: z.string(),
-			mediaId: z.uuid().nullable(),
-			mediaSourceId: z.uuid().nullable(),
-			mediaModifiedAt: z.coerce.date().nullable(),
-			status: jobStatusSchema.nullable(),
-			skipped: z.boolean(),
-			stage: z.string().nullable(),
-			uploadReservationId: z.uuid().nullish(),
-		}),
-	),
-	total: z.number().int().nonnegative(),
-	stages: z
-		.array(importStageProgressSchema)
-		.optional()
+const batchTargetItemSchema = type({
+	label: "string",
+	mediaId: "string.uuid | null",
+	mediaSourceId: "string.uuid | null",
+	mediaModifiedAt: nullableCoercedDateSchema,
+	status: jobStatusSchema.or("null"),
+	skipped: "boolean",
+	stage: "string | null",
+	"uploadReservationId?": "string.uuid | null",
+});
+
+export const batchTargetsSchema = type({
+	items: batchTargetItemSchema.array(),
+	total: "0 <= number.integer <= 9007199254740991",
+	"stages?": importStageProgressSchema
+		.array()
 		.describe(
 			"Counts of scheduled work across the entire import batch, independent of target pagination.",
 		),
 });
-export type BatchTargets = z.infer<typeof batchTargetsSchema>;
+export type BatchTargets = typeof batchTargetsSchema.infer;

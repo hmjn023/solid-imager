@@ -22,7 +22,7 @@ function mapToMediaSource(dbSource: DbMediaSource): MediaSource {
 		name: dbSource.name,
 		description: dbSource.description,
 		type: isMediaSourceType(dbSource.type) ? dbSource.type : "local",
-		connectionInfo: connectionInfoSchema.parse(dbSource.connectionInfo),
+		connectionInfo: connectionInfoSchema.assert(dbSource.connectionInfo),
 		createdAt: dbSource.createdAt,
 		updatedAt: dbSource.updatedAt,
 		syncStatus: dbSource.syncStatus,

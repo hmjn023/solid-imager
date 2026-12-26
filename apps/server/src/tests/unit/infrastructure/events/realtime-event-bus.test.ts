@@ -1,4 +1,5 @@
 import { sourceEventSchema } from "@solid-imager/core/events";
+import { type } from "arktype";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
 
@@ -46,21 +47,21 @@ describe("RealtimeEventBus", () => {
 
 	it("requires a media ID for deletion events", () => {
 		expect(
-			sourceEventSchema.safeParse({
+			sourceEventSchema({
 				event: "media-deleted",
 				data: { filePath: "images/deleted.png" },
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 
 		expect(
-			sourceEventSchema.safeParse({
+			sourceEventSchema({
 				event: "media-deleted",
 				data: {
 					filePath: "images/deleted.png",
 					mediaId: "11111111-1111-4111-8111-111111111111",
 				},
-			}).success,
-		).toBe(true);
+			}) instanceof type.errors,
+		).toBe(false);
 	});
 
 	it("keeps source, job, and import channels isolated", () => {

@@ -1,5 +1,3 @@
-import "zod/compile";
-
 import { aiRouter } from "~/infrastructure/api/routers/ai-router";
 import { authorsRouter } from "~/infrastructure/api/routers/authors-router";
 import { categoriesRouter } from "~/infrastructure/api/routers/categories-router";

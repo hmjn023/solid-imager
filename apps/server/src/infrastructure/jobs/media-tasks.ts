@@ -3,6 +3,7 @@ import type { CcipVectorRecord } from "@solid-imager/application/ccip";
 import type { TaggingResponse } from "@solid-imager/core/tagging";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { AppConfig } from "@solid-imager/core/config";
 import type { RunAdmission, JobOutput } from "@solid-imager/core/jobs";
 import { CCIP_MODEL, CCIP_EMBEDDING_VERSION } from "@solid-imager/core/search";
@@ -127,9 +128,10 @@ export async function prepare(
 	const verifyInference = () => {
 		if (
 			generation !== service.aiGeneration ||
-			JSON.stringify(
-				mediaTaskSchema.parse(mediaTask(task.kind, service.getConfig())),
-			) !== JSON.stringify(task)
+			!isDeepStrictEqual(
+				mediaTaskSchema.assert(mediaTask(task.kind, service.getConfig())),
+				task,
+			)
 		)
 			throw new MediaConfigurationChangedError(
 				"Inference configuration changed",
@@ -232,7 +234,7 @@ export async function runMediaTask(
 		const current = () =>
 			mediaTask(task.kind, services.getConfigService().getConfig());
 		const matches = () =>
-			JSON.stringify(mediaTaskSchema.parse(current())) === JSON.stringify(task);
+			isDeepStrictEqual(mediaTaskSchema.assert(current()), task);
 		if (matches()) cleanup = await prepare(claim, output, onTags);
 		if (!matches()) {
 			await states.replaceClaim(claim, current());

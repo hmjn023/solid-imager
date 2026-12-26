@@ -7,7 +7,7 @@ import {
 	type PixivBrowserFailure,
 	type PixivBrowserResult,
 } from "@solid-imager/core/external-viewer";
-import type { z } from "zod";
+import { type, type Type } from "arktype";
 import { t } from "../i18n";
 import {
 	PIXIV_BROWSER_PORT,
@@ -26,13 +26,13 @@ function pixivError(code: PixivBrowserFailure) {
 	return new Error(t("pixivConnection.couldNotGenerateAConnectionCode"));
 }
 
-function exchange<T>(
+function exchange<S extends Type>(
 	port: chrome.runtime.Port,
 	message: PixivBrowserMessage,
-	schema: z.ZodType<T>,
+	schema: S,
 	signal: AbortSignal,
 ) {
-	return new Promise<T>((resolve, reject) => {
+	return new Promise<S["infer"]>((resolve, reject) => {
 		const wait = AbortSignal.any([signal, AbortSignal.timeout(32_000)]);
 		const cleanup = () => {
 			port.onMessage.removeListener(receive);
@@ -44,8 +44,8 @@ function exchange<T>(
 		};
 		const receive = (value: unknown) => {
 			cleanup();
-			const result = schema.safeParse(value);
-			if (result.success) resolve(result.data);
+			const result = schema(value);
+			if (!(result instanceof type.errors)) resolve(result);
 			else reject(new Error(t("pixivConnection.disconnected")));
 		};
 		wait.throwIfAborted();

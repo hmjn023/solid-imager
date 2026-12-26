@@ -15,6 +15,7 @@ import {
 	type MediaReader,
 	type MediaSearchRepository,
 	type MediaWriter,
+	type MediaSearchRequest,
 	type MediaSearchRequestInput,
 } from "@solid-imager/core/media";
 import { getContentTypeFromExtension } from "@solid-imager/core/media/files";
@@ -50,9 +51,18 @@ export class MediaQueryService {
 		mediaSourceId: string | undefined | null,
 		params: MediaSearchRequestInput,
 	): Promise<MediaSearchResponse> {
-		const searchRequest = mediaSearchRequestSchema.parse(params);
+		return this.searchValidatedMedia(
+			mediaSourceId,
+			mediaSearchRequestSchema.assert(params),
+		);
+	}
+
+	async searchValidatedMedia(
+		mediaSourceId: string | undefined | null,
+		searchRequest: MediaSearchRequest,
+	): Promise<MediaSearchResponse> {
 		if (mediaSourceId) {
-			const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
+			const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
 			return await this.mediaRepository.search(
 				validatedSourceId,
 				searchRequest,
@@ -66,7 +76,7 @@ export class MediaQueryService {
 		directoryPath: string,
 		params: { query?: string; tags?: string[] },
 	): Promise<Media[]> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
 		return await this.mediaRepository.searchInDirectory(
 			validatedSourceId,
 			directoryPath,
@@ -78,8 +88,8 @@ export class MediaQueryService {
 		mediaSourceId: string,
 		mediaId: string,
 	): Promise<MediaDetails> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 
 		const mediaDetails =
 			await this.mediaRepository.getDetails(validatedMediaId);
@@ -119,8 +129,8 @@ export class MediaQueryService {
 		mediaSourceId: string,
 		mediaId: string,
 	): Promise<{ buffer: Uint8Array; contentType: string }> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 
 		const mediaSource = await this.sourceRepository.findById(validatedSourceId);
 		if (!mediaSource) {
@@ -138,7 +148,7 @@ export class MediaQueryService {
 		if (mediaSource.type !== "local") {
 			throw new Error("Only local media sources is supported.");
 		}
-		const connectionInfo = localConnectionSchema.parse(
+		const connectionInfo = localConnectionSchema.assert(
 			mediaSource.connectionInfo,
 		);
 		const buffer = await this.storageService.getFile(
@@ -152,13 +162,13 @@ export class MediaQueryService {
 	}
 
 	async getAllMedia(mediaSourceId: string): Promise<Media[]> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
 		return await this.mediaRepository.findAllBySourceId(validatedSourceId);
 	}
 
 	async getMedia(mediaSourceId: string, mediaId: string): Promise<Media> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 		const media = await this.mediaRepository.findById(validatedMediaId);
 		if (!media) {
 			throw new ResourceNotFoundError("Media", validatedMediaId);
@@ -173,8 +183,8 @@ export class MediaQueryService {
 		mediaSourceId: string,
 		mediaId: string,
 	): Promise<MediaGenerationInfo | null> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 
 		const media = await this.mediaRepository.findById(validatedMediaId);
 		if (!media || media.mediaSourceId !== validatedSourceId) {
@@ -185,8 +195,8 @@ export class MediaQueryService {
 	}
 
 	async getMediaTags(mediaSourceId: string, mediaId: string) {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 
 		const media = await this.mediaRepository.findById(validatedMediaId);
 		if (!media) {
@@ -203,8 +213,8 @@ export class MediaQueryService {
 		mediaSourceId: string,
 		mediaId: string,
 	): Promise<MediaGenerationInfo | null> {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
-		const validatedMediaId = mediaIdSchema.parse(mediaId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
+		const validatedMediaId = mediaIdSchema.assert(mediaId);
 
 		const media = await this.mediaRepository.findById(validatedMediaId);
 		if (!media) {
@@ -244,7 +254,7 @@ export class MediaQueryService {
 			return null;
 		}
 
-		const connectionInfo = localConnectionSchema.parse(
+		const connectionInfo = localConnectionSchema.assert(
 			mediaSource.connectionInfo,
 		);
 		const fullPath = path.join(connectionInfo.path, media.filePath);

@@ -39,7 +39,9 @@ export async function processImportRequests(
 		if (pending.length === 0) return { processedCount: 0 };
 		const { batchId } = await queueDownloadJobs(
 			targetSourceId,
-			pending.map((job) => downloadItemSchema.parse(decodeImport(job.payload))),
+			pending.map((job) =>
+				downloadItemSchema.assert(decodeImport(job.payload)),
+			),
 			{
 				transaction,
 				requestIds: pending.map((job) => job.id),

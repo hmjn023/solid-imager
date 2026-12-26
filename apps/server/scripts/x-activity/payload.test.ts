@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { describe, expect, it } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +7,7 @@ import { implement } from "@orpc/server";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { appContract } from "@solid-imager/core/contract";
 import { downloadItemSchema } from "@solid-imager/core/media";
+import { type } from "arktype";
 import { downloadsFromLike, likeEventSchema, readLines } from "./payload";
 
 export function likeFixture() {
@@ -68,7 +70,7 @@ export function likeFixture() {
 describe("X activity photos", () => {
 	it("maps only attached photos and the actual author's stable identity to the existing import contract", () => {
 		const items = downloadsFromLike(
-			likeEventSchema.parse(likeFixture()),
+			likeEventSchema.assert(likeFixture()),
 			"300",
 		);
 		expect(items).toHaveLength(2);
@@ -90,43 +92,45 @@ describe("X activity photos", () => {
 			"https://pbs.twimg.com/media/one.jpg?name=orig",
 			"https://x.com/i/web/status/100",
 		]);
-		expect(downloadItemSchema.array().safeParse(items).success).toBe(true);
+		expect(!(downloadItemSchema.array()(items) instanceof type.errors)).toBe(
+			true,
+		);
 	});
 
 	it("ignores inbound likes and other users' likes", () => {
 		expect(
-			downloadsFromLike(likeEventSchema.parse(likeFixture()), "200"),
+			downloadsFromLike(likeEventSchema.assert(likeFixture()), "200"),
 		).toEqual([]);
 	});
 
 	it("preserves a valid notification without includes for payload inspection", () => {
 		const fixture = likeFixture();
-		const event = likeEventSchema.parse({
+		const event = likeEventSchema.assert({
 			data: { ...fixture.data, includes: undefined },
 		});
 		expect(downloadsFromLike(event, "300")).toEqual([]);
 	});
 
 	it("does not associate unrelated photos when attachment keys are missing", () => {
-		const event = likeEventSchema.parse(likeFixture());
+		const event = likeEventSchema.assert(likeFixture());
 		event.data.includes.tweets[1].attachments = undefined;
 		expect(downloadsFromLike(event, "300")).toEqual([]);
 	});
 
 	it("does not attribute a mismatched tweet to the liked tweet's author", () => {
-		const event = likeEventSchema.parse(likeFixture());
+		const event = likeEventSchema.assert(likeFixture());
 		event.data.includes.tweets[1].author_id = "999";
 		expect(downloadsFromLike(event, "300")).toEqual([]);
 	});
 
 	it("does not invent a handle when the author's user object is absent", () => {
-		const event = likeEventSchema.parse(likeFixture());
+		const event = likeEventSchema.assert(likeFixture());
 		event.data.includes.users = [];
 		expect(downloadsFromLike(event, "300")[0].authors).toBeUndefined();
 	});
 
 	it("deduplicates photos and rejects non-photo CDN targets", () => {
-		const event = likeEventSchema.parse(likeFixture());
+		const event = likeEventSchema.assert(likeFixture());
 		event.data.includes.media.push({ ...event.data.includes.media[1] });
 		event.data.includes.media[3].url = "https://localhost/private";
 		expect(downloadsFromLike(event, "300")).toHaveLength(1);

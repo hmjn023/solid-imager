@@ -1,6 +1,8 @@
+import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { type } from "arktype";
+import { urlSchema } from "../shared/primitives";
 
 export const utilsContract = {
 	fetchUrl: oc
@@ -13,10 +15,14 @@ export const utilsContract = {
 				description: "指定URLの内容をサーバーから取得し、Blobとして返します。",
 			}),
 		)
-		.input(z.object({ url: z.url() }))
+		.input(type({ url: urlSchema }))
 		.output(
-			z
-				.instanceof(Blob)
-				.meta({ type: "string", format: "binary", contentMediaType: "*/*" }),
+			type.instanceOf(Blob).configure({
+				jsonSchema: {
+					type: "string",
+					format: "binary",
+					contentMediaType: "*/*",
+				},
+			}),
 		),
 };

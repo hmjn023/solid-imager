@@ -87,7 +87,7 @@ oracleProperty({
 	driver: async (history, observe) => {
 		const rows = await searchRegions(
 			db,
-			regionSearchSchema.parse({
+			regionSearchSchema.assert({
 				...history,
 				targets: [],
 				sameRegion: true,

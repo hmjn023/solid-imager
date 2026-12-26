@@ -1,4 +1,5 @@
-import { z } from "zod";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
 import { waitForDownloadRateLimit } from "~/infrastructure/jobs/download-rate-limiter";
 
 const TWITTER_HOSTS = new Set([
@@ -14,22 +15,18 @@ const TWITTER_HOSTS = new Set([
 ]);
 const POST_PATH =
 	/^\/(?:\w+\/status|i\/web\/status)\/(\d+)(?:\/video\/(\d+))?(?:\/|$)/;
-const postSchema = z.object({
-	tweetID: z.string(),
-	text: z.string().optional(),
-	date_epoch: z.number().int().nonnegative().max(8_640_000_000_000),
-	media_extended: z.array(
-		z.object({
-			type: z.string(),
-			url: z.string(),
-			size: z
-				.object({
-					width: z.number().int().positive(),
-					height: z.number().int().positive(),
-				})
-				.nullish(),
-		}),
-	),
+const postSchema = type({
+	tweetID: "string",
+	"text?": "string",
+	date_epoch: "0 <= number.integer <= 8640000000000",
+	media_extended: type({
+		type: "string",
+		url: "string",
+		"size?": type({
+			width: "1 <= number.integer <= 9007199254740991",
+			height: "1 <= number.integer <= 9007199254740991",
+		}).or("null"),
+	}).array(),
 });
 
 export function getTwitterPostReference(value: string) {
@@ -63,7 +60,7 @@ export async function fetchTwitterPost(postId: string) {
 	) {
 		throw new Error("vxTwitter returned a non-JSON response");
 	}
-	const post = postSchema.parse(await response.json());
+	const post = postSchema.assert(await response.json());
 	if (post.tweetID !== postId)
 		throw new Error("vxTwitter returned a different post");
 

@@ -2,6 +2,7 @@ import { createRepositories } from "@solid-imager/db";
 import { logger } from "~/infrastructure/logger";
 import { getExecutor } from "./executor";
 
+// initializeDb disables JIT on every PostgreSQL connection. PGlite has no LLVM JIT.
 export const {
 	author: AuthorRepository,
 	category: DrizzleCategoryRepository,
@@ -19,4 +20,4 @@ export const {
 	tagDictionary: TagDictionaryRepository,
 	user: UserRepository,
 	allocateJobId,
-} = createRepositories(getExecutor, logger);
+} = createRepositories(getExecutor, logger, { jitDisabled: true });

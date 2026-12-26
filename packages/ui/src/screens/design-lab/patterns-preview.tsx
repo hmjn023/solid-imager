@@ -1,5 +1,6 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { Badge } from "../../primitives/badge";
 import { Button } from "../../primitives/button";
 import type { ScreenLayoutKind } from "./mock-data";
@@ -303,25 +304,20 @@ export function InteractionPatternsScreen() {
 	const [pane, setPane] = createSignal<"detail" | "list">("list");
 	const [selectedRow, setSelectedRow] = createSignal(INTERACTION_ROWS[3].id);
 	const [scrollPosition, setScrollPosition] = createSignal(0);
-	let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
-	let resetTimer: ReturnType<typeof setTimeout> | undefined;
+	const reset = debounce(() => setSaveState("idle"), 1600);
+	const finishSave = debounce(() => {
+		setSaveState("success");
+		reset();
+	}, 800);
 	let scrollRegion: HTMLDivElement | undefined;
 	let restoredScrollPosition = 0;
 
-	onCleanup(() => {
-		if (feedbackTimer !== undefined) clearTimeout(feedbackTimer);
-		if (resetTimer !== undefined) clearTimeout(resetTimer);
-	});
-
 	function demonstrateSave() {
 		if (saveState() === "pending") return;
+		reset.clear();
 		setSaveState("pending");
-		feedbackTimer = setTimeout(() => {
-			setSaveState("success");
-			resetTimer = setTimeout(() => setSaveState("idle"), 1600);
-		}, 800);
+		finishSave();
 	}
-
 	function openSelectedDetail() {
 		restoredScrollPosition = scrollRegion?.scrollTop ?? 0;
 		setPane("detail");

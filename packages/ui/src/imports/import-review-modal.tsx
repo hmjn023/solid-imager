@@ -1,9 +1,11 @@
+import { ReactiveSet } from "@solid-primitives/set";
 import { cn } from "../utils/cn";
 import { createRequest } from "../utils/create-request";
 import { t } from "@solid-imager/i18n";
 import { danbooruMediaUrlSchema } from "@solid-imager/core/danbooru";
 import { pixivImageUrlSchema } from "@solid-imager/core/external-viewer";
 import { getErrorMessage } from "@solid-imager/core/utils";
+import { type } from "arktype";
 import {
 	createEffect,
 	createMemo,
@@ -130,8 +132,18 @@ function danbooruPostId(item: PendingImportJob["item"]): number | undefined {
 	}
 }
 
+function parseDanbooruMediaUrl(value: unknown): string | undefined {
+	const parsed = danbooruMediaUrlSchema(value);
+	return parsed instanceof type.errors ? undefined : parsed;
+}
+
+function parsePixivImageUrl(value: unknown): string | undefined {
+	const parsed = pixivImageUrlSchema(value);
+	return parsed instanceof type.errors ? undefined : parsed;
+}
+
 function danbooruPosterUrl(value?: string | null): string | undefined {
-	const url = danbooruMediaUrlSchema.safeParse(value).data;
+	const url = parseDanbooruMediaUrl(value);
 	if (url && /\.(?:jpe?g|png|webp)$/i.test(new URL(url).pathname)) return url;
 }
 
@@ -185,12 +197,8 @@ function ImportReviewCard(props: {
 		props.item.targetUrl ||
 		t("importReviewModal.untitledImport");
 	const author = () => getPendingImportPrimaryAuthor(props.item);
-	const original = createMemo(
-		() => pixivImageUrlSchema.safeParse(props.item.targetUrl).data,
-	);
-	const preview = createMemo(
-		() => pixivImageUrlSchema.safeParse(props.item.previewUrl).data,
-	);
+	const original = createMemo(() => parsePixivImageUrl(props.item.targetUrl));
+	const preview = createMemo(() => parsePixivImageUrl(props.item.previewUrl));
 	const animationId = createMemo(() => pixivAnimationId(props.item));
 	const { data: legacyPoster } = createRequest(
 		() => props.pixivPreview && !preview() && animationId(),
@@ -198,11 +206,11 @@ function ImportReviewCard(props: {
 			const url = await props.pixivPreview
 				?.loadPoster(id)
 				.catch(() => undefined);
-			return pixivImageUrlSchema.safeParse(url).data;
+			return parsePixivImageUrl(url);
 		},
 	);
-	const danbooruTarget = createMemo(
-		() => danbooruMediaUrlSchema.safeParse(props.item.targetUrl).data,
+	const danbooruTarget = createMemo(() =>
+		parseDanbooruMediaUrl(props.item.targetUrl),
 	);
 	const danbooruVideo = createMemo(() => {
 		const url = danbooruTarget();
@@ -329,10 +337,7 @@ function ImportReviewCard(props: {
 }
 
 export function ImportReviewModal(props: ImportReviewModalProps) {
-	const createEmptySelection = () => new Set<string>();
-	const [selectedJobIds, setSelectedJobIds] = createSignal(
-		createEmptySelection(),
-	);
+	const selectedJobIds = new ReactiveSet<string>();
 	const [sourceField, setSourceField] = createSignal<HTMLDivElement>();
 	const [rememberSource, setRememberSource] = createSignal(
 		isImportSourceRemembered(),
@@ -374,11 +379,8 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 	createEffect(
 		() => currentJobs()?.map((job) => job.id),
 		(jobIds) => {
-			if (jobIds?.length) {
-				setSelectedJobIds(new Set(jobIds));
-				return;
-			}
-			setSelectedJobIds(createEmptySelection());
+			selectedJobIds.clear();
+			for (const id of jobIds ?? []) selectedJobIds.add(id);
 		},
 	);
 
@@ -412,24 +414,19 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 	});
 
 	const toggleSelection = (id: string) => {
-		const current = new Set(selectedJobIds());
-		if (current.has(id)) {
-			current.delete(id);
-		} else {
-			current.add(id);
-		}
-		setSelectedJobIds(current);
+		if (!selectedJobIds.delete(id)) selectedJobIds.add(id);
 		setIsDirty(true);
 	};
 	const selectAll = () => {
 		const jobs = currentJobs() ?? [];
-		if (jobs.length === 0 || selectedJobIds().size === jobs.length) return;
-		setSelectedJobIds(new Set(jobs.map((job) => job.id)));
+		if (jobs.length === 0 || selectedJobIds.size === jobs.length) return;
+		selectedJobIds.clear();
+		for (const job of jobs) selectedJobIds.add(job.id);
 		setIsDirty(true);
 	};
 	const clearSelection = () => {
-		if (selectedJobIds().size === 0) return;
-		setSelectedJobIds(createEmptySelection());
+		if (selectedJobIds.size === 0) return;
+		selectedJobIds.clear();
 		setIsDirty(true);
 	};
 	const requestClose = () => {
@@ -448,7 +445,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 
 	const handleProcess = async () => {
 		if (activeAction() !== null) return;
-		const jobIds = Array.from(selectedJobIds());
+		const jobIds = Array.from(selectedJobIds);
 		const sourceId = selectedSourceOption()?.id;
 		if (!jobIds.length || !sourceId) {
 			return;
@@ -491,9 +488,9 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 		if (activeAction() !== null) return;
 		try {
 			setActiveAction("delete");
-			await props.cancelPending(Array.from(selectedJobIds()));
+			await props.cancelPending(Array.from(selectedJobIds));
 			await pendingJobs.refetch();
-			setSelectedJobIds(createEmptySelection());
+			selectedJobIds.clear();
 			setIsDirty(false);
 			setIsDeleteDialogOpen(false);
 			props.onImportCompleted();
@@ -621,7 +618,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 							<div class="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
 								<div class="text-muted-foreground text-sm" aria-live="polite">
 									{t("importReviewModal.valueOfValueValueSelected", {
-										value0: String(selectedJobIds().size),
+										value0: String(selectedJobIds.size),
 										value1: String(currentJobs()?.length ?? 0),
 									})}
 								</div>
@@ -631,7 +628,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 										disabled={
 											activeAction() !== null ||
 											(currentJobs()?.length ?? 0) === 0 ||
-											selectedJobIds().size === (currentJobs()?.length ?? 0)
+											selectedJobIds.size === (currentJobs()?.length ?? 0)
 										}
 										onClick={selectAll}
 										size="sm"
@@ -642,7 +639,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 									<Button
 										class="min-h-11 px-2 text-xs sm:min-h-8"
 										disabled={
-											activeAction() !== null || selectedJobIds().size === 0
+											activeAction() !== null || selectedJobIds.size === 0
 										}
 										onClick={clearSelection}
 										size="sm"
@@ -674,7 +671,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 									<For each={currentJobs()}>
 										{(job) => (
 											<ImportReviewCard
-												checked={selectedJobIds().has(job.id)}
+												checked={selectedJobIds.has(job.id)}
 												danbooruPreview={props.danbooruPreview}
 												disabled={activeAction() !== null}
 												item={job.item}
@@ -715,7 +712,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 					<DialogFooter class="flex-row border-t px-3 py-3 sm:px-5 [&>button]:w-auto">
 						<Button
 							class="flex-1 px-2 text-destructive hover:text-destructive sm:mr-auto sm:flex-none sm:px-4"
-							disabled={selectedJobIds().size === 0 || activeAction() !== null}
+							disabled={selectedJobIds.size === 0 || activeAction() !== null}
 							onClick={() => setIsDeleteDialogOpen(true)}
 							variant="outline"
 						>
@@ -732,7 +729,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 						<Button
 							class="flex-1 px-2 sm:flex-none sm:px-4"
 							disabled={
-								selectedJobIds().size === 0 ||
+								selectedJobIds.size === 0 ||
 								sources.loading() ||
 								!selectedSourceOption() ||
 								activeAction() !== null
@@ -743,9 +740,9 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 								? t("importReviewModal.importing")
 								: t("importReviewModal.importValue", {
 										value0: String(
-											selectedJobIds().size
+											selectedJobIds.size
 												? t("importReviewModal.value", {
-														value0: String(selectedJobIds().size),
+														value0: String(selectedJobIds.size),
 													})
 												: "",
 										),
@@ -794,7 +791,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 						</AlertDialogTitle>
 						<AlertDialogDescription>
 							{t("importReviewModal.thisWillRemoveValueImportRequests", {
-								value0: String(selectedJobIds().size),
+								value0: String(selectedJobIds.size),
 							})}
 						</AlertDialogDescription>
 					</AlertDialogHeader>

@@ -1,4 +1,4 @@
-import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media";
+import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media/grid-item";
 import { searchSnapshotStateSchema } from "@solid-imager/core/search";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
 import {
@@ -67,7 +67,7 @@ export default function SearchContent() {
 	useWorkspaceView(() => ({
 		kind: "search",
 		snapshotId: location().search.search,
-		searchKey: JSON.stringify(searchSnapshotStateSchema.parse(searchState)),
+		searchKey: JSON.stringify(searchSnapshotStateSchema.assert(searchState)),
 		resultsCurrent: page.resultsCurrent(),
 		ready: history.isRestored(),
 		state: page.contentState(),

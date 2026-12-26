@@ -8,4 +8,5 @@ export {
 	statisticsRequestSchema,
 	statisticsResponseSchema,
 	statisticsSelectionSchema,
+	statisticsTimeZoneSchema,
 } from "../domain/media/statistics";

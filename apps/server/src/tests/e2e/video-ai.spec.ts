@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, rm } from "node:fs/promises";
@@ -15,7 +16,7 @@ import {
 	taggingResponseSchema,
 } from "@solid-imager/core/tagging";
 import ffmpegPath from "ffmpeg-static";
-import { z } from "zod";
+import { type } from "arktype";
 import { apiPathPattern, apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -24,10 +25,10 @@ import {
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-const jobResultSchema = z.object({
+const jobResultSchema = type({
 	status: jobStatusSchema,
-	type: z.string(),
-	error: z.string().nullable(),
+	type: "string",
+	error: "string | null",
 });
 
 test("indexes real video thumbnails for tags, character similarity and semantic search", async ({
@@ -55,7 +56,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 		await expect
 			.poll(
 				async () => {
-					const job = jobResultSchema.parse(
+					const job = jobResultSchema.assert(
 						await callApi("jobs/get", { id: jobId }),
 					);
 					expect(job.type).toBe(expectedType);
@@ -64,12 +65,14 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 				{ timeout: 120_000 },
 			)
 			.toMatch(/^(completed|failed|cancelled)$/);
-		const job = jobResultSchema.parse(await callApi("jobs/get", { id: jobId }));
+		const job = jobResultSchema.assert(
+			await callApi("jobs/get", { id: jobId }),
+		);
 		expect(job.status, job.error ?? `${expectedType} did not complete`).toBe(
 			"completed",
 		);
 	};
-	const config = AppConfigSchema.parse(await callApi("config/get", {}));
+	const config = AppConfigSchema.assert(await callApi("config/get", {}));
 	const sourceId = randomUUID();
 	const directory = path.join(getE2eRuntimeDir(), sourceId);
 	const videoName = "video-ai-fixture.webm";
@@ -117,7 +120,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 		let videoId = "";
 		await expect
 			.poll(async () => {
-				const result = mediaSearchResponseSchema.parse(
+				const result = mediaSearchResponseSchema.assert(
 					await callApi("media/search", {
 						sourceId,
 						params: { limit: 20, offset: 0 },
@@ -134,7 +137,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 			})
 			.toBe(true);
 
-		const tags = taggingResponseSchema.parse(
+		const tags = taggingResponseSchema.assert(
 			await callApi(
 				"ai/tag",
 				{
@@ -144,18 +147,20 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 				120_000,
 			),
 		);
-		const savedTags = z.array(z.object({ name: z.string() })).parse(
-			await callApi("media/getTags", {
-				sourceId,
-				mediaId: videoId,
-			}),
-		);
+		const savedTags = type({ name: "string" })
+			.array()
+			.assert(
+				await callApi("media/getTags", {
+					sourceId,
+					mediaId: videoId,
+				}),
+			);
 		const inferredNames = Object.keys(tags.general);
 		expect(inferredNames.length).toBeGreaterThan(0);
 		expect(savedTags.map((tag) => tag.name)).toEqual(
 			expect.arrayContaining(inferredNames),
 		);
-		const tagged = mediaSearchResponseSchema.parse(
+		const tagged = mediaSearchResponseSchema.assert(
 			await callApi("media/search", {
 				sourceId,
 				params: {
@@ -207,12 +212,12 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 					});
 					if (jobType === "extract_ccip_vector") {
 						expect(
-							mediaCcipResponseSchema.parse(response).jobId,
+							mediaCcipResponseSchema.assert(response).jobId,
 						).toBeUndefined();
 						await expect
 							.poll(
 								async () =>
-									ccipVectorStatusSchema.parse(
+									ccipVectorStatusSchema.assert(
 										await callApi("ai/ccipVectorStatus", {
 											mediaSourceId: sourceId,
 											mediaId,
@@ -223,7 +228,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 							.toBe("ready");
 						return;
 					}
-					const queued = startCcipExtractionResponseSchema.parse(response);
+					const queued = startCcipExtractionResponseSchema.assert(response);
 					await waitForJob(queued.jobId, jobType);
 				}),
 			);
@@ -236,7 +241,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 				[imageId, videoId],
 				[videoId, imageId],
 			]) {
-				const similar = mediaSearchResponseSchema.parse(
+				const similar = mediaSearchResponseSchema.assert(
 					await callApi("media/searchSimilar", {
 						model,
 						anchorMediaId,
@@ -256,7 +261,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 			[imageId, videoId],
 			[videoId, imageId],
 		]) {
-			const related = relatedMediaResponseSchema.parse(
+			const related = relatedMediaResponseSchema.assert(
 				await callApi("media/getRelated", {
 					sourceId,
 					mediaId: anchor,
@@ -270,7 +275,7 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 				}),
 			);
 		}
-		const semantic = mediaSearchResponseSchema.parse(
+		const semantic = mediaSearchResponseSchema.assert(
 			await callApi(
 				"media/searchSemantic",
 				{

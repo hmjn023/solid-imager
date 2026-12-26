@@ -16,7 +16,7 @@ export function createPresetRepository(
 		// Older rows may store the search group as a JSON string inside JSONB.
 		const value: unknown =
 			typeof row.value === "string" ? JSON.parse(row.value) : row.value;
-		return presetSchema.parse({
+		return presetSchema.assert({
 			id: row.id,
 			name: row.name,
 			value,

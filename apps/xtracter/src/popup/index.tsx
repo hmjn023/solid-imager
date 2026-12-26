@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import {
 	changeExtensionLocale,
 	getExtensionLocale,
@@ -7,7 +8,7 @@ import {
 import { PixivConnectionButton, PixivConnectionTab } from "./pixiv-connection";
 import { DEFAULT_API_URL, getClient } from "@ext/api";
 import {
-	downloadItemSchema,
+	downloadItemArraySchema,
 	type DownloadItem,
 	type MediaSource,
 	type ExtendedMessage,
@@ -44,7 +45,7 @@ function Popup() {
 		setStatus(t("moveCopyMediaDialog.loadingSources"));
 		setStatusType("info");
 		try {
-			const resp = sourcesResponseSchema.parse(
+			const resp = sourcesResponseSchema.assert(
 				await chrome.runtime.sendMessage(message),
 			);
 			if (seq !== fetchSeq) return;
@@ -69,14 +70,20 @@ function Popup() {
 		}
 	};
 
+	const clearExportStatus = debounce(() => setExportStatus(""), 3000);
+	let exportSequence = 0;
 	const handleExport = async () => {
+		const seq = ++exportSequence;
+		clearExportStatus.clear();
 		setExportStatus(t("index.requestingData"));
 		try {
 			await chrome.runtime.sendMessage({ type: "DOWNLOAD_JSON_FROM_POPUP" });
+			if (seq !== exportSequence) return;
 			setExportStatus(t("index.downloadStarted"));
-			setTimeout(() => setExportStatus(""), 3000);
+			clearExportStatus();
 		} catch (_err) {
-			setExportStatus(t("index.failedAreYouOnXCom"));
+			if (seq === exportSequence)
+				setExportStatus(t("index.failedAreYouOnXCom"));
 		}
 	};
 
@@ -97,7 +104,7 @@ function Popup() {
 					{ type: "GET_METADATA" },
 					(resp: unknown) => {
 						if (chrome.runtime.lastError) reject(chrome.runtime.lastError);
-						else resolve(downloadItemSchema.array().parse(resp ?? []));
+						else resolve(downloadItemArraySchema.assert(resp ?? []));
 					},
 				);
 			});

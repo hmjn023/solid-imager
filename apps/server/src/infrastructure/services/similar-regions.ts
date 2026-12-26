@@ -1,4 +1,6 @@
+import "@solid-imager/core/ark-config";
 import { type SQL, and, eq, inArray, ne, sql } from "drizzle-orm";
+import { type } from "arktype";
 import {
 	CCIP_EMBEDDING_VERSION,
 	CCIP_MODEL,
@@ -142,17 +144,17 @@ function current(
 	source: Awaited<ReturnType<typeof regionSource>>,
 	taskKind: RegionVectorKind,
 ) {
-	const saved = regionVectorInputSchema.safeParse(row.input);
+	const saved = regionVectorInputSchema(row.input);
 	if (
-		!saved.success ||
+		saved instanceof type.errors ||
 		source.revision !== row.region.sourceRevision ||
-		regionVectorRevision(saved.data) !== row.revision
+		regionVectorRevision(saved) !== row.revision
 	)
 		return false;
 	// Metadata and tag edits increment the row revision without changing the rendered pixels.
 	const expected = vectorInput(
 		source,
-		{ ...row.region, revision: saved.data.revision },
+		{ ...row.region, revision: saved.revision },
 		taskKind,
 	);
 	return regionVectorRevision(expected) === row.revision;

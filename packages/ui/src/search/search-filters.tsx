@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import { t } from "@solid-imager/i18n";
 import type { Author } from "@solid-imager/core/authors";
 import type { Character } from "@solid-imager/core/characters";
@@ -155,37 +156,25 @@ export function SearchFilters(props: SearchFiltersProps) {
 		untrack(() => props.state.searchQuery),
 	);
 	let isComposingFilename = false;
-	let filenameDebounceTimer: ReturnType<typeof setTimeout> | undefined;
-
-	const cancelFilenameQuery = () => {
-		if (filenameDebounceTimer !== undefined) {
-			clearTimeout(filenameDebounceTimer);
-			filenameDebounceTimer = undefined;
-		}
-	};
-
+	const scheduleFilenameQuery = debounce(
+		(value: string) => flushFilenameQuery(value),
+		FILENAME_DEBOUNCE_MS,
+	);
 	createEffect(
 		() => [props.state.searchQuery, props.filenameResetRevision] as const,
 		([externalQuery]) => {
-			cancelFilenameQuery();
+			scheduleFilenameQuery.clear();
 			if (!isComposingFilename) setFilenameDraft(externalQuery);
 		},
 	);
 
 	const flushFilenameQuery = (value: string) => {
-		cancelFilenameQuery();
+		scheduleFilenameQuery.clear();
 		if (props.state.searchQuery !== value) {
 			props.setState((draft) => {
 				draft.searchQuery = value;
 			});
 		}
-	};
-
-	const scheduleFilenameQuery = (value: string) => {
-		cancelFilenameQuery();
-		filenameDebounceTimer = setTimeout(() => {
-			flushFilenameQuery(value);
-		}, FILENAME_DEBOUNCE_MS);
 	};
 
 	const commitFilename = () => {
@@ -194,7 +183,7 @@ export function SearchFilters(props: SearchFiltersProps) {
 	const registerFilenameCommit = untrack(() => props.registerFilenameCommit);
 	registerFilenameCommit?.(commitFilename);
 	onCleanup(() => {
-		cancelFilenameQuery();
+		scheduleFilenameQuery.clear();
 		registerFilenameCommit?.(undefined);
 	});
 
@@ -237,7 +226,7 @@ export function SearchFilters(props: SearchFiltersProps) {
 						onBlur={commitFilename}
 						onCompositionStart={() => {
 							isComposingFilename = true;
-							cancelFilenameQuery();
+							scheduleFilenameQuery.clear();
 						}}
 						onCompositionEnd={(e) => {
 							isComposingFilename = false;

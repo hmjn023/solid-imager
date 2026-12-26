@@ -5,12 +5,6 @@ import type { Accessor } from "solid-js";
 import { AiTaggingModal as SharedAiTaggingModal } from "./ai-tagging-modal";
 import { CharacterCropModal as SharedCharacterCropModal } from "./character-crop-modal";
 import { MediaActions as SharedMediaActions } from "./media-actions";
-import {
-	type MediaGridImageLoadPolicy,
-	type MediaGridLinkProps,
-	MediaGridItem as SharedMediaGridItem,
-} from "./media-grid-item";
-import { MediaGridItemLink } from "./media-grid-item-link";
 import { useMediaRuntime } from "./media-runtime-context";
 import { MediaSidebarContent } from "./media-sidebar-content";
 import {
@@ -25,61 +19,10 @@ import {
 import { UploadMediaModalContent } from "../imports/upload-media-modal-content";
 import { getFetchedFilename } from "../utils/browser-download";
 
-export type ConnectedMediaGridItemProps = {
-	detailHash?: string;
-	linkPrefix?: string;
-	media: Media;
-	imageLoadPolicy?: MediaGridImageLoadPolicy;
-	onContextMenu?: (event: MouseEvent) => void;
-	priority?: boolean;
-	sourceRootPath?: string;
-	isBulkSelectMode?: boolean;
-	isPreviewSelected?: boolean;
-	isSelected?: boolean;
-	onToggleSelect?: () => void;
-	onPrepareMediaDetail?: () => void;
-	onPreviewSelect?: () => void;
-	onSelectGesture?: (event: MouseEvent | KeyboardEvent) => void;
-	onOpenMediaDetail?: () => void;
-};
-
-export function ConnectedMediaGridItem(props: ConnectedMediaGridItemProps) {
-	const runtime = useMediaRuntime();
-
-	return (
-		<SharedMediaGridItem
-			isBulkSelectMode={props.isBulkSelectMode}
-			isPreviewSelected={props.isPreviewSelected}
-			isSelected={props.isSelected}
-			imageLoadPolicy={props.imageLoadPolicy}
-			linkComponent={(linkProps: MediaGridLinkProps) => (
-				<MediaGridItemLink
-					detailHash={props.detailHash}
-					isBulkSelectMode={props.isBulkSelectMode}
-					isSelected={props.isSelected}
-					linkProps={linkProps}
-					media={props.media}
-					onOpenMediaDetail={props.onOpenMediaDetail}
-					onPrepareMediaDetail={props.onPrepareMediaDetail}
-					onPreviewSelect={props.onPreviewSelect}
-					onSelectGesture={props.onSelectGesture}
-					onToggleSelect={props.onToggleSelect}
-				>
-					{linkProps.children}
-				</MediaGridItemLink>
-			)}
-			detailHash={props.detailHash}
-			linkPrefix={props.linkPrefix}
-			media={props.media}
-			onContextMenu={props.onContextMenu}
-			priority={props.priority}
-			renderThumbnail={(thumbnailProps) =>
-				runtime.renderThumbnail(thumbnailProps)
-			}
-			sourceRootPath={props.sourceRootPath}
-		/>
-	);
-}
+export {
+	ConnectedMediaGridItem,
+	type ConnectedMediaGridItemProps,
+} from "./connected-media-grid-item";
 
 export type ConnectedMediaSidebarProps = {
 	media: MediaDetails;

@@ -1,10 +1,11 @@
+import { ReactiveSet } from "@solid-primitives/set";
 import {
 	pixivDownloadItem,
 	type PixivArtwork,
 } from "@solid-imager/core/external-viewer";
 import { t } from "@solid-imager/i18n";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { Button } from "../primitives/button";
 import {
 	Checkbox,
@@ -25,25 +26,21 @@ export function PixivPageImports(props: {
 	apiBase: string;
 	imports: ViewerDetailProps<PixivArtwork>["imports"];
 }) {
-	const [selected, setSelected] = createSignal(new Set<number>());
+	const selected = new ReactiveSet<number>();
 	const available = createMemo(() =>
 		props.artwork.pages.flatMap((page, index) =>
 			page.original && !props.imports.state(page.original) ? [index] : [],
 		),
 	);
 	const selectedPages = createMemo(() =>
-		available().filter((index) => selected().has(index)),
+		available().filter((index) => selected.has(index)),
 	);
 	const missing = () =>
 		props.artwork.pages.filter((page) => !page.original).length;
 
 	function toggle(index: number, checked: boolean) {
-		setSelected((current) => {
-			const next = new Set(current);
-			if (checked) next.add(index);
-			else next.delete(index);
-			return next;
-		});
+		if (checked) selected.add(index);
+		else selected.delete(index);
 	}
 
 	function add(indices: number[]) {
@@ -100,7 +97,7 @@ export function PixivPageImports(props: {
 								};
 								return (
 									<Checkbox
-										checked={selected().has(index()) || !!state()}
+										checked={selected.has(index()) || !!state()}
 										disabled={!page.original || !!state()}
 										onChange={(checked) => toggle(index(), checked)}
 										class="relative min-w-0 rounded-md border border-border data-[checked]:border-primary focus-within:ring-2 focus-within:ring-ring"

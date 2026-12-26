@@ -33,7 +33,6 @@ import {
 	type MediaSearchResponse,
 	type MediaTag,
 	type MediaUrl,
-	mediaSearchResponseSchema,
 	type UpdateMediaRequest,
 	type IMediaRepository,
 } from "@solid-imager/core/media";
@@ -1061,7 +1060,10 @@ function searchCursorCondition(
 // but scanning in sort order won at 33,334. This is a cost hint only.
 const TAG_CURSOR_MATCH_LIMIT = 10_000;
 
-function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
+function makeExecuteSearch(
+	getExecutor: (tx?: unknown) => DrizzleExecutor,
+	jitDisabled: boolean,
+) {
 	return async (
 		params: MediaSearchRequest,
 		mediaSourceId?: string,
@@ -1181,30 +1183,43 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 			// join and sort of all matches before LIMIT. Skip the scan for zero hits.
 			const member = inArray(medias.id, client.select().from(matched));
 			const membership = sql`(${member}) is true`;
+			const boundedTagPage =
+				single &&
+				!source &&
+				(!params.sort || params.sort === "date") &&
+				limit <= 100 &&
+				!params.offset;
 			const pageFilter = bitmap
 				? bitmap.contains(membership)
-				: single &&
-					  !source &&
-					  (!params.sort || params.sort === "date") &&
-					  limit <= 100 &&
-					  !params.offset
+				: boundedTagPage
 					? sql`case when ${totals.total} > ${TAG_CURSOR_MATCH_LIMIT} then ${single.probe()} else ${membership} end`
 					: membership;
 			const slice = readPage(and(gt(totals.total, 0), pageFilter)).as("slice");
 			// Preserve the count when OFFSET goes past the last matching row.
-			const data = await client
-				.with(matched, ...(bitmap ? [bitmap.blocks] : []))
-				.select({
-					total: totals.total,
-					media: slice.media,
-					cursorValue: slice.cursorValue,
-				})
-				.from(totals)
-				.leftJoinLateral(slice, sql`true`)
-				.orderBy(
-					direction(sql.identifier("sort_value")),
-					direction(slice.media.id),
-				);
+			const readMatches = (executor: DrizzleExecutor) =>
+				executor
+					.with(matched, ...(bitmap ? [bitmap.blocks] : []))
+					.select({
+						total: totals.total,
+						media: slice.media,
+						cursorValue: slice.cursorValue,
+					})
+					.from(totals)
+					.leftJoinLateral(slice, sql`true`)
+					.orderBy(
+						direction(sql.identifier("sort_value")),
+						direction(slice.media.id),
+					);
+			// PostgreSQL may spend hundreds of milliseconds compiling this bounded
+			// tag probe when session JIT is on. Skip the local transaction wrapper
+			// when the session already has jit=off (or on PGlite).
+			const disableJitLocally = boundedTagPage && !tx && !jitDisabled;
+			const data = disableJitLocally
+				? await client.transaction(async (local) => {
+						await local.execute(sql`set local jit = off`);
+						return readMatches(local);
+					})
+				: await readMatches(client);
 			total = data[0].total;
 			rows = data.flatMap(({ media, cursorValue }) =>
 				media ? [{ media, cursorValue }] : [],
@@ -1241,7 +1256,7 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 		}
 		const result = cursorMode ? rows.slice(0, limit) : rows;
 		const last = result.at(-1);
-		return mediaSearchResponseSchema.parse({
+		return {
 			media: result.map((row) => mapToMedia(row.media)),
 			total,
 			...(cursorMode && {
@@ -1250,7 +1265,7 @@ function makeExecuteSearch(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 						? { id: last.media.id, value: last.cursorValue, total }
 						: null,
 			}),
-		});
+		};
 	};
 }
 
@@ -1294,6 +1309,8 @@ function prepareMediaDetails(client: DrizzleExecutor) {
 export function createMediaRepository(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
 	deps?: {
+		/** All connections must have JIT disabled. SHOW on a pooled executor only samples one. */
+		jitDisabled?: boolean;
 		logger?: {
 			info?(data: unknown, msg?: string): void;
 			error?(data: unknown, msg?: string): void;
@@ -1302,7 +1319,10 @@ export function createMediaRepository(
 		tagRepository?: TagRepositoryType;
 	},
 ): IMediaRepository {
-	const executeSearch = makeExecuteSearch(getExecutor);
+	const executeSearch = makeExecuteSearch(
+		getExecutor,
+		deps?.jitDisabled === true,
+	);
 	// A prepared query belongs to its executor, including when it runs in a transaction.
 	const mediaDetailsQueries = new WeakMap<
 		DrizzleExecutor,
@@ -1324,11 +1344,13 @@ export function createMediaRepository(
 		},
 		async findRelatedByTags(mediaId, limit, seed) {
 			const executor = getExecutor();
-			const matches = await executor.transaction(async (tx) => {
-				// JIT compilation dominates this short, bounded query on PostgreSQL.
-				await tx.execute(sql`set local jit = off`);
-				return readRelatedTagMatches(tx, mediaId, limit, seed);
-			});
+			const matches = !deps?.jitDisabled
+				? await executor.transaction(async (tx) => {
+						// JIT compilation dominates this short, bounded query on PostgreSQL.
+						await tx.execute(sql`set local jit = off`);
+						return readRelatedTagMatches(tx, mediaId, limit, seed);
+					})
+				: await readRelatedTagMatches(executor, mediaId, limit, seed);
 			if (matches.length === 0) return [];
 			const rows = await executor
 				.select()

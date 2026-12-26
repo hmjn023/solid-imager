@@ -29,7 +29,9 @@ export class CharacterClusteringReviewService {
 		const compared = comparison
 			? new Map(comparison.media.map((item) => [item.assignment.mediaId, item]))
 			: null;
-		const project = (item: StoredClusteringMedia): ClusteringReviewMedia => {
+		const projectMedia = (
+			item: StoredClusteringMedia,
+		): ClusteringReviewMedia => {
 			const other = compared?.get(item.assignment.mediaId);
 			const comparable =
 				other &&
@@ -46,12 +48,12 @@ export class CharacterClusteringReviewService {
 				comparisonClusterId: comparable ? other.assignment.clusterId : null,
 			};
 		};
-		return { run, comparison, project };
+		return { run, comparison, projectMedia };
 	}
 
 	async listGroups(request: ClusteringGroupsRequest) {
-		const input = clusteringGroupsRequestSchema.parse(request);
-		const { run, comparison, project } = await this.context(
+		const input = clusteringGroupsRequestSchema.assert(request);
+		const { run, comparison, projectMedia } = await this.context(
 			input.runId,
 			input.comparisonRunId,
 		);
@@ -95,7 +97,7 @@ export class CharacterClusteringReviewService {
 					characters.set(character.id, vote);
 				}
 				if (comparison) {
-					const other = project(item).comparisonClusterId;
+					const other = projectMedia(item).comparisonClusterId;
 					if (other === null) missing++;
 					else if (other < 0) noise++;
 					else comparisonGroups.add(other);
@@ -119,7 +121,7 @@ export class CharacterClusteringReviewService {
 					.sort((a, b) => b.count - a.count || a.id.localeCompare(b.id))
 					.slice(0, 5),
 				labelKinds: characters.size,
-				previews: previewItems.map(project),
+				previews: previewItems.map(projectMedia),
 				comparison: comparison
 					? { clusters: comparisonGroups.size, noise, missing }
 					: null,
@@ -140,8 +142,8 @@ export class CharacterClusteringReviewService {
 	}
 
 	async listMedia(request: ClusteringMediaRequest) {
-		const input = clusteringMediaRequestSchema.parse(request);
-		const { run, project } = await this.context(
+		const input = clusteringMediaRequestSchema.assert(request);
+		const { run, projectMedia } = await this.context(
 			input.runId,
 			input.comparisonRunId,
 		);
@@ -162,7 +164,9 @@ export class CharacterClusteringReviewService {
 				a.record.media_id.localeCompare(b.record.media_id),
 		);
 		return {
-			media: items.slice(input.offset, input.offset + input.limit).map(project),
+			media: items
+				.slice(input.offset, input.offset + input.limit)
+				.map(projectMedia),
 			total: items.length,
 		};
 	}

@@ -199,7 +199,7 @@ export async function convertUgoiraToMp4(
 	outputPath: string,
 	frames: UgoiraMetadata["frames"],
 ) {
-	const validated = ugoiraMetadataSchema.parse({ frames }).frames;
+	const validated = ugoiraMetadataSchema.assert({ frames }).frames;
 	const ffmpeg = await resolveFfmpegPath();
 	if (!ffmpeg)
 		throw new Error("FFmpeg is required to convert ugoira animations");

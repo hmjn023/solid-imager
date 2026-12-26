@@ -6,7 +6,7 @@ import {
 	originValidationResponse,
 } from "@modelcontextprotocol/server";
 import { McpRegistrar } from "@orpc/mcp";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
+import { schemaConverter } from "../api/schema-converter";
 import { services } from "~/infrastructure/service-registry";
 import { resolvePublicOrigin } from "../api/public-origin";
 import { createJobEvents } from "./job-events";
@@ -27,7 +27,7 @@ function makeRegistrar(names: string[]) {
 		if (tool.procedure && names.includes(name)) router[name] = tool.procedure;
 	}
 	return new McpRegistrar(router, {
-		converters: [new ZodToJsonSchemaConverter({ cache: true })],
+		converters: [schemaConverter],
 	});
 }
 let cached:

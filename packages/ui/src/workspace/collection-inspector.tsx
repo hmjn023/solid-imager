@@ -1,10 +1,11 @@
+import { createMediaQuery } from "@solid-primitives/media";
 import { getLocale, t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import X from "@lucide/solid/icons/x";
 import type { Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { Button } from "../primitives/button";
 import type { QueryUiState } from "../shared/query-state";
 import { reconcileCollectionPreviewId } from "./collection-navigation";
@@ -14,7 +15,8 @@ export function createCollectionInspector(options: {
 	enabled: Accessor<boolean>;
 	phase: Accessor<QueryUiState<Media[]>["phase"]>;
 }) {
-	const [isWide, setIsWide] = createSignal(false);
+	// Match the CSS 2xl breakpoint for preview work and tile actions.
+	const isWide = createMediaQuery("(min-width: 96rem)");
 	const [isOpen, setIsOpen] = createSignal(true);
 	const [previewId, setPreviewId] = createSignal<string | null>(
 		(previousId) =>
@@ -27,16 +29,6 @@ export function createCollectionInspector(options: {
 		options.enabled() &&
 		isOpen() &&
 		(options.phase() === "pending" || options.phase() === "data");
-
-	onSettled(() => {
-		// CSS handles the initial layout. Match its 2xl breakpoint for client-side
-		// preview work and the tile's pointer action.
-		const viewport = window.matchMedia("(min-width: 96rem)");
-		const update = () => setIsWide(viewport.matches);
-		update();
-		viewport.addEventListener("change", update);
-		return () => viewport.removeEventListener("change", update);
-	});
 
 	const selectMedia = (media: Media) => {
 		setPreviewId(media.id);

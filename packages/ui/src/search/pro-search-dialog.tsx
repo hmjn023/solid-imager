@@ -42,7 +42,7 @@ type Props = {
 
 function cloneSearchGroup(group: SearchGroup | null): SearchGroup | null {
 	if (!group) return null;
-	return searchGroupSchema.parse(JSON.parse(JSON.stringify(group)));
+	return searchGroupSchema.assert(JSON.parse(JSON.stringify(group)));
 }
 
 export function ProSearchDialog(props: Props) {

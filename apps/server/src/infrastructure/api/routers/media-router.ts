@@ -167,7 +167,7 @@ export const mediaRouter = os.router({
 	 */
 	search: os.search.handler(({ input }) =>
 		readMediaSearch(input.sourceId, input.params, () =>
-			MediaService.searchMedia(input.sourceId, input.params),
+			MediaService.searchValidatedMedia(input.sourceId, input.params),
 		),
 	),
 

@@ -38,7 +38,7 @@ export function createSearchSnapshotService(
 ): ISearchSnapshotService {
 	return {
 		async capture(input): Promise<SearchSnapshot> {
-			const state = searchSnapshotStateSchema.parse(input);
+			const state = searchSnapshotStateSchema.assert(input);
 			const fingerprint = fingerprintState(state);
 			return repository.create({ fingerprint, state });
 		},

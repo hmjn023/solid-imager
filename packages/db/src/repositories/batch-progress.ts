@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { activeClaim, newLease } from "./job-lease";
 import {
 	batchParentJobTypes,
@@ -44,7 +45,7 @@ export async function finishBatchWith(
 			),
 		)
 		.returning({ status: jobs.status });
-	return finished ? jobTerminalStatusSchema.parse(finished.status) : null;
+	return finished ? jobTerminalStatusSchema.assert(finished.status) : null;
 }
 
 async function incrementBatchCount(
@@ -110,14 +111,14 @@ async function incrementBatchCount(
 		(rows[0] as { payload?: unknown }).payload,
 		"payload",
 	);
-	const parsed = batchParentPayloadSchema.safeParse(payload);
-	if (!parsed.success) {
+	const parsed = batchParentPayloadSchema(payload);
+	if (parsed instanceof type.errors) {
 		return null;
 	}
 	return {
-		processed: parsed.data.processed,
-		failed: parsed.data.failed,
-		total: parsed.data.total,
+		processed: parsed.processed,
+		failed: parsed.failed,
+		total: parsed.total,
 	};
 }
 
@@ -220,7 +221,7 @@ export function createBatchRuns(db: () => DrizzleExecutor): BatchRuns {
 				})
 				.where(eq(jobs.id, parentId))
 				.returning({ payload: jobs.payload });
-			return batchParentPayloadSchema.parse(parent?.payload);
+			return batchParentPayloadSchema.assert(parent?.payload);
 		},
 
 		/** Applies the difference from the child’s last recorded outcome to its open parent. Returns null for stale attempts or closed batches. */
@@ -266,7 +267,7 @@ export function createBatchRuns(db: () => DrizzleExecutor): BatchRuns {
 			`);
 			const [row] = extractRows(result);
 			if (!row || typeof row !== "object" || !("payload" in row)) return null;
-			return batchParentPayloadSchema.parse(
+			return batchParentPayloadSchema.assert(
 				parseJsonColumn(row.payload, "payload"),
 			);
 		},

@@ -1,19 +1,21 @@
+import "@solid-imager/core/ark-config";
 import {
-	statisticsRequestSchema,
 	statisticsSelectionSchema,
+	statisticsTimeZoneSchema,
 	type StatisticsRequest,
 	type StatisticsSelection,
 } from "@solid-imager/core/statistics";
 import {
 	STATISTICS_TIME_ZONE_COOKIE,
-	StatisticsScreen,
 	statisticsQueryOptions,
-} from "@solid-imager/ui/screens/statistics";
+} from "@solid-imager/ui/query/statistics";
+import { StatisticsScreen } from "@solid-imager/ui/screens/statistics";
 import type { JSX } from "@solidjs/web";
 import { isServer } from "@solidjs/web";
 import { createFileRoute, useLoaderData } from "@tanstack/solid-router";
 import { createServerOnlyFn } from "@tanstack/solid-start";
 import { getCookie } from "@tanstack/solid-start/server";
+import { type } from "arktype";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import type { RouteLoaderContext } from "~/infrastructure/router/route-types";
 
@@ -23,8 +25,8 @@ const load = (request: StatisticsRequest, signal: AbortSignal) =>
 const readTimeZone = createServerOnlyFn(() => {
 	const cookie = getCookie(STATISTICS_TIME_ZONE_COOKIE);
 	if (!cookie) return;
-	const result = statisticsRequestSchema.shape.timeZone.safeParse(cookie);
-	return result.success ? result.data : undefined;
+	const result = statisticsTimeZoneSchema(cookie);
+	return result instanceof type.errors ? undefined : result;
 });
 
 export const Route = createFileRoute("/statistics")({

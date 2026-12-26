@@ -1,49 +1,56 @@
-import { z } from "zod";
+import "../../ark.config";
+import { type } from "arktype";
 import { mediaSortSchema } from "./sort";
 import { searchGroupSchema } from "./criteria";
 import { similarityModelSchema, similarityScopeSchema } from "./embedding";
 
+export const searchModeSchema = type("'simple' | 'pro'");
+export const searchSortOrderSchema = type("'asc' | 'desc'");
+export const similarityTopKSchema = type(
+	"1 <= number.integer <= 9007199254740991",
+);
+
 /** Search UI state shared across simple, advanced and similarity search modes. */
-export const searchStateSchema = z.object({
+export const searchStateSchema = type({
 	// Modes
-	mode: z.enum(["simple", "pro"]),
-	activePresetId: z.number().nullable(),
+	mode: searchModeSchema,
+	activePresetId: "number | null",
 
 	// Filters (Simple Mode)
-	searchQuery: z.string(),
-	selectedTags: z.array(z.string()),
-	excludeTags: z.array(z.string()),
-	tagMode: z.enum(["and", "or"]),
-	selectedSource: z.string(),
-	selectedProjects: z.array(z.string()),
-	selectedIps: z.array(z.string()),
-	selectedCharacters: z.array(z.string()),
-	selectedAuthors: z.array(z.string()),
+	searchQuery: "string",
+	selectedTags: "string[]",
+	excludeTags: "string[]",
+	tagMode: "'and' | 'or'",
+	selectedSource: "string",
+	selectedProjects: "string[]",
+	selectedIps: "string[]",
+	selectedCharacters: "string[]",
+	selectedAuthors: "string[]",
 
 	// Filters (Pro Mode)
-	advancedCondition: searchGroupSchema.nullable(),
+	advancedCondition: searchGroupSchema.or("null"),
 
 	// Similarity ordering
-	similarityAnchorMediaId: z.uuid().nullable(),
-	similarityAnchorRegionId: z.uuid().nullable().default(null),
-	similarityTopK: z.number().int().min(1),
+	similarityAnchorMediaId: "string.uuid | null",
+	similarityAnchorRegionId: "string.uuid | null = null",
+	similarityTopK: similarityTopKSchema,
 	similarityModel: similarityModelSchema.default("ccip"),
 	similarityScope: similarityScopeSchema.default("all"),
-	semanticQuery: z.string().max(2000).default(""),
+	semanticQuery: "string <= 2000 = ''",
 
 	// Pagination
-	limit: z.number(),
-	offset: z.number(),
+	limit: "number",
+	offset: "number",
 
 	// Sorting
 	sortBy: mediaSortSchema,
-	sortOrder: z.enum(["asc", "desc"]),
+	sortOrder: searchSortOrderSchema,
 
 	// Scroll Position
-	scrollY: z.number(),
+	scrollY: "number",
 });
 
-export type SearchState = z.infer<typeof searchStateSchema>;
+export type SearchState = typeof searchStateSchema.infer;
 
 /** Default number of similarity candidates considered before pagination. */
 export const DEFAULT_SIMILARITY_TOP_K = 1000;

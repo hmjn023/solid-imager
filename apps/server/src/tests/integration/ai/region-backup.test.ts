@@ -104,7 +104,7 @@ it("replays region collections only for the original owner and remaps account-ba
 			.values({ ...account, authorId: replacement.id });
 		const restore = () =>
 			BackupService.restoreSource(source.id, [JSON.parse(dump)]);
-		const item = mediaDumpItemSchema.parse(JSON.parse(dump));
+		const item = mediaDumpItemSchema.assert(JSON.parse(dump));
 		expect(await call(importsRouter.bulkAdd, { items: [item] })).toMatchObject({
 			restoredCount: 1,
 			skippedCount: 0,
@@ -170,6 +170,99 @@ it("replays region collections only for the original owner and remaps account-ba
 		expect(
 			(await call(importsRouter.bulkAdd, { items: [legacy] })).warnings,
 		).toEqual(expect.arrayContaining([expect.stringContaining(plain.id)]));
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+it("skips backup items with malformed array dates without overwriting existing timestamps and restores subsequent valid items", async () => {
+	initServices();
+	const root = await mkdtemp(join(tmpdir(), "backup-date-validation-"));
+	try {
+		for (const name of ["existing.png", "next.png"]) {
+			await sharp({
+				create: { width: 32, height: 32, channels: 3, background: "white" },
+			})
+				.png()
+				.toFile(join(root, name));
+		}
+		const [source] = await db
+			.insert(mediaSources)
+			.values({
+				name: "date-check",
+				type: "local",
+				connectionInfo: { path: root },
+			})
+			.returning();
+		const originalCreatedAt = new Date("2024-06-01T12:00:00.000Z");
+		const [existing] = await db
+			.insert(medias)
+			.values({
+				mediaSourceId: source.id,
+				filePath: "existing.png",
+				fileName: "existing.png",
+				mediaType: "image",
+				width: 32,
+				height: 32,
+				createdAt: originalCreatedAt,
+				modifiedAt: originalCreatedAt,
+			})
+			.returning();
+		const nextCreatedAt = new Date("2025-02-03T04:05:06.000Z");
+		const [nextMedia] = await db
+			.insert(medias)
+			.values({
+				mediaSourceId: source.id,
+				filePath: "next.png",
+				fileName: "next.png",
+				mediaType: "image",
+				width: 32,
+				height: 32,
+				createdAt: originalCreatedAt,
+				modifiedAt: originalCreatedAt,
+			})
+			.returning();
+
+		const summary = await BackupService.restoreSource(source.id, [
+			{
+				filePath: "existing.png",
+				fileName: "existing.png",
+				createdAt: [],
+				description: "should-not-apply",
+			},
+			{
+				filePath: "existing.png",
+				fileName: "existing.png",
+				createdAt: [2025],
+				description: "should-not-apply-2",
+			},
+			{
+				filePath: "next.png",
+				fileName: "next.png",
+				createdAt: nextCreatedAt.toISOString(),
+				description: "restored-ok",
+			},
+		]);
+
+		expect(summary.skipped).toBe(2);
+		expect(summary.processed).toBe(1);
+		expect(summary.errors).toHaveLength(2);
+
+		const [unchanged] = await db
+			.select()
+			.from(medias)
+			.where(eq(medias.id, existing.id));
+		expect(unchanged.createdAt.toISOString()).toBe(
+			originalCreatedAt.toISOString(),
+		);
+		expect(unchanged.description).toBeNull();
+
+		const [updated] = await db
+			.select()
+			.from(medias)
+			.where(eq(medias.id, nextMedia.id));
+		expect(updated.createdAt.toISOString()).toBe(nextCreatedAt.toISOString());
+		expect(updated.description).toBe("restored-ok");
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

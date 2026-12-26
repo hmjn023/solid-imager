@@ -1,3 +1,4 @@
+import { ReactiveSet } from "@solid-primitives/set";
 import ArrowDownUp from "@lucide/solid/icons/arrow-down-up";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import CircleCheck from "@lucide/solid/icons/circle-check";
@@ -553,23 +554,21 @@ export function ImportInboxDialog(props: {
 	onOpenChange: (open: boolean) => void;
 	open: boolean;
 }) {
-	const allIds = () => new Set(MOCK_IMPORT_POSTS.map((post) => post.id));
-	const [selectedIds, setSelectedIds] = createSignal(allIds());
-
+	const allIds = MOCK_IMPORT_POSTS.map((post) => post.id);
+	const selectedIds = new ReactiveSet<string>(allIds);
+	const selectAll = () => {
+		for (const id of allIds) selectedIds.add(id);
+	};
 	createEffect(
-		() => (props.open ? allIds() : undefined),
-		(ids) => {
-			if (ids) setSelectedIds(ids);
+		() => props.open,
+		(open) => {
+			if (open) selectAll();
 		},
 	);
-
 	const togglePost = (id: string) => {
-		const next = new Set(selectedIds());
-		if (next.has(id)) next.delete(id);
-		else next.add(id);
-		setSelectedIds(next);
+		if (!selectedIds.delete(id)) selectedIds.add(id);
 	};
-	const allSelected = () => selectedIds().size === MOCK_IMPORT_POSTS.length;
+	const allSelected = () => selectedIds.size === MOCK_IMPORT_POSTS.length;
 
 	return (
 		<Dialog onOpenChange={props.onOpenChange} open={props.open}>
@@ -594,13 +593,13 @@ export function ImportInboxDialog(props: {
 					</div>
 					<div class="flex items-center justify-between gap-3 sm:justify-end">
 						<p class="text-muted-foreground text-xs">
-							{selectedIds().size} of {MOCK_IMPORT_POSTS.length} selected
+							{selectedIds.size} of {MOCK_IMPORT_POSTS.length} selected
 						</p>
 						<Button
 							aria-pressed={allSelected() ? "true" : "false"}
 							class="h-8 px-2 text-xs"
 							onClick={() =>
-								setSelectedIds(allSelected() ? new Set<string>() : allIds())
+								allSelected() ? selectedIds.clear() : selectAll()
 							}
 							variant="ghost"
 						>
@@ -616,9 +615,9 @@ export function ImportInboxDialog(props: {
 								<li>
 									<button
 										aria-label={`Select post ${post.id}`}
-										aria-pressed={selectedIds().has(post.id) ? "true" : "false"}
+										aria-pressed={selectedIds.has(post.id) ? "true" : "false"}
 										class={`group relative w-full overflow-hidden rounded-md border bg-white text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
-											selectedIds().has(post.id)
+											selectedIds.has(post.id)
 												? "border-primary ring-1 ring-ring"
 												: "border-border hover:border-border"
 										}`}
@@ -637,7 +636,7 @@ export function ImportInboxDialog(props: {
 											/>
 											<span
 												class={`absolute top-2 right-2 flex size-6 items-center justify-center rounded-full border shadow-sm ${
-													selectedIds().has(post.id)
+													selectedIds.has(post.id)
 														? "border-primary bg-primary text-white"
 														: "border-white/80 bg-white/90 text-transparent"
 												}`}
@@ -663,7 +662,7 @@ export function ImportInboxDialog(props: {
 				<DialogFooter class="border-border border-t px-5 py-4 sm:px-6">
 					<Button
 						class="mr-auto text-destructive"
-						disabled={selectedIds().size === 0}
+						disabled={selectedIds.size === 0}
 						variant="ghost"
 					>
 						<Trash2 aria-hidden="true" size={15} />
@@ -673,10 +672,10 @@ export function ImportInboxDialog(props: {
 						Cancel
 					</Button>
 					<Button
-						disabled={selectedIds().size === 0}
+						disabled={selectedIds.size === 0}
 						onClick={() => props.onOpenChange(false)}
 					>
-						Import {selectedIds().size > 0 ? selectedIds().size : ""}
+						Import {selectedIds.size > 0 ? selectedIds.size : ""}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

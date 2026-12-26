@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { FormError } from "../primitives/form-message";
 import type { UpdatePositiveMediaTags } from "@solid-imager/core/media";
 import { TAG_DICTIONARY_PAGE_SIZE } from "@solid-imager/core/tags";
@@ -10,7 +11,6 @@ import {
 	createSignal,
 	createUniqueId,
 	For,
-	onSettled,
 	Show,
 	useContext,
 } from "solid-js";
@@ -219,28 +219,25 @@ export function MediaTagEditor(props: {
 		setConfirm(false);
 		props.onOpenChange(true);
 	};
-	onSettled(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (
-				!props.shortcutFocus ||
-				!isMetadataActive() ||
-				props.disabled ||
-				props.open ||
-				event.key.toLowerCase() !== "t" ||
-				shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
-			) {
-				return;
-			}
-			event.preventDefault();
-			openedByShortcut = true;
-			begin();
-			requestAnimationFrame(() => {
-				entryInput?.focus({ preventScroll: true });
-			});
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	});
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (
+			!props.shortcutFocus ||
+			!isMetadataActive() ||
+			props.disabled ||
+			props.open ||
+			event.key.toLowerCase() !== "t" ||
+			shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
+		) {
+			return;
+		}
+		event.preventDefault();
+		openedByShortcut = true;
+		begin();
+		requestAnimationFrame(() => {
+			entryInput?.focus({ preventScroll: true });
+		});
+	};
+	createEventListener(() => window, "keydown", handleKeyDown);
 	const requestClose = () => {
 		if (saving()) return;
 		if (dirty()) setConfirm(true);

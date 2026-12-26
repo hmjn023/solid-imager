@@ -1,6 +1,7 @@
 import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { VideoPlayer } from "../media/video-player";
 import { MediaViewer } from "../media/media-viewer";
 import { renderComponent } from "./render-component";
 
@@ -135,4 +136,21 @@ test("does not request the fallback for an already decoded original", async ({
 	);
 	expect(inserted).toContain(onePixelImage);
 	expect(inserted).not.toContain(fallback);
+});
+
+test("stops playback and resets the native video request on disposal", () => {
+	const dispose = renderComponent(() => (
+		<VideoPlayer fileName="preview.mp4" src="data:video/mp4;base64,AAAA" />
+	));
+	const video = document.querySelector("video");
+	if (!video) {
+		dispose();
+		throw new Error("Missing video element");
+	}
+	const pause = vi.spyOn(video, "pause");
+	const load = vi.spyOn(video, "load");
+	dispose();
+	expect(pause).toHaveBeenCalled();
+	expect(video.hasAttribute("src")).toBe(false);
+	expect(load).toHaveBeenCalled();
 });

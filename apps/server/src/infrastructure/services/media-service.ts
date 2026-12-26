@@ -11,9 +11,11 @@ import { executeDeferredActions } from "~/infrastructure/services/job-dispatch-s
 
 // Defer construction until the service registry is initialized.
 let mediaService: IMediaService | undefined;
+let boundMethods = new Map<PropertyKey, unknown>();
 
 export const resetMediaService = () => {
 	mediaService = undefined;
+	boundMethods = new Map<PropertyKey, unknown>();
 };
 
 function getMediaService(): IMediaService {
@@ -55,8 +57,12 @@ function getMediaService(): IMediaService {
 
 export const MediaService = new Proxy({} as IMediaService, {
 	get(_target, prop) {
+		const cached = boundMethods.get(prop);
+		if (cached !== undefined) return cached;
 		const service = getMediaService();
 		const value = service[prop as keyof IMediaService];
-		return typeof value === "function" ? value.bind(service) : value;
+		const resolved = typeof value === "function" ? value.bind(service) : value;
+		if (resolved !== undefined) boundMethods.set(prop, resolved);
+		return resolved;
 	},
 });

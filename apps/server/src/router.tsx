@@ -5,6 +5,7 @@ import { RouteErrorScreen } from "@solid-imager/ui/router-status";
 import { NotFoundScreen } from "@solid-imager/ui/screens/not-found";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { createRouter as createTanStackRouter } from "@tanstack/solid-router";
+import { createServerOnlyFn } from "@tanstack/solid-start";
 import { isServer } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 import { routeTree } from "#route-tree";
@@ -28,7 +29,7 @@ function createAppQueryClient(): QueryClient {
 
 let serverLogger: typeof LoggerInstance | null = null;
 
-if (isServer) {
+const initializeServer = createServerOnlyFn(() => {
 	// TanStack Start expects getRouter to synchronously return a router. Keep
 	// initialization asynchronous so server-only dependencies remain outside the
 	// client module graph; route handlers still initialize their own services.
@@ -48,7 +49,8 @@ if (isServer) {
 				);
 			}
 		});
-}
+});
+if (isServer) initializeServer();
 
 let clientQueryClient: QueryClient | undefined;
 

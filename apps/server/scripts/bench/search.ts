@@ -12,7 +12,7 @@ type Search = (
 	sourceId?: string,
 ) => Promise<MediaSearchResponse>;
 export async function searchCases(data: Dataset, search: Search) {
-	const params = mediaSearchRequestSchema.parse({
+	const params = mediaSearchRequestSchema.assert({
 		sort: "date",
 		pagination: "cursor",
 		limit: 32,
@@ -31,7 +31,7 @@ export async function searchCases(data: Dataset, search: Search) {
 					: name === "empty"
 						? ["absent"]
 						: [];
-		const request = mediaSearchRequestSchema.parse({
+		const request = mediaSearchRequestSchema.assert({
 			...params,
 			cursor: name === "next" ? cursor : undefined,
 			condition: names.length

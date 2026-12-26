@@ -1,16 +1,21 @@
+import "@solid-imager/core/ark-config";
+import { createEventListener } from "@solid-primitives/event-listener";
 import {
 	type DownloadItem,
 	downloadItemSchema,
 } from "@solid-imager/core/media";
+import { urlSchema } from "@solid-imager/core/primitives";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
-import { createSignal, onSettled, type Setter } from "solid-js";
-import { z } from "zod";
+import { type } from "arktype";
+import { createSignal, type Setter } from "solid-js";
 import { toast } from "../primitives/toast";
 import type {
 	SourceMediaPageActions,
 	UploadOptions,
 } from "./source-media-page.types";
+
+const downloadItemsSchema = downloadItemSchema.array();
 
 export function useSourceMediaUploadIntake(options: {
 	sourceId: () => string | undefined;
@@ -76,13 +81,13 @@ export function useSourceMediaUploadIntake(options: {
 					t("useSourceMediaPage.theJSONFileMustBeAnArrayOfItems"),
 				);
 			}
-			const parsedItems = z.array(downloadItemSchema).safeParse(candidateItems);
-			if (!parsedItems.success) {
+			const parsedItems = downloadItemsSchema(candidateItems);
+			if (parsedItems instanceof type.errors) {
 				throw new Error(
 					t("useSourceMediaPage.theJSONFileContainsInvalidDownloadData"),
 				);
 			}
-			const items: DownloadItem[] = parsedItems.data;
+			const items: DownloadItem[] = parsedItems;
 			if (items.length === 0) {
 				throw new Error(
 					t("useSourceMediaPage.theJSONFileContainsNoItemsToDownload"),
@@ -167,7 +172,10 @@ export function useSourceMediaUploadIntake(options: {
 				item.getAsString((str) => resolve(str));
 			});
 			const normalizedText = text?.trim();
-			if (normalizedText && z.url().safeParse(normalizedText).success) {
+			if (
+				normalizedText &&
+				!(urlSchema(normalizedText) instanceof type.errors)
+			) {
 				setPastedUrl(normalizedText);
 				setShowUploadModal(true);
 				e.preventDefault();
@@ -198,14 +206,13 @@ export function useSourceMediaUploadIntake(options: {
 		}
 	};
 
-	const handlePasteListener = (event: ClipboardEvent) => {
-		void handlePaste(event);
-	};
-
-	onSettled(() => {
-		document.addEventListener("paste", handlePasteListener);
-		return () => document.removeEventListener("paste", handlePasteListener);
-	});
+	createEventListener(
+		() => document,
+		"paste",
+		(event) => {
+			void handlePaste(event);
+		},
+	);
 
 	return {
 		showUploadModal,

@@ -66,13 +66,16 @@ type ResultSet<T> = { key: string; data: T };
 export function createPresentedResults<T>(
 	source: Accessor<ResultSet<T> | undefined>,
 ) {
-	if (!supportsMediaMotion()) return source;
+	// Keep the reactive graph identical during SSR and hydration. Skipping this
+	// signal on the server shifts hydration keys for the search grid.
+	const animate = supportsMediaMotion();
 	const [presented, setPresented] = createSignal<ResultSet<T> | undefined>(
 		untrack(source),
 	);
 	createEffect(source, (next) => {
 		const current = untrack(presented);
 		if (
+			!animate ||
 			!current ||
 			!next ||
 			current.key === next.key ||

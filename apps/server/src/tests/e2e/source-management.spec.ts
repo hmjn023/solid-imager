@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
@@ -38,7 +39,7 @@ test("creates and edits a local source through the sidebar and restores it on re
 			.click();
 		const created = await createResponse;
 		expect(created.ok()).toBe(true);
-		const source = mediaSourceInfoSchema.parse(await created.json());
+		const source = mediaSourceInfoSchema.assert(await created.json());
 		sourceId = source.id;
 		expect(source).toMatchObject({
 			name,
@@ -83,7 +84,7 @@ test("creates and edits a local source through the sidebar and restores it on re
 			id: sourceId,
 		});
 		await expect(persisted).toBeOK();
-		expect(mediaSourceInfoSchema.parse(await persisted.json())).toMatchObject({
+		expect(mediaSourceInfoSchema.assert(await persisted.json())).toMatchObject({
 			id: sourceId,
 			name: updatedName,
 			type: "local",
@@ -95,9 +96,9 @@ test("creates and edits a local source through the sidebar and restores it on re
 				const list = await apiRequest(request, "sources/list");
 				await expect(list).toBeOK();
 				const sources = mediaSourceInfoSchema
-					.pick({ id: true, name: true })
+					.pick("id", "name")
 					.array()
-					.parse(await list.json());
+					.assert(await list.json());
 				sourceId = sources.find(
 					(source) => source.name === name || source.name === updatedName,
 				)?.id;

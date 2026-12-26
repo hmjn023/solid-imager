@@ -139,7 +139,7 @@ export class MediaUploadService {
 	): Promise<UploadResponse> {
 		if (owner && !guard) throw new Error("Batch uploads require a claim guard");
 		const phase: UploadPhase = guard ?? ((work) => work());
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
 		const mediaSource = await this.sourceRepository.findById(validatedSourceId);
 
 		if (!mediaSource) {
@@ -152,12 +152,12 @@ export class MediaUploadService {
 			);
 		}
 
-		const connectionInfo = localConnectionSchema.parse(
+		const connectionInfo = localConnectionSchema.assert(
 			mediaSource.connectionInfo,
 		);
 		const basePath = connectionInfo.path;
 
-		const uploadRequest = uploadMediaRequestSchema.parse(options);
+		const uploadRequest = uploadMediaRequestSchema.assert(options);
 
 		await validateFileSignature(file, uploadRequest.filename ?? file.name);
 
@@ -293,7 +293,7 @@ export class MediaUploadService {
 	}
 
 	async registerExistingMedia(mediaSourceId: string, directoryPath: string) {
-		const validatedSourceId = mediaSourceIdSchema.parse(mediaSourceId);
+		const validatedSourceId = mediaSourceIdSchema.assert(mediaSourceId);
 		const files = await this.storageService.scanDirectory(directoryPath);
 		let failed = 0;
 		let firstFailure: Error | undefined;

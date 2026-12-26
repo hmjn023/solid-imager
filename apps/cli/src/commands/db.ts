@@ -1,8 +1,11 @@
+import "@solid-imager/core/ark-config";
+import { commandSchema } from "../command-schema";
 import { renderDump } from "./human-output";
 import { spawn } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
 import path from "node:path";
-import { Cli, z } from "incur";
+import { Cli } from "incur";
+import { type } from "arktype";
 import { getErrorMessage } from "../utils.ts";
 
 /**
@@ -96,23 +99,36 @@ async function runDatabaseCommand(
 	await writePromise;
 }
 
+const dumpOptions = type({
+	format: type("'sql' | 'json' | 'zip'").describe("Dump format").default("sql"),
+	output: type("string").describe("Output file path").default("./dump.sql"),
+	docker: type("boolean")
+		.describe("Use docker exec to dump from running container")
+		.default(true),
+});
+const dumpOptionDescriptions = {
+	format: "Dump format",
+	output: "Output file path",
+	docker: "Use docker exec to dump from running container",
+} as const;
+
+const restoreArgs = type({ filepath: "string" });
+const restoreOptions = type({
+	docker: type("boolean")
+		.describe("Use docker exec to restore to running container")
+		.default(true),
+});
+const restoreOptionDescriptions = {
+	docker: "Use docker exec to restore to running container",
+} as const;
+
 export const dbCmd = Cli.create("db", {
 	description: "Database operations (Local server only)",
 })
 	.command("dump", {
 		description: "Dump the local database",
 		render: renderDump,
-		options: z.object({
-			format: z
-				.enum(["sql", "json", "zip"])
-				.default("sql")
-				.describe("Dump format"),
-			output: z.string().default("./dump.sql").describe("Output file path"),
-			docker: z
-				.boolean()
-				.default(true)
-				.describe("Use docker exec to dump from running container"),
-		}),
+		options: commandSchema(dumpOptions, dumpOptionDescriptions),
 		run: async (c) => {
 			if (c.options.format !== "sql") {
 				return c.error({
@@ -145,13 +161,8 @@ export const dbCmd = Cli.create("db", {
 	})
 	.command("restore", {
 		description: "Restore the local database",
-		args: z.object({ filepath: z.string() }),
-		options: z.object({
-			docker: z
-				.boolean()
-				.default(true)
-				.describe("Use docker exec to restore to running container"),
-		}),
+		args: commandSchema(restoreArgs),
+		options: commandSchema(restoreOptions, restoreOptionDescriptions),
 		run: async (c) => {
 			try {
 				const inputPath = validatePath(c.args.filepath, c.agent);

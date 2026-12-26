@@ -1,18 +1,27 @@
+import "@solid-imager/core/ark-config";
 import { execFileSync } from "node:child_process";
 import { cpus, totalmem, release } from "node:os";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
 } from "@solid-imager/core/search";
+import { isSafeRecord, jsonValueSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { join, resolve } from "node:path";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
 
-const metrics = z.record(z.string(), z.number());
-const summary = z.object({
-	valid: z.boolean(),
-	conditions: z.record(z.string(), z.json()),
+export const JOB_POLL_INTERVAL_MS = 10;
+
+const metrics = type({ "+": "ignore", "[string]": "number" }).narrow(
+	isSafeRecord,
+);
+const conditions = type({ "+": "ignore", "[string]": jsonValueSchema }).narrow(
+	isSafeRecord,
+);
+const summary = type({
+	valid: "boolean",
+	conditions,
 	metrics,
 });
 export function quantiles(values: number[]) {
@@ -56,6 +65,7 @@ export class Report {
 		engine: string,
 		readonly seconds = 30,
 		readonly signal = new AbortController().signal,
+		readonly runtime?: "bun" | "aot",
 	) {
 		const batches = ["jobs", "import", "embedding", "tagging", "all"].includes(
 			suite,
@@ -67,7 +77,13 @@ export class Report {
 			seed,
 			engine,
 			smoke,
-			...(batches ? { batchSize: smoke ? 4 : 100, workers: 1 } : {}),
+			...(batches
+				? {
+						batchSize: smoke ? 4 : 100,
+						workers: 1,
+						pollIntervalMs: JOB_POLL_INTERVAL_MS,
+					}
+				: {}),
 			...(suite === "embedding"
 				? {
 						model: EMBEDDING_GEMMA_MODEL,
@@ -88,7 +104,7 @@ export class Report {
 			cores: cpus().length,
 			memory: totalmem(),
 			bun: Bun.version,
-			build: "production",
+			build: runtime ? "prebuilt" : "production",
 			browser: "",
 			...(suite === "memory" ? memoryPlan(smoke) : {}),
 			...(suite === "web" || suite === "tauri" || suite === "all"
@@ -116,6 +132,7 @@ export class Report {
 		};
 		const manifest = {
 			conditions: this.conditions,
+			runtime: this.runtime ?? "bun",
 			commit: git("rev-parse", "HEAD"),
 			dirty: git("status", "--porcelain") !== "",
 			valid,
@@ -167,8 +184,8 @@ export class Report {
 }
 
 export function difference(
-	base: z.infer<typeof summary>,
-	candidate: z.infer<typeof summary>,
+	base: typeof summary.infer,
+	candidate: typeof summary.infer,
 ) {
 	if (
 		!Object.keys(base.metrics).length ||
@@ -211,7 +228,7 @@ export function difference(
 
 export async function compare(a: string, b: string) {
 	const load = async (dir: string) =>
-		summary.parse(
+		summary.assert(
 			JSON.parse(await readFile(resolve(dir, "summary.json"), "utf8")),
 		);
 	console.log(

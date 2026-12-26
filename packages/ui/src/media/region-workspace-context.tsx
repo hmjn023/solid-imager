@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import type { MediaDetails } from "@solid-imager/core/media";
 import type { MediaRegion, RegionChange } from "@solid-imager/core/tagging";
 import { t } from "@solid-imager/i18n";
@@ -550,10 +551,9 @@ export function RegionWorkspaceProvider(
 		},
 	);
 
-	regionChanged.addEventListener("change", reload);
+	createEventListener(regionChanged, "change", reload);
 	onCleanup(() => {
 		readEpoch++;
-		regionChanged.removeEventListener("change", reload);
 	});
 
 	async function runTask(

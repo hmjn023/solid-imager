@@ -8,10 +8,15 @@ export default defineConfig({
 	optimizeDeps: {
 		exclude: ["@ui-sdk/core"],
 		include: [
+			"@solid-primitives/event-listener",
+			"@solid-primitives/media",
+			"@solid-primitives/resize-observer",
+			"@solid-primitives/scheduled",
+			"@solid-primitives/set",
 			"@tanstack/solid-hotkeys",
 			"@tanstack/solid-query",
 			"@tanstack/virtual-core",
-			"zod",
+			"arktype",
 		],
 	},
 	resolve: {

@@ -1,7 +1,9 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
 import { newCategorySchema, updateCategorySchema } from "../categories/schemas";
+import { uuidSchema } from "../shared/primitives";
 
 export const categoriesContract = {
 	list: oc.meta(
@@ -24,7 +26,7 @@ export const categoriesContract = {
 				description: "UUIDで指定したカテゴリの情報を取得します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() })),
+		.input(type({ id: uuidSchema })),
 
 	create: oc
 		.meta(
@@ -49,8 +51,8 @@ export const categoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				id: z.uuid(),
+			type({
+				id: uuidSchema,
 				data: updateCategorySchema,
 			}),
 		),
@@ -65,6 +67,6 @@ export const categoriesContract = {
 				description: "UUIDで指定したカテゴリを削除します。",
 			}),
 		)
-		.input(z.object({ id: z.uuid() }))
-		.output(z.object({ success: z.boolean() })),
+		.input(type({ id: uuidSchema }))
+		.output(type({ success: "boolean" })),
 };

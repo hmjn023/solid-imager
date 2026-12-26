@@ -1,37 +1,19 @@
+import "@solid-imager/core/ark-config";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
-import { z } from "zod";
+import { type } from "arktype";
 import {
 	resolveDghsImgutilsPath,
 	type DghsImgutilsModule,
 } from "./dghs-imgutils-loader";
 
-// Keep the entry point self-contained when Nitro bundles the server.
-const childSource = `
-const {createReadStream,createWriteStream} = require("node:fs");
-const replies = createWriteStream(null, {fd: 3});
-const native = require(process.argv[1]);
-const lines = require("node:readline").createInterface({input:createReadStream(null, {fd: 0})});
-lines.on("close", () => process.exit(0));
-lines.on("line", async line => {
-	const {id,method,args} = JSON.parse(line);
-	try {
-		// Keep PNG bytes out of the JSON channel's per-byte number arrays.
-		const value = method === "segmentPngBase64"
-			? Buffer.from(await native.segmentRgbaWithIsnetis(...args)).toString("base64")
-			: await native[method](...args);
-		replies.write(JSON.stringify({id,value}) + "\\n");
-	} catch (error) {
-		replies.write(JSON.stringify({id,error:error instanceof Error ? error.message : String(error)}) + "\\n");
-	}
-});
-`;
-
-const responseSchema = z.object({
-	id: z.number(),
-	error: z.string().optional(),
-	value: z.unknown().optional(),
+const responseSchema = type({
+	id: "number",
+	"error?": "string",
+	"value?": "unknown",
 });
 type Method =
 	| "getPixaiTags"
@@ -60,14 +42,20 @@ export class NativeInferenceProcess {
 	>();
 
 	private start() {
-		const child = spawn(
-			process.execPath,
-			["-e", childSource, resolveDghsImgutilsPath()],
-			{
-				// Reserve fd 3 for replies. Native libraries can write logs directly to stdout.
-				stdio: ["pipe", 2, "inherit", "pipe"],
-			},
-		);
+		const args =
+			typeof Bun !== "undefined" && Bun.isStandaloneExecutable
+				? ["--inference-worker"]
+				: [
+						join(
+							dirname(fileURLToPath(import.meta.url)),
+							"inference-worker.cjs",
+						),
+						resolveDghsImgutilsPath(),
+					];
+		const child = spawn(process.execPath, args, {
+			// Reserve fd 3 for replies. Native libraries can write logs directly to stdout.
+			stdio: ["pipe", 2, "inherit", "pipe"],
+		});
 		const stdin = child.stdin;
 		const replies = child.stdio[3];
 		if (!stdin || !(replies instanceof Readable)) {
@@ -107,12 +95,12 @@ export class NativeInferenceProcess {
 				worker.kill("invalid JSON on the reply pipe");
 				return;
 			}
-			const result = responseSchema.safeParse(message);
-			if (!result.success) {
+			const result = responseSchema(message);
+			if (result instanceof type.errors) {
 				worker.kill("invalid message on the reply pipe");
 				return;
 			}
-			const { id, error, value } = result.data;
+			const { id, error, value } = result;
 			const request = this.pending.get(id);
 			if (error !== undefined) request?.reject(new Error(error));
 			else request?.resolve(value);

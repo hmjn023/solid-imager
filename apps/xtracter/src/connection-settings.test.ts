@@ -1,4 +1,6 @@
+import { type } from "arktype";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setApiUrlMessageSchema } from "./schema";
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -117,5 +119,26 @@ describe("server scoped extension settings", () => {
 		});
 		const { readConnectionSettings } = await import("./connection-settings");
 		await expect(readConnectionSettings()).rejects.toThrow();
+	});
+
+	it("rejects malformed or non-http(s) apiUrl values without throwing", () => {
+		expect(
+			setApiUrlMessageSchema({
+				type: "SET_API_URL",
+				apiUrl: "bad",
+			}) instanceof type.errors,
+		).toBe(true);
+		expect(
+			setApiUrlMessageSchema({
+				type: "SET_API_URL",
+				apiUrl: "javascript:alert(1)",
+			}) instanceof type.errors,
+		).toBe(true);
+		expect(
+			setApiUrlMessageSchema({
+				type: "SET_API_URL",
+				apiUrl: "https://example.com",
+			}) instanceof type.errors,
+		).toBe(false);
 	});
 });

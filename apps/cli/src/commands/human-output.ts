@@ -1,28 +1,28 @@
-import { mediaSearchResponseSchema } from "@solid-imager/core/media";
-import { z } from "incur";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
 
 // Filenames and local paths may contain terminal control characters.
 function singleLine(value: string) {
 	return value.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ");
 }
 
-const searchDisplay = z.object({
-	total: mediaSearchResponseSchema.shape.total,
-	items: z.array(
-		mediaSearchResponseSchema.shape.media.element.pick({
-			id: true,
-			fileName: true,
-			mediaType: true,
-			width: true,
-			height: true,
-		}),
-	),
+const searchDisplayItem = type({
+	id: "string.uuid",
+	fileName: "string",
+	mediaType: "'image' | 'video' | 'audio'",
+	width: "number",
+	height: "number",
+});
+
+const searchDisplay = type({
+	total: "number",
+	items: searchDisplayItem.array(),
 });
 
 export function renderSearch(data: unknown) {
-	const result = searchDisplay.safeParse(data);
-	if (!result.success) return undefined;
-	const { total, items } = result.data;
+	const result = searchDisplay(data);
+	if (result instanceof type.errors) return undefined;
+	const { total, items } = result;
 	const summary = `Media: ${items.length} shown of ${total}`;
 	if (!items.length) return summary;
 	const rows = items.map((item) => [
@@ -47,23 +47,26 @@ export function renderSearch(data: unknown) {
 	].join("\n");
 }
 
-const statusDisplay = z.object({
-	details: z.object({
-		mode: z.enum(["local", "remote"]),
-		latencyMs: z.number().nullable(),
-	}),
+const statusDisplay = type({
+	details: {
+		mode: "'local' | 'remote'",
+		latencyMs: "number | null",
+	},
 });
 export function renderStatus(data: unknown) {
-	const result = statusDisplay.safeParse(data);
-	if (!result.success) return undefined;
-	const { mode, latencyMs } = result.data.details;
+	const result = statusDisplay(data);
+	if (result instanceof type.errors) return undefined;
+	const { mode, latencyMs } = result.details;
 	return `AI online (${mode})${latencyMs === null ? "" : ` · ${latencyMs} ms`}`;
 }
 
-const dumpDisplay = z.object({ file: z.string(), format: z.literal("sql") });
+const dumpDisplay = type({
+	file: "string",
+	format: "'sql'",
+});
 export function renderDump(data: unknown) {
-	const result = dumpDisplay.safeParse(data);
-	return result.success
-		? `SQL dump saved to ${singleLine(result.data.file)}`
-		: undefined;
+	const result = dumpDisplay(data);
+	return result instanceof type.errors
+		? undefined
+		: `SQL dump saved to ${singleLine(result.file)}`;
 }

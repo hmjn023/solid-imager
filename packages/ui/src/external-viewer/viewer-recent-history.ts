@@ -1,20 +1,27 @@
-import { createEffect, createSignal, onSettled, type Accessor } from "solid-js";
-import { z } from "zod";
+import { createEventListener } from "@solid-primitives/event-listener";
+import { type, type ArkErrors } from "arktype";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 
 export function createViewerRecentHistory<Entry>(
 	prefix: string,
 	scope: Accessor<string | undefined>,
-	schema: z.ZodType<Entry>,
+	schema: (input: unknown) => Entry | ArkErrors,
 	identify: (entry: Entry) => string | number,
 	limit: number,
 ) {
-	const historySchema = z.array(schema).max(limit);
 	function readHistory(key: string): Entry[] | undefined {
 		try {
 			const raw = localStorage.getItem(key);
 			if (raw === null) return [];
-			const parsed = historySchema.safeParse(JSON.parse(raw));
-			return parsed.success ? parsed.data : [];
+			const rawValue: unknown = JSON.parse(raw);
+			if (!Array.isArray(rawValue) || rawValue.length > limit) return [];
+			const entries: Entry[] = [];
+			for (const item of rawValue) {
+				const parsed = schema(item);
+				if (parsed instanceof type.errors) return [];
+				entries.push(parsed);
+			}
+			return entries;
 		} catch {
 			return undefined;
 		}
@@ -41,15 +48,12 @@ export function createViewerRecentHistory<Entry>(
 	createEffect(key, (storageKey) => {
 		if (storageKey) refresh(storageKey);
 	});
-	onSettled(() => {
-		const sync = (event: StorageEvent) => {
-			const storageKey = key();
-			if (storageKey && (event.key === storageKey || event.key === null))
-				refresh(storageKey);
-		};
-		window.addEventListener("storage", sync);
-		return () => window.removeEventListener("storage", sync);
-	});
+	const sync = (event: StorageEvent) => {
+		const storageKey = key();
+		if (storageKey && (event.key === storageKey || event.key === null))
+			refresh(storageKey);
+	};
+	createEventListener(() => window, "storage", sync);
 
 	function update(apply: (current: Entry[]) => Entry[]) {
 		const storageKey = key();
@@ -67,9 +71,9 @@ export function createViewerRecentHistory<Entry>(
 	return {
 		entries,
 		record: (input: Entry) => {
-			const parsed = schema.safeParse(input);
-			if (!parsed.success) return;
-			const entry = parsed.data;
+			const parsed = schema(input);
+			if (parsed instanceof type.errors) return;
+			const entry = parsed;
 			const id = identify(entry);
 			update((current) =>
 				[entry, ...current.filter((item) => identify(item) !== id)].slice(

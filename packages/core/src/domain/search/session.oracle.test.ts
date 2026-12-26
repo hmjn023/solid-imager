@@ -1,4 +1,6 @@
+import "../../ark.config";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { type } from "arktype";
 import * as fc from "fast-check";
 import {
 	similarMediaRequestSchema,
@@ -971,11 +973,11 @@ oracleProperty({
 		const input = buildSnapshotInput(history);
 		observe(
 			"snapshot",
-			outcome(() => searchSnapshotStateSchema.parse(input)),
+			outcome(() => searchSnapshotStateSchema.assert(input)),
 		);
 		observe(
 			"safe",
-			outcome(() => safeSearchSnapshotStateSchema.parse(input)),
+			outcome(() => safeSearchSnapshotStateSchema.assert(input)),
 		);
 	},
 	check: (_history, trace, expected) =>
@@ -1314,12 +1316,12 @@ oracleProperty({
 		return { success: true, data };
 	},
 	driver: (input, observe) => {
-		const parsed = similarMediaRequestSchema.safeParse(input);
+		const parsed = similarMediaRequestSchema(input);
 		observe(
 			"parsed",
-			parsed.success
-				? { success: true, data: parsed.data }
-				: { success: false },
+			parsed instanceof type.errors
+				? { success: false }
+				: { success: true, data: parsed },
 		);
 	},
 	check: (_input, trace, expected) =>
@@ -1506,12 +1508,12 @@ oracleProperty({
 		return { success: true, data: input };
 	},
 	driver: (input, observe) => {
-		const parsed = similarMediaScoreSchema.safeParse(input);
+		const parsed = similarMediaScoreSchema(input);
 		observe(
 			"parsed",
-			parsed.success
-				? { success: true, data: parsed.data }
-				: { success: false },
+			parsed instanceof type.errors
+				? { success: false }
+				: { success: true, data: parsed },
 		);
 	},
 	check: (_input, trace, expected) =>

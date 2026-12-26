@@ -1,19 +1,20 @@
-import type { z } from "zod";
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
 import { logger } from "~/infrastructure/logger";
 
 export async function serveViewerImage(
 	url: string,
 	signal: AbortSignal | undefined,
-	urlSchema: z.ZodType<string>,
+	urlSchema: (value: unknown) => string | InstanceType<typeof type.errors>,
 	headers: Record<string, string>,
 	fetchImage: typeof fetch = fetch,
 ) {
-	const parsed = urlSchema.safeParse(url);
-	if (!parsed.success) return new Response(null, { status: 400 });
-	const upstreamHost = new URL(parsed.data).hostname;
+	const parsed = urlSchema(url);
+	if (parsed instanceof type.errors) return new Response(null, { status: 400 });
+	const upstreamHost = new URL(parsed).hostname;
 	const timeout = AbortSignal.timeout(30_000);
 	try {
-		const response = await fetchImage(parsed.data, {
+		const response = await fetchImage(parsed, {
 			redirect: "error",
 			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
 			headers,

@@ -64,7 +64,7 @@ describe("addMedia Integration", () => {
 		expect(mediaInDb[0].fileName).toBe(newMediaData.fileName);
 	});
 
-	it("should throw a ZodError if required fields are missing or invalid", async () => {
+	it("should throw a ValidationError if required fields are missing or invalid", async () => {
 		const invalidMediaData = {
 			filePath: "/test/path/image.png",
 			// fileName、sizeなどが不足しています。

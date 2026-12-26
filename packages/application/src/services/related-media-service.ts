@@ -63,7 +63,7 @@ export class RelatedMediaService {
 		input: RelatedMediaRequestInput,
 	): Promise<RelatedMediaResponse> {
 		const { sourceId, mediaId, limit, seed } =
-			relatedMediaRequestSchema.parse(input);
+			relatedMediaRequestSchema.assert(input);
 		const repository = this.deps.mediaRepository;
 		const anchor = await repository.findRelatedAnchor(mediaId);
 		if (

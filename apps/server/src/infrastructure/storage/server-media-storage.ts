@@ -15,7 +15,6 @@ import type {
 } from "@solid-imager/core/ports";
 import { MediaFileConflictError } from "@solid-imager/core/errors";
 import type { conflictSchema } from "@solid-imager/core/media";
-import type { z } from "zod";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { logger } from "~/infrastructure/logger";
 import { getImageMetadata } from "~/infrastructure/processing/bun-image";
@@ -99,7 +98,7 @@ export const ServerMediaStorage: IMediaStorage = {
 
 		let targetFilePath = resolveSafePath(basePath, targetFileName);
 		let relativeFilePath = path.relative(basePath, targetFilePath);
-		let conflict: z.infer<typeof conflictSchema> | undefined;
+		let conflict: typeof conflictSchema.infer | undefined;
 
 		// Handle file name conflicts
 		let counter = 0;
@@ -365,7 +364,7 @@ export const ServerMediaStorage: IMediaStorage = {
 
 		let targetFilePath = resolveSafePath(targetBasePath, targetFileName);
 		let relativeFilePath = path.relative(targetBasePath, targetFilePath);
-		let conflict: z.infer<typeof conflictSchema> | undefined;
+		let conflict: typeof conflictSchema.infer | undefined;
 
 		// Handle file name conflicts
 		let counter = 0;

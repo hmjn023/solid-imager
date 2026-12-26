@@ -64,7 +64,7 @@ export function startTagDictionarySchedule() {
 }
 
 export async function processTagDictionaryRefresh(job: Job) {
-	tagDictionaryJobPayloadSchema.parse(job.payload);
+	tagDictionaryJobPayloadSchema.assert(job.payload);
 	notifyJob("job-progress", { jobId: job.id, processed: 0, total: 3 });
 	const { snapshots } = await TagDictionaryRepository.status();
 	const attempt = {

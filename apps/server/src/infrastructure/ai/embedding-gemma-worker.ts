@@ -83,7 +83,7 @@ export class EmbeddingGemmaWorker {
 							model,
 							options,
 						);
-			const feature = embeddingVectorSchema.parse(vectors[0]);
+			const feature = embeddingVectorSchema.assert(vectors[0]);
 			if (initializing) {
 				this.initializedRequests.add(key);
 				logger.info(

@@ -6,6 +6,7 @@ import {
 	watcherErrorEventSchema,
 } from "@solid-imager/core/events";
 import type { QueryClient, QueryKey } from "@tanstack/solid-query";
+import { type } from "arktype";
 import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { toast } from "../primitives/toast";
@@ -40,17 +41,17 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 
 				switch (event.event) {
 					case "all-jobs-completed": {
-						const result = allJobsCompletedEventSchema.safeParse(event.data);
-						if (!result.success) {
+						const result = allJobsCompletedEventSchema(event.data);
+						if (result instanceof type.errors) {
 							console.warn(
 								"[useSourcesEvents] Invalid all-jobs-completed payload:",
-								result.error,
+								result.summary,
 							);
 							return;
 						}
 						if (
-							result.data.mediaSourceId &&
-							!activeSourceIds.has(result.data.mediaSourceId)
+							result.mediaSourceId &&
+							!activeSourceIds.has(result.mediaSourceId)
 						) {
 							return;
 						}
@@ -68,51 +69,51 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 						});
 						break;
 					case "watcher-error": {
-						const result = watcherErrorEventSchema.safeParse(event.data);
-						if (!result.success) {
+						const result = watcherErrorEventSchema(event.data);
+						if (result instanceof type.errors) {
 							console.warn(
 								"[useSourcesEvents] Invalid watcher-error payload:",
-								result.error,
+								result.summary,
 							);
 							return;
 						}
 						if (
-							result.data.mediaSourceId &&
-							!activeSourceIds.has(result.data.mediaSourceId)
+							result.mediaSourceId &&
+							!activeSourceIds.has(result.mediaSourceId)
 						) {
 							return;
 						}
 						toast.error(
 							t("useSourcesEvents.watcherErrorForValueValue", {
 								value0: String(
-									result.data.mediaSourceId?.slice(0, 4) ??
+									result.mediaSourceId?.slice(0, 4) ??
 										t("useSourcesEvents.unknown"),
 								),
-								value1: String(result.data.error || t("feedback.unknownError")),
+								value1: String(result.error || t("feedback.unknownError")),
 							}),
 						);
 						break;
 					}
 					case "source-sync-status": {
-						const result = sourceSyncStatusEventSchema.safeParse(event.data);
-						if (!result.success) {
+						const result = sourceSyncStatusEventSchema(event.data);
+						if (result instanceof type.errors) {
 							console.warn(
 								"[useSourcesEvents] Invalid source-sync-status payload:",
-								result.error,
+								result.summary,
 							);
 							return;
 						}
-						if (!activeSourceIds.has(result.data.mediaSourceId)) {
+						if (!activeSourceIds.has(result.mediaSourceId)) {
 							return;
 						}
 						void options.queryClient.invalidateQueries({
 							queryKey: options.queryKey,
 						});
-						if (result.data.status === "error") {
+						if (result.status === "error") {
 							toast.error(
-								result.data.message ??
+								result.message ??
 									t("useSourcesEvents.sourceSyncFailedForValue", {
-										value0: String(result.data.mediaSourceId.slice(0, 8)),
+										value0: String(result.mediaSourceId.slice(0, 8)),
 									}),
 							);
 						}

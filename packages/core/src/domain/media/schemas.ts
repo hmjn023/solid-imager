@@ -3,317 +3,390 @@
  * Extracted from src/lib/schemas.ts during architecture reorganization
  */
 
-import { z } from "zod";
+import "../../ark.config";
+import { type Out, type } from "arktype";
+import {
+	coercedDateSchema,
+	coercedNonNegIntSchema,
+	coercedPositiveIntSchema,
+	httpUrlSchema,
+	isoLocalDatetimeSchema,
+	nullableCoercedDateSchema,
+	nullableStrictDateSchema,
+	strictDateSchema,
+	toDate,
+	toDateOrNull,
+	urlSchema,
+	uuidSchema,
+} from "../shared/primitives";
 import { archivedRegionSchema } from "../tagging/regions";
 import { similarMediaScoreSchema } from "../tagging/schemas";
-import { authorSchema, newAuthorSchema } from "../authors/schemas";
+import {
+	authorSchema,
+	newAuthorSchema,
+	importedAuthorSchema,
+} from "../authors/schemas";
 import { mediaSortSchema } from "../search/sort";
 import { searchGroupSchema } from "../search/criteria";
 import { workflowSchema } from "../tags/schemas";
 import { ugoiraMetadataSchema } from "./ugoira-schemas";
 
+const dateJsonMeta = {
+	jsonSchema: {
+		type: "string",
+		format: "date-time",
+		"x-native-type": "date",
+	},
+} as const;
+
+const nullableDateJsonMeta = {
+	jsonSchema: {
+		anyOf: [
+			{
+				type: "string",
+				format: "date-time",
+				"x-native-type": "date",
+			},
+			{ type: "null" },
+		],
+	},
+} as const;
+
+const optionalCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDate(value)))
+	.to(strictDateSchema.or("undefined"))
+	.configure(dateJsonMeta);
+
+const nullishCoercedDateSchema = type("unknown")
+	.pipe((value) => (value === undefined ? undefined : toDateOrNull(value)))
+	.to(nullableStrictDateSchema.or("undefined"))
+	.configure(nullableDateJsonMeta);
+
+const contextCreatedAtSchema = type("unknown")
+	.pipe((value) =>
+		value === undefined || value === "" ? undefined : toDate(value),
+	)
+	.to(strictDateSchema.or("undefined"))
+	.configure(dateJsonMeta);
+
+// Preserve the public unknown input for callers validating raw search parameters.
+// Include undefined before configuring metadata: optional/default properties
+// otherwise add a union that loses the integer JSON Schema in ArkType.
+const optionalCoercedPositiveIntSchema = coercedPositiveIntSchema
+	.or("undefined")
+	.configure(coercedPositiveIntSchema.meta)
+	.as<(In: unknown) => Out<number | undefined>>();
+const defaultOffsetSchema = coercedNonNegIntSchema
+	.or("undefined")
+	.configure(coercedNonNegIntSchema.meta)
+	.as<(In: unknown) => Out<number>>();
+
+const optionalFilteredSourceUrlsSchema = type("unknown")
+	.pipe((value) => {
+		if (value === undefined) return undefined;
+		if (!Array.isArray(value)) return value;
+		return value.flatMap((entry: unknown) =>
+			typeof entry === "string" && /^https?:\/\/.+/.test(entry) ? [entry] : [],
+		);
+	})
+	.to("string.url[] | undefined")
+	.configure({
+		jsonSchema: {
+			type: "array",
+			items: { type: "string", format: "uri" },
+		},
+	});
+
 /**
- * Zod schema for validating media types.
+ * ArkType schema for validating media types.
  * Allowed values are "image", "video", and "audio".
  */
-export const mediaTypeSchema = z.enum(["image", "video", "audio"]);
-export type MediaType = z.infer<typeof mediaTypeSchema>;
+export const mediaTypeSchema = type("'image' | 'video' | 'audio'");
+export type MediaType = typeof mediaTypeSchema.infer;
 
 /**
- * Zod schema for validating the request body when adding new media.
+ * ArkType schema for validating the request body when adding new media.
  * Ensures all required fields for new media are present and correctly formatted.
  */
-export const addMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid({ error: "Invalid source ID format" }),
-	filePath: z.string().min(1, "File path is required"),
-	fileName: z.string().min(1, "File name is required"),
-	fileSize: z.number().int().positive("File size must be a positive integer"),
-	createdAt: z.coerce.date().optional(),
-	modifiedAt: z.coerce.date().optional(),
+export const addMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	filePath: type.string.atLeastLength(1, "File path is required"),
+	fileName: type.string.atLeastLength(1, "File name is required"),
+	fileSize: type("number.integer & number.safe").moreThan(
+		0,
+		"File size must be a positive integer",
+	),
+	"createdAt?": optionalCoercedDateSchema,
+	"modifiedAt?": optionalCoercedDateSchema,
 	mediaType: mediaTypeSchema,
-	description: z.string().nullable(),
-	sourceUrls: z.array(z.url()).optional(),
-	width: z.number().int().positive("Width must be a positive integer"),
-	height: z.number().int().positive("Height must be a positive integer"),
+	description: "string | null",
+	"sourceUrls?": "string.url[]",
+	width: type("number.integer & number.safe").moreThan(
+		0,
+		"Width must be a positive integer",
+	),
+	height: type("number.integer & number.safe").moreThan(
+		0,
+		"Height must be a positive integer",
+	),
 });
-export type AddMediaRequest = z.infer<typeof addMediaRequestSchema>;
+export type AddMediaRequest = typeof addMediaRequestSchema.infer;
 
 /** A named text entry extracted from image metadata. */
-export const imageMetadataCommentSchema = z.object({
-	keyword: z.string().min(1, "keyword is required"),
-	text: z.string().min(1, "keyword is required"),
+export const imageMetadataCommentSchema = type({
+	keyword: type.string.atLeastLength(1, "keyword is required"),
+	text: type.string.atLeastLength(1, "keyword is required"),
 });
 
-export type ImageMetadataComment = z.infer<typeof imageMetadataCommentSchema>;
+export type ImageMetadataComment = typeof imageMetadataCommentSchema.infer;
 
 /**
- * Zod schema for validating the request body when updating existing media.
+ * ArkType schema for validating the request body when updating existing media.
  * All fields are optional, allowing partial updates.
  */
-export const updateMediaRequestSchema = z.object({
-	filePath: z.string().min(1, "File path cannot be empty").optional(),
-	fileName: z.string().min(1, "File name cannot be empty").optional(),
-	fileSize: z
-		.number()
-		.int()
-		.positive("File size must be a positive integer")
-		.optional(),
-	createdAt: z.coerce.date().optional(),
-	modifiedAt: z.coerce.date().optional(),
-	updatedAt: z.coerce.date().optional(), // Keeping updatedAt for BC if needed, but modifiedAt is primary
-	mediaType: mediaTypeSchema.optional(),
-	width: z
-		.number()
-		.int()
-		.positive("Width must be a positive integer")
-		.optional(),
-	height: z
-		.number()
-		.int()
-		.positive("Height must be a positive integer")
-		.optional(),
-	description: z.string().nullable().optional(),
-	sourceUrls: z.array(z.url("Invalid URL format")).optional(),
-	authors: z.array(newAuthorSchema).optional(),
-	characters: z
-		.array(
-			z.object({
-				name: z.string(),
-				confidence: z.number().nullable().optional(),
-			}),
-		)
-		.optional(),
-	ips: z
-		.array(
-			z.object({
-				name: z.string(),
-				confidence: z.number().nullable().optional(),
-			}),
-		)
-		.optional(),
+export const updateMediaRequestSchema = type({
+	"filePath?": type.string.atLeastLength(1, "File path cannot be empty"),
+	"fileName?": type.string.atLeastLength(1, "File name cannot be empty"),
+	"fileSize?": type("number.integer & number.safe").moreThan(
+		0,
+		"File size must be a positive integer",
+	),
+	"createdAt?": optionalCoercedDateSchema,
+	"modifiedAt?": optionalCoercedDateSchema,
+	"updatedAt?": optionalCoercedDateSchema, // Keeping updatedAt for BC if needed, but modifiedAt is primary
+	"mediaType?": mediaTypeSchema,
+	"width?": type("number.integer & number.safe").moreThan(
+		0,
+		"Width must be a positive integer",
+	),
+	"height?": type("number.integer & number.safe").moreThan(
+		0,
+		"Height must be a positive integer",
+	),
+	"description?": "string | null",
+	"sourceUrls?": urlSchema.message("Invalid URL format", "predicate").array(),
+	"authors?": newAuthorSchema.array(),
+	"characters?": type({
+		name: "string",
+		"confidence?": "number | null",
+	}).array(),
+	"ips?": type({
+		name: "string",
+		"confidence?": "number | null",
+	}).array(),
 });
-export type UpdateMediaRequestInput = z.input<typeof updateMediaRequestSchema>;
-export type UpdateMediaRequest = z.infer<typeof updateMediaRequestSchema>;
+export type UpdateMediaRequestInput = typeof updateMediaRequestSchema.inferIn;
+export type UpdateMediaRequest = typeof updateMediaRequestSchema.infer;
 
 /**
- * Zod schema for validating a media ID.
+ * ArkType schema for validating a media ID.
  * Ensures the ID is a valid UUID format.
  */
-export const mediaIdSchema = z.uuid({
-	error: "Invalid media ID format",
-});
-export type MediaId = z.infer<typeof mediaIdSchema>;
+export const mediaIdSchema = uuidSchema.message("Invalid media ID format");
+export type MediaId = typeof mediaIdSchema.infer;
 
 /**
- * Zod schema for validating a source ID.
+ * ArkType schema for validating a source ID.
  * Ensures the ID is a valid UUID format.
  */
-export const mediaSourceIdSchema = z.uuid({
-	error: "Invalid source ID format",
-});
-export type SourceId = z.infer<typeof mediaSourceIdSchema>;
+export const mediaSourceIdSchema = uuidSchema.message(
+	"Invalid source ID format",
+);
+export type SourceId = typeof mediaSourceIdSchema.infer;
 
 /**
- * Zod schema for validating a directory path.
+ * ArkType schema for validating a directory path.
  * Ensures the path is a non-empty string.
  */
-export const directoryPathSchema = z
-	.string()
-	.min(1, "Directory path is required");
-export type DirectoryPath = z.infer<typeof directoryPathSchema>;
+export const directoryPathSchema = type.string.atLeastLength(
+	1,
+	"Directory path is required",
+);
+export type DirectoryPath = typeof directoryPathSchema.infer;
 
 /** Tags, prompt, and workflow extracted from a media file. */
-export const extractedDataSchema = z.object({
-	tags: z.array(
-		z.object({
-			name: z.string(),
-			type: z.enum(["positive", "negative"]),
-		}),
-	),
-	prompt: z.string().nullable(),
-	workflow: workflowSchema.nullable(),
+export const extractedDataSchema = type({
+	tags: type({
+		name: "string",
+		type: "'positive' | 'negative'",
+	}).array(),
+	prompt: "string | null",
+	workflow: workflowSchema.or("null"),
 });
 
-export type ExtractedData = z.infer<typeof extractedDataSchema>;
+export type ExtractedData = typeof extractedDataSchema.infer;
 
 // Base schemas mirroring database tables
 /** Associates a media item with its source. */
-export const mediaLocationSchema = z.object({
-	sourceId: z.uuid(),
-	mediaId: z.uuid(),
+export const mediaLocationSchema = type({
+	sourceId: "string.uuid",
+	mediaId: "string.uuid",
 });
 
 /** Internal media record, including its source-relative file path. */
-export const mediaSchema = z.object({
-	id: z.uuid(),
-	mediaSourceId: z.uuid(),
-	filePath: z.string(),
-	fileName: z.string(),
+export const mediaSchema = type({
+	id: "string.uuid",
+	mediaSourceId: "string.uuid",
+	filePath: "string",
+	fileName: "string",
 	mediaType: mediaTypeSchema,
-	width: z.number(),
-	height: z.number(),
-	fileSize: z.number().nullable(),
-	description: z.string().nullable(),
-	createdAt: z.coerce.date(),
-	modifiedAt: z.coerce.date(),
-	indexedAt: z.coerce.date(),
-	status: z.enum(["active", "archived", "deleted"]),
+	width: "number",
+	height: "number",
+	fileSize: "number | null",
+	description: "string | null",
+	createdAt: coercedDateSchema,
+	modifiedAt: coercedDateSchema,
+	indexedAt: coercedDateSchema,
+	status: "'active' | 'archived' | 'deleted'",
 });
 
-export type Media = z.infer<typeof mediaSchema>;
+export type Media = typeof mediaSchema.infer;
 
 /** Client-facing media fields; excludes the internal file path. */
-export const mediaSafeSchema = mediaSchema.pick({
-	id: true,
-	mediaSourceId: true,
-	fileName: true,
-	mediaType: true,
-	width: true,
-	height: true,
-	fileSize: true,
-	description: true,
-	createdAt: true,
-	modifiedAt: true,
-	indexedAt: true,
-	status: true,
-});
-export type MediaSafe = z.infer<typeof mediaSafeSchema>;
+export const mediaSafeSchema = mediaSchema.pick(
+	"id",
+	"mediaSourceId",
+	"fileName",
+	"mediaType",
+	"width",
+	"height",
+	"fileSize",
+	"description",
+	"createdAt",
+	"modifiedAt",
+	"indexedAt",
+	"status",
+);
+export type MediaSafe = typeof mediaSafeSchema.infer;
 
 /** Why an image is recommended alongside the current media. */
-export const relatedMediaReasonSchema = z.enum([
-	"similar",
-	"character",
-	"ip",
-	"tag",
-]);
-export type RelatedMediaReason = z.infer<typeof relatedMediaReasonSchema>;
+export const relatedMediaReasonSchema = type(
+	"'similar' | 'character' | 'ip' | 'tag'",
+);
+export type RelatedMediaReason = typeof relatedMediaReasonSchema.infer;
 
 /** Limit applies separately to recommendations and each category. */
-export const relatedMediaRequestSchema = mediaLocationSchema.extend({
-	limit: z.number().int().min(1).max(48).default(12),
-	seed: z.string().min(1).max(128).default("default"),
+export const relatedMediaRequestSchema = mediaLocationSchema.merge({
+	limit: "1 <= number.integer <= 48 = 12",
+	seed: "1 <= string <= 128 = 'default'",
 });
-export type RelatedMediaRequest = z.infer<typeof relatedMediaRequestSchema>;
-export type RelatedMediaRequestInput = z.input<
-	typeof relatedMediaRequestSchema
->;
+export type RelatedMediaRequest = typeof relatedMediaRequestSchema.infer;
+export type RelatedMediaRequestInput = typeof relatedMediaRequestSchema.inferIn;
 
-export const relatedMediaItemSchema = z.object({
+export const relatedMediaItemSchema = type({
 	media: mediaSafeSchema,
-	reasons: z.array(relatedMediaReasonSchema).min(1),
+	reasons: relatedMediaReasonSchema.array().atLeastLength(1),
 });
-export type RelatedMediaItem = z.infer<typeof relatedMediaItemSchema>;
+export type RelatedMediaItem = typeof relatedMediaItemSchema.infer;
 
 /** Category results retain their ranking; recommendations are sampled independently. */
-export const relatedMediaResponseSchema = z.object({
-	items: z.array(relatedMediaItemSchema),
-	recommendations: z.array(relatedMediaItemSchema),
-	similarityStatus: z.enum(["available", "not_indexed", "unavailable"]),
+export const relatedMediaResponseSchema = type({
+	items: relatedMediaItemSchema.array(),
+	recommendations: relatedMediaItemSchema.array(),
+	similarityStatus: "'available' | 'not_indexed' | 'unavailable'",
 });
-export type RelatedMediaResponse = z.infer<typeof relatedMediaResponseSchema>;
+export type RelatedMediaResponse = typeof relatedMediaResponseSchema.infer;
 
 /** Internal scored tag candidate; paths stay inside the application boundary. */
-export const relatedMediaTagCandidateSchema = z.object({
+export const relatedMediaTagCandidateSchema = type({
 	media: mediaSchema,
-	score: z.number().min(0).max(1),
+	score: "0 <= number <= 1",
 });
-export type RelatedMediaTagCandidate = z.infer<
-	typeof relatedMediaTagCandidateSchema
->;
+export type RelatedMediaTagCandidate =
+	typeof relatedMediaTagCandidateSchema.infer;
 
 /** Bounded candidate metadata used to avoid repetitive recommendations. */
-export const relatedMediaSignalsSchema = z.object({
-	mediaId: z.uuid(),
-	authorIds: z.array(z.uuid()),
-	tagIds: z.array(z.uuid()),
+export const relatedMediaSignalsSchema = type({
+	mediaId: "string.uuid",
+	authorIds: "string.uuid[]",
+	tagIds: "string.uuid[]",
 });
-export type RelatedMediaSignals = z.infer<typeof relatedMediaSignalsSchema>;
+export type RelatedMediaSignals = typeof relatedMediaSignalsSchema.infer;
 
-export const mediaUrlSchema = z.object({
-	id: z.uuid(),
-	mediaId: z.uuid(),
-	url: z.url(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+export const mediaUrlSchema = type({
+	id: "string.uuid",
+	mediaId: "string.uuid",
+	url: "string.url",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
 });
 
-export type MediaUrl = z.infer<typeof mediaUrlSchema>;
+export type MediaUrl = typeof mediaUrlSchema.infer;
 
-export const tagSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	attribute: z.string().nullable(),
-	color: z.string().nullable(),
-	source: z.string(),
-	authorId: z.uuid().nullable().optional(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	type: z.enum(["positive", "negative"]), // from mediaTags
-	confidence: z.number().nullable().optional(), // from mediaTags
+export const tagSchema = type({
+	id: "string.uuid",
+	name: "string",
+	description: "string | null",
+	attribute: "string | null",
+	color: "string | null",
+	source: "string",
+	"authorId?": "string.uuid | null",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	type: "'positive' | 'negative'", // from mediaTags
+	"confidence?": "number | null", // from mediaTags
 });
-// ...existing code...
-export type MediaTag = z.infer<typeof tagSchema>;
+export type MediaTag = typeof tagSchema.infer;
 
-export const characterSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	source: z.string(),
-	aliases: z.any().nullable().optional(), // jsonb
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	confidence: z.number().nullable().optional(), // from mediaCharacters
-	linkSource: z.string().optional(), // from mediaCharacters source
+export const characterSchema = type({
+	id: "string.uuid",
+	name: "string",
+	description: "string | null",
+	source: "string",
+	"aliases?": "unknown", // jsonb
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"confidence?": "number | null", // from mediaCharacters
+	"linkSource?": "string", // from mediaCharacters source
 });
-export type MediaCharacter = z.infer<typeof characterSchema>;
+export type MediaCharacter = typeof characterSchema.infer;
 
-export const ipSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	source: z.string(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	confidence: z.number().nullable().optional(), // from mediaIps
-	linkSource: z.string().optional(), // from mediaIps source
+export const ipSchema = type({
+	id: "string.uuid",
+	name: "string",
+	description: "string | null",
+	source: "string",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"confidence?": "number | null", // from mediaIps
+	"linkSource?": "string", // from mediaIps source
 });
-export type MediaIp = z.infer<typeof ipSchema>;
+export type MediaIp = typeof ipSchema.infer;
 
 /** Generation parameters and metadata associated with a media item. */
-export const mediaGenerationInfoSchema = z.object({
-	mediaId: z.uuid(),
-	metadata: z.any().nullable(),
-	prompt: z.string().nullable(),
-	negativePrompt: z.string().nullable(),
-	workflow: z.any().nullable(),
-	loras: z.any().nullable(),
-	vae: z.string().nullable(),
-	hypernetworks: z.any().nullable(),
-	embeddings: z.any().nullable(),
-	aiGenerated: z.boolean(),
-	modelName: z.string(),
-	seed: z.number(),
-	cfgScale: z.number(),
-	steps: z.number(),
+export const mediaGenerationInfoSchema = type({
+	mediaId: "string.uuid",
+	metadata: "unknown",
+	prompt: "string | null",
+	negativePrompt: "string | null",
+	workflow: "unknown",
+	loras: "unknown",
+	vae: "string | null",
+	hypernetworks: "unknown",
+	embeddings: "unknown",
+	aiGenerated: "boolean",
+	modelName: "string",
+	seed: "number",
+	cfgScale: "number",
+	steps: "number",
 });
-export type MediaGenerationInfo = z.infer<typeof mediaGenerationInfoSchema>;
+export type MediaGenerationInfo = typeof mediaGenerationInfoSchema.infer;
 
-const mediaSearchCursorSchema = z.object({
-	id: z.uuid(),
-	value: z.string().nullable(),
-	total: z.number().int().nonnegative(),
+const mediaSearchCursorSchema = type({
+	id: "string.uuid",
+	value: "string | null",
+	total: "0 <= number.integer <= 9007199254740991",
 });
-export type MediaSearchCursor = z.infer<typeof mediaSearchCursorSchema>;
+export type MediaSearchCursor = typeof mediaSearchCursorSchema.infer;
 
 function validCursorValue(
-	sort: z.infer<typeof mediaSortSchema>,
+	sort: typeof mediaSortSchema.infer,
 	value: string | null,
 ): boolean {
 	if (value === null) return sort === "size";
 	if (sort === "name") return !value.includes("\0");
 	if (sort === "date" || sort === "modifiedAt" || sort === "indexedAt")
-		return z.iso.datetime({ local: true }).safeParse(value).success;
+		return isoLocalDatetimeSchema.allows(value);
 	if (!/^-?\d{1,19}$/.test(value)) return false;
 	const number = BigInt(value);
 	const limit =
@@ -322,92 +395,100 @@ function validCursorValue(
 }
 
 /** Search conditions and pagination; offset remains the default for existing clients. */
-export const mediaSearchRequestSchema = z
-	.object({
-		condition: searchGroupSchema.optional(),
-		sort: mediaSortSchema.optional(),
-		order: z.enum(["asc", "desc"]).default("desc"),
-		limit: z.coerce.number().int().positive().optional(),
-		offset: z.coerce.number().int().nonnegative().default(0),
-		pagination: z.literal("cursor").optional(),
-		cursor: mediaSearchCursorSchema.optional(),
-	})
-	.superRefine((input, ctx) => {
-		const cursor = input.cursor;
-		if (!cursor) return;
-		if (
-			input.pagination !== "cursor" ||
-			!validCursorValue(input.sort ?? "date", cursor.value)
-		) {
-			ctx.addIssue({
-				code: "custom",
-				path: ["cursor"],
-				message: "Invalid search cursor",
-			});
-		}
-	});
+export const mediaSearchRequestSchema = type({
+	"condition?": searchGroupSchema,
+	"sort?": mediaSortSchema,
+	order: "'asc' | 'desc' = 'desc'",
+	"limit?": optionalCoercedPositiveIntSchema,
+	offset: defaultOffsetSchema.default(0),
+	"pagination?": "'cursor'",
+	"cursor?": mediaSearchCursorSchema,
+}).narrow((input, ctx) => {
+	// ArkType 3.0.11 probes narrow predicates with undefined during output JSON Schema generation.
+	if (typeof input !== "object" || input === null || Array.isArray(input)) {
+		return ctx.mustBe("an object");
+	}
+	const cursor = input.cursor;
+	if (!cursor) return true;
+	if (
+		input.pagination !== "cursor" ||
+		!validCursorValue(input.sort ?? "date", cursor.value)
+	) {
+		return ctx.reject({
+			relativePath: ["cursor"],
+			message: "Invalid search cursor",
+		});
+	}
+	return true;
+});
 
-export type MediaSearchRequestInput = z.input<typeof mediaSearchRequestSchema>;
-export type MediaSearchRequest = z.infer<typeof mediaSearchRequestSchema>;
+export type MediaSearchRequestInput = typeof mediaSearchRequestSchema.inferIn;
+export type MediaSearchRequest = typeof mediaSearchRequestSchema.infer;
 
 /** Search results and the total number of matching media items. */
-export const mediaSearchResponseSchema = z.object({
-	media: z.array(mediaSchema),
-	total: z.number(),
-	nextCursor: mediaSearchCursorSchema.nullable().optional(),
+export const mediaSearchResponseSchema = type({
+	media: mediaSchema.array(),
+	total: "number",
+	"nextCursor?": mediaSearchCursorSchema.or("null"),
 });
 
-export type MediaSearchResponse = z.infer<typeof mediaSearchResponseSchema>;
+export type MediaSearchResponse = typeof mediaSearchResponseSchema.infer;
+
+export function parseMediaSearchResponse(
+	value: MediaSearchResponse,
+): MediaSearchResponse {
+	return mediaSearchResponseSchema.assert(value);
+}
 
 /** Search results with cosine distances keyed by media ID. */
-export const similarMediaSearchResponseSchema = z.object({
-	media: z.array(mediaSchema),
-	total: z.number(),
-	scores: z.array(similarMediaScoreSchema),
+export const similarMediaSearchResponseSchema = type({
+	media: mediaSchema.array(),
+	total: "number",
+	scores: similarMediaScoreSchema.array(),
 });
 
-export type SimilarMediaSearchResponse = z.infer<
-	typeof similarMediaSearchResponseSchema
->;
+export type SimilarMediaSearchResponse =
+	typeof similarMediaSearchResponseSchema.infer;
 
-const mediaRatingSchema = z.number().int().min(0).max(5);
+const mediaRatingSchema = type("0 <= number.integer <= 5");
 
 /** Partial preference update requiring rating (an integer from 0 to 5), favorite, or both. */
-export const mediaPreferencesPatchSchema = z
-	.object({
-		rating: mediaRatingSchema.optional(),
-		favorite: z.boolean().optional(),
-	})
-	.refine(
-		(patch) => patch.rating !== undefined || patch.favorite !== undefined,
-		{
-			error: "Specify rating or favorite",
-		},
-	);
-export type MediaPreferencesPatch = z.infer<typeof mediaPreferencesPatchSchema>;
+export const mediaPreferencesPatchSchema = type({
+	"rating?": mediaRatingSchema,
+	"favorite?": "boolean",
+}).narrow(
+	(patch, ctx) =>
+		// ArkType 3.0.11 probes narrow predicates with undefined during output JSON Schema generation.
+		(typeof patch === "object" &&
+			patch !== null &&
+			!Array.isArray(patch) &&
+			(patch.rating !== undefined || patch.favorite !== undefined)) ||
+		ctx.reject({ message: "Specify rating or favorite" }),
+);
+export type MediaPreferencesPatch = typeof mediaPreferencesPatchSchema.infer;
 
 /** Per-media preference and view activity, including the last viewed time. */
-export const mediaActivitySchema = z.object({
+export const mediaActivitySchema = type({
 	rating: mediaRatingSchema,
-	favorite: z.boolean(),
-	viewCount: z.number().int().nonnegative(),
-	lastViewedAt: z.coerce.date().nullable(),
+	favorite: "boolean",
+	viewCount: "0 <= number.integer <= 9007199254740991",
+	lastViewedAt: nullableCoercedDateSchema,
 });
-export type MediaActivity = z.infer<typeof mediaActivitySchema>;
+export type MediaActivity = typeof mediaActivitySchema.infer;
 
 // Combined schema for the details endpoint
 /** Media record with activity, generation information and associated entities. */
-export const mediaDetailsSchema = mediaSchema.extend({
+export const mediaDetailsSchema = mediaSchema.merge({
 	activity: mediaActivitySchema,
-	tags: z.array(tagSchema),
-	generationInfo: mediaGenerationInfoSchema.nullable(),
-	authors: z.array(authorSchema),
-	urls: z.array(mediaUrlSchema),
-	characters: z.array(characterSchema),
-	ips: z.array(ipSchema),
+	tags: tagSchema.array(),
+	generationInfo: mediaGenerationInfoSchema.or("null"),
+	authors: authorSchema.array(),
+	urls: mediaUrlSchema.array(),
+	characters: characterSchema.array(),
+	ips: ipSchema.array(),
 });
 
-export type MediaDetails = z.infer<typeof mediaDetailsSchema>;
+export type MediaDetails = typeof mediaDetailsSchema.infer;
 
 // ============================================================================
 // Base Schema: MediaMetadataContext
@@ -420,179 +501,153 @@ export type MediaDetails = z.infer<typeof mediaDetailsSchema>;
  * Contains only relational/contextual data, no physical file information.
  * This is the common interface used by MediaProcessingService.
  */
-export const mediaMetadataContextSchema = z.object({
-	description: z.string().nullable().optional(),
-	createdAt: z
-		.union([z.literal("").transform(() => undefined), z.coerce.date()])
-		.optional(), // Original creation date (e.g., from social media post)
-	sourceUrls: z
-		.preprocess(
-			(val) =>
-				Array.isArray(val)
-					? val.flatMap((v: unknown) => {
-							if (typeof v === "string" && /^https?:\/\/.+/.test(v)) return [v];
-							return [];
-						})
-					: val,
-			z.array(z.url()),
-		)
-		.optional(),
-	authors: z.array(newAuthorSchema).optional(),
-	tags: z
-		.array(
-			z.object({
-				name: z.string(),
-				type: z.enum(["positive", "negative"]).optional(),
-				confidence: z.number().nullable().optional(),
-				source: z.string().optional(),
-			}),
-		)
-		.optional(),
-	characters: z
-		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-				confidence: z.number().nullable().optional(),
-				linkedIps: z.array(z.string()).optional(),
-				source: z.string().optional(),
-			}),
-		)
-		.optional(),
-	ips: z
-		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-				confidence: z.number().nullable().optional(),
-				source: z.string().optional(),
-			}),
-		)
-		.optional(),
-	projects: z
-		.array(
-			z.object({
-				name: z.string(),
-				description: z.string().nullable().optional(),
-			}),
-		)
-		.optional(),
-	generationInfo: z
-		.object({
-			prompt: z.string().nullable().optional(),
-			negativePrompt: z.string().nullable().optional(),
-			modelName: z.string().optional(),
-			seed: z.number().optional(),
-			steps: z.number().optional(),
-			cfgScale: z.number().optional(),
-			aiGenerated: z.boolean().optional(),
-			workflow: z.any().nullable().optional(),
-			metadata: z.any().nullable().optional(),
-		})
-		.nullable()
-		.optional(),
+export const mediaMetadataContextSchema = type({
+	"description?": "string | null",
+	"createdAt?": contextCreatedAtSchema, // Original creation date (e.g., from social media post)
+	"sourceUrls?": optionalFilteredSourceUrlsSchema,
+	"authors?": newAuthorSchema.array(),
+	"tags?": type({
+		name: "string",
+		"type?": "'positive' | 'negative'",
+		"confidence?": "number | null",
+		"source?": "string",
+	}).array(),
+	"characters?": type({
+		name: "string",
+		"description?": "string | null",
+		"confidence?": "number | null",
+		"linkedIps?": "string[]",
+		"source?": "string",
+	}).array(),
+	"ips?": type({
+		name: "string",
+		"description?": "string | null",
+		"confidence?": "number | null",
+		"source?": "string",
+	}).array(),
+	"projects?": type({
+		name: "string",
+		"description?": "string | null",
+	}).array(),
+	"generationInfo?": type({
+		"prompt?": "string | null",
+		"negativePrompt?": "string | null",
+		"modelName?": "string",
+		"seed?": "number",
+		"steps?": "number",
+		"cfgScale?": "number",
+		"aiGenerated?": "boolean",
+		"workflow?": "unknown",
+		"metadata?": "unknown",
+	}).or("null"),
 });
 
-export type MediaMetadataContext = z.infer<typeof mediaMetadataContextSchema>;
+export type MediaMetadataContext = typeof mediaMetadataContextSchema.infer;
 
 // ============================================================================
 // Backup/Restore Schema: MediaDumpItem
 // Extends MediaMetadataContext with physical file information.
 // ============================================================================
 
+/** Archive-only author list preserving IDs across media and region records. */
+export const mediaDumpAuthorsSchema = importedAuthorSchema.array();
+
+/** Archived region list stored alongside a backup media item. */
+export const mediaDumpRegionsSchema = archivedRegionSchema.array();
+
 /**
  * Schema representing a single item in the backup dump.
  * Extends MediaMetadataContext with file-specific information.
  */
-export const mediaDumpItemSchema = mediaMetadataContextSchema.extend({
+export const mediaDumpItemSchema = mediaMetadataContextSchema.merge({
 	// Archive-only IDs keep name-only authors linked across media and region records.
-	authors: z
-		.array(newAuthorSchema.safeExtend({ id: z.uuid().optional() }))
-		.optional(),
-	regions: z.array(archivedRegionSchema).optional(),
+	"authors?": mediaDumpAuthorsSchema,
+	"regions?": mediaDumpRegionsSchema,
 	// Basic file info (ignored/generated on import for most fields)
-	id: z.string().optional(),
-	filePath: z.string().optional(),
-	fileName: z.string().optional(),
-	width: z.number().optional(),
-	height: z.number().optional(),
-	fileSize: z.number().optional(),
-	mediaType: z.enum(["image", "video", "audio"]).optional(),
-	createdAt: z.coerce.date().optional(),
-	modifiedAt: z.coerce.date().optional(),
-	indexedAt: z.coerce.date().nullish(),
+	"id?": "string",
+	"filePath?": "string",
+	"fileName?": "string",
+	"width?": "number",
+	"height?": "number",
+	"fileSize?": "number",
+	"mediaType?": mediaTypeSchema,
+	"createdAt?": optionalCoercedDateSchema,
+	"modifiedAt?": optionalCoercedDateSchema,
+	"indexedAt?": nullishCoercedDateSchema,
 });
 
-export type MediaDumpItem = z.infer<typeof mediaDumpItemSchema>;
+export type MediaDumpItem = typeof mediaDumpItemSchema.infer;
 
 /**
  * Schema for items to be downloaded via the xtracter extension.
  * Extends the dump schema with download-specific technical fields.
  */
-export const downloadItemSchema = mediaMetadataContextSchema.extend({
+export const downloadItemSchema = mediaMetadataContextSchema.merge({
 	// Specific required fields for download
 	// Optional because restore items (from backup) might not have it,
 	// but required for actual download jobs (validated in handler).
-	targetUrl: z.url("Invalid target URL").optional(),
-	previewUrl: z.url({ protocol: /^https?$/ }).optional(),
+	"targetUrl?": urlSchema.message("Invalid target URL", "predicate"),
+	"previewUrl?": httpUrlSchema,
 
 	// Restore fields
-	filePath: z.string().optional(),
-	fileName: z.string().optional(),
+	"filePath?": "string",
+	"fileName?": "string",
 
 	// Technical options
-	cookies: z.array(z.any()).optional(),
-	userAgent: z.string().optional(),
-	ugoira: ugoiraMetadataSchema.optional(),
+	"cookies?": "unknown[]",
+	"userAgent?": "string",
+	"ugoira?": ugoiraMetadataSchema,
 });
 
-export type DownloadItem = z.infer<typeof downloadItemSchema>;
+export type DownloadItem = typeof downloadItemSchema.infer;
 
 /** A queued import item, its creation time and optional target source. */
-export const pendingImportJobSchema = z.object({
-	id: z.string(),
+export const pendingImportJobSchema = type({
+	id: "string",
 	// Only expose fields used by the review screen. Download credentials stay server-side.
-	item: downloadItemSchema.pick({
-		createdAt: true,
-		tags: true,
-		characters: true,
-		ips: true,
-		projects: true,
-		targetUrl: true,
-		previewUrl: true,
-		description: true,
-		fileName: true,
-		authors: true,
-		sourceUrls: true,
-		ugoira: true,
-	}),
-	createdAt: z.coerce.date(),
-	targetSourceId: z.string().optional(),
+	item: downloadItemSchema.pick(
+		"createdAt",
+		"tags",
+		"characters",
+		"ips",
+		"projects",
+		"targetUrl",
+		"previewUrl",
+		"description",
+		"fileName",
+		"authors",
+		"sourceUrls",
+		"ugoira",
+	),
+	createdAt: coercedDateSchema,
+	"targetSourceId?": "string",
 });
 
-export type PendingImportJob = z.infer<typeof pendingImportJobSchema>;
+export type PendingImportJob = typeof pendingImportJobSchema.infer;
 
-export const pendingImportCountSchema = z.object({
-	count: z.number().int().nonnegative(),
+export const pendingImportCountSchema = type({
+	count: "0 <= number.integer <= 9007199254740991",
 });
 
-export type PendingImportCount = z.infer<typeof pendingImportCountSchema>;
+export type PendingImportCount = typeof pendingImportCountSchema.infer;
 
 /** Submits one or more download items to a target source. */
-export const bulkDownloadRequestSchema = z.object({
-	mediaSourceId: z.uuid({ error: "Invalid media source ID" }),
-	items: z.array(downloadItemSchema).min(1, "At least one item is required"),
+export const bulkDownloadRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid media source ID"),
+	items: downloadItemSchema
+		.array()
+		.atLeastLength(1, "At least one item is required"),
 });
 
-export type BulkDownloadRequest = z.infer<typeof bulkDownloadRequestSchema>;
+export type BulkDownloadRequest = typeof bulkDownloadRequestSchema.infer;
 
-export const bulkDownloadResponseSchema = z.object({
-	success: z.boolean(),
-	jobCount: z.number(),
-	message: z.string(),
+export const bulkDownloadResponseSchema = type({
+	success: "boolean",
+	jobCount: "number",
+	message: "string",
 });
 
-export type BulkDownloadResponse = z.infer<typeof bulkDownloadResponseSchema>;
+export type BulkDownloadResponse = typeof bulkDownloadResponseSchema.infer;
 
 export {
 	type Conflict,
@@ -603,158 +658,156 @@ export {
 	uploadResponseSchema,
 } from "./upload-schemas";
 
-export const copyMediaRequestSchema = z.object({
-	targetSourceId: z.uuid({
-		error: "Invalid target source ID",
-	}),
+export const copyMediaRequestSchema = type({
+	targetSourceId: uuidSchema.message("Invalid target source ID"),
 });
 
-export type CopyMediaRequest = z.infer<typeof copyMediaRequestSchema>;
+export type CopyMediaRequest = typeof copyMediaRequestSchema.infer;
 
 export const moveMediaRequestSchema = copyMediaRequestSchema;
 
-export type MoveMediaRequest = z.infer<typeof moveMediaRequestSchema>;
+export type MoveMediaRequest = typeof moveMediaRequestSchema.infer;
 
 // ============================================================================
 // Duplicate Detection Schemas
 // ============================================================================
 
-export const duplicateReasonSchema = z.enum(["sourceUrl"]);
-export type DuplicateReason = z.infer<typeof duplicateReasonSchema>;
+export const duplicateReasonSchema = type("'sourceUrl'");
+export type DuplicateReason = typeof duplicateReasonSchema.infer;
 
-export const duplicateMediaItemSchema = z.object({
-	id: z.uuid(),
-	mediaSourceId: z.uuid(),
-	fileName: z.string(),
-	filePath: z.string(),
-	fileSize: z.number().nullable(),
-	width: z.number(),
-	height: z.number(),
-	mediaType: z.enum(["image", "video", "audio"]),
-	createdAt: z.coerce.date(),
-	modifiedAt: z.coerce.date(),
-	sourceUrls: z.array(z.url()),
+export const duplicateMediaItemSchema = type({
+	id: "string.uuid",
+	mediaSourceId: "string.uuid",
+	fileName: "string",
+	filePath: "string",
+	fileSize: "number | null",
+	width: "number",
+	height: "number",
+	mediaType: mediaTypeSchema,
+	createdAt: coercedDateSchema,
+	modifiedAt: coercedDateSchema,
+	sourceUrls: "string.url[]",
 });
-export type DuplicateMediaItem = z.infer<typeof duplicateMediaItemSchema>;
+export type DuplicateMediaItem = typeof duplicateMediaItemSchema.infer;
 
 /** Media grouped by a shared duplicate reason. */
-export const duplicateGroupSchema = z.object({
-	id: z.string(),
+export const duplicateGroupSchema = type({
+	id: "string",
 	reason: duplicateReasonSchema,
-	media: z.array(duplicateMediaItemSchema),
+	media: duplicateMediaItemSchema.array(),
 });
-export type DuplicateGroup = z.infer<typeof duplicateGroupSchema>;
+export type DuplicateGroup = typeof duplicateGroupSchema.infer;
 
-export const findDuplicatesResponseSchema = z.object({
-	groups: z.array(duplicateGroupSchema),
+export const findDuplicatesResponseSchema = type({
+	groups: duplicateGroupSchema.array(),
 });
-export type FindDuplicatesResponse = z.infer<
-	typeof findDuplicatesResponseSchema
->;
+export type FindDuplicatesResponse = typeof findDuplicatesResponseSchema.infer;
 
 /** Duplicate search, optionally restricted to a single source. */
-export const findDuplicatesRequestSchema = z.object({
-	mediaSourceId: z.uuid().optional(),
+export const findDuplicatesRequestSchema = type({
+	"mediaSourceId?": "string.uuid",
 });
-export type FindDuplicatesRequest = z.infer<typeof findDuplicatesRequestSchema>;
+export type FindDuplicatesRequest = typeof findDuplicatesRequestSchema.infer;
 
 /** Applies a partial update to selected media in one source. */
-export const bulkEditMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid("Invalid source ID format"),
-	mediaIds: z
-		.array(z.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
+export const bulkEditMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
 	updates: updateMediaRequestSchema,
 });
-export type BulkEditMediaRequest = z.infer<typeof bulkEditMediaRequestSchema>;
+export type BulkEditMediaRequest = typeof bulkEditMediaRequestSchema.infer;
 
-export const bulkDeleteMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid("Invalid source ID format"),
-	mediaIds: z
-		.array(z.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
+export const bulkDeleteMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
 });
-export type BulkDeleteMediaRequest = z.infer<
-	typeof bulkDeleteMediaRequestSchema
->;
+export type BulkDeleteMediaRequest = typeof bulkDeleteMediaRequestSchema.infer;
 
 /** Moves selected media to a destination path within the source. */
-export const bulkMoveMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid("Invalid source ID format"),
-	mediaIds: z
-		.array(z.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	destinationPath: z.string().min(1, "Destination path is required"),
+export const bulkMoveMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	destinationPath: type.string.atLeastLength(1, "Destination path is required"),
 });
-export type BulkMoveMediaRequest = z.infer<typeof bulkMoveMediaRequestSchema>;
+export type BulkMoveMediaRequest = typeof bulkMoveMediaRequestSchema.infer;
 
 /** Adds and removes tag IDs on selected media. */
-export const bulkTagMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid("Invalid source ID format"),
-	mediaIds: z
-		.array(z.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	tagsToAdd: z.array(z.uuid("Invalid tag ID format")),
-	tagsToRemove: z.array(z.uuid("Invalid tag ID format")),
+export const bulkTagMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	tagsToAdd: uuidSchema.message("Invalid tag ID format").array(),
+	tagsToRemove: uuidSchema.message("Invalid tag ID format").array(),
 });
-export type BulkTagMediaRequest = z.infer<typeof bulkTagMediaRequestSchema>;
+export type BulkTagMediaRequest = typeof bulkTagMediaRequestSchema.infer;
 
-export const updatePositiveMediaTagsSchema = z.object({
-	mediaSourceId: z.uuid(),
-	mediaId: z.uuid(),
-	expected: z.array(z.object({ id: z.uuid(), name: z.string() })),
-	entries: z.array(
-		z.object({ name: z.string().trim().min(1), fromDictionary: z.boolean() }),
-	),
+export const updatePositiveMediaTagsSchema = type({
+	mediaSourceId: "string.uuid",
+	mediaId: "string.uuid",
+	expected: type({ id: "string.uuid", name: "string" }).array(),
+	entries: type({
+		name: type("string.trim").to("string >= 1"),
+		fromDictionary: "boolean",
+	}).array(),
 });
-export type UpdatePositiveMediaTags = z.infer<
-	typeof updatePositiveMediaTagsSchema
->;
+export type UpdatePositiveMediaTags =
+	typeof updatePositiveMediaTagsSchema.infer;
 
 /** Outcome of one item; messages are safe public text, never storage paths or exception details. */
-export const bulkMediaItemResultSchema = z.discriminatedUnion("status", [
-	z.object({ mediaId: z.uuid(), status: z.literal("succeeded") }),
-	z.object({
-		mediaId: z.uuid(),
-		status: z.literal("failed"),
-		error: z.string(),
-		retryable: z.boolean().optional(),
-	}),
-	z.object({
-		mediaId: z.uuid(),
-		status: z.literal("not_processed"),
-		error: z.string(),
-	}),
-]);
-export type BulkMediaItemResult = z.infer<typeof bulkMediaItemResultSchema>;
-export const bulkMediaOperationResultSchema = z.object({
-	success: z.boolean(),
-	items: z.array(bulkMediaItemResultSchema),
+export const bulkMediaItemResultSchema = type({
+	mediaId: "string.uuid",
+	status: "'succeeded'",
+})
+	.or({
+		mediaId: "string.uuid",
+		status: "'failed'",
+		error: "string",
+		"retryable?": "boolean",
+	})
+	.or({
+		mediaId: "string.uuid",
+		status: "'not_processed'",
+		error: "string",
+	});
+export type BulkMediaItemResult = typeof bulkMediaItemResultSchema.infer;
+export const bulkMediaOperationResultSchema = type({
+	success: "boolean",
+	items: bulkMediaItemResultSchema.array(),
 });
-export type BulkMediaOperationResult = z.infer<
-	typeof bulkMediaOperationResultSchema
->;
+export type BulkMediaOperationResult =
+	typeof bulkMediaOperationResultSchema.infer;
 
 /** Copies selected media to another source. */
-export const bulkCopyToSourceMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid("Invalid source ID format"),
-	mediaIds: z
-		.array(z.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	targetSourceId: z.uuid("Invalid target source ID format"),
+export const bulkCopyToSourceMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	targetSourceId: uuidSchema.message("Invalid target source ID format"),
 });
-export type BulkCopyToSourceMediaRequest = z.infer<
-	typeof bulkCopyToSourceMediaRequestSchema
->;
+export type BulkCopyToSourceMediaRequest =
+	typeof bulkCopyToSourceMediaRequestSchema.infer;
 
 /** Moves selected media to another source. */
-export const bulkMoveToSourceMediaRequestSchema = z.object({
-	mediaSourceId: z.uuid("Invalid source ID format"),
-	mediaIds: z
-		.array(z.uuid("Invalid media ID format"))
-		.min(1, "At least one media ID is required"),
-	targetSourceId: z.uuid("Invalid target source ID format"),
+export const bulkMoveToSourceMediaRequestSchema = type({
+	mediaSourceId: uuidSchema.message("Invalid source ID format"),
+	mediaIds: uuidSchema
+		.message("Invalid media ID format")
+		.array()
+		.atLeastLength(1, "At least one media ID is required"),
+	targetSourceId: uuidSchema.message("Invalid target source ID format"),
 });
-export type BulkMoveToSourceMediaRequest = z.infer<
-	typeof bulkMoveToSourceMediaRequestSchema
->;
+export type BulkMoveToSourceMediaRequest =
+	typeof bulkMoveToSourceMediaRequestSchema.infer;

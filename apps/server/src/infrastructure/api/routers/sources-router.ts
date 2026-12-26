@@ -1,4 +1,6 @@
+import "@solid-imager/core/ark-config";
 import { implement, ORPCError } from "@orpc/server";
+import { type } from "arktype";
 import {
 	type SourceSyncResult,
 	sourcesContract,
@@ -36,37 +38,38 @@ function toSafeMediaSource(source: MediaSource): SafeMediaSource {
 	const { connectionInfo, ...rest } = source;
 
 	if (source.type === "local") {
-		const parsed = localConnectionSchema.safeParse(connectionInfo);
+		const parsed = localConnectionSchema(connectionInfo);
 		return {
 			...rest,
 			connectionInfo: {
-				path: parsed.success ? parsed.data.path : "",
+				path: parsed instanceof type.errors ? "" : parsed.path,
 			},
 		};
 	}
 	if (source.type === "sftp") {
-		const parsed = sftpConnectionSchema.safeParse(connectionInfo);
+		const parsed = sftpConnectionSchema(connectionInfo);
+		const ok = !(parsed instanceof type.errors);
 		return {
 			...rest,
 			type: source.type,
 			connectionInfo: {
-				host: parsed.success ? parsed.data.host : "",
-				port: parsed.success ? parsed.data.port : 22,
-				username: parsed.success ? parsed.data.username : "",
-				remotePath: parsed.success ? parsed.data.remotePath : "",
+				host: ok ? parsed.host : "",
+				port: ok ? parsed.port : 22,
+				username: ok ? parsed.username : "",
+				remotePath: ok ? parsed.remotePath : "",
 			},
 		};
 	}
 	if (source.type === "s3") {
-		const parsed = s3ConnectionSchema.safeParse(connectionInfo);
+		const parsed = s3ConnectionSchema(connectionInfo);
+		const ok = !(parsed instanceof type.errors);
 		return {
 			...rest,
 			type: source.type,
 			connectionInfo: {
-				region: parsed.success ? parsed.data.region : "",
-				bucket: parsed.success ? parsed.data.bucket : "",
-				prefix:
-					parsed.success && parsed.data.prefix ? parsed.data.prefix : undefined,
+				region: ok ? parsed.region : "",
+				bucket: ok ? parsed.bucket : "",
+				prefix: ok && parsed.prefix ? parsed.prefix : undefined,
 			},
 		};
 	}
@@ -275,7 +278,7 @@ export const sourcesRouter = os.router({
 	 * Get status of a media source
 	 */
 	status: os.status.handler(async ({ input }) => {
-		return mediaSourceStatusSchema.parse(
+		return mediaSourceStatusSchema.assert(
 			await MediaSourceService.getStatus(input.id),
 		);
 	}),

@@ -51,7 +51,7 @@ export async function processAutoTaggingJob(
 	job: Job,
 	output?: JobOutput,
 ): Promise<void> {
-	const payload = autoTaggingPayloadSchema.parse(job.payload);
+	const payload = autoTaggingPayloadSchema.assert(job.payload);
 	const { mediaId, force } = payload;
 	const { mediaSourceId } = job;
 	const parentId = readImportBatch(job) ? null : job.parentId;
@@ -159,7 +159,7 @@ export async function processBulkTaggingDispatchJob(
 	job: Job,
 	output?: JobOutput,
 ): Promise<void> {
-	const payload = bulkTaggingDispatchPayloadSchema.parse(job.payload);
+	const payload = bulkTaggingDispatchPayloadSchema.assert(job.payload);
 	const force = payload?.force ?? false;
 	const batchSize = payload?.batchSize ?? 1000;
 	const mediaSourceId = payload?.mediaSourceId;

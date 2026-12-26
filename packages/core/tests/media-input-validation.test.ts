@@ -1,3 +1,5 @@
+import "../src/ark.config";
+import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 import {
 	addMediaRequestSchema,
@@ -14,22 +16,24 @@ const mediaId = "a0000000-0000-4000-8000-000000000000";
 // server's integration/media suite, not by constructing responses in a test.
 describe("media input validation", () => {
 	it("accepts valid media and source identifiers", () => {
-		expect(mediaIdSchema.parse(mediaId)).toBe(mediaId);
-		expect(mediaSourceIdSchema.parse(mediaSourceId)).toBe(mediaSourceId);
+		expect(mediaIdSchema.assert(mediaId)).toBe(mediaId);
+		expect(mediaSourceIdSchema.assert(mediaSourceId)).toBe(mediaSourceId);
 	});
 	it("rejects an invalid media identifier", () => {
-		expect(mediaIdSchema.safeParse("invalid-uuid-format").success).toBe(false);
+		expect(mediaIdSchema("invalid-uuid-format") instanceof type.errors).toBe(
+			true,
+		);
 	});
 	it("rejects an invalid source identifier", () => {
 		expect(
-			mediaSourceIdSchema.safeParse("invalid-source-id-format").success,
-		).toBe(false);
+			mediaSourceIdSchema("invalid-source-id-format") instanceof type.errors,
+		).toBe(true);
 	});
 	it("accepts a non-empty directory path", () => {
-		expect(directoryPathSchema.parse("/media/images")).toBe("/media/images");
+		expect(directoryPathSchema.assert("/media/images")).toBe("/media/images");
 	});
 	it("rejects an empty directory path", () => {
-		expect(directoryPathSchema.safeParse("").success).toBe(false);
+		expect(directoryPathSchema("") instanceof type.errors).toBe(true);
 	});
 	it("accepts media registration input", () => {
 		const input = {
@@ -42,20 +46,21 @@ describe("media input validation", () => {
 			width: 800,
 			height: 600,
 		};
-		expect(addMediaRequestSchema.parse(input)).toMatchObject(input);
+		expect(addMediaRequestSchema.assert(input)).toMatchObject(input);
 	});
 	it("rejects registration with missing required fields", () => {
 		expect(
-			addMediaRequestSchema.safeParse({ filePath: "/media/image.png" }).success,
-		).toBe(false);
+			addMediaRequestSchema({ filePath: "/media/image.png" }) instanceof
+				type.errors,
+		).toBe(true);
 	});
 	it("accepts a partial media update", () => {
 		const update = { description: "Updated description", width: 1024 };
-		expect(updateMediaRequestSchema.parse(update)).toEqual(update);
+		expect(updateMediaRequestSchema.assert(update)).toEqual(update);
 	});
 	it("rejects a negative image width", () => {
-		expect(updateMediaRequestSchema.safeParse({ width: -100 }).success).toBe(
-			false,
-		);
+		expect(
+			updateMediaRequestSchema({ width: -100 }) instanceof type.errors,
+		).toBe(true);
 	});
 });

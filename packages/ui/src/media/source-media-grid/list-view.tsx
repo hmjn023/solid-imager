@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import type { Accessor } from "solid-js";
@@ -61,65 +62,62 @@ export function SourceMediaListView(props: {
 		},
 	);
 
+	const scrollTarget = () =>
+		props.gridProps.scrollMode === "element"
+			? (props.scrollElement() ?? undefined)
+			: window;
+	const handleScroll = () => {
+		const target = scrollTarget();
+		if (!target) return;
+		if (
+			!props.gridProps.hasNextPage ||
+			props.gridProps.isFetchingNextPage ||
+			props.gridProps.isFetchNextPageError ||
+			!props.gridProps.onLoadMore ||
+			listLoadRequestPending
+		) {
+			return;
+		}
+
+		const metrics =
+			target instanceof HTMLElement
+				? {
+						contentSize: target.scrollHeight,
+						scrollOffset: target.scrollTop,
+						viewportSize: target.clientHeight,
+					}
+				: {
+						contentSize: document.documentElement.scrollHeight,
+						scrollOffset: window.scrollY,
+						viewportSize: window.innerHeight,
+					};
+		if (
+			!isCollectionScrollNearEnd({
+				...metrics,
+				threshold: LIST_LOAD_MORE_THRESHOLD_PX,
+			})
+		) {
+			return;
+		}
+
+		listLoadRequestPending = true;
+		listLoadRequestCount = props.gridProps.mediaResults().length;
+		props.gridProps.onLoadMore();
+	};
+
+	createEventListener(scrollTarget, "scroll", handleScroll, { passive: true });
 	createEffect(
-		() => ({
-			resultCount: props.gridProps.mediaResults().length,
-			hasNextPage: props.gridProps.hasNextPage,
-			target:
-				props.gridProps.scrollMode === "element"
-					? props.scrollElement()
-					: window,
-		}),
-		(list) => {
-			const target = list.target;
-			if (!target) return;
-
-			const handleScroll = () => {
-				if (
-					!props.gridProps.hasNextPage ||
-					props.gridProps.isFetchingNextPage ||
-					props.gridProps.isFetchNextPageError ||
-					!props.gridProps.onLoadMore ||
-					listLoadRequestPending
-				) {
-					return;
-				}
-
-				const metrics =
-					target instanceof HTMLElement
-						? {
-								contentSize: target.scrollHeight,
-								scrollOffset: target.scrollTop,
-								viewportSize: target.clientHeight,
-							}
-						: {
-								contentSize: document.documentElement.scrollHeight,
-								scrollOffset: window.scrollY,
-								viewportSize: window.innerHeight,
-							};
-				if (
-					!isCollectionScrollNearEnd({
-						...metrics,
-						threshold: LIST_LOAD_MORE_THRESHOLD_PX,
-					})
-				) {
-					return;
-				}
-
-				listLoadRequestPending = true;
-				listLoadRequestCount = props.gridProps.mediaResults().length;
-				props.gridProps.onLoadMore();
-			};
-
-			target.addEventListener("scroll", handleScroll, { passive: true });
+		() => [
+			props.gridProps.mediaResults().length,
+			props.gridProps.hasNextPage,
+			scrollTarget(),
+		],
+		() => {
+			if (!scrollTarget()) return;
 			const frameId = requestAnimationFrame(handleScroll);
-			return () => {
-				cancelAnimationFrame(frameId);
-				target.removeEventListener("scroll", handleScroll);
-			};
+			return () => cancelAnimationFrame(frameId);
 		},
 	);
-
 	const shouldVirtualizeList = createMemo(
 		() =>
 			Boolean(props.gridProps.enableVirtualization) &&

@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import {
 	claimRegionVector,
 	completeRegionVector,
@@ -14,10 +15,10 @@ import { mediaProcessingStates } from "@solid-imager/db/schema";
 import { mkdtemp, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SmartCoercionHandlerPlugin } from "@orpc/json-schema";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
-import { ZodToJsonSchemaConverter } from "@orpc/zod";
 import { aiContract } from "@solid-imager/core/contract";
+import { schemaConverter } from "~/infrastructure/api/schema-converter";
+import { LazySmartCoercionHandlerPlugin } from "~/infrastructure/api/smart-coercion-plugin";
 import { call, implement } from "@orpc/server";
 import { defaultAppConfig } from "@solid-imager/core/config";
 import {
@@ -64,8 +65,8 @@ const handler = new OpenAPIHandler(
 	},
 	{
 		plugins: [
-			new SmartCoercionHandlerPlugin({
-				converters: [new ZodToJsonSchemaConverter()],
+			new LazySmartCoercionHandlerPlugin({
+				converters: [schemaConverter],
 			}),
 		],
 	},
@@ -1226,7 +1227,7 @@ oracleProperty({
 			dump
 				.trim()
 				.split("\n")
-				.map((line) => mediaDumpItemSchema.parse(JSON.parse(line)))
+				.map((line) => mediaDumpItemSchema.assert(JSON.parse(line)))
 				.find((item) => item.id === mediaId)?.regions;
 		await call(aiRouter.detectAndCropCharacters, { mediaId });
 		const before = read(
@@ -1303,32 +1304,32 @@ it("replays NDJSON without duplicate crops and quarantines replaced originals", 
 		.values({ regionId: edited.id, authorId: author.id });
 	const { regionChangeSchema, regionSearchSchema, regionKindSchema } =
 		await import("@solid-imager/core/tagging");
-	expect(regionKindSchema.safeParse("author").success).toBe(false);
+	expect(regionKindSchema("author") instanceof type.errors).toBe(true);
 	expect(
-		regionChangeSchema.safeParse({
+		regionChangeSchema({
 			...edited,
 			action: "link",
 			kind: "author",
 			targetId: author.id,
 			remove: false,
-		}).success,
-	).toBe(false);
+		}) instanceof type.errors,
+	).toBe(true);
 	expect(
-		regionSearchSchema.safeParse({
+		regionSearchSchema({
 			targets: [{ kind: "author", id: author.id }],
 			sameRegion: true,
 			offset: 0,
 			favorite: false,
 			rating: 0,
-		}).success,
-	).toBe(false);
+		}) instanceof type.errors,
+	).toBe(true);
 	const dump = await new Response(
 		await BackupService.createDump(mediaSourceId),
 	).text();
 	const item = dump
 		.trim()
 		.split("\n")
-		.map((line) => mediaDumpItemSchema.parse(JSON.parse(line)))
+		.map((line) => mediaDumpItemSchema.assert(JSON.parse(line)))
 		.find((v) => v.id === mediaId);
 	expect(item?.regions?.[0].state).toBe("excluded");
 	expect(dump).not.toContain("imageBase64");

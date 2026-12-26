@@ -46,7 +46,7 @@ async function lookupRegionMedia(
 	return {
 		...media,
 		mediaId,
-		path: localConnectionSchema.parse(media.connectionInfo).path,
+		path: localConnectionSchema.assert(media.connectionInfo).path,
 	};
 }
 

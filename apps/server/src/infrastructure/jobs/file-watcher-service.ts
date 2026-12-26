@@ -1,4 +1,5 @@
 import {
+	acknowledgeSourceChange,
 	applySourceChange,
 	markSourcePath,
 	type PathChange,
@@ -58,11 +59,12 @@ async function handleFileUpsert(
 				mediaSourceId,
 				relativePath,
 			);
+			await acknowledgeSourceChange(change);
 			return;
 		}
 		const source = await sourceRepo.findById(mediaSourceId);
 		if (source?.type !== "local") return;
-		const basePath = localConnectionSchema.parse(source.connectionInfo).path;
+		const basePath = localConnectionSchema.assert(source.connectionInfo).path;
 		await refreshChangedMedia(mediaSourceId, existing.id, basePath, change);
 	} catch (error) {
 		logger.error(
@@ -159,7 +161,7 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 			return;
 		}
 
-		const basePath = localConnectionSchema.parse(source.connectionInfo).path;
+		const basePath = localConnectionSchema.assert(source.connectionInfo).path;
 
 		// Cover the directory before scanning. Events during preparation are
 		// replayed after the scan so registration/deletion cannot race its snapshot.
@@ -179,7 +181,7 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 		if (
 			!isCurrent() ||
 			currentSource?.type !== "local" ||
-			localConnectionSchema.parse(currentSource.connectionInfo).path !==
+			localConnectionSchema.assert(currentSource.connectionInfo).path !==
 				basePath
 		)
 			return;

@@ -447,7 +447,7 @@ test.describe("loading and recovery", () => {
 			connectionInfo: { path: directory },
 		});
 		await expect(created).toBeOK();
-		const { id } = mediaSourceInfoSchema.parse(await created.json());
+		const { id } = mediaSourceInfoSchema.assert(await created.json());
 		if (!id) throw new Error("Source ID missing");
 		try {
 			await page.goto(`/sources/${id}`);

@@ -1,137 +1,190 @@
-import { z } from "zod";
+import "../../ark.config";
+import { scope, type } from "arktype";
+import {
+	coercedDateSchema,
+	isSafeRecord,
+	uuidSchema,
+} from "../shared/primitives";
 
-export const tagDataSchema = z.object({
-	name: z.string(),
-	description: z.string().optional(),
-	attribute: z.string().optional(),
-	color: z.string().optional(),
-	source: z.string().optional(),
+export const tagDataSchema = type({
+	name: "string",
+	"description?": "string",
+	"attribute?": "string",
+	"color?": "string",
+	"source?": "string",
 });
-export type TagData = z.infer<typeof tagDataSchema>;
+export type TagData = typeof tagDataSchema.infer;
 
-export const TagsSchema = z.object({
-	positiveTags: z.array(tagDataSchema),
-	negativeTags: z.array(tagDataSchema),
+export const TagsSchema = type({
+	positiveTags: tagDataSchema.array(),
+	negativeTags: tagDataSchema.array(),
 });
 
-export type Tags = z.infer<typeof TagsSchema>;
+export type Tags = typeof TagsSchema.infer;
 
-const nodeId = z.union([z.string(), z.number()]);
+const safeLooseObject = type("object").narrow(isSafeRecord);
+const nodeId = type("string | number");
 // Match ComfyUI's parseInt-based slot check without rewriting saved strings.
-const slotIndex = z.union([
-	z.number().int(),
-	z.string().refine((value) => !Number.isNaN(Number.parseInt(value))),
+const slotIndex = type("number.integer & number.safe").or(
+	type("string").narrow(
+		(value, ctx) =>
+			!Number.isNaN(Number.parseInt(value)) ||
+			ctx.reject({ message: "Must be a numeric slot index string" }),
+	),
+);
+const linkTupleSchema = type([
+	nodeId,
+	nodeId,
+	slotIndex,
+	nodeId,
+	slotIndex,
+	"unknown",
 ]);
-const linkSchema = z.union([
-	z.tuple([nodeId, nodeId, slotIndex, nodeId, slotIndex, z.unknown()]),
-	z.looseObject({
-		id: nodeId,
-		origin_id: nodeId,
-		origin_slot: slotIndex,
-		target_id: nodeId,
-		target_slot: slotIndex,
-		type: z.unknown(),
-	}),
-]);
-
-const inputValues = z.record(z.string(), z.unknown());
-const inputSlot = z.looseObject({
-	name: z.string(),
-	link: nodeId.nullish(),
-	type: z.unknown().optional(),
-	widget: z.unknown().optional(),
+const linkObjectSchema = safeLooseObject.and({
+	"+": "ignore",
+	id: nodeId,
+	origin_id: nodeId,
+	origin_slot: slotIndex,
+	target_id: nodeId,
+	target_slot: slotIndex,
+	type: "unknown",
 });
-const outputSlot = z.looseObject({
-	type: z.unknown().optional(),
-	links: z.array(nodeId).nullish(),
+const linkSchema = linkTupleSchema.or(linkObjectSchema);
+
+const inputValues = safeLooseObject.and({
+	"+": "ignore",
+	"[string]": "unknown",
+});
+const metaSchema = safeLooseObject.and({
+	"+": "ignore",
+	"title?": "string",
+});
+const inputSlot = safeLooseObject.and({
+	"+": "ignore",
+	name: "string",
+	"link?": nodeId.or("null"),
+	"type?": "unknown",
+	"widget?": "unknown",
+});
+const outputSlot = safeLooseObject.and({
+	"+": "ignore",
+	"type?": "unknown",
+	"links?": nodeId.array().or("null"),
 });
 
 // Older embedded graphs can omit IDs and version or store inputs by name.
-const uiNodeSchema = z.looseObject({
-	id: nodeId.optional(),
-	type: z.string(),
-	title: z.string().optional(),
-	_meta: z.looseObject({ title: z.string().optional() }).optional(),
-	mode: z.number().optional(),
-	properties: inputValues.optional(),
-	widgets_values: z.union([z.array(z.unknown()), inputValues]).optional(),
-	inputs: z.union([z.array(inputSlot), inputValues]).optional(),
-	outputs: z.array(outputSlot).optional(),
+const uiNodeSchema = safeLooseObject.and({
+	"+": "ignore",
+	"id?": nodeId,
+	type: "string",
+	"title?": "string",
+	"_meta?": metaSchema,
+	"mode?": "number",
+	"properties?": inputValues,
+	"widgets_values?": type("unknown[]").or(inputValues),
+	"inputs?": inputSlot.array().or(inputValues),
+	"outputs?": outputSlot.array(),
 });
 
-const apiNodeSchema = z.looseObject({
-	class_type: z.string(),
+const apiNodeSchema = safeLooseObject.and({
+	"+": "ignore",
+	class_type: "string",
+	"title?": "unknown",
 	inputs: inputValues,
-	_meta: z.looseObject({ title: z.string().optional() }).optional(),
+	"_meta?": metaSchema,
 });
 
-export const workflowNodeSchema = z.union([uiNodeSchema, apiNodeSchema]);
-export type WorkflowNode = z.infer<typeof workflowNodeSchema>;
+export const workflowNodeSchema = uiNodeSchema.or(apiNodeSchema);
+export type WorkflowNode = typeof workflowNodeSchema.infer;
 
-const counters = {
-	last_node_id: nodeId.optional(),
-	last_link_id: nodeId.optional(),
-	lastNodeId: nodeId.optional(),
-	lastLinkId: nodeId.optional(),
-};
-
-// Subgraphs can use a different link representation from the parent graph.
-const definitionsSchema = z.looseObject({
-	get subgraphs(): z.ZodOptional<z.ZodArray<typeof uiGraphSchema>> {
-		return z.array(uiGraphSchema).optional();
-	},
+const graphStateSchema = safeLooseObject.and({
+	"+": "ignore",
+	"last_node_id?": nodeId,
+	"last_link_id?": nodeId,
+	"lastNodeId?": nodeId,
+	"lastLinkId?": nodeId,
 });
 
-const uiGraphSchema = z.looseObject({
-	...counters,
-	id: z.string().optional(),
-	version: z.number().optional(),
-	state: z.looseObject(counters).optional(),
-	nodes: z.array(uiNodeSchema),
-	links: z.array(linkSchema).optional(),
-	definitions: definitionsSchema.optional(),
-});
+const uiGraphScope = scope({
+	Definitions: [
+		{ "+": "ignore", "subgraphs?": "UiGraph[]" },
+		":",
+		isSafeRecord,
+	],
+	UiGraph: [
+		{
+			"+": "ignore",
+			"last_node_id?": nodeId,
+			"last_link_id?": nodeId,
+			"lastNodeId?": nodeId,
+			"lastLinkId?": nodeId,
+			"id?": "string",
+			"version?": "number",
+			"state?": graphStateSchema,
+			nodes: uiNodeSchema.array(),
+			"links?": linkSchema.array(),
+			"definitions?": "Definitions",
+		},
+		":",
+		isSafeRecord,
+	],
+}).export();
 
-export type UiGraph = z.infer<typeof uiGraphSchema>;
+const uiGraphSchema = uiGraphScope.UiGraph;
+export type UiGraph = typeof uiGraphSchema.infer;
 
-export const apiPromptSchema = z
-	.record(z.string(), apiNodeSchema)
-	.refine((nodes) => Object.keys(nodes).length > 0);
-export const workflowSchema = z.union([uiGraphSchema, apiPromptSchema]);
-export type Workflow = z.infer<typeof workflowSchema>;
+export const apiPromptSchema = safeLooseObject
+	.and({ "+": "ignore", "[string]": apiNodeSchema })
+	.narrow(
+		(nodes, ctx) =>
+			Object.keys(nodes).length > 0 ||
+			ctx.reject({ message: "Workflow prompt must contain at least one node" }),
+	);
+
+export const workflowSchema = type("object")
+	.narrow(isSafeRecord)
+	.pipe((value, ctx) => {
+		const graph = uiGraphSchema(value);
+		if (!(graph instanceof type.errors)) return graph;
+		const prompt = apiPromptSchema(value);
+		if (!(prompt instanceof type.errors)) return prompt;
+		return ctx.error("a ComfyUI workflow graph or API prompt");
+	})
+	.configure({ jsonSchema: { type: "object" } });
+export type Workflow = typeof workflowSchema.infer;
 
 export function isUiGraph(workflow: Workflow): workflow is UiGraph {
 	return Array.isArray(workflow.nodes);
 }
 
-export const newTagSchema = tagDataSchema.extend({
-	name: z.string().min(1, "Tag name cannot be empty"),
+export const newTagSchema = tagDataSchema.merge({
+	name: type.string.atLeastLength(1, "Tag name cannot be empty"),
 });
-export type NewTag = z.infer<typeof newTagSchema>;
+export type NewTag = typeof newTagSchema.infer;
 
 export const updateTagSchema = tagDataSchema.partial();
-export type UpdateTag = z.infer<typeof updateTagSchema>;
+export type UpdateTag = typeof updateTagSchema.infer;
 
 /**
- * Zod schema for tag API response (frontend)
+ * ArkType schema for tag API response (frontend)
  * Used for validating tag data returned from the API
  */
-export const tagResponseSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	attribute: z.string().nullable(),
-	color: z.string().nullable(),
-	source: z.string(),
-	authorId: z.uuid().nullable(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
+export const tagResponseSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	attribute: "string | null",
+	color: "string | null",
+	source: "string",
+	authorId: uuidSchema.or("null"),
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
 });
 
-export type TagResponse = z.infer<typeof tagResponseSchema>;
+export type TagResponse = typeof tagResponseSchema.infer;
 
 /**
- * Zod schema for tag list API response
+ * ArkType schema for tag list API response
  */
-export const tagListResponseSchema = z.array(tagResponseSchema);
-export type TagListResponse = z.infer<typeof tagListResponseSchema>;
+export const tagListResponseSchema = tagResponseSchema.array();
+export type TagListResponse = typeof tagListResponseSchema.infer;

@@ -1,3 +1,7 @@
+import "../../ark.config";
+import { type } from "arktype";
+import { coercedDateSchema, uuidSchema } from "../shared/primitives";
+
 /**
  * IPs Domain Validation Schemas
  * Extracted from src/lib/schemas.ts during architecture reorganization
@@ -5,27 +9,25 @@
  * This file serves as a placeholder for future IP domain schemas
  */
 
-import { z } from "zod";
-
-export const newIpSchema = z.object({
-	name: z.string().min(1),
-	description: z.string().optional(),
-	source: z.string().optional(),
+export const newIpSchema = type({
+	name: "string >= 1",
+	"description?": "string",
+	"source?": "string",
 });
 
 export const updateIpSchema = newIpSchema.partial();
 
-export type NewIp = z.infer<typeof newIpSchema>;
-export type UpdateIp = z.infer<typeof updateIpSchema>;
+export type NewIp = typeof newIpSchema.infer;
+export type UpdateIp = typeof updateIpSchema.infer;
 
-export const ipSchema = z.object({
-	id: z.uuid(),
-	name: z.string(),
-	description: z.string().nullable(),
-	source: z.string(),
-	createdAt: z.coerce.date(),
-	updatedAt: z.coerce.date(),
-	mediaCount: z.number().int().nonnegative().optional(),
+export const ipSchema = type({
+	id: uuidSchema,
+	name: "string",
+	description: "string | null",
+	source: "string",
+	createdAt: coercedDateSchema,
+	updatedAt: coercedDateSchema,
+	"mediaCount?": "0 <= number.integer <= 9007199254740991",
 });
 
-export type Ip = z.infer<typeof ipSchema>;
+export type Ip = typeof ipSchema.infer;

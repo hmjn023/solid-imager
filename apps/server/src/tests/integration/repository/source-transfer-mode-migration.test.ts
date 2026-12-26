@@ -3,6 +3,7 @@ import {
 	sourceExportJobPayloadSchema,
 	sourceRestoreJobPayloadSchema,
 } from "@solid-imager/core/jobs";
+import { type } from "arktype";
 import { expect, it } from "vitest";
 import { createPglite } from "~/infrastructure/db/pglite";
 
@@ -60,7 +61,7 @@ it("migrates persisted source transfer modes without changing job state or other
 				row.type === "source_export"
 					? sourceExportJobPayloadSchema
 					: sourceRestoreJobPayloadSchema;
-			expect(schema.safeParse(row.payload).success).toBe(true);
+			expect(schema(row.payload) instanceof type.errors).toBe(false);
 		}
 		await client.exec(migration);
 		expect((await client.query("SELECT * FROM jobs ORDER BY id")).rows).toEqual(

@@ -1,6 +1,8 @@
-import { openapi } from "@orpc/openapi";
+import "../../ark.config";
 import { oc } from "@orpc/contract";
-import { z } from "zod";
+import { openapi } from "@orpc/openapi";
+import { type } from "arktype";
+import { uuidSchema } from "../shared/primitives";
 
 export const directoriesContract = {
 	list: oc
@@ -15,9 +17,9 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				path: z.string().default(""),
+			type({
+				sourceId: uuidSchema,
+				path: "string = ''",
 			}),
 		),
 
@@ -33,10 +35,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				path: z.string(),
-				name: z.string(),
+			type({
+				sourceId: uuidSchema,
+				path: "string",
+				name: "string",
 			}),
 		),
 
@@ -52,10 +54,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				path: z.string(),
-				force: z.boolean().optional(),
+			type({
+				sourceId: uuidSchema,
+				path: "string",
+				"force?": "boolean",
 			}),
 		),
 
@@ -71,10 +73,10 @@ export const directoriesContract = {
 			}),
 		)
 		.input(
-			z.object({
-				sourceId: z.uuid(),
-				oldPath: z.string(),
-				newPath: z.string(),
+			type({
+				sourceId: uuidSchema,
+				oldPath: "string",
+				newPath: "string",
 			}),
 		),
 };

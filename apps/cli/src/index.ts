@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+import "@solid-imager/core/ark-config";
+import { commandSchema } from "./command-schema";
 import { Cli } from "incur";
 import { aiCmd } from "./commands/ai.ts";
 import { dbCmd } from "./commands/db.ts";
@@ -13,7 +15,7 @@ const cli = Cli.create("imager-cli", {
 
 cli.command("ping", {
 	description: "Ping the remote server",
-	options: globalOptions,
+	options: commandSchema(globalOptions),
 	async run(c) {
 		try {
 			const rpc = getClient(c.options.remote);

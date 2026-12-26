@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { admitRegisteredMedia } from "./process-media-job";
 import path from "node:path";
 import type {
@@ -134,15 +135,13 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 			);
 		}
 
-		const connectionParse = localConnectionSchema.safeParse(
-			source.connectionInfo,
-		);
-		if (!connectionParse.success) {
+		const connection = localConnectionSchema(source.connectionInfo);
+		if (connection instanceof type.errors) {
 			throw new Error(
 				"Invalid local source connection info: missing or invalid path",
 			);
 		}
-		const basePath = connectionParse.data.path;
+		const basePath = connection.path;
 		const fullPath = path.join(basePath, relativePath);
 
 		// Get file metadata

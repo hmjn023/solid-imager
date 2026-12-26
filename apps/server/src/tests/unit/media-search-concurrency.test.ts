@@ -6,7 +6,7 @@ import {
 } from "../../infrastructure/services/library-read-cache";
 
 function request(value: string) {
-	return mediaSearchRequestSchema.parse({
+	return mediaSearchRequestSchema.assert({
 		condition: {
 			type: "group",
 			operator: "and",

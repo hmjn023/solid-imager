@@ -81,7 +81,7 @@ UI: Solid UI + UI SDK + Tailwind CSS
 Notifications: UI SDK Toast
 Database: PostgreSQL / PGlite
 ORM: Drizzle ORM
-Validation: Zod
+Validation: ArkType
 AI/ML: dghs-imgutils-rs
 Testing: Vitest / Playwright
 Tooling: Vite / Oxlint / Oxfmt
@@ -93,7 +93,7 @@ Tooling: Vite / Oxlint / Oxfmt
 - `apps/tauri/`: Tauri アプリ。`src/` はWebと共通のワークスペース部品を使う独立 SPA、`src-tauri/` は Rust 実装。
 - `apps/cli/`: メディア管理・同期用CLIツール。
 - `apps/xtracter/`: メディア収集用ブラウザ拡張機能。
-- `packages/core/`: ドメインモデル、Zodスキーマ、contract、各種 port。
+- `packages/core/`: ドメインモデル、ArkTypeスキーマ、contract、各種 port。
 - `packages/application/`: ユースケース・アプリケーションサービス。
 - `packages/db/`: Drizzle schema、DB repository 実装、transaction manager。
 - `packages/ui/`: 共通UIコンポーネントライブラリ。
@@ -173,30 +173,29 @@ CUDA を使用する場合は CUDA 対応の ONNX Runtime、NVIDIA ドライバ�
 
 ### 本番コンテナ
 
-本番の `app` コンテナは FFmpeg を含む `Dockerfile.runtime` をランタイムとして起動し、ホスト側でビルド済みのプロジェクトを `/app` にマウントします。アプリケーション依存関係の `bun install` はコンテナ内で実行しません。
+本番の `app` は、`Dockerfile` のビルドステージで依存関係をインストールし、`build:aot` で [Bun AOT 版](docs/development.md#bun-15-の実験的な-aot-でサーバーを起動) を生成します。実行ステージは Debian slim に FFmpeg と CA 証明書を追加し、`/usr/local/bin/imager-aot` を直接起動します。ホストでの Bun のインストールや成果物のマウントは不要です。
 
-ビルドホストで一度だけ実行します。
-
-```bash
-bun install --frozen-lockfile
-bun run --cwd apps/server build
-```
-
-デプロイホストからその成果物が見える状態にして、`APP_ARTIFACT_DIR` にプロジェクトルートを指定します。
+起動前に PostgreSQL の接続情報と[マイグレーション](docs/development.md#セットアップ)を確認し、`nginx.conf.example` を `nginx.conf` にコピーして接続先を `app:${NITRO_PORT}`、HTTP の待ち受けを `listen ${NGINX_PORT};` に切り替えます。メディアのマウントは `compose.production.override.yml.example` を `compose.production.override.yml` にコピーし、DB に登録したパスに合わせて編集します。
 
 ```bash
-if [ -n "${APP_RUNTIME_IMAGE:-}" ]; then
-  APP_ARTIFACT_DIR=/srv/solid-imager \
-    docker compose -f compose.yml -f compose.production.yml -f compose.production.override.yml up -d --no-build
-else
-  docker compose -f compose.yml -f compose.production.yml build app
-  APP_ARTIFACT_DIR=/srv/solid-imager \
-    docker compose -f compose.yml -f compose.production.yml -f compose.production.override.yml up -d
-fi
+docker compose -f compose.yml -f compose.production.yml -f compose.production.override.yml up -d --build
 ```
 
-`APP_ARTIFACT_DIR` には `node_modules/` と `apps/server/.output/` を含む、ビルドホストのプロジェクトディレクトリを指定してください。
-`APP_RUNTIME_IMAGE` を指定した場合は、Python 3 がインストール済みの互換イメージを使用してください。この場合、`app` はローカルビルドせず、指定イメージをそのまま使用します。
+[GitHub Actions](.github/workflows/publish-image.yml) は `main` への push で `ghcr.io/hmjn023/solid-imager:latest`、`develop` への push で `ghcr.io/hmjn023/solid-imager:develop` を公開します。どちらも `linux/amd64` 向けで、`sha-<40桁のコミットSHA>` タグでバージョンを固定できます。
+
+GHCR のイメージを使う場合は、上のビルドコマンドの代わりに以下を実行します。非公開パッケージの場合は、事前に GHCR にログインしてください。
+
+```bash
+APP_RUNTIME_IMAGE=ghcr.io/hmjn023/solid-imager:latest \
+  docker compose -f compose.yml -f compose.production.yml -f compose.production.override.yml up -d --no-build --pull always
+```
+
+| 名前付きボリューム | コンテナ内の保存先 | 内容 |
+| --- | --- | --- |
+| `app-data` | `/app/apps/server` | `config.json`、サムネイル、ジョブなどのキャッシュ |
+| `model-cache` | `/home/bun/.cache` | AI モデルなどのキャッシュ |
+
+**旧構成から移行する場合**は、初回起動前に旧 `APP_ARTIFACT_DIR` 配下の `apps/server/config.json` と必要な `apps/server/.cache` を専用ディレクトリにコピーします。例えば `/srv/solid-imager/data` にコピーした場合は、override の `app.volumes` に `/srv/solid-imager/data:/app/apps/server` を追加し、UID 1000 に書き込み権限を付与してください。旧 `apps/server/.env` の追加設定は override の `environment` に移します。旧ランタイム専用イメージを指定していた場合は `APP_RUNTIME_IMAGE` を解除するか、AOT 版を含むイメージに変更してください。
 
 mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環境と管理スクリプト](docs/development.md#mise-でサービスを起動)を参照してください。
 

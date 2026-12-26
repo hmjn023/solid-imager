@@ -1,7 +1,8 @@
+import "@solid-imager/core/ark-config";
 import { seedPrimarySearch } from "./support/library";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import type { Page } from "@playwright/test";
-import { z } from "zod";
+import { type } from "arktype";
 import { apiPathPattern, apiRequestInput, apiRoute } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
 import {
@@ -177,14 +178,14 @@ test("tag recommendations retain their seed on Back and reload, and refresh with
 	page,
 }) => {
 	await withRelatedMediaTag(page.request, async () => {
-		const requestSchema = z.object({
-			mediaId: z.string(),
-			seed: z.string().min(1),
+		const requestSchema = type({
+			mediaId: "string",
+			seed: "string >= 1",
 		});
 		const seeds: string[] = [];
 		page.on("request", (request) => {
 			if (!apiRoute("media/getRelated")(new URL(request.url()))) return;
-			const payload = requestSchema.parse(
+			const payload = requestSchema.assert(
 				apiRequestInput(request, "media/getRelated"),
 			);
 			if (payload.mediaId === E2E_PRIMARY_MEDIA_ID) seeds.push(payload.seed);
@@ -271,9 +272,9 @@ test(
 			const seeds: string[] = [];
 			let failing = true;
 			await page.route(relatedEndpoint, async (route) => {
-				const { seed } = z
-					.object({ seed: z.string() })
-					.parse(apiRequestInput(route.request(), "media/getRelated"));
+				const { seed } = type({ seed: "string" }).assert(
+					apiRequestInput(route.request(), "media/getRelated"),
+				);
 				seeds.push(seed);
 				if (!failing) return route.continue();
 				await route.fulfill({

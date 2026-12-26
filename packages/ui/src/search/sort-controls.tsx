@@ -1,16 +1,10 @@
+import { debounce } from "@solid-primitives/scheduled";
 import ArrowDown from "@lucide/solid/icons/arrow-down";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
 import Check from "@lucide/solid/icons/check";
 import { t } from "@solid-imager/i18n";
 import { getSearchExecutionKind } from "./search-execution";
-import {
-	createEffect,
-	createSignal,
-	For,
-	onCleanup,
-	Show,
-	untrack,
-} from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { Button } from "../primitives/button";
 import { Input } from "../primitives/input";
 import { Label } from "../primitives/label";
@@ -38,7 +32,7 @@ export function SortControls(props: SortControlsProps) {
 	const [topKDraft, setTopKDraft] = createSignal(
 		initialTopK !== undefined ? String(initialTopK) : "",
 	);
-	let topKTimer: ReturnType<typeof setTimeout> | undefined;
+
 	createEffect(
 		() => props.similarityTopK,
 		(topK) => {
@@ -47,9 +41,6 @@ export function SortControls(props: SortControlsProps) {
 			}
 		},
 	);
-	onCleanup(() => {
-		if (topKTimer) clearTimeout(topKTimer);
-	});
 	const commitTopK = (raw: string) => {
 		const value = Number(raw);
 		if (Number.isSafeInteger(value) && value >= 1) {
@@ -58,6 +49,7 @@ export function SortControls(props: SortControlsProps) {
 		}
 		return false;
 	};
+	const scheduleTopK = debounce(commitTopK, 300);
 	const isOrdinary = () => getSearchExecutionKind(props) === "ordinary";
 	const toggleOrder = () => {
 		props.onSortOrderChange(props.sortOrder === "asc" ? "desc" : "asc");
@@ -209,10 +201,7 @@ export function SortControls(props: SortControlsProps) {
 							min={1}
 							name={props.similarityLimitId ?? "similarity-limit"}
 							onBlur={() => {
-								if (topKTimer) {
-									clearTimeout(topKTimer);
-									topKTimer = undefined;
-								}
+								scheduleTopK.clear();
 								if (
 									!commitTopK(topKDraft()) &&
 									props.similarityTopK !== undefined
@@ -223,18 +212,11 @@ export function SortControls(props: SortControlsProps) {
 							onInput={(event) => {
 								const raw = event.currentTarget.value;
 								setTopKDraft(raw);
-								if (topKTimer) clearTimeout(topKTimer);
-								topKTimer = setTimeout(() => {
-									topKTimer = undefined;
-									commitTopK(raw);
-								}, 300);
+								scheduleTopK(raw);
 							}}
 							onKeyDown={(event) => {
 								if (event.key === "Enter") {
-									if (topKTimer) {
-										clearTimeout(topKTimer);
-										topKTimer = undefined;
-									}
+									scheduleTopK.clear();
 									commitTopK(event.currentTarget.value);
 								}
 							}}

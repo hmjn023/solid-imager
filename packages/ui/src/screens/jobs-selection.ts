@@ -1,15 +1,16 @@
+import "@solid-imager/core/ark-config";
 import {
 	canRetryJob,
 	canCancelJobType,
 	canDeleteJob,
-	jobIdRequestSchema,
 	type JobDto,
 } from "@solid-imager/core/jobs";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import type { JobBulkAction } from "./jobs/jobs-filters";
-import { z } from "zod";
 
-export const jobSelectionSearchSchema = z.object({
-	jobId: jobIdRequestSchema.shape.id.optional(),
+export const jobSelectionSearchSchema = type({
+	"jobId?": uuidSchema,
 });
 
 type JobSelectionCandidate = Pick<JobDto, "id" | "status"> &
@@ -38,33 +39,17 @@ export function canSelectJob(job: JobDto, action: JobBulkAction | null) {
 	}
 }
 
-export function toggleJobSelection(
-	selectedJobIds: ReadonlySet<string>,
-	jobId: string,
-): Set<string> {
-	const nextSelectedJobIds = new Set(selectedJobIds);
-	if (nextSelectedJobIds.has(jobId)) {
-		nextSelectedJobIds.delete(jobId);
-	} else {
-		nextSelectedJobIds.add(jobId);
-	}
-	return nextSelectedJobIds;
+export function toggleJobSelection(selected: Set<string>, id: string) {
+	if (!selected.delete(id)) selected.add(id);
 }
 
 export function toggleAllJobSelection(
-	selectedJobIds: ReadonlySet<string>,
-	selectableJobIds: readonly string[],
-): Set<string> {
-	const allSelectableJobsSelected =
-		selectableJobIds.length > 0 &&
-		selectableJobIds.every((jobId) => selectedJobIds.has(jobId));
-
-	if (allSelectableJobsSelected) {
-		const selectableJobIdSet = new Set(selectableJobIds);
-		return new Set(
-			[...selectedJobIds].filter((jobId) => !selectableJobIdSet.has(jobId)),
-		);
+	selected: Set<string>,
+	ids: readonly string[],
+) {
+	const remove = ids.every((id) => selected.has(id));
+	for (const id of ids) {
+		if (remove) selected.delete(id);
+		else selected.add(id);
 	}
-
-	return new Set([...selectedJobIds, ...selectableJobIds]);
 }

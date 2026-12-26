@@ -10,7 +10,7 @@ import { assertSafeRuntimeDir } from "../isolated-runtime";
 import { measureJobs } from "./jobs";
 import { measureMemory } from "./memory";
 import { measureWeb } from "./web";
-import { serve } from "./server";
+import { serve, type BenchmarkPostgres } from "./server";
 import { localPostgres } from "./postgres";
 
 const controller = new AbortController();
@@ -31,6 +31,7 @@ const { positionals, values } = parseArgs({
 	args: process.argv.slice(2),
 	allowPositionals: true,
 	options: {
+		prebuilt: { type: "string" },
 		size: { type: "string" },
 		seed: { type: "string", default: "42" },
 		seconds: { type: "string" },
@@ -45,10 +46,18 @@ async function main() {
 		throw Error(
 			"bench " +
 				suites.join("|") +
-				" [--smoke] [--size N] [--seed N] [--seconds N] [--postgres] or compare BASE CANDIDATE",
+				" [--prebuilt bun|aot] [--smoke] [--size N] [--seed N] [--seconds N] [--postgres] or compare BASE CANDIDATE",
 		);
-	if (values.postgres && !["db", "vector"].includes(suite))
-		throw Error("--postgres requires db or vector");
+	const runtime = values.prebuilt;
+	if (
+		runtime !== undefined &&
+		((runtime !== "bun" && runtime !== "aot") ||
+			suite === "db" ||
+			suite === "vector")
+	)
+		throw Error("--prebuilt bun|aot requires a server benchmark");
+	if (values.postgres && !["db", "vector", "api"].includes(suite))
+		throw Error("--postgres requires db, vector or api");
 	const seconds = Number(values.seconds ?? 30);
 	if (
 		values.seconds !== undefined &&
@@ -85,6 +94,7 @@ async function main() {
 		values.postgres ? "postgres-bun-sql" : "pglite",
 		seconds,
 		controller.signal,
+		runtime,
 	);
 	let valid = false;
 	try {
@@ -117,27 +127,38 @@ async function main() {
 							await run(db);
 						});
 					else await withDatabase(dir, data, "none", run);
-				} else
-					await serve(
-						dir,
-						data,
-						target,
-						controller.signal,
-						async (client, url, pid) => {
-							if (batch) return measureJobs(report, client, data, dir, target);
-							if (target === "api")
-								return measureSearch(
-									report,
-									data,
-									(params, sourceId) =>
-										client.media.search({ params, sourceId }),
-									true,
-								);
-							if (target === "memory")
-								return measureMemory(report, url, data, pid);
-							await measureWeb(report, url, data);
-						},
-					);
+				} else {
+					const runServer = (postgres?: BenchmarkPostgres) =>
+						serve(
+							postgres ? join(dir, "runtime") : dir,
+							data,
+							target,
+							runtime,
+							controller.signal,
+							async (client, url, pid) => {
+								if (batch)
+									return measureJobs(report, client, data, dir, target);
+								if (target === "api")
+									return measureSearch(
+										report,
+										data,
+										(params, sourceId) =>
+											client.media.search({ params, sourceId }),
+										true,
+									);
+								if (target === "memory")
+									return measureMemory(report, url, data, pid);
+								await measureWeb(report, url, data);
+							},
+							postgres,
+						);
+					if (values.postgres)
+						await localPostgres(dir, async (db, version, connection) => {
+							report.conditions.databaseVersion = version;
+							await runServer({ db, ...connection });
+						});
+					else await runServer();
+				}
 			} finally {
 				assertSafeRuntimeDir(dir, tmpdir());
 				await rm(dir, { recursive: true, force: true });

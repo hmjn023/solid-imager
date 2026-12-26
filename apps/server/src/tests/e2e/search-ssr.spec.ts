@@ -7,6 +7,7 @@ import { apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
+	E2E_SIMILAR_FILE_NAME,
 	E2E_SIMILAR_MEDIA_ID,
 	sourcePath,
 } from "./support/fixture";
@@ -29,7 +30,7 @@ for (const [name, path] of [
 			state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
 		});
 		await expect(response).toBeOK();
-		const { id } = captureSearchSnapshotResponseSchema.parse(
+		const { id } = captureSearchSnapshotResponseSchema.assert(
 			await response.json(),
 		);
 		const savedPath = `${path}?search=${id}`;
@@ -41,7 +42,7 @@ for (const [name, path] of [
 		let firstPageRequests = 0;
 		page.on("request", (request) => {
 			if (new URL(request.url()).pathname !== searchEndpoint) return;
-			const params = mediaSearchRequestSchema.parse(
+			const params = mediaSearchRequestSchema.assert(
 				request.postDataJSON()?.params,
 			);
 			if (!params.cursor) firstPageRequests += 1;
@@ -106,3 +107,85 @@ for (const [name, path] of [
 		}
 	});
 }
+
+test("hydration keeps a decoded server thumbnail visible without replaying its reveal", async ({
+	page,
+}) => {
+	const scripts = Promise.withResolvers<void>();
+	await page.route("**/*", async (route) => {
+		if (route.request().resourceType() === "script") await scripts.promise;
+		await route.fallback();
+	});
+	const first = page.locator("#main-content [data-media-id] img").first();
+	try {
+		await page.goto("/search", { waitUntil: "commit" });
+		await expect(first).toBeVisible();
+		await first.evaluate((image: HTMLImageElement) => image.decode());
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-hydrated",
+			"false",
+		);
+	} finally {
+		scripts.resolve();
+	}
+	await waitForAppHydration(page);
+	await expect(first).toBeVisible();
+	await expect(first).not.toHaveAttribute("data-revealed");
+});
+
+test("a direct library visit hydrates the visible grid and accepts a new search", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const grid = page.locator('[data-media-scroll="search"]');
+	// The static document has only 36 tiles. A detached client grid can fetch
+	// more pages successfully without ever updating this visible scroller.
+	await expect
+		.poll(() =>
+			grid.evaluate((el) => {
+				el.scrollTop = 1200;
+				return el.scrollTop;
+			}),
+		)
+		.toBeGreaterThan(1000);
+	const input = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await input.fill(E2E_SIMILAR_FILE_NAME);
+	await input.press("Enter");
+	await expect(grid.locator("[data-media-id]")).toHaveCount(1);
+	await expect(
+		grid.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"] img`),
+	).toBeVisible();
+});
+
+test("library loads filter suggestions on first search focus", async ({
+	page,
+}) => {
+	const endpoints = [
+		"/api/authors",
+		"/api/characters",
+		"/api/ips",
+		"/api/projects",
+	];
+	const requested = new Set<string>();
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (endpoints.includes(path)) requested.add(path);
+	});
+
+	await page.goto("/search");
+	await waitForAppHydration(page);
+	const input = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await expect(input).toBeVisible();
+	expect(requested.size).toBe(0);
+
+	await input.focus();
+	await expect.poll(() => [...requested].sort()).toEqual(endpoints);
+});

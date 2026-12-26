@@ -1,3 +1,4 @@
+import { type } from "arktype";
 import { finishAiBatch } from "./ai-batch-completion";
 import { bindJsonb } from "../jsonb";
 import {
@@ -42,8 +43,8 @@ function failedItemProgress(
 		child.type === "batch_ccip_dispatch"
 	)
 		return;
-	const progress = batchParentPayloadSchema.safeParse(parent);
-	if (!progress.success) return;
+	const progress = batchParentPayloadSchema(parent);
+	if (progress instanceof type.errors) return;
 	const data = isRecord(child.payload) ? child.payload : {};
 	const previous = isRecord(data.batchOutcome) ? data.batchOutcome : {};
 	if (previous.attempt === attempt) return;
@@ -62,16 +63,16 @@ function failedItemProgress(
 			: 0;
 	const processed = Math.max(
 		0,
-		progress.data.processed - oldCount(previous.processed),
+		progress.processed - oldCount(previous.processed),
 	);
 	const failed =
-		Math.max(0, progress.data.failed - oldCount(previous.failed)) + count;
+		Math.max(0, progress.failed - oldCount(previous.failed)) + count;
 	return {
 		processed,
 		failed:
-			progress.data.total === 0
+			progress.total === 0
 				? failed
-				: Math.min(Math.max(0, progress.data.total - processed), failed),
+				: Math.min(Math.max(0, progress.total - processed), failed),
 	};
 }
 
@@ -280,7 +281,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 								.where(eq(jobs.id, importBatch.importTargetId));
 						}
 						await settleImportTarget(tx, importBatch);
-						return jobTerminalStatusSchema.parse(finished.status);
+						return jobTerminalStatusSchema.assert(finished.status);
 					}
 					if (parent && isBatchParentJobType(parent.type)) {
 						if (finished.status === "failed") {
@@ -302,7 +303,7 @@ export function createRunCompletion(db: () => DrizzleExecutor): RunCompletion {
 						}
 						await finishBatchWith(tx, parent.id);
 					}
-					return jobTerminalStatusSchema.parse(finished.status);
+					return jobTerminalStatusSchema.assert(finished.status);
 				});
 			} catch (error) {
 				if (error === lostClaim) return null;

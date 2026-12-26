@@ -1,3 +1,4 @@
+import "@solid-imager/core/ark-config";
 import { seedPrimarySearch } from "./support/library";
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
 import {
@@ -13,7 +14,8 @@ import {
 	encodeSearchSession,
 	getSearchConditionFromState,
 } from "@solid-imager/core/search";
-import { z } from "zod";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
@@ -35,7 +37,7 @@ import {
 } from "./support/settings-navigation";
 
 const mobileProjects = ["responsive-320", "responsive-390"];
-const entityResponse = z.object({ id: z.uuid() });
+const entityResponse = type({ id: uuidSchema });
 
 test.beforeEach(({ browserHealth }) => {
 	// Leaving a detail aborts its in-flight recommendation request.
@@ -59,7 +61,7 @@ test("edits linked IPs and characters without losing the selection across tabs @
 	const characterName = `Relation fixture character ${testInfo.project.name}`;
 	const ipResponse = await apiRequest(request, "ips/create", { name: ipName });
 	expect(ipResponse.ok()).toBe(true);
-	const ipId = entityResponse.parse(await ipResponse.json()).id;
+	const ipId = entityResponse.assert(await ipResponse.json()).id;
 	let characterId: string | undefined;
 	try {
 		const characterResponse = await apiRequest(request, "characters/create", {
@@ -67,7 +69,7 @@ test("edits linked IPs and characters without losing the selection across tabs @
 			ipIds: [ipId],
 		});
 		expect(characterResponse.ok()).toBe(true);
-		characterId = entityResponse.parse(await characterResponse.json()).id;
+		characterId = entityResponse.assert(await characterResponse.json()).id;
 
 		await page.goto(mediaPath());
 		await waitForAppHydration(page);
@@ -357,7 +359,7 @@ test("image navigation keeps the viewer and source event stream across records",
 			limit: 3,
 		},
 	});
-	const [, first, second] = mediaSearchResponseSchema.parse(
+	const [, first, second] = mediaSearchResponseSchema.assert(
 		await response.json(),
 	).media;
 	expect(first).toBeDefined();
@@ -365,7 +367,7 @@ test("image navigation keeps the viewer and source event stream across records",
 	const snapshot = await apiRequest(request, "searchSnapshots/capture", {
 		state: sortedState,
 	});
-	const { id } = captureSearchSnapshotResponseSchema.parse(
+	const { id } = captureSearchSnapshotResponseSchema.assert(
 		await snapshot.json(),
 	);
 	const nextDetail = Promise.withResolvers<void>();
@@ -526,7 +528,7 @@ test("a source change invalidates an inactive prefetched detail @desktop-only", 
 		state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
 	});
 	await expect(captured).toBeOK();
-	const { id } = captureSearchSnapshotResponseSchema.parse(
+	const { id } = captureSearchSnapshotResponseSchema.assert(
 		await captured.json(),
 	);
 	await page.goto(`/search?search=${id}`);
@@ -592,7 +594,7 @@ test(
 			state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
 		});
 		await expect(captured).toBeOK();
-		const { id } = captureSearchSnapshotResponseSchema.parse(
+		const { id } = captureSearchSnapshotResponseSchema.assert(
 			await captured.json(),
 		);
 		await page.goto(mediaPath(E2E_PRIMARY_MEDIA_ID));

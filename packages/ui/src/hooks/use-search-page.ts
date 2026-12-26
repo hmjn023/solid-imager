@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type { Author } from "@solid-imager/core/authors";
@@ -27,7 +28,6 @@ import {
 	createMemo,
 	createSignal,
 	isHydrating,
-	onCleanup,
 	untrack,
 } from "solid-js";
 import { isServer } from "@solidjs/web";
@@ -52,6 +52,7 @@ const DEFAULT_REFRESH_DEBOUNCE_MS = 0;
 
 export type SearchPageFilterData = {
 	requestTags?: () => void;
+	requestFilters?: () => void;
 	tags: TagResponse[] | undefined;
 	projects: Project[] | undefined;
 	ips: Ip[] | undefined;
@@ -189,6 +190,7 @@ export function useSearchPage(
 	const charactersQueryKey = queries.characters().queryKey;
 	const authorsQueryKey = queries.authors().queryKey;
 
+	const [filtersRequested, setFiltersRequested] = createSignal(false);
 	const [tagsRequested, setTagsRequested] = createSignal(false);
 	const tags = useQuery<TagResponse[]>(() => ({
 		...queries.tags(),
@@ -200,19 +202,19 @@ export function useSearchPage(
 	}));
 	const allProjects = useQuery<Project[]>(() => ({
 		...queries.projects(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const allIps = useQuery<Ip[]>(() => ({
 		...queries.ips(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const allCharacters = useQuery<Character[]>(() => ({
 		...queries.characters(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const allAuthors = useQuery<Author[]>(() => ({
 		...queries.authors(),
-		enabled: !isServer,
+		enabled: !isServer && filtersRequested(),
 	}));
 	const [tagsData, setTagsData] = createSignal<TagResponse[] | undefined>();
 	const [sourcesData, setSourcesData] = createSignal<
@@ -365,30 +367,12 @@ export function useSearchPage(
 		return connectionInfo.path;
 	};
 
-	const [refreshTimer, setRefreshTimer] = createSignal<ReturnType<
-		typeof setTimeout
-	> | null>(null);
-
-	const refreshSearchResults = () => {
-		const timer = refreshTimer();
-		if (timer) {
-			clearTimeout(timer);
-		}
-		if (refreshDebounceMs <= 0) {
-			// Refetching the observer targets its current exact query key. Do not
-			// invalidate cached results for other sources, modes, or conditions.
-			results.refresh();
-			setRefreshTimer(null);
-			return;
-		}
-		setRefreshTimer(
-			setTimeout(() => {
-				results.refresh();
-				setRefreshTimer(null);
-			}, refreshDebounceMs),
-		);
+	// Refresh only the observer's current exact query, leaving other searches cached.
+	const refresh = () => {
+		results.refresh();
 	};
-
+	const refreshSearchResults =
+		refreshDebounceMs <= 0 ? refresh : debounce(refresh, refreshDebounceMs);
 	const isRestored = useScrollRestoration({
 		restoreKey: () => historyEntryKey?.() ?? "search",
 		getPosition: () => scrollY(),
@@ -400,13 +384,6 @@ export function useSearchPage(
 		isFetchingNextPage: results.isFetchingNextPage,
 		fetchNextPage: results.fetchNextPage,
 		scrollContainerSelector: options.scrollContainerSelector,
-	});
-
-	onCleanup(() => {
-		const timer = refreshTimer();
-		if (timer) {
-			clearTimeout(timer);
-		}
 	});
 
 	const handleSearch = () => {
@@ -458,6 +435,7 @@ export function useSearchPage(
 		},
 		filterData: {
 			requestTags: () => setTagsRequested(true),
+			requestFilters: () => setFiltersRequested(true),
 			get tags() {
 				return tagsData();
 			},

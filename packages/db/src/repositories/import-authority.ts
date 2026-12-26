@@ -1,3 +1,5 @@
+import "@solid-imager/core/ark-config";
+import { type } from "arktype";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { downloadItemSchema } from "@solid-imager/core/media";
 import { ResourceConflictError } from "@solid-imager/core/errors";
@@ -7,7 +9,7 @@ import type { DrizzleExecutor } from "../types";
 import { canonicalJsonHash } from "./canonical-json";
 import { auditImportRequests } from "./import-requests";
 
-export const importInput = downloadItemSchema.required({ targetUrl: true });
+export const importInput = downloadItemSchema.required("targetUrl");
 export function decodeImport(value: unknown) {
 	if (typeof value !== "string") return value;
 	try {
@@ -62,7 +64,7 @@ async function activate(tx: DrizzleExecutor, epoch: number) {
 		if (!page.length) break;
 		for (const row of page) {
 			cursor = row.id;
-			const item = importInput.safeParse(decodeImport(row.input));
+			const item = importInput(decodeImport(row.input));
 			const block = async (reason: string) =>
 				tx
 					.update(receipts)
@@ -73,7 +75,7 @@ async function activate(tx: DrizzleExecutor, epoch: number) {
 				continue;
 			}
 			if (row.status !== "pending") continue;
-			if (!item.success) {
+			if (item instanceof type.errors) {
 				await block("invalid_input");
 				continue;
 			}
@@ -83,7 +85,7 @@ async function activate(tx: DrizzleExecutor, epoch: number) {
 				.where(
 					and(
 						eq(jobs.type, "downloadImage"),
-						sql`${jobs.payload}->>'targetUrl'=${item.data.targetUrl} and ${jobs.createdAt}>=(select created_at from import_requests where id=${row.id})`,
+						sql`${jobs.payload}->>'targetUrl'=${item.targetUrl} and ${jobs.createdAt}>=(select created_at from import_requests where id=${row.id})`,
 					),
 				)
 				.limit(1);
@@ -91,7 +93,7 @@ async function activate(tx: DrizzleExecutor, epoch: number) {
 				await block("possible_reservation");
 				continue;
 			}
-			const key = canonicalJsonHash(item.data);
+			const key = canonicalJsonHash(item);
 			const [first] = await tx
 				.select({ id: receipts.id })
 				.from(receipts)
@@ -172,7 +174,7 @@ export async function switchImports(
 export async function addImportReceipts(tx: DrizzleExecutor, items: unknown[]) {
 	const byKey = new Map(
 		items.map((raw) => {
-			const input = importInput.parse(raw);
+			const input = importInput.assert(raw);
 			return [canonicalJsonHash(input), input];
 		}),
 	);

@@ -1,5 +1,6 @@
+import "@solid-imager/core/ark-config";
 import type { MediaTaskKind } from "@solid-imager/core/processing";
-import { z } from "zod";
+import { type } from "arktype";
 import { startCharacterClusteringSchema } from "@solid-imager/core/characters";
 import {
 	sourceExportJobPayloadSchema,
@@ -10,77 +11,83 @@ import {
 	downloadItemSchema,
 	uploadMediaRequestSchema,
 } from "@solid-imager/core/media";
+import { urlSchema } from "@solid-imager/core/primitives";
 import { embeddingExtractionPayloadSchema } from "@solid-imager/core/search";
 import {
 	batchCcipExtractionRequestSchema,
 	regionJobSchema,
+	type RegionJob,
 } from "@solid-imager/core/tagging";
 import { tagDictionaryJobPayloadSchema } from "@solid-imager/core/tags";
 import { generateThumbnailJobPayloadSchema } from "@solid-imager/core/thumbnails";
-export const autoTaggingPayloadSchema = z.object({
-	mediaId: z.uuid(),
-	force: z.boolean().optional(),
+
+export const autoTaggingPayloadSchema = type({
+	mediaId: "string.uuid",
+	"force?": "boolean",
 });
 
-export const bulkTaggingDispatchPayloadSchema = z.object({
-	force: z.boolean().optional(),
-	batchSize: z.number().int().positive().optional(),
-	mediaSourceId: z.uuid().optional(),
+export const bulkTaggingDispatchPayloadSchema = type({
+	"force?": "boolean",
+	"batchSize?": "1 <= number.integer <= 9007199254740991",
+	"mediaSourceId?": "string.uuid",
 });
 
-const singleExtractionPayloadSchema = z.object({
-	mediaIds: z.never().optional(),
-	mediaId: z.uuid(),
-	force: z.boolean().default(false),
+const singleExtractionPayloadSchema = type({
+	"mediaIds?": "undefined",
+	mediaId: "string.uuid",
+	force: "boolean = false",
 });
 
-const batchExtractionPayloadSchema = z.object({
-	mediaId: z.never().optional(),
-	mediaIds: z.array(z.uuid()).min(1).max(25),
-	force: z.boolean().default(false),
+const batchExtractionPayloadSchema = type({
+	"mediaId?": "undefined",
+	mediaIds: "1 <= string.uuid[] <= 25",
+	force: "boolean = false",
 });
 
-export const extractionPayloadSchema = z.union([
-	singleExtractionPayloadSchema,
+export const extractionPayloadSchema = singleExtractionPayloadSchema.or(
 	batchExtractionPayloadSchema,
-]);
+);
 
-export const batchCcipDispatchPayloadSchema = z.object({
-	force: z.boolean().default(false),
-	batchSize: z.number().int().min(1).max(5000).optional(),
-	mediaSourceId: z.uuid().optional(),
+export const batchCcipDispatchPayloadSchema = type({
+	force: "boolean = false",
+	"batchSize?": "1 <= number.integer <= 5000",
+	"mediaSourceId?": "string.uuid",
 });
 
-export const batchPayloadSchema = batchCcipExtractionRequestSchema.extend({
-	cursor: z.uuid().optional(),
-	processed: z.number().int().nonnegative().default(0),
-	failed: z.number().int().nonnegative().default(0),
-	total: z.number().int().nonnegative().default(0),
+export const batchPayloadSchema = batchCcipExtractionRequestSchema.merge({
+	"cursor?": "string.uuid",
+	processed: "0 <= number.integer <= 9007199254740991 = 0",
+	failed: "0 <= number.integer <= 9007199254740991 = 0",
+	total: "0 <= number.integer <= 9007199254740991 = 0",
 });
 
 // Older Bun.SQL writers stored this one nested object as JSON text.
 // Decode one layer only, then validate exactly like a new checkpoint.
-const uploadInputSchema = z.preprocess(
-	(value) => {
-		if (typeof value !== "string") return value;
-		try {
-			const decoded: unknown = JSON.parse(value);
-			return decoded;
-		} catch {
-			return value;
-		}
-	},
-	z.object({
-		attempt: z.number().int().positive(),
-		expiresAt: z.number(),
-		name: z.string(),
-		mime: z.string(),
-		options: uploadMediaRequestSchema,
-	}),
-);
-export const retryPayload = z.object({
-	relativePath: z.string().optional(),
-	uploadInput: uploadInputSchema.optional(),
+function decodeUploadInputJson(value: unknown): unknown {
+	if (typeof value !== "string") return value;
+	try {
+		const decoded: unknown = JSON.parse(value);
+		return decoded;
+	} catch {
+		return value;
+	}
+}
+
+const uploadInputObjectSchema = type({
+	attempt: "1 <= number.integer <= 9007199254740991",
+	expiresAt: "number",
+	name: "string",
+	mime: "string",
+	options: uploadMediaRequestSchema,
+});
+
+const uploadInputSchema = type("unknown")
+	.pipe(decodeUploadInputJson)
+	.to(uploadInputObjectSchema);
+
+export const retryPayload = type({
+	"relativePath?": "string",
+	"uploadInput?": uploadInputSchema,
 });
 
 // Transport strings stop at the decoder. Each schema must bind a typed
@@ -91,10 +98,7 @@ type Operations = {
 	prepareMedia(mediaId: string): Promise<unknown>;
 	submitImport(): Promise<unknown>;
 	download(): Promise<unknown>;
-	tagRegion(
-		payload: z.output<typeof regionJobSchema>,
-		sourceId: string,
-	): Promise<unknown>;
+	tagRegion(payload: RegionJob, sourceId: string): Promise<unknown>;
 	tag(): Promise<unknown>;
 	embed(): Promise<unknown>;
 	embedBatch(): Promise<unknown>;
@@ -112,152 +116,235 @@ export type MediaTicketPlan = {
 	ingestion?: { skipMetadataExtraction: boolean };
 };
 
-function workerJob<T extends string, P extends object>(
-	type: T,
-	payload: z.ZodType<P>,
-	execute: (operations: Operations, payload: P) => Promise<unknown>,
-	options: {
-		global?: boolean;
-		mediaPlan?: (payload: P) => MediaTicketPlan;
-	} = {},
-) {
-	return z
-		.object({
-			type: z.literal(type),
-			payload,
-			mediaSourceId: options.global ? z.uuid().nullable() : z.uuid(),
-		})
-		.transform((data) => ({
-			...data,
-			execute: (ops: Operations) => execute(ops, data.payload),
-			mediaPlan: options.mediaPlan?.(data.payload),
-		}));
-}
+const processMediaPayloadSchema = type({
+	mediaId: "string.uuid",
+	sourcePath: "string >= 1",
+	"skipMetadataExtraction?": "boolean",
+});
+
+const importUploadPayloadSchema = retryPayload
+	.merge(importBatchContextSchema)
+	.merge({ uploadInput: uploadInputSchema });
+
+const importRegisterPayloadSchema = retryPayload.merge(
+	importBatchContextSchema,
+);
+
+const downloadJobPayloadSchema = downloadItemSchema.merge({
+	targetUrl: urlSchema.message("Invalid target URL", "predicate"),
+});
 
 // Keep the raw payload for durable metadata (import ownership, saved downloads,
-// vector revisions). Zod's parsed objects strip fields outside each handler's input.
-export const workerJobSchema = z.discriminatedUnion("type", [
-	workerJob(
-		"tag_dictionary_refresh",
-		tagDictionaryJobPayloadSchema,
-		(ops) => ops.refreshDictionary(),
-		{ global: true },
-	),
-	workerJob(
-		"character_clustering",
-		startCharacterClusteringSchema,
-		(ops) => ops.clusterCharacters(),
-		{ global: true },
-	),
-	workerJob(
-		"processMedia",
-		z.object({
-			mediaId: z.uuid(),
-			sourcePath: z.string().min(1),
-			skipMetadataExtraction: z.boolean().optional(),
-		}),
-		(ops, payload) => ops.prepareMedia(payload.mediaId),
-		{
-			mediaPlan: ({ mediaId, skipMetadataExtraction = false }) => {
-				const targets: MediaTicketPlan["targets"] = [];
-				if (!skipMetadataExtraction)
-					targets.push({ mediaId, kind: "metadata" });
-				targets.push({ mediaId, kind: "thumbnail" });
-				return { targets, force: true, ingestion: { skipMetadataExtraction } };
-			},
-		},
-	),
-	workerJob(
-		"import_upload",
-		retryPayload.extend({
-			...importBatchContextSchema.shape,
-			uploadInput: uploadInputSchema,
-		}),
-		(ops) => ops.submitImport(),
-	),
-	workerJob(
-		"import_register",
-		retryPayload.extend(importBatchContextSchema.shape),
-		(ops) => ops.submitImport(),
-	),
-	workerJob(
-		"downloadImage",
-		downloadItemSchema.required({ targetUrl: true }),
-		(ops) => ops.download(),
-	),
-	workerJob("auto_tagging", autoTaggingPayloadSchema, (ops) => ops.tag(), {
-		mediaPlan: ({ mediaId, force = false }) => ({
-			targets: [{ mediaId, kind: "tagging" }],
-			force,
-		}),
-	}),
-	workerJob(
-		"extract_embedding_vector",
-		embeddingExtractionPayloadSchema,
-		(ops) => ops.embed(),
-	),
-	workerJob(
-		"extract_embedding_batch",
-		batchPayloadSchema,
-		(ops) => ops.embedBatch(),
-		{ global: true },
-	),
-	workerJob(
-		"extract_ccip_vector",
-		extractionPayloadSchema,
-		(ops) => ops.extractCcip(),
-		{
-			mediaPlan: (payload) => {
-				const ids = new Set(payload.mediaIds ?? [payload.mediaId]);
-				return {
-					targets: Array.from(ids, (mediaId) => ({
-						mediaId,
-						kind: "ccip" as const,
-					})),
-					force: payload.force,
-					grouped: ids.size > 1,
-				};
-			},
-		},
-	),
-	z
-		.object({
-			type: z.literal("region_tagging"),
-			mediaSourceId: z.uuid(),
-			payload: regionJobSchema,
-		})
-		.transform((data) => ({
-			...data,
-			execute: (ops: Operations) =>
-				ops.tagRegion(data.payload, data.mediaSourceId),
-		})),
-	workerJob(
-		"bulk_tagging_dispatch",
-		bulkTaggingDispatchPayloadSchema,
-		(ops) => ops.dispatchTags(),
-		{ global: true },
-	),
-	workerJob(
-		"batch_ccip_dispatch",
-		batchCcipDispatchPayloadSchema,
-		(ops) => ops.dispatchCcip(),
-		{ global: true },
-	),
-	workerJob(
-		"generate_thumbnail",
-		generateThumbnailJobPayloadSchema,
-		(ops) => ops.thumbnail(),
-		{
-			mediaPlan: ({ mediaId }) => ({
-				targets: [{ mediaId, kind: "thumbnail" }],
+// vector revisions). Parsed objects strip fields outside each handler's input.
+const rawWorkerJobSchema = type({
+	type: "'tag_dictionary_refresh'",
+	payload: tagDictionaryJobPayloadSchema,
+	mediaSourceId: "string.uuid | null",
+})
+	.or({
+		type: "'character_clustering'",
+		payload: startCharacterClusteringSchema,
+		mediaSourceId: "string.uuid | null",
+	})
+	.or({
+		type: "'processMedia'",
+		payload: processMediaPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'import_upload'",
+		payload: importUploadPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'import_register'",
+		payload: importRegisterPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'downloadImage'",
+		payload: downloadJobPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'auto_tagging'",
+		payload: autoTaggingPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'extract_embedding_vector'",
+		payload: embeddingExtractionPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'extract_embedding_batch'",
+		payload: batchPayloadSchema,
+		mediaSourceId: "string.uuid | null",
+	})
+	.or({
+		type: "'extract_ccip_vector'",
+		payload: extractionPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'region_tagging'",
+		payload: regionJobSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'bulk_tagging_dispatch'",
+		payload: bulkTaggingDispatchPayloadSchema,
+		mediaSourceId: "string.uuid | null",
+	})
+	.or({
+		type: "'batch_ccip_dispatch'",
+		payload: batchCcipDispatchPayloadSchema,
+		mediaSourceId: "string.uuid | null",
+	})
+	.or({
+		type: "'generate_thumbnail'",
+		payload: generateThumbnailJobPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'source_export'",
+		payload: sourceExportJobPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'source_restore'",
+		payload: sourceRestoreJobPayloadSchema,
+		mediaSourceId: "string.uuid",
+	});
+
+type RawWorkerJob = typeof rawWorkerJobSchema.infer;
+
+function attachWorkerJob(data: RawWorkerJob) {
+	switch (data.type) {
+		case "tag_dictionary_refresh":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.refreshDictionary(),
+				mediaPlan: undefined,
+			};
+		case "character_clustering":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.clusterCharacters(),
+				mediaPlan: undefined,
+			};
+		case "processMedia": {
+			const { mediaId, skipMetadataExtraction = false } = data.payload;
+			const targets: MediaTicketPlan["targets"] = [];
+			if (!skipMetadataExtraction) targets.push({ mediaId, kind: "metadata" });
+			targets.push({ mediaId, kind: "thumbnail" });
+			const mediaPlan: MediaTicketPlan = {
+				targets,
 				force: true,
-			}),
-		},
-	),
-	workerJob("source_export", sourceExportJobPayloadSchema, (ops) =>
-		ops.exportSource(),
-	),
-	workerJob("source_restore", sourceRestoreJobPayloadSchema, (ops) =>
-		ops.restoreSource(),
-	),
-]);
+				ingestion: { skipMetadataExtraction },
+			};
+			return {
+				...data,
+				execute: (ops: Operations) => ops.prepareMedia(mediaId),
+				mediaPlan,
+			};
+		}
+		case "import_upload":
+		case "import_register":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.submitImport(),
+				mediaPlan: undefined,
+			};
+		case "downloadImage":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.download(),
+				mediaPlan: undefined,
+			};
+		case "auto_tagging": {
+			const { mediaId, force = false } = data.payload;
+			const mediaPlan: MediaTicketPlan = {
+				targets: [{ mediaId, kind: "tagging" }],
+				force,
+			};
+			return {
+				...data,
+				execute: (ops: Operations) => ops.tag(),
+				mediaPlan,
+			};
+		}
+		case "extract_embedding_vector":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.embed(),
+				mediaPlan: undefined,
+			};
+		case "extract_embedding_batch":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.embedBatch(),
+				mediaPlan: undefined,
+			};
+		case "extract_ccip_vector": {
+			const ids = new Set(data.payload.mediaIds ?? [data.payload.mediaId]);
+			const mediaPlan: MediaTicketPlan = {
+				targets: Array.from(ids, (mediaId) => ({
+					mediaId,
+					kind: "ccip" as const,
+				})),
+				force: data.payload.force,
+				grouped: ids.size > 1,
+			};
+			return {
+				...data,
+				execute: (ops: Operations) => ops.extractCcip(),
+				mediaPlan,
+			};
+		}
+		case "region_tagging":
+			return {
+				...data,
+				execute: (ops: Operations) =>
+					ops.tagRegion(data.payload, data.mediaSourceId),
+				mediaPlan: undefined,
+			};
+		case "bulk_tagging_dispatch":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.dispatchTags(),
+				mediaPlan: undefined,
+			};
+		case "batch_ccip_dispatch":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.dispatchCcip(),
+				mediaPlan: undefined,
+			};
+		case "generate_thumbnail": {
+			const mediaPlan: MediaTicketPlan = {
+				targets: [{ mediaId: data.payload.mediaId, kind: "thumbnail" }],
+				force: true,
+			};
+			return {
+				...data,
+				execute: (ops: Operations) => ops.thumbnail(),
+				mediaPlan,
+			};
+		}
+		case "source_export":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.exportSource(),
+				mediaPlan: undefined,
+			};
+		case "source_restore":
+			return {
+				...data,
+				execute: (ops: Operations) => ops.restoreSource(),
+				mediaPlan: undefined,
+			};
+	}
+}
+
+export const workerJobSchema = rawWorkerJobSchema.pipe(attachWorkerJob);

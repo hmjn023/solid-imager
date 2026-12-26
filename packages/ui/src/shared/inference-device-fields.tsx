@@ -120,7 +120,7 @@ export function InferenceDeviceFields(props: InferenceDeviceFieldsProps) {
 					)}
 					onChange={(value) => {
 						if (value) {
-							const provider = AiProviderSchema.parse(value.value);
+							const provider = AiProviderSchema.assert(value.value);
 							props.onProviderChange(provider);
 							if (provider !== props.provider && props.device) {
 								props.onDeviceChange("");

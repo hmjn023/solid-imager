@@ -182,7 +182,7 @@ test("Chromium seeks a video served by the oRPC media endpoint", async ({
 					sourceId,
 					params: { limit: 1, offset: 0 },
 				});
-				const result = mediaSearchResponseSchema.parse(await response.json());
+				const result = mediaSearchResponseSchema.assert(await response.json());
 				mediaId = result.media.find((item) => item.fileName === name)?.id ?? "";
 				return mediaId;
 			})

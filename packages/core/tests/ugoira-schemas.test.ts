@@ -1,3 +1,5 @@
+import "../src/ark.config";
+import { type } from "arktype";
 import { describe, expect, it } from "vitest";
 import { downloadItemSchema, ugoiraMetadataSchema } from "../src/public/media";
 
@@ -10,7 +12,7 @@ describe("ugoira download metadata", () => {
 			],
 		};
 		expect(
-			downloadItemSchema.parse({
+			downloadItemSchema.assert({
 				targetUrl: "https://i.pximg.net/img-zip-ugoira/123.zip",
 				ugoira,
 			}).ugoira,
@@ -24,46 +26,49 @@ describe("ugoira download metadata", () => {
 		"000000.svg",
 	])("rejects unsafe or unsupported frame name %s", (file) => {
 		expect(
-			ugoiraMetadataSchema.safeParse({ frames: [{ file, delay: 50 }] }).success,
-		).toBe(false);
+			ugoiraMetadataSchema({ frames: [{ file, delay: 50 }] }) instanceof
+				type.errors,
+		).toBe(true);
 	});
 	it.each([0, -1, 0.5, 60_001, Infinity])(
 		"rejects invalid frame delay %s",
 		(delay) => {
 			expect(
-				ugoiraMetadataSchema.safeParse({
+				ugoiraMetadataSchema({
 					frames: [{ file: "000000.jpg", delay }],
-				}).success,
-			).toBe(false);
+				}) instanceof type.errors,
+			).toBe(true);
 		},
 	);
 	it("rejects missing or duplicate frames", () => {
-		expect(ugoiraMetadataSchema.safeParse({ frames: [] }).success).toBe(false);
+		expect(ugoiraMetadataSchema({ frames: [] }) instanceof type.errors).toBe(
+			true,
+		);
 		expect(
-			ugoiraMetadataSchema.safeParse({
+			ugoiraMetadataSchema({
 				frames: [
 					{ file: "0.jpg", delay: 10 },
 					{ file: "0.jpg", delay: 20 },
 				],
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 	});
 	it("bounds frame count and total duration", () => {
 		expect(
-			ugoiraMetadataSchema.safeParse({
+			ugoiraMetadataSchema({
 				frames: Array.from({ length: 10_001 }, (_, i) => ({
 					file: `${i}.jpg`,
 					delay: 1,
 				})),
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 		expect(
-			ugoiraMetadataSchema.safeParse({
+			ugoiraMetadataSchema({
 				frames: Array.from({ length: 61 }, (_, i) => ({
 					file: `${i}.jpg`,
 					delay: 60_000,
 				})),
-			}).success,
-		).toBe(false);
+			}) instanceof type.errors,
+		).toBe(true);
 	});
 });
