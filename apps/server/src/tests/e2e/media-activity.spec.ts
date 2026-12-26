@@ -10,6 +10,7 @@ import {
 	mediaPath,
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
+import { openPrimarySearch } from "./support/library";
 import { mediaActivitySchema } from "@solid-imager/core/media";
 
 test("a detail visit counts once and ratings can be changed and cleared", async ({
@@ -219,8 +220,7 @@ test("a visit retries with the same ID after leaving the detail page", async ({
 		apiPathPattern("media/getRelated"),
 		"net::ERR_ABORTED",
 	);
-	await page.goto("/search");
-	await waitForAppHydration(page);
+	await openPrimarySearch(page);
 	const tile = page
 		.locator('[data-media-scroll="search"] [data-media-id]')
 		.first();

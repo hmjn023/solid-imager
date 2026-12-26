@@ -15,11 +15,14 @@ concurrency:
 
 jobs:
   tests:
-    name: ${{ matrix.suite }}
+    name: ${{ matrix.shard && format('E2E {0} {1}', matrix.suite, matrix.shard) || matrix.suite }}
+    timeout-minutes: 35
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
+        suite: [dev, production]
+        shard: [1, 2, 3, 4, 5, 6]
         include:
           - suite: Unit and integration
             command: bun run test
@@ -30,12 +33,6 @@ jobs:
             browser: true
           - suite: E2E components
             command: bun run test:e2e --mode=components
-            browser: true
-          - suite: E2E dev
-            command: E2E_MATRIX=1 bun run test:e2e --mode=dev
-            browser: true
-          - suite: E2E production
-            command: E2E_MATRIX=1 bun run test:e2e --mode=production
             browser: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,16 +58,29 @@ jobs:
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
 
       - name: Install Chromium
-        if: matrix.browser
+        if: matrix.browser || matrix.shard
         run: bun run --cwd apps/server playwright install --with-deps chromium
 
-      - run: ${{ matrix.command }}
+      - if: matrix.command
+        run: ${{ matrix.command }}
+
+      - name: Run application shard
+        if: matrix.shard
+        timeout-minutes: 30
+        env:
+          E2E_MATRIX: "1"
+          MODE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}/6
+        run: |
+          bun run test:e2e --mode="$MODE" --shard="$SHARD" --workers=1 --list > "$RUNNER_TEMP/tests.txt"
+          bash apps/server/scripts/prepare-e2e-models.sh "$RUNNER_TEMP/tests.txt"
+          bun run test:e2e --mode="$MODE" --shard="$SHARD" --workers=1 --global-timeout=1200000
 
       - name: Save browser failure reports
-        if: failure() && matrix.browser
+        if: failure() && (matrix.browser || matrix.shard)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.suite }} reports
+          name: ${{ matrix.suite }}-${{ matrix.shard || 0 }}-reports
           path: |
             apps/server/playwright-report/
             packages/ui/test-results/browser/
@@ -78,6 +88,7 @@ jobs:
 
   tauri:
     name: Tauri Rust
+    timeout-minutes: 25
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +101,7 @@ jobs:
 
   required:
     name: All main PR tests
+    timeout-minutes: 5
     needs: [tests, tauri]
     if: always()
     runs-on: ubuntu-24.04

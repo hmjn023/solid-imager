@@ -36,7 +36,8 @@ const MediaGridLinks = createContext<{
 export function MediaGridLinkScope(
 	props: ParentProps<{ isScrolling: () => boolean }>,
 ) {
-	const router = useRouter();
+	// Custom tile renderers can use native anchors outside a router.
+	const router = useRouter({ warn: false });
 	const links = new WeakMap<HTMLAnchorElement, CollectionLink>();
 	let pending: HTMLAnchorElement | undefined;
 	const preload = debounce((anchor: HTMLAnchorElement) => {

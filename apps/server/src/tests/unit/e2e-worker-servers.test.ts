@@ -84,6 +84,27 @@ describe("isolated E2E servers", () => {
 		await stop?.();
 	});
 
+	it("bounds shutdown when a replica ignores termination and its pipes stay open", async () => {
+		const stop = await setup({
+			workers: 2,
+			metadata: { hasTauriServer: false },
+		});
+		const child = children[0];
+		child.kill
+			.mockImplementationOnce(() => true)
+			.mockImplementationOnce(() => child.emit("exit"));
+		vi.useFakeTimers();
+		try {
+			const stopping = stop?.();
+			expect(child.kill).toHaveBeenCalledOnce();
+			await vi.advanceTimersByTimeAsync(10_000);
+			expect(child.kill).toHaveBeenLastCalledWith("SIGKILL");
+			await stopping;
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("keeps dev and serial runs on the original server", async () => {
 		await setup({ workers: 1, metadata: { hasTauriServer: true } });
 		vi.stubEnv("E2E_MODE", "dev");

@@ -178,8 +178,15 @@ export async function registerWebTools(
 			"search_media",
 			"Search the library and show the results in this tab, replacing the current filters. Use when the user wants to find images together. Returns a brief result page; inspect more with get_current_view.",
 			false,
-			mediaToolInputs.search_media.omit("limit", "offset"),
-			async ({ query, tags, sourceId }, execution, origin) => {
+			// The browser needs a serializable schema. Apply the array default
+			// when executing instead of exporting an ArkType default factory.
+			mediaToolInputs.search_media.omit("limit", "offset", "tags").merge(
+				type({
+					"+": "reject",
+					"tags?": mediaToolInputs.search_media.get("tags"),
+				}),
+			),
+			async ({ query, tags = [], sourceId }, execution, origin) => {
 				views.beforeNavigation(execution, origin);
 				const state = searchSnapshotStateSchema.assert({
 					...defaultState,

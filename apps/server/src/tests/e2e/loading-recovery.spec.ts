@@ -137,20 +137,28 @@ test.describe("loading and recovery", () => {
 		).toBeVisible();
 		// Virtualization can replace the initial tiles between Playwright calls.
 		// Read the current row and its dimensions in the same layout pass.
-		const tile = await results
-			.locator("[data-media-grid] [data-media-id]")
-			.evaluateAll((items) => {
-				const boxes = items.map((item) => item.getBoundingClientRect());
-				const { top, width, height } = boxes[0];
-				return {
-					width,
-					height,
-					columns: boxes.filter((box) => box.top === top).length,
-				};
-			});
-		expect(tile.columns).toBe(skeletonColumnCount);
-		expect(Math.abs(tile.width - placeholder.width)).toBeLessThan(1);
-		expect(Math.abs(tile.height - placeholder.height)).toBeLessThan(1);
+		await expect
+			.poll(async () => {
+				const tile = await results
+					.locator("[data-media-grid] [data-media-id]")
+					.evaluateAll((items) => {
+						const boxes = items.map((item) => item.getBoundingClientRect());
+						if (!boxes.length) return;
+						const { top, width, height } = boxes[0];
+						return {
+							width,
+							height,
+							columns: boxes.filter((box) => box.top === top).length,
+						};
+					});
+				return tile &&
+					tile.columns === skeletonColumnCount &&
+					Math.abs(tile.width - placeholder.width) < 1 &&
+					Math.abs(tile.height - placeholder.height) < 1
+					? "matched"
+					: tile;
+			})
+			.toBe("matched");
 		await expect(screenSkeleton).toHaveCount(0);
 		await expect(waiting).toHaveCount(0);
 	});

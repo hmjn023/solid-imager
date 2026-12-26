@@ -156,6 +156,17 @@ export default defineConfig({
 		// Split routes can first expose these dependencies after navigation starts.
 		include: [
 			"@orpc/client",
+			"media-chrome/dist/utils/i18n.js",
+			"media-chrome/media-control-bar",
+			"media-chrome/media-controller",
+			"media-chrome/media-fullscreen-button",
+			"media-chrome/media-mute-button",
+			"media-chrome/media-pip-button",
+			"media-chrome/media-play-button",
+			"media-chrome/media-playback-rate-button",
+			"media-chrome/media-time-display",
+			"media-chrome/media-time-range",
+			"media-chrome/media-volume-range",
 			"@orpc/contract",
 			"@orpc/contract/plugins",
 			"@orpc/openapi",

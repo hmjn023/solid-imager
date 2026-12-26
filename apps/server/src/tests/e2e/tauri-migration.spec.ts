@@ -441,6 +441,11 @@ test("Tauri Library separates preview selection from current media detail", asyn
 	page,
 	browserHealth,
 }) => {
+	// A new preview can supersede the primary image request.
+	browserHealth.allowRequestFailure(
+		mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		"net::ERR_ABORTED",
+	);
 	const checkpoint = browserHealth.requestCheckpoint();
 	await openTauriRoute(page, "/search");
 	await expectWorkspaceShell(page);

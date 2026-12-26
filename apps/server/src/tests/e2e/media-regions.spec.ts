@@ -257,7 +257,9 @@ test("keeps committed revisions after a failed batch item", async ({
 			: route.continue(),
 	);
 	await page.getByRole("button", { name: "選択を除外" }).click();
-	await expect(page.getByRole("alert")).toBeVisible();
+	await expect(
+		page.getByRole("tabpanel", { name: /人物領域/ }).getByRole("alert"),
+	).toBeVisible();
 	await expect(page.getByText(/選択中 1 件/)).toBeVisible();
 	await page.getByText("除外を表示").click();
 	await page.getByRole("button", { name: "候補に戻す" }).first().click();

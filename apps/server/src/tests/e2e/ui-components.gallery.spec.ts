@@ -144,7 +144,12 @@ test("shared Solid UI gallery has no narrow viewport overflow", async ({
 			document.documentElement.clientWidth,
 	);
 	expect(overflow).toBeLessThanOrEqual(1);
-	await expect(page).toHaveScreenshot("solid-ui-gallery-320.png", {
+	// The Ubuntu runner rasterizes Noto Sans differently from local Linux.
+	const snapshot =
+		process.env.RUNNER_OS === "Linux" && process.env.GITHUB_ACTIONS === "true"
+			? "solid-ui-gallery-320-ubuntu.png"
+			: "solid-ui-gallery-320.png";
+	await expect(page).toHaveScreenshot(snapshot, {
 		animations: "disabled",
 		fullPage: true,
 	});
@@ -333,12 +338,10 @@ test("virtual media grid stays populated after restoring a deep scroll position"
 	await expect
 		.poll(() => scroller.evaluate((element) => element.scrollHeight))
 		.toBeGreaterThan(1_000);
-	const maxScrollTop = await scroller.evaluate(
-		(element) => element.scrollHeight - element.clientHeight,
-	);
+	// The fixture restores a fixed pixel offset, loading additional pages as needed.
 	await expect
 		.poll(() => scroller.evaluate((element) => element.scrollTop))
-		.toBeGreaterThan(maxScrollTop * 0.9);
+		.toBe(20_000);
 	await expectVisibleImagesLoaded(scroller);
 
 	await scroller.evaluate((element) => {
