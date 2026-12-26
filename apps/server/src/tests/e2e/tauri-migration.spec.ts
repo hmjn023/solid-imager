@@ -1135,7 +1135,11 @@ test("Tauri region fragment selects the matching person and protects navigation"
 		.find((item) => item.manualReason === "tauri-fragment");
 	if (!row) throw new Error("Missing region fixture");
 	try {
-		// The region fragment switches tabs before related media necessarily loads.
+		// The fragment switches tabs while the initial media panel is loading.
+		browserHealth.allowRequestFailure(
+			mediaContentPath(E2E_SOURCE_ID, mediaId),
+			"net::ERR_ABORTED",
+		);
 		browserHealth.allowRequestFailure(
 			apiPathPattern("media/getRelated"),
 			"net::ERR_ABORTED",
