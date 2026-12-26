@@ -1,0 +1,97 @@
+name: Main PR tests
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-pr-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: Unit and integration
+            command: bun run test
+          - suite: PostgreSQL recovery
+            command: bun run --cwd apps/server test:postgres-recovery
+          - suite: UI browser
+            command: bun run test:browser
+            browser: true
+          - suite: E2E components
+            command: bun run test:e2e --mode=components
+            browser: true
+          - suite: E2E dev
+            command: E2E_MATRIX=1 bun run test:e2e --mode=dev
+            browser: true
+          - suite: E2E production
+            command: E2E_MATRIX=1 bun run test:e2e --mode=production
+            browser: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - run: HUSKY=0 bun install --frozen-lockfile
+
+      - name: Install PostgreSQL 18 and pgvector
+        if: matrix.suite == 'PostgreSQL recovery'
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y postgresql-18 postgresql-18-pgvector
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+
+      - name: Install Chromium
+        if: matrix.browser
+        run: bun run --cwd apps/server playwright install --with-deps chromium
+
+      - run: ${{ matrix.command }}
+
+      - name: Save browser failure reports
+        if: failure() && matrix.browser
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.suite }} reports
+          path: |
+            apps/server/playwright-report/
+            packages/ui/test-results/browser/
+          retention-days: 7
+
+  tauri:
+    name: Tauri Rust
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: cargo test --locked --manifest-path apps/tauri/src-tauri/Cargo.toml
+
+  required:
+    name: All main PR tests
+    needs: [tests, tauri]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "${{ needs.tests.result }}" = success && test "${{ needs.tauri.result }}" = success
