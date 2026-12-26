@@ -1135,6 +1135,11 @@ test("Tauri region fragment selects the matching person and protects navigation"
 		.find((item) => item.manualReason === "tauri-fragment");
 	if (!row) throw new Error("Missing region fixture");
 	try {
+		// The region fragment switches tabs before related media necessarily loads.
+		browserHealth.allowRequestFailure(
+			apiPathPattern("media/getRelated"),
+			"net::ERR_ABORTED",
+		);
 		await openTauriRoute(page, `${mediaPath}#region-${row.id}`);
 		await expect(page.getByRole("tab", { name: /人物領域/ })).toHaveAttribute(
 			"aria-selected",

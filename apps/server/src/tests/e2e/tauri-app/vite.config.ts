@@ -155,6 +155,8 @@ export default defineConfig({
 		exclude: ["@ui-sdk/core"],
 		// Split routes can first expose these dependencies after navigation starts.
 		include: [
+			"@solid-primitives/set",
+			"@solid-primitives/resize-observer",
 			"@orpc/client",
 			"media-chrome/dist/utils/i18n.js",
 			"media-chrome/media-control-bar",
