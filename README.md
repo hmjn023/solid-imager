@@ -48,7 +48,7 @@ WebMCP で `ai_startCcipExtraction` を公開すると、`showJob: true` を指�
 
 `select_search_source` は Settings → MCP で個別に公開できます。検索フィルターを開いた状態で `sourceId` にソース ID を渡すと、他の条件を保持したままソース欄を変更します。`null` を渡すと「すべてのソース」に戻ります。フィルターは開いたままなので、条件を確認してから閉じられます。
 
-サーバーの `config.json`（リポジトリ直下から起動する場合は `apps/server/config.json`、パス変更は `CONFIG_PATH`）でも同じ公開リストを指定できます。次の例では HTTP からは検索だけを許可し、ブラウザーでは現在の画面とタグ一覧を参照できます。
+サーバーの `config.json`（通常版はリポジトリ直下からの起動時に `apps/server/config.json`、[単体 AOT 版](docs/development.md#bun-15-の実験的な-aot-でサーバーを起動) は既定で `~/.config/solid-imager/config.json`、パス変更は `CONFIG_PATH`）でも同じ公開リストを指定できます。次の例では HTTP からは検索だけを許可し、ブラウザーでは現在の画面とタグ一覧を参照できます。
 
 ```json
 {

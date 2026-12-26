@@ -22,6 +22,7 @@ import {
 	MediaRepository,
 	DrizzleSourceRepository,
 } from "~/infrastructure/db/repositories";
+import { resolveThumbnailDirectory } from "../runtime-paths";
 import { services } from "~/infrastructure/service-registry";
 
 type Publication = Awaited<
@@ -65,7 +66,7 @@ function getStorageConfig() {
 	} catch {
 		// Fallback for tests or when ConfigService is not registered
 		return {
-			thumbnailDir: DEFAULT_THUMBNAIL_DIR,
+			thumbnailDir: resolveThumbnailDirectory(DEFAULT_THUMBNAIL_DIR),
 			thumbnailSize: DEFAULT_THUMBNAIL_SIZE,
 			thumbnailQuality: DEFAULT_THUMBNAIL_QUALITY,
 		};

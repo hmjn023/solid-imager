@@ -31,25 +31,26 @@ test(
 		const startRequestGate = new Promise<void>((resolve) => {
 			releaseStartRequest = resolve;
 		});
+		// This is the first desktop navigation in its shard. Include the cold
+		// Vite startup in the budget and observe all failures together.
+		await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					jobEventsEndpoint.test(new URL(response.url()).pathname) &&
+					response.status() === 200,
+				{ timeout: 90_000 },
+			),
+			page.waitForResponse(
+				(response) =>
+					ccipVectorStatusEndpoint.test(new URL(response.url()).pathname),
+				{ timeout: 90_000 },
+			),
+			page.goto(mediaPath(E2E_SIMILAR_MEDIA_ID), { timeout: 90_000 }),
+		]);
 		await page.route(startCcipExtractionEndpoint, async (route) => {
 			await startRequestGate;
 			await route.continue();
 		});
-
-		const jobEventsConnected = page.waitForResponse(
-			(response) =>
-				jobEventsEndpoint.test(new URL(response.url()).pathname) &&
-				response.status() === 200,
-			{ timeout: 30_000 },
-		);
-		const initialStatusResponse = page.waitForResponse(
-			(response) =>
-				ccipVectorStatusEndpoint.test(new URL(response.url()).pathname),
-			{ timeout: 30_000 },
-		);
-		await page.goto(mediaPath(E2E_SIMILAR_MEDIA_ID));
-		await initialStatusResponse;
-		await jobEventsConnected;
 
 		let releaseStatusRequest: () => void = () => {};
 		const statusRequestGate = new Promise<void>((resolve) => {

@@ -44,7 +44,13 @@ async function choose(page: Page, label: string, query: string) {
 
 test("large author lists debounce suggestions and preserve selections @desktop-only", async ({
 	page,
+	browserHealth,
 }) => {
+	// Opening the author tab can cancel the previous tab's background poll.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("jobs/activeBatches"),
+		"net::ERR_ABORTED",
+	);
 	const timestamp = new Date().toISOString();
 	const authors = Array.from({ length: 3000 }, (_, index) => ({
 		id: randomUUID(),

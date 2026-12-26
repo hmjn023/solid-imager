@@ -136,7 +136,7 @@ CLI の引数定義は `apps/cli/src/command-schema.ts` が JSON Schema から I
 
 ## Bun 1.5 の実験的な AOT でサーバーを起動
 
-通常のセットアップと DB マイグレーションを済ませ、リポジトリルートで実行する。
+リポジトリルートで実行する。PGlite を使う場合は起動前に下記の手順で AOT 版の保存先にマイグレーションを適用する。
 
 ```bash
 bun run --cwd apps/server build:aot
@@ -144,6 +144,25 @@ bun run --cwd apps/server start:aot
 ```
 
 `build:aot` は通常の本番ビルド後に Nitro のエントリーをコンパイルし、公開ファイル、PGlite の拡張、`dghs-imgutils-rs` のランタイムファイルを埋め込む。生成した `apps/server/.output/server/imager-aot` を同じ OS・アーキテクチャと互換性のある実行環境にコピーし、配置先で `./imager-aot` を起動する。画面配信・検索・静止画の取り込みとサムネイル生成には、外部の Bun や `node_modules` は不要。DB、設定、メディアは別途用意する。通常の `build` で `.output` を作り直した場合は `build:aot` を再実行する。
+
+単体 AOT 版（`start:aot` を含む）は次の保存先を使う。各 XDG 環境変数に絶対パスを指定すると、表の基準ディレクトリを変更できる。未設定、空文字、相対パスの場合は既定値を使う。
+
+| 用途 | 基準ディレクトリ | 既定の保存先 |
+| --- | --- | --- |
+| 設定 | `XDG_CONFIG_HOME` | `~/.config/solid-imager/config.json` |
+| PGlite | `XDG_DATA_HOME` | `~/.local/share/solid-imager/pglite` |
+| サムネイル | `XDG_CACHE_HOME` | `~/.cache/solid-imager/thumbnails` |
+
+個別指定の `CONFIG_PATH`、`PGLITE_DATA_DIR`、`storage.thumbnailDir` が優先される。絶対パスはそのまま使う。相対パスの基準は、`CONFIG_PATH` は作業ディレクトリ、PGlite とサムネイルはそれぞれ表の基準ディレクトリ直下の `solid-imager/`。設定ファイル内の既定値 `.cache/thumbnails` は表のサムネイル保存先を指す。初回起動時に設定ファイルとその親ディレクトリを作成する。
+
+通常版や `db:migrate` の既定の保存先は変わらない。単体 AOT 版の既定の PGlite にマイグレーションを適用する例を示す（`XDG_DATA_HOME` は未設定または絶対パス）。
+
+```bash
+DB_HOST=pglite PGLITE_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/solid-imager/pglite" \
+  bun run --cwd apps/server db:migrate
+```
+
+旧 AOT 版のファイルは自動移行しない。データを引き継ぐ場合は旧サーバーを停止してバックアップを取り、以前の設定ファイル、DB、サムネイルの絶対パスを個別に指定するか、起動前にそれぞれの保存先へコピーする。コピー先に既存 DB がある場合は上書きしない。コンテナは `SOLID_IMAGER_HOME=/app/apps/server` を指定し、その配下の `config.json`、`.data/pglite`、`.cache/thumbnails` を引き続き使う。
 
 動画処理には `ffmpeg` と `ffprobe` を実行環境に用意する。
 

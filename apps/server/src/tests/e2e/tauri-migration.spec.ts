@@ -83,7 +83,13 @@ test("Tauri copies the original image and opens the original file in a new tab",
 
 test("Tauri tag recommendations refresh and survive reload", async ({
 	page,
+	browserHealth,
 }) => {
+	// Reloading the page can interrupt primary image revalidation.
+	browserHealth.allowRequestFailure(
+		mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		"net::ERR_ABORTED",
+	);
 	await withRelatedMediaTag(
 		page.request,
 		async () => {
@@ -441,6 +447,11 @@ test("Tauri Library separates preview selection from current media detail", asyn
 	page,
 	browserHealth,
 }) => {
+	// A new preview can supersede the primary image request.
+	browserHealth.allowRequestFailure(
+		mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID),
+		"net::ERR_ABORTED",
+	);
 	const checkpoint = browserHealth.requestCheckpoint();
 	await openTauriRoute(page, "/search");
 	await expectWorkspaceShell(page);
@@ -1124,6 +1135,15 @@ test("Tauri region fragment selects the matching person and protects navigation"
 		.find((item) => item.manualReason === "tauri-fragment");
 	if (!row) throw new Error("Missing region fixture");
 	try {
+		// The fragment switches tabs while the initial media panel is loading.
+		browserHealth.allowRequestFailure(
+			mediaContentPath(E2E_SOURCE_ID, mediaId),
+			"net::ERR_ABORTED",
+		);
+		browserHealth.allowRequestFailure(
+			apiPathPattern("media/getRelated"),
+			"net::ERR_ABORTED",
+		);
 		await openTauriRoute(page, `${mediaPath}#region-${row.id}`);
 		await expect(page.getByRole("tab", { name: /人物領域/ })).toHaveAttribute(
 			"aria-selected",

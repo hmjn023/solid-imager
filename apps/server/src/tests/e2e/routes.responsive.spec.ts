@@ -1,3 +1,4 @@
+import { apiPathPattern } from "./support/api";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
@@ -54,7 +55,13 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 
 test("Workspace routes fit each viewport after hydration @320 @768", async ({
 	page,
+	browserHealth,
 }) => {
+	// Leaving Jobs cancels the selected batch's background detail request.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("jobs/targets"),
+		"net::ERR_ABORTED",
+	);
 	const routes = [
 		["/search", "すべてのメディア"],
 		[sourcePath, E2E_SOURCE_NAME],

@@ -184,7 +184,6 @@ export function AppShell(props: AppShellProps) {
 						onCollapseToggle={toggleSidebar}
 						onDeleteSource={sourcePage.handleDeleteSource}
 						onEditSource={sourcePage.handleEditSource}
-						onNavigate={navigate}
 						onOpenCommandPalette={() => setCommandPaletteOpen(true)}
 						onSyncSource={(source) => void sourcePage.handleSyncSource(source)}
 						renderPendingDownloadsIndicator={

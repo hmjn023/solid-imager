@@ -10,6 +10,7 @@ import {
 	mediaPath,
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
+import { openPrimarySearch } from "./support/library";
 import { mediaActivitySchema } from "@solid-imager/core/media";
 
 test("a detail visit counts once and ratings can be changed and cleared", async ({
@@ -219,8 +220,7 @@ test("a visit retries with the same ID after leaving the detail page", async ({
 		apiPathPattern("media/getRelated"),
 		"net::ERR_ABORTED",
 	);
-	await page.goto("/search");
-	await waitForAppHydration(page);
+	await openPrimarySearch(page);
 	const tile = page
 		.locator('[data-media-scroll="search"] [data-media-id]')
 		.first();
@@ -228,7 +228,9 @@ test("a visit retries with the same ID after leaving the detail page", async ({
 		await tile.click();
 		await started.promise;
 		await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
-		await expect(tile).toBeVisible();
+		// A pending mutation can hold the previous screen during the router
+		// transition. Release the response once history has returned to search.
+		await expect(page).toHaveURL((url) => url.pathname === "/search");
 	} catch (error) {
 		release.resolve();
 		throw error;
@@ -238,6 +240,7 @@ test("a visit retries with the same ID after leaving the detail page", async ({
 	);
 	release.resolve();
 	await success;
+	await expect(tile).toBeVisible();
 	expect(payloads).toHaveLength(2);
 	expect(payloads[0]).toContain("viewId");
 	expect(payloads[1]).toBe(payloads[0]);

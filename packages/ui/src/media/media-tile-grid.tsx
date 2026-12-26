@@ -287,26 +287,38 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	const [firstRow, setFirstRow] = createSignal(0);
 	const [viewportHeight, setViewportHeight] = createSignal(0);
 	const estimateTarget = () =>
-		shouldVirtualize() && measuredVirtualRows().length === 0
+		shouldVirtualize()
 			? ((props.scrollMode === "element" ? scrollElement() : undefined) ??
 				window)
 			: undefined;
-	const updateRange = () => {
-		const target = estimateTarget();
+	const rangeInputs = () => ({
+		target: estimateTarget(),
+		margin: scrollMargin(),
+		stride: rowStride(),
+	});
+	const updateRange = ({
+		target,
+		margin,
+		stride,
+	}: ReturnType<typeof rangeInputs>) => {
 		if (!target) return;
 		const offset =
 			(target instanceof HTMLElement ? target.scrollTop : window.scrollY) -
-			scrollMargin();
-		setFirstRow(Math.max(0, Math.floor(offset / rowStride())));
+			margin;
+		setFirstRow(Math.max(0, Math.floor(offset / stride)));
 		setViewportHeight(
 			target instanceof HTMLElement ? target.clientHeight : window.innerHeight,
 		);
 	};
-	createEffect(
-		() => [estimateTarget(), scrollMargin(), rowStride()],
-		updateRange,
+	createEffect(rangeInputs, updateRange);
+	createEventListener(
+		estimateTarget,
+		"scroll",
+		() => {
+			if (!measuredVirtualRows().length) updateRange(rangeInputs());
+		},
+		{ passive: true },
 	);
-	createEventListener(estimateTarget, "scroll", updateRange, { passive: true });
 	const visibleRows = createMemo(() => {
 		const measured = measuredVirtualRows();
 		if (measured.length || !shouldVirtualize()) return measured;
@@ -497,9 +509,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	};
 	createEventListener(nearEndTarget, "scroll", checkNearEnd, { passive: true });
 	createEffect(
-		() => [nearEndTarget(), rowCount(), props.onNearEnd],
-		() => {
-			if (!shouldVirtualize() || !props.onNearEnd) return;
+		() => [nearEndTarget(), rowCount(), props.onNearEnd] as const,
+		([target]) => {
+			if (!target) return;
 			const frameId = requestAnimationFrame(checkNearEnd);
 			return () => cancelAnimationFrame(frameId);
 		},

@@ -16,12 +16,21 @@ async function startWorker(port: string, directory: string) {
 	child.once("error", (error) => {
 		launchError = error;
 	});
-	const closed = new Promise<void>((resolve) =>
-		child.once("close", () => resolve()),
-	);
+	const closed = new Promise<void>((resolve) => {
+		child.once("exit", () => resolve());
+		child.once("close", () => resolve());
+	});
 	const stop = async () => {
-		if (child.exitCode === null && child.signalCode === null) child.kill();
-		await closed;
+		if (child.exitCode !== null || child.signalCode !== null) return;
+		child.kill();
+		// The wrapper gives its runtime 8s. An inherited output pipe can
+		// otherwise keep Node waiting for close after the wrapper has exited.
+		const deadline = setTimeout(() => child.kill("SIGKILL"), 10_000);
+		try {
+			await closed;
+		} finally {
+			clearTimeout(deadline);
+		}
 	};
 	const url = `http://127.0.0.1:${port}`;
 	const logPath = join(getE2eRuntimeDir(), directory, "server.log");

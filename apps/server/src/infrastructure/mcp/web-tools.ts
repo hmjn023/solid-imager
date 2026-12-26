@@ -179,7 +179,7 @@ export async function registerWebTools(
 			"Search the library and show the results in this tab, replacing the current filters. Use when the user wants to find images together. Returns a brief result page; inspect more with get_current_view.",
 			false,
 			mediaToolInputs.search_media.omit("limit", "offset"),
-			async ({ query, tags, sourceId }, execution, origin) => {
+			async ({ query, tags = [], sourceId }, execution, origin) => {
 				views.beforeNavigation(execution, origin);
 				const state = searchSnapshotStateSchema.assert({
 					...defaultState,

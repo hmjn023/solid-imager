@@ -1,4 +1,5 @@
 import path from "node:path";
+import { resolvePgliteDirectory } from "../runtime-paths";
 import { PGlite } from "@electric-sql/pglite";
 import { relations, type DrizzleExecutor } from "@solid-imager/db";
 import { SQL } from "bun";
@@ -100,9 +101,7 @@ function initializeDb() {
 
 	// テスト環境では必ずPGliteを使用
 	if (isTestEnv || dbHost === "pglite") {
-		const pglitePath =
-			process.env.PGLITE_DATA_DIR ||
-			path.join(process.cwd(), ".data", "pglite");
+		const pglitePath = resolvePgliteDirectory();
 		logger.info(
 			{ path: pglitePath, absolutePath: path.resolve(pglitePath) },
 			"[DB] Using persistent PGlite database",

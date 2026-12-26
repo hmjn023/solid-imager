@@ -96,7 +96,7 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 	await expect(stages).toContainText(/待機 25|Queued 25/);
 	await expect(table.getByRole("row")).toHaveCount(26);
 	const firstPage = await table
-		.locator("tbody tr td:nth-child(2) > span")
+		.locator("tbody tr td:first-child > :is(span,button)")
 		.allTextContents();
 	await page
 		.locator("section")
@@ -107,7 +107,7 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 	await expect(table.getByRole("row")).toHaveCount(2);
 	await expect(stages).toContainText(/待機 25|Queued 25/);
 	const last = await table
-		.locator("tbody tr td:nth-child(2) > span")
+		.locator("tbody tr td:first-child > :is(span,button)")
 		.innerText();
 	expect([...firstPage, last].sort()).toEqual(filenames.sort());
 	await page.reload();

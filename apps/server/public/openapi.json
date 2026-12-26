@@ -10187,8 +10187,7 @@
                     "maxItems": 20,
                     "items": {
                       "type": "string"
-                    },
-                    "default": []
+                    }
                   }
                 },
                 "additionalProperties": false

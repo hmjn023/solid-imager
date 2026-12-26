@@ -318,7 +318,13 @@ test("returns to the scrolled job and restores focus on a phone", async ({
 
 test("restores the filtered jobs sidebar and scroll position after media detail", async ({
 	page,
+	browserHealth,
 }) => {
+	// Returning immediately leaves the related-media request in flight.
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getRelated"),
+		"net::ERR_ABORTED",
+	);
 	await page.setViewportSize({ width: 1600, height: 900 });
 	const items = jobs.slice(0, 60).map((job) => ({
 		...job,

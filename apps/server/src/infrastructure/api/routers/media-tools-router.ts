@@ -127,7 +127,7 @@ export const mediaToolsRouter = os.router({
 	),
 	search_media: os.search_media.handler(
 		async ({
-			input: { sourceId, query, tags, limit, offset },
+			input: { sourceId, query, tags = [], limit, offset },
 			context,
 			signal,
 		}) => {

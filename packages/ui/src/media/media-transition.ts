@@ -1,4 +1,10 @@
-import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	untrack,
+	type Accessor,
+} from "solid-js";
 
 function supportsMediaMotion() {
 	return (
@@ -69,28 +75,35 @@ export function createPresentedResults<T>(
 	// Keep the reactive graph identical during SSR and hydration. Skipping this
 	// signal on the server shifts hydration keys for the search grid.
 	const animate = supportsMediaMotion();
-	const [presented, setPresented] = createSignal<ResultSet<T> | undefined>(
-		untrack(source),
-	);
-	createEffect(source, (next) => {
-		const current = untrack(presented);
+	// Same-key updates (including pagination) are synchronous. Only hold
+	// a previous result set while a different key awaits its snapshot.
+	const [committedKey, setCommittedKey] = createSignal(untrack(source)?.key);
+	const presented = createMemo((previous: ResultSet<T> | undefined) => {
+		const next = source();
 		if (
 			!animate ||
-			!current ||
+			!previous ||
 			!next ||
-			current.key === next.key ||
+			previous.key === next.key ||
+			next.key === committedKey() ||
 			document.visibilityState !== "visible" ||
 			matchMedia("(prefers-reduced-motion: reduce)").matches ||
 			!document.querySelector("[data-media-results]")
-		) {
-			setPresented(() => next);
+		)
+			return next;
+		return previous;
+	});
+	createEffect(source, (next) => {
+		const current = untrack(presented);
+		if (!next || current === next) {
+			setCommittedKey(next?.key);
 			return;
 		}
 		let cancelled = false;
 		const transition = document.startViewTransition({
 			types: ["media-filter"],
 			update: () => {
-				if (!cancelled) setPresented(() => next);
+				if (!cancelled) setCommittedKey(next.key);
 			},
 		});
 		return () => {
