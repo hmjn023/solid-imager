@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import { t } from "@solid-imager/i18n";
 import type {
 	MediaSafe,
@@ -209,13 +210,11 @@ export function RelatedMedia(props: RelatedMediaProps) {
 	// Mount one observer with the restored seed only after navigation settles.
 	const anchor = () => `${props.media.mediaSourceId}/${props.media.id}`;
 	const [settledAnchor, setSettledAnchor] = createSignal<string>();
-	createEffect(anchor, (key) => {
-		const timer = setTimeout(
-			() => setSettledAnchor(key),
-			RECOMMENDATION_DELAY_MS,
-		);
-		return () => clearTimeout(timer);
-	});
+	const settleAnchor = debounce(
+		(key: string) => setSettledAnchor(key),
+		RECOMMENDATION_DELAY_MS,
+	);
+	createEffect(anchor, settleAnchor);
 
 	return (
 		<section

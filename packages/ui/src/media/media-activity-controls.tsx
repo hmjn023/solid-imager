@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import Heart from "@lucide/solid/icons/heart";
 import Star from "@lucide/solid/icons/star";
 import { getLocale, t } from "@solid-imager/i18n";
@@ -8,13 +9,7 @@ import type {
 } from "@solid-imager/core/media";
 import { useMutation, useQueryClient } from "@tanstack/solid-query";
 import { Rating, RatingItem } from "@ui-sdk/solid/rating";
-import {
-	createEffect,
-	createUniqueId,
-	onSettled,
-	Show,
-	useContext,
-} from "solid-js";
+import { createEffect, createUniqueId, Show, useContext } from "solid-js";
 import { v7 as uuidv7 } from "uuid";
 import { Button } from "../primitives/button";
 import {
@@ -276,34 +271,31 @@ export function MediaActivityControls(props: {
 	const favorite = () => props.media.activity?.favorite ?? false;
 	const lastViewed = () => props.media.activity?.lastViewedAt;
 
-	onSettled(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (
-				savingPreferences ||
-				save.isPending ||
-				isPlaceholder() ||
-				!isMetadataActive() ||
-				shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
-			) {
-				return;
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (
+			savingPreferences ||
+			save.isPending ||
+			isPlaceholder() ||
+			!isMetadataActive() ||
+			shouldIgnoreDetailShortcut(event, { preferences: shortcutPreferences })
+		) {
+			return;
+		}
+		const key = event.key.toLowerCase();
+		if (key === "f") {
+			event.preventDefault();
+			void savePreferences({ favorite: !favorite() });
+			return;
+		}
+		if (event.key >= "1" && event.key <= "5") {
+			const nextRating = Number(event.key);
+			event.preventDefault();
+			if (nextRating !== rating()) {
+				void savePreferences({ rating: nextRating });
 			}
-			const key = event.key.toLowerCase();
-			if (key === "f") {
-				event.preventDefault();
-				void savePreferences({ favorite: !favorite() });
-				return;
-			}
-			if (event.key >= "1" && event.key <= "5") {
-				const nextRating = Number(event.key);
-				event.preventDefault();
-				if (nextRating !== rating()) {
-					void savePreferences({ rating: nextRating });
-				}
-			}
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	});
+		}
+	};
+	createEventListener(() => window, "keydown", handleKeyDown);
 
 	return (
 		<ActivityControlsSection

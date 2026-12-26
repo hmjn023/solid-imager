@@ -1,3 +1,5 @@
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
+import { createEventListener } from "@solid-primitives/event-listener";
 /* oxlint-disable jsx-a11y/no-redundant-roles -- Explicit roles preserve list semantics with reset list styles and presentational virtual rows. */
 import {
 	createVirtualizer,
@@ -128,21 +130,25 @@ export function ClusteringVirtualGrid<T>(props: {
 		};
 		measureFrame = requestAnimationFrame(measureVisible);
 	};
+	const observer = makeResizeObserver(scheduleMetrics);
+	createEventListener(
+		() => scroller() ?? undefined,
+		"scroll",
+		scheduleMetrics,
+		{ passive: true },
+	);
 	createEffect(scroller, (owner) => {
 		if (!owner || !root) return;
 		updateMetrics(owner);
-		const observer = new ResizeObserver(scheduleMetrics);
-		observer.observe(root);
-		observer.observe(owner);
-		if (root.parentElement) observer.observe(root.parentElement);
-		owner.addEventListener("scroll", scheduleMetrics, { passive: true });
+		const targets = [root, owner];
+		if (root.parentElement) targets.push(root.parentElement);
+		for (const target of targets) observer.observe(target);
 		return () => {
 			if (metricsFrame !== undefined) cancelAnimationFrame(metricsFrame);
 			if (measureFrame !== undefined) cancelAnimationFrame(measureFrame);
 			metricsFrame = undefined;
 			measureFrame = undefined;
-			observer.disconnect();
-			owner.removeEventListener("scroll", scheduleMetrics);
+			for (const target of targets) observer.unobserve(target);
 		};
 	});
 	createEffect(

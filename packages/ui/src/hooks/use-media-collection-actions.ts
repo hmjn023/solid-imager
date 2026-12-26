@@ -207,15 +207,16 @@ export function useMediaCollectionActions(
 			if (empty) setIsBulkSelectMode(false);
 		},
 	);
-	const selectedMediaItems = createMemo(() =>
-		options
+	const selectedMediaItems = createMemo(() => {
+		const selected = selection.selectedIds();
+		return options
 			.media()
-			.filter((media) => selection.isSelected(media.id))
+			.filter((media) => selected.has(media.id))
 			.map((media) => ({
 				mediaId: media.id,
 				mediaSourceId: media.mediaSourceId,
-			})),
-	);
+			}));
+	});
 
 	const selectMedia = (id: string, mode: MediaCollectionSelectionMode) => {
 		setIsBulkSelectMode(true);

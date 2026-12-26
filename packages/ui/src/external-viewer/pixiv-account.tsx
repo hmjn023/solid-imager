@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { t } from "@solid-imager/i18n";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import { pixivAnimationPath, resolveServerUrl } from "@solid-imager/core/http";
@@ -142,9 +143,8 @@ export function createPixivAccount(
 			save(undefined);
 		}
 		setReady(true);
-		window.addEventListener("focus", check);
-		return () => window.removeEventListener("focus", check);
 	});
+	createEventListener(() => window, "focus", check);
 	createEffect(session, (current) => {
 		if (!current) return;
 		if (checkRestoredSession) {

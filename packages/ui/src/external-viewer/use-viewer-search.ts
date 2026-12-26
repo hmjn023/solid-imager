@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import "@solid-imager/core/ark-config";
 import {
 	externalSearchPageSchema,
@@ -148,7 +149,7 @@ export function createViewerSearch<T extends ViewerPage>(
 			? [word]
 			: splitSearchTerms(provider, word);
 	});
-	let tagApplyTimer: ReturnType<typeof setTimeout> | undefined;
+
 	const [choices, setChoices] = createSignal<Record<string, string>>({});
 	const [firstPage, setFirstPage] = createSignal(1);
 	const [mounted, setMounted] = createSignal(false);
@@ -294,7 +295,6 @@ export function createViewerSearch<T extends ViewerPage>(
 		if (snapshot) persist(snapshot);
 	});
 	onCleanup(() => {
-		clearTimeout(tagApplyTimer);
 		revision++;
 		persist();
 	});
@@ -621,21 +621,20 @@ export function createViewerSearch<T extends ViewerPage>(
 		applyTags(value, literal);
 	}
 	function cancelTagChanges() {
-		clearTimeout(tagApplyTimer);
-		tagApplyTimer = undefined;
+		scheduleTags.clear();
 		setPendingTags(undefined);
 	}
+	const scheduleTags = debounce((next: string[]) => {
+		const word = next.join(" ");
+		if (word === tags() && !literalPixivTag()) {
+			cancelTagChanges();
+			return;
+		}
+		applyTags(word);
+	}, SEARCH_APPLY_DEBOUNCE_MS);
 	function queueTagChanges(next: string[]) {
-		clearTimeout(tagApplyTimer);
 		setPendingTags(next);
-		tagApplyTimer = setTimeout(() => {
-			const word = next.join(" ");
-			if (word === tags() && !literalPixivTag()) {
-				cancelTagChanges();
-				return;
-			}
-			applyTags(word);
-		}, SEARCH_APPLY_DEBOUNCE_MS);
+		scheduleTags(next);
 	}
 	function termsWith(additions: string[]) {
 		// Pixiv's exact-tag search only accepts a single literal tag.

@@ -1,3 +1,5 @@
+import { createMediaQuery } from "@solid-primitives/media";
+import { ReactiveSet } from "@solid-primitives/set";
 import Clock3 from "@lucide/solid/icons/clock-3";
 import RefreshCw from "@lucide/solid/icons/refresh-cw";
 import type {
@@ -109,13 +111,13 @@ export function JobsScreen(props: JobsScreenProps) {
 	const resultsPanelId = `jobs-results-${createUniqueId()}`;
 	const [scrollRoot, setScrollRoot] = createSignal<HTMLDivElement>();
 	const [localSelection, setLocalSelection] = createSignal<string | null>(null);
-	const [selectedJobIds, setSelectedJobIds] = createSignal<Set<string>>(
-		new Set(),
-	);
+	const selectedJobIds = new ReactiveSet<string>();
 	const [bulkAction, setBulkAction] = createSignal<JobBulkAction | null>(null);
 	const [isApplyingBulkAction, setIsApplyingBulkAction] = createSignal(false);
 
-	const [narrow, setNarrow] = createSignal<boolean>();
+	const matchesNarrow = createMediaQuery("(width < 64rem)");
+	const [ready, setReady] = createSignal(false);
+	const narrow = () => (ready() ? matchesNarrow() : undefined);
 	const [dismissed, setDismissed] = createSignal(false);
 	const explicitId = () =>
 		props.inspection ? props.inspection.id() : localSelection();
@@ -164,11 +166,7 @@ export function JobsScreen(props: JobsScreenProps) {
 		},
 	);
 	onSettled(() => {
-		const viewport = window.matchMedia("(width < 64rem)");
-		const update = () => setNarrow(viewport.matches);
-		update();
-		viewport.addEventListener("change", update);
-		return () => viewport.removeEventListener("change", update);
+		setReady(true);
 	});
 	const closeInspector = () => {
 		setDismissed(true);
@@ -203,16 +201,15 @@ export function JobsScreen(props: JobsScreenProps) {
 	const selectableJobIds = createMemo(() => eligibleIds(bulkAction()));
 	const changeBulkAction = (action: JobBulkAction | null) => {
 		setBulkAction(action);
-		const ids = eligibleIds(action);
-		setSelectedJobIds(
-			(current) => new Set(ids.filter((id) => current.has(id))),
-		);
+		const eligible = new Set(eligibleIds(action));
+		for (const id of selectedJobIds)
+			if (!eligible.has(id)) selectedJobIds.delete(id);
 	};
 	const selectedEligibleIds = createMemo(() =>
-		selectableJobIds().filter((jobId) => selectedJobIds().has(jobId)),
+		selectableJobIds().filter((jobId) => selectedJobIds.has(jobId)),
 	);
 	const clearBulkSelection = () => {
-		setSelectedJobIds(new Set<string>());
+		selectedJobIds.clear();
 		setBulkAction(null);
 	};
 	const resetFilteredList = () => {
@@ -232,12 +229,10 @@ export function JobsScreen(props: JobsScreenProps) {
 		resetFilteredList();
 	};
 	const toggleJob = (jobId: string) => {
-		setSelectedJobIds((current) => toggleJobSelection(current, jobId));
+		toggleJobSelection(selectedJobIds, jobId);
 	};
 	const toggleAllJobs = () => {
-		setSelectedJobIds((current) =>
-			toggleAllJobSelection(current, selectableJobIds()),
-		);
+		toggleAllJobSelection(selectedJobIds, selectableJobIds());
 	};
 	const applyBulkAction = async () => {
 		const action = bulkAction();
@@ -450,7 +445,7 @@ export function JobsScreen(props: JobsScreenProps) {
 											onSelect={selectJob}
 											onToggleSelect={toggleJob}
 											selectedJobId={selectedId() ?? null}
-											selectedJobIds={selectedJobIds()}
+											selectedJobIds={selectedJobIds}
 											sourceNames={props.sourceNames}
 										/>
 									</Show>

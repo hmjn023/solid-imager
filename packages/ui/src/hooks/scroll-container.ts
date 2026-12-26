@@ -1,5 +1,13 @@
+import { createEventListener } from "@solid-primitives/event-listener";
+import { debounce } from "@solid-primitives/scheduled";
 import type { Accessor } from "solid-js";
-import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
+import {
+	createMemo,
+	createEffect,
+	createSignal,
+	onCleanup,
+	untrack,
+} from "solid-js";
 import { isServer } from "@solidjs/web";
 
 export function resolveScrollContainer(
@@ -92,7 +100,7 @@ export function useScrollRestoration(
 	let fetchInFlight = false;
 	let frameId: number | undefined;
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
-	let scrollSaveTimer: ReturnType<typeof setTimeout> | undefined;
+
 	let restoreGeneration = 0;
 	let reconcileFrameId: number | undefined;
 	let secondReconcileFrameId: number | undefined;
@@ -196,15 +204,10 @@ export function useScrollRestoration(
 		}
 	};
 
-	const scheduleSavePosition = () => {
-		if (!isRestored()) return;
-		if (scrollSaveTimer !== undefined) clearTimeout(scrollSaveTimer);
-		scrollSaveTimer = setTimeout(() => {
-			scrollSaveTimer = undefined;
-			savePosition();
-		}, SCROLL_SAVE_DEBOUNCE_MS);
-	};
-
+	const scheduleSavePosition = debounce(
+		() => savePosition(),
+		SCROLL_SAVE_DEBOUNCE_MS,
+	);
 	createEffect(
 		() => {
 			const key = options.restoreKey();
@@ -226,10 +229,7 @@ export function useScrollRestoration(
 					clearTimeout(settleTimer);
 					settleTimer = undefined;
 				}
-				if (scrollSaveTimer !== undefined) {
-					clearTimeout(scrollSaveTimer);
-					scrollSaveTimer = undefined;
-				}
+				scheduleSavePosition.clear();
 				restoreGeneration += 1;
 				setIsRestored(false);
 			}
@@ -240,105 +240,97 @@ export function useScrollRestoration(
 		},
 	);
 
-	createEffect(
-		() => options.scrollContainerSelector,
-		(selector) => {
-			if ("scrollRestoration" in history) {
-				history.scrollRestoration = "manual";
-			}
+	const selector = () => options.scrollContainerSelector;
+	const scrollContainer = () => resolveScrollContainer(selector());
+	createEffect(selector, () => {
+		if ("scrollRestoration" in history) {
+			history.scrollRestoration = "manual";
+		}
+	});
+	const notifyScrollPosition = () => {
+		if (selector()) {
+			scrollContainer()?.dispatchEvent(new Event("scroll"));
+			return;
+		}
+		window.dispatchEvent(new Event("scroll"));
+	};
 
-			const notifyScrollPosition = () => {
-				if (selector) {
-					resolveScrollContainer(selector)?.dispatchEvent(new Event("scroll"));
-					return;
-				}
-				window.dispatchEvent(new Event("scroll"));
-			};
-
-			const reconcileVirtualizerPosition = () => {
+	const reconcileVirtualizerPosition = () => {
+		notifyScrollPosition();
+		if (reconcileFrameId !== undefined) {
+			cancelAnimationFrame(reconcileFrameId);
+		}
+		if (secondReconcileFrameId !== undefined) {
+			cancelAnimationFrame(secondReconcileFrameId);
+		}
+		reconcileFrameId = requestAnimationFrame(() => {
+			reconcileFrameId = undefined;
+			notifyScrollPosition();
+			secondReconcileFrameId = requestAnimationFrame(() => {
+				secondReconcileFrameId = undefined;
 				notifyScrollPosition();
-				if (reconcileFrameId !== undefined) {
-					cancelAnimationFrame(reconcileFrameId);
-				}
-				if (secondReconcileFrameId !== undefined) {
-					cancelAnimationFrame(secondReconcileFrameId);
-				}
-				reconcileFrameId = requestAnimationFrame(() => {
-					reconcileFrameId = undefined;
-					notifyScrollPosition();
-					secondReconcileFrameId = requestAnimationFrame(() => {
-						secondReconcileFrameId = undefined;
-						notifyScrollPosition();
-					});
-				});
-			};
-
-			const scrollContainer = resolveScrollContainer(selector);
-			const handleScrollForPersistence = (event: Event) => {
-				if (scrollContainer) {
-					if (event.target !== scrollContainer) return;
-				} else if (
-					selector &&
-					event.target !== resolveScrollContainer(selector)
-				) {
-					return;
-				}
-				scheduleSavePosition();
-			};
-			const scrollEventTarget =
-				scrollContainer ?? (selector ? document : window);
-			const useCapture = Boolean(selector && !scrollContainer);
-			scrollEventTarget.addEventListener("scroll", handleScrollForPersistence, {
-				capture: useCapture,
-				passive: true,
 			});
+		});
+	};
 
-			const cancelRestore = () => {
-				if (!isRestored()) {
-					cancelled = true;
-					restoreGeneration += 1;
-					if (frameId !== undefined) {
-						cancelAnimationFrame(frameId);
-						frameId = undefined;
-					}
-					if (settleTimer !== undefined) {
-						clearTimeout(settleTimer);
-						settleTimer = undefined;
-					}
-					// User input takes ownership of the scroll position. Mark the
-					// restoration complete so cleanup persists the position they chose
-					// instead of treating it as an unfinished restore.
-					setIsRestored(true);
-					// The virtualizer listens to native scroll events. A user event can
-					// cancel restoration before the browser changes scrollTop, leaving
-					// its previous (restored) range mounted at the top of the container.
-					// Re-notify it now and for the next two frames so it reconciles with
-					// the actual scroll position after pending layout work settles.
-					reconcileVirtualizerPosition();
-				}
-			};
-			window.addEventListener("pointerdown", cancelRestore, { passive: true });
-			window.addEventListener("wheel", cancelRestore, { passive: true });
-			window.addEventListener("touchstart", cancelRestore, { passive: true });
-			window.addEventListener("keydown", cancelRestore);
-			return () => {
-				scrollEventTarget.removeEventListener(
-					"scroll",
-					handleScrollForPersistence,
-					useCapture,
-				);
-				window.removeEventListener("pointerdown", cancelRestore);
-				window.removeEventListener("wheel", cancelRestore);
-				window.removeEventListener("touchstart", cancelRestore);
-				window.removeEventListener("keydown", cancelRestore);
-			};
-		},
+	const scrollTarget = createMemo(() =>
+		isServer
+			? undefined
+			: selector()
+				? (scrollContainer() ?? document)
+				: window,
 	);
-
+	const saveScroll = (event: Event) => {
+		if (scrollTarget() === document && event.target !== scrollContainer())
+			return;
+		if (isRestored()) scheduleSavePosition();
+	};
+	createEventListener(
+		() => (scrollTarget() === document ? undefined : scrollTarget()),
+		"scroll",
+		saveScroll,
+		{ passive: true },
+	);
+	createEventListener(
+		() => (scrollTarget() === document ? document : undefined),
+		"scroll",
+		saveScroll,
+		{ capture: true, passive: true },
+	);
+	const cancelRestore = () => {
+		if (!isRestored()) {
+			cancelled = true;
+			restoreGeneration += 1;
+			if (frameId !== undefined) {
+				cancelAnimationFrame(frameId);
+				frameId = undefined;
+			}
+			if (settleTimer !== undefined) {
+				clearTimeout(settleTimer);
+				settleTimer = undefined;
+			}
+			// User input takes ownership of the scroll position. Mark the
+			// restoration complete so cleanup persists the position they chose
+			// instead of treating it as an unfinished restore.
+			setIsRestored(true);
+			// The virtualizer listens to native scroll events. A user event can
+			// cancel restoration before the browser changes scrollTop, leaving
+			// its previous (restored) range mounted at the top of the container.
+			// Re-notify it now and for the next two frames so it reconciles with
+			// the actual scroll position after pending layout work settles.
+			reconcileVirtualizerPosition();
+		}
+	};
+	createEventListener(
+		() => window,
+		["pointerdown", "wheel", "touchstart", "keydown"],
+		cancelRestore,
+		{ passive: true },
+	);
 	onCleanup(() => {
 		cancelled = true;
 		restoreGeneration += 1;
-		if (scrollSaveTimer !== undefined) clearTimeout(scrollSaveTimer);
+
 		if (frameId !== undefined) cancelAnimationFrame(frameId);
 		if (settleTimer !== undefined) clearTimeout(settleTimer);
 		if (reconcileFrameId !== undefined) cancelAnimationFrame(reconcileFrameId);

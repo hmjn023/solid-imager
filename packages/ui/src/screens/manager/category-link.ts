@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { MANAGER_CATEGORIES, type ManagerCategoryValue } from "./types";
 
 const PENDING_CATEGORY_KEY = "solid-imager:manager:pending-category";
@@ -46,8 +47,7 @@ export function consumePendingManagerCategory(): ManagerCategoryValue | null {
 /** Subscribes to live Manager category navigation events while ManagerScreen is mounted. */
 export function subscribeManagerCategoryRequests(
 	onCategory: (category: ManagerCategoryValue) => void,
-): () => void {
-	if (typeof window === "undefined") return () => undefined;
+) {
 	const handler = (event: Event) => {
 		if (
 			event instanceof CustomEvent &&
@@ -64,6 +64,5 @@ export function subscribeManagerCategoryRequests(
 			onCategory(event.detail);
 		}
 	};
-	window.addEventListener(CATEGORY_EVENT_NAME, handler);
-	return () => window.removeEventListener(CATEGORY_EVENT_NAME, handler);
+	createEventListener(() => window, CATEGORY_EVENT_NAME, handler);
 }

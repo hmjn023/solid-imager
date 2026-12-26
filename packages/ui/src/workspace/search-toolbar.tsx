@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import {
@@ -23,7 +24,6 @@ import {
 	createMemo,
 	createSignal,
 	For,
-	onCleanup,
 	Show,
 } from "solid-js";
 import {
@@ -438,7 +438,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 		});
 	};
 	let composerInput: HTMLInputElement | undefined;
-	let searchApplyTimer: ReturnType<typeof setTimeout> | undefined;
+
 	const applySuggestionAdditions = (
 		nextState: SearchState,
 		additions: SearchSuggestion[],
@@ -455,7 +455,6 @@ export function SearchToolbar(props: SearchToolbarProps) {
 		}
 	};
 	const applyPendingChanges = () => {
-		searchApplyTimer = undefined;
 		const additions = pendingSuggestions();
 		const removals = pendingRemovals();
 		if (additions.length === 0 && removals.length === 0) return;
@@ -468,21 +467,15 @@ export function SearchToolbar(props: SearchToolbarProps) {
 		setPendingRemovals([]);
 		queueMicrotask(() => props.onSearch());
 	};
-	const scheduleSearchApply = () => {
-		if (searchApplyTimer) clearTimeout(searchApplyTimer);
-		searchApplyTimer = setTimeout(
-			applyPendingChanges,
-			SEARCH_APPLY_DEBOUNCE_MS,
-		);
-	};
-	onCleanup(() => {
-		if (searchApplyTimer) clearTimeout(searchApplyTimer);
-	});
+	const scheduleSearchApply = debounce(
+		applyPendingChanges,
+		SEARCH_APPLY_DEBOUNCE_MS,
+	);
 	createEffect(
 		getSearchFiltersRevision,
 		() => {
-			clearTimeout(searchApplyTimer);
-			searchApplyTimer = undefined;
+			scheduleSearchApply.clear();
+
 			setPendingSuggestions([]);
 			setPendingRemovals([]);
 		},
@@ -508,8 +501,8 @@ export function SearchToolbar(props: SearchToolbarProps) {
 		scheduleSearchApply();
 	};
 	const submitDraft = () => {
-		if (searchApplyTimer) clearTimeout(searchApplyTimer);
-		searchApplyTimer = undefined;
+		scheduleSearchApply.clear();
+
 		const additions = pendingSuggestions();
 		const removals = pendingRemovals();
 		const nextState = { ...state() };

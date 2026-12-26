@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import Minimize2 from "@lucide/solid/icons/minimize-2";
 import X from "@lucide/solid/icons/x";
 import { RegionOverlay } from "./region-overlay";
@@ -342,18 +343,18 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 			resetView();
 		},
 	);
-	onSettled(() => {
-		const handleFullscreenChange = () => {
+	createEventListener(
+		() => document,
+		"fullscreenchange",
+		() => {
 			setIsFullscreen(document.fullscreenElement === viewer);
-		};
-		document.addEventListener("fullscreenchange", handleFullscreenChange);
-		const handleResize = () => setPan((current) => clampPan(current));
-		window.addEventListener("resize", handleResize);
-		return () => {
-			document.removeEventListener("fullscreenchange", handleFullscreenChange);
-			window.removeEventListener("resize", handleResize);
-		};
-	});
+		},
+	);
+	createEventListener(
+		() => window,
+		"resize",
+		() => setPan((current) => clampPan(current)),
+	);
 
 	return (
 		<Dialog
@@ -690,25 +691,24 @@ export function MediaViewer(props: MediaViewerProps) {
 			if (previewImage.naturalWidth) setLoadedUrl(media.url);
 			else handleMediaError(media);
 		}
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (
-				mediaSource().type !== "image" ||
-				!currentMedia() ||
-				isViewerOpen() ||
-				(event.key !== " " && event.code !== "Space") ||
-				shouldIgnoreDetailShortcut(event, {
-					ignoreButtons: true,
-					preferences: shortcutPreferences,
-				})
-			) {
-				return;
-			}
-			event.preventDefault();
-			setIsViewerOpen(true);
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
 	});
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (
+			mediaSource().type !== "image" ||
+			!currentMedia() ||
+			isViewerOpen() ||
+			(event.key !== " " && event.code !== "Space") ||
+			shouldIgnoreDetailShortcut(event, {
+				ignoreButtons: true,
+				preferences: shortcutPreferences,
+			})
+		) {
+			return;
+		}
+		event.preventDefault();
+		setIsViewerOpen(true);
+	};
+	createEventListener(() => window, "keydown", handleKeyDown);
 
 	return (
 		<>

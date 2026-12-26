@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import type { Media } from "@solid-imager/core/media";
 import { Link, type RouterHistory, useRouter } from "@tanstack/solid-router";
 import {
@@ -5,7 +6,6 @@ import {
 	createContext,
 	createEffect,
 	createMemo,
-	onCleanup,
 	type ParentProps,
 	Show,
 	useContext,
@@ -39,13 +39,16 @@ export function MediaGridLinkScope(
 	const router = useRouter();
 	const links = new WeakMap<HTMLAnchorElement, CollectionLink>();
 	let pending: HTMLAnchorElement | undefined;
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const preload = debounce((anchor: HTMLAnchorElement) => {
+		if (anchor.isConnected && !props.isScrolling())
+			links.get(anchor)?.preload();
+	}, 50);
 	const anchorFor = (target: EventTarget | null) =>
 		target instanceof Element
 			? target.closest<HTMLAnchorElement>("a[data-media-tile-link]")
 			: null;
 	const cancelIntent = () => {
-		clearTimeout(timer);
+		preload.clear();
 		pending = undefined;
 	};
 	const queueIntent = (event: PointerEvent | FocusEvent) => {
@@ -60,10 +63,7 @@ export function MediaGridLinkScope(
 			return;
 		cancelIntent();
 		pending = anchor;
-		timer = setTimeout(() => {
-			if (anchor.isConnected && !props.isScrolling())
-				links.get(anchor)?.preload();
-		}, 50);
+		preload(anchor);
 	};
 	const leave = (event: PointerEvent | FocusEvent) => {
 		if (
@@ -76,7 +76,6 @@ export function MediaGridLinkScope(
 		)
 			cancelIntent();
 	};
-	onCleanup(cancelIntent);
 
 	return (
 		<MediaGridLinks value={{ links, router }}>

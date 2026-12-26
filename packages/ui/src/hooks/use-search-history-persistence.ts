@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import {
 	defaultState,
 	type SafeSearchSnapshot,
@@ -157,7 +158,6 @@ export function useSearchHistoryPersistence(
 	let lastSessionReady: boolean | null = null;
 	let skipNextCommitState: string | null = null;
 	let restoreGeneration = 0;
-	let commitTimer: ReturnType<typeof setTimeout> | null = null;
 
 	const isRestored = createMemo(() => sessionRestored() && historyRestored());
 	const finishRestore = () => {
@@ -376,6 +376,10 @@ export function useSearchHistoryPersistence(
 				},
 			});
 
+	const scheduleCommit = debounce(
+		commitCurrentState,
+		HISTORY_COMMIT_DEBOUNCE_MS,
+	);
 	createEffect(
 		() => (isServer || !isRestored() ? undefined : readSnapshotState()),
 		(state) => {
@@ -385,18 +389,13 @@ export function useSearchHistoryPersistence(
 				skipNextCommitState = null;
 				return;
 			}
-			if (commitTimer) clearTimeout(commitTimer);
-			commitTimer = setTimeout(() => {
-				commitTimer = null;
-				commitCurrentState();
-			}, HISTORY_COMMIT_DEBOUNCE_MS);
+			scheduleCommit();
 		},
 	);
 
 	onCleanup(() => {
 		disposeNavigationBlocker?.();
 		if (!navigationCommitTriggered) commitCurrentState();
-		if (commitTimer) clearTimeout(commitTimer);
 	});
 
 	return {

@@ -1,4 +1,6 @@
 // Adapted from the Solid UI v2 sidebar registry recipe.
+import { createEventListener } from "@solid-primitives/event-listener";
+import { createMediaQuery } from "@solid-primitives/media";
 import { t } from "@solid-imager/i18n";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
@@ -7,7 +9,6 @@ import type { ComponentProps, ValidComponent } from "@solidjs/web";
 import {
 	createContext,
 	merge,
-	onSettled,
 	Show,
 	omit,
 	Switch,
@@ -65,19 +66,7 @@ function useSidebar() {
 }
 
 export function useIsMobile(fallback = false) {
-	const [isMobile, setIsMobile] = createSignal(fallback);
-
-	onSettled(() => {
-		const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-		const onChange = (event: MediaQueryListEvent | MediaQueryList) => {
-			setIsMobile(event.matches);
-		};
-		mql.addEventListener("change", onChange);
-		onChange(mql);
-		return () => mql.removeEventListener("change", onChange);
-	});
-
-	return isMobile;
+	return createMediaQuery(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`, fallback);
 }
 
 type SidebarProviderProps = ComponentProps<"div"> & {
@@ -126,8 +115,10 @@ const SidebarProvider: Component<SidebarProviderProps> = (rawProps) => {
 			? setOpenMobile((previous) => !previous)
 			: setOpen((previous) => !previous);
 
-	onSettled(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
+	createEventListener(
+		() => window,
+		"keydown",
+		(event) => {
 			if (
 				local.enableKeyboardShortcut &&
 				event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
@@ -136,11 +127,8 @@ const SidebarProvider: Component<SidebarProviderProps> = (rawProps) => {
 				event.preventDefault();
 				toggleSidebar();
 			}
-		};
-
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	});
+		},
+	);
 
 	const state = () => (open() ? "expanded" : "collapsed");
 

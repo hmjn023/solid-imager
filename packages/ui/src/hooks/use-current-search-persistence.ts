@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import {
 	decodeSearchSession,
 	defaultState,
@@ -161,7 +162,10 @@ export function useCurrentSearchPersistence(
 	const trackSession = createMemo(() =>
 		isServer ? "" : encodeSearchSession(searchState),
 	);
-	let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+	const schedulePersist = debounce(
+		(persist: () => void) => persist(),
+		DEBOUNCE_MS,
+	);
 	let lastPersistedSessionName: string | null = null;
 	let pendingScrollKey: string | null = null;
 	let pendingScrollPosition = 0;
@@ -245,10 +249,7 @@ export function useCurrentSearchPersistence(
 			};
 		},
 		(state) => {
-			if (debounceTimer) {
-				clearTimeout(debounceTimer);
-				debounceTimer = null;
-			}
+			schedulePersist.clear();
 
 			if (!state) return;
 			const { sessionName, nextScrollKey, scrollY, serializedSession } = state;
@@ -281,14 +282,12 @@ export function useCurrentSearchPersistence(
 				return;
 			}
 
-			debounceTimer = setTimeout(persistCurrentState, DEBOUNCE_MS);
+			schedulePersist(persistCurrentState);
 		},
 	);
 
 	onCleanup(() => {
-		if (debounceTimer) {
-			clearTimeout(debounceTimer);
-		}
+		schedulePersist.clear();
 		persistPendingScrollPosition();
 	});
 

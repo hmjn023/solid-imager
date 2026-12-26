@@ -67,26 +67,18 @@ describe("job selection helpers", () => {
 	});
 
 	it("toggles an individual job", () => {
-		const selected = new Set(["00000000-0000-4000-8000-000000000001"]);
-
-		expect(
-			toggleJobSelection(selected, "00000000-0000-4000-8000-000000000003"),
-		).toEqual(
-			new Set([
-				"00000000-0000-4000-8000-000000000001",
-				"00000000-0000-4000-8000-000000000003",
-			]),
-		);
-		expect(
-			toggleJobSelection(selected, "00000000-0000-4000-8000-000000000001"),
-		).toEqual(new Set());
+		const selected = new Set(["first"]);
+		toggleJobSelection(selected, "second");
+		expect(selected).toEqual(new Set(["first", "second"]));
+		toggleJobSelection(selected, "first");
+		expect(selected).toEqual(new Set(["second"]));
 	});
-
-	it("selects all retryable jobs and clears them on the next toggle", () => {
-		const retryableJobIds = getRetryableJobIds(jobs);
-		const selected = toggleAllJobSelection(new Set(), retryableJobIds);
-
-		expect(selected).toEqual(new Set(retryableJobIds));
-		expect(toggleAllJobSelection(selected, retryableJobIds)).toEqual(new Set());
+	it("toggles retryable jobs while retaining selections on other pages", () => {
+		const ids = getRetryableJobIds(jobs);
+		const selected = new Set(["other"]);
+		toggleAllJobSelection(selected, ids);
+		expect(selected).toEqual(new Set(["other", ...ids]));
+		toggleAllJobSelection(selected, ids);
+		expect(selected).toEqual(new Set(["other"]));
 	});
 });

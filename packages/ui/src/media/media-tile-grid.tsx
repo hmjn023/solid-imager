@@ -1,3 +1,5 @@
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
+import { createEventListener } from "@solid-primitives/event-listener";
 import { cn } from "../utils/cn";
 import { t } from "@solid-imager/i18n";
 import {
@@ -115,7 +117,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		startIndex: number;
 	} | null>(null);
 	let mediaGridRef: HTMLElement | undefined;
-	let mediaGridResizeObserver: ResizeObserver | undefined;
+
 	let metricsFrameId: number | undefined;
 	let focusRequest = 0;
 	let disposed = false;
@@ -284,26 +286,27 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	// estimated viewport at its real scroll position instead of blanking it.
 	const [firstRow, setFirstRow] = createSignal(0);
 	const [viewportHeight, setViewportHeight] = createSignal(0);
+	const estimateTarget = () =>
+		shouldVirtualize() && measuredVirtualRows().length === 0
+			? ((props.scrollMode === "element" ? scrollElement() : undefined) ??
+				window)
+			: undefined;
+	const updateRange = () => {
+		const target = estimateTarget();
+		if (!target) return;
+		const offset =
+			(target instanceof HTMLElement ? target.scrollTop : window.scrollY) -
+			scrollMargin();
+		setFirstRow(Math.max(0, Math.floor(offset / rowStride())));
+		setViewportHeight(
+			target instanceof HTMLElement ? target.clientHeight : window.innerHeight,
+		);
+	};
 	createEffect(
-		() => ({
-			needsEstimate: shouldVirtualize() && measuredVirtualRows().length === 0,
-			element: props.scrollMode === "element" ? scrollElement() : null,
-			margin: scrollMargin(),
-			stride: rowStride(),
-		}),
-		({ needsEstimate, element, margin, stride }) => {
-			if (!needsEstimate) return;
-			const target = element ?? window;
-			const updateRange = () => {
-				const offset = (element?.scrollTop ?? window.scrollY) - margin;
-				setFirstRow(Math.max(0, Math.floor(offset / stride)));
-				setViewportHeight(element?.clientHeight ?? window.innerHeight);
-			};
-			updateRange();
-			target.addEventListener("scroll", updateRange, { passive: true });
-			return () => target.removeEventListener("scroll", updateRange);
-		},
+		() => [estimateTarget(), scrollMargin(), rowStride()],
+		updateRange,
 	);
+	createEventListener(estimateTarget, "scroll", updateRange, { passive: true });
 	const visibleRows = createMemo(() => {
 		const measured = measuredVirtualRows();
 		if (measured.length || !shouldVirtualize()) return measured;
@@ -407,6 +410,11 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		});
 	};
 
+	createEventListener(() => window, "resize", scheduleMediaGridMetrics);
+	const mediaGridResizeObserver = makeResizeObserver(([entry]) => {
+		if (entry && entry.contentRect.width !== untrack(mediaGridWidth))
+			scheduleMediaGridMetrics();
+	});
 	onSettled(() => {
 		const initialFrame = requestAnimationFrame(() => setFirstFrame(true));
 
@@ -414,41 +422,29 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		// Reading computed styles during hydration forces layout for every tile.
 		scheduleMediaGridMetrics();
 
-		const handleResize = () => {
-			scheduleMediaGridMetrics();
-		};
-		window.addEventListener("resize", handleResize);
-
-		const resizeObserver = new ResizeObserver(([entry]) => {
-			if (entry && entry.contentRect.width !== untrack(mediaGridWidth)) {
-				scheduleMediaGridMetrics();
-			}
-		});
-		mediaGridResizeObserver = resizeObserver;
-		if (mediaGridRef) {
-			resizeObserver.observe(mediaGridRef);
-		}
-
 		return () => {
 			cancelAnimationFrame(initialFrame);
-			window.removeEventListener("resize", handleResize);
+
 			if (metricsFrameId !== undefined) {
 				cancelAnimationFrame(metricsFrameId);
 				metricsFrameId = undefined;
 			}
-			resizeObserver.disconnect();
-			if (mediaGridResizeObserver === resizeObserver) {
-				mediaGridResizeObserver = undefined;
-			}
 		};
 	});
 
+	let offset = 0;
+	let sampledAt = 0;
 	createEffect(scrollElement, (element) => {
-		if (!element) return;
-		let offset = element.scrollTop;
-		let sampledAt = performance.now();
+		offset = element?.scrollTop ?? 0;
+		sampledAt = performance.now();
 		fastThumbnailScroll = false;
-		const sample = () => {
+	});
+	createEventListener(
+		() => scrollElement() ?? undefined,
+		"scroll",
+		() => {
+			const element = scrollElement();
+			if (!element) return;
 			const nextOffset = element.scrollTop;
 			if (nextOffset === offset) return;
 			const now = performance.now();
@@ -459,11 +455,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			offset = nextOffset;
 			sampledAt = now;
 			scheduleThumbnails();
-		};
-		element.addEventListener("scroll", sample, { passive: true });
-		return () => element.removeEventListener("scroll", sample);
-	});
-
+		},
+		{ passive: true },
+	);
 	// Fixed row sizes only need a manual refresh when the estimate or density changes.
 	createEffect(
 		() => [mediaItemHeight(), density()] as const,
@@ -490,29 +484,26 @@ export function MediaTileGrid<T extends { id: string | number }>(
 	});
 
 	// The visible range and the network request are independent of thumbnail prefetch.
+	const nearEndTarget = () =>
+		shouldVirtualize() && props.onNearEnd
+			? props.scrollMode === "element"
+				? (scrollElement() ?? undefined)
+				: window
+			: undefined;
+	const checkNearEnd = () => {
+		const last = visibleRows().at(-1);
+		if (last && last.index >= rowCount() - LOAD_MORE_ROWS_AHEAD)
+			props.onNearEnd?.();
+	};
+	createEventListener(nearEndTarget, "scroll", checkNearEnd, { passive: true });
 	createEffect(
-		() => ({
-			onNearEnd: shouldVirtualize() ? props.onNearEnd : undefined,
-			rows: rowCount(),
-			elementMode: props.scrollMode === "element",
-			element: scrollElement(),
-		}),
-		({ onNearEnd, rows, elementMode, element }) => {
-			if (!onNearEnd) return;
-			const handleScroll = () => {
-				const last = visibleRows().at(-1);
-				if (last && last.index >= rows - LOAD_MORE_ROWS_AHEAD) onNearEnd();
-			};
-			const frameId = requestAnimationFrame(handleScroll);
-			const target = elementMode ? element : window;
-			target?.addEventListener("scroll", handleScroll, { passive: true });
-			return () => {
-				cancelAnimationFrame(frameId);
-				target?.removeEventListener("scroll", handleScroll);
-			};
+		() => [nearEndTarget(), rowCount(), props.onNearEnd],
+		() => {
+			if (!shouldVirtualize() || !props.onNearEnd) return;
+			const frameId = requestAnimationFrame(checkNearEnd);
+			return () => cancelAnimationFrame(frameId);
 		},
 	);
-
 	const tileElement = (id: T["id"]) =>
 		mediaGridRef?.querySelector<HTMLElement>(
 			`[data-media-id="${CSS.escape(String(id))}"]`,
@@ -676,7 +667,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			onKeyDown={navigate}
 			ref={(element) => {
 				mediaGridRef = element;
-				mediaGridResizeObserver?.observe(element);
+				mediaGridResizeObserver.observe(element);
 				scheduleMediaGridMetrics();
 			}}
 			style={{

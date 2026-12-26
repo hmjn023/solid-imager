@@ -1,3 +1,4 @@
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import {
 	type AppConfig,
 	AppConfigSchema,
@@ -67,20 +68,17 @@ export function ConfigScreen(props: ConfigScreenProps) {
 	const [activeTab, setActiveTab] = createSignal("interface");
 	let scrollAreaEl: HTMLDivElement | undefined;
 
+	const updateWidth = (width: number) => {
+		setIsDesktop(width >= CONFIG_TWO_PANE_MIN_WIDTH_REM * getRootFontSizePx());
+	};
+	const observer = makeResizeObserver((entries) => {
+		const entry = entries[0];
+		if (entry) updateWidth(entry.contentRect.width);
+	});
 	onSettled(() => {
 		if (!scrollAreaEl) return;
-		const updateWidth = (width: number) => {
-			setIsDesktop(
-				width >= CONFIG_TWO_PANE_MIN_WIDTH_REM * getRootFontSizePx(),
-			);
-		};
 		updateWidth(scrollAreaEl.clientWidth);
-		const observer = new ResizeObserver((entries) => {
-			const entry = entries[0];
-			if (entry) updateWidth(entry.contentRect.width);
-		});
 		observer.observe(scrollAreaEl);
-		return () => observer.disconnect();
 	});
 	const [aiHealth, setAiHealth] = createSignal<AiHealthResponse | null>(null);
 	const [aiHealthError, setAiHealthError] = createSignal<string | null>(null);

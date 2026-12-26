@@ -1,7 +1,8 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import type { MediaDetails } from "@solid-imager/core/media";
 import { useNavigate, useRouter } from "@tanstack/solid-router";
 import type { RouterHistory } from "@tanstack/solid-router";
-import { type Accessor, onCleanup, onSettled } from "solid-js";
+import { type Accessor, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import {
 	MediaDetailToolbar,
@@ -114,22 +115,19 @@ export function MediaDetailHeader(props: MediaDetailHeaderProps) {
 	};
 
 	/** Navigates to adjacent media via Left/Right arrow keys when no dialog, lightbox, or input is active. */
-	onSettled(() => {
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (props.isTransitioning?.() || shouldIgnoreDetailShortcut(event)) {
-				return;
-			}
-			if (event.key === "ArrowLeft" && neighbors().previous) {
-				event.preventDefault();
-				navigateToNeighbor("previous");
-			} else if (event.key === "ArrowRight" && neighbors().next) {
-				event.preventDefault();
-				navigateToNeighbor("next");
-			}
-		};
-		window.addEventListener("keydown", handleKeyDown);
-		return () => window.removeEventListener("keydown", handleKeyDown);
-	});
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (props.isTransitioning?.() || shouldIgnoreDetailShortcut(event)) {
+			return;
+		}
+		if (event.key === "ArrowLeft" && neighbors().previous) {
+			event.preventDefault();
+			navigateToNeighbor("previous");
+		} else if (event.key === "ArrowRight" && neighbors().next) {
+			event.preventDefault();
+			navigateToNeighbor("next");
+		}
+	};
+	createEventListener(() => window, "keydown", handleKeyDown);
 
 	return (
 		<MediaDetailToolbar

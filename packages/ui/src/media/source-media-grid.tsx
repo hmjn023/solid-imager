@@ -1,3 +1,4 @@
+import { createEventListener } from "@solid-primitives/event-listener";
 import { thumbnailTransitionName } from "./media-transition";
 import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
@@ -103,13 +104,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 		}
 	};
 
-	onSettled(() => {
-		const element = collectionRoot();
-		element?.addEventListener("dragstart", handleMediaDragStart);
-		return () =>
-			element?.removeEventListener("dragstart", handleMediaDragStart);
-	});
-
+	createEventListener(collectionRoot, "dragstart", handleMediaDragStart);
 	const gridLoadMore = createMemo(() =>
 		props.hasNextPage &&
 		!props.isFetchingNextPage &&

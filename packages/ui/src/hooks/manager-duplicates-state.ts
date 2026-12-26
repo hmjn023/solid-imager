@@ -1,3 +1,4 @@
+import { ReactiveSet } from "@solid-primitives/set";
 import { t } from "@solid-imager/i18n";
 import type { DuplicateGroup } from "@solid-imager/core/media";
 import { getErrorMessage } from "@solid-imager/core/utils";
@@ -14,7 +15,7 @@ type ScanResult = {
 	scanId: number;
 	sourceId: string | undefined;
 	groups: DuplicateGroup[];
-	keepIds: Set<string>;
+	keepIds: ReactiveSet<string>;
 };
 type Confirmation = {
 	scanId: number;
@@ -69,10 +70,10 @@ export function createManagerDuplicatesState(actions: {
 		if (!open) confirmation.set(null);
 		return open;
 	};
-	function changeKeep(keepIds: Set<string>) {
+	function changeKeep(update: (keep: ReactiveSet<string>) => void) {
 		const current = result.current();
 		if (!current || deleting.current()) return;
-		result.set({ ...current, keepIds });
+		update(current.keepIds);
 		confirmation.set(null);
 		setDialogOpen(false);
 	}
@@ -87,7 +88,10 @@ export function createManagerDuplicatesState(actions: {
 			const first = [...group.media].sort(compare)[0];
 			if (first) keep.add(first.id);
 		}
-		changeKeep(keep);
+		changeKeep((ids) => {
+			for (const id of ids) if (!keep.has(id)) ids.delete(id);
+			for (const id of keep) ids.add(id);
+		});
 	}
 	async function scan() {
 		if (deleting.current()) return;
@@ -100,7 +104,7 @@ export function createManagerDuplicatesState(actions: {
 			const response = await actions.findDuplicateMedia(scope);
 			if (scanId !== generation || sourceId.current() !== scope) return;
 			const groups = response.groups.filter((group) => group.media.length > 1);
-			const keepIds = new Set<string>();
+			const keepIds = new ReactiveSet<string>();
 			for (const group of groups) {
 				const oldest = [...group.media].sort(
 					(a, b) =>
@@ -243,10 +247,11 @@ export function createManagerDuplicatesState(actions: {
 				(candidate) => candidate.id === groupId,
 			);
 			if (!current || !group?.media.some((item) => item.id === mediaId)) return;
-			const keep = new Set(current.keepIds);
-			for (const item of group.media) keep.delete(item.id);
-			keep.add(mediaId);
-			changeKeep(keep);
+			changeKeep((keep) => {
+				for (const item of group.media)
+					if (item.id !== mediaId) keep.delete(item.id);
+				keep.add(mediaId);
+			});
 		},
 		keepAllForGroup: (groupId: string) => {
 			const current = result.current();
@@ -254,9 +259,9 @@ export function createManagerDuplicatesState(actions: {
 				(candidate) => candidate.id === groupId,
 			);
 			if (!current || !group || group.media.length === 0) return;
-			const keep = new Set(current.keepIds);
-			for (const item of group.media) keep.add(item.id);
-			changeKeep(keep);
+			changeKeep((keep) => {
+				for (const item of group.media) keep.add(item.id);
+			});
 		},
 		isGroupSkipped: (groupId: string) => {
 			const current = result.read();

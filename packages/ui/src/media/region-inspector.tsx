@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import { createRegionTargetSearch } from "./region-target-search";
 import {
 	createEffect,
@@ -96,8 +97,7 @@ function Targets(props: {
 			(input) => props.api.regionTargets(input),
 			availableKinds()[0] ?? "tag",
 		);
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	onCleanup(() => clearTimeout(timer));
+	const scheduleSearch = debounce(() => void search(), 300);
 	function removeButton(item: RegionTarget) {
 		return (
 			<Button
@@ -130,7 +130,7 @@ function Targets(props: {
 					aria-label={t("regions.targetType")}
 					value={kind()}
 					onChange={(e) => {
-						clearTimeout(timer);
+						scheduleSearch.clear();
 						const value = availableKinds().find(
 							(k) => k === e.currentTarget.value,
 						);
@@ -147,15 +147,15 @@ function Targets(props: {
 					aria-label={t("regions.targets")}
 					value={query()}
 					onInput={(e) => {
-						clearTimeout(timer);
+						scheduleSearch.clear();
 						const text = e.currentTarget.value;
 						editQuery(text);
-						if (text.trim()) timer = setTimeout(() => void search(), 300);
+						if (text.trim()) scheduleSearch();
 					}}
 					onKeyDown={(e) => {
 						if (e.key === "Enter") {
 							e.preventDefault();
-							clearTimeout(timer);
+							scheduleSearch.clear();
 							void search();
 						}
 					}}
@@ -163,7 +163,7 @@ function Targets(props: {
 				<Button
 					variant="outline"
 					onClick={() => {
-						clearTimeout(timer);
+						scheduleSearch.clear();
 						void search();
 					}}
 				>
