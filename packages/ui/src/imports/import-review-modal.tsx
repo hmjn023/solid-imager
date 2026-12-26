@@ -420,6 +420,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 	const selectAll = () => {
 		const jobs = currentJobs() ?? [];
 		if (jobs.length === 0 || selectedJobIds.size === jobs.length) return;
+		selectedJobIds.clear();
 		for (const job of jobs) selectedJobIds.add(job.id);
 		setIsDirty(true);
 	};

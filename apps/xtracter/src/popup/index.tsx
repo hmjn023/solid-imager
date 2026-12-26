@@ -1,3 +1,4 @@
+import { debounce } from "@solid-primitives/scheduled";
 import {
 	changeExtensionLocale,
 	getExtensionLocale,
@@ -69,14 +70,20 @@ function Popup() {
 		}
 	};
 
+	const clearExportStatus = debounce(() => setExportStatus(""), 3000);
+	let exportSequence = 0;
 	const handleExport = async () => {
+		const seq = ++exportSequence;
+		clearExportStatus.clear();
 		setExportStatus(t("index.requestingData"));
 		try {
 			await chrome.runtime.sendMessage({ type: "DOWNLOAD_JSON_FROM_POPUP" });
+			if (seq !== exportSequence) return;
 			setExportStatus(t("index.downloadStarted"));
-			setTimeout(() => setExportStatus(""), 3000);
+			clearExportStatus();
 		} catch (_err) {
-			setExportStatus(t("index.failedAreYouOnXCom"));
+			if (seq === exportSequence)
+				setExportStatus(t("index.failedAreYouOnXCom"));
 		}
 	};
 

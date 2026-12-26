@@ -131,6 +131,14 @@ test("chooses a local import destination when the remembered default is remote",
 		.element(dialog.getByRole("option", { name: /Default/ }))
 		.not.toBeInTheDocument();
 	await userEvent.keyboard("{Escape}");
+	// Select-all must restore display order even if the second job was already selected.
+	await dialog.getByText("Landscape.png", { exact: true }).click();
+	await dialog
+		.getByRole("button", {
+			name: t("importReviewModal.selectAll"),
+			exact: true,
+		})
+		.click();
 	await dialog
 		.getByRole("button", {
 			name: t("importReviewModal.importValue", {

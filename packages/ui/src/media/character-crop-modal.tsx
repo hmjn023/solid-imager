@@ -1,3 +1,4 @@
+import { ReactiveSet } from "@solid-primitives/set";
 import { createRegionPreferences } from "./region-preferences";
 import { createRegionPreviews } from "./region-previews";
 import { trackRegionTags, watchRegionTags } from "./region-job-events";
@@ -54,7 +55,7 @@ export function regionRef({ id, mediaId, revision }: MediaRegion): RegionRef {
 export const regionChanged = new EventTarget();
 export function CharacterCropModal(props: CharacterCropModalProps) {
 	const [rows, setRows] = createSignal<MediaRegion[]>([]);
-	const [selected, setSelected] = createSignal<string[]>([]);
+	const selected = new ReactiveSet<string>();
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
 	const { settings, update, load } = createRegionPreferences();
 	const transparent = createMemo(() => settings().transparent);
@@ -89,12 +90,9 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 	const selectable = () => visible().filter((row) => !row.stale);
 	const allSelected = () =>
 		checked().length > 0 && checked().length === selectable().length;
-	const checked = () =>
-		visible().filter((r) => !r.stale && selected().includes(r.id));
+	const checked = () => visible().filter((r) => !r.stale && selected.has(r.id));
 	function toggle(id: string) {
-		setSelected((ids) =>
-			ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id],
-		);
+		if (!selected.delete(id)) selected.add(id);
 	}
 	async function run(
 		task: (mediaId: string) => Promise<MediaRegion[] | void>,
@@ -139,7 +137,7 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 			needsRefresh = false;
 			setRows([]);
 			setEditing(null);
-			setSelected([]);
+			selected.clear();
 
 			if (id) load();
 			setBusy(false);
@@ -177,11 +175,11 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 					});
 					if (key !== epoch) return;
 					setRows(updated);
-					setSelected((ids) => ids.filter((id) => id !== row.id));
+					selected.delete(row.id);
 					regionChanged.dispatchEvent(new Event("change"));
 				}
 			}
-			setSelected([]);
+			selected.clear();
 			return props.api.listRegions({ mediaId });
 		});
 	}
@@ -243,7 +241,7 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											checked={showExcluded()}
 											onChange={(v) => {
 												update("showExcluded", v);
-												setSelected([]);
+												selected.clear();
 											}}
 										>
 											<CheckboxControl />
@@ -266,18 +264,18 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 															type="button"
 															style={{ "--region-box": boxStyle(row.box) }}
 															class={
-																selected().includes(row.id)
+																selected.has(row.id)
 																	? "region-box absolute border-2 border-primary bg-primary/20 ring-1 ring-foreground/60"
 																	: "region-box absolute border-2 border-background ring-1 ring-foreground/60"
 															}
 															aria-pressed={
-																selected().includes(row.id) ? "true" : "false"
+																selected.has(row.id) ? "true" : "false"
 															}
 															onClick={() => toggle(row.id)}
 														>
 															<span
 																class={
-																	selected().includes(row.id)
+																	selected.has(row.id)
 																		? "absolute top-0 left-0 rounded-sm bg-primary px-1 text-sm text-primary-foreground"
 																		: "absolute top-0 left-0 rounded-sm bg-background px-1 text-sm"
 																}
@@ -306,7 +304,7 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											{(row, index) => (
 												<article class="grid min-w-0 grid-cols-content-action items-center gap-2 rounded-lg border p-2">
 													<Checkbox
-														checked={selected().includes(row.id)}
+														checked={selected.has(row.id)}
 														disabled={row.stale}
 														onChange={() => toggle(row.id)}
 														class="flex min-h-11 min-w-0 items-center gap-2 break-all"
@@ -466,13 +464,12 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											size="sm"
 											variant="ghost"
 											disabled={!selectable().length}
-											onClick={() =>
-												setSelected(
-													allSelected()
-														? []
-														: selectable().map((row) => row.id),
-												)
-											}
+											onClick={() => {
+												const clear = allSelected();
+												selected.clear();
+												if (!clear)
+													for (const row of selectable()) selected.add(row.id);
+											}}
 										>
 											{allSelected()
 												? t("searchToolbar.clearAll")

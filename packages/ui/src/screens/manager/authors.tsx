@@ -233,9 +233,8 @@ export function AuthorManagementPanel(props: {
 						})
 					}
 					onSelectPage={(ids) => {
-						const page = new Set(ids);
-						for (const id of selected) if (!page.has(id)) selected.delete(id);
-						for (const id of page) selected.add(id);
+						selected.clear();
+						for (const id of ids) selected.add(id);
 					}}
 					onClearSelection={() => selected.clear()}
 					onToggleItem={(id, checked) => {

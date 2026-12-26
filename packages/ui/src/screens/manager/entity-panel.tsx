@@ -1,9 +1,10 @@
+import { createMediaQuery } from "@solid-primitives/media";
 import { t } from "@solid-imager/i18n";
 import Pencil from "@lucide/solid/icons/pencil";
 import Plus from "@lucide/solid/icons/plus";
 import Search from "@lucide/solid/icons/search";
 import Trash2 from "@lucide/solid/icons/trash";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { EmptyState } from "../../primitives/async-state";
 import { Button } from "../../primitives/button";
 import type {
@@ -170,6 +171,10 @@ export function EntityTablePanel(props: {
 }) {
 	const active = () => props.manager.activeTab();
 	const [drawerOpen, setDrawerOpen] = createSignal(false);
+	const wide = createMediaQuery("(min-width: 80rem)");
+	createEffect(wide, (matches) => {
+		if (matches) setDrawerOpen(false);
+	});
 	const items = createMemo(() => {
 		const normalized = props.query.trim().toLocaleLowerCase();
 		const activeItems = props.manager.getActiveItems();
@@ -185,13 +190,7 @@ export function EntityTablePanel(props: {
 	);
 	const handleRowSelect = (id: string) => {
 		props.onSelect(id);
-		if (
-			typeof window !== "undefined" &&
-			typeof window.matchMedia === "function" &&
-			!window.matchMedia("(min-width: 1280px)").matches
-		) {
-			setDrawerOpen(true);
-		}
+		if (!wide()) setDrawerOpen(true);
 	};
 
 	return (
