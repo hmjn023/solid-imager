@@ -173,7 +173,7 @@ CUDA を使用する場合は CUDA 対応の ONNX Runtime、NVIDIA ドライバ�
 
 ### 本番コンテナ
 
-本番の `app` は、`Dockerfile.runtime` のビルドステージで依存関係をインストールし、`build:aot` で [Bun AOT 版](docs/development.md#bun-15-の実験的な-aot-でサーバーを起動) を生成します。実行ステージは Debian slim に FFmpeg と CA 証明書を追加し、`/usr/local/bin/imager-aot` を直接起動します。ホストでの Bun のインストールや成果物のマウントは不要です。
+本番の `app` は、`Dockerfile` のビルドステージで依存関係をインストールし、`build:aot` で [Bun AOT 版](docs/development.md#bun-15-の実験的な-aot-でサーバーを起動) を生成します。実行ステージは Debian slim に FFmpeg と CA 証明書を追加し、`/usr/local/bin/imager-aot` を直接起動します。ホストでの Bun のインストールや成果物のマウントは不要です。
 
 起動前に PostgreSQL の接続情報と[マイグレーション](docs/development.md#セットアップ)を確認し、`nginx.conf.example` を `nginx.conf` にコピーして接続先を `app:${NITRO_PORT}`、HTTP の待ち受けを `listen ${NGINX_PORT};` に切り替えます。メディアのマウントは `compose.production.override.yml.example` を `compose.production.override.yml` にコピーし、DB に登録したパスに合わせて編集します。
 
