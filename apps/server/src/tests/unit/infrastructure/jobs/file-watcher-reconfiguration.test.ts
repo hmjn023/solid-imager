@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	DrizzleSourceRepository,
 	MediaRepository,
-} from "~/infrastructure/db/repositories";
-import { DirectorySyncService } from "~/infrastructure/services/directory-sync-service";
-import { FileWatcherService } from "~/infrastructure/jobs/file-watcher-service";
-import { FileWatcherManager } from "~/infrastructure/jobs/file-watcher-manager";
-import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
+} from "@solid-imager/backend/db/repositories";
+import { DirectorySyncService } from "@solid-imager/backend/services/directory-sync-service";
+import { FileWatcherService } from "@solid-imager/backend/jobs/file-watcher-service";
+import { FileWatcherManager } from "@solid-imager/backend/jobs/file-watcher-manager";
+import { MediaProcessingService } from "@solid-imager/backend/services/media-processing-service";
 
-vi.mock("~/infrastructure/db/repositories", () => ({
+vi.mock("@solid-imager/backend/db/repositories", () => ({
 	DrizzleSourceRepository: { findById: vi.fn(), update: vi.fn() },
 	MediaRepository: {
 		findAllPathsBySourceId: vi.fn(),
@@ -22,25 +22,25 @@ vi.mock("~/infrastructure/db/repositories", () => ({
 		delete: vi.fn(),
 	},
 }));
-vi.mock("~/infrastructure/services/media-processing-service", () => ({
+vi.mock("@solid-imager/backend/services/media-processing-service", () => ({
 	MediaProcessingService: { registerAndProcess: vi.fn() },
 }));
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: { delete: vi.fn() },
 }));
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	deleteThumbnail: vi.fn(),
 }));
-vi.mock("~/infrastructure/storage/server-media-storage", () => ({
+vi.mock("@solid-imager/backend/storage/server-media-storage", () => ({
 	ServerMediaStorage: {},
 }));
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: { publishSource: vi.fn() },
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
 			getConfig: () => ({
@@ -360,7 +360,7 @@ describe("real sync and watcher preparation after path edits", () => {
 	});
 });
 
-vi.mock("~/infrastructure/services/source-sync-lease", () => ({
+vi.mock("@solid-imager/backend/services/source-sync-lease", () => ({
 	acknowledgeSourceChange: vi.fn(),
 	markSourcePath: vi.fn(),
 	applySourceChange: async (_change: unknown, work: () => Promise<void>) => {

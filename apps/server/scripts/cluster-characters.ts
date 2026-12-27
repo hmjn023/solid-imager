@@ -1,9 +1,9 @@
 import { parseArgs } from "node:util";
 import pino from "pino";
 import { TraversalError } from "arktype";
-import { fit } from "./character-clustering/fit";
+import { fit } from "@solid-imager/backend/character-clustering/fit";
 import { compareRuns } from "./character-clustering/compare";
-import { extract } from "./character-clustering/extract";
+import { extract } from "@solid-imager/backend/character-clustering/extract";
 
 async function main(): Promise<void> {
 	const { values, positionals } = parseArgs({

@@ -2,8 +2,8 @@ import { readdir, rename, stat } from "node:fs/promises";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "pg";
-import { readPostgresConfig } from "../src/infrastructure/db/postgres-config";
-import { getJobTransferRoot } from "../src/infrastructure/services/job-transfer-storage";
+import { readPostgresConfig } from "@solid-imager/backend/db/postgres-config";
+import { getJobTransferRoot } from "@solid-imager/backend/services/job-transfer-storage";
 
 type IdMapping = {
 	oldId: string;

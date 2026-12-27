@@ -1,21 +1,67 @@
+import { startMediaServer } from "./media-server";
+import { writeProbeImage } from "./fixtures";
+import { defaultAppConfig } from "@solid-imager/core/config";
+import { runWebView, VIEW_URL } from "./window";
 import { PGlite } from "@electric-sql/pglite";
-import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
-import { vector } from "@electric-sql/pglite-pgvector";
+import { createBackend } from "@solid-imager/backend";
+import { migratePglite } from "@solid-imager/backend/migrate";
+import { db as database } from "@solid-imager/backend/db";
+import { existsSync } from "node:fs";
 import sharp from "sharp";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 
-export async function probe(directory: string) {
+export async function runDesktop(directory: string, verify: boolean) {
 	await mkdir(directory, { recursive: true });
-	const db = new PGlite(join(directory, "postgres"), {
-		extensions: { vector, pg_trgm },
+	const data = join(directory, "postgres");
+	const lock = join(data, ".solid-imager-lock");
+	Object.assign(process.env, {
+		DB_HOST: "pglite",
+		HF_HOME: join(directory, "models"),
+		ORT_DYLIB_PATH: join(
+			import.meta.dir,
+			"_libs/onnxruntime/libonnxruntime.so.1.29.0",
+		),
+		SOLID_IMAGER_DESKTOP_BATCHES: "1",
+		PGLITE_DATA_DIR: data,
+		CONFIG_PATH: join(directory, "config.json"),
+		SOLID_IMAGER_JOB_TRANSFER_DIR: join(directory, "transfers"),
 	});
+	assert(
+		existsSync(process.env.ORT_DYLIB_PATH ?? ""),
+		"Bundled ONNX Runtime missing",
+	);
+	if (verify && process.env.SOLID_IMAGER_VERIFY_AI === "1")
+		process.env.SOLID_IMAGER_VERIFY_RUNTIME = process.env.ORT_DYLIB_PATH;
+	const config = join(directory, "config.json");
+	if (!existsSync(config))
+		await Bun.write(
+			config,
+			JSON.stringify({
+				...defaultAppConfig,
+				storage: {
+					...defaultAppConfig.storage,
+					thumbnailDir: join(directory, "thumbnails"),
+				},
+			}),
+		);
+	await migratePglite(data, join(import.meta.dir, "../drizzle"));
+	const backend = createBackend();
+	let media: ReturnType<typeof startMediaServer> | undefined;
 	try {
+		await backend.start();
+		assert(existsSync(lock));
+		media = startMediaServer(backend.client.media);
+		if (!verify) {
+			await runWebView(backend.client, media.base);
+			return;
+		}
+		const db = database.$client;
+		assert(db instanceof PGlite);
 		await db.exec(`
-			CREATE EXTENSION IF NOT EXISTS vector;
-			CREATE EXTENSION IF NOT EXISTS pg_trgm;
-			CREATE TABLE IF NOT EXISTS images (
+			CREATE SCHEMA IF NOT EXISTS probe;
+			CREATE TABLE IF NOT EXISTS probe.images (
 				id integer PRIMARY KEY,
 				label text NOT NULL,
 				embedding vector(3) NOT NULL
@@ -24,8 +70,18 @@ export async function probe(directory: string) {
 		const { rows } = await db.query(`
 			SELECT label, embedding <-> '[1,2,4]'::vector AS distance,
 				similarity(label, 'solid') AS score
-			FROM images WHERE id = 1
+			FROM probe.images WHERE id = 1
 		`);
+		const library = join(directory, "library");
+		if (!rows.length) await writeProbeImage(library, "lagoon");
+		const report = await runWebView(backend.client, media.base, library);
+		assert(report);
+
+		assert.equal(report.url, VIEW_URL);
+		assert.equal(report.sources, 1);
+		assert.equal(report.phase, rows.length === 0 ? "write" : "read");
+		const saved = await backend.client.projects.get({ id: report.projectId });
+		assert.equal(saved.name, "Electrobun probe");
 		const file = join(directory, "thumbnail.webp");
 		if (rows.length === 0) {
 			const png = await sharp({
@@ -34,7 +90,9 @@ export async function probe(directory: string) {
 				.png()
 				.toBuffer();
 			await sharp(png).resize(32).webp({ lossless: true }).toFile(file);
-			await db.query("INSERT INTO images VALUES (1, $1, '[1,2,3]')", ["solid"]);
+			await db.query("INSERT INTO probe.images VALUES (1, $1, '[1,2,3]')", [
+				"solid",
+			]);
 		} else {
 			assert.deepEqual(rows, [{ label: "solid", distance: 1, score: 1 }]);
 		}
@@ -45,7 +103,7 @@ export async function probe(directory: string) {
 		assert.equal(info.height, 24);
 		assert.deepEqual([...data.subarray(0, 3)], [8, 118, 106]);
 		return {
-			phase: rows.length === 0 ? "write" : "read",
+			...report,
 			bun: Bun.version,
 			sharp: sharp.versions.sharp,
 			vips: sharp.versions.vips,
@@ -53,6 +111,11 @@ export async function probe(directory: string) {
 			rows,
 		};
 	} finally {
-		await db.close();
+		try {
+			await media?.close();
+		} finally {
+			await backend.close();
+		}
+		assert(!existsSync(lock));
 	}
 }

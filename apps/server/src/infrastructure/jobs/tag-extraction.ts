@@ -1,5 +1,5 @@
-import { ImageProcessor } from "~/infrastructure/processing/image-processor";
-import { TagRepository } from "~/infrastructure/db/repositories";
+import { ImageProcessor } from "@solid-imager/backend/processing/image-processor";
+import { TagRepository } from "@solid-imager/backend/db/repositories";
 
 /**
  * Extracts tags from a media file and saves them to the database.

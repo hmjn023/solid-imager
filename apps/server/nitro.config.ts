@@ -7,6 +7,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineNitroConfig({
   preset: "bun",
+  plugins: [path.join(__dirname, "server/plugins/bootstrap.ts")],
   // Nitro's default development runner is a Node worker. The server uses
   // Bun-only APIs such as Bun.SQL and Bun.Image, so keep the dev environment
   // on Bun even when the package manager invokes Vite through Node.
@@ -23,7 +24,7 @@ export default defineNitroConfig({
 
       // Keep the worker beside the server entry in both development and production.
       fs.copyFileSync(
-        path.join(__dirname, "src/infrastructure/ai/inference-worker.cjs"),
+        fileURLToPath(import.meta.resolve("@solid-imager/backend/ai/inference-worker.cjs")),
         path.join(serverDir, "inference-worker.cjs"),
       );
 

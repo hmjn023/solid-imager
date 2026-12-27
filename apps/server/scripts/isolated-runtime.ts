@@ -7,7 +7,7 @@ import { tagDictionaryAttributes, tagDictionarySnapshots, tagDictionaryTags, tag
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import sharp from "sharp";
-import { createPglite } from "../src/infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 import { clusteringRecord, seedClusteringResults } from "../src/tests/fixtures/character-clustering-results";
 import {
   E2E_WRONG_AUTHOR_ID, E2E_CORRECT_AUTHOR_ID, E2E_COAUTHOR_ID,

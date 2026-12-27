@@ -2,12 +2,12 @@ import { expect, it, vi } from "vitest";
 import {
 	resolvePixivQuery,
 	matchSnapshotTags,
-} from "~/infrastructure/services/viewer-tags";
+} from "@solid-imager/backend/services/viewer-tags";
 import { createPixivService } from "@solid-imager/pixiv-client";
-import { servePixivImage } from "~/infrastructure/services/pixiv-image";
+import { servePixivImage } from "@solid-imager/backend/services/pixiv-image";
 import { createRouterClient } from "@orpc/server";
-import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
-import { pixivSessions } from "~/infrastructure/services/pixiv-sessions";
+import { viewerRouter } from "@solid-imager/backend/api/routers/viewer-router";
+import { pixivSessions } from "@solid-imager/backend/services/pixiv-sessions";
 
 it("converts the shared include, exclusion and optional tags while preserving ambiguity", async () => {
 	const lookup = vi.fn(async (tag: string) => ({

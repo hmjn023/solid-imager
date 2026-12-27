@@ -4,7 +4,6 @@ import {
 	useJobInspection,
 	useJobsList,
 	useJobsPageActions,
-	useJobsQueryEvents,
 } from "@solid-imager/ui/jobs";
 import { JobsScreen } from "@solid-imager/ui/screens/jobs";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
@@ -40,8 +39,6 @@ function JobsRoute() {
 		}
 		return map;
 	});
-
-	useJobsQueryEvents((signal) => orpc.jobs.events(undefined, { signal }));
 
 	const actions = useJobsPageActions({
 		client: orpc,

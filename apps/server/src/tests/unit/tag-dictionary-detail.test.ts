@@ -1,7 +1,7 @@
 import { AppConfigSchema } from "@solid-imager/core/config";
 import type { TagDictionaryDetail } from "@solid-imager/core/tags";
 import { beforeEach, expect, it, vi } from "vitest";
-import { getTagDictionaryDetail } from "~/infrastructure/services/tag-dictionary-service";
+import { getTagDictionaryDetail } from "@solid-imager/backend/services/tag-dictionary-service";
 
 const { detail, getConfig, wikiPage } = vi.hoisted(() => ({
 	detail: vi.fn<(name: string) => Promise<TagDictionaryDetail | null>>(),
@@ -9,13 +9,13 @@ const { detail, getConfig, wikiPage } = vi.hoisted(() => ({
 	wikiPage: vi.fn(),
 }));
 
-vi.mock("~/infrastructure/db/repositories", () => ({
+vi.mock("@solid-imager/backend/db/repositories", () => ({
 	TagDictionaryRepository: { detail },
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: { getConfigService: () => ({ getConfig }) },
 }));
-vi.mock("~/infrastructure/services/danbooru-service", () => ({
+vi.mock("@solid-imager/backend/services/danbooru-service", () => ({
 	danbooruService: { wikiPage },
 }));
 

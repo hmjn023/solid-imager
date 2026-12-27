@@ -1,3 +1,4 @@
+import { defaultState } from "@solid-imager/core/search";
 import { configureClientValidationLocale } from "@solid-imager/ui/validation-locale";
 import { initializeTheme } from "@solid-imager/ui/theme";
 import { initializeBrowserLocale, t } from "@solid-imager/i18n";
@@ -14,8 +15,9 @@ import {
 	initializeServerSettings,
 	type ServerSettings,
 } from "./infrastructure/settings/server-settings";
-import { configureApiBaseUrl } from "./orpc-client";
-import { createAppRouter } from "./router";
+import { configureApiBaseUrl, desktop } from "./orpc-client";
+import { allProjectsQueryOptions, mediaSourcesQueryOptions } from "./queries";
+import { createAppRouter, queryClient } from "./router";
 
 configureClientValidationLocale(initializeBrowserLocale());
 const cleanupTheme = initializeTheme();
@@ -142,4 +144,33 @@ function App() {
 	);
 }
 
-render(() => <App />, root);
+if (desktop) {
+	const { client } = desktop;
+	configureApiBaseUrl(await desktop.mediaBase);
+	render(() => <RouterProvider router={router} />, root);
+	desktop.verify?.({
+		openModels: async () => {
+			await router.navigate({ to: "/config" });
+		},
+		openJobs: async (jobId) => {
+			await router.navigate({ to: "/jobs", search: jobId ? { jobId } : {} });
+		},
+		openSearch: async (searchQuery) => {
+			const { id } = await client.searchSnapshots.capture({
+				state: {
+					...defaultState,
+					...(typeof searchQuery === "string" ? { searchQuery } : searchQuery),
+				},
+			});
+			await router.navigate({ to: "/search", search: { search: id } });
+		},
+		projects: () => queryClient.query(allProjectsQueryOptions()),
+		sources: () => queryClient.query(mediaSourcesQueryOptions()),
+		refreshProjects: () =>
+			queryClient.invalidateQueries({
+				queryKey: allProjectsQueryOptions().queryKey,
+			}),
+	});
+} else {
+	render(() => <App />, root);
+}

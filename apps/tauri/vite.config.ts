@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const API_TARGET = process.env.VITE_API_URL || "http://192.168.1.150:3000";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
 	base: "./",
 	optimizeDeps: { exclude: ["@ui-sdk/core"] },
 	resolve: {
@@ -34,6 +34,14 @@ export default defineConfig({
 			},
 		},
 	},
+	build:
+		mode === "electrobun"
+			? {
+					rolldownOptions: {
+						input: path.resolve(__dirname, "electrobun.html"),
+					},
+				}
+			: undefined,
 	plugins: [
 		tanstackRouter({
 			target: "solid",
@@ -48,4 +56,4 @@ export default defineConfig({
 			process.env.VITE_API_URL || "http://192.168.1.150:3000",
 		),
 	},
-});
+}));

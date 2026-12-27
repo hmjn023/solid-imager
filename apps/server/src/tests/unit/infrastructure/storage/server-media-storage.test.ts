@@ -2,13 +2,13 @@ import fs from "node:fs/promises";
 import ffmpeg from "fluent-ffmpeg";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getImageMetadata } from "~/infrastructure/processing/bun-image";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { getImageMetadata } from "@solid-imager/backend/processing/bun-image";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 // Mock definitions
 vi.mock("node:fs/promises");
 vi.mock("fluent-ffmpeg");
-vi.mock("~/infrastructure/processing/bun-image");
+vi.mock("@solid-imager/backend/processing/bun-image");
 
 describe("ServerMediaStorage Unit Tests", () => {
 	const basePath = "/tmp/test-storage";

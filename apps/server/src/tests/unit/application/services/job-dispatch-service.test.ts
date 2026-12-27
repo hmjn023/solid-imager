@@ -1,5 +1,5 @@
 import { TraversalError } from "arktype";
-import { workerJobSchema } from "~/infrastructure/jobs/job-payloads";
+import { workerJobSchema } from "@solid-imager/backend/jobs/job-payloads";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@solid-imager/core/jobs";
 
@@ -8,29 +8,32 @@ const processBulkTaggingDispatchJob = vi.fn();
 const processThumbnailGenerationJob = vi.fn();
 const processCharacterClusteringJob = vi.fn();
 const clusteringRepository = {};
-vi.doMock("~/infrastructure/services/character-clustering-job-service", () => ({
-	processCharacterClusteringJob,
-}));
-vi.doMock("~/infrastructure/service-registry", () => ({
+vi.doMock(
+	"@solid-imager/backend/services/character-clustering-job-service",
+	() => ({
+		processCharacterClusteringJob,
+	}),
+);
+vi.doMock("@solid-imager/backend/service-registry", () => ({
 	services: { getJobRepository: () => clusteringRepository },
 }));
 
-vi.doMock("~/infrastructure/jobs/ccip-jobs", () => ({
+vi.doMock("@solid-imager/backend/jobs/ccip-jobs", () => ({
 	processBatchCcipDispatchJob,
 }));
 
-vi.doMock("~/infrastructure/jobs/tagging-jobs", () => ({
+vi.doMock("@solid-imager/backend/jobs/tagging-jobs", () => ({
 	processBulkTaggingDispatchJob,
 	processAutoTaggingJob: vi.fn(),
 }));
 
-vi.doMock("~/infrastructure/jobs/thumbnails", () => ({
+vi.doMock("@solid-imager/backend/jobs/thumbnails", () => ({
 	deleteThumbnail: vi.fn(),
 	processThumbnailGenerationJob,
 }));
 
 const { configureThumbnailJobHandlers, processJob } =
-	await import("~/infrastructure/services/job-dispatch-service");
+	await import("@solid-imager/backend/services/job-dispatch-service");
 
 configureThumbnailJobHandlers({
 	processThumbnailGenerationJob,

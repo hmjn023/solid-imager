@@ -51,6 +51,7 @@
     "@orpc/server": "2.0.0-beta.55",
     "@scalar/api-reference": "1.89.0",
     "@solid-imager/application": "workspace:*",
+    "@solid-imager/backend": "workspace:*",
     "@solid-imager/client": "workspace:*",
     "@solid-imager/core": "workspace:*",
     "@solid-imager/db": "workspace:*",

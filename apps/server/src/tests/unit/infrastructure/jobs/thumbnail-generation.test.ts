@@ -10,14 +10,14 @@ const mocks = vi.hoisted(() => ({
 	findSource: vi.fn(),
 }));
 
-vi.mock("~/infrastructure/processing/image-processor", () => ({
+vi.mock("@solid-imager/backend/processing/image-processor", () => ({
 	ImageProcessor: { generateThumbnail: mocks.generateThumbnail },
 }));
-vi.mock("~/infrastructure/db/repositories", () => ({
+vi.mock("@solid-imager/backend/db/repositories", () => ({
 	MediaRepository: { findById: mocks.findMedia },
 	DrizzleSourceRepository: { findById: mocks.findSource },
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
 			getConfig: () => ({
@@ -30,7 +30,7 @@ vi.mock("~/infrastructure/service-registry", () => ({
 		}),
 	},
 }));
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: { publishJob: vi.fn() },
 }));
 
@@ -39,7 +39,7 @@ import {
 	generateThumbnailForMedia,
 	getThumbnailPath,
 	stageThumbnails,
-} from "~/infrastructure/jobs/thumbnails";
+} from "@solid-imager/backend/jobs/thumbnails";
 
 const mediaSourceId = "11111111-1111-4111-8111-111111111111";
 const mediaId = "22222222-2222-4222-8222-222222222222";

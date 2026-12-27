@@ -1,19 +1,19 @@
-import { reserveImportFiles } from "../../infrastructure/services/import-submission";
+import { reserveImportFiles } from "@solid-imager/backend/services/import-submission";
 import { activeRuns } from "@solid-imager/db";
 import { medias, mediaPublications, mediaUrls } from "@solid-imager/db/schema";
-import { recoverMediaPublications } from "../../infrastructure/services/recover-media-publications";
+import { recoverMediaPublications } from "@solid-imager/backend/services/recover-media-publications";
 import assert from "node:assert/strict";
 import { copyFile, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import { createRepositories } from "@solid-imager/db";
 import { eq, sql } from "drizzle-orm";
-import { db } from "../../infrastructure/db";
-import { getExecutor } from "../../infrastructure/db/executor";
-import { DrizzleTransactionManager } from "../../infrastructure/db/transaction-manager";
-import { requestMediaProcessing } from "../../infrastructure/jobs/media-tasks";
-import { ImageProcessor } from "../../infrastructure/processing/image-processor";
-import { ServerMediaStorage } from "../../infrastructure/storage/server-media-storage";
+import { db } from "@solid-imager/backend/db";
+import { getExecutor } from "@solid-imager/backend/db/executor";
+import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
+import { requestMediaProcessing } from "@solid-imager/backend/jobs/media-tasks";
+import { ImageProcessor } from "@solid-imager/backend/processing/image-processor";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 export async function checkRegistration(
 	root: string,

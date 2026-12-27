@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 
 it("backfills and maintains distinct media per tag across bulk writes and cascades", async () => {
 	const client = createPglite();

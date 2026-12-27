@@ -6,18 +6,22 @@
 	"exports": {},
 	"scripts": {
 		"typecheck": "tsc --noEmit",
-		"build": "bun scripts/stage.ts && electrobun build --env=stable",
+		"build": "bun run --cwd ../tauri build:desktop && bun scripts/stage.ts && electrobun build --env=stable",
 		"verify": "bun scripts/verify.ts",
 		"smoke": "bun run build && bun run verify"
 	},
 	"dependencies": {
 		"@electric-sql/pglite": "0.6.3",
 		"@electric-sql/pglite-pgvector": "0.1.3",
+		"@orpc/client": "2.0.0-beta.55",
+		"@solid-imager/backend": "workspace:*",
+		"@solid-imager/core": "workspace:*",
 		"sharp": "0.35.6"
 	},
 	"devDependencies": {
 		"@types/bun": "1.5.0",
 		"electrobun": "2.0.8",
-		"typescript": "7.1.2"
+		"typescript": "7.1.2",
+		"vitest": "^5.1.2"
 	}
 }

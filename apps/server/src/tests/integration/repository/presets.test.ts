@@ -3,7 +3,7 @@ import { presets } from "@solid-imager/db/schema";
 import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
 import { handleApiRequest } from "~/infrastructure/api/http-handler";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 
 it("lists presets stored as JSONB objects and legacy JSONB strings together", async () => {
 	const value: SearchGroup = {

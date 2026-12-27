@@ -1,3 +1,4 @@
+import type { SourceSyncStatusEvent } from "@solid-imager/core/events";
 import { t } from "@solid-imager/i18n";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { Link, useLocation } from "@tanstack/solid-router";
@@ -30,6 +31,7 @@ import { sourceSyncDetail, SYNC_MINUTE_MS } from "./source-sync-timestamp";
 export type SourceListProps = {
 	expanded: boolean;
 	mediaSources: SafeMediaSource[];
+	scanProgress?: ReadonlyMap<string, SourceSyncStatusEvent["progress"]>;
 	onAddSource: () => void;
 	onDeleteSource: (source: SafeMediaSource) => void;
 	onEditSource: (source: SafeMediaSource) => void;
@@ -40,6 +42,7 @@ export type SourceListProps = {
 
 function SourceSyncLabel(props: {
 	source: SafeMediaSource;
+	progress?: SourceSyncStatusEvent["progress"];
 	nowMs: number | null;
 }) {
 	const syncDetail = () => sourceSyncDetail(props.source, props.nowMs);
@@ -48,7 +51,35 @@ function SourceSyncLabel(props: {
 			class="mt-0.5 block truncate text-label-xs text-muted-foreground tabular-nums"
 			title={syncDetail().title}
 		>
-			{syncDetail().text}
+			<Show
+				when={props.progress}
+				fallback={
+					<>
+						{syncDetail().text}
+						<Show when={props.source.syncStatus === "syncing"}>
+							<progress
+								class="block h-1 w-full accent-primary"
+								aria-label={t("sourceList.syncing")}
+							/>
+						</Show>
+					</>
+				}
+			>
+				{(progress) => (
+					<>
+						{t("sourceList.progress", {
+							processed: progress().processed,
+							total: progress().total,
+						})}
+						<progress
+							class="block h-1 w-full accent-primary"
+							aria-label={t("sourceList.syncing")}
+							value={progress().processed}
+							max={progress().total}
+						/>
+					</>
+				)}
+			</Show>
 		</span>
 	);
 }
@@ -79,11 +110,16 @@ function SourceActions(props: {
 					<RefreshCw aria-hidden="true" size={14} />
 					{props.isSyncing ? t("status.syncing") : t("sourceList.sync")}
 				</DropdownMenuItem>
-				<DropdownMenuItem class="min-h-11 md:min-h-8" onSelect={props.onEdit}>
+				<DropdownMenuItem
+					disabled={props.isSyncing}
+					class="min-h-11 md:min-h-8"
+					onSelect={props.onEdit}
+				>
 					{t("actions.edit")}
 				</DropdownMenuItem>
 				<DropdownMenuItem
 					class="min-h-11 text-destructive focus:bg-destructive/10 focus:text-destructive md:min-h-8"
+					disabled={props.isSyncing}
 					onSelect={props.onDelete}
 				>
 					{t("actions.delete")}
@@ -205,13 +241,20 @@ export function SourceList(props: SourceListProps) {
 												),
 											})}
 										</span>
-										<SourceSyncLabel nowMs={nowMs()} source={source()} />
+										<SourceSyncLabel
+											progress={props.scanProgress?.get(source().id ?? "")}
+											nowMs={nowMs()}
+											source={source()}
+										/>
 									</Link>
 									<SourceActions
 										onDelete={() => props.onDeleteSource(source())}
 										onEdit={() => props.onEditSource(source())}
 										onSync={() => props.onSyncSource(source())}
-										isSyncing={source().syncStatus === "syncing"}
+										isSyncing={
+											source().syncStatus === "syncing" ||
+											!!props.scanProgress?.has(source().id ?? "")
+										}
 										sourceName={source().name}
 									/>
 								</div>

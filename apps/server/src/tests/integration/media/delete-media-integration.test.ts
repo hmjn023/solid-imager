@@ -5,18 +5,18 @@ import { TraversalError } from "arktype";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db/index";
+import { db } from "@solid-imager/backend/db";
 import {
 	CCIP_VECTOR_DIMENSIONS,
 	ccipEmbeddings,
 	mediaRegions,
 	mediaSources,
 	medias,
-} from "~/infrastructure/db/schema";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
-import { MediaRepository } from "~/infrastructure/db/repositories";
-import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
-import { MediaService } from "~/infrastructure/services/media-service";
+} from "@solid-imager/db/schema";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
+import { BulkOperationService } from "@solid-imager/backend/services/bulk-operation-service";
+import { MediaService } from "@solid-imager/backend/services/media-service";
 
 const MEDIA_NOT_FOUND_PATTERN = /Media.*not found/;
 

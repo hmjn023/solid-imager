@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMediaFileResponse } from "~/infrastructure/http/media-file-response";
+import { createMediaFileResponse } from "@solid-imager/backend/http/media-file-response";
 
 const fixture = new Blob(["0123456789"], { type: "video/mp4" });
 

@@ -91,7 +91,7 @@ describe("changed E2E tests", () => {
 		expect(only.app).toBe("tauri");
 		for (const web of [
 			"apps/server/src/routes/statistics.tsx",
-			"apps/server/src/infrastructure/api/app-router.ts",
+			"apps/server/src/infrastructure/api/http-handler.ts",
 			"bun.lock",
 		]) {
 			for (const files of [
@@ -108,6 +108,7 @@ describe("changed E2E tests", () => {
 	it("widens the selection for shared changes, removed specs and mixed projects", () => {
 		for (const file of [
 			"packages/ui/src/styles/theme.css",
+			"packages/backend/src/api/app-router.ts",
 			"apps/server/src/app.css",
 			"apps/server/src/tests/e2e/ui-gallery/video-player.webm",
 			"apps/server/src/tests/e2e/support/test.ts",
@@ -126,7 +127,7 @@ describe("changed E2E tests", () => {
 		).toEqual({ app: "all", components: [], fullTauri: true });
 		expect(
 			selectChangedTargets([
-				"apps/server/src/infrastructure/api/app-router.ts",
+				"apps/server/src/infrastructure/api/http-handler.ts",
 			]),
 		).toEqual({ app: "all", components: [] });
 	});

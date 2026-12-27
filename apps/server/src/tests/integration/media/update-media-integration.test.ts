@@ -2,10 +2,10 @@ import { TraversalError } from "arktype";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db/index";
-import { mediaSources, medias } from "~/infrastructure/db/schema";
-import { MediaRepository } from "~/infrastructure/db/repositories";
-import { MediaService } from "~/infrastructure/services/media-service";
+import { db } from "@solid-imager/backend/db";
+import { mediaSources, medias } from "@solid-imager/db/schema";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
+import { MediaService } from "@solid-imager/backend/services/media-service";
 
 const TEST_FILE_SIZE = 1024 * 1024;
 const TEST_UPDATED_SIZE = 2048 * 1024;

@@ -12,7 +12,7 @@ import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 
 async function source() {
 	const [s] = await db
@@ -34,7 +34,7 @@ oracleProperty({
 		authority: "#621",
 		limits: "One path, real PGlite transactions.",
 	},
-	owns: ["src/infrastructure/services/directory-sync-service.ts"],
+	owns: ["packages/backend/src/services/directory-sync-service.ts"],
 	histories: {
 		arbitrary: fc.array(
 			fc.constantFrom("claim", "upsert", "delete", "finish", "fail"),
@@ -133,7 +133,8 @@ it("rejects completion by an expired source owner", async () => {
 	await db.delete(mediaSources).where(eq(mediaSources.id, id));
 });
 it("serializes a directory scan against export and restore", async () => {
-	const { JobRepository } = await import("~/infrastructure/db/repositories");
+	const { JobRepository } =
+		await import("@solid-imager/backend/db/repositories");
 	const id = await source();
 	const claim = await claimSourceSync(db, id);
 	if (!claim) throw new Error("claim");

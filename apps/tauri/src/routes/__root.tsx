@@ -1,3 +1,4 @@
+import { searchState, setSearchState } from "@solid-imager/ui/search/state";
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
 import { t } from "@solid-imager/i18n";
 import { subscribeAllSourceEvents } from "~/hooks/use-media-source-events";
@@ -12,6 +13,8 @@ import {
 } from "@solid-imager/ui/media-runtime";
 import {
 	jobsQueryKeys,
+	searchQueryKeys,
+	sourceMediaQueryKeys,
 	readQueryData,
 	useObservedQuery,
 } from "@solid-imager/ui/query";
@@ -21,7 +24,7 @@ import {
 } from "@solid-imager/ui/router-status";
 import { Loading } from "solid-js";
 import { ShortcutPreferencesProvider } from "@solid-imager/ui/shortcuts";
-import { Toaster } from "@solid-imager/ui/toast";
+import { Toaster, toast } from "@solid-imager/ui/toast";
 import { triggerBlobDownload } from "@solid-imager/ui/utils";
 import {
 	type QueryClient,
@@ -37,7 +40,7 @@ import {
 import { PendingDownloadsIndicator } from "~/components/imports/pending-downloads-indicator";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
-import { orpc } from "~/infrastructure/api-clients/orpc-client";
+import { desktop, orpc } from "~/orpc-client";
 import { getApiDocsUrl } from "~/infrastructure/settings/server-settings";
 import {
 	buildMediaContentUrl,
@@ -72,31 +75,45 @@ function RootRouteComponent() {
 	const router = useRouter();
 	const mediaSources = useQuery(mediaSourcesQueryOptions);
 	useJobsQueryEvents((signal) => orpc.jobs.events(undefined, { signal }));
-	// Job events can refresh both counts while the first route is rendering.
-	// The sidebar can show the latest cached counts until the refresh settles.
-	const observeJobsBadge = (status: "active" | "failed") =>
-		useObservedQuery(() => ({
-			queryKey: [...jobsQueryKeys.all(), "badge", status],
-			meta: { showGlobalActivity: false },
-			queryFn: ({ signal }) =>
-				orpc.jobs.list({ status, limit: 1, offset: 0 }, { signal }),
-			staleTime: JOBS_BADGE_STALE_MS,
-			select: (response) => response.total,
-		}));
-	const activeJobsBadge = observeJobsBadge("active");
-	const failedJobsBadge = observeJobsBadge("failed");
-	const jobsCounts = () => ({
-		active: activeJobsBadge().data ?? 0,
-		failed: failedJobsBadge().data ?? 0,
-	});
+	const badge = useObservedQuery(() => ({
+		queryKey: [...jobsQueryKeys.all(), "badge"],
+		meta: { showGlobalActivity: false },
+		queryFn: ({ signal }) => orpc.jobs.badge(undefined, { signal }),
+		staleTime: JOBS_BADGE_STALE_MS,
+	}));
+	const jobsCounts = () => badge().data ?? { active: 0, failed: 0 };
 	const sourceData = () => readQueryData(mediaSources) ?? [];
 	const sourcePage = useSourcesPage({
 		actions: {
 			createMediaSource: (data: unknown) =>
 				createMediaSource(mediaSourceInfoSchema.assert(data)),
-			updateMediaSource: (id: string, data: unknown) =>
-				updateMediaSource(id, mediaSourceInfoSchema.assert(data)),
-			deleteMediaSource,
+			updateMediaSource: (id: string, data: unknown) => {
+				const source = mediaSourceInfoSchema.assert(data);
+				return updateMediaSource(
+					id,
+					desktop
+						? { name: source.name, description: source.description }
+						: source,
+				);
+			},
+			deleteMediaSource: async (id) => {
+				await deleteMediaSource(id);
+				if (!desktop) return;
+				if (searchState.selectedSource === id)
+					setSearchState((draft) => {
+						draft.selectedSource = "";
+						draft.offset = 0;
+					});
+				if (
+					router.state.location.pathname.split("/")[2] === id &&
+					router.state.location.pathname.startsWith("/sources/")
+				)
+					await navigate({ to: "/search", replace: true });
+				queryClient.removeQueries({
+					queryKey: sourceMediaQueryKeys.forSource(id),
+				});
+				void queryClient.invalidateQueries({ queryKey: searchQueryKeys.all() });
+			},
 			syncMediaSources,
 		},
 		queryClient,
@@ -108,6 +125,24 @@ function RootRouteComponent() {
 				.filter((id): id is string => Boolean(id)),
 	});
 
+	const addLocalFolder = async () => {
+		if (!desktop) return;
+		try {
+			const result = await desktop.addLocalFolder();
+			if (result === "cancelled") return;
+			if (result === "failed") {
+				toast.error(t("useSourcesPage.failedToSaveSource"));
+				return;
+			}
+			if (result === "existing")
+				toast.info(t("desktop.sourceAlreadyRegistered"));
+			await queryClient.invalidateQueries({
+				queryKey: mediaSourcesQueryOptions().queryKey,
+			});
+		} catch {
+			toast.error(t("useSourcesPage.failedToSaveSource"));
+		}
+	};
 	const mediaRuntime = {
 		contentUrl: buildMediaContentUrl,
 		thumbnailUrl: getThumbnailResource,
@@ -179,16 +214,23 @@ function RootRouteComponent() {
 			<Toaster />
 			<MediaRuntimeContext value={mediaRuntime}>
 				<AppShell
-					apiDocsHref={getApiDocsUrl()}
+					apiDocsHref={desktop ? undefined : getApiDocsUrl()}
 					jobsCounts={jobsCounts}
+					lockSourcePath={Boolean(desktop)}
 					mediaSources={sourceData}
 					onNavigate={(to) => void navigate({ to })}
-					renderPendingDownloadsIndicator={(compact) => (
-						<PendingDownloadsIndicator compact={compact()} />
-					)}
-					sourcePage={sourcePage}
+					renderPendingDownloadsIndicator={
+						desktop
+							? undefined
+							: (compact) => <PendingDownloadsIndicator compact={compact()} />
+					}
+					sourcePage={
+						desktop
+							? { ...sourcePage, handleAddSource: () => void addLocalFolder() }
+							: sourcePage
+					}
 					statusIndicator={<RouteTransitionIndicator />}
-					serverConnectionsHref="/servers"
+					serverConnectionsHref={desktop ? undefined : "/servers"}
 				>
 					<ApiActivityIndicator />
 					<MediaContentAccessContext

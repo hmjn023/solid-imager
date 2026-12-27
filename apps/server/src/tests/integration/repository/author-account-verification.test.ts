@@ -1,15 +1,15 @@
 import { createAuthorAccountVerificationService } from "@solid-imager/application/authors";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	authorAccounts,
 	authors,
 	mediaSources,
 	medias,
-} from "~/infrastructure/db/schema";
-import { AuthorRepository } from "~/infrastructure/db/repositories";
-import { AuthorService } from "~/infrastructure/services/author-service";
+} from "@solid-imager/db/schema";
+import { AuthorRepository } from "@solid-imager/backend/db/repositories";
+import { AuthorService } from "@solid-imager/backend/services/author-service";
 
 describe("manual X account confirmation", () => {
 	afterEach(async () => {

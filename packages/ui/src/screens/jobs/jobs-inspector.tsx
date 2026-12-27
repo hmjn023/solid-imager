@@ -8,6 +8,7 @@ import CircleAlert from "@lucide/solid/icons/triangle-exclamation-point";
 import {
 	canCancelJobType,
 	canRetryJob,
+	canResumeCancelledItems,
 	hasBatchTargetHistory,
 	isBatchParentJobType,
 	type JobDto,
@@ -102,6 +103,7 @@ export function JobsInspector(props: {
 		<aside
 			aria-label={t("jobsScreen.jobDetails")}
 			data-job-id={props.job?.id}
+			data-job-status={props.job?.status}
 			class="flex h-full min-h-0 min-w-0 flex-col bg-surface-subtle lg:border-l lg:border-border"
 		>
 			<Show when={props.job}>
@@ -201,6 +203,7 @@ export function JobsInspector(props: {
 											aria-busy={isCancelling()}
 											class="min-h-11 w-full sm:min-h-9 sm:w-auto"
 											disabled={isCancelling() || !!job().cancelRequestedAt}
+											data-job-action="cancel"
 											onClick={() => void cancel()}
 											variant="outline"
 										>
@@ -217,15 +220,19 @@ export function JobsInspector(props: {
 											aria-busy={isRetrying()}
 											class="min-h-11 w-full sm:min-h-9 sm:w-auto"
 											disabled={isRetrying()}
+											data-job-action="retry"
 											onClick={() => void retry()}
 											variant="outline"
 										>
 											<RotateCcw aria-hidden="true" size={15} />
 											{isRetrying()
 												? t("status.retrying")
-												: hasBatchTargetHistory(job().type, job().progress)
-													? t("jobsScreen.retryFailedStages")
-													: t("jobsScreen.retryJob")}
+												: job().status === "cancelled" &&
+													  canResumeCancelledItems(job().type, job().progress)
+													? t("jobsScreen.resumeRemaining")
+													: hasBatchTargetHistory(job().type, job().progress)
+														? t("jobsScreen.retryFailedStages")
+														: t("jobsScreen.retryJob")}
 										</Button>
 									</Show>
 								</div>

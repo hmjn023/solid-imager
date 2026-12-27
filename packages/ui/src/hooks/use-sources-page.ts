@@ -1,3 +1,4 @@
+import type { SourceSyncStatusEvent } from "@solid-imager/core/events";
 import { t } from "@solid-imager/i18n";
 import type { SourceSyncResult } from "@solid-imager/core/contract";
 import type {
@@ -7,6 +8,7 @@ import type {
 import type { QueryClient, QueryKey } from "@tanstack/solid-query";
 import { type Accessor, createSignal } from "solid-js";
 import { toast } from "../primitives/toast";
+import { sourceSyncError } from "../shared/source-sync-error";
 import { type RegisterEvents, useSourcesEvents } from "./use-sources-events";
 
 export type SourcesPageActions = {
@@ -25,6 +27,9 @@ export type UseSourcesPageOptions = {
 };
 
 export type UseSourcesPageResult = {
+	scanProgress?: Accessor<
+		ReadonlyMap<string, SourceSyncStatusEvent["progress"]>
+	>;
 	showFormModal: () => boolean;
 	setShowFormModal: (v: boolean) => void;
 	showDeleteModal: () => boolean;
@@ -59,8 +64,12 @@ export function useSourcesPage(
 	>(null);
 	const [isDeleting, setIsDeleting] = createSignal(false);
 	const [isSyncing, setIsSyncing] = createSignal(false);
+	const [scanProgress, setScanProgress] = createSignal(
+		new Map<string, SourceSyncStatusEvent["progress"]>(),
+	);
 	let deleting = false;
 	let syncing = false;
+	let manualIds = new Set<string>();
 
 	const invalidate = () => {
 		void queryClient.invalidateQueries({ queryKey: invalidateQueryKey });
@@ -72,6 +81,15 @@ export function useSourcesPage(
 				return options.registerEvents;
 			},
 			sourceIds: getSourceIds,
+			isManualSync: (id) => manualIds.has(id),
+			onStatus: ({ mediaSourceId, status, progress }) => {
+				setScanProgress((previous) => {
+					const next = new Map(previous);
+					if (status === "syncing") next.set(mediaSourceId, progress);
+					else next.delete(mediaSourceId);
+					return next;
+				});
+			},
 			queryClient,
 			queryKey: invalidateQueryKey,
 		});
@@ -146,6 +164,7 @@ export function useSourcesPage(
 			t("useSourcesPage.startingSyncForValue", { value0: String(source.name) }),
 		);
 		try {
+			manualIds.add(source.id);
 			const { results } = await actions.syncMediaSources([source.id]);
 			const result = results.find((item) => item.id === source.id);
 			if (!result || !result.success) {
@@ -155,7 +174,7 @@ export function useSourcesPage(
 					}),
 					{
 						description: String(
-							result?.error ??
+							sourceSyncError(result?.error) ??
 								t("useSourcesPage.noSynchronizationResultReturned"),
 						),
 					},
@@ -178,6 +197,7 @@ export function useSourcesPage(
 				},
 			);
 		} finally {
+			manualIds.clear();
 			syncing = false;
 			setIsSyncing(false);
 		}
@@ -195,6 +215,7 @@ export function useSourcesPage(
 			const ids = sources
 				.map((source) => source.id)
 				.filter((id): id is string => Boolean(id));
+			manualIds = new Set(ids);
 			const { results } = await actions.syncMediaSources(ids);
 			const completed = ids.filter((id) =>
 				results.some((result) => result.id === id && result.success),
@@ -215,12 +236,14 @@ export function useSourcesPage(
 				description: error instanceof Error ? error.message : String(error),
 			});
 		} finally {
+			manualIds.clear();
 			syncing = false;
 			setIsSyncing(false);
 		}
 	};
 
 	return {
+		scanProgress,
 		showFormModal,
 		setShowFormModal,
 		showDeleteModal,

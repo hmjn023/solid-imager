@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cpSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -24,3 +25,58 @@ const sharp = stage("sharp");
 for (const name of ["@img/colour", "detect-libc", "semver"]) stage(name, sharp);
 const binding = stage("@img/sharp-linux-x64", sharp);
 stage("@img/sharp-libvips-linux-x64", binding);
+
+// Ship the same ordered SQL migrations that the server applies.
+const migrations = join(output, "../drizzle");
+rmSync(migrations, { force: true, recursive: true });
+cpSync(join(import.meta.dir, "../../server/drizzle"), migrations, {
+	recursive: true,
+	filter: (path) => !path.endsWith(".json"),
+});
+
+// The inference subprocess resolves its native binding beside the bundled Bun entry.
+const worker = require.resolve("@solid-imager/backend/ai/inference-worker.cjs");
+const native = dirname(
+	require.resolve("dghs-imgutils-rs", { paths: [dirname(worker)] }),
+);
+cpSync(worker, join(output, "../inference-worker.cjs"));
+for (const file of [
+	"index.js",
+	"package.json",
+	"LICENSE",
+	"dghs-imgutils-rs.linux-x64-gnu.node",
+])
+	cpSync(join(native, file), join(output, "../_libs/dghs-imgutils-rs", file));
+
+// Extract only the CPU runtime and its notices. No Python installation is needed.
+const wheel = join(output, "../ort.whl");
+const url =
+	"https://files.pythonhosted.org/packages/96/eb/e6968f5e41aac3125f2ff5708855f09cb0b70d85ed3115b625b0b58305ba/onnxruntime-1.29.0-cp312-cp312-manylinux_2_28_x86_64.whl";
+const digest =
+	"2b80d8c7ec2cc7438e4da3760b88c24568cba72c9ace96d668800a6c79419acb";
+const cached = Bun.file(wheel);
+const bytes = (await cached.exists())
+	? await cached.arrayBuffer()
+	: await (async () => {
+			const response = await fetch(url);
+			if (!response.ok)
+				throw new Error("ONNX Runtime download failed: " + response.status);
+			return response.arrayBuffer();
+		})();
+if (new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== digest)
+	throw new Error(
+		"Invalid ONNX Runtime archive. Remove .runtime/ort.whl and rebuild.",
+	);
+if (!(await cached.exists())) await Bun.write(wheel, bytes);
+const runtime = join(output, "../_libs/onnxruntime");
+rmSync(runtime, { recursive: true, force: true });
+execFileSync("unzip", [
+	"-jq",
+	wheel,
+	"onnxruntime/capi/libonnxruntime.so.1.29.0",
+	"onnxruntime/capi/libonnxruntime_providers_shared.so",
+	"onnxruntime/LICENSE",
+	"onnxruntime/ThirdPartyNotices.txt",
+	"-d",
+	runtime,
+]);

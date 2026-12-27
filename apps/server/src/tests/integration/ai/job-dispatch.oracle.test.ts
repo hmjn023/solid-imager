@@ -4,15 +4,17 @@ import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { JobWorker } from "~/infrastructure/jobs/job-worker";
+import { db } from "@solid-imager/backend/db";
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
 import {
 	configureThumbnailJobHandlers,
 	processJob,
-} from "~/infrastructure/services/job-dispatch-service";
+} from "@solid-imager/backend/services/job-dispatch-service";
 const ccipHandler = vi.hoisted(() => vi.fn());
-vi.mock("~/infrastructure/jobs/ccip-jobs", async (importOriginal) => ({
-	...(await importOriginal<typeof import("~/infrastructure/jobs/ccip-jobs")>()),
+vi.mock("@solid-imager/backend/jobs/ccip-jobs", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@solid-imager/backend/jobs/ccip-jobs")
+	>()),
 	processCcipExtractionJob: ccipHandler,
 }));
 const repo = createRepositories(() => db, console).job;
@@ -50,7 +52,7 @@ oracleProperty({
 		authority: "Worker dispatch (#619)",
 		limits: "Small sibling batches in PGlite.",
 	},
-	owns: ["src/infrastructure/services/job-dispatch-service.ts#processJob"],
+	owns: ["packages/backend/src/services/job-dispatch-service.ts#processJob"],
 	histories: {
 		arbitrary: fc.array(
 			fc.constantFrom("unknown", "malformed", "missing", "chunk", "ambiguous"),

@@ -1,9 +1,9 @@
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { mkdir, writeFile, utimes, rm } from "node:fs/promises";
 import path from "node:path";
-import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
+import { getInputPath } from "@solid-imager/backend/services/job-transfer-storage";
 import { call } from "@orpc/server";
-import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
+import { jobsRouter } from "@solid-imager/backend/api/routers/jobs-router";
 import {
 	createRepositories,
 	retryStandaloneRun,
@@ -14,14 +14,14 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { services } from "~/infrastructure/service-registry";
-import { JobWorker } from "~/infrastructure/jobs/job-worker";
-import { processJob } from "~/infrastructure/services/job-dispatch-service";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
+import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 
 const extractBatch = vi.hoisted(() => vi.fn());
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: { extractBatch },
 }));
 const SOURCE = "11111111-1111-4111-8111-111111111111";
@@ -64,8 +64,8 @@ oracleProperty({
 			"PGlite, simulated inference and database deadlines. No actual waiting.",
 	},
 	owns: [
-		"src/infrastructure/jobs/job-worker.ts#processJob",
-		"src/infrastructure/jobs/ccip-jobs.ts#processCcipExtractionJob",
+		"packages/backend/src/jobs/job-worker.ts#JobWorker.processJob",
+		"packages/backend/src/jobs/ccip-jobs.ts#processCcipExtractionJob",
 	],
 	histories: {
 		arbitrary: fc.array(ACTIONS, { minLength: 1, maxLength: 14 }),
@@ -419,7 +419,7 @@ oracleProperty({
 		limits:
 			"Real PGlite partitions. PostgreSQL rehearsal covers simultaneous admissions.",
 	},
-	owns: ["src/infrastructure/api/routers/jobs-router.ts"],
+	owns: ["packages/backend/src/api/routers/jobs-router.ts"],
 	histories: {
 		arbitrary: fc.record({
 			type: fc.constantFrom(

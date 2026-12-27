@@ -11,8 +11,8 @@ import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { JobRepository } from "~/infrastructure/db/repositories";
+import { db } from "@solid-imager/backend/db";
+import { JobRepository } from "@solid-imager/backend/db/repositories";
 
 async function prepareImports() {
 	const state = await db.transaction((tx) => authority(tx, "imports"));
@@ -28,7 +28,7 @@ oracleProperty({
 		authority: "#621",
 		limits: "Isolated PGlite, quiesced writers.",
 	},
-	owns: ["src/infrastructure/jobs/download-jobs.ts"],
+	owns: ["packages/backend/src/jobs/download-jobs.ts"],
 	histories: {
 		arbitrary: fc.array(
 			fc.constantFrom("retry", "activate", "rollback", "retire"),
@@ -204,7 +204,7 @@ it.each(["tagging", "ccip", "thumbnail"] as const)(
 	async (kind) => {
 		const { mediaSources, medias } = await import("@solid-imager/db/schema");
 		const { queueFixedBatch } =
-			await import("~/infrastructure/services/ai-batch-targets");
+			await import("@solid-imager/backend/services/ai-batch-targets");
 		await db.delete(activeRuns);
 		await prepareImports();
 		let { state } = await db.transaction(inspectRuntime);

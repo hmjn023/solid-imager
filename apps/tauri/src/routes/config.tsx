@@ -2,11 +2,13 @@ import { configQueryKeys, toQueryUiState } from "@solid-imager/ui/query";
 import { ConfigStateScreen } from "@solid-imager/ui/screens/config";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import { createFileRoute } from "@tanstack/solid-router";
-import { orpc } from "~/infrastructure/api-clients/orpc-client";
+import { desktop, orpc } from "~/orpc-client";
+import { DesktopModels } from "~/components/desktop-models";
 import { configQueryOptions } from "~/queries";
 
 export const Route = createFileRoute("/config")({
 	loader: ({ context }) => {
+		if (desktop) return;
 		void context.queryClient.query(configQueryOptions()).then(
 			() => undefined,
 			() => undefined,
@@ -16,6 +18,7 @@ export const Route = createFileRoute("/config")({
 });
 
 function ConfigPage() {
+	if (desktop) return <DesktopModels models={desktop.models} />;
 	const configQuery = useQuery(configQueryOptions);
 	const queryClient = useQueryClient();
 	const state = () => toQueryUiState(configQuery);

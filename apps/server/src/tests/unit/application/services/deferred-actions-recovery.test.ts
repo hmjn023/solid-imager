@@ -18,33 +18,33 @@ const mocks = vi.hoisted(() => ({
 	deleteFile: vi.fn(),
 	deleteThumbnail: vi.fn(),
 }));
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: { publishSourceCommand: mocks.publish },
 }));
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	deleteThumbnail: mocks.deleteThumbnail,
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getMediaStorage: () => ({ deleteFile: mocks.deleteFile }),
 		getJobRepository: () => ({ enqueueMany: mocks.createJob }),
 	},
 }));
-vi.mock("~/infrastructure/jobs/tagging-jobs", () => ({
+vi.mock("@solid-imager/backend/jobs/tagging-jobs", () => ({
 	processBulkTaggingDispatchJob: vi.fn(),
 	processAutoTaggingJob: vi.fn(),
 }));
-vi.mock("~/infrastructure/jobs/ccip-jobs", () => ({
+vi.mock("@solid-imager/backend/jobs/ccip-jobs", () => ({
 	processBatchCcipDispatchJob: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/source-transfer-job-service", () => ({
+vi.mock("@solid-imager/backend/services/source-transfer-job-service", () => ({
 	processSourceExportJob: vi.fn(),
 	processSourceRestoreJob: vi.fn(),
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { error: vi.fn(), warn: vi.fn() },
 }));
-import { executeDeferredActions } from "~/infrastructure/services/job-dispatch-service";
+import { executeDeferredActions } from "@solid-imager/backend/services/job-dispatch-service";
 
 const sourceId = "11111111-1111-4111-8111-111111111111";
 const targetId = "22222222-2222-4222-8222-222222222222";

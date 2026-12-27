@@ -15,10 +15,17 @@ export const fetchServer: NonNullable<ClientOptions["fetch"]> = (url, init) =>
 				init?.redirect === "error" ? { ...init, maxRedirections: 0 } : init,
 			);
 
-export const client = createClient(appContract, {
-	url: getApiBaseUrl,
-	fetch: fetchServer,
-});
+export const desktop =
+	import.meta.env.MODE === "electrobun" ? window.solidImagerDesktop : undefined;
+if (import.meta.env.MODE === "electrobun" && !desktop)
+	throw new Error("Electrobun IPC unavailable");
+
+export const client =
+	desktop?.client ??
+	createClient(appContract, {
+		url: getApiBaseUrl,
+		fetch: fetchServer,
+	});
 export const orpc = client;
 
 export function configureApiBaseUrl(baseUrl: string): void {

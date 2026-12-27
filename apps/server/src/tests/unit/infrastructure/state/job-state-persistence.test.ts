@@ -1,6 +1,6 @@
 import { call } from "@orpc/server";
-import { notifyBatchState } from "~/infrastructure/events/batch-state";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { notifyBatchState } from "@solid-imager/backend/events/batch-state";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 import { randomUUID } from "node:crypto";
 import {
 	relations,
@@ -28,27 +28,23 @@ import { createTestDatabase } from "@solid-imager/db/testing";
 const state = vi.hoisted(() => ({
 	database: undefined as DrizzleExecutor | undefined,
 }));
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	get db() {
 		return state.database;
 	},
 }));
-vi.mock("~/infrastructure/db/index", () => ({
-	get db() {
-		return state.database;
-	},
-}));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
 const { processImportRequests, cancelImportRequests } =
-	await import("~/infrastructure/services/import-queue-service");
+	await import("@solid-imager/backend/services/import-queue-service");
 const { importDownloadJobId } =
-	await import("~/infrastructure/jobs/download-jobs");
+	await import("@solid-imager/backend/jobs/download-jobs");
 const { importsRouter } =
-	await import("~/infrastructure/api/routers/imports-router");
-const { jobsRouter } = await import("~/infrastructure/api/routers/jobs-router");
+	await import("@solid-imager/backend/api/routers/imports-router");
+const { jobsRouter } =
+	await import("@solid-imager/backend/api/routers/jobs-router");
 
 let client: { exec(text: string): Promise<unknown>; close(): Promise<void> };
 let database: DrizzleExecutor;

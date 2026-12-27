@@ -81,3 +81,4 @@ export type AppContractClient = RouterContractClient<AppContract>;
 
 export type { SourceSyncResult } from "./sources.contract";
 export { isDocumentedProcedure, isMcpEligibleProcedure } from "./publication";
+export type { DesktopBridge, DesktopQueries } from "./desktop";

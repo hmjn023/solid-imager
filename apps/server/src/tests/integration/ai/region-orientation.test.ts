@@ -6,9 +6,9 @@ import { medias, mediaSources } from "@solid-imager/db/schema";
 import sharp from "sharp";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { db } from "~/infrastructure/db";
-vi.mock("~/infrastructure/ai/native-inference-process", () => ({
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { db } from "@solid-imager/backend/db";
+vi.mock("@solid-imager/backend/ai/native-inference-process", () => ({
 	nativeInferenceProcess: {
 		async call(method: string, path: string) {
 			expect(method).toBe("detectPerson");

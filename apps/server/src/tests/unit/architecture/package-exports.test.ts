@@ -6,6 +6,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 const resolve = createRequire(import.meta.url).resolve;
 const packages = new URL("../../../../../../packages/", import.meta.url);
 const privateSubpaths = {
+	backend: ["src/api/app-router", "api/local-client"],
 	application: [
 		"services/media-query-service",
 		"services/media-transfer-service",

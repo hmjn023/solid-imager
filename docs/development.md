@@ -288,6 +288,16 @@ bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
 
 テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.7 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
 
+バックエンドの結合テストでは `apps/server`、`packages/backend`、`packages/db` をまたいで実装を検証するため、Oracles の `owns` はリポジトリルートを基準にします。通常の `bun run test` で固定シードとランダムシードの検証が走ります。次の例では、インポート用ルーターのコードを意図的に変えたケースを3件抽出し、既存のテストが違いを検出できるか調べます。
+
+```sh
+bunx --no-install oracle-gaps --package . --config apps/server/vitest.oracles.config.ts \
+  --tsconfig apps/server/tsconfig.json --source packages/backend/src/api/routers/imports-router.ts \
+  --seed 621 --contexts 1 --pool forks --sample 3
+```
+
+`--sample` を外すと対象ファイル全体を検査します。検出できなかった変更は出力先の `summary.md` で確認します。
+
 ## 通常テストの性能計測
 
 リポジトリルートで `time bun run test` を実行し、先行する文言検査、辞書、パッケージ境界、X のアクティビティのテストも含めた経過時間を測ります。実行順への依存は `bun run test --sequence.shuffle --sequence.seed=1897` で確認できます。
@@ -413,6 +423,27 @@ initServices();
 ```
 
 `initServices` はサービスと設定の登録用で、DB migration完了やworker起動までを保証する入口ではない。処理に必要なbootstrap順序は既存の同種スクリプトに合わせる。サービスを使わない単独スクリプトへ不要な初期化を追加しない。
+
+### バックエンドを組み込む場合
+
+サーバーと同じサービス一式を Bun プロセス内で使う場合は、`@solid-imager/backend` から `createBackend` を読み込む。PGlite を使う場合は起動前に `DB_HOST=pglite`、`PGLITE_DATA_DIR`、`CONFIG_PATH` を設定し、対象 DB に `db:migrate` を適用しておく。`start()` はスキーマを確認するが、自動で移行しない。
+
+```ts
+import { createBackend } from "@solid-imager/backend";
+
+const backend = createBackend({ backgroundWorker: false });
+try {
+	await backend.start();
+	const sources = await backend.client.sources.list();
+	console.log(sources.length);
+} finally {
+	await backend.close();
+}
+```
+
+`backend.client` は起動中の Bun プロセスから共有 oRPC ルーターを呼ぶ型付きクライアント。入力検証、出力検証、ライブラリ更新後のキャッシュ無効化を行う。呼び出しごとにヘッダーを渡すには `createBackend({ headers: () => new Headers(...) })` を使う。メディアリンクの基点は `mediaOrigin` で指定できる。既定の `views://mainview` でファイルを配信するにはホスト側の URL 処理が必要になる。
+
+既定ではジョブワーカー、辞書更新、起動時のメンテナンスとファイル監視が有効になる。上の例ではこれらを起動しない。HTTP の受付と終了シグナルの処理は呼び出し側が担当する。新規リクエストを止め、処理中のリクエストが完了してから `close()` を呼ぶと、バックグラウンド処理の終了を待って DB を解放する。DB とサービス登録はプロセス内で共有するため、同時に起動できるのは 1 インスタンスまで。終了後は同じインスタンスを再起動できる。
 
 ## パスエイリアスの解決
 

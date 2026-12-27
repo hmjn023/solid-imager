@@ -13,7 +13,7 @@ import type { Job } from "@solid-imager/core/jobs";
 import {
 	enqueueCharacterClustering,
 	processCharacterClusteringJob,
-} from "~/infrastructure/services/character-clustering-job-service";
+} from "@solid-imager/backend/services/character-clustering-job-service";
 
 describe("manager character clustering jobs", () => {
 	let root: string;

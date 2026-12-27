@@ -103,6 +103,9 @@ function SearchRoute() {
 		saveMediaContext(returnPath, context ?? [media]);
 	};
 	useMediaSourceEvents(() => controller.selectedSource() || "*", {
+		onSourceSyncStatus: ({ status }) => {
+			if (status !== "syncing") page.refreshSearchResults();
+		},
 		onMediaAdded: page.refreshSearchResults,
 		onMediaDeleted: page.refreshSearchResults,
 		onMediaChanged: page.refreshSearchResults,

@@ -14,6 +14,8 @@ export type {
 } from "../domain/tagging/schemas";
 export {
 	batchCcipExtractionRequestSchema,
+	batchTaggingRequestSchema,
+	similarMediaRequestSchema,
 	batchParentPayloadSchema,
 	ccipDifferenceResponseSchema,
 	ccipExtractionRequestSchema,

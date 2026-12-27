@@ -29,20 +29,20 @@ import {
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
-import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { db } from "~/infrastructure/db";
+import { PostgresCcipVectorStore } from "@solid-imager/backend/ai/postgres-ccip-vector-store";
+import { PostgresEmbeddingStore } from "@solid-imager/backend/ai/postgres-embedding-store";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { db } from "@solid-imager/backend/db";
 import {
 	DrizzleSourceRepository,
 	MediaRepository,
-} from "~/infrastructure/db/repositories";
-import { vectorInput } from "~/infrastructure/jobs/region-vectors";
-import { regionSource } from "~/infrastructure/services/region-source";
-import { readCurrentRegionAnchorVector } from "~/infrastructure/services/similar-regions";
+} from "@solid-imager/backend/db/repositories";
+import { vectorInput } from "@solid-imager/backend/jobs/region-vectors";
+import { regionSource } from "@solid-imager/backend/services/region-source";
+import { readCurrentRegionAnchorVector } from "@solid-imager/backend/services/similar-regions";
 
 let activeConfig = defaultAppConfig;
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: { getConfigService: () => ({ getConfig: () => activeConfig }) },
 }));
 

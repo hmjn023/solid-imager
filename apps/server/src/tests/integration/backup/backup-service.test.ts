@@ -10,8 +10,8 @@ import {
 	vi,
 } from "vitest";
 import { activeRuns as jobs } from "@solid-imager/db";
-import { db } from "~/infrastructure/db";
-import { services } from "~/infrastructure/service-registry";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
 import {
 	authorAccounts,
 	authors,
@@ -29,16 +29,16 @@ import {
 	projects,
 	tagDictionaryTags,
 	tags,
-} from "~/infrastructure/db/schema";
+} from "@solid-imager/db/schema";
 import {
 	AuthorRepository,
 	MediaRepository,
 	TagDictionaryRepository,
-} from "~/infrastructure/db/repositories";
-import { BackupService } from "~/infrastructure/services/backup-service";
+} from "@solid-imager/backend/db/repositories";
+import { BackupService } from "@solid-imager/backend/services/backup-service";
 
 // Mock external modules if necessary (e.g. storage driver, archiver)
-vi.mock("~/infrastructure/storage/factory", () => ({
+vi.mock("@solid-imager/backend/storage/factory", () => ({
 	getDriver: vi.fn().mockReturnValue({
 		get: vi.fn().mockResolvedValue(Buffer.from("mock-content")),
 		put: vi.fn().mockResolvedValue(undefined),

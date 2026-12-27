@@ -12,7 +12,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { sql } from "drizzle-orm";
 import sharp from "sharp";
-import { createPglite } from "../../src/infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 
 export function dataset(size: number, seed: number, sources = 2) {
 	const id = (n: number) =>

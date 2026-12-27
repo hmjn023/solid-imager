@@ -4,7 +4,7 @@ import {
 	useBatchJobEvents as useBatchJobEventsShared,
 } from "@solid-imager/ui/jobs";
 import type { Accessor } from "solid-js";
-import { orpc } from "~/infrastructure/api-clients/orpc-client";
+import { orpc } from "~/orpc-client";
 
 export function useBatchJobEvents(
 	activeJobId: Accessor<string | null>,

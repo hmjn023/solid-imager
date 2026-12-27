@@ -5,7 +5,7 @@ import {
 } from "@solid-imager/core/search";
 import { imageEmbeddings } from "@solid-imager/db/schema";
 import type { DrizzleExecutor } from "@solid-imager/db";
-import { PostgresEmbeddingStore } from "../../src/infrastructure/ai/postgres-embedding-store";
+import { PostgresEmbeddingStore } from "@solid-imager/backend/ai/postgres-embedding-store";
 import type { Dataset } from "./data";
 import type { Report } from "./report";
 

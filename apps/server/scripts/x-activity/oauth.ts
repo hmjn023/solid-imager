@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { type } from "arktype";
-import { logger } from "../../src/infrastructure/logger";
+import { logger } from "@solid-imager/backend/logger";
 
 const tokenSchema = type({
 	access_token: "string",

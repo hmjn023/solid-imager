@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 
 it("backfills tag frequencies and keeps them equal to live document counts", async () => {
 	const client = createPglite();

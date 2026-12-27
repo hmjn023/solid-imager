@@ -16,12 +16,12 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
-import * as schema from "~/infrastructure/db/schema";
+import { PostgresCcipVectorStore } from "@solid-imager/backend/ai/postgres-ccip-vector-store";
+import * as schema from "@solid-imager/db/schema";
 import {
 	countCcipTargets,
 	countTaggingTargets,
-} from "~/infrastructure/services/ai-batch-targets";
+} from "@solid-imager/backend/services/ai-batch-targets";
 
 const mocks = vi.hoisted(() => ({
 	database: undefined as any,
@@ -31,28 +31,28 @@ const mocks = vi.hoisted(() => ({
 	info: vi.fn(),
 	error: vi.fn(),
 }));
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	get db() {
 		return mocks.database;
 	},
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: { getJobRepository: () => mocks.repository },
 }));
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: { getMetadataMany: mocks.getMetadataMany },
 }));
-vi.mock("~/infrastructure/services/tagging-service", () => ({
+vi.mock("@solid-imager/backend/services/tagging-service", () => ({
 	taggingService: {},
 }));
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: { publishJob: mocks.publishJob },
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: mocks.info, error: mocks.error },
 }));
-import { processBulkTaggingDispatchJob } from "~/infrastructure/jobs/tagging-jobs";
-import { processBatchCcipDispatchJob } from "~/infrastructure/jobs/ccip-jobs";
+import { processBulkTaggingDispatchJob } from "@solid-imager/backend/jobs/tagging-jobs";
+import { processBatchCcipDispatchJob } from "@solid-imager/backend/jobs/ccip-jobs";
 
 describe("AI batch target counts", () => {
 	type TestDatabase = Awaited<ReturnType<typeof createTestDatabase>>;

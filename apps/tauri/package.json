@@ -15,6 +15,7 @@
     "build": "bun run tauri:build",
     "dev:web": "vite --host 0.0.0.0 --port 1420",
     "build:web": "vite build",
+    "build:desktop": "vite build --mode electrobun --outDir ../desktop/.runtime/spa --emptyOutDir",
     "preview": "vite preview",
     "tauri:dev": "WEBKIT_DISABLE_DMABUF_RENDERER=1 bun x tauri dev",
     "tauri:build": "bun run build:web",

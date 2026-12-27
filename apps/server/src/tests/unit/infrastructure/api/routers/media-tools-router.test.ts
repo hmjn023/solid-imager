@@ -4,15 +4,15 @@ import type {
 	SimilarMediaSearchResponse,
 } from "@solid-imager/core/media";
 import { expect, it, vi } from "vitest";
-import { mediaToolsRouter } from "~/infrastructure/api/routers/media-tools-router";
-import { ccipVectorService } from "~/infrastructure/services/ccip-vector-service";
+import { mediaToolsRouter } from "@solid-imager/backend/api/routers/media-tools-router";
+import { ccipVectorService } from "@solid-imager/backend/services/ccip-vector-service";
 
 const { searchText } = vi.hoisted(() => ({ searchText: vi.fn() }));
 
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: { searchSimilar: vi.fn() },
 }));
-vi.mock("~/infrastructure/services/embedding-search-service", () => ({
+vi.mock("@solid-imager/backend/services/embedding-search-service", () => ({
 	getEmbeddingSearchService: () => ({ searchText }),
 }));
 

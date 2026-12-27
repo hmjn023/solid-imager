@@ -1,7 +1,7 @@
 import { sourceEventSchema } from "@solid-imager/core/events";
 import { type } from "arktype";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 
 const cleanups: Array<() => void> = [];
 

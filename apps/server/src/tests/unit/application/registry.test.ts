@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ServiceRegistry } from "~/infrastructure/service-registry";
+import { ServiceRegistry } from "@solid-imager/backend/service-registry";
 
-vi.mock("~/infrastructure/services/media-service", () => {
+vi.mock("@solid-imager/backend/services/media-service", () => {
 	throw new Error("Resetting the registry must not load concrete services");
 });
 

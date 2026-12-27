@@ -1,28 +1,30 @@
 import { call } from "@orpc/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { sourcesRouter } from "~/infrastructure/api/routers/sources-router";
-import { DirectorySyncService } from "~/infrastructure/services/directory-sync-service";
-import { FileWatcherService } from "~/infrastructure/jobs/file-watcher-service";
-import { MediaSourceService } from "~/infrastructure/services/media-source-service";
+import { sourcesRouter } from "@solid-imager/backend/api/routers/sources-router";
+import { DirectorySyncService } from "@solid-imager/backend/services/directory-sync-service";
+import { FileWatcherService } from "@solid-imager/backend/jobs/file-watcher-service";
+import { MediaSourceService } from "@solid-imager/backend/services/media-source-service";
 
-vi.mock("~/infrastructure/api/routers/jobs-router", () => ({
+vi.mock("@solid-imager/backend/api/routers/jobs-router", () => ({
 	toJobDto: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/directory-sync-service", () => ({
+vi.mock("@solid-imager/backend/services/directory-sync-service", () => ({
 	DirectorySyncService: { syncMediaSource: vi.fn() },
 }));
-vi.mock("~/infrastructure/jobs/file-watcher-service", () => ({
-	FileWatcherService: { stopMonitoring: vi.fn() },
+vi.mock("@solid-imager/backend/jobs/file-watcher-service", () => ({
+	FileWatcherService: { stopMonitoring: vi.fn(), startMonitoring: vi.fn() },
 }));
-vi.mock("~/infrastructure/services/media-source-service", () => ({
+vi.mock("@solid-imager/backend/services/media-source-service", () => ({
 	MediaSourceService: { deleteSource: vi.fn() },
 }));
-vi.mock("~/infrastructure/services/job-transfer-storage", () => ({
+vi.mock("@solid-imager/backend/services/job-transfer-storage", () => ({
 	persistJobInput: vi.fn(),
 }));
-vi.mock("~/infrastructure/service-registry", () => ({ services: {} }));
-vi.mock("~/infrastructure/db/repositories", () => ({ allocateJobId: vi.fn() }));
-vi.mock("~/infrastructure/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@solid-imager/backend/service-registry", () => ({ services: {} }));
+vi.mock("@solid-imager/backend/db/repositories", () => ({
+	allocateJobId: vi.fn(),
+}));
+vi.mock("@solid-imager/backend/logger", () => ({ logger: { error: vi.fn() } }));
 
 const first = "11111111-1111-4111-8111-111111111111";
 const second = "22222222-2222-4222-8222-222222222222";
@@ -110,6 +112,18 @@ describe("source deletion monitoring fence", () => {
 		stopping.resolve();
 		await deleting;
 		expect(MediaSourceService.deleteSource).toHaveBeenCalledExactlyOnceWith(
+			first,
+		);
+	});
+
+	it("restores monitoring if the database rejects deletion", async () => {
+		vi.mocked(MediaSourceService.deleteSource).mockRejectedValueOnce(
+			new Error("write failed"),
+		);
+		await expect(call(sourcesRouter.delete, { id: first })).rejects.toThrow(
+			"write failed",
+		);
+		expect(FileWatcherService.startMonitoring).toHaveBeenCalledExactlyOnceWith(
 			first,
 		);
 	});

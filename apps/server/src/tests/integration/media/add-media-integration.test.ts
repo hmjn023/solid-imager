@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db/index";
-import type { NewMedia } from "~/infrastructure/db/schema";
-import { mediaSources, medias } from "~/infrastructure/db/schema";
-import { MediaRepository } from "~/infrastructure/db/repositories";
+import { db } from "@solid-imager/backend/db";
+import type { NewMedia } from "@solid-imager/db/schema";
+import { mediaSources, medias } from "@solid-imager/db/schema";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
 
 const TEST_FILE_SIZE = 1024 * 1024;
 const TEST_WIDTH = 800;

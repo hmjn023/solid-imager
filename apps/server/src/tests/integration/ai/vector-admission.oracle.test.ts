@@ -1,10 +1,10 @@
 import { retireTestJobs } from "@solid-imager/db/testing";
-import { prepareVectorAttempt } from "~/infrastructure/jobs/vector-attempt";
+import { prepareVectorAttempt } from "@solid-imager/backend/jobs/vector-attempt";
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { JobOutputError, requireJobTransaction } from "@solid-imager/db";
 import { eq } from "drizzle-orm";
-import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
-import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
+import { PostgresCcipVectorStore } from "@solid-imager/backend/ai/postgres-ccip-vector-store";
+import { PostgresEmbeddingStore } from "@solid-imager/backend/ai/postgres-embedding-store";
 import {
 	CCIP_MODEL,
 	CCIP_EMBEDDING_VERSION,
@@ -24,10 +24,10 @@ import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { beforeAll, expect, it } from "vitest";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
-import { db } from "~/infrastructure/db";
-import { services } from "~/infrastructure/service-registry";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { jobsRouter } from "@solid-imager/backend/api/routers/jobs-router";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
 
 const repositories = createRepositories(() => db, console);
 const repo = repositories.job;
@@ -78,8 +78,8 @@ oracleProperty({
 			"One media, sequential requests. Concurrent admission is tested on PostgreSQL.",
 	},
 	owns: [
-		"src/infrastructure/api/routers/ai-router.ts#startCcipExtraction",
-		"src/infrastructure/api/routers/ai-router.ts#startEmbeddingExtraction",
+		"packages/backend/src/api/routers/ai-router.ts#startCcipExtraction",
+		"packages/backend/src/api/routers/ai-router.ts#startEmbeddingExtraction",
 	],
 	histories: {
 		arbitrary: fc.array(action, { minLength: 2, maxLength: 12 }),
@@ -286,8 +286,8 @@ oracleProperty({
 		limits: "PGlite with synthetic vectors, no inference or filesystem writes.",
 	},
 	owns: [
-		"src/infrastructure/ai/postgres-ccip-vector-store.ts#upsertMany",
-		"src/infrastructure/ai/postgres-embedding-store.ts#upsert",
+		"packages/backend/src/ai/postgres-ccip-vector-store.ts#PostgresCcipVectorStore.upsertMany",
+		"packages/backend/src/ai/postgres-embedding-store.ts#PostgresEmbeddingStore.upsert",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -462,8 +462,8 @@ oracleProperty({
 		limits: "PGlite, real vector stores, synthetic inference.",
 	},
 	owns: [
-		"src/infrastructure/ai/postgres-ccip-vector-store.ts#upsertMany",
-		"src/infrastructure/ai/postgres-embedding-store.ts#upsert",
+		"packages/backend/src/ai/postgres-ccip-vector-store.ts#PostgresCcipVectorStore.upsertMany",
+		"packages/backend/src/ai/postgres-embedding-store.ts#PostgresEmbeddingStore.upsert",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -620,7 +620,9 @@ oracleProperty({
 		limits:
 			"Two successful inferences, optionally a third failed inference, using PGlite.",
 	},
-	owns: ["src/infrastructure/ai/postgres-ccip-vector-store.ts#upsertMany"],
+	owns: [
+		"packages/backend/src/ai/postgres-ccip-vector-store.ts#PostgresCcipVectorStore.upsertMany",
+	],
 	histories: {
 		arbitrary: fc.record({
 			failed: fc.boolean(),

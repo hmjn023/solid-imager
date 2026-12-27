@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import { vi } from "vitest";
-import type { Media, MediaSource, NewMedia } from "~/infrastructure/db/schema";
+import type { Media, MediaSource, NewMedia } from "@solid-imager/db/schema";
 
 let nextBitmapSlot = 1;
 let mockDbState: { mediaSources: MediaSource[]; medias: Media[] };

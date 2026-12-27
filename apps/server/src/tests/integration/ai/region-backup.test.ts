@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call } from "@orpc/server";
 import { mediaDumpItemSchema } from "@solid-imager/core/media";
-import { importsRouter } from "~/infrastructure/api/routers/imports-router";
+import { importsRouter } from "@solid-imager/backend/api/routers/imports-router";
 import {
 	authorAccounts,
 	authors,
@@ -19,9 +19,9 @@ import { eq, inArray } from "drizzle-orm";
 import sharp from "sharp";
 import { it, expect } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { db } from "~/infrastructure/db";
-import { BackupService } from "~/infrastructure/services/backup-service";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { db } from "@solid-imager/backend/db";
+import { BackupService } from "@solid-imager/backend/services/backup-service";
 
 it("replays region collections only for the original owner and remaps account-backed legacy authors", async () => {
 	initServices();

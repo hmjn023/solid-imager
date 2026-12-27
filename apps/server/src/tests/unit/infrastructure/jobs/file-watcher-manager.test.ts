@@ -1,13 +1,17 @@
+import { mkdtemp, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 import { EventEmitter } from "node:events";
 import chokidar, { type FSWatcher } from "chokidar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FileWatcherManager } from "~/infrastructure/jobs/file-watcher-manager";
+import { FileWatcherManager } from "@solid-imager/backend/jobs/file-watcher-manager";
 
 vi.mock("chokidar", () => ({ default: { watch: vi.fn() } }));
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: { publishSource: vi.fn() },
 }));
-vi.mock("~/infrastructure/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@solid-imager/backend/logger", () => ({ logger: { error: vi.fn() } }));
 
 const callbacks = () => ({
 	onAdd: vi.fn(async () => {}),
@@ -41,6 +45,64 @@ afterEach(async () => {
 });
 
 describe("watcher lifecycle ownership", () => {
+	it("distinguishes a file deletion from loss of the entire root", async () => {
+		const root = await mkdtemp(join(tmpdir(), "source-root-"));
+		const handlers = callbacks();
+		const id = sourceId(crypto.randomUUID());
+		await FileWatcherManager.start(id, root, handlers);
+		handles[0].emit("unlink", join(root, "one.png"));
+		await vi.waitFor(() =>
+			expect(handlers.onDelete).toHaveBeenCalledWith("one.png"),
+		);
+		await rmdir(root);
+		handles[0].emit("unlink", join(root, "two.png"));
+		handles[0].emit("unlink", join(root, "three.png"));
+		await vi.waitFor(() =>
+			expect(RealtimeEventBus.publishSource).toHaveBeenCalledOnce(),
+		);
+		await FileWatcherManager.stopAll();
+		expect(handlers.onDelete).toHaveBeenCalledOnce();
+	});
+
+	it("watches a selected root below a hidden parent and skips hidden children", async () => {
+		const root = "/home/user/.app/library";
+		await FileWatcherManager.start(
+			sourceId("hidden-parent"),
+			root,
+			callbacks(),
+		);
+		const ignored = vi.mocked(chokidar.watch).mock.calls[0][1]?.ignored;
+		if (typeof ignored !== "function")
+			throw new Error("Expected a relative path filter");
+		expect(ignored(root)).toBe(false);
+		expect(ignored(root + "/art/image.png")).toBe(false);
+		expect(ignored(root + "/art/.cache/image.png")).toBe(true);
+		expect(ignored(root + "/.metadata")).toBe(true);
+	});
+
+	it("stops pending starts and drains active file callbacks before shutdown", async () => {
+		const handlers = callbacks();
+		const gate = Promise.withResolvers<void>();
+		handlers.onAdd.mockReturnValueOnce(gate.promise);
+		await FileWatcherManager.start(sourceId("active"), "/active", handlers);
+		handles[0].emit("add", "/active/file.png");
+		autoReady = false;
+		const starting = FileWatcherManager.start(
+			sourceId("waiting"),
+			"/waiting",
+			callbacks(),
+		);
+		await vi.waitFor(() => expect(handles).toHaveLength(2));
+		const closed = vi.fn();
+		const closing = FileWatcherManager.stopAll().then(closed);
+		expect(await starting).toBe(false);
+		expect(closed).not.toHaveBeenCalled();
+		gate.resolve();
+		await closing;
+		expect(handles[0].close).toHaveBeenCalledOnce();
+		expect(handles[1].close).toHaveBeenCalledOnce();
+	});
+
 	it("waits for initial watcher readiness before reporting a successful start", async () => {
 		autoReady = false;
 		const starting = FileWatcherManager.start(

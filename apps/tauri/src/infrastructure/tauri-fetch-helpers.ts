@@ -31,5 +31,7 @@ export async function fetchAsBlobUrl(
 
 /** Uses browser fetch for the development proxy and Tauri HTTP for remote servers. */
 export function getApiFetch() {
-	return isDevelopmentProxy() ? fetch : tauriFetch;
+	return import.meta.env.MODE === "electrobun" || isDevelopmentProxy()
+		? fetch
+		: tauriFetch;
 }

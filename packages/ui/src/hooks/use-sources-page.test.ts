@@ -76,7 +76,12 @@ describe("source synchronization feedback", () => {
 			expect(toast.success).not.toHaveBeenCalled();
 			expect(toast.error).toHaveBeenCalledExactlyOnceWith(
 				"oneの同期に失敗しました",
-				{ description: outcome.error },
+				{
+					description:
+						failureKind === "fatal"
+							? "フォルダにアクセスできません。場所と権限を確認して再同期してください。"
+							: "スキャンに失敗しました。ファイルを確認して再同期してください。",
+				},
 			);
 			expect(invalidate).toHaveBeenCalledOnce();
 			expect(page.isSyncing()).toBe(false);
@@ -128,6 +133,22 @@ describe("source synchronization feedback", () => {
 });
 
 describe("source deletion confirmation", () => {
+	it("keeps the confirmation open for retry after deletion fails", async () => {
+		const { actions, page, invalidate } = setup();
+		vi.mocked(actions.deleteMediaSource).mockRejectedValueOnce(
+			new Error("busy"),
+		);
+		page.handleDeleteSource(source("one"));
+		flush();
+		await page.handleDeleteConfirm("one");
+		flush();
+		expect(page.showDeleteModal()).toBe(true);
+		expect(page.isDeleting()).toBe(false);
+		expect(invalidate).not.toHaveBeenCalled();
+		expect(toast.error).toHaveBeenCalledOnce();
+		await page.handleDeleteConfirm("one");
+		expect(invalidate).toHaveBeenCalledOnce();
+	});
 	it("ignores duplicate confirm calls while deletion is in flight", async () => {
 		const { actions, page, invalidate } = setup();
 		const request = Promise.withResolvers<unknown>();

@@ -1,0 +1,437 @@
+import {
+	reserveStage,
+	renewStage,
+	forgetStage,
+	STAGE_DIRECTORY,
+} from "./media-stage";
+import { publishWithJournal } from "./media-publication";
+import { trackPublishedLink } from "./publication";
+import fs from "node:fs/promises";
+import path from "node:path";
+import type {
+	IMediaStorage,
+	MediaMetadata,
+	MediaStorageResult,
+} from "@solid-imager/core/ports";
+import { MediaFileConflictError } from "@solid-imager/core/errors";
+import type { conflictSchema } from "@solid-imager/core/media";
+import { getErrorMessage } from "@solid-imager/core/utils";
+import { logger } from "../logger";
+import { getImageMetadata } from "../processing/bun-image";
+
+/**
+ * Resolves a path safely, ensuring it remains within the base path.
+ * Prevents path traversal attacks.
+ */
+export function resolveSafePath(basePath: string, targetPath: string): string {
+	const resolvedPath = path.resolve(basePath, targetPath);
+	const absoluteBase = path.resolve(basePath);
+
+	if (
+		resolvedPath !== absoluteBase &&
+		!resolvedPath.startsWith(absoluteBase + path.sep)
+	) {
+		throw new Error(`Invalid path: ${targetPath}`);
+	}
+	return resolvedPath;
+}
+
+async function publishMediaFile(
+	targetPath: string,
+	contents: Blob | ArrayBuffer | Uint8Array,
+	overwrite: boolean | undefined,
+	publish: (
+		metadata: MediaMetadata,
+		commit: () => Promise<void>,
+		stagedPath: string,
+		stageId?: string,
+	) => Promise<void>,
+	journal?: { sourceId: string; basePath: string },
+): Promise<MediaMetadata> {
+	const parent = path.dirname(targetPath);
+	const staging = await fs.mkdtemp(path.join(parent, ".solid-imager-"));
+	const stagedPath = path.join(staging, path.basename(targetPath));
+
+	let stageId: string | undefined;
+	let stop: (() => void) | undefined;
+	try {
+		if (journal) {
+			stageId = await reserveStage(journal.sourceId, journal.basePath, staging);
+			stop = renewStage(stageId);
+		}
+		await Bun.write(stagedPath, contents);
+		const metadata = await ServerMediaStorage.getFileMetadata(stagedPath);
+		// Existing readers keep the previous inode while new readers get the entire replacement.
+		await publish(
+			metadata,
+			async () => {
+				if (overwrite) {
+					await fs.rename(stagedPath, targetPath);
+				} else {
+					await fs.link(stagedPath, targetPath);
+					trackPublishedLink(stagedPath, targetPath);
+				}
+			},
+			stagedPath,
+			stageId,
+		);
+		return metadata;
+	} finally {
+		stop?.();
+		await fs
+			.rm(staging, { force: true, recursive: true })
+			.then(() => (stageId ? forgetStage(stageId) : undefined))
+			.catch((err) => {
+				logger.warn({ err, staging }, "Failed to remove staged media");
+			});
+	}
+}
+
+export const ServerMediaStorage: IMediaStorage = {
+	async saveFile(
+		basePath: string,
+		file: { name: string; arrayBuffer(): Promise<ArrayBuffer | Uint8Array> },
+		options: Parameters<IMediaStorage["saveFile"]>[2],
+	): Promise<MediaStorageResult> {
+		const uploadRequest = options;
+		let targetFileName = uploadRequest.filename || file.name;
+
+		let targetFilePath = resolveSafePath(basePath, targetFileName);
+		let relativeFilePath = path.relative(basePath, targetFilePath);
+		let conflict: typeof conflictSchema.infer | undefined;
+
+		// Handle file name conflicts
+		let counter = 0;
+		while (
+			await fs
+				.stat(targetFilePath)
+				.then(() => true)
+				.catch(() => false)
+		) {
+			if (uploadRequest.overwrite) {
+				break; // Overwrite existing file
+			}
+
+			if (!uploadRequest.autoIncrement) {
+				throw new MediaFileConflictError(relativeFilePath);
+			}
+
+			counter++;
+			const ext = path.extname(file.name);
+			const base = path.basename(file.name, ext);
+			targetFileName = `${base}_${counter}${ext}`;
+			targetFilePath = resolveSafePath(basePath, targetFileName);
+			relativeFilePath = path.relative(basePath, targetFilePath);
+			conflict = {
+				existingFile: path.relative(
+					basePath,
+					resolveSafePath(basePath, uploadRequest.filename || file.name),
+				),
+				suggestedName: targetFileName,
+			};
+		}
+
+		const metadata = await publishMediaFile(
+			targetFilePath,
+			await file.arrayBuffer(),
+			uploadRequest.overwrite,
+			(metadata, commit, stagedPath, stageId) =>
+				publishWithJournal(
+					stageId,
+					stagedPath,
+					{
+						...metadata,
+						filePath: relativeFilePath,
+						fileName: targetFileName,
+						conflict,
+					},
+					options,
+					commit,
+				),
+			options.recovery && { sourceId: options.recovery.sourceId, basePath },
+		).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "EEXIST")
+				throw new MediaFileConflictError(relativeFilePath);
+			throw error;
+		});
+		return {
+			filePath: relativeFilePath,
+			fileName: targetFileName,
+			...metadata,
+			conflict,
+		};
+	},
+
+	async deleteFile(basePath: string, filePath: string): Promise<void> {
+		const fullPath = resolveSafePath(basePath, filePath);
+
+		// Check if exists
+		try {
+			await fs.unlink(fullPath);
+		} catch (error: unknown) {
+			if (
+				error &&
+				typeof error === "object" &&
+				"code" in error &&
+				error.code === "ENOENT"
+			) {
+				return; // Already deleted
+			}
+			throw error;
+		}
+	},
+
+	async getFile(basePath: string, filePath: string): Promise<Uint8Array> {
+		const fullPath = resolveSafePath(basePath, filePath);
+		return await Bun.file(fullPath).bytes();
+	},
+
+	async scanDirectory(basePath: string): Promise<string[]> {
+		const files: string[] = [];
+		const queue: string[] = [basePath];
+		let head = 0;
+
+		while (head < queue.length) {
+			const dir = queue[head++];
+
+			// Periodically clear processed entries to prevent unbounded memory growth
+			if (head > 100) {
+				queue.splice(0, head);
+				head = 0;
+			}
+
+			try {
+				const dirents = await fs.readdir(dir, { withFileTypes: true });
+				for (const dirent of dirents) {
+					const res = path.resolve(dir, dirent.name);
+					if (dirent.isDirectory()) {
+						if (!STAGE_DIRECTORY.test(dirent.name)) queue.push(res);
+					} else {
+						// Video checkpoints live beside published files so hard links stay on one filesystem.
+						if (
+							!/^\.[a-f0-9-]{36}-(?:vx-\d+-\d+|ugoira-[a-f0-9-]{36})\.mp4$/i.test(
+								dirent.name,
+							)
+						)
+							files.push(res);
+					}
+				}
+			} catch (_e) {
+				// Ignore errors
+			}
+		}
+
+		return files;
+	},
+
+	async getFileMetadata(fullPath: string): Promise<MediaMetadata> {
+		const stats = await fs.stat(fullPath);
+		const ext = path.extname(fullPath).toLowerCase();
+
+		// Video formats
+		if ([".mp4", ".webm", ".mov", ".mkv", ".avi"].includes(ext)) {
+			const { getFfmpeg } = await import("../utils/ffmpeg");
+			const ffmpeg = getFfmpeg();
+
+			return new Promise<MediaMetadata & { duration?: number }>(
+				(resolve, reject) => {
+					ffmpeg.ffprobe(fullPath, (err, videoData) => {
+						if (err) {
+							reject(
+								new Error(
+									`Could not extract video metadata for ${fullPath}: ${getErrorMessage(err)}`,
+								),
+							);
+							return;
+						}
+
+						// Find video stream
+						const videoStream = videoData.streams.find(
+							(s) => s.codec_type === "video",
+						);
+						if (!(videoStream?.width && videoStream?.height)) {
+							reject(
+								new Error(
+									`No video stream found or missing dimensions for ${fullPath}`,
+								),
+							);
+							return;
+						}
+
+						resolve({
+							width: videoStream.width,
+							height: videoStream.height,
+							size: stats.size,
+							createdAt: stats.birthtime,
+							modifiedAt: stats.mtime,
+							duration: videoData.format.duration,
+						});
+					});
+				},
+			);
+		}
+
+		// Audio formats
+		if ([".mp3", ".wav", ".ogg", ".m4a"].includes(ext)) {
+			return {
+				width: 0,
+				height: 0,
+				size: stats.size,
+				createdAt: stats.birthtime,
+				modifiedAt: stats.mtime,
+			};
+		}
+
+		// Image formats (try Bun.Image, then sharp, then ffprobe for misidentified videos)
+		try {
+			const metadata = await getImageMetadata(fullPath);
+
+			if (metadata.width && metadata.height) {
+				return {
+					width: metadata.width,
+					height: metadata.height,
+					size: stats.size,
+					createdAt: stats.birthtime,
+					modifiedAt: stats.mtime,
+				};
+			}
+		} catch {
+			// Both image decoders failed — possibly a video with an image extension, fall through to ffprobe
+		}
+
+		// Fallback: try ffprobe for video files that were misidentified as images
+		try {
+			const { getFfmpeg, resolveFfmpegPath } = await import("../utils/ffmpeg");
+			await resolveFfmpegPath();
+			const ffmpeg = getFfmpeg();
+
+			return new Promise<MediaMetadata>((resolve, reject) => {
+				ffmpeg.ffprobe(fullPath, (err, probeData) => {
+					if (err) {
+						reject(
+							new Error(
+								`Could not extract media metadata for ${fullPath}: ${getErrorMessage(err)}`,
+							),
+						);
+						return;
+					}
+
+					const videoStream = probeData.streams.find(
+						(s) => s.codec_type === "video",
+					);
+					if (videoStream?.width && videoStream?.height) {
+						resolve({
+							width: videoStream.width,
+							height: videoStream.height,
+							size: stats.size,
+							createdAt: stats.birthtime,
+							modifiedAt: stats.mtime,
+						});
+						return;
+					}
+
+					// No video stream found — maybe it's audio
+					if (probeData.streams.length > 0) {
+						resolve({
+							width: 0,
+							height: 0,
+							size: stats.size,
+							createdAt: stats.birthtime,
+							modifiedAt: stats.mtime,
+						});
+						return;
+					}
+
+					reject(
+						new Error(`Could not extract media dimensions for ${fullPath}`),
+					);
+				});
+			});
+		} catch {
+			throw new Error(`Could not extract media dimensions for ${fullPath}`);
+		}
+	},
+
+	async copyFile(
+		sourcePath: string,
+		targetBasePath: string,
+		options: Parameters<IMediaStorage["copyFile"]>[2],
+	): Promise<MediaStorageResult> {
+		const uploadRequest = options;
+		const sourceFileName = path.basename(sourcePath);
+		let targetFileName = uploadRequest.filename || sourceFileName;
+
+		let targetFilePath = resolveSafePath(targetBasePath, targetFileName);
+		let relativeFilePath = path.relative(targetBasePath, targetFilePath);
+		let conflict: typeof conflictSchema.infer | undefined;
+
+		// Handle file name conflicts
+		let counter = 0;
+		while (
+			await fs
+				.stat(targetFilePath)
+				.then(() => true)
+				.catch(() => false)
+		) {
+			if (uploadRequest.overwrite) {
+				break; // Overwrite existing file
+			}
+
+			if (!uploadRequest.autoIncrement) {
+				conflict = {
+					existingFile: relativeFilePath,
+					suggestedName: "",
+				};
+				throw new Error("File already exists and overwrite is not allowed.");
+			}
+
+			counter++;
+			const ext = path.extname(sourceFileName);
+			const base = path.basename(sourceFileName, ext);
+			targetFileName = `${base}_${counter}${ext}`;
+			targetFilePath = resolveSafePath(targetBasePath, targetFileName);
+			relativeFilePath = path.relative(targetBasePath, targetFilePath);
+			conflict = {
+				existingFile: path.relative(
+					targetBasePath,
+					resolveSafePath(
+						targetBasePath,
+						uploadRequest.filename || sourceFileName,
+					),
+				),
+				suggestedName: targetFileName,
+			};
+		}
+
+		const metadata = await publishMediaFile(
+			targetFilePath,
+			Bun.file(sourcePath),
+			uploadRequest.overwrite,
+			(metadata, commit) => commit(),
+		).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === "EEXIST")
+				throw new MediaFileConflictError(relativeFilePath);
+			throw error;
+		});
+		return {
+			filePath: relativeFilePath,
+			fileName: targetFileName,
+			...metadata,
+			conflict,
+		};
+	},
+
+	async moveFile(
+		basePath: string,
+		sourcePath: string,
+		targetPath: string,
+	): Promise<void> {
+		const fullSourcePath = resolveSafePath(basePath, sourcePath);
+		const fullTargetPath = resolveSafePath(basePath, targetPath);
+
+		const targetDir = path.dirname(fullTargetPath);
+		await fs.mkdir(targetDir, { recursive: true });
+
+		await fs.rename(fullSourcePath, fullTargetPath);
+	},
+};

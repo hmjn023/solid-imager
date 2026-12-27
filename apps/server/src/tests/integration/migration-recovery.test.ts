@@ -5,7 +5,7 @@ import { relations } from "@solid-imager/db";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { it, expect } from "vitest";
-import { createPglite } from "../../infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 import { MIGRATIONS_DIR } from "../paths";
 import { oldSchema, rehearse, seed, snapshot } from "../rehearsal/migration";
 

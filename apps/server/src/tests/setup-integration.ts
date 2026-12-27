@@ -194,8 +194,7 @@ const { mockDbFactory, currentDatabase } = vi.hoisted(() => {
 	};
 });
 
-vi.mock("~/infrastructure/db", mockDbFactory);
-vi.mock("~/infrastructure/db/index", mockDbFactory);
+vi.mock("@solid-imager/backend/db", mockDbFactory);
 
 afterAll(async () => {
 	const instance = await currentDatabase();

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { MediaRepository } from "~/infrastructure/db/repositories";
+import { db } from "@solid-imager/backend/db";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
 import {
 	characterIps,
 	authors,
@@ -16,7 +16,7 @@ import {
 	mediaSources,
 	tags,
 	type NewMedia,
-} from "~/infrastructure/db/schema";
+} from "@solid-imager/db/schema";
 
 describe("Related media relation queries", () => {
 	const sourceIds = [randomUUID(), randomUUID()];

@@ -1,12 +1,12 @@
-import * as claimGuard from "~/infrastructure/jobs/claim-guard";
+import * as claimGuard from "@solid-imager/backend/jobs/claim-guard";
 import {
 	processDownloadJob,
 	queueDownloadJobs,
-} from "~/infrastructure/jobs/download-jobs";
+} from "@solid-imager/backend/jobs/download-jobs";
 import {
 	AuthorRepository,
 	JobRepository,
-} from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -23,17 +23,17 @@ import {
 	mediaProcessingStates,
 } from "@solid-imager/db/schema";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db";
-import { withJobExecutor } from "~/infrastructure/db/executor";
-import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
-import { MediaService } from "~/infrastructure/services/media-service";
-import { recoverMediaPublications } from "~/infrastructure/services/recover-media-publications";
-import { reserveStage } from "~/infrastructure/storage/media-stage";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { db } from "@solid-imager/backend/db";
+import { withJobExecutor } from "@solid-imager/backend/db/executor";
+import { MediaProcessingService } from "@solid-imager/backend/services/media-processing-service";
+import { MediaService } from "@solid-imager/backend/services/media-service";
+import { recoverMediaPublications } from "@solid-imager/backend/services/recover-media-publications";
+import { reserveStage } from "@solid-imager/backend/storage/media-stage";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 import {
 	reserveImportFiles,
 	runImportSubmission,
-} from "~/infrastructure/services/import-submission";
+} from "@solid-imager/backend/services/import-submission";
 
 beforeAll(initServices);
 const png = Buffer.from(
@@ -92,7 +92,7 @@ oracleProperty({
 			"Real temporary filesystem and PGlite rollback. The PostgreSQL rehearsal additionally kills the process.",
 	},
 	owns: [
-		"src/infrastructure/services/recover-media-publications.ts#recoverMediaPublications",
+		"packages/backend/src/services/recover-media-publications.ts#recoverMediaPublications",
 	],
 	histories: {
 		arbitrary: fc.constantFrom(...scenarios),

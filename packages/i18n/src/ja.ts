@@ -974,6 +974,7 @@ export const ja = defineLocale({
 		"ジョブを再取得するか一覧から別のジョブを選択してください。",
 	"jobsScreen.retryFailedJobs": "失敗したジョブを再試行",
 	"jobsScreen.retryFailedStages": "失敗した工程を再実行",
+	"jobsScreen.resumeRemaining": "未完了の処理を再開",
 	"jobsScreen.cancelledCount": "キャンセル {count}件",
 	"jobsScreen.cancelImportBatch": "一括取り込みをキャンセル",
 	"jobsScreen.chooseRetryFile": "{filename} のファイルを再選択",
@@ -2020,6 +2021,13 @@ export const ja = defineLocale({
 	"sourceList.noSourcesYet": "ソースはまだありません",
 	"sourceList.notSynced": "未同期",
 	"sourceList.sources": "ソース",
+	"sourceList.unavailable":
+		"フォルダにアクセスできません。場所と権限を確認して再同期してください。",
+	"sourceList.retrySync":
+		"スキャンに失敗しました。ファイルを確認して再同期してください。",
+	"sourceFormModal.metadataOnly":
+		"名前と説明を変更できます。フォルダの場所は変更できません。",
+	"sourceList.progress": "スキャン中 {processed} / {total} 件",
 	"sourceList.sync": "同期",
 	"sourceList.syncError": "同期エラー",
 	"sourceList.syncing": "同期中",
@@ -2234,6 +2242,19 @@ export const ja = defineLocale({
 	"useSourcesPage.failedToDeleteSource": "ソースの削除に失敗しました",
 	"useSourcesPage.failedToDeleteSourceValue":
 		"ソースの削除に失敗しました: {value0}",
+	"desktop.models": "AIモデル",
+	"desktop.modelsHint":
+		"初回のAI処理時に必要なモデルをHugging Faceから取得します。ここで事前にダウンロードすることもできます。",
+	"desktop.modelSize": "{size} MB",
+	"desktop.ready": "利用可能",
+	"desktop.failed": "取得失敗。通信と空き容量を確認してください",
+	"desktop.missing": "未取得",
+	"desktop.downloading": "ダウンロード中 {percent}%",
+	"desktop.download": "ダウンロード",
+	"desktop.removeModel": "モデルを削除",
+	"desktop.modelError":
+		"操作に失敗しました。実行中のジョブがあれば完了後に再試行してください。",
+	"desktop.sourceAlreadyRegistered": "このフォルダはすでに登録されています",
 	"useSourcesPage.failedToSaveSource": "ソースの保存に失敗しました",
 	"useSourcesPage.failedToSaveSourceValue":
 		"ソースの保存に失敗しました: {value0}",

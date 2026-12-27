@@ -10,9 +10,9 @@ import {
 	createPixivSessions,
 	readPixivBookmarkToken,
 	verifyPixivAccount,
-} from "~/infrastructure/services/pixiv-sessions";
-import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
-import { servePixivAnimation } from "~/infrastructure/services/pixiv-animation";
+} from "@solid-imager/backend/services/pixiv-sessions";
+import { viewerRouter } from "@solid-imager/backend/api/routers/viewer-router";
+import { servePixivAnimation } from "@solid-imager/backend/services/pixiv-animation";
 
 function accountResponse(userId: string | number | null, token?: string) {
 	return Response.json({

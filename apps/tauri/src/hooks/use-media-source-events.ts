@@ -7,7 +7,7 @@ import {
 	useMediaSourceEvents as useMediaSourceEventsShared,
 } from "@solid-imager/ui/source-events";
 import { type Accessor, createMemo, merge } from "solid-js";
-import { orpc } from "~/infrastructure/api-clients/orpc-client";
+import { desktop, orpc } from "~/orpc-client";
 
 export type {
 	AllJobsCompletedEvent,
@@ -25,6 +25,7 @@ export type {
 type MediaSourceEventsOptions = Omit<UseMediaSourceEventsOptions, "transport">;
 
 export const subscribeAllSourceEvents =
+	desktop?.subscribeSources ??
 	createSharedEventSubscription<SourceEvent>((signal) =>
 		orpc.sources.events({ id: "*" }, { signal }),
 	);
@@ -39,6 +40,29 @@ export function createTauriTransport(
 	return createMemo(() => {
 		const id = mediaSourceId();
 		if (id === "*") return ALL_SOURCE_TRANSPORT;
+		if (desktop)
+			return {
+				listen(handler: (event: SourceEvent) => void) {
+					return subscribeAllSourceEvents((event) => {
+						if (!id) return;
+						const data = event.data;
+						if (
+							"mediaSourceId" in data &&
+							data.mediaSourceId &&
+							data.mediaSourceId !== id
+						)
+							return;
+						if (
+							"sourceId" in data &&
+							data.sourceId &&
+							data.sourceId !== id &&
+							data.targetId !== id
+						)
+							return;
+						handler(event);
+					});
+				},
+			};
 		return createSourceEventTransport(
 			() => id,
 			(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),

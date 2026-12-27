@@ -8,8 +8,8 @@ import {
 	importWorkOwner,
 	type RunServices,
 } from "@solid-imager/core/jobs";
-import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
-import { runImportSubmission } from "~/infrastructure/services/import-submission";
+import { listBatchTargets } from "@solid-imager/backend/services/job-batch-targets";
+import { runImportSubmission } from "@solid-imager/backend/services/import-submission";
 import {
 	type DrizzleExecutor,
 	requireJobTransaction,
@@ -28,9 +28,9 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { PostgresEmbeddingStore } from "~/infrastructure/ai/postgres-embedding-store";
+import { PostgresEmbeddingStore } from "@solid-imager/backend/ai/postgres-embedding-store";
 import { createTestDatabase } from "@solid-imager/db/testing";
-import * as schema from "~/infrastructure/db/schema";
+import * as schema from "@solid-imager/db/schema";
 
 const mocks = vi.hoisted(() => ({
 	database: undefined as any,
@@ -40,26 +40,26 @@ const mocks = vi.hoisted(() => ({
 	info: vi.fn(),
 	error: vi.fn(),
 }));
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	get db() {
 		return mocks.database;
 	},
 }));
-vi.mock("~/infrastructure/db/repositories", () => ({
+vi.mock("@solid-imager/backend/db/repositories", () => ({
 	get JobRepository() {
 		return mocks.repository;
 	},
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: { getJobRepository: () => mocks.repository },
 }));
-vi.mock("~/infrastructure/services/embedding-search-service", () => ({
+vi.mock("@solid-imager/backend/services/embedding-search-service", () => ({
 	getEmbeddingSearchService: () => ({ extract: mocks.extract }),
 }));
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: { publishJob: mocks.publishJob },
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: mocks.info, error: mocks.error },
 }));
 import {
@@ -67,7 +67,7 @@ import {
 	queueEmbeddingBatch,
 	processEmbeddingBatchJob,
 	processEmbeddingExtractionJob,
-} from "~/infrastructure/jobs/embedding-jobs";
+} from "@solid-imager/backend/jobs/embedding-jobs";
 
 const sourceId = "11111111-1111-4111-8111-111111111111";
 const otherSourceId = "44444444-4444-4444-8444-444444444444";

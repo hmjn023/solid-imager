@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 const IMAGE_WIDTH = 12;
 const IMAGE_HEIGHT = 8;

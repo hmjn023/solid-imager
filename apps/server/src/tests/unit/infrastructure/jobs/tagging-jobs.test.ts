@@ -3,7 +3,7 @@ import type { RunServices } from "@solid-imager/core/jobs";
 import {
 	processAutoTaggingJob,
 	processBulkTaggingDispatchJob,
-} from "~/infrastructure/jobs/tagging-jobs";
+} from "@solid-imager/backend/jobs/tagging-jobs";
 
 const createIfUnique = vi.fn();
 const incrementProgress = vi.fn();
@@ -40,30 +40,30 @@ const jobRepository: RunServices = {
 	requeueStaleInProgress: vi.fn(),
 };
 
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getJobRepository: () => jobRepository,
 	},
 }));
 
-vi.mock("~/infrastructure/services/tagging-service", () => ({
+vi.mock("@solid-imager/backend/services/tagging-service", () => ({
 	taggingService: {
 		getTagsForMedia: (...args: Parameters<typeof getTagsForMedia>) =>
 			getTagsForMedia(...args),
 	},
 }));
 
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	db: {},
 }));
 
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: {
 		publishJob: (...args: Parameters<typeof publishJob>) => publishJob(...args),
 	},
 }));
 
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: {
 		error: vi.fn(),
 		info: vi.fn(),

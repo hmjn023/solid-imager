@@ -1,13 +1,13 @@
-import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
+import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
-import { reserveImportFiles } from "~/infrastructure/services/import-submission";
-import { getInputPath } from "~/infrastructure/services/job-transfer-storage";
+import { reserveImportFiles } from "@solid-imager/backend/services/import-submission";
+import { getInputPath } from "@solid-imager/backend/services/job-transfer-storage";
 import type { IMediaStorage } from "@solid-imager/core/ports";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
-import { trackPublishedLink } from "~/infrastructure/storage/publication";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
+import { trackPublishedLink } from "@solid-imager/backend/storage/publication";
 import { sql, eq } from "drizzle-orm";
 import { readImportBatch } from "@solid-imager/core/jobs";
-import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
+import { withClaimWrite } from "@solid-imager/backend/jobs/claim-guard";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,15 +18,15 @@ import { mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { getExecutor } from "~/infrastructure/db/executor";
-import { processDownloadJob } from "~/infrastructure/jobs/download-jobs";
+import { db } from "@solid-imager/backend/db";
+import { getExecutor } from "@solid-imager/backend/db/executor";
+import { processDownloadJob } from "@solid-imager/backend/jobs/download-jobs";
 import {
 	replayImportSubmission,
 	submitBatchUpload,
-} from "~/infrastructure/services/import-submission-retry";
+} from "@solid-imager/backend/services/import-submission-retry";
 
-vi.mock("~/infrastructure/storage/server-media-storage", () => ({
+vi.mock("@solid-imager/backend/storage/server-media-storage", () => ({
 	ServerMediaStorage: {
 		getFileMetadata: async () => ({
 			width: 1,
@@ -41,10 +41,10 @@ const { upload, register } = vi.hoisted(() => ({
 	upload: vi.fn(),
 	register: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/media-service", () => ({
+vi.mock("@solid-imager/backend/services/media-service", () => ({
 	MediaService: { uploadMedia: upload },
 }));
-vi.mock("~/infrastructure/services/media-processing-service", () => ({
+vi.mock("@solid-imager/backend/services/media-processing-service", () => ({
 	MediaProcessingService: { registerAndProcess: register },
 }));
 const repos = createRepositories(getExecutor, console);
@@ -191,8 +191,8 @@ oracleProperty({
 			"Real PGlite transactions and download files; simulated upload storage and interrupted registration.",
 	},
 	owns: [
-		"src/infrastructure/jobs/download-jobs.ts#processDownloadJob",
-		"src/infrastructure/services/import-submission-retry.ts#replayImportSubmission",
+		"packages/backend/src/jobs/download-jobs.ts#processDownloadJob",
+		"packages/backend/src/services/import-submission-retry.ts#replayImportSubmission",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -253,7 +253,7 @@ oracleProperty({
 		limits:
 			"pg_locks on one PGlite connection. The PostgreSQL rehearsal races a separate cancelling session.",
 	},
-	owns: ["src/infrastructure/jobs/claim-guard.ts#withClaimWrite"],
+	owns: ["packages/backend/src/jobs/claim-guard.ts#withClaimWrite"],
 	histories: {
 		arbitrary: fc.constantFrom(
 			"processMedia",
@@ -325,8 +325,8 @@ oracleProperty({
 			"PGlite and local hard links, with lease expiry injected at the final claim check.",
 	},
 	owns: [
-		"src/infrastructure/jobs/claim-guard.ts#withClaimWrite",
-		"src/infrastructure/storage/publication.ts#trackPublishedLink",
+		"packages/backend/src/jobs/claim-guard.ts#withClaimWrite",
+		"packages/backend/src/storage/publication.ts#trackPublishedLink",
 	],
 	histories: {
 		arbitrary: fc.record({ reject: fc.boolean(), replace: fc.boolean() }),
@@ -423,7 +423,7 @@ oracleProperty({
 			"Real local rename and PGlite reservation, metadata extraction and registration are simulated.",
 	},
 	owns: [
-		"src/infrastructure/services/import-submission-retry.ts#submitBatchUpload",
+		"packages/backend/src/services/import-submission-retry.ts#submitBatchUpload",
 	],
 	histories: {
 		arbitrary: fc.constantFrom("cancel", "expire", "valid"),
@@ -438,8 +438,8 @@ oracleProperty({
 	model: (state) => (state === "valid" ? ["new", 1, true] : ["old", 0, false]),
 	driver: async (state, observe) => {
 		const { ServerMediaStorage: storage } = await vi.importActual<
-			typeof import("~/infrastructure/storage/server-media-storage")
-		>("~/infrastructure/storage/server-media-storage");
+			typeof import("@solid-imager/backend/storage/server-media-storage")
+		>("@solid-imager/backend/storage/server-media-storage");
 		const name = crypto.randomUUID() + ".txt";
 		const target = path.join(dir, name);
 		await fs.writeFile(target, "old");

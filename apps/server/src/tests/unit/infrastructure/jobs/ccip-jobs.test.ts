@@ -3,7 +3,7 @@ import type { RunServices } from "@solid-imager/core/jobs";
 import {
 	processBatchCcipDispatchJob,
 	processCcipExtractionJob,
-} from "~/infrastructure/jobs/ccip-jobs";
+} from "@solid-imager/backend/jobs/ccip-jobs";
 
 const publishJob = vi.fn();
 const extract = vi.fn();
@@ -40,13 +40,13 @@ const jobRepository: RunServices = {
 	requeueStaleInProgress: vi.fn(),
 };
 
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getJobRepository: () => jobRepository,
 	},
 }));
 
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: {
 		extract: (...args: Parameters<typeof extract>) => extract(...args),
 		extractBatch: (...args: Parameters<typeof extractBatch>) =>
@@ -54,20 +54,20 @@ vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: {
 		publishJob: (...args: Parameters<typeof publishJob>) => publishJob(...args),
 	},
 }));
 
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: {
 		info: vi.fn(),
 		error: (...args: Parameters<typeof loggerError>) => loggerError(...args),
 	},
 }));
 
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	db: {},
 }));
 

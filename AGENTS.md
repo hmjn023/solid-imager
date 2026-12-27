@@ -27,10 +27,10 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 
 - **UIデザインシステム:** [./DESIGN.md](./DESIGN.md)（実装前に参照し、`bun run design:lint` で検証）
 - **API仕様:** [OpenAPI 仕様](./apps/server/public/openapi.json) に対応する HTTP API は `/api`。型付きクライアントには `OpenAPILink` を使う。Scalar API Reference は `/docs/scalar`。
-- **API契約:** `packages/core/src/domain/contract/`（Server実装の集約は `apps/server/src/infrastructure/api/app-router.ts`）
+- **API契約:** `packages/core/src/domain/contract/`（共有実装の集約は `packages/backend/src/api/app-router.ts`）
 - **Tauri SPA:** [`./apps/tauri/src/`](./apps/tauri/src/)、Rust側は [`./apps/tauri/src-tauri/`](./apps/tauri/src-tauri/)
 - **Web UI実装状況:** [`./REPORT.md`](./REPORT.md)
-- **DBスキーマ:** `packages/db/src/schema.ts` (`apps/server/src/infrastructure/db/schema.ts` は再 export)
+- **DBスキーマ:** `packages/db/src/schema.ts` (公開入口は `@solid-imager/db/schema`)
 - **開発・管理スクリプト:** [docs/development.md](docs/development.md)（セットアップ、Bun実行、サービス初期化、パス解決）
 - **CLI開発:** [apps/cli/README.md](apps/cli/README.md)
 - **ブラウザ拡張開発:** [apps/xtracter/README.md](apps/xtracter/README.md)
@@ -40,6 +40,8 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 ### プロジェクト構成
 
 - **`apps/server`**: `@solid-imager/server` (TanStack Start + oRPC)
+- **`apps/desktop`**: `@solid-imager/desktop` (Electrobun 配布検証)
+- **`packages/backend`**: `@solid-imager/backend` (共有 oRPC ルーター、DB 接続、ServiceRegistry、ジョブ、ファイル監視)
 - **`apps/tauri`**: `@solid-imager/tauri` (Tauri + 独立 SPA)
 - **`apps/cli`**: `@solid-imager/cli` (Bun compileによるシングルバイナリ)
 - **`apps/xtracter`**: ブラウザ拡張機能
@@ -52,7 +54,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 
 ### サーバー内部構成 (`apps/server/src/`)
 
-- `infrastructure/`: API実装・router集約・ServiceRegistry、File System、AI連携、Job Queue、server固有のDB wiring。
+- `infrastructure/`: HTTP・MCPの受付、共有バックエンドの起動、server固有のサービスとDB管理。
 - `presentation/`: ルート定義, グローバルストア。
 - `components/`, `routes/`, `hooks/`: UIおよびルーティング関連。
 
@@ -68,7 +70,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 
 - すべてのワークスペースは内部利用とし、`package.json` に `"private": true` を設定する。
 - 境界をまたぐimportは `package.json` の `exports`、パッケージ内は相対import。TypeScript・Vite・Vitestでworkspace解決を共用する。
-- 実行用アプリは `apps/*`、共有機能は `packages/*`。router実装はserver内、クライアントの契約型は `@solid-imager/core/contract` から取得する。
+- 実行用アプリは `apps/*`、共有機能は `packages/*`。oRPC router実装は `packages/backend` 内、クライアントの契約型は `@solid-imager/core/contract` から取得する。
 - ドメイン型・schema・portは `@solid-imager/core/media` など機能別入口、HTTPパスは `@solid-imager/core/http` を使う。
 - ユースケースへ必要なrepository操作だけを渡し、serverでapplication factoryに依存を注入する。用途別port・移行先は[パッケージ境界](docs/architecture/workspace-public-api.md)を参照。
 - DB組み立ては `@solid-imager/db` の `createRepositories`、テーブルは `@solid-imager/db/schema`。

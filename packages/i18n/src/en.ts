@@ -979,6 +979,7 @@ export const en = defineMessages({
 		"Reload the job or select another one from the list.",
 	"jobsScreen.retryFailedJobs": "Retry failed jobs",
 	"jobsScreen.retryFailedStages": "Retry failed stages",
+	"jobsScreen.resumeRemaining": "Resume unfinished work",
 	"jobsScreen.cancelledCount": "Cancelled: {count}",
 	"jobsScreen.cancelImportBatch": "Cancel batch import",
 	"jobsScreen.chooseRetryFile": "Choose replacement file for {filename}",
@@ -2026,6 +2027,12 @@ export const en = defineMessages({
 	"sourceList.noSourcesYet": "No sources yet",
 	"sourceList.notSynced": "Not synced",
 	"sourceList.sources": "Sources",
+	"sourceList.unavailable":
+		"Cannot access the folder. Check its location and permissions, then sync again.",
+	"sourceList.retrySync": "Scan failed. Check the files and sync again.",
+	"sourceFormModal.metadataOnly":
+		"Edit the name and description. The folder location is read-only.",
+	"sourceList.progress": "Scanning {processed} / {total}",
 	"sourceList.sync": "Sync",
 	"sourceList.syncError": "Sync error",
 	"sourceList.syncing": "Syncing",
@@ -2234,6 +2241,19 @@ export const en = defineMessages({
 	"useSourcesPage.failedToDeleteSource": "Failed to delete source",
 	"useSourcesPage.failedToDeleteSourceValue":
 		"Failed to delete source: {value0}",
+	"desktop.models": "AI models",
+	"desktop.modelsHint":
+		"Models are downloaded from Hugging Face on first use. You can also download them here in advance.",
+	"desktop.modelSize": "{size} MB",
+	"desktop.ready": "Ready",
+	"desktop.failed": "Download failed. Check your connection and free space.",
+	"desktop.missing": "Not installed",
+	"desktop.downloading": "Downloading {percent}%",
+	"desktop.download": "Download",
+	"desktop.removeModel": "Delete model",
+	"desktop.modelError":
+		"Operation failed. Wait for running jobs to finish and try again.",
+	"desktop.sourceAlreadyRegistered": "This folder is already registered",
 	"useSourcesPage.failedToSaveSource": "Failed to save source",
 	"useSourcesPage.failedToSaveSourceValue": "Failed to save source: {value0}",
 	"useSourcesPage.failedToSyncAllSources": "Failed to sync all sources",

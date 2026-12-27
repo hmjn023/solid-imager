@@ -4,10 +4,10 @@ import {
 	closeConnection,
 	createConnection,
 } from "~/infrastructure/db/connection";
-import { resolvePostgresDriver } from "~/infrastructure/db/postgres-driver";
+import { resolvePostgresDriver } from "@solid-imager/backend/db/postgres-driver";
 
 // File locking uses real processes in pglite-migration-recovery.oracle.test.ts.
-vi.mock("~/infrastructure/db/pglite-lock", () => ({
+vi.mock("@solid-imager/backend/db/pglite-lock", () => ({
 	lockPgliteDirectory: () => vi.fn(),
 }));
 

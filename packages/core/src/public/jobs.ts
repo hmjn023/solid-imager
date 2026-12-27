@@ -20,6 +20,8 @@ export {
 	jobProgressSchema,
 	isBatchParentJobType,
 	jobIdRequestSchema,
+	batchTargetsInputSchema,
+	retryJobRequestSchema,
 	jobListRequestSchema,
 	jobStatusSchema,
 	jobTerminalStatusSchema,

@@ -19,20 +19,20 @@ import {
 	ccipEmbeddings,
 	CCIP_VECTOR_DIMENSIONS,
 } from "@solid-imager/db/schema";
-import { db } from "~/infrastructure/db";
-import { JobWorker } from "~/infrastructure/jobs/job-worker";
+import { db } from "@solid-imager/backend/db";
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
 import {
 	JobRepository,
 	MediaProcessingRepository as states,
-} from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 import {
 	mediaTasks,
 	requestMediaProcessing,
-} from "~/infrastructure/jobs/media-tasks";
+} from "@solid-imager/backend/jobs/media-tasks";
 import {
 	getThumbnailPath,
 	queueThumbnailGeneration,
-} from "~/infrastructure/jobs/thumbnails";
+} from "@solid-imager/backend/jobs/thumbnails";
 
 const config = structuredClone(defaultAppConfig);
 const source = crypto.randomUUID(),
@@ -45,7 +45,7 @@ let thumbnailError = false;
 let lastForce: boolean | undefined;
 let lastSkip: boolean | undefined;
 
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
 			getConfig: () => config,
@@ -62,7 +62,7 @@ vi.mock("~/infrastructure/service-registry", () => ({
 		}),
 	},
 }));
-vi.mock("~/infrastructure/processing/image-processor", () => ({
+vi.mock("@solid-imager/backend/processing/image-processor", () => ({
 	ImageProcessor: {
 		generateThumbnail: async (from: string, to: string) => {
 			if (thumbnailError) throw new Error("EACCES");
@@ -70,7 +70,7 @@ vi.mock("~/infrastructure/processing/image-processor", () => ({
 		},
 	},
 }));
-vi.mock("~/infrastructure/services/tagging-service", () => ({
+vi.mock("@solid-imager/backend/services/tagging-service", () => ({
 	taggingService: {
 		getTagsForMedia: async (
 			_: string,
@@ -90,7 +90,7 @@ vi.mock("~/infrastructure/services/tagging-service", () => ({
 		},
 	},
 }));
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: {
 		computeRecord: async (
 			mediaSourceId: string,
@@ -146,7 +146,7 @@ oracleProperty({
 		authority: "#620",
 		limits: "PGlite and filesystem with deterministic extractors.",
 	},
-	owns: ["src/infrastructure/jobs/media-tasks.ts"],
+	owns: ["packages/backend/src/jobs/media-tasks.ts"],
 	histories: {
 		arbitrary: fc.record({
 			tag: fc.boolean(),
@@ -287,8 +287,8 @@ it("keeps EmbeddingGemma separate and shares the caller transaction", async () =
 	}
 });
 
-import { processMediaTicket as runTicket } from "~/infrastructure/jobs/media-tickets";
-import { processJob } from "~/infrastructure/services/job-dispatch-service";
+import { processMediaTicket as runTicket } from "@solid-imager/backend/jobs/media-tickets";
+import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 function processMediaTicket(job: Job, output: JobOutput) {
 	return processJob(job, undefined, output, runTicket).then((result) => {
 		expect(result).toBeUndefined();
@@ -300,13 +300,13 @@ import {
 	listProcessing,
 	processingSummary,
 	retryProcessing,
-} from "~/infrastructure/services/media-state-service";
+} from "@solid-imager/backend/services/media-state-service";
 import {
 	mediaTask,
 	requestCcip,
 	ensureMediaOutput,
-} from "~/infrastructure/jobs/media-tasks";
-import { shouldRetryJob } from "~/infrastructure/jobs/job-retry";
+} from "@solid-imager/backend/jobs/media-tasks";
+import { shouldRetryJob } from "@solid-imager/backend/jobs/job-retry";
 import { JobOutputError } from "@solid-imager/db";
 
 const TICKET = "media-ticket-publication";
@@ -318,7 +318,7 @@ oracleProperty({
 		authority: "#620",
 		limits: "Real PGlite claims with deterministic tagging.",
 	},
-	owns: ["src/infrastructure/jobs/media-tickets.ts"],
+	owns: ["packages/backend/src/jobs/media-tickets.ts"],
 	histories: {
 		arbitrary: fc.constantFrom("publish", "cancel", "replace", "contended"),
 		fixedSeeds: [620],
@@ -501,7 +501,7 @@ oracleProperty({
 		limits:
 			"PGlite tickets with deterministic metadata and thumbnail processors.",
 	},
-	owns: ["src/infrastructure/jobs/media-tickets.ts"],
+	owns: ["packages/backend/src/jobs/media-tickets.ts"],
 	histories: {
 		arbitrary: fc.record({ unreadable: fc.boolean(), change: fc.boolean() }),
 		fixedSeeds: [966],
@@ -788,7 +788,7 @@ it("rolls back metadata while the sibling thumbnail is busy and reacquires both 
 
 it("restores the previous pair after interrupted publication and ignores a newer replacement", async () => {
 	const { stageThumbnails, recoverThumbnailPublication } =
-		await import("~/infrastructure/jobs/thumbnails");
+		await import("@solid-imager/backend/jobs/thumbnails");
 	await db.delete(mediaProcessingStates);
 	await requestMediaProcessing(source, id, { thumbnailOnly: true });
 	const claim = await states.claim(["thumbnail"]);
@@ -1034,8 +1034,8 @@ oracleProperty({
 			"PGlite with deterministic processors. Drop the prepared output before finishAttempt and expire either the job alone or both leases.",
 	},
 	owns: [
-		"src/infrastructure/jobs/media-tickets.ts#processMediaTicket",
-		"src/infrastructure/jobs/job-worker.ts#recoverStaleJobs",
+		"packages/backend/src/jobs/media-tickets.ts#processMediaTicket",
+		"packages/backend/src/jobs/job-worker.ts#JobWorker.recoverStaleJobs",
 	],
 	histories: {
 		arbitrary: fc.record({ cancel: fc.boolean(), expireBoth: fc.boolean() }),

@@ -1,3 +1,4 @@
+import type { SourceSyncStatusEvent } from "@solid-imager/core/events";
 import { t } from "@solid-imager/i18n";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { Link } from "@tanstack/solid-router";
@@ -48,6 +49,7 @@ export type SidebarProps = {
 	serverConnectionsHref?: string;
 	expanded: boolean;
 	mediaSources: SafeMediaSource[];
+	scanProgress?: ReadonlyMap<string, SourceSyncStatusEvent["progress"]>;
 	onAddSource: () => void;
 	onCollapseToggle?: () => void;
 	onDeleteSource: (source: SafeMediaSource) => void;
@@ -231,6 +233,7 @@ export function Sidebar(props: SidebarProps) {
 				<SourceList
 					expanded={props.expanded}
 					mediaSources={props.mediaSources}
+					scanProgress={props.scanProgress}
 					onAddSource={props.onAddSource}
 					onDeleteSource={props.onDeleteSource}
 					onEditSource={props.onEditSource}

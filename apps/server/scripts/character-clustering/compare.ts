@@ -2,9 +2,9 @@ import "@solid-imager/core/ark-config";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type } from "arktype";
-import { requireNewOutput } from "./fit";
-import { assignmentSchema } from "./schemas";
-import { writeJson } from "./snapshot";
+import { requireNewOutput } from "@solid-imager/backend/character-clustering/fit";
+import { assignmentSchema } from "@solid-imager/backend/character-clustering/schemas";
+import { writeJson } from "@solid-imager/backend/character-clustering/snapshot";
 
 const savedSummarySchema = type({
 	points: "1 <= number.integer <= 9007199254740991",

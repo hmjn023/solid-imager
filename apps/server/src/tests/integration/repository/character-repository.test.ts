@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { characterIps, characters, ips } from "~/infrastructure/db/schema";
-import { DrizzleCharacterRepository } from "~/infrastructure/db/repositories";
+import { db } from "@solid-imager/backend/db";
+import { characterIps, characters, ips } from "@solid-imager/db/schema";
+import { DrizzleCharacterRepository } from "@solid-imager/backend/db/repositories";
 
 describe("CharacterRepository Multi-IP Support", () => {
 	const repo = DrizzleCharacterRepository;

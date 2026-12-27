@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadUgoiraArchive } from "~/infrastructure/services/ugoira-download";
+import { downloadUgoiraArchive } from "@solid-imager/backend/services/ugoira-download";
 
 vi.mock("node:fs/promises", () => ({ default: { open: vi.fn() } }));
 const writeFile = vi.fn();

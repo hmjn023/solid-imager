@@ -1,8 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-	invalidateLibraryReads,
-	sourceMediaCountsCache,
-} from "../services/library-read-cache";
+import { afterLibraryCall } from "@solid-imager/backend/api/library-writes";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { ORPCError } from "@orpc/server";
 import {
@@ -10,11 +7,11 @@ import {
 	type ResponseHeadersHandlerPluginContext,
 } from "@orpc/server/plugins";
 import { FastOpenAPISerializer } from "./fast-openapi-serializer";
-import { schemaConverter } from "./schema-converter";
+import { schemaConverter } from "@solid-imager/backend/api/schema-converter";
 import { LazySmartCoercionHandlerPlugin } from "./smart-coercion-plugin";
 import { API_PREFIX } from "@solid-imager/core/http";
 import { handleMcpRequest } from "../mcp/http-handler";
-import { appRouter } from "./app-router";
+import { appRouter } from "@solid-imager/backend/api/app-router";
 import { API_ERROR_STATUS } from "./http-errors";
 import { API_PUBLIC_ORIGIN } from "./public-origin";
 
@@ -40,21 +37,6 @@ function canSendWriteRequest(request: Request, requestOrigin: string): boolean {
 	);
 }
 
-const LIBRARY_WRITE_ROUTERS = new Set([
-	"media",
-	"tags",
-	"sources",
-	"ips",
-	"characters",
-]);
-const READ_ONLY_PROCEDURES = new Set([
-	"statistics",
-	"search",
-	"searchSimilar",
-	"searchSemantic",
-	"findDuplicates",
-	"recordView",
-]);
 const REVALIDATABLE_READS =
 	/^\/(?:sources(?:\/[^/]+)?|tags|ips|characters|projects|sources\/[^/]+\/media\/[^/]+\/details)$/;
 
@@ -74,7 +56,7 @@ const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 		}),
 	],
 	interceptors: [
-		(options) => {
+		async (options) => {
 			const { context, path, request } = options;
 			if (
 				request.method !== "GET" &&
@@ -86,19 +68,8 @@ const handler = new OpenAPIHandler<ApiContext>(appRouter, {
 				});
 			}
 			if (path[0] !== "health") context.initialize();
-			const result = options.next();
-			if (
-				request.method !== "GET" &&
-				request.method !== "HEAD" &&
-				LIBRARY_WRITE_ROUTERS.has(path[0]) &&
-				!READ_ONLY_PROCEDURES.has(path[1])
-			) {
-				return Promise.resolve(result).then((output) => {
-					invalidateLibraryReads();
-					if (path[0] === "sources") sourceMediaCountsCache.clear();
-					return output;
-				});
-			}
+			const result = await options.next();
+			afterLibraryCall(path, request.method);
 			return result;
 		},
 	],

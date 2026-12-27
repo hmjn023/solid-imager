@@ -1,4 +1,4 @@
-import { executeAiGroup } from "~/infrastructure/jobs/ai-batch";
+import { executeAiGroup } from "@solid-imager/backend/jobs/ai-batch";
 import type { AppConfig } from "@solid-imager/core/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -6,9 +6,9 @@ import type {
 	RunServices,
 	Job,
 } from "@solid-imager/core/jobs";
-import { JobWorker } from "~/infrastructure/jobs/job-worker";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
-import { logger } from "~/infrastructure/logger";
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
+import { logger } from "@solid-imager/backend/logger";
 
 const { mockCleanupExpired, mockCleanupOrphaned } = vi.hoisted(() => ({
 	mockCleanupExpired: vi.fn().mockResolvedValue(undefined),
@@ -18,7 +18,7 @@ const { mockCleanupExpired, mockCleanupOrphaned } = vi.hoisted(() => ({
 }));
 
 // Mock logger to avoid noise
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: {
 		info: vi.fn(),
 		debug: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("~/infrastructure/logger", () => ({
 	updateLogLevel: vi.fn(),
 }));
 
-vi.mock("~/infrastructure/services/job-transfer-storage", () => ({
+vi.mock("@solid-imager/backend/services/job-transfer-storage", () => ({
 	cleanupExpiredJobTransferFiles: mockCleanupExpired,
 	cleanupOrphanedJobTransferFiles: mockCleanupOrphaned,
 	removeJobTransferFile: vi.fn(),
@@ -290,6 +290,39 @@ describe("JobWorker", () => {
 			undefined,
 		);
 		publish.mockRestore();
+	});
+
+	it("drains in-flight claims and recovery before closing without polling again", async () => {
+		const claim = Promise.withResolvers<Job[]>();
+		const recovery = Promise.withResolvers<number>();
+		const job = Promise.withResolvers<void>();
+		vi.mocked(jobRepo.requeueStaleInProgress).mockReturnValueOnce(
+			recovery.promise,
+		);
+		vi.mocked(jobRepo.peekPendingTypes).mockResolvedValue([
+			"generate_thumbnail",
+			"source_export",
+		]);
+		vi.mocked(jobRepo.claimPending).mockReturnValueOnce(claim.promise);
+		vi.mocked(processor).mockReturnValueOnce(job.promise);
+		worker.start();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(jobRepo.claimPending).toHaveBeenCalledOnce();
+		const closed = vi.fn();
+		const closing = worker.close().then(closed);
+		claim.resolve([{ id: "claimed", type: "generate_thumbnail" } as Job]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(processor).toHaveBeenCalledOnce();
+		expect(closed).not.toHaveBeenCalled();
+		job.resolve();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(jobRepo.finishAttempt).toHaveBeenCalledOnce();
+		expect(closed).not.toHaveBeenCalled();
+		recovery.resolve(0);
+		await closing;
+		await vi.advanceTimersByTimeAsync(300_000);
+		expect(jobRepo.claimPending).toHaveBeenCalledOnce();
+		expect(jobRepo.requeueStaleInProgress).toHaveBeenCalledOnce();
 	});
 
 	it("skips empty pools and discovers new work on a later poll", async () => {

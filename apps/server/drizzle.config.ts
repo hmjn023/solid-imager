@@ -1,7 +1,7 @@
 import { config as dotenvConfig } from "dotenv";
 import type { Config } from "drizzle-kit";
-import { createPglite } from "./src/infrastructure/db/pglite";
-import { readPostgresConfig } from "./src/infrastructure/db/postgres-config";
+import { createPglite } from "@solid-imager/backend/db/pglite";
+import { readPostgresConfig } from "@solid-imager/backend/db/postgres-config";
 
 // .envファイルを読み込む
 dotenvConfig();

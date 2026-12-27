@@ -9,10 +9,12 @@ WORKDIR /build
 COPY package.json bun.lock .npmrc ./
 COPY patches/ patches/
 COPY apps/cli/package.json apps/cli/
+COPY apps/desktop/package.json apps/desktop/
 COPY apps/server/package.json apps/server/
 COPY apps/tauri/package.json apps/tauri/
 COPY apps/xtracter/package.json apps/xtracter/
 COPY packages/application/package.json packages/application/
+COPY packages/backend/package.json packages/backend/
 COPY packages/client/package.json packages/client/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
