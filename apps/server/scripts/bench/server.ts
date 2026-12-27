@@ -139,12 +139,18 @@ export async function serve(
 			throw Error("Wrong isolated dataset");
 		if (profile !== "desktop-spa") return await run(client, url, server.pid);
 		const spaPort = freePort();
-		env.E2E_DESKTOP_SPA_PORT = spaPort;
-		env.E2E_DESKTOP_SPA_HMR_PORT = spaPort;
 		const config = ["--config", "src/tests/e2e/desktop-app/vite.config.ts"];
 		if (await spawn(["x", "vite", "build", ...config]).exited)
 			throw Error("SPA build failed");
-		const preview = spawn(["x", "vite", "preview", ...config]);
+		const preview = spawn([
+			"x",
+			"vite",
+			"preview",
+			...config,
+			"--port",
+			spaPort,
+			"--strictPort",
+		]);
 		try {
 			const origin = "http://127.0.0.1:" + spaPort;
 			const until = Date.now() + 30000;
