@@ -33,6 +33,14 @@ it.each(["img-src", "media-src"])(
 		expect(hosts).not.toContain("*");
 	},
 );
+it.each(["https://pbs.twimg.com", "https://downloads.fanbox.cc"])(
+	"allows %s only for import images, never scripts or video",
+	(origin) => {
+		expect(sources("img-src")).toContain(origin);
+		for (const key of ["script-src", "media-src"])
+			expect(sources(key)).not.toContain(origin);
+	},
+);
 it("permits HTTPS URL imports while keeping scripts local and refusing plain HTTP remote connections", () => {
 	expect(sources("connect-src")).toContain("https:");
 	expect(sources("connect-src")).not.toContain("http:");

@@ -457,7 +457,7 @@ async function verifyEdits(
 	const read = () => client.media.getDetails(ref);
 	const caption = "Electrobun lagoon";
 	const tag = "lagoon_probe";
-	const name = "Lagoon search";
+	const name = "current favorites";
 	const control = (selector: string) =>
 		waitFor(
 			() => document.querySelector<HTMLElement>(selector) ?? undefined,
@@ -953,12 +953,27 @@ const solidImagerDesktop: DesktopBridge = {
 	},
 	mediaBase: request.mediaBase(),
 	client,
-	verifyRemote(id, projects, remoteClient, base) {
+	verifyRemote(id, projects, remoteClient, base, sessionKeys) {
 		void request
 			.isProbe()
 			.then(async (enabled) => {
 				if (!enabled) return;
+				for (const key of sessionKeys) {
+					if (id === "A") sessionStorage.setItem(key, "probe-A");
+					else if (sessionStorage.getItem(key) === "probe-A")
+						throw new Error("Session leaked from A to " + id);
+				}
 				if (id !== "offline") {
+					if (id === "A") {
+						for (const busy of ["true", "false"])
+							await waitFor(
+								() =>
+									document.querySelector(
+										'[data-source-syncing="' + busy + '"]',
+									) ?? undefined,
+								"remote source after interruption " + busy,
+							);
+					}
 					const rows = await projects();
 					if (rows.length !== 1 || rows[0].name !== id)
 						throw new Error("Remote project isolation: " + id);

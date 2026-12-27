@@ -94,6 +94,7 @@ function SourceActions(props: {
 	return (
 		<DropdownMenu placement="right-start">
 			<DropdownMenuTrigger
+				data-source-syncing={String(props.isSyncing)}
 				aria-label={t("sourceList.actionsForValue", {
 					value0: String(props.sourceName),
 				})}

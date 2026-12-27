@@ -19,7 +19,11 @@ test("only overwrites the selected preset after explicit opt-in and preserves th
 	const client = {
 		list: async () => [preset],
 		create: vi.fn(async () => preset),
-		update: vi.fn(async () => preset),
+		update: vi.fn(async (id: number, data: { name?: string }) => ({
+			...preset,
+			id,
+			name: data.name ?? preset.name,
+		})),
 		delete: vi.fn(async () => undefined),
 	};
 	onTestFinished(
@@ -43,11 +47,21 @@ test("only overwrites the selected preset after explicit opt-in and preserves th
 	await overwrite.click();
 	await expect.element(name).toHaveValue("Draft");
 	await overwrite.click();
+	const renamed = "current favorites";
+	await name.fill(renamed);
+	client.list = async () => [{ ...preset, name: renamed }];
 	await dialog.getByRole("button", save).click();
 	await expect.poll(() => client.update.mock.calls.length).toBe(1);
 	expect(client.update).toHaveBeenCalledWith(
 		7,
-		expect.objectContaining({ name: preset.name, value }),
+		expect.objectContaining({ name: renamed, value }),
 	);
 	expect(client.create).not.toHaveBeenCalled();
+	await expect
+		.element(
+			page
+				.getByLabelText(t("presetManager.selectAPreset"), { exact: true })
+				.getByText(renamed, { exact: true }),
+		)
+		.toBeVisible();
 });

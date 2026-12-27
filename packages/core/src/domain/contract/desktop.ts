@@ -40,6 +40,7 @@ export interface DesktopBridge {
 		projects: DesktopQueries["projects"],
 		client: AppContractClient,
 		base: string,
+		sessionKeys: readonly string[],
 	) => void;
 	readonly verify?: (queries: DesktopQueries) => void;
 }

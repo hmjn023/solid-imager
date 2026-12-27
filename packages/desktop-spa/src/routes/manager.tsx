@@ -11,7 +11,7 @@ import { createFileRoute, useNavigate } from "@tanstack/solid-router";
 import { host } from "#desktop-host";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
 import { fetchAsBlobUrl } from "~/infrastructure/fetch-helpers";
-import { orpc } from "~/orpc-client";
+import { desktop, orpc } from "~/orpc-client";
 import {
 	allCharactersQueryOptions,
 	allIpsQueryOptions,
@@ -62,6 +62,7 @@ function ManagerPage() {
 		downloadArtifact: (jobId) => downloadCompletedJobArtifact(orpc.jobs, jobId),
 		resolveThumbnailUrl: fetchAsBlobUrl,
 		releaseThumbnailUrl: (url) => URL.revokeObjectURL(url),
+		accountVerificationEnabled: !desktop,
 		openAccountVerificationProfile: host.openAccountVerificationProfile,
 	});
 

@@ -225,6 +225,7 @@ export type CreateManagerScreenBindingsOptions = {
 	downloadArtifact: (jobId: string) => Promise<Blob>;
 	resolveThumbnailUrl?: (path: string) => string | Promise<string>;
 	releaseThumbnailUrl?: (url: string) => void;
+	accountVerificationEnabled?: boolean;
 	openAccountVerificationProfile?: (url: string) => Promise<void>;
 };
 
@@ -272,6 +273,7 @@ export function createManagerScreenBindings(
 			releaseThumbnailUrl: options.releaseThumbnailUrl,
 		},
 		authorActions: {
+			accountVerificationEnabled: options.accountVerificationEnabled,
 			openAccountVerificationProfile: options.openAccountVerificationProfile,
 			beginAccountVerification: (input) =>
 				client.authors.beginAccountVerification(input),

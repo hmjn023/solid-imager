@@ -22,11 +22,15 @@ export type RawEventHandler = (event: SourceEvent) => void;
  * with the raw event name and payload for every incoming event.
  * The returned cleanup function must cancel all subscriptions.
  */
-export type RegisterEvents = (handler: RawEventHandler) => () => void;
+export type RegisterEvents = (
+	handler: RawEventHandler,
+	onConnected?: () => void,
+) => () => void;
 
 export type UseSourcesEventsOptions = {
 	registerEvents?: RegisterEvents;
 	isManualSync?: (id: string) => boolean;
+	onConnected?: () => void;
 	onStatus?: (event: SourceSyncStatusEvent) => void;
 	sourceIds: Accessor<string[]>;
 	queryClient: QueryClient;
@@ -134,7 +138,7 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 					default:
 						break;
 				}
-			});
+			}, options.onConnected);
 
 			return () => {
 				refreshSources.clear();

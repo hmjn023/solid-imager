@@ -3,6 +3,7 @@
  * Extracted from src/lib/drivers/local.ts
  */
 
+import { resolveSafePath } from "./source-path";
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -37,13 +38,7 @@ export class LocalDriver implements MediaSourceDriver {
 	 * @throws {Error} If the resolved path attempts to access outside the base directory.
 	 */
 	private getAbsolutePath(p: string): string {
-		// パストラバーサル攻撃を防ぐために正規化
-		const resolvedPath = path.resolve(this.basePath, p);
-		const base = path.resolve(this.basePath);
-		if (resolvedPath !== base && !resolvedPath.startsWith(base + path.sep)) {
-			throw new Error("Invalid path");
-		}
-		return resolvedPath;
+		return resolveSafePath(this.basePath, p);
 	}
 
 	private async directory(p: string, create = false) {

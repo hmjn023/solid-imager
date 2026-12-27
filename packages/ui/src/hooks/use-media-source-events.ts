@@ -50,7 +50,10 @@ export type {
  * cleanup function that cancels the subscription.
  */
 export type MediaSourceEventTransport = {
-	listen: (handler: (event: SourceEvent) => void) => () => void;
+	listen: (
+		handler: (event: SourceEvent) => void,
+		onConnected?: () => void,
+	) => () => void;
 };
 
 export type SourceEventStreamFactory = (
@@ -64,7 +67,7 @@ export function createSourceEventTransport(
 	onError?: (error: unknown, retryCount: number, delay: number) => void,
 ): MediaSourceEventTransport {
 	return {
-		listen(handler) {
+		listen(handler, onConnected) {
 			const id = mediaSourceId();
 			if (!id) {
 				return () => {
@@ -76,6 +79,7 @@ export function createSourceEventTransport(
 				(signal) => openStream(id, signal),
 				handler,
 				onError,
+				onConnected,
 			);
 		},
 	};

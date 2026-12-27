@@ -8,8 +8,10 @@ import {
 	rm,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { it, expect } from "vitest";
+import fs from "node:fs/promises";
+import { resolveSafePath } from "@solid-imager/backend/storage/server-media-storage";
+import { join, parse, relative } from "node:path";
+import { it, expect, vi } from "vitest";
 
 it("keeps moves inside the source and never replaces existing media", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "desktop-move-"));
@@ -60,3 +62,94 @@ it("never deletes a non-empty directory by default or follows linked directories
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+it("resolves descendants of the filesystem root and still rejects sibling paths", async () => {
+	const { LocalDriver } = await import("@solid-imager/backend/storage/local");
+	const dir = await mkdtemp(join(tmpdir(), "driver-root-"));
+	try {
+		const root = parse(dir).root;
+		const driver = new LocalDriver({ path: root });
+		await writeFile(join(dir, "sample.png"), "image");
+		const entry = relative(root, dir);
+		expect((await driver.list(entry)).map((item) => item.path)).toEqual([
+			join(entry, "sample.png"),
+		]);
+		expect(resolveSafePath(root, entry)).toBe(dir);
+		expect(() => resolveSafePath(dir, "../sibling/file")).toThrow(
+			"Invalid path",
+		);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it.each(["EPERM", "EXDEV", "EOPNOTSUPP"])(
+	"moves without clobbering when links fail with %s",
+	async (code) => {
+		const dir = await mkdtemp(join(tmpdir(), "move-copy-"));
+		const link = vi
+			.spyOn(fs, "link")
+			.mockRejectedValue(Object.assign(new Error("no links"), { code }));
+		try {
+			const from = join(dir, "a.png"),
+				to = join(dir, "b.png");
+			await writeFile(from, "original");
+			await writeFile(to, "existing");
+			await expect(
+				ServerMediaStorage.moveFile(dir, "a.png", "b.png"),
+			).rejects.toMatchObject({ code: "EEXIST" });
+			expect(await readFile(to, "utf8")).toBe("existing");
+			const unlink = vi
+				.spyOn(fs, "unlink")
+				.mockRejectedValueOnce(new Error("busy"));
+			try {
+				await expect(
+					ServerMediaStorage.moveFile(dir, "a.png", "sub/a.png"),
+				).rejects.toThrow("busy");
+			} finally {
+				unlink.mockRestore();
+			}
+			expect(await readFile(from, "utf8")).toBe("original");
+			await expect(fs.stat(join(dir, "sub/a.png"))).rejects.toMatchObject({
+				code: "ENOENT",
+			});
+			await ServerMediaStorage.moveFile(dir, "a.png", "sub/a.png");
+			expect(await readFile(join(dir, "sub/a.png"), "utf8")).toBe("original");
+			await expect(fs.stat(from)).rejects.toMatchObject({ code: "ENOENT" });
+		} finally {
+			link.mockRestore();
+			await rm(dir, { recursive: true, force: true });
+		}
+	},
+);
+
+it.each(["source", "destination"])(
+	"preserves an atomic save at the %s during a move",
+	async (side) => {
+		const dir = await mkdtemp(join(tmpdir(), "move-editor-"));
+		const from = join(dir, "a.png"),
+			to = join(dir, "b.png"),
+			draft = join(dir, "draft");
+		const rename = fs.rename;
+		const spy = vi.spyOn(fs, "rename").mockImplementationOnce(async (a, b) => {
+			await rename(draft, side === "source" ? from : to);
+			await rename(a, b);
+		});
+		try {
+			await writeFile(from, "original");
+			await writeFile(draft, "edited");
+			await expect(
+				ServerMediaStorage.moveFile(dir, "a.png", "b.png"),
+			).rejects.toThrow("changed");
+			expect(await readFile(from, "utf8")).toBe(
+				side === "source" ? "edited" : "original",
+			);
+			if (side === "destination")
+				expect(await readFile(to, "utf8")).toBe("edited");
+			else await expect(fs.stat(to)).rejects.toMatchObject({ code: "ENOENT" });
+		} finally {
+			spy.mockRestore();
+			await rm(dir, { recursive: true, force: true });
+		}
+	},
+);

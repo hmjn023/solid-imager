@@ -75,6 +75,18 @@ export function useSourcesPage(
 		void queryClient.invalidateQueries({ queryKey: invalidateQueryKey });
 	};
 
+	const finishSync = () => {
+		const ids = manualIds;
+		setScanProgress((previous) => {
+			const next = new Map(previous);
+			for (const id of ids) next.delete(id);
+			return next;
+		});
+		manualIds = new Set();
+		syncing = false;
+		setIsSyncing(false);
+		invalidate();
+	};
 	if (getSourceIds) {
 		useSourcesEvents({
 			get registerEvents() {
@@ -82,6 +94,11 @@ export function useSourcesPage(
 			},
 			sourceIds: getSourceIds,
 			isManualSync: (id) => manualIds.has(id),
+			// The stream has no replay. Reconcile missed terminal events with the source list.
+			onConnected: () => {
+				setScanProgress(new Map());
+				invalidate();
+			},
 			onStatus: ({ mediaSourceId, status, progress }) => {
 				setScanProgress((previous) => {
 					const next = new Map(previous);
@@ -186,7 +203,6 @@ export function useSourcesPage(
 					}),
 				);
 			}
-			invalidate();
 		} catch (error) {
 			toast.error(
 				t("useSourcesPage.failedToSyncSource", {
@@ -197,9 +213,7 @@ export function useSourcesPage(
 				},
 			);
 		} finally {
-			manualIds.clear();
-			syncing = false;
-			setIsSyncing(false);
+			finishSync();
 		}
 	};
 
@@ -230,15 +244,12 @@ export function useSourcesPage(
 			} else {
 				toast.success(t("useSourcesPage.syncFinishedForAllSources"));
 			}
-			invalidate();
 		} catch (error) {
 			toast.error(t("useSourcesPage.failedToSyncAllSources"), {
 				description: error instanceof Error ? error.message : String(error),
 			});
 		} finally {
-			manualIds.clear();
-			syncing = false;
-			setIsSyncing(false);
+			finishSync();
 		}
 	};
 

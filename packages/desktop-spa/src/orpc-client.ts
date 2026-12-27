@@ -2,6 +2,7 @@ import {
 	initializeServerSettings,
 	getActiveServer,
 } from "./infrastructure/settings/server-settings";
+import { bindUiSession } from "@solid-imager/ui/session";
 import { createClient, type ClientOptions } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
 import { host } from "#desktop-host";
@@ -50,6 +51,7 @@ async function bindConnection() {
 const binding = await bindConnection();
 export const desktop = binding.local;
 export const viewerConnection = binding.viewerConnection;
+if (viewerConnection) bindUiSession(viewerConnection);
 export const connectionError = binding.error;
 const http = createClient(appContract, {
 	url: getApiBaseUrl,

@@ -10,6 +10,7 @@ import type {
 } from "@solid-imager/core/authors";
 
 export type AuthorManagementActions = {
+	accountVerificationEnabled?: boolean;
 	openAccountVerificationProfile?: (url: string) => Promise<void>;
 	beginAccountVerification: (
 		input: BeginAuthorAccountVerificationInput,

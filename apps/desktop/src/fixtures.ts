@@ -21,6 +21,8 @@ export async function writeProbeImage(path: string, name: "lagoon" | "sunset") {
 export async function startConnectionProbe(directory: string) {
 	const hits = new Set<string>();
 	const mount = async (name: string, width: number) => {
+		let streams = 0;
+		const sourceId = crypto.randomUUID();
 		const image = await sharp({
 			create: { width, height: 8, channels: 3, background: "#08766a" },
 		})
@@ -38,6 +40,40 @@ export async function startConnectionProbe(directory: string) {
 				if (id !== name) return new Response(null, { status: 404 });
 				hits.add(id + "/" + resource);
 				const path = new URL(request.url).pathname;
+				if (name === "A" && resource === "sources") {
+					if (path.endsWith("/events")) {
+						// Drop the stream between progress and completion. Reconnection has no replay.
+						const status =
+							++streams === 1
+								? "event: message\ndata: " +
+									JSON.stringify({
+										event: "source-sync-status",
+										data: {
+											mediaSourceId: sourceId,
+											status: "syncing",
+											progress: { processed: 1, total: 2 },
+										},
+									}) +
+									"\n\n"
+								: "";
+						return new Response(status + "event: close\n\n", {
+							headers: { "Content-Type": "text/event-stream" },
+						});
+					}
+					if (path.endsWith("/sources")) {
+						if (streams >= 2) hits.add("A/reconnected");
+						return Response.json([
+							{
+								id: sourceId,
+								name: "Reconnect",
+								type: "local",
+								description: null,
+								connectionInfo: { path: "/fixture" },
+								syncStatus: "idle",
+							},
+						]);
+					}
+				}
 				if (path.endsWith("/content"))
 					return new Response(image, {
 						headers: { "Content-Type": "image/png" },

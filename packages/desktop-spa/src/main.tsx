@@ -1,4 +1,8 @@
 import { fetchUploadBlob } from "~/infrastructure/upload-blob";
+import {
+	getSearchStateStorageKey,
+	UI_STORAGE_KEYS,
+} from "@solid-imager/ui/session";
 import { defaultState } from "@solid-imager/core/search";
 import { configureClientValidationLocale } from "@solid-imager/ui/validation-locale";
 import { initializeTheme } from "@solid-imager/ui/theme";
@@ -204,5 +208,9 @@ if (connectionError) {
 			() => queryClient.query(allProjectsQueryOptions()),
 			client,
 			getApiBaseUrl(),
+			[
+				getSearchStateStorageKey("current-all"),
+				UI_STORAGE_KEYS.managerBatchRun,
+			],
 		);
 }

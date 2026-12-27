@@ -94,13 +94,9 @@ function createClearedSearchState(state: SearchState): SearchState {
 }
 
 export function PresetManager(props: PresetManagerProps) {
-	const presets = createMemo(
-		async () =>
-			(await props.presetClient.list()).filter(
-				(preset) => !preset.name.startsWith("current"),
-			),
-		{ ssrSource: "client" },
-	);
+	const presets = createMemo(() => props.presetClient.list(), {
+		ssrSource: "client",
+	});
 	const renderedState = useRenderedSearchState();
 	const currentState = () => props.state ?? renderedState();
 	const updateState = props.setState ?? setSearchState;

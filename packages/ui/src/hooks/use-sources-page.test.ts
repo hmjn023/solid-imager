@@ -19,7 +19,8 @@ const source = (id: string) => ({
 	createdAt: new Date(),
 	updatedAt: new Date(),
 });
-function setup() {
+import type { RegisterEvents } from "./use-sources-events";
+function setup(registerEvents?: RegisterEvents) {
 	return createRoot((dispose) => {
 		disposers.push(dispose);
 		const actions: SourcesPageActions = {
@@ -37,6 +38,8 @@ function setup() {
 				actions,
 				queryClient,
 				invalidateQueryKey: ["sources"],
+				registerEvents,
+				getSourceIds: () => [syncId],
 			}),
 		};
 	});
@@ -206,3 +209,33 @@ describe("source deletion confirmation", () => {
 		expect(page.deletingSource()).toBeNull();
 	});
 });
+
+const syncId = "11111111-1111-4111-8111-111111111111";
+it.each(["reconnect", "single", "all"])(
+	"clears stale progress on %s when the terminal event is missing",
+	async (mode) => {
+		const subscribe = vi.fn<RegisterEvents>(() => () => {});
+		const { page, actions, invalidate } = setup(subscribe);
+		flush();
+		const [send, connected] = subscribe.mock.calls[0];
+		send({
+			event: "source-sync-status",
+			data: {
+				mediaSourceId: syncId,
+				status: "syncing",
+				progress: { processed: 2, total: 4 },
+			},
+		});
+		flush();
+		expect(page.scanProgress?.().has(syncId)).toBe(true);
+		vi.mocked(actions.syncMediaSources).mockResolvedValueOnce({
+			results: [successful(syncId)],
+		});
+		if (mode === "reconnect") connected?.();
+		else if (mode === "single") await page.handleSyncSource(source(syncId));
+		else await page.handleSyncAll([source(syncId)]);
+		flush();
+		expect(page.scanProgress?.().has(syncId)).toBe(false);
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: ["sources"] });
+	},
+);

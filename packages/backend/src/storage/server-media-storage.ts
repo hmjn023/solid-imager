@@ -19,22 +19,8 @@ import { getErrorMessage } from "@solid-imager/core/utils";
 import { logger } from "../logger";
 import { getImageMetadata } from "../processing/bun-image";
 
-/**
- * Resolves a path safely, ensuring it remains within the base path.
- * Prevents path traversal attacks.
- */
-export function resolveSafePath(basePath: string, targetPath: string): string {
-	const resolvedPath = path.resolve(basePath, targetPath);
-	const absoluteBase = path.resolve(basePath);
-
-	if (
-		resolvedPath !== absoluteBase &&
-		!resolvedPath.startsWith(absoluteBase + path.sep)
-	) {
-		throw new Error(`Invalid path: ${targetPath}`);
-	}
-	return resolvedPath;
-}
+import { resolveSafePath } from "./source-path";
+export { resolveSafePath };
 
 // A renderer-selected folder must stay inside the registered source, including
 // when an intermediate directory already exists as a symlink.
@@ -50,6 +36,31 @@ async function checkMoveDirectory(base: string, file: string, create: boolean) {
 			});
 		if (!(await fs.lstat(directory)).isDirectory())
 			throw new Error("Invalid move directory");
+	}
+}
+
+function sameFile(
+	a: import("node:fs").BigIntStats,
+	b: import("node:fs").BigIntStats,
+) {
+	return a.dev === b.dev && a.ino === b.ino;
+}
+
+async function publishMove(source: string, destination: string) {
+	try {
+		await fs.link(source, destination);
+		return false;
+	} catch (error) {
+		if (!(
+			error instanceof Error &&
+			"code" in error &&
+			["EPERM", "EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EXDEV", "EMLINK"].includes(
+				String(error.code),
+			)
+		))
+			throw error;
+		await fs.copyFile(source, destination, fs.constants.COPYFILE_EXCL);
+		return true;
 	}
 }
 
@@ -448,16 +459,67 @@ export const ServerMediaStorage: IMediaStorage = {
 
 		if (fullSourcePath === fullTargetPath) return;
 		await checkMoveDirectory(basePath, fullSourcePath, false);
-		if (!(await fs.lstat(fullSourcePath)).isFile())
-			throw new Error("Invalid move source");
+		const original = await fs.lstat(fullSourcePath, { bigint: true });
+		if (!original.isFile()) throw new Error("Invalid move source");
 		await checkMoveDirectory(basePath, fullTargetPath, true);
-		// rename would silently replace an existing image on Linux.
-		await fs.link(fullSourcePath, fullTargetPath);
+		// Publish exclusively. A later editor save must never be unlinked by name.
+		const staging = await fs.mkdtemp(
+			path.join(path.dirname(fullSourcePath), ".solid-imager-"),
+		);
+		const held = path.join(staging, "moving");
 		try {
-			await fs.unlink(fullSourcePath);
-		} catch (error) {
-			await fs.unlink(fullTargetPath);
-			throw error;
+			const copied = await publishMove(fullSourcePath, fullTargetPath);
+			const published = await fs.lstat(fullTargetPath, { bigint: true });
+			if (!copied && !sameFile(original, published))
+				throw new Error("Move source changed during link");
+			try {
+				if (copied)
+					await fs.utimes(fullTargetPath, original.atime, original.mtime);
+				await fs.rename(fullSourcePath, held);
+				try {
+					const current = await fs.lstat(held, { bigint: true });
+					if (
+						!sameFile(current, original) ||
+						(copied &&
+							(current.size !== original.size ||
+								current.mtimeNs !== original.mtimeNs))
+					)
+						throw new Error("Move source changed during transfer");
+					if (
+						!sameFile(
+							published,
+							await fs.lstat(fullTargetPath, { bigint: true }),
+						)
+					)
+						throw new Error("Move destination changed during transfer");
+					await fs.unlink(held);
+				} catch (error) {
+					// Restore without overwriting yet another save. Keep the held file
+					// for recovery if the original path has already been reused.
+					try {
+						if (await publishMove(held, fullSourcePath)) {
+							const stat = await fs.lstat(held);
+							await fs.utimes(fullSourcePath, stat.atime, stat.mtime);
+						}
+						await fs.unlink(held);
+					} catch (restoreError) {
+						throw new AggregateError(
+							[error, restoreError],
+							`Recover move source from ${held}`,
+						);
+					}
+					throw error;
+				}
+			} catch (error) {
+				const target = await fs
+					.lstat(fullTargetPath, { bigint: true })
+					.catch(() => null);
+				if (target && sameFile(published, target))
+					await fs.unlink(fullTargetPath);
+				throw error;
+			}
+		} finally {
+			await fs.rmdir(staging).catch(() => undefined);
 		}
 	},
 };

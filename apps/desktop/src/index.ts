@@ -103,7 +103,12 @@ export async function runDesktop(directory: string, verify: boolean) {
 		);
 		assert(report);
 		if (probe) {
-			for (const hit of ["A/projects", "B/projects", "offline"])
+			for (const hit of [
+				"A/projects",
+				"A/reconnected",
+				"B/projects",
+				"offline",
+			])
 				assert(probe.hits.has(hit), hit);
 			console.log("PASS remote A → B → offline → local");
 		}

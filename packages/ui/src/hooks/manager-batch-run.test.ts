@@ -68,3 +68,52 @@ describe("Manager batch recovery", () => {
 		).not.toThrow();
 	});
 });
+
+import {
+	bindUiSession,
+	belongsToSession,
+	scopedHistoryEntry,
+	getSearchStateStorageKey,
+	getSearchScrollStorageKey,
+} from "../shared/ui-storage";
+
+it("isolates search, history, media and batch jobs across local, remote and edited profiles", () => {
+	const storage = memoryStorage();
+	const local = { id: "local", url: null };
+	const keys = () => [
+		getSearchStateStorageKey("current-all"),
+		getSearchScrollStorageKey("current-all", "history"),
+		UI_STORAGE_KEYS.mediaContext,
+		UI_STORAGE_KEYS.mediaReturn,
+		UI_STORAGE_KEYS.relatedMediaSeeds,
+	];
+	try {
+		bindUiSession(local);
+		const entry = scopedHistoryEntry({ state: { semanticQuery: "private" } });
+		for (const key of keys()) storage.setItem(key, "private");
+		const run: ManagerBatchRun = {
+			jobId: "11111111-1111-4111-8111-111111111111",
+			tab: "vectors",
+			vectorModel: "embeddinggemma2",
+			force: true,
+		};
+		saveManagerBatchRun(storage, run);
+		for (const url of ["https://a.test", "https://b.test"]) {
+			bindUiSession({ id: "local", url });
+			expect(belongsToSession(entry)).toBe(false);
+			expect(belongsToSession({ state: {} })).toBe(false);
+			expect(readManagerBatchRun(storage)).toBeNull();
+			for (const key of keys()) {
+				expect(storage.getItem(key)).toBeNull();
+				storage.setItem(key, url);
+			}
+			saveManagerBatchRun(storage, { ...run, force: false });
+		}
+		bindUiSession(local);
+		expect(belongsToSession(entry)).toBe(true);
+		expect(readManagerBatchRun(storage)).toEqual(run);
+		for (const key of keys()) expect(storage.getItem(key)).toBe("private");
+	} finally {
+		bindUiSession();
+	}
+});
