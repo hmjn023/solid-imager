@@ -30,7 +30,6 @@ function getEnvironment(): Record<string, string> {
 const mode = getE2eMode();
 const runtimeDir = process.env.E2E_RUNTIME_DIR;
 const port = process.env.E2E_PORT;
-const desktopSpaPort = process.env.E2E_DESKTOP_SPA_PORT;
 
 if (!(runtimeDir && port)) {
 	throw new Error(
@@ -39,10 +38,6 @@ if (!(runtimeDir && port)) {
 }
 
 const baseURL = `http://127.0.0.1:${port}`;
-const desktopSpaBaseURL = desktopSpaPort
-	? `http://127.0.0.1:${desktopSpaPort}`
-	: undefined;
-const resolvedDesktopSpaBaseURL = desktopSpaBaseURL ?? baseURL;
 const desktopSpaSpecs = [
 	"desktop-spa.spec.ts",
 	"search-workspace.spec.ts",
@@ -87,12 +82,6 @@ const shareEmbeddings =
 	!(projects.length === 1 && /^[\w-]+$/.test(projects[0])) &&
 	(fullMatrix || includesSpec(["video-ai.spec.ts"])) &&
 	includesSpec(["embedding-search.responsive.spec.ts"]);
-
-if (reserveDesktopSpaServer && !desktopSpaBaseURL) {
-	throw new Error(
-		"E2E_DESKTOP_SPA_PORT must be set when running the Desktop SPA E2E fixture.",
-	);
-}
 
 const serverOptions = {
 	cwd: process.cwd(),
@@ -152,17 +141,19 @@ export default defineConfig({
 			name: "desktop-spa",
 			// UI mode starts every configured project server, even when --project
 			// excludes Desktop SPA. Only serve the SPA when its build and API are reserved.
-			webServer:
-				reserveDesktopSpaServer && desktopSpaBaseURL
-					? {
-							command:
-								mode === "dev"
-									? `bun x vite dev --config src/tests/e2e/desktop-app/vite.config.ts --host 127.0.0.1 --port ${desktopSpaPort} --strictPort`
-									: "bun src/tests/e2e/desktop-app/serve-production.ts",
-							...serverOptions,
-							url: desktopSpaBaseURL,
-						}
-					: undefined,
+			webServer: reserveDesktopSpaServer
+				? {
+						command:
+							mode === "dev"
+								? "bun x vite dev --config src/tests/e2e/desktop-app/vite.config.ts"
+								: "bun src/tests/e2e/desktop-app/serve-production.ts",
+						...serverOptions,
+						wait: {
+							stdout:
+								/Desktop SPA listening on (?<E2E_DESKTOP_SPA_PORT>\d+)\r?\n/,
+						},
+					}
+				: undefined,
 			// The SPA is built with a single API origin.
 			workers: 1,
 			testMatch: desktopSpaSpecs.map((spec) => `**/${spec}`),
@@ -173,7 +164,6 @@ export default defineConfig({
 			use: {
 				...devices["Desktop Chrome"],
 				reducedMotion: "reduce",
-				baseURL: resolvedDesktopSpaBaseURL,
 				viewport: { width: 1600, height: 900 },
 			},
 		},
