@@ -6,7 +6,7 @@ import type {
 	SafeMediaSource,
 } from "@solid-imager/core/sources";
 import type { QueryClient, QueryKey } from "@tanstack/solid-query";
-import { type Accessor, createSignal } from "solid-js";
+import { type Accessor, createSignal, latest } from "solid-js";
 import { toast } from "../primitives/toast";
 import { sourceSyncError } from "../shared/source-sync-error";
 import { type RegisterEvents, useSourcesEvents } from "./use-sources-events";
@@ -88,6 +88,7 @@ export function useSourcesPage(
 		invalidate();
 	};
 	if (getSourceIds) {
+		let connected = false;
 		useSourcesEvents({
 			get registerEvents() {
 				return options.registerEvents;
@@ -96,8 +97,16 @@ export function useSourcesPage(
 			isManualSync: (id) => manualIds.has(id),
 			// The stream has no replay. Reconcile missed terminal events with the source list.
 			onConnected: () => {
-				setScanProgress(new Map());
-				invalidate();
+				// The initial list query covers the first connection. On reconnect,
+				// reuse an in-flight refresh instead of aborting the same GET.
+				const reconcile = connected || scanProgress().size > 0;
+				connected = true;
+				if (!reconcile) return;
+				setScanProgress((previous) => (previous.size ? new Map() : previous));
+				void queryClient.invalidateQueries(
+					{ queryKey: invalidateQueryKey },
+					{ cancelRefetch: false },
+				);
 			},
 			onStatus: ({ mediaSourceId, status, progress }) => {
 				setScanProgress((previous) => {
@@ -254,7 +263,7 @@ export function useSourcesPage(
 	};
 
 	return {
-		scanProgress,
+		scanProgress: () => latest(scanProgress),
 		showFormModal,
 		setShowFormModal,
 		showDeleteModal,

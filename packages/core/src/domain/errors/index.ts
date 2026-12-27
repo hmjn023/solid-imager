@@ -22,7 +22,22 @@ export class ResourceNotFoundError extends DomainError {
 
 export class ResourceConflictError extends DomainError {}
 
+// Vite SSR and Nitro can load distinct copies of the domain module in one process.
+const MEDIA_FILE_CONFLICT = Symbol.for(
+	"@solid-imager/core/MediaFileConflictError",
+);
 export class MediaFileConflictError extends DomainError {
+	readonly [MEDIA_FILE_CONFLICT] = true;
+	static is(error: unknown): error is MediaFileConflictError {
+		return (
+			error instanceof Error &&
+			MEDIA_FILE_CONFLICT in error &&
+			error[MEDIA_FILE_CONFLICT] === true &&
+			"filePath" in error &&
+			typeof error.filePath === "string"
+		);
+	}
+
 	constructor(readonly filePath: string) {
 		super(`Media file already exists: ${filePath}`);
 	}

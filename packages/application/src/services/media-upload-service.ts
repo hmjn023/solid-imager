@@ -269,7 +269,7 @@ export class MediaUploadService {
 				return stored;
 			})();
 		} catch (error) {
-			if (error instanceof MediaFileConflictError) {
+			if (MediaFileConflictError.is(error)) {
 				return {
 					success: false,
 					filePath: error.filePath,

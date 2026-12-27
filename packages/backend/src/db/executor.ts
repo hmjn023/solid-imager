@@ -5,7 +5,12 @@ import { db } from ".";
 const RAW_DB = Symbol.for("solid-imager.rawDb");
 
 // Nested repository calls during a claimed publication share the row lock and rollback.
-const jobExecutor = new AsyncLocalStorage<DrizzleExecutor>();
+// The HTTP handler and background worker may be built into separate SSR and
+// Nitro modules. They must see the same claim scope when using the shared DB.
+const slot = Symbol.for("solid-imager.jobExecutor");
+const host: typeof process & { [slot]?: AsyncLocalStorage<DrizzleExecutor> } =
+	process;
+const jobExecutor = (host[slot] ??= new AsyncLocalStorage<DrizzleExecutor>());
 export function withJobExecutor<T>(
 	tx: DrizzleExecutor,
 	work: () => Promise<T>,

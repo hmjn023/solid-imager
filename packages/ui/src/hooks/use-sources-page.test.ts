@@ -211,6 +211,21 @@ describe("source deletion confirmation", () => {
 });
 
 const syncId = "11111111-1111-4111-8111-111111111111";
+it("uses the initial source query once and reconciles only after reconnecting", () => {
+	const subscribe = vi.fn<RegisterEvents>(() => () => {});
+	const { invalidate } = setup(subscribe);
+	flush();
+	const connected = subscribe.mock.calls[0][1];
+	connected?.();
+	flush();
+	expect(invalidate).not.toHaveBeenCalled();
+	connected?.();
+	flush();
+	expect(invalidate).toHaveBeenCalledExactlyOnceWith(
+		{ queryKey: ["sources"] },
+		{ cancelRefetch: false },
+	);
+});
 it.each(["reconnect", "single", "all"])(
 	"clears stale progress on %s when the terminal event is missing",
 	async (mode) => {
@@ -236,6 +251,11 @@ it.each(["reconnect", "single", "all"])(
 		else await page.handleSyncAll([source(syncId)]);
 		flush();
 		expect(page.scanProgress?.().has(syncId)).toBe(false);
-		expect(invalidate).toHaveBeenCalledWith({ queryKey: ["sources"] });
+		if (mode === "reconnect")
+			expect(invalidate).toHaveBeenCalledWith(
+				{ queryKey: ["sources"] },
+				{ cancelRefetch: false },
+			);
+		else expect(invalidate).toHaveBeenCalledWith({ queryKey: ["sources"] });
 	},
 );

@@ -117,7 +117,7 @@ test("HTTP API accepts the documented multipart upload and detects an existing f
 			},
 		},
 	});
-	expect(response.status()).toBe(200);
+	expect(response.status(), await response.text()).toBe(200);
 	expect(await response.json()).toMatchObject({
 		success: false,
 		conflict: { existingFile: expect.stringContaining(E2E_PRIMARY_FILE_NAME) },

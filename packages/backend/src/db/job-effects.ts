@@ -4,7 +4,12 @@ type JobEffects = {
 	committed: Array<() => void>;
 	rejected: Array<() => Promise<void>>;
 };
-export const jobEffects = new AsyncLocalStorage<JobEffects>();
+// The HTTP handler and background worker may be built into separate SSR and
+// Nitro modules. They must see the same claim scope when using the shared DB.
+const slot = Symbol.for("solid-imager.jobEffects");
+const host: typeof process & { [slot]?: AsyncLocalStorage<JobEffects> } =
+	process;
+export const jobEffects = (host[slot] ??= new AsyncLocalStorage<JobEffects>());
 
 /** Emit immediately outside an attempt. An aborted registration discards its notifications. */
 export function afterJobCommit(notify: () => void) {
