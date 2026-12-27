@@ -28,7 +28,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 - **UIデザインシステム:** [./DESIGN.md](./DESIGN.md)（実装前に参照し、`bun run design:lint` で検証）
 - **API仕様:** [OpenAPI 仕様](./apps/server/public/openapi.json) に対応する HTTP API は `/api`。型付きクライアントには `OpenAPILink` を使う。Scalar API Reference は `/docs/scalar`。
 - **API契約:** `packages/core/src/domain/contract/`（共有実装の集約は `packages/backend/src/api/app-router.ts`）
-- **デスクトップ共通 SPA:** [`./packages/desktop-spa/src/`](./packages/desktop-spa/src/)、ホストは [`./apps/desktop/src/`](./apps/desktop/src/)
+- **Web・デスクトップ共通画面**: [Web ルート](./apps/server/src/routes/)、[Electrobun ホスト](./apps/desktop/src/)
 - **Web UI実装状況:** [`./REPORT.md`](./REPORT.md)
 - **DBスキーマ:** `packages/db/src/schema.ts` (公開入口は `@solid-imager/db/schema`)
 - **開発・管理スクリプト:** [docs/development.md](docs/development.md)（セットアップ、Bun実行、サービス初期化、パス解決）
@@ -42,7 +42,6 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 - **`apps/server`**: `@solid-imager/server` (TanStack Start + oRPC)
 - **`apps/desktop`**: `@solid-imager/desktop` (Electrobun 配布検証)
 - **`packages/backend`**: `@solid-imager/backend` (共有 oRPC ルーター、DB 接続、ServiceRegistry、ジョブ、ファイル監視)
-- **`packages/desktop-spa`**: `@solid-imager/desktop-spa` (Electrobun の Solid SPA)
 - **`apps/cli`**: `@solid-imager/cli` (Bun compileによるシングルバイナリ)
 - **`apps/xtracter`**: ブラウザ拡張機能
 - **`packages/core`**: `@solid-imager/core` (ドメインモデル、Zodスキーマ、contract、リポジトリIF)

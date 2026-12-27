@@ -155,18 +155,12 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 			}
 			const grid = tile(first.id) + " img";
 			for (const key of ["cold", "warm"]) {
-				await page.goto(
-					url +
-						(report.conditions.suite === "desktop-spa"
-							? "/#/search"
-							: "/search"),
-					{ waitUntil: "commit" },
-				);
+				await page.goto(url + "/search", { waitUntil: "commit" });
 				await painted(key, grid, true);
-				if (report.conditions.suite !== "desktop-spa")
-					await page.waitForFunction(
-						() => document.documentElement.dataset.hydrated === "true",
-					);
+
+				await page.waitForFunction(
+					() => document.documentElement.dataset.hydrated === "true",
+				);
 				const gridLcp = await page.evaluate(
 					() =>
 						performance.getEntriesByName("bench-grid-lcp").at(-1)?.startTime,
@@ -215,15 +209,12 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 				report.add("web.heap.delta", "MiB", [heap[heap.length - 1] - heap[0]]);
 				await session.detach();
 			}
-			await page.goto(
-				url +
-					(report.conditions.suite === "desktop-spa" ? "/#/search" : "/search"),
-			);
+			await page.goto(url + "/search");
 			await page.locator(grid).first().waitFor();
-			if (report.conditions.suite !== "desktop-spa")
-				await page.waitForFunction(
-					() => document.documentElement.dataset.hydrated === "true",
-				);
+
+			await page.waitForFunction(
+				() => document.documentElement.dataset.hydrated === "true",
+			);
 			const input = page.getByRole("combobox", {
 				name: "メディアを検索",
 				exact: true,

@@ -49,31 +49,10 @@ describe("isolated E2E servers", () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("reserves the main server for Desktop SPA and synchronizes every Web worker", async () => {
+	it("uses the main server for the first Web worker", async () => {
 		const stop = await setup({
 			workers: 2,
-			metadata: { hasDesktopSpaServer: true },
-		});
-		expect(process.env.E2E_WORKER_PORTS).toBe("4001,4002");
-		expect(new Set(waitForSourceSync.mock.calls.flat())).toEqual(
-			new Set([
-				"http://127.0.0.1:4000",
-				"http://127.0.0.1:4001",
-				"http://127.0.0.1:4002",
-			]),
-		);
-		expect(spawn.mock.calls.map(([, args]) => args.at(-1))).toEqual([
-			"worker-0",
-			"worker-1",
-		]);
-		await stop?.();
-		for (const child of children) expect(child.kill).toHaveBeenCalledOnce();
-	});
-
-	it("uses the main server for the first Web worker without Desktop SPA", async () => {
-		const stop = await setup({
-			workers: 2,
-			metadata: { hasDesktopSpaServer: false },
+			metadata: {},
 		});
 		expect(process.env.E2E_WORKER_PORTS).toBe("4000,4001");
 		expect(spawn).toHaveBeenCalledOnce();
@@ -87,7 +66,7 @@ describe("isolated E2E servers", () => {
 	it("bounds shutdown when a replica ignores termination and its pipes stay open", async () => {
 		const stop = await setup({
 			workers: 2,
-			metadata: { hasDesktopSpaServer: false },
+			metadata: {},
 		});
 		const child = children[0];
 		child.kill
@@ -106,7 +85,7 @@ describe("isolated E2E servers", () => {
 	});
 
 	it("keeps dev and serial runs on the original server", async () => {
-		await setup({ workers: 1, metadata: { hasDesktopSpaServer: true } });
+		await setup({ workers: 1, metadata: {} });
 		vi.stubEnv("E2E_MODE", "dev");
 		await setup({ workers: 2, metadata: {} });
 		expect(spawn).not.toHaveBeenCalled();

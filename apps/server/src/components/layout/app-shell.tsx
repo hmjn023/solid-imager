@@ -1,3 +1,10 @@
+import {
+	desktopBuild,
+	desktopRequest,
+	useLocalDesktop,
+} from "~/infrastructure/desktop";
+import { t } from "@solid-imager/i18n";
+import { toast } from "@solid-imager/ui/toast";
 import { SCALAR_DOCS_PATH } from "@solid-imager/core/http";
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
 import { readQueryData } from "@solid-imager/ui/query";
@@ -47,15 +54,39 @@ export function AppShell(props: AppShellProps) {
 			),
 	});
 
+	const local = useLocalDesktop();
+	const addLocalFolder = async () => {
+		try {
+			const result = await desktopRequest("folder");
+			if (result === "cancelled") return;
+			if (result === "failed") {
+				toast.error(t("useSourcesPage.failedToSaveSource"));
+				return;
+			}
+			if (result === "existing")
+				toast.info(t("desktop.sourceAlreadyRegistered"));
+			await queryClient.invalidateQueries({
+				queryKey: mediaSourcesQueryOptions().queryKey,
+			});
+		} catch {
+			toast.error(t("useSourcesPage.failedToSaveSource"));
+		}
+	};
 	return (
 		<SharedAppShell
+			serverConnectionsHref={desktopBuild ? "/servers" : undefined}
+			lockSourcePath={local()}
 			apiDocsHref={SCALAR_DOCS_PATH}
 			mediaSources={() => readQueryData(mediaSources) ?? []}
 			onNavigate={(to) => void navigate({ to })}
 			renderPendingDownloadsIndicator={(compact) => (
 				<PendingDownloadsIndicator compact={compact()} />
 			)}
-			sourcePage={sourcePage}
+			sourcePage={{
+				...sourcePage,
+				handleAddSource: () =>
+					local() ? void addLocalFolder() : sourcePage.handleAddSource(),
+			}}
 			statusIndicator={props.statusIndicator}
 		>
 			{props.children}

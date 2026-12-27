@@ -1877,6 +1877,8 @@ export const en = defineMessages({
 	"select.check": "Check",
 	"servers.addOrSwitchServersAndCheckConnectionStatus":
 		"Add or switch servers and check connection status.",
+	"desktop.portInUse":
+		"Port {port} is in use. Close the other instance of Solid Imager or the application using this port, then try again.",
 	"desktop.localLibrary": "Local library",
 	"desktop.useLocal": "Use local library",
 	"servers.serverConnections": "Server connections",

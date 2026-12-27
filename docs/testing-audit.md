@@ -14,7 +14,7 @@
 
 ## 主要なブラウザー操作と対応するテスト
 
-共有UIの状態・入力・フォーカスは Vitest Browser Mode、画面寸法・タッチ・仮想化・メディア再生は Playwright のコンポーネントギャラリーを使う。ルーター・実API・DB・SSEを通す操作は隔離アプリE2Eで確認する。デスクトップのアプリE2Eは実SPAと隔離サーバーを使い、HTTP・設定ストアはテスト用アダプターを経由する。以下はテストが検証する操作の棚卸しで、実行結果は別に記録する。 [Browser Mode 設定](../packages/ui/vitest.browser.config.ts) · [ギャラリー設定](../apps/server/playwright.components.config.ts) · [アプリE2E設定](../apps/server/playwright.config.ts) · [デスクトップ SPA fixture](../apps/server/src/tests/e2e/desktop-app/vite.config.ts)
+共有UIの状態・入力・フォーカスは Vitest Browser Mode、画面寸法・タッチ・仮想化・メディア再生は Playwright のコンポーネントギャラリーを使う。ルーター・実API・DB・SSEを通す操作は隔離アプリE2Eで確認する。Electrobun の配布検証では一時ホームにインストールし、同梱 Web 版を開く。以下はテストが検証する操作の棚卸しで、実行結果は別に記録する。 [Browser Mode 設定](../packages/ui/vitest.browser.config.ts) · [ギャラリー設定](../apps/server/playwright.components.config.ts) · [アプリE2E設定](../apps/server/playwright.config.ts)
 
 | 対象 | 検証する操作と観測点 | 対応するテスト |
 | --- | --- | --- |
@@ -22,19 +22,20 @@
 | 検索と履歴 | 絞り込み・解除、入力中のフォーカス、詳細から戻ったときの条件と結果、送信直後の遷移での状態保存 | E2E [search](../apps/server/src/tests/e2e/search.responsive.spec.ts) · [search-pro-dialog](../apps/server/src/tests/e2e/search-pro-dialog.responsive.spec.ts) · [search-history](../apps/server/src/tests/e2e/search-history.spec.ts) |
 | キーボードとIME | パレット起動・フォーカス復帰、検索へ移動するショートカット、IME変換中のキーイベントで検索やパレットの操作が起きないこと、タグ候補挿入後の式 | E2E [interface-interactions](../apps/server/src/tests/e2e/interface-interactions.responsive.spec.ts) · [modern-web-guidance](../apps/server/src/tests/e2e/modern-web-guidance.spec.ts) · [danbooru](../apps/server/src/tests/e2e/danbooru.responsive.spec.ts) |
 | オーバーレイと候補の選択 | メニューの矢印操作と起点へのフォーカス復帰、ダイアログのEscape、通常・仮想コンボボックスのタップとスクロール | Browser Mode [ビューアー操作メニュー](../packages/ui/src/tests/external-viewer-actions-menu.browser.test.tsx) · ギャラリー [ui-components](../apps/server/src/tests/e2e/ui-components.gallery.spec.ts) · [combobox-touch](../apps/server/src/tests/e2e/combobox-touch.gallery.spec.ts) |
-| ライブラリ・ソースの選択 | グリッド・リスト共通の開く操作、修飾キーでの複数・範囲選択、タッチ選択、プレビューと選択の独立、コンテキストメニュー | E2E [interface-interactions](../apps/server/src/tests/e2e/interface-interactions.responsive.spec.ts) · [sources-source-media](../apps/server/src/tests/e2e/sources-source-media.responsive.spec.ts) · [desktop-spa](../apps/server/src/tests/e2e/desktop-spa.spec.ts) |
+| ライブラリ・ソースの選択 | グリッド・リスト共通の開く操作、修飾キーでの複数・範囲選択、タッチ選択、プレビューと選択の独立、コンテキストメニュー | E2E [interface-interactions](../apps/server/src/tests/e2e/interface-interactions.responsive.spec.ts) · [sources-source-media](../apps/server/src/tests/e2e/sources-source-media.responsive.spec.ts) |
 | 仮想一覧と位置復元 | 高速スクロール中のDOM数、仮想グリッドの再マウント・ページ描画と位置保持、DPRに応じた画像選択、詳細から戻るときのページ追加・再試行 | ギャラリー [ui-components](../apps/server/src/tests/e2e/ui-components.gallery.spec.ts) · E2E [scroll-restoration](../apps/server/src/tests/e2e/scroll-restoration.spec.ts) |
 | 複製・移動・削除 | コピー先のキーボード選択、処理中の操作抑止、コピー・削除の失敗時に対象や宛先を保持、成功時の一覧とAPI結果 | Browser Mode [コピー・移動](../packages/ui/src/tests/move-copy-media-dialog.browser.test.tsx) · E2E [media-action-dialogs](../apps/server/src/tests/e2e/media-action-dialogs.responsive.spec.ts) · [search-workspace](../apps/server/src/tests/e2e/search-workspace.spec.ts) |
 | 詳細とメタデータ編集 | タグの作成・辞書からの追加、関連付けのタブ間保持・破棄と保存後のF5、選択済み関連項目を外したときのフォーカス、お気に入りや評価の保存 | Browser Mode [タグ編集](../packages/ui/src/tests/media-tag-editor.browser.test.tsx) · [関連項目の選択](../packages/ui/src/tests/selected-relation-items.browser.test.tsx) · E2E [tag-dictionary](../apps/server/src/tests/e2e/tag-dictionary.spec.ts) · [media-detail-manager-config](../apps/server/src/tests/e2e/media-detail-manager-config.responsive.spec.ts) · [media-activity](../apps/server/src/tests/e2e/media-activity.spec.ts) |
 | 画像・動画と関連メディア | 画像の拡大・パン・フォーカス復帰、動画の再生・シーク・ループ・全画面、関連メディアの一覧・再試行・履歴の保持 | ギャラリー [video-player](../apps/server/src/tests/e2e/video-player.gallery.spec.ts) · E2E [modern-web-guidance](../apps/server/src/tests/e2e/modern-web-guidance.spec.ts) · [related-media](../apps/server/src/tests/e2e/related-media.responsive.spec.ts) |
 | AI検索とジョブ連携 | メディア種別に応じた操作、実CCIPの抽出と類似検索、実EmbeddingGemmaのテキスト・画像検索、ソース内検索から横断検索への引き継ぎ | ギャラリー [media-ai](../apps/server/src/tests/e2e/media-ai.gallery.spec.ts) · E2E [ccip-flow](../apps/server/src/tests/e2e/ccip-flow.spec.ts) · [embedding-search](../apps/server/src/tests/e2e/embedding-search.responsive.spec.ts) · [source-similarity-navigation](../apps/server/src/tests/e2e/source-similarity-navigation.spec.ts) · [video-ai](../apps/server/src/tests/e2e/video-ai.spec.ts) |
-| ソース管理 | 未設定・空のソースからの操作、フォームでの作成・編集とF5後の反映、実SSE同期後の一覧更新、MCPから作ったソースの一覧表示とF5 | E2E [loading-recovery](../apps/server/src/tests/e2e/loading-recovery.spec.ts) · [source-management](../apps/server/src/tests/e2e/source-management.spec.ts) · [desktop-spa](../apps/server/src/tests/e2e/desktop-spa.spec.ts) · [realtime-preservation](../apps/server/src/tests/e2e/realtime-preservation.spec.ts) · [mcp](../apps/server/src/tests/e2e/mcp.spec.ts) |
+| ソース管理 | 未設定・空のソースからの操作、フォームでの作成・編集とF5後の反映、実SSE同期後の一覧更新、MCPから作ったソースの一覧表示とF5 | E2E [loading-recovery](../apps/server/src/tests/e2e/loading-recovery.spec.ts) · [source-management](../apps/server/src/tests/e2e/source-management.spec.ts) · [realtime-preservation](../apps/server/src/tests/e2e/realtime-preservation.spec.ts) · [mcp](../apps/server/src/tests/e2e/mcp.spec.ts) |
 | アップロードと取り込み | ファイル選択・破棄確認、複数ファイルの実送信、古いURLレスポンスの無視、別クライアントからの取消、取り込み待ちプレビュー後の選択とフォーカス、失敗ファイルを親ジョブから再試行 | E2E [sources-source-media](../apps/server/src/tests/e2e/sources-source-media.responsive.spec.ts) · [upload-draft](../apps/server/src/tests/e2e/upload-draft.spec.ts) · [import-review](../apps/server/src/tests/e2e/import-review.responsive.spec.ts) · [import-batch-targets](../apps/server/src/tests/e2e/import-batch-targets.spec.ts) |
 | 読み込み・障害復帰 | 初回pending中のシェルとスケルトン、背景更新時の既存結果・入力、通信断からの復帰、タイムアウトや503後の再試行、空結果 | E2E [loading-recovery](../apps/server/src/tests/e2e/loading-recovery.spec.ts) · [scroll-restoration](../apps/server/src/tests/e2e/scroll-restoration.spec.ts) |
 | リアルタイム更新 | 実source event後の一覧更新、SSE再接続後も開いているダイアログと入力・フォーカスを維持、モバイル検索での同じ保持 | E2E [realtime-preservation](../apps/server/src/tests/e2e/realtime-preservation.spec.ts) · [search-realtime-preservation](../apps/server/src/tests/e2e/search-realtime-preservation.responsive.spec.ts) |
-| ジョブ一覧と詳細 | ページ追加、全件に対するフィルター件数、進捗更新中の行とフォーカス、バッチ詳細の幅別レイアウト、デスクトップ SPAでのリンクからの表示 | ギャラリー [jobs-layout](../apps/server/src/tests/e2e/jobs-layout.gallery.spec.ts) · E2E [jobs-infinite](../apps/server/src/tests/e2e/jobs-infinite.spec.ts) · [import-batch-targets](../apps/server/src/tests/e2e/import-batch-targets.spec.ts) · [desktop-spa](../apps/server/src/tests/e2e/desktop-spa.spec.ts) |
+| ジョブ一覧と詳細 | ページ追加、全件に対するフィルター件数、進捗更新中の行とフォーカス、バッチ詳細の幅別レイアウト | ギャラリー [jobs-layout](../apps/server/src/tests/e2e/jobs-layout.gallery.spec.ts) · E2E [jobs-infinite](../apps/server/src/tests/e2e/jobs-infinite.spec.ts) · [import-batch-targets](../apps/server/src/tests/e2e/import-batch-targets.spec.ts) |
 | 管理 | キャラクターのEnter保存失敗と復帰、作者訂正の競合、バッチ状態と順不同の応答、重複削除対象、クラスタリングの仮想化と再試行、バックアップのダウンロードと復元 | E2E [manager-controls](../apps/server/src/tests/e2e/manager-controls.responsive.spec.ts) · [author-correction](../apps/server/src/tests/e2e/author-correction.responsive.spec.ts) · [author-account-verification](../apps/server/src/tests/e2e/author-account-verification.responsive.spec.ts) · [manager-batch-progress](../apps/server/src/tests/e2e/manager-batch-progress.responsive.spec.ts) · [manager-state](../apps/server/src/tests/e2e/manager-state.spec.ts) · [character-clustering](../apps/server/src/tests/e2e/character-clustering.responsive.spec.ts) · [routes](../apps/server/src/tests/e2e/routes.responsive.spec.ts) · [data-transfer-restore](../apps/server/src/tests/e2e/data-transfer-restore.spec.ts) |
-| 設定・統計 | 未保存の設定で言語変更を止めること、表示言語とデスクトップ SPAの接続切り替えをF5後に復元、ショートカット設定への導線、統計の期間変更・ドリルダウン・再試行 | E2E [i18n](../apps/server/src/tests/e2e/i18n.spec.ts) · [desktop-spa](../apps/server/src/tests/e2e/desktop-spa.spec.ts) · [interface-interactions](../apps/server/src/tests/e2e/interface-interactions.responsive.spec.ts) · [statistics](../apps/server/src/tests/e2e/statistics.responsive.spec.ts) |
+| Electrobun | 一時ホームでのインストール、SSR と WebView 初期化、接続先の追加とローカルへの復帰、固定オリジンでのテーマ復元、画像と IPC で作成したプロジェクトの再取得 | [配布検証](../apps/desktop/scripts/verify.ts) · [WebView 操作](../apps/desktop/src/fixtures.ts) · [接続設定](../apps/server/src/tests/unit/desktop-settings.test.ts) |
+| 設定・統計 | 未保存の設定で言語変更を止めること、表示言語をF5後に復元、ショートカット設定への導線、統計の期間変更・ドリルダウン・再試行 | E2E [i18n](../apps/server/src/tests/e2e/i18n.spec.ts) · [interface-interactions](../apps/server/src/tests/e2e/interface-interactions.responsive.spec.ts) · [statistics](../apps/server/src/tests/e2e/statistics.responsive.spec.ts) |
 | 外部ビューアー | 外部の応答をfixtureで再現し、Danbooru候補・ページ追加・動画取り込み、Pixivの閲覧履歴・閲覧位置・ブックマーク・認証切り替え・ページ指定取り込み、エラーや古い応答からの復帰を確認 | E2E [danbooru](../apps/server/src/tests/e2e/danbooru.responsive.spec.ts) · [pixiv](../apps/server/src/tests/e2e/pixiv.responsive.spec.ts) |
 | 実APIとDB | UIでのメディア変更の反映、RESTとRPCの共有データ、multipart upload、WebMCPからの変更の再取得、DB側の永続化・検索・移行それぞれの挙動 | E2E [search-workspace](../apps/server/src/tests/e2e/search-workspace.spec.ts) · [scalar](../apps/server/src/tests/e2e/scalar.spec.ts) · [mcp](../apps/server/src/tests/e2e/mcp.spec.ts) · 統合テスト [メディア操作](../apps/server/src/tests/integration/media) · [検索](../apps/server/src/tests/integration/queries/search.test.ts) · [リポジトリと移行](../apps/server/src/tests/integration/repository) |
 
@@ -131,7 +132,6 @@ rootの `test` scriptとVitest projectsにclient・DBを追加した。以前は
 | `search-realtime-preservation.responsive` | 8→4 | mobileの検索入力・focusをSSE更新中も保持。mobileだけを収集 |
 | `search.responsive` | 4→4 | filterの適用・再表示・条件解除、狭い画面のoverflow、末尾入力とfooterへの到達性。現行の共有検索状態に合わせて検証 |
 | `sources-source-media.responsive` | 16→7 | redirect・context menuをdesktopに集約。touch選択、dialog、file chooserは画面幅別に維持 |
-| `desktop-spa` | 4→4 | Tauri用SPAのshared画面、preview/detail、source/import dialog。Webとは別entryを通るため維持。native desktop自体の検証ではない |
 | `ui-components.gallery` | 7→独立7 | keyboard/overlay、仮想grid、深いscroll、DPR画像選択、画像比較。DB/AI/app serverを起動せず実行 |
 
 ### 今回強化した検証
@@ -190,13 +190,13 @@ bun run test:e2e --list                              # 通常の実行対象を�
 
 `bun run test:browser` は Chromium で `packages/ui/src` の `*.browser.test.tsx` を実行する。`packages/ui/` の変更をコミットすると、Husky の pre-commit でも実行する。初回は `bun run --cwd packages/ui playwright install chromium` でブラウザーを用意する。
 
-dev の代表ケースは `@dev-smoke` で指定し、検索・詳細の直接URLとF5、SPA内の遷移、デスクトップ SPAの起動と再接続設定の永続化、実CCIP推論、SSE再接続を検証する。対象ファイルに別のケースを追加すると、productionと `--mode=dev` で検証できる。
+dev の代表ケースは `@dev-smoke` で指定し、検索・詳細の直接URLとF5、SPA内の遷移、実CCIP推論、SSE再接続を検証する。対象ファイルに別のケースを追加すると、productionと `--mode=dev` で検証できる。
 
 spec・行番号・`--grep`・`--project` で絞り込める。モードを省略してspecを指定するとその対象をdevとproductionで実行する。代表的な画面幅をまとめて検証するには `bun run test:e2e --mode=dev --project desktop responsive-desktop responsive-390 responsive-768` を使う。スマートフォンの基準は 390 × 844 CSS px（DPR 3）で、320 CSS px は狭い画面での表示確認に使う。`bun run --cwd apps/server test` は引き続きserverのunit/integration、components、通常のアプリE2Eを順番に実行する。
 
-通常は `*.responsive.spec.ts` の各ケースをデスクトップで1回実行する。操作や表示が変わるケースには `@320`、`@390`、`@768` を付け、その幅でも実行する。`@mobile-only` は通常390pxで実行し、`@desktop-only` はデスクトップに限定する。デスクトップ SPA専用の移行テストと共有検索は毎回実行する。外部ビューアーでは `@desktop-spa` を付けたハッシュ遷移・取り込み・認証のケースをデスクトップ SPAでも実行する。
+通常は `*.responsive.spec.ts` の各ケースをデスクトップで1回実行する。操作や表示が変わるケースには `@320`、`@390`、`@768` を付け、その幅でも実行する。`@mobile-only` は通常390pxで実行し、`@desktop-only` はデスクトップに限定する。
 
-`E2E_MATRIX=1` または `--mode=full` で各画面幅とデスクトップ SPAの共有テストを網羅できる。特定の幅やクライアントで再現したい場合は `--project=responsive-320` などで指定する。いずれもWebでは `@desktop-only` と `@mobile-only` の制限を維持する。デスクトップとデスクトップ SPAでは動きを減らす設定を使い、スマートフォンとタブレットでは通常のアニメーションで確認する。
+`E2E_MATRIX=1` または `--mode=full` で各画面幅のテストを網羅できる。特定の幅やクライアントで再現したい場合は `--project=responsive-320` などで指定する。いずれもWebでは `@desktop-only` と `@mobile-only` の制限を維持する。デスクトップでは動きを減らす設定を使い、スマートフォンとタブレットでは通常のアニメーションで確認する。
 
 結果は `apps/server/test-results/{dev,production,components}/results.json`、HTMLは `apps/server/playwright-report/{dev,production,components}/`。モード間で上書きしない。JSONの `stats.duration` と各test resultの `duration`、project名、statusで遅いケースを追える。各モードはそのモードの次回実行で上書きされるため、比較用レポートは実行前に別の場所へ保存する。
 
@@ -204,13 +204,13 @@ spec・行番号・`--grep`・`--project` で絞り込める。モードを省�
 
 `--changed` は作業ツリーと HEAD を比較する。ステージ済み・未ステージ・未追跡のファイルと削除を含む。比較先のコミットやブランチは `--changed=develop` の形で指定する。対象は `--list` でサーバーを起動せずに確認できる。
 
-- spec だけの変更はそのファイルを実行する。デスクトップ SPA だけの変更は デスクトップ SPA プロジェクトに絞る。統計、Pixiv・Danbooru、キャラクタークラスタリングは[対応する画面とテストの一覧](../apps/server/scripts/e2e-changed.ts)を使う。
+- spec だけの変更はそのファイルを実行する。ホストの変更は共通アプリのテストを実行する。統計、Pixiv・Danbooru、キャラクタークラスタリングは[対応する画面とテストの一覧](../apps/server/scripts/e2e-changed.ts)を使う。
 - 共有コードや影響範囲が不明な変更は広く実行する。ドキュメントだけの変更や差分がない場合は起動しない。対応表は画面やテストの追加に合わせて更新する。リリース前など、全件を確認するときは `--changed` を外す。
 - 既定では該当するコンポーネント、次に本番アプリの順に実行する。両方が該当し `--project` や `--grep` を指定した場合は本番アプリを優先する。コンポーネントの絞り込みには `--mode=components` を併用する。spec のパスと `--changed` は併用できない。
 
 ### ビルドと推論の再利用
 
-ローカルでは本番サーバーのビルドを `apps/server/node_modules/.cache/e2e-build/` に1世代保存する。ソース、設定、依存のロックファイル、ネイティブライブラリなどの入力が同じなら、隔離環境に成果物をコピーし、内容の一致を確認する。再利用時は `E2E production build cache hit` と表示する。DB、メディア、ユーザー設定は毎回作り直す。CI は毎回ビルドする。デスクトップ SPA は接続ポートを埋め込むため毎回ビルドする。
+ローカルでは本番サーバーのビルドを `apps/server/node_modules/.cache/e2e-build/` に1世代保存する。ソース、設定、依存のロックファイル、ネイティブライブラリなどの入力が同じなら、隔離環境に成果物をコピーし、内容の一致を確認する。再利用時は `E2E production build cache hit` と表示する。DB、メディア、ユーザー設定は毎回作り直す。CI は毎回ビルドする。
 
 画像検索と動画AIに共通の静止画、複数の画面幅で同じ入力を使う検索では、テスト専用のローカルHTTPサーバーがEmbeddingGemma 2のCPU推論結果を実行中だけメモリに保持する。画像はバイト列のハッシュ、テキストは検索文で区別する。動画の代表サムネイルは静止画と別に推論する。ジョブの開始と完了、DBへの保存、検索、再読み込みは各テストで確認する。失敗した結果は再利用しない。
 

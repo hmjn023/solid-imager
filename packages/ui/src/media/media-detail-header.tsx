@@ -39,7 +39,7 @@ function isCollectionRoute(path: string): boolean {
 	}
 }
 
-/** The current detail header shared by Web and Desktop SPA route adapters. */
+/** The current detail header shared by Web and Desktop route adapters. */
 export function MediaDetailHeader(props: MediaDetailHeaderProps) {
 	const navigate = useNavigate();
 	const router = useRouter();

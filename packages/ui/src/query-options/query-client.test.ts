@@ -7,7 +7,7 @@ import {
 } from "./query-client";
 
 describe("createAppQueryClientConfig", () => {
-	it("provides shared server and Desktop SPA defaults", () => {
+	it("provides shared server and Desktop defaults", () => {
 		const config = createAppQueryClientConfig(() => true);
 		const queries = config.defaultOptions?.queries;
 

@@ -1,104 +1,126 @@
-import {
-	streamToEventIterator,
-	createORPCClient,
-	ORPCError,
-	RPCJsonSerializer,
-	type RPCJsonSerialization,
-} from "@orpc/client";
-import type { ImportEvent } from "@solid-imager/core/events";
-import { createJobEvents } from "./job-events";
-import type { AppContractClient } from "@solid-imager/core/contract";
+import { isRecord } from "@solid-imager/core/utils";
+import { API_PREFIX } from "@solid-imager/core/http";
 
-export type { DesktopClient } from "./ipc-operations";
-
-type Response =
-	| { ok: true; value: RPCJsonSerialization }
-	| {
-			ok: false;
-			code:
-				| "BAD_REQUEST"
-				| "CONFLICT"
-				| "FORBIDDEN"
-				| "NOT_FOUND"
-				| "INTERNAL_SERVER_ERROR";
-	  };
-export type RequestApi = (request: {
-	path: string[];
-	input?: unknown;
-}) => Promise<Response>;
-export type ProbeReport = {
-	edits: true;
-	workflows: true;
-	search?: { ccip: number; gemma: number; sunset: number[]; lagoon: number[] };
-	jobs?: {
-		failedThumbnails: number;
-		completedThumbnails: number;
-		cancelledCcip: number;
+export const DESKTOP_PORT = 43182;
+export interface ApiCall {
+	token: string;
+	id: string;
+	path: string;
+	method: string;
+	body?: string;
+	contentType?: string;
+}
+interface ApiResult {
+	status: number;
+	headers: Record<string, string>;
+	body: string | null;
+}
+export interface DesktopRpc {
+	requests: {
+		invoke(command: {
+			token: string;
+			action: string;
+			input: object;
+		}): Promise<unknown>;
+		api(call: ApiCall): Promise<ApiResult>;
 	};
-	url: string;
-	phase: "read" | "write";
-	projectId: string;
-	mediaId: string;
-	thumbnailWidth: number;
-	imageWidth: number;
-	sources: number;
-};
-
-const serializer = new RPCJsonSerializer();
-
-export function createImportEvents() {
-	const listeners = new Set<(event: ImportEvent) => void>();
-	return {
-		publish(event: ImportEvent) {
-			for (const listener of listeners) listener(event);
-		},
-		open(signal?: AbortSignal) {
-			let cleanup: () => void;
-			return streamToEventIterator(
-				new ReadableStream<ImportEvent>({
-					start(controller) {
-						const listener = (event: ImportEvent) => controller.enqueue(event);
-						const abort = () => {
-							cleanup();
-							controller.close();
-						};
-						cleanup = () => {
-							listeners.delete(listener);
-							signal?.removeEventListener("abort", abort);
-						};
-						listeners.add(listener);
-						signal?.addEventListener("abort", abort, { once: true });
-					},
-					cancel() {
-						cleanup();
-					},
-				}),
-			);
-		},
-	};
+	messages: { cancel(command: { token: string; id: string }): void };
 }
 
-export function createDesktopClient(
-	request: RequestApi,
-	events = createJobEvents(),
-	imports = createImportEvents(),
+// Keep binary and long-lived responses on the streaming HTTP transport.
+export function isJsonPath(path: string) {
+	return (
+		path.startsWith(API_PREFIX + "/") &&
+		!/(?:\/(?:events|artifact|content|thumbnail)|\/viewer\/pixiv\/(?:image|animations\/[^/]+))\/?$/.test(
+			path,
+		)
+	);
+}
+
+export function createIpcHandlers(
+	origin: string,
+	dispatch: (request: Request) => Promise<Response>,
+	invoke: (action: string, input: Record<string, unknown>) => Promise<unknown>,
 ) {
-	return createORPCClient<AppContractClient>({
-		async call(path, input, { signal }) {
-			signal?.throwIfAborted();
-			if (path.length === 2 && path[0] === "imports" && path[1] === "events") {
-				if (input !== undefined) throw new ORPCError("BAD_REQUEST");
-				return imports.open(signal);
-			}
-			if (path.length === 2 && path[0] === "jobs" && path[1] === "events")
-				return events.open(signal, input);
-			const result = await request({ path, input });
-			signal?.throwIfAborted();
-			if (!result.ok)
-				throw new ORPCError(result.code, {
-					message: path.join(".") + " " + result.code,
-				});
-			return serializer.deserializeJson(result.value);
+	let token: string | undefined;
+	const pending = new Map<string, AbortController>();
+	function reset() {
+		token = undefined;
+		for (const controller of pending.values()) controller.abort();
+		pending.clear();
+	}
+	function beginDocument() {
+		reset();
+		token = crypto.randomUUID();
+		return token;
+	}
+	function authorize(command: unknown) {
+		if (!token || !isRecord(command) || command.token !== token)
+			throw new Error("Invalid desktop document");
+	}
+	const handlers: DesktopRpc = {
+		requests: {
+			async invoke(command) {
+				authorize(command);
+				if (typeof command.action !== "string" || !isRecord(command.input))
+					throw new Error("Invalid native request");
+				return invoke(command.action, command.input);
+			},
+			async api(call) {
+				authorize(call);
+				const { id, method, path, body, contentType } = call;
+				if (
+					typeof id !== "string" ||
+					!id ||
+					pending.has(id) ||
+					typeof path !== "string" ||
+					!path.startsWith("/api/") ||
+					!["GET", "POST", "PUT", "DELETE", "PATCH"].includes(method) ||
+					(body !== undefined && typeof body !== "string") ||
+					(contentType !== undefined &&
+						(typeof contentType !== "string" ||
+							contentType.split(";")[0] !== "application/json"))
+				)
+					throw new Error("Invalid API request");
+				const url = new URL(path, origin);
+				if (url.origin !== origin || !isJsonPath(url.pathname))
+					throw new Error("Invalid API path");
+				const controller = new AbortController();
+				pending.set(id, controller);
+				try {
+					const headers = new Headers({ accept: "application/json" });
+					if (contentType) headers.set("content-type", contentType);
+					const result = await dispatch(
+						new Request(url, {
+							method,
+							body,
+							headers,
+							signal: controller.signal,
+						}),
+					);
+					const output: Record<string, string> = {};
+					for (const key of [
+						"content-type",
+						"retry-after",
+						"www-authenticate",
+					]) {
+						const value = result.headers.get(key);
+						if (value) output[key] = value;
+					}
+					const text = result.body === null ? null : await result.text();
+					controller.signal.throwIfAborted();
+					return { status: result.status, headers: output, body: text };
+				} finally {
+					if (pending.get(id) === controller) pending.delete(id);
+				}
+			},
 		},
-	});
+		messages: {
+			cancel(command) {
+				if (token && isRecord(command) && command.token === token)
+					pending.get(command.id)?.abort();
+			},
+		},
+	};
+	return { handlers, beginDocument, reset };
 }

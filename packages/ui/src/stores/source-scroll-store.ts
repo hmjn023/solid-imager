@@ -4,7 +4,7 @@ import { type } from "arktype";
 import { createSignal } from "solid-js";
 import { getSessionStorage, readUiStorageValue } from "../shared/ui-storage";
 
-// Shared browser scroll state for the web and Desktop SPA source pages.
+// Shared browser scroll state for the web and Desktop source pages.
 export type SourcesState = {
 	// Map of mediaSourceId to scrollY position
 	scrollPositions: Record<string, number>;

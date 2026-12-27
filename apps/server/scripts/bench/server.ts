@@ -137,36 +137,7 @@ export async function serve(
 			ready.media[0]?.id !== data.rows[0].id
 		)
 			throw Error("Wrong isolated dataset");
-		if (profile !== "desktop-spa") return await run(client, url, server.pid);
-		const spaPort = freePort();
-		const config = ["--config", "src/tests/e2e/desktop-app/vite.config.ts"];
-		if (await spawn(["x", "vite", "build", ...config]).exited)
-			throw Error("SPA build failed");
-		const preview = spawn([
-			"x",
-			"vite",
-			"preview",
-			...config,
-			"--port",
-			spaPort,
-			"--strictPort",
-		]);
-		try {
-			const origin = "http://127.0.0.1:" + spaPort;
-			const until = Date.now() + 30000;
-			while (Date.now() < until && preview.exitCode === null) {
-				const res = await fetch(origin, {
-					signal: AbortSignal.timeout(2000),
-				}).catch(() => null);
-				await res?.body?.cancel();
-				if (res?.ok) return await run(client, origin, server.pid);
-				await Bun.sleep(100);
-			}
-			throw Error("SPA preview did not start");
-		} finally {
-			preview.kill();
-			await preview.exited;
-		}
+		return await run(client, url, server.pid);
 	} finally {
 		server.kill();
 		const timeout = setTimeout(() => server.kill("SIGKILL"), 8000);
