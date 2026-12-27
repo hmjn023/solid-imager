@@ -544,6 +544,11 @@ test("WebMCP reports a failed visible search and can recover", async ({
 }) => {
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
+	// Recommendations start after hydration. Wait for loaded, idle data
+	// before search_media navigates away and disposes the detail query.
+	await expect(
+		page.getByRole("button", { name: "関連メディアを再取得", exact: true }),
+	).toBeEnabled();
 	await expect
 		.poll(async () =>
 			(await page.webmcp.tools()).some((tool) => tool.name === "search_media"),

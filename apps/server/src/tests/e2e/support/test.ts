@@ -1,3 +1,4 @@
+import { RetriedGets } from "./retried-gets";
 import { join } from "node:path";
 import { getE2eRuntimeDir } from "./fixture";
 import type { Page, Request } from "@playwright/test";
@@ -12,6 +13,7 @@ type UrlMatcher = RegExp | string;
 export type BrowserHealth = {
 	allowConsole: (matcher: UrlMatcher) => void;
 	allowRequestFailure: (matcher: UrlMatcher, errorMatcher?: UrlMatcher) => void;
+	allowRetriedGet: (route: (url: URL) => boolean) => void;
 	allowResponseFailure: (matcher: UrlMatcher) => void;
 	apiRequestCount: (matcher: UrlMatcher) => number;
 	apiRequestCountPathSince: (checkpoint: number, pathname: string) => number;
@@ -161,6 +163,7 @@ export const test = base.extend<
 	browserHealth: [
 		async ({ context, page }, use, testInfo) => {
 			const failures: string[] = [];
+			let retries: RetriedGets | undefined;
 			const allowedConsole: UrlMatcher[] = [];
 			const allowedRequestFailures: Array<{
 				url: UrlMatcher;
@@ -206,9 +209,19 @@ export const test = base.extend<
 					if (!url.pathname.startsWith("/api/")) {
 						return;
 					}
+					if (
+						retries &&
+						target === page &&
+						request.frame() === page.mainFrame()
+					)
+						retries.start(request);
 					apiRequestUrls.push(request.url());
 					const key = `${request.method()} ${url.pathname}`;
 					apiRequestCounts.set(key, (apiRequestCounts.get(key) ?? 0) + 1);
+				});
+				target.on("requestfinished", (request) => {
+					if (target === page)
+						retries?.finish(request, request.existingResponse()?.ok() === true);
 				});
 				target.on("requestfailed", (request) => {
 					const errorText = request.failure()?.errorText ?? null;
@@ -223,6 +236,7 @@ export const test = base.extend<
 						!isLifecycleRequestAbort &&
 						// Disposing a subscription aborts its ongoing, successful SSE response.
 						!(eventStreams.has(request) && errorText === "net::ERR_ABORTED") &&
+						!retries?.deferAbort(request, errorText) &&
 						!allowedRequestFailures.some(
 							(allowed) =>
 								matches(request.url(), [allowed.url]) &&
@@ -282,6 +296,8 @@ export const test = base.extend<
 					allowConsole: (matcher) => allowedConsole.push(matcher),
 					allowRequestFailure: (matcher, errorMatcher) =>
 						allowedRequestFailures.push({ url: matcher, error: errorMatcher }),
+					allowRetriedGet: (route) =>
+						(retries ??= new RetriedGets()).allow(route),
 					allowResponseFailure: (matcher) =>
 						allowedResponseFailures.push(matcher),
 					apiRequestCount: (matcher) =>
@@ -358,6 +374,7 @@ export const test = base.extend<
 					contentType: "application/json",
 				});
 
+				if (retries) failures.push(...retries.unrecovered());
 				if (failures.length > 0) {
 					await testInfo.attach("browser-diagnostics", {
 						body: failures.join("\n"),
