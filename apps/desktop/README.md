@@ -1,6 +1,6 @@
 # Electrobun 配布検証
 
-Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp、FFmpeg、FFprobe を同梱した検証専用アプリを作る。通常起動ではネイティブ WebView に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
+Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp、FFmpeg、FFprobe を同梱した検証専用アプリを作る。通常起動では CEF に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
 
 ## 実行
 
@@ -20,20 +20,26 @@ GTK と WebKitGTK 4.1、tar、利用可能なディスプレイが必要。画�
 xvfb-run -a -s "-screen 0 1280x960x24" bun run --cwd apps/desktop smoke
 ```
 
-ビルドだけなら `bun run --cwd apps/desktop build`、生成済みの `artifacts/linux-x64-SolidImagerProbe-Setup.tar.gz` の再検証は `bun run --cwd apps/desktop verify` を使う。
+ビルドだけなら `bun run --cwd apps/desktop build`、生成済みの `artifacts-cef/linux-x64-SolidImagerProbe-Setup.tar.gz` の再検証は `bun run --cwd apps/desktop verify` を使う。
 
 ### Linux で CEF と WebKitGTK を比較する
 
-既定は WebKitGTK。Linux の CEF 版では `--disable-smooth-scrolling` を標準で有効にし、ホイール入力後のスクロールの余韻を抑える。CEF 版は次のようにビルドと検証の両方で環境変数を指定する。
+Linux では CEF が既定で、`--disable-smooth-scrolling` でホイール入力後の慣性を抑える。WebKitGTK を使う場合はビルドと検証の両方で `SOLID_IMAGER_CEF=0` を指定する。
 
 ```sh
-SOLID_IMAGER_CEF=1 bun run --cwd apps/desktop build
-SOLID_IMAGER_CEF=1 bun run --cwd apps/desktop verify
+SOLID_IMAGER_CEF=0 bun run --cwd apps/desktop build
+SOLID_IMAGER_CEF=0 bun run --cwd apps/desktop verify
 ```
 
-CEF 版の出力は `build/cef/` と `artifacts-cef/`。インストーラー名とアプリ ID は通常版と同じなので、同じホームにインストールすると切り替わる。比較時は各版を別の一時ホームにインストールする。`verify` は実行ごとに一時ホームを作る。
+CEF 版は `artifacts-cef/`、WebKitGTK 版は `artifacts/` に出力する。両版のインストーラー名とアプリ ID は共通なので、同じホームにインストールすると切り替わる。比較時は各版を別の一時ホームにインストールする。`verify` は実行ごとに一時ホームを作る。
 
 Linux の CEF では `views://mainview` からの fetch が `Origin: null` になる。CEF 版だけで起動時に生成する確認用キーを IPC で渡し、中継先への fetch で検査する。このヘッダーは転送前に削除する。
+
+### Linux CEF の互換性対応
+
+Electrobun 2.0.8 のヘルパーは、Chromium が fork 後にスタック保護用の値を変更すると、終了時に古い値を照合して異常終了することがある。`--no-zygote` でヘルパーを個別に起動する。Electrobun の更新時には、Linux のサンドボックス設定とこのフラグの互換性を再確認する。
+
+同バージョンの展開処理は CEF に別ファイルとして含まれない `libEGL.so` と `libGLESv2.so` にもリンクを作る。インストール・更新後の初回起動時に、リンク先が存在しない標準の2本だけを削除する。読み取り専用の場合は警告を出して起動を続ける。`verify` は起動後のリンク切れと、ランチャーが正常終了しても子プロセスに発生した `stack smashing detected` を検査する。
 
 ## 通常起動と自動検証
 

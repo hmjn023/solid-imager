@@ -1,4 +1,5 @@
-const cef = process.env.SOLID_IMAGER_CEF === "1";
+const cef =
+	process.platform === "linux" && process.env.SOLID_IMAGER_CEF !== "0";
 
 export default {
 	app: {
@@ -14,7 +15,12 @@ export default {
 			linux: {
 				bundleCEF: true,
 				defaultRenderer: "cef",
-				chromiumFlags: { "disable-smooth-scrolling": true },
+				chromiumFlags: {
+					"disable-smooth-scrolling": true,
+					// Electrobun 2.0.8's helper checks the pre-fork stack guard on
+					// return from CefExecuteProcess. Start each helper via exec.
+					"no-zygote": true,
+				},
 			},
 		}),
 		mainProcess: "bun",
