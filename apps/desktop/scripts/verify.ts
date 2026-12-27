@@ -6,7 +6,8 @@ import { join } from "node:path";
 
 const archive = join(
 	import.meta.dir,
-	"../artifacts/linux-x64-SolidImagerProbe-Setup.tar.gz",
+	process.env.SOLID_IMAGER_CEF === "1" ? "../artifacts-cef" : "../artifacts",
+	"linux-x64-SolidImagerProbe-Setup.tar.gz",
 );
 const home = mkdtempSync(join(tmpdir(), "solid-imager-probe-"));
 const env: NodeJS.ProcessEnv = {

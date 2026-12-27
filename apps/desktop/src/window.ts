@@ -18,7 +18,7 @@ export const VIEW_URL = "views://mainview/index.html#/manager";
 
 export async function runWebView(
 	client: AppContractClient,
-	mediaBase: string,
+	mediaBase: import("./media-access").MediaAccess,
 	connection: import("@solid-imager/core/contract").DesktopBridge["connection"],
 	probeFolder?: string,
 	checkConnections = false,

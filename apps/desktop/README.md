@@ -22,9 +22,22 @@ xvfb-run -a -s "-screen 0 1280x960x24" bun run --cwd apps/desktop smoke
 
 ビルドだけなら `bun run --cwd apps/desktop build`、生成済みの `artifacts/linux-x64-SolidImagerProbe-Setup.tar.gz` の再検証は `bun run --cwd apps/desktop verify` を使う。
 
+### Linux で CEF と WebKitGTK を比較する
+
+既定は WebKitGTK。CEF 版は次のようにビルドと検証の両方で環境変数を指定する。
+
+```sh
+SOLID_IMAGER_CEF=1 bun run --cwd apps/desktop build
+SOLID_IMAGER_CEF=1 bun run --cwd apps/desktop verify
+```
+
+CEF 版の出力は `build/cef/` と `artifacts-cef/`。インストーラー名とアプリ ID は通常版と同じなので、同じホームにインストールすると切り替わる。比較時は各版を別の一時ホームにインストールする。`verify` は実行ごとに一時ホームを作る。
+
+Linux の CEF では `views://mainview` からの fetch が `Origin: null` になる。CEF 版だけで起動時に生成する確認用キーを IPC で渡し、中継先への fetch で検査する。このヘッダーは転送前に削除する。
+
 ## 通常起動と自動検証
 
-配布用インストーラーを展開して `./installer` を実行し、SolidImagerProbe を起動すると `#/search` が開く。通常起動では検証用のデータを作成しないため、新規環境では空のライブラリが表示される。`verify` が一時 HOME のランチャーにだけ `SOLID_IMAGER_VERIFY=1` を指定し、以下の検証を行う。WebKit の画面遷移と遅延画像読み込みを確認するため、検証中もウィンドウを表示する。
+配布用インストーラーを展開して `./installer` を実行し、SolidImagerProbe を起動すると `#/search` が開く。通常起動では検証用のデータを作成しないため、新規環境では空のライブラリが表示される。`verify` が一時 HOME のランチャーにだけ `SOLID_IMAGER_VERIFY=1` を指定し、以下の検証を行う。WebView の画面遷移と遅延画像読み込みを確認するため、検証中もウィンドウを表示する。
 
 `bun run --cwd apps/desktop build:spa` は [共有 SPA](../../packages/desktop-spa/src/main.tsx) を Vite の `electrobun` モードで `.runtime/spa` に出力する。[共有 Vite 設定](../../packages/desktop-spa/vite.ts) がルートを生成する。`apps/tauri` や Tauri プラグイン、Rust は不要。配布用ビルドは引き続きモノレポの共有パッケージと `apps/server/drizzle` の SQL を使う。
 
@@ -158,4 +171,4 @@ WebView の `createDesktopClient` は `AppContractClient` から対象操作の�
 
 `electrobun.config.ts` で PGlite、pgvector、sharp をバンドル対象から外す。`scripts/stage.ts` が必要なパッケージをステージングし、Hutch が `Resources/app/node_modules` にコピーする。これにより、WASM、拡張アーカイブ、sharp のネイティブモジュールと libvips を各ローダーから相対参照できる。
 
-sharp の依存や対象 OS、CPU、libc が変わる場合はステージング対象を見直す。`apps/server/drizzle` の SQL はビルド時に `Resources/app/drizzle` へコピーする。開発用の pino-pretty を読み込まないよう、Bun のバンドル時に `NODE_ENV` を `production` に固定する。CEF、動画変換は検証対象外。
+sharp の依存や対象 OS、CPU、libc が変わる場合はステージング対象を見直す。`apps/server/drizzle` の SQL はビルド時に `Resources/app/drizzle` へコピーする。開発用の pino-pretty を読み込まないよう、Bun のバンドル時に `NODE_ENV` を `production` に固定する。

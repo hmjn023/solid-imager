@@ -1,3 +1,4 @@
+import { createViewFetch, VIEW_HEADER } from "./media-access";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
 import { ORPCError } from "@orpc/client";
@@ -145,4 +146,74 @@ it("streams video ranges and restricts transfer requests and preflight to the We
 	expect(response.status).toBe(206);
 	expect(await response.text()).toBe("ab");
 	expect(media.getContent.mock.calls[0][0].headers?.range).toBe("bytes=0-1");
+});
+
+it("requires the CEF credential on opaque requests and strips it before forwarding", async () => {
+	const { media, handle: native } = setup();
+	const forward = vi.fn(
+		async (request: Request) => new Response(await request.text()),
+	);
+	const handler = createMediaHandler(
+		media,
+		"probe",
+		undefined,
+		forward,
+		"session",
+	);
+	const url = base + "/remote/server/api/media/search";
+	const post = (key: string, origin = "null") =>
+		new Request(url, {
+			method: "POST",
+			headers: { origin, [VIEW_HEADER]: key },
+			body: "query",
+		});
+	expect((await native(post("session"))).status).toBe(403);
+	for (const req of [
+		post(""),
+		post("old"),
+		post("session", "https://example.com"),
+	])
+		expect((await handler(req)).status).toBe(403);
+	const preflight = await handler(
+		new Request(url, { method: "OPTIONS", headers: { origin: "null" } }),
+	);
+	expect(preflight.headers.get("access-control-allow-headers")).toContain(
+		VIEW_HEADER,
+	);
+	expect(forward).not.toHaveBeenCalled();
+	const response = await handler(post("session"));
+	expect(await response.text()).toBe("query");
+	expect(forward.mock.calls[0][0].headers.has(VIEW_HEADER)).toBe(false);
+	expect(response.headers.get("access-control-allow-origin")).toBe("null");
+});
+
+it("adds the CEF key only inside the current proxy path and never follows redirects with it", async () => {
+	const send = vi.fn(
+		async (_input: RequestInfo | URL, _init?: RequestInit) =>
+			new Response(null),
+	);
+	vi.stubGlobal("fetch", send);
+	vi.stubGlobal("location", { href: "views://mainview/index.html" });
+	try {
+		const viewFetch = createViewFetch(
+			Promise.resolve({ base, cefKey: "session" }),
+		);
+		await viewFetch(
+			new Request(base + "/api/items", { headers: { accept: "text/plain" } }),
+		);
+		const init = send.mock.calls[0][1];
+		expect(init?.redirect).toBe("error");
+		expect(new Headers(init?.headers).get(VIEW_HEADER)).toBe("session");
+		expect(new Headers(init?.headers).get("accept")).toBe("text/plain");
+		for (const target of [
+			"https://example.com/image",
+			base + "x/api/items",
+			base + "/../elsewhere",
+		]) {
+			await viewFetch(target);
+			expect(send).toHaveBeenLastCalledWith(target, undefined);
+		}
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

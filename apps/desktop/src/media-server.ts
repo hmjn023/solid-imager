@@ -1,3 +1,4 @@
+import { VIEW_HEADER } from "./media-access";
 import { ORPCError } from "@orpc/client";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
@@ -13,11 +14,21 @@ export function createMediaHandler(
 	token: string,
 	transfer?: (req: Request, prefix: `/${string}`) => Promise<Response>,
 	forward?: (request: Request, path: string) => Promise<Response>,
+	cefKey?: string,
 ) {
 	return async (request: Request) => {
 		const url = new URL(request.url);
 		const origin = request.headers.get("origin");
-		if (origin && origin !== "views://mainview")
+		// CEF serializes the custom views: scheme as an opaque origin.
+		// Require a separate IPC credential on actual requests from that origin.
+		const opaque = origin === "null" && !!cefKey;
+		if (
+			opaque &&
+			request.method !== "OPTIONS" &&
+			request.headers.get(VIEW_HEADER) !== cefKey
+		)
+			return new Response(null, { status: 403 });
+		if (origin && origin !== "views://mainview" && !opaque)
 			return new Response(null, { status: 403 });
 		const [, key, , , sourceId, , mediaId] = url.pathname.split("/");
 		if (key !== token) return new Response(null, { status: 404 });
@@ -34,9 +45,15 @@ export function createMediaHandler(
 			"referrer-policy": "no-referrer",
 			"cache-control": "no-store",
 		});
+		if (opaque) cors.append("access-control-allow-headers", VIEW_HEADER);
 		if (origin) cors.set("access-control-allow-origin", origin);
 		if (request.method === "OPTIONS")
 			return new Response(null, { status: 204, headers: cors });
+		if (request.headers.has(VIEW_HEADER)) {
+			const headers = new Headers(request.headers);
+			headers.delete(VIEW_HEADER);
+			request = new Request(request, { headers });
+		}
 		const remotePrefix = "/" + token + "/remote/";
 		if (forward && url.pathname.startsWith(remotePrefix)) {
 			const response = await forward(
@@ -123,16 +140,18 @@ export function startMediaServer(
 	forward: NonNullable<Parameters<typeof createMediaHandler>[3]>,
 ) {
 	const token = crypto.randomUUID();
+	const cefKey =
+		process.env.SOLID_IMAGER_CEF === "1" ? crypto.randomUUID() : undefined;
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
 		development: false,
 		maxRequestBodySize: 1024 * 1024 * 1024,
 		idleTimeout: 120,
-		fetch: createMediaHandler(media, token, transfer, forward),
+		fetch: createMediaHandler(media, token, transfer, forward, cefKey),
 	});
 	return {
-		base: new URL(token, server.url).href,
+		access: { base: new URL(token, server.url).href, cefKey },
 		close: () => server.stop(true),
 	};
 }

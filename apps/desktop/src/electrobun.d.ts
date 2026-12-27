@@ -21,7 +21,7 @@ declare module "electrobun/bun/browser-view" {
 					addProbeImage(): Promise<void>;
 					disconnectProbe(): Promise<void>;
 					restoreProbe(): Promise<void>;
-					mediaBase(): string;
+					mediaBase(): import("./media-access").MediaAccess;
 					isProbe(): boolean;
 					verifySearch(): boolean;
 					verifyAllModels(): boolean;
@@ -94,7 +94,7 @@ declare module "electrobun/view" {
 					addProbeImage(): Promise<void>;
 					disconnectProbe(): Promise<void>;
 					restoreProbe(): Promise<void>;
-					mediaBase(): Promise<string>;
+					mediaBase(): Promise<import("./media-access").MediaAccess>;
 					isProbe(): Promise<boolean>;
 					verifySearch(): Promise<boolean>;
 					verifyAllModels(): Promise<boolean>;

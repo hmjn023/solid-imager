@@ -1,3 +1,5 @@
+const cef = process.env.SOLID_IMAGER_CEF === "1";
+
 export default {
 	app: {
 		name: "SolidImagerProbe",
@@ -6,10 +8,18 @@ export default {
 	},
 	runtime: { exitOnLastWindowClosed: false },
 	build: {
+		...(cef && {
+			buildFolder: "build/cef",
+			artifactFolder: "artifacts-cef",
+			linux: { bundleCEF: true, defaultRenderer: "cef" },
+		}),
 		mainProcess: "bun",
 		bun: {
 			entrypoint: "src/main.ts",
-			define: { "process.env.NODE_ENV": JSON.stringify("production") },
+			define: {
+				"process.env.NODE_ENV": JSON.stringify("production"),
+				"process.env.SOLID_IMAGER_CEF": JSON.stringify(cef ? "1" : "0"),
+			},
 			external: [
 				"sharp",
 				"@electric-sql/pglite",

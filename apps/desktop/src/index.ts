@@ -78,7 +78,7 @@ export async function runDesktop(directory: string, verify: boolean) {
 			connections.forward,
 		);
 		if (!verify) {
-			await runWebView(backend.client, media.base, connections.connection);
+			await runWebView(backend.client, media.access, connections.connection);
 			return;
 		}
 		const db = database.$client;
@@ -101,7 +101,7 @@ export async function runDesktop(directory: string, verify: boolean) {
 		if (!rows.length) await writeProbeImage(library, "lagoon");
 		const report = await runWebView(
 			backend.client,
-			media.base,
+			media.access,
 			connections.connection,
 			library,
 			Boolean(probe),

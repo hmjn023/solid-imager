@@ -1,6 +1,7 @@
+import { host } from "#desktop-host";
 import { t } from "@solid-imager/i18n";
 export async function fetchUploadBlob(url: string) {
-	const response = await fetch(url, {
+	const response = await host.fetch(url, {
 		credentials: "omit",
 		referrerPolicy: "no-referrer",
 		mode: "cors",
