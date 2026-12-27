@@ -5,6 +5,10 @@ import { startConnectionProbe, writeProbeImage } from "./fixtures";
 import { defaultAppConfig } from "@solid-imager/core/config";
 import { runWebView, VIEW_URL } from "./window";
 import { PGlite } from "@electric-sql/pglite";
+import { FileWatcherManager } from "@solid-imager/backend/jobs/file-watcher-manager";
+import { FileWatcherService } from "@solid-imager/backend/jobs/file-watcher-service";
+import { createModels } from "./models";
+import { hasPendingModelWork } from "@solid-imager/backend/jobs/model-usage";
 import { createBackend } from "@solid-imager/backend";
 import { migratePglite } from "@solid-imager/backend/migrate";
 import { db as database } from "@solid-imager/backend/db";
@@ -13,7 +17,7 @@ import sharp from "sharp";
 import { strict as assert } from "node:assert";
 import { createConnections } from "./connections";
 import { join } from "node:path";
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, rename } from "node:fs/promises";
 
 export async function runDesktop(directory: string, verify: boolean) {
 	await mkdir(directory, { recursive: true });
@@ -50,6 +54,8 @@ export async function runDesktop(directory: string, verify: boolean) {
 			}),
 		);
 	await migratePglite(data, join(import.meta.dir, "../drizzle"));
+	if (verify && !existsSync(join(directory, "library")))
+		await verifyModelGuard(directory);
 	const backend = createBackend();
 	let probe: Awaited<ReturnType<typeof startConnectionProbe>> | undefined;
 	let media: ReturnType<typeof startMediaServer> | undefined;
@@ -139,6 +145,22 @@ export async function runDesktop(directory: string, verify: boolean) {
 			]);
 		} else {
 			assert.deepEqual(rows, [{ label: "solid", distance: 1, score: 1 }]);
+			const [source] = await backend.client.sources.list();
+			assert(source?.id);
+			await FileWatcherService.stopMonitoring(source.id);
+			const offline = library + "-offline";
+			await rename(library, offline);
+			try {
+				await FileWatcherService.startMonitoring(source.id);
+				assert(!FileWatcherManager.isWatching(source.id));
+			} finally {
+				await rename(offline, library);
+			}
+			const { results } = await backend.client.sources.sync({
+				ids: [source.id],
+			});
+			assert(results[0].success && FileWatcherManager.isWatching(source.id));
+			console.log("PASS offline source recovered via manual sync");
 		}
 		const { data, info } = await sharp(file)
 			.raw()
@@ -162,5 +184,44 @@ export async function runDesktop(directory: string, verify: boolean) {
 			await backend.close();
 		}
 		assert(!existsSync(lock));
+	}
+}
+
+// Keep the worker stopped so the fixture cannot be claimed during the check.
+async function verifyModelGuard(directory: string) {
+	const backend = createBackend({ backgroundWorker: false });
+	try {
+		await backend.start();
+		const db = database.$client;
+		assert(db instanceof PGlite);
+		const manager = createModels(
+			join(directory, "guard-fixture"),
+			hasPendingModelWork,
+		);
+		const id = crypto.randomUUID();
+		await db.query(
+			"INSERT INTO active_runs (id,type) VALUES ($1,'extract_ccip_vector')",
+			[id],
+		);
+		try {
+			for (const status of ["pending", "in_progress"]) {
+				await db.query("UPDATE active_runs SET status=$1 WHERE id=$2", [
+					status,
+					id,
+				]);
+				await assert.rejects(
+					manager.models({ action: "remove", id: "ccip" }),
+					/Model in use/,
+				);
+			}
+		} finally {
+			await db.query("DELETE FROM active_runs WHERE id=$1", [id]);
+		}
+		assert.equal(await hasPendingModelWork(), false);
+		console.log(
+			"PASS model removal guard for pending and running individual jobs",
+		);
+	} finally {
+		await backend.close();
 	}
 }

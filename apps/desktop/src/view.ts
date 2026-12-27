@@ -704,7 +704,27 @@ async function verifyImports(api: DesktopQueries["client"]) {
 			(await api.imports.countPending()).count !== 1
 		)
 			throw new Error("Import notification");
-		await api.imports.cancel({ jobIds: [entry.id] });
+		const click = async (selector: string) => {
+			const button = await waitFor(
+				() =>
+					document.querySelector<HTMLButtonElement>(
+						selector + ":not(:disabled)",
+					) ?? undefined,
+				selector,
+			);
+			button.click();
+		};
+		await click('button[data-import-count="1"]');
+		for (const action of ["delete", "confirm"])
+			await click('button[data-import-action="' + action + '"]');
+		await waitFor(
+			() =>
+				document.querySelector('button[data-import-count="0"]') ?? undefined,
+			"empty inbox",
+		);
+		document
+			.querySelector<HTMLButtonElement>('[role="dialog"] > button')
+			?.click();
 		if ((await api.imports.countPending()).count !== 0)
 			throw new Error("Pending import cancellation");
 	} finally {

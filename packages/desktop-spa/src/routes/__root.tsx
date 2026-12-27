@@ -219,11 +219,9 @@ function RootRouteComponent() {
 					lockSourcePath={Boolean(desktop)}
 					mediaSources={sourceData}
 					onNavigate={(to) => void navigate({ to })}
-					renderPendingDownloadsIndicator={
-						desktop
-							? undefined
-							: (compact) => <PendingDownloadsIndicator compact={compact()} />
-					}
+					renderPendingDownloadsIndicator={(compact) => (
+						<PendingDownloadsIndicator compact={compact()} />
+					)}
 					sourcePage={
 						desktop
 							? { ...sourcePage, handleAddSource: () => void addLocalFolder() }

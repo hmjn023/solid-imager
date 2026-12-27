@@ -11,7 +11,10 @@ import {
  */
 
 import path from "node:path";
-import { localConnectionSchema } from "@solid-imager/core/sources";
+import {
+	localConnectionSchema,
+	type DirectorySyncResult,
+} from "@solid-imager/core/sources";
 import { RealtimeEventBus } from "../events/realtime-event-bus";
 import { FileWatcherManager } from "./file-watcher-manager";
 import { deleteThumbnail } from "./thumbnails";
@@ -124,7 +127,29 @@ async function handleFileDeleted(
 /**
  * Starts file system monitoring for a media source.
  */
-export async function startMonitoring(mediaSourceId: string): Promise<void> {
+const preparing = new Map<string, Promise<DirectorySyncResult | undefined>>();
+export function startMonitoring(mediaSourceId: string) {
+	const task = FileWatcherManager.trackStart(prepareMonitoring(mediaSourceId));
+	preparing.set(mediaSourceId, task);
+	const done = () => {
+		if (preparing.get(mediaSourceId) === task) preparing.delete(mediaSourceId);
+	};
+	void task.then(done, done);
+	return task;
+}
+
+// Reconnect an offline root before scanning, so events during the scan are buffered.
+async function sync(mediaSourceId: string) {
+	const pending = preparing.get(mediaSourceId);
+	if (pending || !FileWatcherManager.isWatching(mediaSourceId)) {
+		const result = await (pending ?? startMonitoring(mediaSourceId));
+		if (result) return result;
+	}
+	return DirectorySyncService.syncMediaSource(mediaSourceId);
+}
+async function prepareMonitoring(
+	mediaSourceId: string,
+): Promise<DirectorySyncResult | undefined> {
 	const generation = FileWatcherManager.beginStart(mediaSourceId);
 	const isCurrent = () =>
 		FileWatcherManager.isCurrentStart(mediaSourceId, generation);
@@ -189,7 +214,7 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 		// A completed scan with per-file errors still provides a baseline for
 		// monitoring. Keep its error status/counts while replaying queued events.
 		if (!isCurrent() || (!result.success && result.failureKind !== "partial"))
-			return;
+			return result;
 		for (let index = 0; index < pendingEvents.length; index++) {
 			if (!isCurrent()) return;
 			await pendingEvents[index]();
@@ -197,6 +222,7 @@ export async function startMonitoring(mediaSourceId: string): Promise<void> {
 		pendingEvents.length = 0;
 		buffering = false;
 		activated = true;
+		return result;
 	} catch (error) {
 		logger.error({ err: error, mediaSourceId }, "Failed to start monitoring");
 	} finally {
@@ -235,6 +261,7 @@ export async function startMonitoringAll(signal?: AbortSignal): Promise<void> {
 }
 
 export const FileWatcherService = {
+	sync,
 	startMonitoring,
 	stopMonitoring,
 	startMonitoringAll,

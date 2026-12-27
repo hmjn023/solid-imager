@@ -10,12 +10,14 @@ type FileWatcher = {
 	watcher: FSWatcher;
 	path: string;
 	settleReady: (ready: boolean) => void;
+	online: () => boolean;
 };
 
 const globalWatchers = globalThis as typeof globalThis & {
 	__FILE_WATCHERS_MAP__?: Map<string, FileWatcher>;
 	__FILE_WATCHERS_GENERATIONS__?: Map<string, number>;
 	__FILE_WATCHERS_OPERATIONS__?: Map<string, Promise<void>>;
+	__FILE_WATCHER_STARTS__?: Set<Promise<unknown>>;
 	__FILE_WATCHER_CALLBACKS__?: Set<Promise<void>>;
 };
 
@@ -64,12 +66,26 @@ async function closeWatcher(mediaSourceId: string): Promise<void> {
 const callbacksInFlight = (globalWatchers.__FILE_WATCHER_CALLBACKS__ ??=
 	new Set<Promise<void>>());
 
+const starts = (globalWatchers.__FILE_WATCHER_STARTS__ ??= new Set<
+	Promise<unknown>
+>());
 export const FileWatcherManager = {
+	isWatching(id: string) {
+		return watchers.get(id)?.online() ?? false;
+	},
+	trackStart<T>(task: Promise<T>) {
+		starts.add(task);
+		const done = () => starts.delete(task);
+		void task.then(done, done);
+		return task;
+	},
 	async stopAll() {
 		const ids = new Set([...generations.keys(), ...watchers.keys()]);
 		const results = await Promise.allSettled(
 			Array.from(ids, (id) => this.stop(id)),
 		);
+		// Closing unready handles must precede waiting for their initial scans.
+		await Promise.allSettled(starts);
 		await Promise.allSettled(callbacksInFlight);
 		const failures = results.filter((result) => result.status === "rejected");
 		if (failures.length)
@@ -183,6 +199,7 @@ export const FileWatcherManager = {
 				run(callbacks.onChange, filePath);
 			});
 			watcher.on("error", (error) => {
+				offline = true;
 				ready.resolve(false);
 				if (!this.isCurrentStart(mediaSourceId, generation)) return;
 				const isUuid =
@@ -207,6 +224,8 @@ export const FileWatcherManager = {
 				watcher,
 				path: watchPath,
 				settleReady: ready.resolve,
+				online: () =>
+					!offline && this.isCurrentStart(mediaSourceId, generation),
 			});
 		});
 		// Do not hold the operation queue while waiting for IO. Stop/replacement

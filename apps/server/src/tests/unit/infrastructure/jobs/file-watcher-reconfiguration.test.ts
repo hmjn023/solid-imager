@@ -375,3 +375,40 @@ vi.mock("@solid-imager/backend/services/source-sync-lease", () => ({
 		persist: (_status: string, work: () => Promise<void>) => work(),
 	}),
 }));
+
+it("drains an unfinished initial scan before watcher shutdown returns", async () => {
+	const held = holdOldScan();
+	const start = FileWatcherService.startMonitoring(sourceId);
+	await held.scanning;
+	let closed = false;
+	const close = FileWatcherManager.stopAll().then(() => {
+		closed = true;
+	});
+	try {
+		await new Promise((resolve) => setTimeout(resolve, 40));
+		expect(closed).toBe(false);
+	} finally {
+		held.release();
+		await Promise.all([start, close]);
+	}
+	expect(FileWatcherManager.isWatching(sourceId)).toBe(false);
+});
+it("reinstalls the live watcher on manual sync after an offline startup", async () => {
+	const offline = oldPath + "-offline";
+	await fs.rename(oldPath, offline);
+	try {
+		await FileWatcherService.startMonitoring(sourceId);
+		expect(FileWatcherManager.isWatching(sourceId)).toBe(false);
+	} finally {
+		await fs.rename(offline, oldPath);
+	}
+	expect((await FileWatcherService.sync(sourceId)).success).toBe(true);
+	await fs.writeFile(path.join(oldPath, "after-reconnect.png"), "fixture");
+	await vi.waitFor(
+		() =>
+			expect(registered.map((item) => item.filePath)).toContain(
+				"after-reconnect.png",
+			),
+		{ timeout: 5000 },
+	);
+});

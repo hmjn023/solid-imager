@@ -61,7 +61,7 @@ it("starts locally without a usable Tauri store and rejects unsafe URL schemes",
 		servers: [],
 		activeServerId: null,
 	});
-	expect(await connection({ action: "connect" })).toBe("");
+	expect(await connection({ action: "connect", expected: null })).toBe("");
 	await expect(
 		connection({ action: "health", url: "file:///tmp/foo" }),
 	).rejects.toThrow();
@@ -86,7 +86,10 @@ it("pins API traffic to the selected mount and expires old media and event reque
 	);
 	vi.stubGlobal("fetch", upstream);
 	await connection({ action: "save", json: JSON.stringify(settings) });
-	const key = await connection({ action: "connect" });
+	const key = await connection({
+		action: "connect",
+		expected: settings.servers[0],
+	});
 	const req = new Request(
 		"http://127.0.0.1/token/remote/" + key + "/api/items?x=1",
 		{ headers: { Range: "bytes=0-4", Cookie: "private" } },
@@ -104,9 +107,50 @@ it("pins API traffic to the selected mount and expires old media and event reque
 		action: "save",
 		json: JSON.stringify({ ...settings, activeServerId: "b" }),
 	});
-	const next = await connection({ action: "connect" });
+	await expect(
+		connection({ action: "connect", expected: settings.servers[0] }),
+	).rejects.toThrow("Server selection changed");
+	const next = await connection({
+		action: "connect",
+		expected: settings.servers[1],
+	});
 	expect(init.signal?.aborted).toBe(true);
 	expect((await forward(req, key + "/api/items")).status).toBe(404);
 	expect((await forward(req, next + "/outside")).status).toBe(404);
 	expect(upstream).toHaveBeenCalledTimes(1);
+});
+
+it("blocks credentials for insecure upstreams even behind a loopback relay", async () => {
+	const { connection, forward } = await setup();
+	const upstream = vi.fn(async () => new Response("ok"));
+	vi.stubGlobal("fetch", upstream);
+	for (const protocol of ["http", "https"]) {
+		await connection({
+			action: "save",
+			json: JSON.stringify({
+				...settings,
+				servers: [{ id: "a", name: "A", baseUrl: protocol + "://192.0.2.10" }],
+			}),
+		});
+		const key = await connection({
+			action: "connect",
+			expected: { id: "a", baseUrl: protocol + "://192.0.2.10" },
+		});
+		for (const path of [
+			"/api/viewer/pixiv/session",
+			"/api/viewer/pixiv/session-codes",
+			"/api/viewer/pixiv/%62rowser/poll",
+			"/api/items",
+		]) {
+			const req = new Request("http://127.0.0.1/" + key + path, {
+				method: "POST",
+				headers:
+					path === "/api/items" ? { Authorization: "Bearer fixture" } : {},
+			});
+			expect((await forward(req, key + path)).status).toBe(
+				protocol === "http" ? 403 : 200,
+			);
+		}
+		expect(upstream).toHaveBeenCalledTimes(protocol === "http" ? 0 : 4);
+	}
 });

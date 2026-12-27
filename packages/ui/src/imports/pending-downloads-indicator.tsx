@@ -44,6 +44,7 @@ export function PendingDownloadsIndicator(
 					<SidebarMenuButton
 						aria-disabled={hasPendingImports() ? "false" : "true"}
 						aria-label={accessibleLabel()}
+						data-import-count={count()}
 						class={cn(
 							"relative h-11 font-medium text-muted-foreground text-sm aria-disabled:cursor-default aria-disabled:opacity-75 md:h-10",
 							props.compact

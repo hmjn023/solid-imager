@@ -1,5 +1,9 @@
 import { t } from "@solid-imager/i18n";
-import type { ViewerFetch, PixivClientFactory } from "./pixiv-account";
+import type {
+	ViewerFetch,
+	PixivClientFactory,
+	ViewerConnection,
+} from "./pixiv-account";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import { onSettled } from "solid-js";
 import {
@@ -40,6 +44,7 @@ export function ExternalViewerRoute(
 		| { provider: "danbooru" }
 		| {
 				provider: "pixiv";
+				connection?: ViewerConnection;
 				createViewer: PixivClientFactory;
 				openPixivLogin?: () => Promise<void>;
 				fetch?: ViewerFetch;
@@ -128,6 +133,7 @@ export function ExternalViewerRoute(
 					imports={imports}
 					apiBase={props.apiBase}
 					createViewer={props.createViewer}
+					connection={props.connection}
 					openPixivLogin={props.openPixivLogin}
 					fetch={props.fetch}
 				/>

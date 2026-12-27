@@ -21,7 +21,8 @@ export interface DesktopBridge {
 	>;
 	readonly connection: (
 		command:
-			| { action: "load" | "connect" }
+			| { action: "load" }
+			| { action: "connect"; expected: { id: string; baseUrl: string } | null }
 			| { action: "save"; json: string }
 			| { action: "health"; url: string },
 	) => Promise<string>;

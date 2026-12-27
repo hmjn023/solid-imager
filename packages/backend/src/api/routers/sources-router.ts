@@ -23,7 +23,7 @@ import { RealtimeEventBus } from "../../events/realtime-event-bus";
 import { logger } from "../../logger";
 import { allocateJobId } from "../../db/repositories";
 import { services } from "../../service-registry";
-import { DirectorySyncService } from "../../services/directory-sync-service";
+import { FileWatcherService } from "../../jobs/file-watcher-service";
 import { persistJobInput } from "../../services/job-transfer-storage";
 import {
 	invalidateLibraryReads,
@@ -143,23 +143,7 @@ export const sourcesRouter = os.router({
 		if (createdSource && createdSource.type === "local") {
 			// Monitoring performs the initial directory sync. Starting a second
 			// registration path here races with that sync and duplicates work.
-			import("../../jobs/file-watcher-service")
-				.then((module) => {
-					module.FileWatcherService.startMonitoring(createdSource.id).catch(
-						(error) => {
-							logger.error(
-								{ err: error, sourceId: createdSource.id },
-								"Failed to start file watcher",
-							);
-						},
-					);
-				})
-				.catch((error) => {
-					logger.error(
-						{ err: error, sourceId: createdSource.id },
-						"Failed to load file watcher service",
-					);
-				});
+			void FileWatcherService.startMonitoring(createdSource.id);
 		}
 
 		const mediaCounts = await getMediaCounts([createdSource.id]);
@@ -173,8 +157,6 @@ export const sourcesRouter = os.router({
 			input.data.type !== undefined ||
 			input.data.connectionInfo !== undefined
 		) {
-			const { FileWatcherService } =
-				await import("../../jobs/file-watcher-service");
 			if (result[0].type === "local") {
 				void FileWatcherService.startMonitoring(input.id);
 			} else {
@@ -190,8 +172,6 @@ export const sourcesRouter = os.router({
 	 */
 	delete: os.delete.handler(async ({ input }) => {
 		// Invalidate pending starts before deleting the source, and wait for handle release.
-		const { FileWatcherService } =
-			await import("../../jobs/file-watcher-service");
 		await FileWatcherService.stopMonitoring(input.id);
 		try {
 			await MediaSourceService.deleteSource(input.id);
@@ -212,7 +192,7 @@ export const sourcesRouter = os.router({
 	sync: os.sync.handler(async ({ input }) => {
 		const results: SourceSyncResult[] = [];
 		const poolResults = await asyncPool(input.ids, 3, (id: string) =>
-			DirectorySyncService.syncMediaSource(id),
+			FileWatcherService.sync(id),
 		);
 		for (const [index, pr] of poolResults.entries()) {
 			const id = input.ids[index];

@@ -6,6 +6,7 @@ import {
 	CONFIG_ROUTE,
 	migrateLegacyServerUrl,
 } from "@solid-imager/core/http";
+import { canTransferPixivSession } from "@solid-imager/core/external-viewer";
 import { isRecord } from "@solid-imager/core/utils";
 import type { DesktopBridge } from "@solid-imager/core/contract";
 
@@ -123,6 +124,11 @@ export function createConnections(
 				const server = saved?.servers.find(
 					(s) => s.id === saved.activeServerId,
 				);
+				if (
+					server?.id !== command.expected?.id ||
+					server?.baseUrl !== command.expected?.baseUrl
+				)
+					throw new Error("Server selection changed");
 				route?.controller.abort();
 				route = server
 					? {
@@ -155,6 +161,23 @@ export function createConnections(
 		const active = route;
 		if (!active || !path.startsWith(active.key + API_PREFIX + "/"))
 			return new Response(null, { status: 404 });
+		const apiPath = path.slice(active.key.length);
+		if (!canTransferPixivSession(new URL(active.base))) {
+			// Refuse credentials even for direct WebView requests that bypass the account dialog.
+			let decoded: string;
+			try {
+				decoded = decodeURIComponent(apiPath);
+			} catch {
+				return new Response(null, { status: 400 });
+			}
+			if (
+				request.headers.has("authorization") ||
+				/^\/api\/viewer\/pixiv\/(session(?:-codes)?|browser)(?:\/|$)/i.test(
+					decoded.replace(/\/+/g, "/"),
+				)
+			)
+				return new Response(null, { status: 403 });
+		}
 		const headers = new Headers();
 		for (const key of [
 			"accept",
@@ -169,9 +192,7 @@ export function createConnections(
 		}
 		try {
 			const response = await fetch(
-				active.base +
-					path.slice(active.key.length) +
-					new URL(request.url).search,
+				active.base + apiPath + new URL(request.url).search,
 				{
 					headers,
 					method: request.method,

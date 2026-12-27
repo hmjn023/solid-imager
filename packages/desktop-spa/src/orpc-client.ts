@@ -25,11 +25,19 @@ async function bindConnection() {
 	try {
 		await initializeServerSettings();
 		const remote = getActiveServer();
-		const key = await bridge.connection({ action: "connect" });
+		const key = await bridge.connection({
+			action: "connect",
+			expected: remote ? { id: remote.id, baseUrl: remote.baseUrl } : null,
+		});
 		if (Boolean(key) !== Boolean(remote))
 			throw new Error("Server selection changed");
 		setApiBaseUrl((await bridge.mediaBase) + (key ? "/remote/" + key : ""));
-		return { local: remote ? undefined : bridge };
+		return {
+			local: remote ? undefined : bridge,
+			viewerConnection: remote
+				? { id: remote.id, url: remote.baseUrl }
+				: { id: "local", url: null },
+		};
 	} catch (error) {
 		return {
 			error:
@@ -41,6 +49,7 @@ async function bindConnection() {
 }
 const binding = await bindConnection();
 export const desktop = binding.local;
+export const viewerConnection = binding.viewerConnection;
 export const connectionError = binding.error;
 const http = createClient(appContract, {
 	url: getApiBaseUrl,

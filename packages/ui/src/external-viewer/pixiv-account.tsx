@@ -53,12 +53,21 @@ export type PixivClientFactory = (
 	request: ViewerFetch,
 ) => AppContractClient["viewer"];
 
+// null denotes the embedded backend. The transport URL may contain a temporary relay key.
+export type ViewerConnection = { id: string; url: string | null };
 export function createPixivAccount(
 	base: string,
 	createViewer: PixivClientFactory,
 	send: ViewerFetch = fetch,
+	connection?: ViewerConnection,
 ) {
-	const storageKey = "solid-imager:pixiv-session:" + base;
+	const destination = connection ? connection.url : base;
+	const identity = connection
+		? JSON.stringify([connection.id, destination])
+		: base;
+	const allowed =
+		destination === null || canTransferPixivSession(new URL(destination));
+	const storageKey = "solid-imager:pixiv-session:" + identity;
 	let disposed = false;
 	onCleanup(() => {
 		disposed = true;
@@ -135,7 +144,11 @@ export function createPixivAccount(
 			const parsed = pixivViewerSessionSchema(
 				JSON.parse(sessionStorage.getItem(storageKey) ?? "null"),
 			);
-			if (!(parsed instanceof type.errors) && parsed.expiresAt > Date.now()) {
+			if (
+				allowed &&
+				!(parsed instanceof type.errors) &&
+				parsed.expiresAt > Date.now()
+			) {
 				checkRestoredSession = true;
 				setSession(parsed);
 			} else save(undefined);
@@ -166,10 +179,16 @@ export function createPixivAccount(
 		notice,
 		setNotice,
 		transport,
-		base,
-		scope: () => pixivQueryScope(base, session()?.userId, session()?.expiresAt),
+		identity,
+		historyScope: () =>
+			ready()
+				? JSON.stringify([identity, session()?.userId ?? "guest"])
+				: undefined,
+		base: destination ?? t("desktop.localLibrary"),
+		scope: () =>
+			pixivQueryScope(identity, session()?.userId, session()?.expiresAt),
 		async login(value: string, useCookie: boolean) {
-			if (!canTransferPixivSession(new URL(base)))
+			if (!allowed)
 				throw new Error(t("pixivAccount.useAnHTTPSOrLocalhostServerToConnect"));
 			const viewer = transport().viewer;
 			let code = value.trim();

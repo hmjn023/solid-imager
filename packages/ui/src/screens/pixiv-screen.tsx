@@ -30,6 +30,7 @@ import { ViewerActionsMenu } from "../external-viewer/actions-menu";
 import type { createViewerImports } from "../external-viewer/viewer-imports";
 import {
 	createPixivAccount,
+	type ViewerConnection,
 	type ViewerFetch,
 	type PixivClientFactory,
 	PixivAccountDialog,
@@ -65,6 +66,7 @@ type PixivProps = ViewerNavigation & {
 	client: Pick<AppContractClient, "viewer">;
 	imports: ReturnType<typeof createViewerImports>;
 	apiBase: () => string;
+	connection?: ViewerConnection;
 	fetch?: ViewerFetch;
 	createViewer: PixivClientFactory;
 	openPixivLogin?: () => Promise<void>;
@@ -144,6 +146,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 		props.base,
 		(base, request) => props.createViewer(base, request),
 		(url, init) => props.fetch?.(url, init) ?? fetch(url, init),
+		props.connection,
 	);
 	const [toolbarDialog, setToolbarDialog] = createSignal<PixivToolbarDialog>();
 	let pendingToolbarDialog: PixivToolbarDialog | undefined;
@@ -165,10 +168,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 		event.preventDefault();
 		toolbarTrigger?.focus({ preventScroll: true });
 	};
-	const historyScope = () =>
-		account.ready()
-			? JSON.stringify([props.apiBase(), account.session()?.userId ?? "guest"])
-			: undefined;
+	const historyScope = account.historyScope;
 	const searchHistory = createPixivSearchHistory(historyScope);
 	const browse = createViewerSearch<PixivSearchResult>(
 		"pixiv",

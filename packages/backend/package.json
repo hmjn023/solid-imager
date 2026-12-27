@@ -46,6 +46,7 @@
     "./events/state-notifications": "./src/events/state-notifications.ts",
     "./file-system/node-file-system": "./src/file-system/node-file-system.ts",
     "./http/media-file-response": "./src/http/media-file-response.ts",
+    "./jobs/model-usage": "./src/jobs/model-usage.ts",
     "./jobs/ai-batch": "./src/jobs/ai-batch.ts",
     "./jobs/ccip-jobs": "./src/jobs/ccip-jobs.ts",
     "./jobs/claim-guard": "./src/jobs/claim-guard.ts",

@@ -1,4 +1,5 @@
 import { openExternal } from "./external";
+import { hasPendingModelWork } from "@solid-imager/backend/jobs/model-usage";
 import { createModels } from "./models";
 import { openFileDialog } from "electrobun/bun/utils";
 import { mkdir, mkdtemp, rename, rmdir } from "node:fs/promises";
@@ -47,7 +48,7 @@ export async function runWebView(
 	>();
 	const manager = createModels(
 		process.env.HF_HOME ?? join(homedir(), ".solid-imager-probe/models"),
-		async () => (await client.jobs.activeBatches({})).length > 0,
+		hasPendingModelWork,
 	);
 	const rpc = BrowserView.defineRPC({
 		handlers: {

@@ -12,7 +12,11 @@ vi.mock("@solid-imager/backend/services/directory-sync-service", () => ({
 	DirectorySyncService: { syncMediaSource: vi.fn() },
 }));
 vi.mock("@solid-imager/backend/jobs/file-watcher-service", () => ({
-	FileWatcherService: { stopMonitoring: vi.fn(), startMonitoring: vi.fn() },
+	FileWatcherService: {
+		sync: (id: string) => DirectorySyncService.syncMediaSource(id),
+		stopMonitoring: vi.fn(),
+		startMonitoring: vi.fn(),
+	},
 }));
 vi.mock("@solid-imager/backend/services/media-source-service", () => ({
 	MediaSourceService: { deleteSource: vi.fn() },
