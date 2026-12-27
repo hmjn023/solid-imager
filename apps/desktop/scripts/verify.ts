@@ -1,12 +1,15 @@
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+const cef =
+	process.platform === "linux" && process.env.SOLID_IMAGER_CEF !== "0";
 const archive = join(
 	import.meta.dir,
-	"../artifacts/linux-x64-SolidImagerProbe-Setup.tar.gz",
+	cef ? "../artifacts-cef" : "../artifacts",
+	"linux-x64-SolidImagerProbe-Setup.tar.gz",
 );
 const home = mkdtempSync(join(tmpdir(), "solid-imager-probe-"));
 const env: NodeJS.ProcessEnv = {
@@ -30,9 +33,25 @@ try {
 		...options,
 		env: { ...env, HOME: home },
 	});
-	const launcher = join(
-		home,
-		".local/share/dev.solid-imager.probe/stable/app/bin/launcher",
+	const app = join(home, ".local/share/dev.solid-imager.probe/stable/app");
+	const launcher = join(app, "bin/launcher");
+	const build: unknown = await Bun.file(
+		join(app, "Resources/build.json"),
+	).json();
+	assert(build && typeof build === "object" && "defaultRenderer" in build);
+	assert.equal(build.defaultRenderer, cef ? "cef" : "native");
+	const flags = "chromiumFlags" in build ? build.chromiumFlags : undefined;
+	assert.equal(
+		flags && typeof flags === "object" && "no-zygote" in flags
+			? flags["no-zygote"]
+			: false,
+		cef,
+	);
+	assert.equal(
+		flags && typeof flags === "object" && "disable-smooth-scrolling" in flags
+			? flags["disable-smooth-scrolling"]
+			: false,
+		cef,
 	);
 	const result = join(home, ".solid-imager-probe/result.json");
 	let mediaId: string | undefined;
@@ -40,8 +59,11 @@ try {
 	let ranking: unknown;
 	for (const phase of ["write", "read"]) {
 		rmSync(result, { force: true });
-		execFileSync(launcher, [], {
+		const run = spawnSync(launcher, [], {
 			...options,
+			stdio: ["inherit", "inherit", "pipe"],
+			encoding: "utf8",
+			maxBuffer: 16 * 1024 * 1024,
 			env: {
 				...env,
 				SOLID_IMAGER_VERIFY: "1",
@@ -67,6 +89,22 @@ try {
 				XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
 			},
 		});
+		if (run.stderr) process.stderr.write(run.stderr);
+		if (run.error) throw run.error;
+		assert.equal(
+			run.status,
+			0,
+			`Launcher failed during ${phase}: ${run.signal}`,
+		);
+		// A CEF helper can abort even when the launcher exits successfully.
+		assert.doesNotMatch(run.stderr, /stack smashing detected/i);
+		if (cef) {
+			const bin = join(app, "bin");
+			assert(statSync(join(bin, "libcef.so")).isFile());
+			for (const entry of readdirSync(bin, { withFileTypes: true })) {
+				if (entry.isSymbolicLink()) statSync(join(bin, entry.name));
+			}
+		}
 		const report: unknown = await Bun.file(result).json();
 		assert(typeof report === "object" && report !== null && "phase" in report);
 		assert.equal(report.phase, phase);

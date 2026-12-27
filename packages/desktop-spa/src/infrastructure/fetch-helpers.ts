@@ -31,7 +31,5 @@ export async function fetchAsBlobUrl(
 
 /** Uses browser fetch for the development proxy and host HTTP for remote servers. */
 export function getApiFetch() {
-	return import.meta.env.MODE === "electrobun" || isDevelopmentProxy()
-		? fetch
-		: host.fetch;
+	return isDevelopmentProxy() ? fetch : host.fetch;
 }

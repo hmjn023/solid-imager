@@ -1,4 +1,5 @@
 import { quit } from "electrobun/bun/utils";
+import { removeObsoleteCefLinks } from "./cef-links";
 import { runDesktop } from "./index";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -15,6 +16,10 @@ async function dataDirectory(verify: boolean) {
 	return join(root, ".solid-imager-probe");
 }
 try {
+	if (process.env.SOLID_IMAGER_CEF === "1" && process.platform === "linux") {
+		const bin = join(import.meta.dir, "../../../bin");
+		if (join(bin, "bun") === process.execPath) removeObsoleteCefLinks(bin);
+	}
 	const verify = process.env.SOLID_IMAGER_VERIFY === "1";
 	const dir = await dataDirectory(verify);
 	const result = await runDesktop(dir, verify);

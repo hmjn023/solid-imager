@@ -1,3 +1,4 @@
+import { createViewFetch } from "./media-access";
 import { mediaContentPath } from "@solid-imager/core/http";
 import type { JobEvent, SourceEvent } from "@solid-imager/core/events";
 import type {
@@ -941,6 +942,7 @@ async function run(queries: DesktopQueries): Promise<ProbeReport> {
 	};
 }
 
+const mediaAccess = request.mediaBase();
 const solidImagerDesktop: DesktopBridge = {
 	connection: (command) => request.connection(command),
 	openExternal: (url) => request.openExternal(url),
@@ -951,7 +953,8 @@ const solidImagerDesktop: DesktopBridge = {
 		listeners.add(handler);
 		return () => listeners.delete(handler);
 	},
-	mediaBase: request.mediaBase(),
+	mediaBase: mediaAccess.then(({ base }) => base),
+	fetchMedia: createViewFetch(mediaAccess),
 	client,
 	verifyRemote(id, projects, remoteClient, base, sessionKeys) {
 		void request

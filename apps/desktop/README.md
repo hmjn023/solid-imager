@@ -1,6 +1,6 @@
 # Electrobun 配布検証
 
-Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp、FFmpeg、FFprobe を同梱した検証専用アプリを作る。通常起動ではネイティブ WebView に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
+Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp、FFmpeg、FFprobe を同梱した検証専用アプリを作る。通常起動では CEF に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
 
 ## 実行
 
@@ -20,11 +20,30 @@ GTK と WebKitGTK 4.1、tar、利用可能なディスプレイが必要。画�
 xvfb-run -a -s "-screen 0 1280x960x24" bun run --cwd apps/desktop smoke
 ```
 
-ビルドだけなら `bun run --cwd apps/desktop build`、生成済みの `artifacts/linux-x64-SolidImagerProbe-Setup.tar.gz` の再検証は `bun run --cwd apps/desktop verify` を使う。
+ビルドだけなら `bun run --cwd apps/desktop build`、生成済みの `artifacts-cef/linux-x64-SolidImagerProbe-Setup.tar.gz` の再検証は `bun run --cwd apps/desktop verify` を使う。
+
+### Linux で CEF と WebKitGTK を比較する
+
+Linux では CEF が既定で、`--disable-smooth-scrolling` でホイール入力後の慣性を抑える。WebKitGTK を使う場合はビルドと検証の両方で `SOLID_IMAGER_CEF=0` を指定する。
+
+```sh
+SOLID_IMAGER_CEF=0 bun run --cwd apps/desktop build
+SOLID_IMAGER_CEF=0 bun run --cwd apps/desktop verify
+```
+
+CEF 版は `artifacts-cef/`、WebKitGTK 版は `artifacts/` に出力する。両版のインストーラー名とアプリ ID は共通なので、同じホームにインストールすると切り替わる。比較時は各版を別の一時ホームにインストールする。`verify` は実行ごとに一時ホームを作る。
+
+Linux の CEF では `views://mainview` からの fetch が `Origin: null` になる。CEF 版だけで起動時に生成する確認用キーを IPC で渡し、中継先への fetch で検査する。このヘッダーは転送前に削除する。
+
+### Linux CEF の互換性対応
+
+Electrobun 2.0.8 のヘルパーは、Chromium が fork 後にスタック保護用の値を変更すると、終了時に古い値を照合して異常終了することがある。`--no-zygote` でヘルパーを個別に起動する。Electrobun の更新時には、Linux のサンドボックス設定とこのフラグの互換性を再確認する。
+
+同バージョンの展開処理は CEF に別ファイルとして含まれない `libEGL.so` と `libGLESv2.so` にもリンクを作る。インストール・更新後の初回起動時に、リンク先が存在しない標準の2本だけを削除する。読み取り専用の場合は警告を出して起動を続ける。`verify` は起動後のリンク切れと、ランチャーが正常終了しても子プロセスに発生した `stack smashing detected` を検査する。
 
 ## 通常起動と自動検証
 
-配布用インストーラーを展開して `./installer` を実行し、SolidImagerProbe を起動すると `#/search` が開く。通常起動では検証用のデータを作成しないため、新規環境では空のライブラリが表示される。`verify` が一時 HOME のランチャーにだけ `SOLID_IMAGER_VERIFY=1` を指定し、以下の検証を行う。WebKit の画面遷移と遅延画像読み込みを確認するため、検証中もウィンドウを表示する。
+配布用インストーラーを展開して `./installer` を実行し、SolidImagerProbe を起動すると `#/search` が開く。通常起動では検証用のデータを作成しないため、新規環境では空のライブラリが表示される。`verify` が一時 HOME のランチャーにだけ `SOLID_IMAGER_VERIFY=1` を指定し、以下の検証を行う。WebView の画面遷移と遅延画像読み込みを確認するため、検証中もウィンドウを表示する。
 
 `bun run --cwd apps/desktop build:spa` は [共有 SPA](../../packages/desktop-spa/src/main.tsx) を Vite の `electrobun` モードで `.runtime/spa` に出力する。[共有 Vite 設定](../../packages/desktop-spa/vite.ts) がルートを生成する。`apps/tauri` や Tauri プラグイン、Rust は不要。配布用ビルドは引き続きモノレポの共有パッケージと `apps/server/drizzle` の SQL を使う。
 
@@ -158,4 +177,4 @@ WebView の `createDesktopClient` は `AppContractClient` から対象操作の�
 
 `electrobun.config.ts` で PGlite、pgvector、sharp をバンドル対象から外す。`scripts/stage.ts` が必要なパッケージをステージングし、Hutch が `Resources/app/node_modules` にコピーする。これにより、WASM、拡張アーカイブ、sharp のネイティブモジュールと libvips を各ローダーから相対参照できる。
 
-sharp の依存や対象 OS、CPU、libc が変わる場合はステージング対象を見直す。`apps/server/drizzle` の SQL はビルド時に `Resources/app/drizzle` へコピーする。開発用の pino-pretty を読み込まないよう、Bun のバンドル時に `NODE_ENV` を `production` に固定する。CEF、動画変換は検証対象外。
+sharp の依存や対象 OS、CPU、libc が変わる場合はステージング対象を見直す。`apps/server/drizzle` の SQL はビルド時に `Resources/app/drizzle` へコピーする。開発用の pino-pretty を読み込まないよう、Bun のバンドル時に `NODE_ENV` を `production` に固定する。

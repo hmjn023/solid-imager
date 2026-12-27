@@ -23,5 +23,5 @@ export const host: DesktopHost = {
 					bridge.openExternal(url),
 			}
 		: {}),
-	fetch: (input, init) => fetch(input, init),
+	fetch: bridge?.fetchMedia ?? ((input, init) => fetch(input, init)),
 };

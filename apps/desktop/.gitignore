@@ -3,3 +3,4 @@ build/
 artifacts/
 .runtime/
 .cottontail-tmp/
+artifacts-cef/

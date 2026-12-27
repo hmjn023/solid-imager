@@ -34,6 +34,10 @@ export interface DesktopBridge {
 		handler: (event: SourceEvent) => void,
 	) => () => void;
 	readonly mediaBase: Promise<string>;
+	readonly fetchMedia?: (
+		input: RequestInfo | URL,
+		init?: RequestInit,
+	) => Promise<Response>;
 	readonly client: AppContractClient;
 	readonly verifyRemote?: (
 		id: string,
