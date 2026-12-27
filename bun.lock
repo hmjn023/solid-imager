@@ -54,6 +54,7 @@
         "sharp": "0.35.6",
       },
       "devDependencies": {
+        "@orpc/server": "2.0.0-beta.55",
         "@types/bun": "1.5.0",
         "electrobun": "2.0.8",
         "typescript": "7.1.2",

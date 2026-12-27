@@ -7,63 +7,7 @@ import {
 import { createJobEvents } from "./job-events";
 import type { AppContractClient } from "@solid-imager/core/contract";
 
-export type DesktopClient = Pick<AppContractClient, "health"> & {
-	ai: Pick<
-		AppContractClient["ai"],
-		| "ccipVectorStatus"
-		| "startCcipExtraction"
-		| "startEmbeddingExtraction"
-		| "listRegions"
-		| "scanBatchTaggingTargets"
-		| "startBatchTagging"
-		| "scanBatchCcipTargets"
-		| "startBatchCcipExtraction"
-		| "scanBatchEmbeddingTargets"
-		| "startBatchEmbeddingExtraction"
-	>;
-	media: Pick<
-		AppContractClient["media"],
-		| "search"
-		| "searchSimilar"
-		| "searchSemantic"
-		| "getDetails"
-		| "getRelated"
-		| "recordView"
-	>;
-	tags: Pick<AppContractClient["tags"], "list">;
-	authors: Pick<AppContractClient["authors"], "list">;
-	presets: Pick<AppContractClient["presets"], "list">;
-	searchSnapshots: Pick<
-		AppContractClient["searchSnapshots"],
-		"capture" | "get"
-	>;
-	ips: Pick<AppContractClient["ips"], "list">;
-	characters: Pick<AppContractClient["characters"], "list">;
-	thumbnails: Pick<AppContractClient["thumbnails"], "generate">;
-	jobs: Pick<
-		AppContractClient["jobs"],
-		| "activeBatches"
-		| "badge"
-		| "types"
-		| "list"
-		| "get"
-		| "targets"
-		| "processing"
-		| "processingSummary"
-		| "retryProcessing"
-		| "retry"
-		| "cancel"
-		| "delete"
-	>;
-	sources: Pick<
-		AppContractClient["sources"],
-		"list" | "sync" | "update" | "delete"
-	>;
-	projects: Pick<
-		AppContractClient["projects"],
-		"list" | "create" | "get" | "listForMedia"
-	>;
-};
+export type { DesktopClient } from "./ipc-operations";
 
 type Response =
 	| { ok: true; value: RPCJsonSerialization }

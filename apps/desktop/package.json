@@ -5,6 +5,8 @@
 	"type": "module",
 	"exports": {},
 	"scripts": {
+		"ipc:check": "vitest run src/ipc-coverage.test.ts",
+		"ipc:generate": "bun scripts/ipc-coverage.ts",
 		"typecheck": "tsc --noEmit",
 		"build": "bun run --cwd ../tauri build:desktop && bun scripts/stage.ts && electrobun build --env=stable",
 		"verify": "bun scripts/verify.ts",
@@ -19,6 +21,7 @@
 		"sharp": "0.35.6"
 	},
 	"devDependencies": {
+		"@orpc/server": "2.0.0-beta.55",
 		"@types/bun": "1.5.0",
 		"electrobun": "2.0.8",
 		"typescript": "7.1.2",

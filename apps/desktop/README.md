@@ -100,11 +100,21 @@ SOLID_IMAGER_VERIFY_SEARCH=1 xvfb-run -a -s "-screen 0 1280x960x24" bun run --cw
 
 WebView の `createDesktopClient` は `AppContractClient` から対象操作の型を取得する。oRPC のリンクが Electrobun の `rpc.proxy.request.api` を呼び、Bun の `createApiHandler` が共有ルーターの `backend.client` に渡す。HTTP API サーバーの起動は不要。Electrobun の IPC には SDK のループバック WebSocket を許可している。
 
-検索画面は `media.search`、`media.searchSimilar`、`media.searchSemantic`、`searchSnapshots.capture/get`、検索候補の一覧を使う。詳細画面は `media.getDetails`、`media.getRelated`、`media.recordView`、関連プロジェクトと領域・ベクトル登録状態の読み取りに対応する。公開する操作は [dispatch.ts](src/dispatch.ts) で限定する。検索履歴やメディアの入力を検証し、戻り値は oRPC の `RPCJsonSerializer` で日付を復元する。空のプロジェクト名が `BAD_REQUEST`、未公開の `config.get` が `FORBIDDEN` になることも確認する。
+検索画面は `media.search`、`media.searchSimilar`、`media.searchSemantic`、`searchSnapshots.capture/get`、検索候補の一覧を使う。詳細画面は `media.getDetails`、`media.getRelated`、`media.recordView`、関連プロジェクトと領域・ベクトル登録状態の読み取りに対応する。公開する操作は [ipc-operations.ts](src/ipc-operations.ts) に列挙し、[dispatch.ts](src/dispatch.ts) で入力検証と呼び出しを行う。検索履歴やメディアの入力を検証し、戻り値は oRPC の `RPCJsonSerializer` で日付を復元する。空のプロジェクト名が `BAD_REQUEST`、未公開の `config.get` が `FORBIDDEN` になることも確認する。
 
 画像は Bun の [画像配信処理](src/media-server.ts) が `127.0.0.1` の自動割当ポートで配信する。起動ごとのランダムなパスを IPC で WebView に渡し、既存の URL 生成処理でソース ID とメディア ID を付加する。原画像とサムネイルの GET のみを受け付け、共有バックエンドの `media.getContent` と `media.getThumbnail` から受け取ったストリームを返す。ファイルシステムのパスを指定する操作は公開しない。
 
 画面には未対応の操作も残っている。リモートソースの追加、画像編集、動画や音声の原本配信、ジョブ成果物のダウンロード、アップロードの差し替え、インポート受付のイベント購読は今回の対象外。ルートで `bunx --no-install vitest run apps/desktop/src` を実行すると画面なしで IPC と画像配信のテストを実行できる。
+
+## IPC の棚卸し
+
+[共有 API の対応一覧](IPC.md) は `appContract` を走査し、通常の IPC、専用経路、未公開に分類する。ネイティブのモデル管理など、共有契約に含まれない機能は集計しない。専用経路は [生成スクリプト](scripts/ipc-coverage.ts) に手動で記録し、通常の IPC では拒否する。例えば `sources.create` はネイティブのフォルダ選択に限定している。
+
+ルートで `bun run --cwd apps/desktop ipc:check` を実行すると、契約と一覧の差分を検出する。通常の IPC はサンプル入力を実際のハンドラーに渡し、モックが受け取る操作名を照合する。ほかの操作は通常の IPC で拒否されることを確認する。実データの処理、専用経路の動作、画面での利用可否はそれぞれ個別のテストや配布版で検証する。この検査は `bun run check` と `bun run test` の両方に含まれる。
+
+1. API を追加するときは、WebView に必要な操作と公開可能な入力を検討する。未公開のままでもよい。
+2. 通常の IPC に追加する場合は、許可リストとハンドラーを更新し、[疎通テスト](src/ipc-coverage.test.ts) に入力例を追加する。入力境界やエラーのテストは [ipc.test.ts](src/ipc.test.ts) に置く。
+3. `bun run --cwd apps/desktop ipc:generate` で一覧を再生成し、差分をレビューして検査を再実行する。
 
 ## 同梱方式
 

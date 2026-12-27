@@ -26,7 +26,8 @@ import {
 } from "@solid-imager/core/search";
 import { uuidSchema } from "@solid-imager/core/primitives";
 import { ORPCError, RPCJsonSerializer } from "@orpc/client";
-import type { DesktopClient, RequestApi } from "./ipc";
+import type { RequestApi } from "./ipc";
+import { ipcOperations, type DesktopClient } from "./ipc-operations";
 
 const serializer = new RPCJsonSerializer();
 
@@ -43,14 +44,14 @@ async function dispatch(
 		throw new ORPCError("BAD_REQUEST");
 	const { input } = request;
 	const path: unknown[] = request.path;
-	if (path.length === 1 && path[0] === "health" && input === undefined)
-		return client.health();
 	if (
-		path.length !== 2 ||
+		(path.length !== 1 && path.length !== 2) ||
 		!path.every((part) => typeof part === "string" && !part.includes("."))
 	)
 		throw new ORPCError("FORBIDDEN");
 	const operation = path.join(".");
+	if (!ipcOperations.has(operation)) throw new ORPCError("FORBIDDEN");
+	if (operation === "health" && input === undefined) return client.health();
 	if (input === undefined) {
 		switch (operation) {
 			case "jobs.types":
