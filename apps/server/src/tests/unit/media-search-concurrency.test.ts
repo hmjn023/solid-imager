@@ -3,7 +3,7 @@ import { mediaSearchRequestSchema } from "@solid-imager/core/media";
 import {
 	invalidateLibraryReads,
 	readMediaSearch,
-} from "../../infrastructure/services/library-read-cache";
+} from "@solid-imager/backend/services/library-read-cache";
 
 function request(value: string) {
 	return mediaSearchRequestSchema.assert({

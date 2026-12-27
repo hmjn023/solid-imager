@@ -19,6 +19,7 @@ export function ViewerActionsMenu(props: {
 	return (
 		<DropdownMenu placement="bottom-end">
 			<DropdownMenuTrigger
+				data-viewer-menu={props.siteUrl}
 				ref={(element: HTMLButtonElement) => props.triggerRef?.(element)}
 				as={Button}
 				variant="outline"

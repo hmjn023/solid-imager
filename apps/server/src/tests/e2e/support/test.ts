@@ -141,7 +141,8 @@ export const test = base.extend<
 		// oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
 		async ({}, use, worker) => {
 			const ports = process.env.E2E_WORKER_PORTS;
-			if (!ports || worker.project.name === "tauri") return use(undefined);
+			if (!ports || worker.project.name === "desktop-spa")
+				return use(undefined);
 
 			const port = ports.split(",")[worker.parallelIndex];
 			if (!port)

@@ -20,7 +20,7 @@ const basic = ["db", "api", "web", "jobs"];
 const suites = [
 	...basic,
 	"all",
-	"tauri",
+	"desktop-spa",
 	"memory",
 	"vector",
 	"embedding",

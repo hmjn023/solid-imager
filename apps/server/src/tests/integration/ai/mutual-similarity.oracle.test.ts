@@ -27,16 +27,16 @@ import { and, eq, inArray } from "drizzle-orm";
 import * as fc from "fast-check";
 import sharp from "sharp";
 import { afterAll, beforeAll, vi } from "vitest";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { mediaRouter } from "~/infrastructure/api/routers/media-router";
-import { db } from "~/infrastructure/db";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { mediaRouter } from "@solid-imager/backend/api/routers/media-router";
+import { db } from "@solid-imager/backend/db";
 import {
 	DrizzleSourceRepository,
 	MediaRepository,
-} from "~/infrastructure/db/repositories";
-import { vectorInput } from "~/infrastructure/jobs/region-vectors";
-import { regionSource } from "~/infrastructure/services/region-source";
-import { readCurrentRegionAnchorVector } from "~/infrastructure/services/similar-regions";
+} from "@solid-imager/backend/db/repositories";
+import { vectorInput } from "@solid-imager/backend/jobs/region-vectors";
+import { regionSource } from "@solid-imager/backend/services/region-source";
+import { readCurrentRegionAnchorVector } from "@solid-imager/backend/services/similar-regions";
 
 const registryState = vi.hoisted(
 	(): {
@@ -50,7 +50,7 @@ const registryState = vi.hoisted(
 	}),
 );
 
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
 			getConfig: () => {
@@ -710,11 +710,11 @@ oracleProperty<MutualHistory, ReturnType<typeof predictMutualSimilarity>>({
 			"PGlite + pgvector with 2 local sources, 5 synthetic media items, and distinct 2D-plane vectors plus one intentional full/crop tie.",
 	},
 	owns: [
-		"src/infrastructure/ai/vector-search.ts",
-		"src/infrastructure/ai/postgres-ccip-vector-store.ts",
-		"src/infrastructure/ai/postgres-embedding-store.ts",
-		"src/infrastructure/services/similar-regions.ts",
-		"src/infrastructure/api/routers/media-router.ts",
+		"packages/backend/src/ai/vector-search.ts",
+		"packages/backend/src/ai/postgres-ccip-vector-store.ts",
+		"packages/backend/src/ai/postgres-embedding-store.ts",
+		"packages/backend/src/services/similar-regions.ts",
+		"packages/backend/src/api/routers/media-router.ts",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -1087,11 +1087,11 @@ oracleProperty<RegionOnlyHistory, MediaSearchObservation>({
 			"PGlite + pgvector exercising mediaRouter.searchSimilar without anchorMediaId across both models and all three scopes on the shared 5-media canonical fixture.",
 	},
 	owns: [
-		"src/infrastructure/api/routers/media-router.ts",
-		"src/infrastructure/services/similar-regions.ts",
-		"src/infrastructure/ai/vector-search.ts",
-		"src/infrastructure/ai/postgres-ccip-vector-store.ts",
-		"src/infrastructure/ai/postgres-embedding-store.ts",
+		"packages/backend/src/api/routers/media-router.ts",
+		"packages/backend/src/services/similar-regions.ts",
+		"packages/backend/src/ai/vector-search.ts",
+		"packages/backend/src/ai/postgres-ccip-vector-store.ts",
+		"packages/backend/src/ai/postgres-embedding-store.ts",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -1321,7 +1321,7 @@ oracleProperty<AnchorGuardHistory, AnchorGuardOutcome>({
 		limits:
 			"PGlite + pgvector exercising CCIP and EmbeddingGemma 2 anchor validation directly.",
 	},
-	owns: ["src/infrastructure/services/similar-regions.ts"],
+	owns: ["packages/backend/src/services/similar-regions.ts"],
 	histories: {
 		arbitrary: fc.record({
 			model: fc.constantFrom<SimilarityModel>("ccip", "embeddinggemma2"),

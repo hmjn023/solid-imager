@@ -1,4 +1,4 @@
-import { extractionPayloadSchema } from "~/infrastructure/jobs/job-payloads";
+import { extractionPayloadSchema } from "@solid-imager/backend/jobs/job-payloads";
 import { eq } from "drizzle-orm";
 import { call } from "@orpc/server";
 import { createRepositories } from "@solid-imager/db";
@@ -7,15 +7,15 @@ import { mediaSources, medias } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { beforeAll, afterEach, expect, it, vi } from "vitest";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { db } from "~/infrastructure/db";
-import { services } from "~/infrastructure/service-registry";
-import { JobWorker } from "~/infrastructure/jobs/job-worker";
-import { processJob } from "~/infrastructure/services/job-dispatch-service";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
+import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 import {
 	processBatchCcipDispatchJob,
 	processCcipExtractionJob,
-} from "~/infrastructure/jobs/ccip-jobs";
+} from "@solid-imager/backend/jobs/ccip-jobs";
 
 const vectors = vi.hoisted(() => ({
 	getStatus: vi.fn(),
@@ -23,7 +23,7 @@ const vectors = vi.hoisted(() => ({
 	extract: vi.fn(),
 	extractBatch: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: vectors,
 }));
 const source = "10000000-0000-4000-8000-000000000001";
@@ -78,7 +78,7 @@ oracleProperty({
 		authority: "ccipVectorStatus and processBatchCcipDispatchJob",
 		limits: "PGlite with simulated vector availability. No inference.",
 	},
-	owns: ["src/infrastructure/api/routers/ai-router.ts#ccipVectorStatus"],
+	owns: ["packages/backend/src/api/routers/ai-router.ts#ccipVectorStatus"],
 	histories: {
 		arbitrary: fc.record({
 			vector: fc.constantFrom("missing", "ready", "stale"),
@@ -408,7 +408,7 @@ oracleProperty({
 		limits:
 			"Sequential child commits in PGlite. PostgreSQL rehearsal covers simultaneous commits.",
 	},
-	owns: ["src/infrastructure/jobs/ccip-jobs.ts#processCcipExtractionJob"],
+	owns: ["packages/backend/src/jobs/ccip-jobs.ts#processCcipExtractionJob"],
 	histories: {
 		arbitrary: fc.array(
 			fc.array(fc.boolean(), { minLength: 1, maxLength: 4 }),
@@ -552,7 +552,8 @@ it.each(["ready", "stale", "missing"])(
 	"reports a current failure ahead of a %s vector and an obsolete job",
 	async (status) => {
 		const { defaultAppConfig } = await import("@solid-imager/core/config");
-		const { mediaTask } = await import("~/infrastructure/jobs/media-tasks");
+		const { mediaTask } =
+			await import("@solid-imager/backend/jobs/media-tasks");
 		const states = createRepositories(() => db, console).mediaProcessing;
 		await db.insert(medias).values({
 			id: mediaId,

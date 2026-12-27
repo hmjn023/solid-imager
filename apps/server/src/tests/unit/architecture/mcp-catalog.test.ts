@@ -1,15 +1,15 @@
 import { expect, it, vi } from "vitest";
-import { tagsRouter } from "~/infrastructure/api/routers/tags-router";
-import { mediaToolsRouter } from "~/infrastructure/api/routers/media-tools-router";
+import { tagsRouter } from "@solid-imager/backend/api/routers/tags-router";
+import { mediaToolsRouter } from "@solid-imager/backend/api/routers/media-tools-router";
 
-vi.mock("~/infrastructure/api/app-router", () => {
+vi.mock("@solid-imager/backend/api/app-router", () => {
 	throw new Error(
 		"Building the tool catalog must not load the assembled app router",
 	);
 });
 
 it("builds the catalog from feature procedures without loading the settings router through appRouter", async () => {
-	const { toolCatalog } = await import("~/infrastructure/mcp/catalog");
+	const { toolCatalog } = await import("@solid-imager/backend/mcp/catalog");
 
 	expect(toolCatalog.get("tags_list")?.procedure).toBe(tagsRouter.list);
 	expect(
@@ -21,7 +21,7 @@ it("builds the catalog from feature procedures without loading the settings rout
 });
 
 it("uses the compact ranked search procedures under the existing publishable tool names", async () => {
-	const { toolCatalog } = await import("~/infrastructure/mcp/catalog");
+	const { toolCatalog } = await import("@solid-imager/backend/mcp/catalog");
 
 	expect(toolCatalog.get("media_searchSimilar")?.procedure).toBe(
 		mediaToolsRouter.search_similar_media,

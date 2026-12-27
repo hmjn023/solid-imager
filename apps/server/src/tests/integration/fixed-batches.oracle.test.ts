@@ -11,11 +11,11 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { JobRepository as repo } from "~/infrastructure/db/repositories";
-import { queueEmbeddingBatch } from "~/infrastructure/jobs/embedding-jobs";
-import { queueFixedBatch } from "~/infrastructure/services/ai-batch-targets";
-import { listBatchTargets } from "~/infrastructure/services/job-batch-targets";
+import { db } from "@solid-imager/backend/db";
+import { JobRepository as repo } from "@solid-imager/backend/db/repositories";
+import { queueEmbeddingBatch } from "@solid-imager/backend/jobs/embedding-jobs";
+import { queueFixedBatch } from "@solid-imager/backend/services/ai-batch-targets";
+import { listBatchTargets } from "@solid-imager/backend/services/job-batch-targets";
 
 const source = crypto.randomUUID();
 const ids = Array.from({ length: 3 }, () => crypto.randomUUID());
@@ -68,8 +68,8 @@ oracleProperty({
 			"Isolated PGlite. No inference. Storage switches happen between claims.",
 	},
 	owns: [
-		"src/infrastructure/services/ai-batch-targets.ts",
-		"src/infrastructure/jobs/embedding-jobs.ts",
+		"packages/backend/src/services/ai-batch-targets.ts",
+		"packages/backend/src/jobs/embedding-jobs.ts",
 	],
 	histories: {
 		arbitrary: fc.record({

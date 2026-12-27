@@ -72,11 +72,11 @@ export default async function setup(
 		return;
 	}
 
-	// The Tauri build points at the original server. Only reuse that server
-	// for a Web worker when the Tauri fixture is absent.
+	// The Desktop SPA build points at the original server. Only reuse that server
+	// for a Web worker when the Desktop SPA fixture is absent.
 	const ports = await Promise.all(
 		Array.from({ length: config.workers }, async (_, index) =>
-			index === 0 && !config.metadata.hasTauriServer
+			index === 0 && !config.metadata.hasDesktopSpaServer
 				? port
 				: findAvailablePort(),
 		),

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	defaultAppWorkers,
 	readPlaywrightSelection,
-	tauriSelection,
+	desktopSpaSelection,
 } from "../../../scripts/e2e-arguments";
 
 describe("E2E test selection", () => {
@@ -41,7 +41,7 @@ describe("E2E test selection", () => {
 		const selection = readPlaywrightSelection([
 			"pixiv.responsive.spec.ts:51",
 			"--project",
-			"tauri",
+			"desktop-spa",
 			"responsive-*",
 			"--project=desktop",
 			"-g",
@@ -49,30 +49,30 @@ describe("E2E test selection", () => {
 		]);
 		expect(selection).toEqual({
 			files: ["pixiv.responsive.spec.ts:51"],
-			projects: ["tauri", "responsive-*", "desktop"],
+			projects: ["desktop-spa", "responsive-*", "desktop"],
 			withoutProjects: ["pixiv.responsive.spec.ts:51", "-g", "viewer"],
 			listOnly: false,
 			hasSelection: true,
 		});
 	});
 
-	it("intersects Tauri-only changes with explicit projects without dropping other options", () => {
+	it("intersects Desktop SPA-only changes with explicit projects without dropping other options", () => {
 		expect(
-			tauriSelection(readPlaywrightSelection(["--project=desktop"])),
+			desktopSpaSelection(readPlaywrightSelection(["--project=desktop"])),
 		).toBeUndefined();
 		expect(
-			tauriSelection(
+			desktopSpaSelection(
 				readPlaywrightSelection([
 					"--project",
 					"desktop",
-					"tau*",
+					"desktop-sp*",
 					"--project=responsive-320",
 					"-g",
 					"reload",
 					"--list",
 				]),
 			),
-		).toEqual(["--project=tauri", "-g", "reload", "--list"]);
+		).toEqual(["--project=desktop-spa", "-g", "reload", "--list"]);
 	});
 
 	it("respects an explicit filter even when no file is provided", () => {
@@ -96,11 +96,11 @@ describe("E2E app workers", () => {
 
 	it("does not provision extra databases for serial projects or a single desktop spec", () => {
 		for (const args of [
-			["--project=tauri"],
+			["--project=desktop-spa"],
 			["app-nav.responsive.spec.ts", "--project=responsive-390"],
-			["pixiv.responsive.spec.ts", "--project=tauri"],
+			["pixiv.responsive.spec.ts", "--project=desktop-spa"],
 			["search-workspace.spec.ts", "--project=desktop"],
-			["tauri-migration.spec.ts"],
+			["desktop-spa.spec.ts"],
 			["src/tests/e2e/route-reload.spec.ts:28:1", "--reporter", "list"],
 		])
 			expect(defaultAppWorkers("production", args, 8)).toBe(1);
@@ -114,7 +114,7 @@ describe("E2E app workers", () => {
 			["pixiv.responsive.spec.ts", "--project=responsive-*"],
 			["pixiv.responsive.spec.ts", "--project=responsive-390"],
 			["app-nav.responsive.spec.ts:42"],
-			["--project", "tauri", "desktop"],
+			["--project", "desktop-spa", "desktop"],
 			["route-reload.spec.ts", "media-http.spec.ts"],
 			[".*search.*"],
 		])

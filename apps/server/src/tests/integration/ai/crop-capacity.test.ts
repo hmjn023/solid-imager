@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { mediaRegions, mediaSources, medias } from "@solid-imager/db/schema";
 import { sql } from "drizzle-orm";
 import { expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 
 it("counts empty images, rejects stale and inactive crops, and estimates selected CCIP payload", async () => {
 	const sourceId = crypto.randomUUID();

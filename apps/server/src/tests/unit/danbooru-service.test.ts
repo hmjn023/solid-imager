@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	createDanbooruService,
 	DanbooruRequestError,
-} from "~/infrastructure/services/danbooru-service";
+} from "@solid-imager/backend/services/danbooru-service";
 
-import { serveDanbooruThumbnail } from "~/infrastructure/services/danbooru-thumbnail";
+import { serveDanbooruThumbnail } from "@solid-imager/backend/services/danbooru-thumbnail";
 
 function requestUrl(value: Parameters<typeof fetch>[0]): URL {
 	if (value instanceof URL) return value;

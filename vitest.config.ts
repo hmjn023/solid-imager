@@ -4,9 +4,10 @@ export default defineConfig({
 	test: {
 		projects: [
 			"apps/cli/vitest.config.ts",
+			"apps/desktop/vitest.config.ts",
 			"apps/server/vitest.unit.config.ts",
 			"apps/server/vitest.integration.config.ts",
-			"apps/tauri/vitest.config.ts",
+			"packages/desktop-spa/vitest.config.ts",
 			"apps/xtracter/vitest.config.ts",
 			"packages/application/vitest.config.ts",
 			"packages/core/vitest.config.ts",

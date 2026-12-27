@@ -19,7 +19,8 @@ const source = (id: string) => ({
 	createdAt: new Date(),
 	updatedAt: new Date(),
 });
-function setup() {
+import type { RegisterEvents } from "./use-sources-events";
+function setup(registerEvents?: RegisterEvents) {
 	return createRoot((dispose) => {
 		disposers.push(dispose);
 		const actions: SourcesPageActions = {
@@ -37,6 +38,8 @@ function setup() {
 				actions,
 				queryClient,
 				invalidateQueryKey: ["sources"],
+				registerEvents,
+				getSourceIds: () => [syncId],
 			}),
 		};
 	});
@@ -76,7 +79,12 @@ describe("source synchronization feedback", () => {
 			expect(toast.success).not.toHaveBeenCalled();
 			expect(toast.error).toHaveBeenCalledExactlyOnceWith(
 				"oneの同期に失敗しました",
-				{ description: outcome.error },
+				{
+					description:
+						failureKind === "fatal"
+							? "フォルダにアクセスできません。場所と権限を確認して再同期してください。"
+							: "スキャンに失敗しました。ファイルを確認して再同期してください。",
+				},
 			);
 			expect(invalidate).toHaveBeenCalledOnce();
 			expect(page.isSyncing()).toBe(false);
@@ -128,6 +136,22 @@ describe("source synchronization feedback", () => {
 });
 
 describe("source deletion confirmation", () => {
+	it("keeps the confirmation open for retry after deletion fails", async () => {
+		const { actions, page, invalidate } = setup();
+		vi.mocked(actions.deleteMediaSource).mockRejectedValueOnce(
+			new Error("busy"),
+		);
+		page.handleDeleteSource(source("one"));
+		flush();
+		await page.handleDeleteConfirm("one");
+		flush();
+		expect(page.showDeleteModal()).toBe(true);
+		expect(page.isDeleting()).toBe(false);
+		expect(invalidate).not.toHaveBeenCalled();
+		expect(toast.error).toHaveBeenCalledOnce();
+		await page.handleDeleteConfirm("one");
+		expect(invalidate).toHaveBeenCalledOnce();
+	});
 	it("ignores duplicate confirm calls while deletion is in flight", async () => {
 		const { actions, page, invalidate } = setup();
 		const request = Promise.withResolvers<unknown>();
@@ -185,3 +209,53 @@ describe("source deletion confirmation", () => {
 		expect(page.deletingSource()).toBeNull();
 	});
 });
+
+const syncId = "11111111-1111-4111-8111-111111111111";
+it("uses the initial source query once and reconciles only after reconnecting", () => {
+	const subscribe = vi.fn<RegisterEvents>(() => () => {});
+	const { invalidate } = setup(subscribe);
+	flush();
+	const connected = subscribe.mock.calls[0][1];
+	connected?.();
+	flush();
+	expect(invalidate).not.toHaveBeenCalled();
+	connected?.();
+	flush();
+	expect(invalidate).toHaveBeenCalledExactlyOnceWith(
+		{ queryKey: ["sources"] },
+		{ cancelRefetch: false },
+	);
+});
+it.each(["reconnect", "single", "all"])(
+	"clears stale progress on %s when the terminal event is missing",
+	async (mode) => {
+		const subscribe = vi.fn<RegisterEvents>(() => () => {});
+		const { page, actions, invalidate } = setup(subscribe);
+		flush();
+		const [send, connected] = subscribe.mock.calls[0];
+		send({
+			event: "source-sync-status",
+			data: {
+				mediaSourceId: syncId,
+				status: "syncing",
+				progress: { processed: 2, total: 4 },
+			},
+		});
+		flush();
+		expect(page.scanProgress?.().has(syncId)).toBe(true);
+		vi.mocked(actions.syncMediaSources).mockResolvedValueOnce({
+			results: [successful(syncId)],
+		});
+		if (mode === "reconnect") connected?.();
+		else if (mode === "single") await page.handleSyncSource(source(syncId));
+		else await page.handleSyncAll([source(syncId)]);
+		flush();
+		expect(page.scanProgress?.().has(syncId)).toBe(false);
+		if (mode === "reconnect")
+			expect(invalidate).toHaveBeenCalledWith(
+				{ queryKey: ["sources"] },
+				{ cancelRefetch: false },
+			);
+		else expect(invalidate).toHaveBeenCalledWith({ queryKey: ["sources"] });
+	},
+);

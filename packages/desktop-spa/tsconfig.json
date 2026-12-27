@@ -1,0 +1,13 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"jsx": "preserve",
+		"jsxImportSource": "@solidjs/web",
+		"isolatedModules": true,
+		"paths": {
+			"~/*": ["./src/*"],
+			"#desktop-host": ["./src/browser-host.ts"]
+		}
+	},
+	"include": ["src", "vite.ts"]
+}

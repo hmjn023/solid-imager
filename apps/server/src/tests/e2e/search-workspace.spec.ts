@@ -134,9 +134,10 @@ test("shared search selection, bulk dialog, copy, move and delete workflows", as
 		);
 		const searchPath = `/search?search=${id}`;
 		await page.goto(
-			testInfo.project.name === "tauri" ? `/#${searchPath}` : searchPath,
+			testInfo.project.name === "desktop-spa" ? `/#${searchPath}` : searchPath,
 		);
-		if (testInfo.project.name !== "tauri") await waitForAppHydration(page);
+		if (testInfo.project.name !== "desktop-spa")
+			await waitForAppHydration(page);
 		await expect(mediaItem(E2E_PRIMARY_MEDIA_ID)).toBeVisible();
 		await expect(mediaItem(E2E_SIMILAR_MEDIA_ID)).toBeVisible();
 		await mediaItem(E2E_PRIMARY_MEDIA_ID).click({ modifiers: ["Control"] });

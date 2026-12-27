@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
 	decodeNpy,
 	encodeNpy,
-} from "../../../../scripts/character-clustering/snapshot";
+} from "@solid-imager/backend/character-clustering/snapshot";
 import { adjustedRand } from "../../../../scripts/character-clustering/compare";
 import {
 	containsIndex,
 	eligibility,
 	neighborQuery,
-} from "../../../../scripts/character-clustering/extract";
+} from "@solid-imager/backend/character-clustering/extract";
 
 describe("character clustering snapshot interoperability", () => {
 	it("round trips int32 and float64 arrays without a Python runtime", () => {

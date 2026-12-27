@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LocalImageProcessor } from "~/infrastructure/processing/image-processor";
+import { LocalImageProcessor } from "@solid-imager/backend/processing/image-processor";
 
 const IMAGE_WIDTH = 12;
 const IMAGE_HEIGHT = 8;

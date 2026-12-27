@@ -7,12 +7,12 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect } from "vitest";
-import { db } from "~/infrastructure/db";
-import { exportRegions } from "~/infrastructure/services/region-backup";
+import { db } from "@solid-imager/backend/db";
+import { exportRegions } from "@solid-imager/backend/services/region-backup";
 import {
 	regionSource,
 	verifySource,
-} from "~/infrastructure/services/region-source";
+} from "@solid-imager/backend/services/region-source";
 
 let root: string;
 const mediaId = crypto.randomUUID();
@@ -75,7 +75,7 @@ oracleProperty({
 		authority: "#966",
 		limits: "Real uncompressed PNG files, PGlite and one manual region.",
 	},
-	owns: ["src/infrastructure/services/region-source.ts"],
+	owns: ["packages/backend/src/services/region-source.ts"],
 	histories: {
 		arbitrary: fc.integer({ min: 0, max: 255 }),
 		runs: 6,

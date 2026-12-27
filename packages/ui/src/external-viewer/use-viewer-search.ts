@@ -29,7 +29,11 @@ import {
 } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { toQueryUiState } from "../shared/query-state";
-import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
+import {
+	readUiStorageValue,
+	sessionKey,
+	UI_STORAGE_KEYS,
+} from "../shared/ui-storage";
 import { SEARCH_APPLY_DEBOUNCE_MS } from "../workspace/search-composer-utils";
 import { observeInfiniteQuery } from "../utils/observe-query";
 import type { ViewerGridHandle } from "./results-grid";
@@ -90,9 +94,15 @@ function readSession(key: string) {
 	}
 }
 
-function loadSession(provider: ViewerProvider, key: string) {
+export function viewerSessionKey(provider: ViewerProvider) {
+	return sessionKey(`${LEGACY_SESSION_KEY}:${provider}`);
+}
+export function loadViewerSession(provider: ViewerProvider) {
+	const key = viewerSessionKey(provider);
 	const current = readSession(key);
 	if (current?.provider === provider) return current;
+	// Legacy keys predate connection identity. Only the web app can adopt them.
+	if (sessionKey(LEGACY_SESSION_KEY) !== LEGACY_SESSION_KEY) return;
 	const shared = readSession(LEGACY_SESSION_KEY);
 	const legacy =
 		shared?.provider === provider
@@ -128,7 +138,7 @@ export function createViewerSearch<T extends ViewerPage>(
 	onCommitSearch?: (entry: ViewerSearchHistoryEntry) => void,
 ) {
 	const client = useQueryClient();
-	const key = `${LEGACY_SESSION_KEY}:${provider}`;
+	const key = viewerSessionKey(provider);
 	const initialScope = () => JSON.stringify(identity?.scope() ?? []);
 	const [author, setAuthor] = createSignal<typeof authorSchema.infer>();
 	const [literalPixivTag, setLiteralPixivTag] = createSignal(false);
@@ -237,7 +247,7 @@ export function createViewerSearch<T extends ViewerPage>(
 			setScope(currentScope);
 			return;
 		}
-		const saved = loadSession(provider, key);
+		const saved = loadViewerSession(provider);
 		if (saved) {
 			setLiteralPixivTag(provider === "pixiv" && saved.literalPixivTag);
 			setAuthor(provider === "pixiv" ? saved.author : undefined);

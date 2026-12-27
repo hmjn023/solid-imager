@@ -7,14 +7,14 @@ import {
 	clusteringMediaRequestSchema,
 } from "@solid-imager/core/characters";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FileCharacterClusteringResultsStore } from "~/infrastructure/services/character-clustering-results-store";
+import { FileCharacterClusteringResultsStore } from "@solid-imager/backend/services/character-clustering-results-store";
 import {
 	clusteringRecord,
 	seedClusteringResults,
 } from "../../fixtures/character-clustering-results";
 
 const roots: string[] = [];
-vi.mock("~/infrastructure/logger", () => ({ logger: { warn: vi.fn() } }));
+vi.mock("@solid-imager/backend/logger", () => ({ logger: { warn: vi.fn() } }));
 async function setup() {
 	const root = await mkdtemp(path.join(tmpdir(), "clustering-review-"));
 	roots.push(root);

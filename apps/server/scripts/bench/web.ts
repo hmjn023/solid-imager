@@ -156,11 +156,14 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 			const grid = tile(first.id) + " img";
 			for (const key of ["cold", "warm"]) {
 				await page.goto(
-					url + (report.conditions.suite === "tauri" ? "/#/search" : "/search"),
+					url +
+						(report.conditions.suite === "desktop-spa"
+							? "/#/search"
+							: "/search"),
 					{ waitUntil: "commit" },
 				);
 				await painted(key, grid, true);
-				if (report.conditions.suite !== "tauri")
+				if (report.conditions.suite !== "desktop-spa")
 					await page.waitForFunction(
 						() => document.documentElement.dataset.hydrated === "true",
 					);
@@ -213,10 +216,11 @@ export async function measureWeb(report: Report, url: string, data: Dataset) {
 				await session.detach();
 			}
 			await page.goto(
-				url + (report.conditions.suite === "tauri" ? "/#/search" : "/search"),
+				url +
+					(report.conditions.suite === "desktop-spa" ? "/#/search" : "/search"),
 			);
 			await page.locator(grid).first().waitFor();
-			if (report.conditions.suite !== "tauri")
+			if (report.conditions.suite !== "desktop-spa")
 				await page.waitForFunction(
 					() => document.documentElement.dataset.hydrated === "true",
 				);

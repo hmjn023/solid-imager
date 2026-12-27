@@ -1,7 +1,9 @@
+import { throttle } from "@solid-primitives/scheduled";
 import { t } from "@solid-imager/i18n";
 import {
 	allJobsCompletedEventSchema,
 	type SourceEvent,
+	type SourceSyncStatusEvent,
 	sourceSyncStatusEventSchema,
 	watcherErrorEventSchema,
 } from "@solid-imager/core/events";
@@ -11,6 +13,7 @@ import { createEffect, type Accessor } from "solid-js";
 import { isServer } from "@solidjs/web";
 import { toast } from "../primitives/toast";
 
+import { sourceSyncError } from "../shared/source-sync-error";
 export type RawEventHandler = (event: SourceEvent) => void;
 
 /**
@@ -19,10 +22,16 @@ export type RawEventHandler = (event: SourceEvent) => void;
  * with the raw event name and payload for every incoming event.
  * The returned cleanup function must cancel all subscriptions.
  */
-export type RegisterEvents = (handler: RawEventHandler) => () => void;
+export type RegisterEvents = (
+	handler: RawEventHandler,
+	onConnected?: () => void,
+) => () => void;
 
 export type UseSourcesEventsOptions = {
 	registerEvents?: RegisterEvents;
+	isManualSync?: (id: string) => boolean;
+	onConnected?: () => void;
+	onStatus?: (event: SourceSyncStatusEvent) => void;
 	sourceIds: Accessor<string[]>;
 	queryClient: QueryClient;
 	queryKey: QueryKey;
@@ -36,6 +45,13 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 				return;
 			}
 
+			// A transfer emits multiple source events. Refresh the counts once per
+			// burst without delaying status updates or starving a continuous scan.
+			const refreshSources = throttle(() => {
+				void options.queryClient.invalidateQueries({
+					queryKey: options.queryKey,
+				});
+			}, 300);
 			const cleanup = registerEvents((event) => {
 				const activeSourceIds = new Set(options.sourceIds());
 
@@ -55,18 +71,14 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 						) {
 							return;
 						}
-						void options.queryClient.invalidateQueries({
-							queryKey: options.queryKey,
-						});
+						refreshSources();
 						break;
 					}
 					case "media-added":
 					case "media-deleted":
 					case "media-copied":
 					case "media-moved":
-						void options.queryClient.invalidateQueries({
-							queryKey: options.queryKey,
-						});
+						refreshSources();
 						break;
 					case "watcher-error": {
 						const result = watcherErrorEventSchema(event.data);
@@ -89,7 +101,9 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 									result.mediaSourceId?.slice(0, 4) ??
 										t("useSourcesEvents.unknown"),
 								),
-								value1: String(result.error || t("feedback.unknownError")),
+								value1: String(
+									sourceSyncError(result.error) || t("feedback.unknownError"),
+								),
 							}),
 						);
 						break;
@@ -103,15 +117,17 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 							);
 							return;
 						}
-						if (!activeSourceIds.has(result.mediaSourceId)) {
+						options.onStatus?.(result);
+						if (result.progress || !activeSourceIds.has(result.mediaSourceId)) {
 							return;
 						}
-						void options.queryClient.invalidateQueries({
-							queryKey: options.queryKey,
-						});
-						if (result.status === "error") {
+						refreshSources();
+						if (
+							result.status === "error" &&
+							!options.isManualSync?.(result.mediaSourceId)
+						) {
 							toast.error(
-								result.message ??
+								sourceSyncError(result.message) ??
 									t("useSourcesEvents.sourceSyncFailedForValue", {
 										value0: String(result.mediaSourceId.slice(0, 8)),
 									}),
@@ -122,9 +138,12 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 					default:
 						break;
 				}
-			});
+			}, options.onConnected);
 
-			return cleanup;
+			return () => {
+				refreshSources.clear();
+				cleanup();
+			};
 		},
 	);
 }

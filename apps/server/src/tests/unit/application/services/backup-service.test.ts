@@ -9,15 +9,15 @@ import type { TransactionSQL } from "bun";
 import { QueryPromise } from "drizzle-orm";
 import { pack } from "tar-stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { copyBackupMediaTags } from "~/infrastructure/db/backup-media-tags";
+import { db } from "@solid-imager/backend/db";
+import { copyBackupMediaTags } from "@solid-imager/backend/db/backup-media-tags";
 import {
 	mediaCharacters,
 	mediaIps,
 	mediaProjects,
 	mediaTags,
-} from "~/infrastructure/db/schema";
-import { BackupService } from "~/infrastructure/services/backup-service";
+} from "@solid-imager/db/schema";
+import { BackupService } from "@solid-imager/backend/services/backup-service";
 
 const {
 	mockValues,
@@ -47,7 +47,7 @@ const {
 	};
 });
 
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	db: {
 		query: {
 			medias: {
@@ -93,11 +93,11 @@ vi.mock("~/infrastructure/db", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/storage/factory", () => ({
+vi.mock("@solid-imager/backend/storage/factory", () => ({
 	getDriver: () => ({ getStream: mockGetStream, put: mockPut }),
 }));
 
-vi.mock("~/infrastructure/db/backup-media-tags", () => ({
+vi.mock("@solid-imager/backend/db/backup-media-tags", () => ({
 	copyBackupMediaTags: vi.fn(),
 }));
 

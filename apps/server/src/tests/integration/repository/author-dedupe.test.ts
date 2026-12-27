@@ -3,7 +3,7 @@ import type { AuthorAccountInput, NewAuthor } from "@solid-imager/core/authors";
 import { and, count, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterEach, assert, describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	authorAccounts,
 	authors,
@@ -12,9 +12,9 @@ import {
 	mediaUrls,
 	mediaAuthors,
 	tags,
-} from "~/infrastructure/db/schema";
-import { AuthorService } from "~/infrastructure/services/author-service";
-import { AuthorRepository } from "~/infrastructure/db/repositories";
+} from "@solid-imager/db/schema";
+import { AuthorService } from "@solid-imager/backend/services/author-service";
+import { AuthorRepository } from "@solid-imager/backend/db/repositories";
 
 describe("AuthorRepository Deduplication", () => {
 	afterEach(async () => {

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 
 describe("author account migration", () => {
 	it("preserves unscoped legacy values, duplicates and known identities without guessing fixed IDs", async () => {

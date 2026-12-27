@@ -7,22 +7,22 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { processCcipExtractionJob } from "~/infrastructure/jobs/ccip-jobs";
+import { db } from "@solid-imager/backend/db";
+import { processCcipExtractionJob } from "@solid-imager/backend/jobs/ccip-jobs";
 import {
 	processEmbeddingExtractionJob,
 	processEmbeddingBatchJob,
-} from "~/infrastructure/jobs/embedding-jobs";
-import { services } from "~/infrastructure/service-registry";
+} from "@solid-imager/backend/jobs/embedding-jobs";
+import { services } from "@solid-imager/backend/service-registry";
 
 const { extract, extractBatch } = vi.hoisted(() => ({
 	extract: vi.fn(),
 	extractBatch: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: { extract, extractBatch },
 }));
-vi.mock("~/infrastructure/services/embedding-search-service", () => ({
+vi.mock("@solid-imager/backend/services/embedding-search-service", () => ({
 	getEmbeddingSearchService: () => ({ extract }),
 }));
 const repo = createRunServices(() => db);
@@ -65,8 +65,8 @@ oracleProperty({
 			"Two PGlite media rows and synthetic inference. The worker and vector write lock are real.",
 	},
 	owns: [
-		"src/infrastructure/jobs/ccip-jobs.ts#processCcipExtractionJob",
-		"src/infrastructure/jobs/embedding-jobs.ts#processEmbeddingExtractionJob",
+		"packages/backend/src/jobs/ccip-jobs.ts#processCcipExtractionJob",
+		"packages/backend/src/jobs/embedding-jobs.ts#processEmbeddingExtractionJob",
 	],
 	histories: {
 		arbitrary: fc.record({

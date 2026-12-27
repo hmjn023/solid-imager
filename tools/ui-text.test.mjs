@@ -109,5 +109,17 @@ new RuleTester().run("ui-text/no-raw-text", plugin.rules["no-raw-text"], {
 			code: 'throw new Error("Internal failure");',
 		},
 	],
-	invalid,
+	invalid: [
+		...invalid,
+		{
+			filename: fileURLToPath(
+				new URL(
+					"../packages/desktop-spa/src/routes/example.tsx",
+					import.meta.url,
+				),
+			),
+			code: "<button>Save</button>;",
+			errors: [/Move UI text/],
+		},
+	],
 });

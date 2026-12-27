@@ -117,8 +117,8 @@ async function loadDevApi() {
 		runtimeImport<typeof import("./src/infrastructure/bootstrap")>(
 			serverModuleUrl("src/infrastructure/bootstrap.ts"),
 		),
-		runtimeImport<typeof import("./src/infrastructure/logger")>(
-			serverModuleUrl("src/infrastructure/logger.ts"),
+		runtimeImport<typeof import("@solid-imager/backend/logger")>(
+			"@solid-imager/backend/logger",
 		),
 	]);
 	await prepareServer();

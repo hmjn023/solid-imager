@@ -4,8 +4,8 @@ import { type } from "arktype";
 import { sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { retryPayload } from "~/infrastructure/jobs/job-payloads";
+import { db } from "@solid-imager/backend/db";
+import { retryPayload } from "@solid-imager/backend/jobs/job-payloads";
 
 const law = "jsonb-binding";
 const text = fc
@@ -27,9 +27,9 @@ oracleProperty({
 			"PGlite checks the generated bind and JSON semantics. The PostgreSQL rehearsal exercises the Bun.SQL driver.",
 	},
 	owns: [
-		"src/infrastructure/services/similar-regions.ts",
-		"src/infrastructure/jobs/region-tagging.ts",
-		"src/infrastructure/services/import-submission-retry.ts",
+		"packages/backend/src/services/similar-regions.ts",
+		"packages/backend/src/jobs/region-tagging.ts",
+		"packages/backend/src/services/import-submission-retry.ts",
 	],
 	histories: {
 		arbitrary: fc.oneof(

@@ -4,7 +4,7 @@ import { mediaRegions, medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { beforeAll } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 
 const ids = Array.from({ length: 25 }, () => crypto.randomUUID()).sort();
 const modifiedAt = new Date(0);
@@ -55,7 +55,7 @@ oracleProperty({
 		limits:
 			"PGlite with synthetic revisions and one parent spanning multiple SQL batches.",
 	},
-	owns: ["../../packages/db/src/repositories/regions.ts"],
+	owns: ["packages/db/src/repositories/regions.ts"],
 	histories: {
 		arbitrary: fc.record({
 			groupByMedia: fc.boolean(),

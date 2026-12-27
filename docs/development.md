@@ -247,7 +247,7 @@ bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
 - `bun run bench vector` は固定の768次元ベクトルを登録して既知の近傍10件を検証する。推論は含めない。
 - `bun run bench api --postgres`、`bun run bench db --postgres`、`bun run bench vector --postgres` は PostgreSQL 18 の initdb、pg_ctl と pgvector を使う。専用の一時クラスターを起動して接続先のデータディレクトリを確認する。`api --postgres` ではサーバーも同じ一時クラスターに Bun.SQL で接続し、既存の DB や mise デーモンは使用しない。拡張を別途配置した場合は `TEST_PGVECTOR_PREFIX` に share/postgresql と lib/postgresql を含むディレクトリを指定する。
 - `bun run bench memory --size 10000 --seed 42` はビューアー開閉、隣の画像との往復、検索一覧と詳細の往復を別々の Chromium コンテキストで実行する。5回の予熱後、0〜100回を10回ごとに500ms待って強制GCを2回実行し、JSヒープ、DOMノード数、イベントリスナー数、ドキュメント数、LinuxではサーバーのRSSも記録する。`samples.jsonl` は時系列、`.delta` は最終値と予熱後の差。`--smoke` は予熱1回、計測2回。
-- `bun run bench tauri` は E2E の Tauri SPA を Chromium で実行する。ネイティブ WebView と IPC の時間は含まない。
+- `bun run bench desktop-spa` は E2E の Electrobun SPA を Chromium で実行する。ネイティブ WebView と IPC の時間は含まない。
 - `bun run bench import` は新規ローカルソース登録から初期同期完了までを測り、ファイル名と件数を確認する。後続ジョブの完了時間は含まない。
 - `bun run bench tagging` と `bun run bench embedding` は CPU で実モデルを使う。ネイティブモジュールとモデルキャッシュを事前に用意する。E2E 用の縮小推論を無効にし、初回バッチ（ロード込み）を cold として分離する。個別時刻が公開されない場合はバッチ全体の観測時間と処理速度を使う。missing は時間集計から外した件数を表す。
 
@@ -287,6 +287,16 @@ bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
 ## 生成テストの互換性
 
 テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.7 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
+
+バックエンドの結合テストでは `apps/server`、`packages/backend`、`packages/db` をまたいで実装を検証するため、Oracles の `owns` はリポジトリルートを基準にします。通常の `bun run test` で固定シードとランダムシードの検証が走ります。次の例では、インポート用ルーターのコードを意図的に変えたケースを3件抽出し、既存のテストが違いを検出できるか調べます。
+
+```sh
+bunx --no-install oracle-gaps --package . --config apps/server/vitest.oracles.config.ts \
+  --tsconfig apps/server/tsconfig.json --source packages/backend/src/api/routers/imports-router.ts \
+  --seed 621 --contexts 1 --pool forks --sample 3
+```
+
+`--sample` を外すと対象ファイル全体を検査します。検出できなかった変更は出力先の `summary.md` で確認します。
 
 ## 通常テストの性能計測
 
@@ -414,6 +424,27 @@ initServices();
 
 `initServices` はサービスと設定の登録用で、DB migration完了やworker起動までを保証する入口ではない。処理に必要なbootstrap順序は既存の同種スクリプトに合わせる。サービスを使わない単独スクリプトへ不要な初期化を追加しない。
 
+### バックエンドを組み込む場合
+
+サーバーと同じサービス一式を Bun プロセス内で使う場合は、`@solid-imager/backend` から `createBackend` を読み込む。PGlite を使う場合は起動前に `DB_HOST=pglite`、`PGLITE_DATA_DIR`、`CONFIG_PATH` を設定し、対象 DB に `db:migrate` を適用しておく。`start()` はスキーマを確認するが、自動で移行しない。
+
+```ts
+import { createBackend } from "@solid-imager/backend";
+
+const backend = createBackend({ backgroundWorker: false });
+try {
+	await backend.start();
+	const sources = await backend.client.sources.list();
+	console.log(sources.length);
+} finally {
+	await backend.close();
+}
+```
+
+`backend.client` は起動中の Bun プロセスから共有 oRPC ルーターを呼ぶ型付きクライアント。入力検証、出力検証、ライブラリ更新後のキャッシュ無効化を行う。呼び出しごとにヘッダーを渡すには `createBackend({ headers: () => new Headers(...) })` を使う。メディアリンクの基点は `mediaOrigin` で指定できる。既定の `views://mainview` でファイルを配信するにはホスト側の URL 処理が必要になる。
+
+既定ではジョブワーカー、辞書更新、起動時のメンテナンスとファイル監視が有効になる。上の例ではこれらを起動しない。HTTP の受付と終了シグナルの処理は呼び出し側が担当する。新規リクエストを止め、処理中のリクエストが完了してから `close()` を呼ぶと、バックグラウンド処理の終了を待って DB を解放する。DB とサービス登録はプロセス内で共有するため、同時に起動できるのは 1 インスタンスまで。終了後は同じインスタンスを再起動できる。
+
 ## パスエイリアスの解決
 
 `~/*` が解決できない場合は、まずcwdと `apps/server/tsconfig.json`、ルート設定との継承を確認する。serverでは `~/*` は `./src/*`、`scripts/**/*.ts` はinclude対象。
@@ -424,7 +455,7 @@ initServices();
 ## 文言と表示言語
 
 固定のUI文言は `packages/i18n/src/en.ts` と `ja.ts` に同じキーで定義し、
-`@solid-imager/i18n` の `t` を使います。日本語が既定です。Web・Tauriは
+`@solid-imager/i18n` の `t` を使います。日本語が既定です。Web・Electrobunは
 設定 → 画面表示から切り替えます。拡張機能はポップアップで選択します。
 
 ```tsx
@@ -450,7 +481,7 @@ import { t } from "@solid-imager/i18n";
 表示先を追加してください。全ファイル・ディレクトリ単位で検査を無効化せず、
 必要な例外は最小の箇所に理由を残します。
 
-言語は端末の設定として保存し、切り替え時に再読み込みします。Web・Tauriは
+言語は端末の設定として保存し、切り替え時に再読み込みします。Web・Electrobunは
 `localStorage`、拡張機能はサービスワーカーとコンテンツスクリプトでも共有できる
 `chrome.storage.local` を使います。拡張機能を挿入済みの外部ページは再読み込み後に
 新しい言語になります。外部サイトの `lang` 属性や保存データは変更しません。

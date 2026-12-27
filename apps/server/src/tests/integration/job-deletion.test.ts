@@ -3,9 +3,9 @@ import { activeRuns } from "@solid-imager/db";
 import { eq } from "drizzle-orm";
 
 import { expect, it } from "vitest";
-import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
-import { db } from "~/infrastructure/db";
-import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
+import { jobsRouter } from "@solid-imager/backend/api/routers/jobs-router";
+import { db } from "@solid-imager/backend/db";
+import { jobBadgeCache } from "@solid-imager/backend/services/library-read-cache";
 
 it("deletes only settled run trees and updates the failure badge", async () => {
 	const [parent, failed, receipt] = await db

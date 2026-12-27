@@ -100,10 +100,10 @@ async function startServer(
 		throw new Error("E2E_OUTPUT_DIR must be set by the E2E runner");
 	}
 	// Only start concurrent writes after the isolated directory has been
-	// created. The database, Tauri and Nitro each have separate output paths.
+	// created. The database, Desktop SPA and Nitro each have separate output paths.
 	const preparation = [seedMediaFixtures(environment.E2E_RUNTIME_DIR)];
 	if (mode === "production" && !replica) {
-		if (environment.E2E_BUILD_TAURI === "1") {
+		if (environment.E2E_BUILD_DESKTOP_SPA === "1") {
 			preparation.push(
 				runCommand(
 					[
@@ -112,7 +112,7 @@ async function startServer(
 						"vite",
 						"build",
 						"--config",
-						"src/tests/e2e/tauri-app/vite.config.ts",
+						"src/tests/e2e/desktop-app/vite.config.ts",
 					],
 					environment,
 				),

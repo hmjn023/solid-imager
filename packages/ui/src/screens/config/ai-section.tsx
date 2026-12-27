@@ -17,6 +17,7 @@ import {
 } from "./config-form";
 
 export function AiConfigSection(props: {
+	localModels?: () => import("@solidjs/web").JSX.Element;
 	form: ConfigForm;
 	aiHealth: Accessor<AiHealthResponse | null>;
 	aiHealthError: Accessor<string | null>;
@@ -105,77 +106,79 @@ export function AiConfigSection(props: {
 						: t("configScreen.checkNow")}
 				</Button>
 			</div>
-			<props.form.Field name="ai.baseUrl">
-				{(field) => (
-					<ConfigField
-						errors={field().state.meta.errors}
-						label={t("configScreen.remoteAIServerURLORPC")}
-						name={field().name}
-						description={
-							<>
-								<TextFieldDescription class="text-xs leading-4">
-									{t("configScreen.remoteAiUrlHelp")}
-								</TextFieldDescription>
-								<TextFieldDescription class="text-xs leading-4">
-									{t("configScreen.remoteAiUrlExample", {
-										url: "http://power-machine:3000",
-									})}
-								</TextFieldDescription>
-							</>
-						}
-					>
-						<TextFieldInput
-							onBlur={field().handleBlur}
-							onInput={(e) => field().handleChange(e.target.value)}
-							value={field().state.value ?? ""}
-						/>
-					</ConfigField>
-				)}
-			</props.form.Field>
-			<props.form.Field name="ai.timeoutMs">
-				{(field) => (
-					<ConfigField
-						errors={field().state.meta.errors}
-						label={t("configScreen.timeoutMs")}
-						name={field().name}
-					>
-						<TextFieldInput
-							min={1000}
-							onBlur={field().handleBlur}
-							onInput={(e) => {
-								field().handleChange(parseNumberInput(e.target.value));
-							}}
-							type="number"
-							value={field().state.value ?? ""}
-						/>
-					</ConfigField>
-				)}
-			</props.form.Field>
-			<props.form.Field name="ai.provider">
-				{(providerField) => (
-					<props.form.Field name="ai.device">
-						{(deviceField) => (
-							<InferenceDeviceFields
-								device={deviceField().state.value}
-								deviceError={getFormErrorMessage(
-									deviceField().state.meta.errors[0],
-								)}
-								onDeviceChange={(device) =>
-									deviceField().handleChange(device || undefined)
-								}
-								onProviderChange={(provider) =>
-									providerField().handleChange(provider)
-								}
-								provider={providerField().state.value ?? "auto"}
-								providerError={getFormErrorMessage(
-									providerField().state.meta.errors[0],
-								)}
-								idPrefix="ai-inference"
+			<Show when={!props.localModels} fallback={props.localModels?.()}>
+				<props.form.Field name="ai.baseUrl">
+					{(field) => (
+						<ConfigField
+							errors={field().state.meta.errors}
+							label={t("configScreen.remoteAIServerURLORPC")}
+							name={field().name}
+							description={
+								<>
+									<TextFieldDescription class="text-xs leading-4">
+										{t("configScreen.remoteAiUrlHelp")}
+									</TextFieldDescription>
+									<TextFieldDescription class="text-xs leading-4">
+										{t("configScreen.remoteAiUrlExample", {
+											url: "http://power-machine:3000",
+										})}
+									</TextFieldDescription>
+								</>
+							}
+						>
+							<TextFieldInput
+								onBlur={field().handleBlur}
+								onInput={(e) => field().handleChange(e.target.value)}
+								value={field().state.value ?? ""}
 							/>
-						)}
-					</props.form.Field>
-				)}
-			</props.form.Field>
+						</ConfigField>
+					)}
+				</props.form.Field>
+				<props.form.Field name="ai.timeoutMs">
+					{(field) => (
+						<ConfigField
+							errors={field().state.meta.errors}
+							label={t("configScreen.timeoutMs")}
+							name={field().name}
+						>
+							<TextFieldInput
+								min={1000}
+								onBlur={field().handleBlur}
+								onInput={(e) => {
+									field().handleChange(parseNumberInput(e.target.value));
+								}}
+								type="number"
+								value={field().state.value ?? ""}
+							/>
+						</ConfigField>
+					)}
+				</props.form.Field>
+				<props.form.Field name="ai.provider">
+					{(providerField) => (
+						<props.form.Field name="ai.device">
+							{(deviceField) => (
+								<InferenceDeviceFields
+									device={deviceField().state.value}
+									deviceError={getFormErrorMessage(
+										deviceField().state.meta.errors[0],
+									)}
+									onDeviceChange={(device) =>
+										deviceField().handleChange(device || undefined)
+									}
+									onProviderChange={(provider) =>
+										providerField().handleChange(provider)
+									}
+									provider={providerField().state.value ?? "auto"}
+									providerError={getFormErrorMessage(
+										providerField().state.meta.errors[0],
+									)}
+									idPrefix="ai-inference"
+								/>
+							)}
+						</props.form.Field>
+					)}
+				</props.form.Field>
+			</Show>
 		</fieldset>
 	);
 }

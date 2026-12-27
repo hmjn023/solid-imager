@@ -14,26 +14,26 @@ import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import * as fc from "fast-check";
 import { expect, it, vi } from "vitest";
-import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
+import { MediaProcessingRepository as states } from "@solid-imager/backend/db/repositories";
 import {
 	acknowledgeSourceChange,
 	beginScan,
 	applySourceChange,
-} from "~/infrastructure/services/source-sync-lease";
-import { db } from "~/infrastructure/db";
+} from "@solid-imager/backend/services/source-sync-lease";
+import { db } from "@solid-imager/backend/db";
 import {
 	mediaTask,
 	requestMediaProcessing,
-} from "~/infrastructure/jobs/media-tasks";
-import { refreshChangedMedia } from "~/infrastructure/services/refresh-changed-media";
-import { DirectorySyncService } from "~/infrastructure/services/directory-sync-service";
+} from "@solid-imager/backend/jobs/media-tasks";
+import { refreshChangedMedia } from "@solid-imager/backend/services/refresh-changed-media";
+import { DirectorySyncService } from "@solid-imager/backend/services/directory-sync-service";
 
 let rejectProcessing = false;
 const config = structuredClone(defaultAppConfig);
 config.jobs.enableAutoEmbeddingExtraction = false;
 config.jobs.enableAutoCcipExtraction = true;
 config.jobs.enableAutoTagging = true;
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({ getConfig: () => config }),
 		getJobRepository: () => ({
@@ -46,7 +46,7 @@ vi.mock("~/infrastructure/service-registry", () => ({
 		}),
 	},
 }));
-vi.mock("~/infrastructure/storage/server-media-storage", () => ({
+vi.mock("@solid-imager/backend/storage/server-media-storage", () => ({
 	ServerMediaStorage: {
 		getFileMetadata: async () => ({
 			width: 20,
@@ -68,8 +68,8 @@ oracleProperty({
 			"One existing path, real PGlite and directory scan with a stubbed metadata reader.",
 	},
 	owns: [
-		"src/infrastructure/services/directory-sync-service.ts",
-		"src/infrastructure/services/refresh-changed-media.ts",
+		"packages/backend/src/services/directory-sync-service.ts",
+		"packages/backend/src/services/refresh-changed-media.ts",
 	],
 	histories: {
 		arbitrary: fc.array(fc.constantFrom("upsert", "delete", "fail", "scan"), {

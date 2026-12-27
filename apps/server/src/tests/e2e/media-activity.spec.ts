@@ -158,8 +158,8 @@ test("repeated visits release previous search tiles and detail controls", async 
 	const session = await page.context().newCDPSession(page);
 	try {
 		for (let i = 0; i < 6; i++) {
-			// Skip hydration and allow later visits to displace the sampled views.
-			const sample = i === 1 || i === 2;
+			// Include the subscriber that opened each shared stream as well as later visits.
+			const sample = i <= 2;
 			if (sample)
 				await tile.evaluate((el, list) => {
 					list.push(new WeakRef(el));
@@ -181,11 +181,17 @@ test("repeated visits release previous search tiles and detail controls", async 
 		await expect
 			.poll(async () => {
 				await session.send("HeapProfiler.collectGarbage");
-				return refs.evaluate(
-					(list) => list.filter((ref) => ref.deref()).length,
+				return refs.evaluate((list) =>
+					list.flatMap((ref, index) =>
+						ref.deref()
+							? [
+									`${index % 2 ? "rating" : "tile"} visit ${Math.floor(index / 2) + 1}`,
+								]
+							: [],
+					),
 				);
 			})
-			.toBe(0);
+			.toEqual([]);
 	} finally {
 		await refs.dispose();
 		await session.detach();

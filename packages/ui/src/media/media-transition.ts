@@ -88,6 +88,9 @@ export function createPresentedResults<T>(
 			next.key === committedKey() ||
 			document.visibilityState !== "visible" ||
 			matchMedia("(prefers-reduced-motion: reduce)").matches ||
+			document.documentElement.matches(
+				":active-view-transition-type(media-zoom)",
+			) ||
 			!document.querySelector("[data-media-results]")
 		)
 			return next;
@@ -105,6 +108,12 @@ export function createPresentedResults<T>(
 			update: () => {
 				if (!cancelled) setCommittedKey(next.key);
 			},
+		});
+		// Superseding a filter or leaving the grid rejects ready even when
+		// the update itself succeeded. Keep other transition errors visible.
+		void transition.ready.catch((error: unknown) => {
+			if (!(error instanceof DOMException && error.name === "AbortError"))
+				throw error;
 		});
 		return () => {
 			cancelled = true;

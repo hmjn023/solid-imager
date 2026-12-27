@@ -1,9 +1,9 @@
 import {
 	DictionarySnapshotChangedError,
 	MediaConfigurationChangedError,
-} from "~/infrastructure/jobs/job-retry";
+} from "@solid-imager/backend/jobs/job-retry";
 import { it, expect } from "vitest";
-import { shouldRetryJob } from "~/infrastructure/jobs/job-retry";
+import { shouldRetryJob } from "@solid-imager/backend/jobs/job-retry";
 
 const JOB = { type: "extract_embedding_vector" };
 const BUSY = { status: 429 };

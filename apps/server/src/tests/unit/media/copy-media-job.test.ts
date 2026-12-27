@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateThumbnail } from "~/infrastructure/jobs/thumbnails";
-import { copyMediaRegions } from "~/infrastructure/services/region-transfer";
-import { MediaRepository } from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+import { generateThumbnail } from "@solid-imager/backend/jobs/thumbnails";
+import { copyMediaRegions } from "@solid-imager/backend/services/region-transfer";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
+import { services } from "@solid-imager/backend/service-registry";
 import {
 	MediaService,
 	resetMediaService,
-} from "~/infrastructure/services/media-service";
+} from "@solid-imager/backend/services/media-service";
 
 // Helper to capture jobs and processor
 let capturedJobs: any[] = [];
@@ -17,12 +17,12 @@ let _capturedProcessor: ((job: any) => Promise<void>) | null = null;
 // Mock JobManager (Removed)
 // We mock JobRepository via services in beforeEach
 
-vi.mock("~/infrastructure/services/region-transfer", () => ({
+vi.mock("@solid-imager/backend/services/region-transfer", () => ({
 	copyMediaRegions: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Mock Thumbnails
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	generateThumbnail: vi.fn(),
 	deleteThumbnail: vi.fn(),
 	getSourceCacheDir: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("~/infrastructure/jobs/thumbnails", () => ({
 }));
 
 // Mock ImageProcessor Module (used by MediaProcessingService)
-vi.mock("~/infrastructure/processing/image-processor", () => ({
+vi.mock("@solid-imager/backend/processing/image-processor", () => ({
 	ImageProcessor: {
 		extractMetadata: vi.fn().mockResolvedValue({
 			width: 800,
@@ -276,7 +276,7 @@ describe("Reproduction: Copy Media Job Type", () => {
 		// But failing to see MediaProcessingService being used?
 		// MediaService.copyMedia calls jobRepo.create.
 		const { MediaProcessingService } =
-			await import("~/infrastructure/services/media-processing-service");
+			await import("@solid-imager/backend/services/media-processing-service");
 		findCopy.mockResolvedValueOnce(result.media);
 		await MediaProcessingService.executeProcessMediaJob(job);
 		expect(findCopy).toHaveBeenCalledWith(result.media?.id);

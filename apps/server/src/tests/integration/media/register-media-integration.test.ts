@@ -4,19 +4,19 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FIXTURES_DIR } from "~/tests/paths";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db/index";
+import { db } from "@solid-imager/backend/db";
 import {
 	type MediaSource,
 	mediaSources,
 	medias,
-} from "~/infrastructure/db/schema";
-import { services } from "~/infrastructure/service-registry";
+} from "@solid-imager/db/schema";
+import { services } from "@solid-imager/backend/service-registry";
 import {
 	JobRepository,
 	MediaProcessingRepository as states,
-} from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 import { vi } from "vitest";
-import { MediaService } from "~/infrastructure/services/media-service";
+import { MediaService } from "@solid-imager/backend/services/media-service";
 
 const TEST_TIMEOUT = 15_000;
 

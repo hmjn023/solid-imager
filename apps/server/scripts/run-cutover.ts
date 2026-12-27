@@ -11,7 +11,7 @@ import {
 	db,
 	closePgliteDatabase,
 	ensurePgliteReady,
-} from "../src/infrastructure/db";
+} from "@solid-imager/backend/db";
 
 const [family, action, flag, rawEpoch] = process.argv.slice(2);
 if (

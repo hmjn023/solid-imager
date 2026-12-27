@@ -4,4 +4,8 @@ export type {
 	CreatePresetRequest,
 	UpdatePresetRequest,
 } from "../domain/presets/schemas";
-export { presetSchema } from "../domain/presets/schemas";
+export {
+	createPresetRequestSchema,
+	updatePresetRequestSchema,
+	presetSchema,
+} from "../domain/presets/schemas";

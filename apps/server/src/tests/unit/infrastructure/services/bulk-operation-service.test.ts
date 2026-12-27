@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 	findSource: vi.fn(),
 	commit: vi.fn(),
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getMediaRepository: () => ({
 			findByIds: mocks.findByIds,
@@ -35,7 +35,7 @@ vi.mock("~/infrastructure/service-registry", () => ({
 		getSourceRepository: () => ({ findById: mocks.findSource }),
 	},
 }));
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	db: {
 		transaction: async (fn: (tx: object) => Promise<unknown>) => {
 			const result = await fn({ insert: () => ({ values: mocks.values }) });
@@ -44,19 +44,19 @@ vi.mock("~/infrastructure/db", () => ({
 		},
 	},
 }));
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	deleteThumbnail: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/media-service", () => ({
+vi.mock("@solid-imager/backend/services/media-service", () => ({
 	MediaService: { copyMedia: mocks.copyMedia, moveMedia: mocks.moveMedia },
 }));
-vi.mock("~/infrastructure/services/job-dispatch-service", () => ({
+vi.mock("@solid-imager/backend/services/job-dispatch-service", () => ({
 	executeDeferredActions: mocks.notify,
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { error: vi.fn(), warn: vi.fn() },
 }));
-import { BulkOperationService } from "~/infrastructure/services/bulk-operation-service";
+import { BulkOperationService } from "@solid-imager/backend/services/bulk-operation-service";
 const one = "11111111-1111-4111-8111-111111111111";
 const two = "22222222-2222-4222-8222-222222222222";
 const sourceId = "33333333-3333-4333-8333-333333333333";

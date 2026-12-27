@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	SearchSnapshotService,
 	setSearchSnapshotRepository,
-} from "~/infrastructure/services/search-snapshot-service";
+} from "@solid-imager/backend/services/search-snapshot-service";
 
 const snapshotState = searchSnapshotStateSchema.assert({
 	...defaultState,

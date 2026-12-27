@@ -23,11 +23,11 @@ vi.mock("pino", () => ({
 	}),
 }));
 vi.mock(
-	"../../../../scripts/character-clustering/snapshot",
+	"@solid-imager/backend/character-clustering/snapshot",
 	async (importOriginal) => {
 		const original =
 			await importOriginal<
-				typeof import("../../../../scripts/character-clustering/snapshot")
+				typeof import("@solid-imager/backend/character-clustering/snapshot")
 			>();
 		return {
 			...original,
@@ -43,7 +43,7 @@ vi.mock(
 		};
 	},
 );
-import { extract } from "../../../../scripts/character-clustering/extract";
+import { extract } from "@solid-imager/backend/character-clustering/extract";
 
 describe("clustering extraction failure cleanup", () => {
 	let root: string;

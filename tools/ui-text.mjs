@@ -5,7 +5,7 @@ const noRawText = {
 	create(context) {
 		const file = context.filename.replaceAll("\\", "/");
 		if (
-			!/(?:packages\/ui\/src\/|apps\/tauri\/src\/(?:components\/|hooks\/|routes\/|main\.tsx$)|apps\/xtracter\/src\/|apps\/server\/src\/(?:components|hooks|presentation|routes)\/)/.test(
+			!/(?:packages\/ui\/src\/|packages\/desktop-spa\/src\/(?:components\/|hooks\/|routes\/|main\.tsx$)|apps\/xtracter\/src\/|apps\/server\/src\/(?:components|hooks|presentation|routes)\/)/.test(
 				file,
 			) ||
 			/(?:\.test\.|\.spec\.|\/tests\/|\/__mocks__\/|routeTree\.gen\.ts$|\/routes\/(?:api|docs)\/)/.test(

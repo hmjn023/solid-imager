@@ -10,13 +10,13 @@ import { oracleProperty, differs, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, it } from "vitest";
-import { importsRouter } from "~/infrastructure/api/routers/imports-router";
-import { db } from "~/infrastructure/db";
-import { withJobExecutor } from "~/infrastructure/db/executor";
+import { importsRouter } from "@solid-imager/backend/api/routers/imports-router";
+import { db } from "@solid-imager/backend/db";
+import { withJobExecutor } from "@solid-imager/backend/db/executor";
 import {
 	processImportRequests,
 	cancelImportRequests,
-} from "~/infrastructure/services/import-queue-service";
+} from "@solid-imager/backend/services/import-queue-service";
 
 const source = crypto.randomUUID();
 const law = "import-receipt-shadow";
@@ -39,12 +39,12 @@ oracleProperty({
 	law: {
 		statement:
 			"Only jobs authorizes approval. Every committed receipt is mirrored by ID, including its private input, without exposing credentials to review clients.",
-		authority: "#621",
+		authority: "#621 and importsContract.listPending/countPending",
 		limits: "Isolated PGlite, without starting the download worker.",
 	},
 	owns: [
-		"src/infrastructure/api/routers/imports-router.ts",
-		"src/infrastructure/services/import-queue-service.ts",
+		"packages/backend/src/api/routers/imports-router.ts",
+		"packages/backend/src/services/import-queue-service.ts",
 	],
 	histories: {
 		arbitrary: fc.array(fc.constantFrom("approve", "cancel", "rollback"), {
@@ -61,10 +61,21 @@ oracleProperty({
 	},
 	model: (actions) => {
 		let status = "pending";
+		const review = () =>
+			status === "pending"
+				? { items: [{ sameId: true, item: { targetUrl } }], count: 1 }
+				: { items: [], count: 0 };
 		return actions.map((action) => {
+			const before = review();
 			if (status === "pending" && action !== "rollback")
 				status = action === "approve" ? "completed" : "removed";
-			return { status, downloads: status === "completed" ? 1 : 0, diff: clean };
+			return {
+				before,
+				after: review(),
+				status,
+				downloads: status === "completed" ? 1 : 0,
+				diff: clean,
+			};
 		});
 	},
 	driver: async (actions, observe) => {
@@ -79,8 +90,24 @@ oracleProperty({
 			.insert(jobs)
 			.values({ type: "import_request", payload })
 			.returning();
-		const [listed] = await call(importsRouter.listPending, undefined);
-		expect(listed.item).toEqual({ targetUrl });
+		// Observe the public projection alongside the private receipt, including failed reads.
+		const review = async () => {
+			const [list, total] = await Promise.allSettled([
+				call(importsRouter.listPending, undefined),
+				call(importsRouter.countPending, undefined),
+			]);
+			return {
+				items:
+					list.status === "fulfilled"
+						? list.value.map(({ id, item }) => ({
+								sameId: id === request.id,
+								item,
+							}))
+						: "list failed",
+				count:
+					total.status === "fulfilled" ? total.value.count : "count failed",
+			};
+		};
 		const [shadow] = await db.select().from(importRequests);
 		expect(shadow).toMatchObject({
 			id: request.id,
@@ -88,6 +115,7 @@ oracleProperty({
 			status: "pending",
 		});
 		for (const action of actions) {
+			const before = await review();
 			if (action === "approve")
 				await processImportRequests([request.id], source);
 			else if (action === "cancel") await cancelImportRequests([request.id]);
@@ -108,6 +136,8 @@ oracleProperty({
 				.from(jobs)
 				.where(eq(jobs.type, "downloadImage"));
 			observe(action, {
+				before,
+				after: await review(),
 				status: row?.status ?? "removed",
 				downloads: downloads.length,
 				diff: await auditImportRequests(db),
@@ -244,7 +274,7 @@ oracleProperty({
 		authority: "#621",
 		limits: "Isolated PGlite, stopped workers and legacy runtime.",
 	},
-	owns: ["src/infrastructure/services/import-queue-service.ts"],
+	owns: ["packages/backend/src/services/import-queue-service.ts"],
 	histories: {
 		arbitrary: fc.array(fc.boolean(), { minLength: 1, maxLength: 3 }),
 		runs: 3,

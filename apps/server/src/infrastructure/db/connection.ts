@@ -2,8 +2,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { SQL } from "bun";
 import { Pool, type PoolClient } from "pg";
 import type { DatabaseConfig } from "~/config/database";
-import { createPglite } from "./pglite";
-import { resolvePostgresDriver } from "./postgres-driver";
+import { createPglite } from "@solid-imager/backend/db/pglite";
+import { resolvePostgresDriver } from "@solid-imager/backend/db/postgres-driver";
 
 export type DbConnection = PGlite | SQL | Pool | PoolClient;
 

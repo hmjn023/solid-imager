@@ -1,4 +1,3 @@
-import { createMediaQuery } from "@solid-primitives/media";
 import { ReactiveSet } from "@solid-primitives/set";
 import Clock3 from "@lucide/solid/icons/clock-3";
 import RefreshCw from "@lucide/solid/icons/refresh-cw";
@@ -115,9 +114,8 @@ export function JobsScreen(props: JobsScreenProps) {
 	const [bulkAction, setBulkAction] = createSignal<JobBulkAction | null>(null);
 	const [isApplyingBulkAction, setIsApplyingBulkAction] = createSignal(false);
 
-	const matchesNarrow = createMediaQuery("(width < 64rem)");
-	const [ready, setReady] = createSignal(false);
-	const narrow = () => (ready() ? matchesNarrow() : undefined);
+	// During hydration keep the inspector unmounted until the real viewport is known.
+	const [narrow, setNarrow] = createSignal<boolean>();
 	const [dismissed, setDismissed] = createSignal(false);
 	const explicitId = () =>
 		props.inspection ? props.inspection.id() : localSelection();
@@ -166,7 +164,11 @@ export function JobsScreen(props: JobsScreenProps) {
 		},
 	);
 	onSettled(() => {
-		setReady(true);
+		const viewport = window.matchMedia("(width < 64rem)");
+		const update = () => setNarrow(viewport.matches);
+		update();
+		viewport.addEventListener("change", update);
+		return () => viewport.removeEventListener("change", update);
 	});
 	const closeInspector = () => {
 		setDismissed(true);

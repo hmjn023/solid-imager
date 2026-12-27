@@ -2,12 +2,12 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { processDownloadJob } from "~/infrastructure/jobs/download-jobs";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { processDownloadJob } from "@solid-imager/backend/jobs/download-jobs";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 import {
 	JobRepository,
 	MediaRepository,
-} from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 
 // Hoisted mocks
 // Hoisted mocks
@@ -44,24 +44,24 @@ const {
 }));
 
 // Mocks
-vi.mock("~/infrastructure/db/transaction-manager", () => ({
+vi.mock("@solid-imager/backend/db/transaction-manager", () => ({
 	DrizzleTransactionManager: {
 		transaction: (work: (tx: object) => Promise<void>) => work({}),
 	},
 }));
-vi.mock("~/infrastructure/services/ugoira-download", () => ({
+vi.mock("@solid-imager/backend/services/ugoira-download", () => ({
 	downloadUgoiraArchive: mockDownloadUgoiraArchive,
 }));
-vi.mock("~/infrastructure/services/ugoira-converter", () => ({
+vi.mock("@solid-imager/backend/services/ugoira-converter", () => ({
 	convertUgoiraToMp4: mockConvertUgoiraToMp4,
 }));
-vi.mock("~/infrastructure/jobs/download-rate-limiter", () => ({
+vi.mock("@solid-imager/backend/jobs/download-rate-limiter", () => ({
 	waitForDownloadRateLimit: vi.fn(),
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
-vi.mock("~/infrastructure/db/repositories", () => ({
+vi.mock("@solid-imager/backend/db/repositories", () => ({
 	JobRepository: { update: vi.fn(), isCancellationRequested: vi.fn() },
 	DrizzleSourceRepository: {
 		findById: mockFindById,
@@ -79,19 +79,19 @@ vi.mock("~/infrastructure/db/repositories", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/storage/server-media-storage", () => ({
+vi.mock("@solid-imager/backend/storage/server-media-storage", () => ({
 	ServerMediaStorage: {
 		getFileMetadata: mockGetFileMetadata,
 		saveFile: mockSaveFile,
 	},
 }));
 // job-manager mock removed
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: {
 		publishSource: vi.fn(),
 	},
 }));
-vi.mock("~/infrastructure/services/media-processing-service", () => ({
+vi.mock("@solid-imager/backend/services/media-processing-service", () => ({
 	MediaProcessingService: {
 		registerAndProcess: mockMediaRegisterAndProcess,
 		addContextMetadataToExistingMedia: mockMediaAddContextMetadata,
@@ -233,7 +233,7 @@ describe("processDownloadJob", () => {
 			updatedAt: new Date(),
 		});
 
-		const { services } = await import("~/infrastructure/service-registry");
+		const { services } = await import("@solid-imager/backend/service-registry");
 		services.getJobRepository = vi.fn().mockReturnValue({
 			create: vi.fn(),
 		});
@@ -543,7 +543,7 @@ describe("processDownloadJob", () => {
 
 	it("should process a direct image download via MediaProcessingService", async () => {
 		const { MediaProcessingService } =
-			await import("~/infrastructure/services/media-processing-service");
+			await import("@solid-imager/backend/services/media-processing-service");
 
 		const item = {
 			targetUrl: "https://example.com/image.jpg",
@@ -957,7 +957,7 @@ describe("processDownloadJob", () => {
 
 	it("should use description if provided", async () => {
 		const { MediaProcessingService } =
-			await import("~/infrastructure/services/media-processing-service");
+			await import("@solid-imager/backend/services/media-processing-service");
 
 		const item = {
 			targetUrl: "https://example.com/image.png",
@@ -983,7 +983,7 @@ describe("processDownloadJob", () => {
 
 	it("should update existing media metadata if file already exists", async () => {
 		const { MediaProcessingService } =
-			await import("~/infrastructure/services/media-processing-service");
+			await import("@solid-imager/backend/services/media-processing-service");
 
 		// Simulate file existing -> registerAndProcess throws -> catch block searches media -> updates
 		const error = new Error("File already exists");

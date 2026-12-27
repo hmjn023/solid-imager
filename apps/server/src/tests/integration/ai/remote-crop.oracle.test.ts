@@ -7,9 +7,9 @@ import {
 	recoverRegionVectors,
 } from "@solid-imager/db";
 import { regionProcessingStates as vectorStates } from "@solid-imager/db/schema";
-import { nextRegionVector } from "~/infrastructure/jobs/region-vectors";
+import { nextRegionVector } from "@solid-imager/backend/jobs/region-vectors";
 import type { JobOutput } from "@solid-imager/core/jobs";
-import { getExecutor } from "~/infrastructure/db/executor";
+import { getExecutor } from "@solid-imager/backend/db/executor";
 import { and, eq, sql } from "drizzle-orm";
 import { mediaProcessingStates } from "@solid-imager/db/schema";
 import { mkdtemp, rename, rm } from "node:fs/promises";
@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { aiContract } from "@solid-imager/core/contract";
-import { schemaConverter } from "~/infrastructure/api/schema-converter";
+import { schemaConverter } from "@solid-imager/backend/api/schema-converter";
 import { LazySmartCoercionHandlerPlugin } from "~/infrastructure/api/smart-coercion-plugin";
 import { call, implement } from "@orpc/server";
 import { defaultAppConfig } from "@solid-imager/core/config";
@@ -32,8 +32,8 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import sharp from "sharp";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
+import { db } from "@solid-imager/backend/db";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
 
 const remote = vi.fn(async (_input: { file: File; transparent: boolean }) => ({
 	detections: [
@@ -77,7 +77,7 @@ const gemma = vi.fn(async () =>
 const ccip = vi.fn(async () => ({
 	feature: Array.from({ length: 768 }, (_, i) => Number(i === 0)),
 }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({
 			getConfig: () => ({
@@ -148,7 +148,7 @@ oracleProperty({
 		authority: "#617",
 		limits: "Real router, local file and PGlite. Remote inference is stubbed.",
 	},
-	owns: ["src/infrastructure/api/routers/ai-router.ts"],
+	owns: ["packages/backend/src/api/routers/ai-router.ts"],
 	histories: {
 		arbitrary: fc.array(fc.constantFrom(true, false, undefined), {
 			minLength: 1,
@@ -205,7 +205,7 @@ oracleProperty({
 		limits:
 			"PGlite with dedicated run storage and a claimed job, before cancellation settles.",
 	},
-	owns: ["src/infrastructure/jobs/region-tagging.ts#queueRegionTags"],
+	owns: ["packages/backend/src/jobs/region-tagging.ts#queueRegionTags"],
 	histories: {
 		arbitrary: fc.boolean(),
 		runs: 2,
@@ -281,7 +281,7 @@ oracleProperty({
 		limits:
 			"PGlite and real WebP rendering. Browser binding covered by media-regions.spec.ts.",
 	},
-	owns: ["src/infrastructure/services/region-render.ts#render"],
+	owns: ["packages/backend/src/services/region-render.ts#render"],
 	histories: {
 		arbitrary: fc.array(fc.integer({ min: 10, max: 75 }), {
 			minLength: 1,
@@ -489,7 +489,7 @@ it("preserves edits and exclusions, fences stale writes and materializes only on
 it("keeps rejected and manual labels across inference and scopes intersections to one person", async () => {
 	const { changeRegion } = await import("@solid-imager/db");
 	const { regionSource } =
-		await import("~/infrastructure/services/region-source");
+		await import("@solid-imager/backend/services/region-source");
 	const source = await regionSource(mediaId);
 	const add = async (x: number) => {
 		const rows = await call(aiRouter.changeRegion, {
@@ -555,7 +555,7 @@ it("keeps rejected and manual labels across inference and scopes intersections t
 
 it("returns transient file previews without region IDs or writes", async () => {
 	const { nativeInferenceProcess } =
-		await import("~/infrastructure/ai/native-inference-process");
+		await import("@solid-imager/backend/ai/native-inference-process");
 	const spy = vi
 		.spyOn(nativeInferenceProcess, "call")
 		.mockResolvedValueOnce([
@@ -576,7 +576,7 @@ it("returns transient file previews without region IDs or writes", async () => {
 	}
 });
 
-vi.mock("~/infrastructure/services/tagging-service", () => ({
+vi.mock("@solid-imager/backend/services/tagging-service", () => ({
 	taggingService: {
 		getCcipFeature: () => ccip(),
 		getTags: async () => ({
@@ -590,7 +590,7 @@ vi.mock("~/infrastructure/services/tagging-service", () => ({
 }));
 it("queues only registered regions and fences reclaimed tag outputs", async () => {
 	const { processJob } =
-		await import("~/infrastructure/services/job-dispatch-service");
+		await import("@solid-imager/backend/services/job-dispatch-service");
 	const {
 		tags,
 		tagNameRedirects,
@@ -754,7 +754,7 @@ it("queues only registered regions and fences reclaimed tag outputs", async () =
 
 it("rejects PixAI publication if the original changes after preparation", async () => {
 	const { prepareRegionTags } =
-		await import("~/infrastructure/jobs/region-tagging");
+		await import("@solid-imager/backend/jobs/region-tagging");
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	const output: JobOutput = {};
 	await prepareRegionTags(row, mediaSourceId, output);
@@ -787,7 +787,7 @@ oracleProperty({
 		limits:
 			"PGlite with claimed jobs and fake inference, before preparation or before publication.",
 	},
-	owns: ["src/infrastructure/jobs/region-tagging.ts#prepareRegionTags"],
+	owns: ["packages/backend/src/jobs/region-tagging.ts#prepareRegionTags"],
 	histories: {
 		arbitrary: fc.record({ prepared: fc.boolean(), edit: fc.boolean() }),
 		runs: 2,
@@ -802,7 +802,7 @@ oracleProperty({
 	model: ({ edit }) => ({ tagged: !edit, favorite: !edit }),
 	driver: async ({ prepared, edit }, observe) => {
 		const { processJob } =
-			await import("~/infrastructure/services/job-dispatch-service");
+			await import("@solid-imager/backend/services/job-dispatch-service");
 		const queue = createRepositories(getExecutor, console).job;
 		const added = await call(aiRouter.changeRegion, {
 			mediaId,
@@ -906,7 +906,7 @@ it("saves without inference and retries vector states without replacing tags", a
 	const { ccipEmbeddings, regionImageEmbeddings } =
 		await import("@solid-imager/db/schema");
 	const { listProcessing, retryProcessing, processingSummary } =
-		await import("~/infrastructure/services/media-state-service");
+		await import("@solid-imager/backend/services/media-state-service");
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	const extraction = { ccip: false, gemma2: false, pixai: false };
 	expect(
@@ -989,7 +989,7 @@ oracleProperty({
 		limits:
 			"Real PGlite, fake inference; token and revision races are replayed deterministically.",
 	},
-	owns: ["src/infrastructure/jobs/region-vectors.ts"],
+	owns: ["packages/backend/src/jobs/region-vectors.ts"],
 	histories: {
 		arbitrary: fc.boolean(),
 		runs: 2,
@@ -1111,7 +1111,7 @@ it("carries running and pending vectors across metadata edits", async () => {
 
 it("requeues changed model inputs and respects the retry budget for the same revision", async () => {
 	const { runRegionVector } =
-		await import("~/infrastructure/jobs/region-vectors");
+		await import("@solid-imager/backend/jobs/region-vectors");
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	const request = {
 		targets: [row],
@@ -1156,10 +1156,10 @@ it("requeues changed model inputs and respects the retry budget for the same rev
 });
 
 it("drains independent region vectors after a worker restart without a generic job", async () => {
-	const { JobWorker } = await import("~/infrastructure/jobs/job-worker");
-	const { mediaTasks } = await import("~/infrastructure/jobs/media-tasks");
+	const { JobWorker } = await import("@solid-imager/backend/jobs/job-worker");
+	const { mediaTasks } = await import("@solid-imager/backend/jobs/media-tasks");
 	const { listProcessing } =
-		await import("~/infrastructure/services/media-state-service");
+		await import("@solid-imager/backend/services/media-state-service");
 	const [row] = await call(aiRouter.listRegions, { mediaId });
 	const request = {
 		targets: [row],
@@ -1208,7 +1208,7 @@ oracleProperty({
 		authority: "#617",
 		limits: "Local PGlite, NDJSON and metadata-only TAR exports.",
 	},
-	owns: ["src/infrastructure/services/region-backup.ts"],
+	owns: ["packages/backend/src/services/region-backup.ts"],
 	histories: {
 		arbitrary: fc.constantFrom("ndjson" as const, "tar" as const),
 		runs: 2,
@@ -1221,7 +1221,7 @@ oracleProperty({
 	model: () => [null],
 	driver: async (mode, observe) => {
 		const { BackupService } =
-			await import("~/infrastructure/services/backup-service");
+			await import("@solid-imager/backend/services/backup-service");
 		const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
 		const read = (dump: string) =>
 			dump
@@ -1283,7 +1283,7 @@ oracleProperty({
 it("replays NDJSON without duplicate crops and quarantines replaced originals", async () => {
 	await call(aiRouter.detectAndCropCharacters, { mediaId });
 	const { BackupService } =
-		await import("~/infrastructure/services/backup-service");
+		await import("@solid-imager/backend/services/backup-service");
 	const { mediaDumpItemSchema } = await import("@solid-imager/core/media");
 	const { mediaRegions, authors, regionLinks } =
 		await import("@solid-imager/db/schema");
@@ -1418,7 +1418,7 @@ it("segments only the selected pixels on the peer for preview and saving", async
 	if (!manual) throw new Error("Missing manual region");
 	const input = { ...manual, transparent: true };
 	const { nativeInferenceProcess } =
-		await import("~/infrastructure/ai/native-inference-process");
+		await import("@solid-imager/backend/ai/native-inference-process");
 	const png = await sharp({
 		create: { width: 40, height: 30, channels: 4, background: "transparent" },
 	})

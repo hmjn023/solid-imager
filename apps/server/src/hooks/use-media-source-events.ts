@@ -35,12 +35,10 @@ type SourceEventHandler = Parameters<MediaSourceEventTransport["listen"]>[0];
 type SharedSourceTransport = {
 	cleanup: () => void;
 	handlers: Set<SourceEventHandler>;
+	connections: Set<() => void>;
+	hasConnected: boolean;
 	idleTimer: ReturnType<typeof setTimeout> | null;
 	idleSince: number | null;
-};
-
-type ServerTransportOptions = {
-	onResumeFromIdle?: () => void;
 };
 
 // Keep recently unused streams alive briefly so route transitions can reuse
@@ -133,9 +131,99 @@ function invalidatePrefetchedMedia(
 	});
 }
 
+// Idle streams outlive the route. Keep their closures independent of the
+// subscribing component, including its cleanup callback and captured DOM.
+function openSourceStream(
+	queryClient: QueryClient,
+	id: string,
+): SharedSourceTransport {
+	const handlers = new Set<SourceEventHandler>();
+	const connections = new Set<() => void>();
+	const transport = createSourceEventTransport(
+		() => id,
+		(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),
+		(err, retryCount, delay) =>
+			console.error({ err, retryCount, delay }, "Event stream error, retrying"),
+	);
+	const shared: SharedSourceTransport = {
+		handlers,
+		connections,
+		hasConnected: false,
+		idleTimer: null,
+		idleSince: null,
+		cleanup: transport.listen(
+			(event) => {
+				invalidatePrefetchedMedia(queryClient, id, event);
+				for (const listener of handlers) {
+					try {
+						listener(event);
+					} catch (err) {
+						console.error({ err }, "Source event listener failed");
+					}
+				}
+			},
+			() => {
+				shared.hasConnected = true;
+				for (const connected of connections) connected();
+			},
+		),
+	};
+	return shared;
+}
+
+function scheduleClose(id: string, shared: SharedSourceTransport) {
+	shared.idleSince = Date.now();
+	shared.idleTimer = setTimeout(() => {
+		if (
+			shared.handlers.size === 0 &&
+			sharedSourceTransports.get(id) === shared
+		) {
+			shared.cleanup();
+			sharedSourceTransports.delete(id);
+			shared.idleSince = null;
+		}
+	}, SOURCE_TRANSPORT_IDLE_TIMEOUT_MS);
+}
+
+function subscribeSource(
+	queryClient: QueryClient,
+	id: string,
+	handler: SourceEventHandler,
+	onConnected?: () => void,
+) {
+	let shared = sharedSourceTransports.get(id);
+	if (!shared) {
+		while (
+			[...sharedSourceTransports.values()].filter(
+				(transport) => transport.idleSince !== null,
+			).length >= MAX_IDLE_SOURCE_TRANSPORTS
+		) {
+			evictOldestIdleSourceTransport();
+		}
+		shared = openSourceStream(queryClient, id);
+		sharedSourceTransports.set(id, shared);
+	}
+	if (shared.idleTimer !== null) {
+		clearTimeout(shared.idleTimer);
+		shared.idleTimer = null;
+	}
+	shared.idleSince = null;
+	shared.handlers.add(handler);
+	if (onConnected) {
+		shared.connections.add(onConnected);
+		// During hydration a second subscriber may arrive before the first open.
+		// Wait for the real connection instead of announcing it twice.
+		if (shared.hasConnected) onConnected();
+	}
+	return () => {
+		if (!shared.handlers.delete(handler)) return;
+		if (onConnected) shared.connections.delete(onConnected);
+		if (shared.handlers.size === 0) scheduleClose(id, shared);
+	};
+}
+
 export function createServerTransport(
 	mediaSourceId: Accessor<string | undefined>,
-	options: ServerTransportOptions = {},
 ): Accessor<MediaSourceEventTransport> {
 	const location = useLocation();
 	const queryClient = useQueryClient();
@@ -152,79 +240,13 @@ export function createServerTransport(
 			: undefined;
 	});
 
-	function listen(id: string, handler: SourceEventHandler) {
-		let shared = sharedSourceTransports.get(id);
-		if (!shared) {
-			while (
-				[...sharedSourceTransports.values()].filter(
-					(transport) => transport.idleSince !== null,
-				).length >= MAX_IDLE_SOURCE_TRANSPORTS
-			) {
-				evictOldestIdleSourceTransport();
-			}
-			const handlers = new Set<SourceEventHandler>();
-			const transport = createSourceEventTransport(
-				() => id,
-				(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),
-				(err, retryCount, delay) => {
-					console.error(
-						{ err, retryCount, delay },
-						"Event stream error, retrying",
-					);
-				},
-			);
-			shared = {
-				handlers,
-				idleTimer: null,
-				cleanup: transport.listen((event) => {
-					invalidatePrefetchedMedia(queryClient, id, event);
-					for (const listener of handlers) {
-						try {
-							listener(event);
-						} catch (err) {
-							console.error({ err }, "Source event listener failed");
-						}
-					}
-				}),
-				idleSince: null,
-			};
-			sharedSourceTransports.set(id, shared);
-		}
-
-		const isResumingFromIdle = shared.idleSince !== null;
-		if (shared.idleTimer) {
-			clearTimeout(shared.idleTimer);
-			shared.idleTimer = null;
-		}
-		shared.idleSince = null;
-		shared.handlers.add(handler);
-		if (isResumingFromIdle) {
-			options.onResumeFromIdle?.();
-		}
-		let isListening = true;
-		return () => {
-			if (!isListening) {
-				return;
-			}
-			isListening = false;
-			shared.handlers.delete(handler);
-			if (shared.handlers.size === 0) {
-				shared.idleSince = Date.now();
-				shared.idleTimer = setTimeout(() => {
-					if (shared.handlers.size === 0) {
-						shared.cleanup();
-						sharedSourceTransports.delete(id);
-						shared.idleSince = null;
-					}
-				}, SOURCE_TRANSPORT_IDLE_TIMEOUT_MS);
-			}
-		};
-	}
-
 	return createMemo<MediaSourceEventTransport>(() => {
 		const id = eligibleSourceId();
 		return id
-			? { listen: (handler) => listen(id, handler) }
+			? {
+					listen: (handler, onConnected) =>
+						subscribeSource(queryClient, id, handler, onConnected),
+				}
 			: INACTIVE_TRANSPORT;
 	});
 }

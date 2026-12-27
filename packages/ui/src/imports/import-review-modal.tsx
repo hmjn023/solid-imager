@@ -713,6 +713,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 						<Button
 							class="flex-1 px-2 text-destructive hover:text-destructive sm:mr-auto sm:flex-none sm:px-4"
 							disabled={selectedJobIds.size === 0 || activeAction() !== null}
+							data-import-action="delete"
 							onClick={() => setIsDeleteDialogOpen(true)}
 							variant="outline"
 						>
@@ -800,6 +801,7 @@ export function ImportReviewModal(props: ImportReviewModalProps) {
 							{t("actions.cancel")}
 						</AlertDialogCancel>
 						<AlertDialogAction
+							data-import-action="confirm"
 							class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
 							disabled={activeAction() === "delete"}
 							onClick={(event) => {

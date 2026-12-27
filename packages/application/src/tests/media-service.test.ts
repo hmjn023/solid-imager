@@ -231,6 +231,42 @@ describe("MediaService Unit Tests", () => {
 	});
 
 	describe("uploadMedia", () => {
+		it("returns a conflict from a separate server bundle without swallowing unrelated storage errors", async () => {
+			const sourceId = "123e4567-e89b-42d3-a456-426614174001";
+			const file = new File(
+				[Buffer.from("89504e470d0a1a0a", "hex")],
+				"test.png",
+				{ type: "image/png" },
+			);
+			vi.resetModules();
+			const { MediaFileConflictError } =
+				await import("@solid-imager/core/errors");
+			const conflict = new MediaFileConflictError("test.png");
+			const failure = Object.assign(new Error("unavailable"), {
+				name: "MediaFileConflictError",
+				filePath: "test.png",
+			});
+			(mockSourceRepository.findById as Mock).mockResolvedValue({
+				id: sourceId,
+				type: "local",
+				connectionInfo: { path: "/root" },
+			});
+			(mockStorageService.saveFile as Mock)
+				.mockRejectedValueOnce(conflict)
+				.mockRejectedValueOnce(failure);
+			const upload = () =>
+				mediaService.uploadMedia(sourceId, file, {
+					overwrite: false,
+					autoIncrement: false,
+				});
+			await expect(upload()).resolves.toMatchObject({
+				success: false,
+				conflict: { existingFile: "test.png" },
+			});
+			await expect(upload()).rejects.toBe(failure);
+			expect(mockMediaRepository.upsert).not.toHaveBeenCalled();
+		});
+
 		it("should successfully upload and register media", async () => {
 			const sourceId = "123e4567-e89b-42d3-a456-426614174001";
 			const pngSignature = Buffer.from("89504e470d0a1a0a", "hex");

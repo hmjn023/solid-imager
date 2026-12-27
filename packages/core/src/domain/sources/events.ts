@@ -71,6 +71,10 @@ export type WatcherErrorEvent = typeof watcherErrorEventSchema.infer;
 export const sourceSyncStatusEventSchema = type({
 	mediaSourceId: uuidSchema,
 	status: mediaSourceSyncStateSchema,
+	"progress?": type({
+		processed: "number.integer >= 0",
+		total: "number.integer > 0",
+	}).narrow(({ processed, total }) => processed <= total),
 	"message?": "string",
 	"timestamp?": "string",
 });

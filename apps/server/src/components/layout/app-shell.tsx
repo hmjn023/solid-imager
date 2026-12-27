@@ -26,13 +26,7 @@ export function AppShell(props: AppShellProps) {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const mediaSources = useQuery(mediaSourcesQueryOptions);
-	const sourceEventTransport = createServerTransport(() => "*", {
-		onResumeFromIdle: () => {
-			void queryClient.refetchQueries({
-				queryKey: mediaSourcesQueryOptions().queryKey,
-			});
-		},
-	});
+	const sourceEventTransport = createServerTransport(() => "*");
 	const sourcePage = useSourcesPage({
 		actions: {
 			createMediaSource: (data: unknown) =>

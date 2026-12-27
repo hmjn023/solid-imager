@@ -2,15 +2,15 @@ import { mkdtemp, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, it, vi } from "vitest";
-import { createMediaFileResponse } from "~/infrastructure/http/media-file-response";
+import { createMediaFileResponse } from "@solid-imager/backend/http/media-file-response";
 import {
 	getThumbnailPath,
 	queueThumbnailGeneration,
-} from "~/infrastructure/jobs/thumbnails";
+} from "@solid-imager/backend/jobs/thumbnails";
 import {
 	readMediaThumbnail,
 	readOriginalMediaFile,
-} from "~/infrastructure/services/media-files";
+} from "@solid-imager/backend/services/media-files";
 
 const { findMedia, updateMedia, notifySource } = vi.hoisted(() => ({
 	findMedia: vi.fn(),
@@ -18,25 +18,44 @@ const { findMedia, updateMedia, notifySource } = vi.hoisted(() => ({
 	notifySource: vi.fn(),
 }));
 
-vi.mock("~/infrastructure/db", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	db: {
 		select: () => ({
-			from: () => ({ innerJoin: () => ({ where: findMedia }) }),
+			from: () => ({
+				where: findMedia,
+				innerJoin: () => ({ where: findMedia }),
+			}),
 		}),
 		update: () => ({
 			set: updateMedia,
 		}),
 	},
 }));
-vi.mock("~/infrastructure/events/state-notifications", () => ({
+vi.mock("@solid-imager/backend/events/state-notifications", () => ({
 	notifySource,
 }));
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	getThumbnailPath: vi.fn(),
 	queueThumbnailGeneration: vi.fn(async () => undefined),
 	THUMBNAIL_SIZE_SMALL: 256,
 	THUMBNAIL_SIZE_LARGE: 512,
 }));
+
+it("does not enqueue thumbnail work for a deleted source", async () => {
+	const directory = await mkdtemp(path.join(os.tmpdir(), "si-removed-"));
+	try {
+		vi.mocked(getThumbnailPath).mockReturnValueOnce(
+			path.join(directory, "absent.webp"),
+		);
+		findMedia.mockResolvedValueOnce([]);
+		expect(
+			await readMediaThumbnail(crypto.randomUUID(), crypto.randomUUID()),
+		).toMatchObject({ error: "NOT_FOUND" });
+		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
 
 it("pins range bytes to their ETag and repairs mtime after an unobserved replacement", async () => {
 	const directory = await mkdtemp(path.join(os.tmpdir(), "si-original-"));
@@ -191,6 +210,14 @@ it("aborts a body when an external writer rewrites the open inode", async () => 
 	}
 });
 
+async function readExistingThumbnail(
+	...args: Parameters<typeof readMediaThumbnail>
+) {
+	const result = await readMediaThumbnail(...args);
+	if (result.error) throw new Error(result.message);
+	return result;
+}
+
 it("only marks a thumbnail immutable when it serves the requested generation", async () => {
 	const directory = await mkdtemp(path.join(os.tmpdir(), "si-thumbnail-"));
 	const thumbnail = path.join(directory, "thumb.webp");
@@ -204,7 +231,12 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		const stats = await stat(thumbnail);
 		const cacheKey = String(generation.getTime());
 
-		const current = await readMediaThumbnail(sourceId, mediaId, 512, cacheKey);
+		const current = await readExistingThumbnail(
+			sourceId,
+			mediaId,
+			512,
+			cacheKey,
+		);
 		expect(current.headers["cache-control"]).toBe(
 			"private, max-age=31536000, immutable",
 		);
@@ -213,7 +245,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		);
 		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
 
-		const snapshot = await readMediaThumbnail(
+		const snapshot = await readExistingThumbnail(
 			sourceId,
 			mediaId,
 			512,
@@ -227,7 +259,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 			"2026-02-04",
 			"2026-02-03T04:05:08Z-extra",
 		]) {
-			const opaque = await readMediaThumbnail(sourceId, mediaId, 512, key);
+			const opaque = await readExistingThumbnail(sourceId, mediaId, 512, key);
 			expect(opaque.headers["cache-control"]).toBe("private, no-cache");
 		}
 		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
@@ -238,7 +270,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 			"2026-02-03 04:05:06.009123",
 			"2026-02-03T13:05:07+09:00",
 		]) {
-			const old = await readMediaThumbnail(
+			const old = await readExistingThumbnail(
 				sourceId,
 				mediaId,
 				512,
@@ -256,7 +288,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 			vi.mocked(queueThumbnailGeneration).mockClear();
 		}
 
-		const stale = await readMediaThumbnail(
+		const stale = await readExistingThumbnail(
 			sourceId,
 			mediaId,
 			512,
@@ -272,7 +304,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		// Imports and copies keep a DB modifiedAt older than the written file, so a
 		// thumbnail that is newer than the key is still the current generation.
 		vi.mocked(queueThumbnailGeneration).mockClear();
-		const copied = await readMediaThumbnail(
+		const copied = await readExistingThumbnail(
 			sourceId,
 			mediaId,
 			512,
@@ -284,7 +316,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		expect(queueThumbnailGeneration).not.toHaveBeenCalled();
 
 		// nginx no longer adds its own ETag, so the app must answer revalidation.
-		const revalidated = await readMediaThumbnail(
+		const revalidated = await readExistingThumbnail(
 			sourceId,
 			mediaId,
 			512,
@@ -294,7 +326,7 @@ it("only marks a thumbnail immutable when it serves the requested generation", a
 		);
 		expect(revalidated.status).toBe(304);
 		expect("etag" in revalidated.headers).toBe(true);
-		const changed = await readMediaThumbnail(
+		const changed = await readExistingThumbnail(
 			sourceId,
 			mediaId,
 			512,

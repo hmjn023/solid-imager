@@ -8,8 +8,8 @@ import {
 	type Mock,
 	vi,
 } from "vitest";
-import { FileWatcherService } from "~/infrastructure/jobs/file-watcher-service";
-import { MaintenanceService } from "~/infrastructure/services/maintenance-service";
+import { FileWatcherService } from "@solid-imager/backend/jobs/file-watcher-service";
+import { MaintenanceService } from "@solid-imager/backend/services/maintenance-service";
 
 // ---- Module mocks ----
 
@@ -21,12 +21,12 @@ vi.mock("node:fs/promises", () => ({
 }));
 
 // Mock getSourceCacheDir to return a predictable path
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	getSourceCacheDir: vi.fn((sourceId: string) => `/cache/${sourceId}`),
 }));
 
 // Silence logger output during tests
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: {
 		info: vi.fn(),
 		debug: vi.fn(),
@@ -35,7 +35,7 @@ vi.mock("~/infrastructure/logger", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/jobs/file-watcher-service", () => ({
+vi.mock("@solid-imager/backend/jobs/file-watcher-service", () => ({
 	FileWatcherService: {
 		startMonitoringAll: vi.fn().mockResolvedValue(undefined),
 	},

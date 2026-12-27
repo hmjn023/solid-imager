@@ -631,6 +631,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						placement="bottom-start"
 					>
 						<PopoverTrigger
+							data-search-filters=""
 							aria-label={t("searchToolbar.searchFiltersValueConditions", {
 								value0: String(appliedFilterCount()),
 							})}

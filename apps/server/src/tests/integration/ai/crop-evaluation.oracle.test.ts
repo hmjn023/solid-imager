@@ -19,7 +19,7 @@ oracleProperty({
 		authority: "#618 crop evaluation protocol",
 		limits: "Synthetic distances, no model inference or vector index.",
 	},
-	owns: ["scripts/evaluate-crops.ts#evaluateCrops"],
+	owns: ["apps/server/scripts/evaluate-crops.ts#evaluateCrops"],
 	histories: {
 		arbitrary: fc.record({
 			topK: fc.integer({ min: 1, max: 5 }),
@@ -140,7 +140,7 @@ oracleProperty({
 		authority: "#618 experiment-1",
 		limits: "Complete candidate sets with synthetic scores.",
 	},
-	owns: ["scripts/evaluate-crops.ts#evaluateCrops"],
+	owns: ["apps/server/scripts/evaluate-crops.ts#evaluateCrops"],
 	histories: {
 		arbitrary: fc.array(
 			fc.record({

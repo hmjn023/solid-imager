@@ -6,18 +6,18 @@ import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { activeRuns } from "@solid-imager/db";
 import { tagDictionaryTags } from "@solid-imager/db/schema";
-import { db } from "../../infrastructure/db";
-import { services } from "../../infrastructure/service-registry";
-import { ServerConfigService } from "../../infrastructure/services/server-config-service";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
+import { ServerConfigService } from "@solid-imager/backend/services/server-config-service";
 import {
 	AuthorRepository,
 	TagDictionaryRepository,
 	JobRepository,
-} from "../../infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 import { regionFixture } from "./region-fixture";
-import { similarRegions } from "../../infrastructure/services/similar-regions";
-import { queueRegionTags } from "../../infrastructure/jobs/region-tagging";
-import { retryPayload } from "../../infrastructure/jobs/job-payloads";
+import { similarRegions } from "@solid-imager/backend/services/similar-regions";
+import { queueRegionTags } from "@solid-imager/backend/jobs/region-tagging";
+import { retryPayload } from "@solid-imager/backend/jobs/job-payloads";
 
 // Runs last in the isolated PG18 process. Fail the upload after checkpointing,
 // before any application file or AI provider could be accessed.
@@ -74,7 +74,7 @@ export async function checkJsonbBindings(root: string) {
 		);
 		await db.delete(tagDictionaryTags).where(eq(tagDictionaryTags.name, name));
 
-		await mock.module("../../infrastructure/services/media-service", () => ({
+		await mock.module("@solid-imager/backend/services/media-service", () => ({
 			MediaService: {
 				uploadMedia: async () => {
 					throw new Error("checkpoint written");
@@ -82,9 +82,9 @@ export async function checkJsonbBindings(root: string) {
 			},
 		}));
 		const { reserveImportFiles } =
-			await import("../../infrastructure/services/import-submission");
+			await import("@solid-imager/backend/services/import-submission");
 		const { submitBatchUpload } =
-			await import("../../infrastructure/services/import-submission-retry");
+			await import("@solid-imager/backend/services/import-submission-retry");
 		const filename = '画像 "a".png';
 		const {
 			jobId,

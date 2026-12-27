@@ -9,7 +9,7 @@ import { createServerOnlyFn } from "@tanstack/solid-start";
 import { isServer } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 import { routeTree } from "#route-tree";
-import type { logger as LoggerInstance } from "./infrastructure/logger";
+import type { logger as LoggerInstance } from "@solid-imager/backend/logger";
 
 function createAppQueryClient(): QueryClient {
 	const config = createAppQueryClientConfig(isTransientApiError);
@@ -33,7 +33,7 @@ const initializeServer = createServerOnlyFn(() => {
 	// TanStack Start expects getRouter to synchronously return a router. Keep
 	// initialization asynchronous so server-only dependencies remain outside the
 	// client module graph; route handlers still initialize their own services.
-	void import("./infrastructure/logger")
+	void import("@solid-imager/backend/logger")
 		.then(async ({ logger }) => {
 			serverLogger = logger;
 			if (process.env.NODE_ENV !== "development") {

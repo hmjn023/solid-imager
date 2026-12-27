@@ -15,10 +15,10 @@ import { crc32, deflateRawSync } from "node:zlib";
 import staticFfmpeg from "ffmpeg-static";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { convertUgoiraToMp4 } from "~/infrastructure/services/ugoira-converter";
-import { resolveFfmpegPath } from "~/infrastructure/utils/ffmpeg";
+import { convertUgoiraToMp4 } from "@solid-imager/backend/services/ugoira-converter";
+import { resolveFfmpegPath } from "@solid-imager/backend/utils/ffmpeg";
 
-vi.mock("~/infrastructure/utils/ffmpeg", () => ({
+vi.mock("@solid-imager/backend/utils/ffmpeg", () => ({
 	resolveFfmpegPath: vi.fn(),
 }));
 

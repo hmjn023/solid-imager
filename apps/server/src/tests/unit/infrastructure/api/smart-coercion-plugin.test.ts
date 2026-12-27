@@ -7,7 +7,7 @@ import { mediaSearchRequestSchema } from "@solid-imager/core/media";
 import { fileSchema, strictDateSchema } from "@solid-imager/core/primitives";
 import { type } from "arktype";
 import { expect, it, vi } from "vitest";
-import { schemaConverter } from "~/infrastructure/api/schema-converter";
+import { schemaConverter } from "@solid-imager/backend/api/schema-converter";
 import { LazySmartCoercionHandlerPlugin } from "~/infrastructure/api/smart-coercion-plugin";
 
 function createTestHandler(callbacks?: {

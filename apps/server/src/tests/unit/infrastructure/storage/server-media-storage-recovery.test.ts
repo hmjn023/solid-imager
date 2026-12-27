@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 let directory: string;
 let source: string;

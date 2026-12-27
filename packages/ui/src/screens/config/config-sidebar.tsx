@@ -12,7 +12,7 @@ import {
 
 const SCROLL_STEP_PX = 200;
 
-export function ConfigSidebar(props: { form: ConfigForm }) {
+export function ConfigSidebar(props: { form: ConfigForm; local?: boolean }) {
 	let listEl: HTMLElement | undefined;
 	const [canScrollLeft, setCanScrollLeft] = createSignal(false);
 	const [canScrollRight, setCanScrollRight] = createSignal(false);
@@ -74,7 +74,13 @@ export function ConfigSidebar(props: { form: ConfigForm }) {
 								listEl = el;
 							}}
 						>
-							<For each={SETTINGS_CATEGORIES}>
+							<For
+								each={SETTINGS_CATEGORIES.filter(
+									(item) =>
+										!props.local ||
+										(item.value !== "mcp" && item.value !== "storage"),
+								)}
+							>
 								{(category) => {
 									const Icon = category.icon;
 									const hasError = () =>

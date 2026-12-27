@@ -2,12 +2,12 @@ import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { regionSource } from "~/infrastructure/services/region-source";
+import { regionSource } from "@solid-imager/backend/services/region-source";
 import { regionDetectionKey } from "@solid-imager/db";
 import { mediaRegions, regionLinks } from "@solid-imager/db/schema";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { db } from "~/infrastructure/db/index";
+import { db } from "@solid-imager/backend/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import {
 	authors,
@@ -21,8 +21,8 @@ import {
 	mediaSources,
 	medias,
 	projects,
-} from "~/infrastructure/db/schema";
-import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
+} from "@solid-imager/db/schema";
+import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
 import {
 	AuthorRepository,
 	DrizzleCharacterRepository,
@@ -32,14 +32,14 @@ import {
 	ProjectRepository,
 	DrizzleSourceRepository,
 	TagRepository,
-} from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+} from "@solid-imager/backend/db/repositories";
+import { services } from "@solid-imager/backend/service-registry";
 import { createCharacterService } from "@solid-imager/application/characters";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import {
 	MediaService,
 	resetMediaService,
-} from "~/infrastructure/services/media-service";
+} from "@solid-imager/backend/services/media-service";
 
 // Mocks
 const mockStorageService = {

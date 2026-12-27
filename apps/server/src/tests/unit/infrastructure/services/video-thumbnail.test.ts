@@ -7,12 +7,12 @@ const mocks = vi.hoisted(() => ({
 	thumbnailPath: "",
 	generateThumbnailForMedia: vi.fn(),
 }));
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	getThumbnailPath: () => mocks.thumbnailPath,
 	generateThumbnailForMedia: mocks.generateThumbnailForMedia,
 	THUMBNAIL_SIZE_LARGE: 512,
 }));
-import { resolveVideoThumbnail } from "~/infrastructure/services/video-thumbnail";
+import { resolveVideoThumbnail } from "@solid-imager/backend/services/video-thumbnail";
 
 const media = {
 	id: "11111111-1111-4111-8111-111111111111",

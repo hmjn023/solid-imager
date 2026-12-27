@@ -15,7 +15,7 @@
 
 ## ライフサイクル
 
-Web と Tauri の global search は `@solid-imager/ui/search` の
+Web と Electrobun の global search は `@solid-imager/ui/search` の
 `useSearchWorkspace` で検索・履歴・スクロール復元を組み立てる。route は検索 API、
 filter query、履歴 client、メディア操作 API、通知を渡す。ページサイズの下限、
 更新 debounce、履歴確定とスクロール保存の接続はこの共通層が持つ。
@@ -28,7 +28,7 @@ filter query、履歴 client、メディア操作 API、通知を渡す。ペー
 
 `@solid-imager/ui/screens/search` の `SearchWorkspace` が表示部品と共通ダイアログを
 接続する。各アプリには詳細画面への遷移、画像表示、イベント購読、API client の
-組み立てを残す。Web の workspace view 連携と Tauri の戻り先保存も各アプリが担当する。
+組み立てを残す。Web の workspace view 連携と Electrobun の戻り先保存も各アプリが担当する。
 この共通化では session の保存キーや接続先切替時の状態分離は変更しない。
 
 ```mermaid
@@ -71,8 +71,8 @@ sequenceDiagram
 
 ## 適用範囲とフォールバック
 
-- Web と Tauri の global search、source search、旧URLからの転送は `searchHistoryQuerySchema` で `search` query を検証する。
-- 共通の復元処理は `packages/ui/src/hooks/use-search-history-persistence.ts` に置き、route 側は API client を渡す。Web と Tauri で保存先や復元処理を分岐しない。
+- Web と Electrobun の global search、source search、旧URLからの転送は `searchHistoryQuerySchema` で `search` query を検証する。
+- 共通の復元処理は `packages/ui/src/hooks/use-search-history-persistence.ts` に置き、route 側は API client を渡す。Web と Electrobun で保存先や復元処理を分岐しない。
 - API が利用できない場合は `history.state` のローカルエントリをそのまま利用する。
 - UUID が削除済み・不正な場合は query を除去し、現在の session state に戻す。履歴操作自体は失敗させない。
 - user preset には自動保存した検索を混ぜない。preset は検索 state の復元元として別に扱う。
@@ -89,7 +89,6 @@ sequenceDiagram
 
 `use-media-collection-actions.test.ts` は選択の再照合、部分成功、単体操作の失敗・再試行、
 二重送信と処理中の対象保持を検証する。
-`apps/server/src/tests/e2e/search-workspace.spec.ts` は Web と Tauri の両 project で
+`apps/server/src/tests/e2e/search-workspace.spec.ts` は Web と `desktop-spa` の両 project で
 同じシナリオを実行し、選択、確認の取消、一括操作ダイアログ、隔離したソース間の
-実コピー・移動・削除と検索結果の再取得を確認する。Tauri project はブラウザ上の
-adapter による検証であり、native desktop の SQLite・HTTP plugin の実機検証を代替しない。
+実コピー・移動・削除と検索結果の再取得を確認する。`desktop-spa` はブラウザーで動作する。ネイティブの IPC と設定保存は Electrobun 配布版で確認する。

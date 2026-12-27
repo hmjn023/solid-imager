@@ -7,7 +7,7 @@ import {
  * Feature 7: Media Sort/Search Functionality
  */
 
-import { services } from "~/infrastructure/service-registry";
+import { services } from "@solid-imager/backend/service-registry";
 
 let _searchService: ISearchService | null = null;
 

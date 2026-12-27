@@ -12,8 +12,8 @@ import {
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { regionSource } from "~/infrastructure/services/region-source";
+import { db } from "@solid-imager/backend/db";
+import { regionSource } from "@solid-imager/backend/services/region-source";
 
 let root: string;
 const mediaId = crypto.randomUUID();

@@ -5,6 +5,9 @@ import type { JSX } from "@solidjs/web";
 import { createContext, merge, Show, useContext } from "solid-js";
 import { cn } from "../utils/cn";
 
+/** WebKitGTK keeps fetching detached images. Defer new loads during rapid scrolling. */
+export const WebKitGridScrollContext = createContext(false);
+
 /** Set by SourceMediaGrid when it renders its own interactive top-left selection button. */
 export const MediaGridSelectionControlContext = createContext(false);
 

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 const TEST_DIR = path.join(process.cwd(), "test-data-storage-security");
 const TARGET_DIR = path.join(TEST_DIR, "target");

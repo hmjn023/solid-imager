@@ -123,6 +123,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 			<MediaTileGrid
 				delegateTileLinks
 				density={props.density?.()}
+				placeholderLabel={(media) => media.fileName}
 				hasThumbnail={(media) => media.mediaType !== "audio"}
 				items={props.mediaResults()}
 				ariaLabel={t("sourceMediaScreen.mediaList")}

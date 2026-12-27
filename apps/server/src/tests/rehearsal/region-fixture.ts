@@ -8,9 +8,9 @@ import {
 	ccipEmbeddings,
 	regionProcessingStates,
 } from "@solid-imager/db/schema";
-import { db } from "~/infrastructure/db";
-import { vectorInput } from "~/infrastructure/jobs/region-vectors";
-import { regionSource } from "~/infrastructure/services/region-source";
+import { db } from "@solid-imager/backend/db";
+import { vectorInput } from "@solid-imager/backend/jobs/region-vectors";
+import { regionSource } from "@solid-imager/backend/services/region-source";
 
 // Shared by the PGlite model and the Bun.SQL PostgreSQL rehearsal.
 export function regionFixture() {

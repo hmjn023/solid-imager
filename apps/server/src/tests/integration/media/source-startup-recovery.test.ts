@@ -1,4 +1,4 @@
-import { MediaProcessingRepository as states } from "~/infrastructure/db/repositories";
+import { MediaProcessingRepository as states } from "@solid-imager/backend/db/repositories";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -13,20 +13,20 @@ import {
 	vi,
 } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import { activeRuns as jobs } from "@solid-imager/db";
-import { mediaSources, medias } from "~/infrastructure/db/schema";
-import { FileWatcherManager } from "~/infrastructure/jobs/file-watcher-manager";
-import { FileWatcherService } from "~/infrastructure/jobs/file-watcher-service";
-import { services } from "~/infrastructure/service-registry";
-import { MaintenanceService } from "~/infrastructure/services/maintenance-service";
+import { mediaSources, medias } from "@solid-imager/db/schema";
+import { FileWatcherManager } from "@solid-imager/backend/jobs/file-watcher-manager";
+import { FileWatcherService } from "@solid-imager/backend/jobs/file-watcher-service";
+import { services } from "@solid-imager/backend/service-registry";
+import { MaintenanceService } from "@solid-imager/backend/services/maintenance-service";
 
 vi.mock(
-	"~/infrastructure/jobs/file-watcher-manager",
+	"@solid-imager/backend/jobs/file-watcher-manager",
 	async (importOriginal) => {
 		const actual =
 			await importOriginal<
-				typeof import("~/infrastructure/jobs/file-watcher-manager")
+				typeof import("@solid-imager/backend/jobs/file-watcher-manager")
 			>();
 		return {
 			FileWatcherManager: {

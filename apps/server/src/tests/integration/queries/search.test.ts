@@ -5,15 +5,15 @@ import {
 	type SearchState,
 } from "@solid-imager/core/search";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	mediaSources,
 	medias,
 	mediaTags,
 	type NewMedia,
 	tags,
-} from "~/infrastructure/db/schema";
-import { MediaRepository } from "~/infrastructure/db/repositories";
+} from "@solid-imager/db/schema";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
 
 function searchParams(filters: Partial<SearchState>): MediaSearchRequest {
 	return {

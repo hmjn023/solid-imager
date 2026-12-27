@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	PresetService,
 	setPresetRepository,
-} from "~/infrastructure/services/preset-service";
+} from "@solid-imager/backend/services/preset-service";
 
 const NON_EXISTENT_ID = 999;
 

@@ -307,7 +307,7 @@ const { mockDb } = vi.hoisted(() => ({
 mockDb.transaction = vi.fn((fn) => fn(mockDb));
 
 // Mock the DB module for unit tests
-vi.mock("~/infrastructure/db/index", () => ({
+vi.mock("@solid-imager/backend/db", () => ({
 	db: mockDb,
 }));
 

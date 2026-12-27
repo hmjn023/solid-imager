@@ -1,7 +1,7 @@
 import { createCharacterService } from "@solid-imager/application/characters";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { services } from "~/infrastructure/service-registry";
-import { CharacterService } from "~/infrastructure/services/character-service";
+import { services } from "@solid-imager/backend/service-registry";
+import { CharacterService } from "@solid-imager/backend/services/character-service";
 
 // Mock Repositories
 const mockCharacterRepo = {

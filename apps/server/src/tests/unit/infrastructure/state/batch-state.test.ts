@@ -3,14 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	clearBatchProgress,
 	notifyBatchState,
-} from "~/infrastructure/events/batch-state";
-import { notifyJob } from "~/infrastructure/events/state-notifications";
-import { readImportProgress } from "~/infrastructure/services/job-batch-targets";
+} from "@solid-imager/backend/events/batch-state";
+import { notifyJob } from "@solid-imager/backend/events/state-notifications";
+import { readImportProgress } from "@solid-imager/backend/services/job-batch-targets";
 
-vi.mock("~/infrastructure/events/state-notifications", () => ({
+vi.mock("@solid-imager/backend/events/state-notifications", () => ({
 	notifyJob: vi.fn(),
 }));
-vi.mock("~/infrastructure/services/job-batch-targets", () => ({
+vi.mock("@solid-imager/backend/services/job-batch-targets", () => ({
 	readImportProgress: vi.fn(),
 }));
 

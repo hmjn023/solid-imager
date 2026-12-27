@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	updateDownloadRateLimitConfig,
 	waitForDownloadRateLimit,
-} from "~/infrastructure/jobs/download-rate-limiter";
+} from "@solid-imager/backend/jobs/download-rate-limiter";
 
 describe("download-rate-limiter", () => {
 	beforeEach(() => {

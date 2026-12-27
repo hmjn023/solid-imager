@@ -39,18 +39,23 @@ export function MediaActionMenuItems(props: {
 	const Item = (itemProps: {
 		children: JSX.Element;
 		destructive?: boolean;
+		action?: "copy" | "move" | "delete";
 		onSelect: () => void;
 	}) =>
 		props.kind === "context" ? (
 			itemProps.destructive ? (
 				<ContextMenuItem
+					data-media-action={itemProps.action}
 					class="text-destructive focus:text-destructive"
 					onSelect={itemProps.onSelect}
 				>
 					{itemProps.children}
 				</ContextMenuItem>
 			) : (
-				<ContextMenuItem onSelect={itemProps.onSelect}>
+				<ContextMenuItem
+					data-media-action={itemProps.action}
+					onSelect={itemProps.onSelect}
+				>
 					{itemProps.children}
 				</ContextMenuItem>
 			)
@@ -214,6 +219,7 @@ export function MediaActionMenuItems(props: {
 			<Show when={props.gridProps.onDelete}>
 				<Separator />
 				<Item
+					action="delete"
 					destructive
 					onSelect={() => props.gridProps.onDelete?.(props.media().id)}
 				>
@@ -227,6 +233,7 @@ export function MediaActionMenuItems(props: {
 			<Show when={props.gridProps.onCopyMove}>
 				<Separator />
 				<Item
+					action="copy"
 					onSelect={() =>
 						props.gridProps.onCopyMove?.(props.media().id, "copy")
 					}
@@ -235,6 +242,7 @@ export function MediaActionMenuItems(props: {
 					{t("sourceMediaGrid.copyToAnotherSource")}
 				</Item>
 				<Item
+					action="move"
 					onSelect={() =>
 						props.gridProps.onCopyMove?.(props.media().id, "move")
 					}

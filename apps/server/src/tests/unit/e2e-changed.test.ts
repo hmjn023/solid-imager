@@ -52,8 +52,8 @@ describe("changed E2E tests", () => {
 	});
 
 	it("runs standalone fixtures only where they are used", () => {
-		expect(selectChangedTargets(["apps/tauri/src/router.tsx"])).toEqual({
-			app: "tauri",
+		expect(selectChangedTargets(["apps/desktop/src/view.ts"])).toEqual({
+			app: "desktop-spa",
 			components: [],
 		});
 		expect(
@@ -64,7 +64,7 @@ describe("changed E2E tests", () => {
 		});
 	});
 
-	it("unions known screens once and retains SSR, reload and Tauri coverage", () => {
+	it("unions known screens once and retains SSR, reload and Desktop SPA coverage", () => {
 		const plan = selectChangedTargets([
 			"apps/server/src/routes/statistics.tsx",
 			"packages/ui/src/external-viewer/pixiv-page-reader.tsx",
@@ -77,7 +77,7 @@ describe("changed E2E tests", () => {
 				"src/tests/e2e/pixiv.responsive.spec.ts",
 				"src/tests/e2e/danbooru.responsive.spec.ts",
 				"src/tests/e2e/character-clustering.responsive.spec.ts",
-				"src/tests/e2e/tauri-migration.spec.ts",
+				"src/tests/e2e/desktop-spa.spec.ts",
 				"src/tests/e2e/remaining-route-ssr.spec.ts",
 				"src/tests/e2e/route-reload.spec.ts",
 			]),
@@ -85,22 +85,22 @@ describe("changed E2E tests", () => {
 		expect(new Set(plan.app).size).toBe(plan.app.length);
 	});
 
-	it("keeps every Tauri case when Web changes are added in either order", () => {
-		const tauri = "apps/tauri/src/routes/danbooru/$postId.tsx";
-		const only = selectChangedTargets([tauri]);
-		expect(only.app).toBe("tauri");
+	it("keeps every Desktop SPA case when Web changes are added in either order", () => {
+		const desktopSpa = "packages/desktop-spa/src/routes/danbooru/$postId.tsx";
+		const only = selectChangedTargets([desktopSpa]);
+		expect(only.app).toBe("desktop-spa");
 		for (const web of [
 			"apps/server/src/routes/statistics.tsx",
-			"apps/server/src/infrastructure/api/app-router.ts",
+			"apps/server/src/infrastructure/api/http-handler.ts",
 			"bun.lock",
 		]) {
 			for (const files of [
-				[tauri, web],
-				[web, tauri],
+				[desktopSpa, web],
+				[web, desktopSpa],
 			]) {
 				const mixed = selectChangedTargets(files);
 				expect(mixed.app).toBe("all");
-				expect(mixed.fullTauri).toBe(true);
+				expect(mixed.fullDesktopSpa).toBe(true);
 			}
 		}
 	});
@@ -108,6 +108,7 @@ describe("changed E2E tests", () => {
 	it("widens the selection for shared changes, removed specs and mixed projects", () => {
 		for (const file of [
 			"packages/ui/src/styles/theme.css",
+			"packages/backend/src/api/app-router.ts",
 			"apps/server/src/app.css",
 			"apps/server/src/tests/e2e/ui-gallery/video-player.webm",
 			"apps/server/src/tests/e2e/support/test.ts",
@@ -120,13 +121,13 @@ describe("changed E2E tests", () => {
 		}
 		expect(
 			selectChangedTargets([
-				"apps/tauri/src/router.tsx",
+				"packages/desktop-spa/src/router.tsx",
 				"apps/server/src/routes/statistics.tsx",
 			]),
-		).toEqual({ app: "all", components: [], fullTauri: true });
+		).toEqual({ app: "all", components: [], fullDesktopSpa: true });
 		expect(
 			selectChangedTargets([
-				"apps/server/src/infrastructure/api/app-router.ts",
+				"apps/server/src/infrastructure/api/http-handler.ts",
 			]),
 		).toEqual({ app: "all", components: [] });
 	});

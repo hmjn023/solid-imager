@@ -8,7 +8,7 @@ import {
 } from "@solid-imager/ui/external-viewer";
 import { createServerOnlyFn } from "@tanstack/solid-start";
 import { isServer } from "@solidjs/web";
-import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
+import { viewerRouter } from "@solid-imager/backend/api/routers/viewer-router";
 import type { RouteLoaderContext } from "~/infrastructure/router/route-types";
 import { getApiOrigin, orpc } from "./orpc-client";
 

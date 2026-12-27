@@ -77,6 +77,7 @@ export function ActivityControlsSection(props: {
 			</h2>
 			<div>
 				<Toggle
+					data-media-favorite=""
 					class="min-h-11 gap-2 hover:bg-muted hover:text-foreground data-[pressed]:border-primary data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary-hover data-[pressed]:hover:text-primary-foreground sm:min-h-9"
 					disabled={props.pending}
 					onChange={props.onFavoriteChange}

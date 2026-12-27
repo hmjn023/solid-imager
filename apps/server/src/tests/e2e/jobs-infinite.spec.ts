@@ -130,6 +130,11 @@ test("shows a download sent by another client without freezing the job screen", 
 
 test("keeps the active job status visible on a phone", async ({ page }) => {
 	await page.setViewportSize({ width: 430, height: 932 });
+	const targetReads: string[] = [];
+	page.on("request", (request) => {
+		if (/^\/api\/jobs\/[^/]+\/targets$/.test(new URL(request.url()).pathname))
+			targetReads.push(request.url());
+	});
 	// Other scenarios can leave cancelled jobs in the shared E2E database.
 	await routeApi(page, "jobs/list", (route) => {
 		if (
@@ -155,6 +160,7 @@ test("keeps the active job status visible on a phone", async ({ page }) => {
 	await updated;
 	await expect(status).toHaveText("キャンセル済み");
 	await expect(status).toBeInViewport();
+	expect(targetReads).toEqual([]);
 	await expect(
 		page.getByRole("heading", { name: "条件に一致するジョブがありません" }),
 	).toBeVisible();
