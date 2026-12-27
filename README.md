@@ -199,6 +199,12 @@ APP_RUNTIME_IMAGE=ghcr.io/hmjn023/solid-imager:latest \
 
 mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環境と管理スクリプト](docs/development.md#mise-でサービスを起動)を参照してください。
 
+## main 向け PR のテスト
+
+[Main PR tests](.github/workflows/main-pr-tests.yml) は `main` 向け PR の作成・更新・再オープン時とマージキューで、通常テスト、PostgreSQL 18 の復旧テスト、Tauri の Rust テスト、UI ブラウザーテスト、コンポーネント E2E、開発版・本番版の全対応幅のアプリ E2E を並列で実行します。いずれかが失敗してもほかのテストは続行します。
+
+全テストの成功をマージ条件にするには、GitHub の `main` の保護ルールで `All main PR tests` を必須ステータスチェックに指定します。
+
 ## 主要スクリプト
 
 | コマンド                                            | 用途                      |
@@ -208,6 +214,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 | `aube start`                                        | Aube経由の本番サーバー起動 |
 | `bun run check`                                     | lint / format / typecheck |
 | `bun run test`                                      | 全workspaceの通常テスト   |
+| `bun run test:browser`                              | Chromium で共有 UI を検証 |
 | `bun run test:e2e`                                  | devの代表ケースと本番のアプリE2E（操作ごとに画面幅を選択） |
 | `bun run test:e2e --changed`                        | HEADとの差分に関係する本番・コンポーネントE2E |
 | `bun run test:e2e --changed=develop --list`         | developと比べて実行するテストを一覧表示 |
