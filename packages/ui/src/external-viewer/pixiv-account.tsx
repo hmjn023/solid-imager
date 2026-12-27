@@ -180,6 +180,7 @@ export function createPixivAccount(
 		setNotice,
 		transport,
 		identity,
+		supportsExtension: destination !== null,
 		historyScope: () =>
 			ready()
 				? JSON.stringify([identity, session()?.userId ?? "guest"])
@@ -225,13 +226,13 @@ export function PixivAccountDialog(props: {
 	const account = props.account;
 	const [code, setCode] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
-	const [useCookie, setUseCookie] = createSignal(false);
+	const [useCookie, setUseCookie] = createSignal(!account.supportsExtension);
 	const [confirmDiscard, setConfirmDiscard] = createSignal(false);
 	const isDirty = () => !account.session() && code().trim().length > 0;
 	const forceClose = () => {
 		setConfirmDiscard(false);
 		setCode("");
-		setUseCookie(false);
+		setUseCookie(!account.supportsExtension);
 		props.onOpenChange(false);
 	};
 	const close = (value: boolean) => {
@@ -244,7 +245,7 @@ export function PixivAccountDialog(props: {
 		if (!value) {
 			setConfirmDiscard(false);
 			setCode("");
-			setUseCookie(false);
+			setUseCookie(!account.supportsExtension);
 		}
 	};
 	async function submit() {
@@ -358,6 +359,7 @@ export function PixivAccountDialog(props: {
 										</Label>
 										<Input
 											id="pixiv-code"
+											data-method={useCookie() ? "cookie" : "extension"}
 											type="password"
 											autocomplete="off"
 											spellcheck={false}
@@ -366,20 +368,23 @@ export function PixivAccountDialog(props: {
 											required
 										/>
 									</div>
-									<Button
-										type="button"
-										variant="link"
-										disabled={busy()}
-										onClick={() => {
-											setCode("");
-											setUseCookie(!useCookie());
-											account.setNotice("");
-										}}
-									>
-										{useCookie()
-											? t("pixivAccount.useConnectionCode")
-											: t("pixivAccount.connectWithoutTheExtension")}
-									</Button>
+									<Show when={account.supportsExtension}>
+										<Button
+											data-pixiv-switch-method=""
+											type="button"
+											variant="link"
+											disabled={busy()}
+											onClick={() => {
+												setCode("");
+												setUseCookie(!useCookie());
+												account.setNotice("");
+											}}
+										>
+											{useCookie()
+												? t("pixivAccount.useConnectionCode")
+												: t("pixivAccount.connectWithoutTheExtension")}
+										</Button>
+									</Show>
 								</>
 							}
 						>

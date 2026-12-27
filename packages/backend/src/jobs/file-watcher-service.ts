@@ -139,13 +139,40 @@ export function startMonitoring(mediaSourceId: string) {
 }
 
 // Reconnect an offline root before scanning, so events during the scan are buffered.
-async function sync(mediaSourceId: string) {
+async function sync(
+	mediaSourceId: string,
+	signal?: AbortSignal,
+): Promise<DirectorySyncResult> {
+	signal?.throwIfAborted();
 	const pending = preparing.get(mediaSourceId);
-	if (pending || !FileWatcherManager.isWatching(mediaSourceId)) {
-		const result = await (pending ?? startMonitoring(mediaSourceId));
-		if (result) return result;
+	if (!pending && FileWatcherManager.isWatching(mediaSourceId))
+		return DirectorySyncService.syncMediaSource(mediaSourceId);
+	// Startup is shared with maintenance and other requests. Only detach this waiter.
+	// stopAll closes unready handles and drains the tracked task after requests exit.
+	const task = pending ?? startMonitoring(mediaSourceId);
+	const cancelled = Promise.withResolvers<never>();
+	const abort = () => cancelled.reject(signal?.reason);
+	signal?.addEventListener("abort", abort, { once: true });
+	try {
+		const result = await Promise.race([task, cancelled.promise]);
+		if (
+			result &&
+			(!result.success || FileWatcherManager.isWatching(mediaSourceId))
+		)
+			return result;
+		// Never turn a rejected watcher startup into a successful one-shot scan.
+		return {
+			sourceId: mediaSourceId,
+			added: result?.added ?? 0,
+			deleted: result?.deleted ?? 0,
+			failed: 1,
+			success: false,
+			failureKind: "fatal",
+			error: "Source monitoring unavailable",
+		};
+	} finally {
+		signal?.removeEventListener("abort", abort);
 	}
-	return DirectorySyncService.syncMediaSource(mediaSourceId);
 }
 async function prepareMonitoring(
 	mediaSourceId: string,

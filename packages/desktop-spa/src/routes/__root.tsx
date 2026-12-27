@@ -1,3 +1,4 @@
+import { fetchUploadBlob } from "~/infrastructure/upload-blob";
 import { searchState, setSearchState } from "@solid-imager/ui/search/state";
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
 import { t } from "@solid-imager/i18n";
@@ -168,17 +169,7 @@ function RootRouteComponent() {
 			const blob = await response.blob();
 			triggerBlobDownload(blob, media.fileName);
 		},
-		fetchUploadBlob: async (url: string) => {
-			const response = await fetch(url);
-			if (!response.ok) {
-				throw new Error(
-					t("uploadMediaModalContent.failedToFetchURLValue", {
-						value0: String(response.status),
-					}),
-				);
-			}
-			return response.blob();
-		},
+		fetchUploadBlob,
 		openJobs: (jobId?: string) => {
 			void navigate({ to: "/jobs", search: jobId ? { jobId } : {} });
 		},

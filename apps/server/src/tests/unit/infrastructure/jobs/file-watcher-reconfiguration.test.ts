@@ -1,7 +1,8 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import chokidar from "chokidar";
+import chokidar, { type FSWatcher } from "chokidar";
+import { EventEmitter } from "node:events";
 import type { MediaSource } from "@solid-imager/core/sources";
 import type { Media } from "@solid-imager/core/media";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -411,4 +412,57 @@ it("reinstalls the live watcher on manual sync after an offline startup", async 
 			),
 		{ timeout: 5000 },
 	);
+});
+
+function holdWatcherReadiness() {
+	const watcher = Object.assign(new EventEmitter(), {
+		close: vi.fn(async () => {}),
+	});
+	vi.mocked(chokidar.watch).mockReturnValueOnce(
+		watcher as unknown as FSWatcher,
+	);
+	return watcher;
+}
+it("detaches an aborted manual sync before shutdown drains the unready watcher", async () => {
+	const watcher = holdWatcherReadiness();
+	const controller = new AbortController();
+	const sync = FileWatcherService.sync(sourceId, controller.signal);
+	await vi.waitFor(() => expect(watcher.listenerCount("ready")).toBe(1));
+	controller.abort();
+	await expect(sync).rejects.toMatchObject({ name: "AbortError" });
+	await FileWatcherManager.stopAll();
+	expect(watcher.close).toHaveBeenCalledOnce();
+	expect(FileWatcherManager.isWatching(sourceId)).toBe(false);
+});
+it("reports watcher startup failure on a readable root and retries on the next sync", async () => {
+	const watcher = holdWatcherReadiness();
+	const scan = vi.spyOn(DirectorySyncService, "syncMediaSource");
+	const sync = FileWatcherService.sync(sourceId);
+	await vi.waitFor(() => expect(watcher.listenerCount("error")).toBe(1));
+	watcher.emit("error", new Error("watch limit"));
+	expect(await sync).toMatchObject({
+		sourceId,
+		success: false,
+		failureKind: "fatal",
+		failed: 1,
+	});
+	expect(scan).not.toHaveBeenCalled();
+	expect(watcher.close).toHaveBeenCalledOnce();
+	expect((await FileWatcherService.sync(sourceId)).success).toBe(true);
+	expect(FileWatcherManager.isWatching(sourceId)).toBe(true);
+});
+
+it("keeps shared monitoring alive when one manual sync waiter cancels", async () => {
+	const watcher = holdWatcherReadiness();
+	const controller = new AbortController();
+	const cancelled = FileWatcherService.sync(sourceId, controller.signal);
+	const shared = FileWatcherService.sync(sourceId);
+	await vi.waitFor(() => expect(watcher.listenerCount("ready")).toBe(1));
+	controller.abort();
+	await expect(cancelled).rejects.toMatchObject({ name: "AbortError" });
+	expect(watcher.close).not.toHaveBeenCalled();
+	watcher.emit("ready");
+	expect((await shared).success).toBe(true);
+	expect(FileWatcherManager.isWatching(sourceId)).toBe(true);
+	expect(chokidar.watch).toHaveBeenCalledOnce();
 });

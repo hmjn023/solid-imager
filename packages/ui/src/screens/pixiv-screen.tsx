@@ -348,6 +348,7 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem
+							data-pixiv-account=""
 							class="min-h-11 sm:min-h-9"
 							disabled={!account.ready()}
 							onSelect={() => {

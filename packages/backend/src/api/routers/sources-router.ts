@@ -189,10 +189,10 @@ export const sourcesRouter = os.router({
 	/**
 	 * Syncs one or more media sources
 	 */
-	sync: os.sync.handler(async ({ input }) => {
+	sync: os.sync.handler(async ({ input, signal }) => {
 		const results: SourceSyncResult[] = [];
 		const poolResults = await asyncPool(input.ids, 3, (id: string) =>
-			FileWatcherService.sync(id),
+			FileWatcherService.sync(id, signal),
 		);
 		for (const [index, pr] of poolResults.entries()) {
 			const id = input.ids[index];

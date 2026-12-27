@@ -45,6 +45,7 @@ export interface DesktopBridge {
 }
 
 export interface DesktopQueries {
+	fetchUploadBlob: (url: string) => Promise<Blob>;
 	client: AppContractClient;
 	openModels: () => Promise<void>;
 	projects: () => ReturnType<AppContractClient["projects"]["list"]>;

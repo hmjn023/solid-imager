@@ -56,6 +56,7 @@ export async function runDesktop(directory: string, verify: boolean) {
 	await migratePglite(data, join(import.meta.dir, "../drizzle"));
 	if (verify && !existsSync(join(directory, "library")))
 		await verifyModelGuard(directory);
+	else if (verify) await verifyShutdownDuringSync();
 	const backend = createBackend();
 	let probe: Awaited<ReturnType<typeof startConnectionProbe>> | undefined;
 	let media: ReturnType<typeof startMediaServer> | undefined;
@@ -151,7 +152,10 @@ export async function runDesktop(directory: string, verify: boolean) {
 			const offline = library + "-offline";
 			await rename(library, offline);
 			try {
-				await FileWatcherService.startMonitoring(source.id);
+				const unavailable = await backend.client.sources.sync({
+					ids: [source.id],
+				});
+				assert.equal(unavailable.results[0].success, false);
 				assert(!FileWatcherManager.isWatching(source.id));
 			} finally {
 				await rename(offline, library);
@@ -160,7 +164,9 @@ export async function runDesktop(directory: string, verify: boolean) {
 				ids: [source.id],
 			});
 			assert(results[0].success && FileWatcherManager.isWatching(source.id));
-			console.log("PASS offline source recovered via manual sync");
+			console.log(
+				"PASS offline source failure and recovery via manual sync; local Pixiv login",
+			);
 		}
 		const { data, info } = await sharp(file)
 			.raw()
@@ -221,6 +227,35 @@ async function verifyModelGuard(directory: string) {
 		console.log(
 			"PASS model removal guard for pending and running individual jobs",
 		);
+	} finally {
+		await backend.close();
+	}
+}
+
+// Run before maintenance so that the manual RPC owns this watcher startup.
+async function verifyShutdownDuringSync() {
+	const backend = createBackend({ backgroundWorker: false });
+	try {
+		await backend.start();
+		const [source] = await backend.client.sources.list();
+		assert(source?.id);
+		const generation = FileWatcherManager.beginStart(source.id);
+		const sync = backend.client.sources.sync({ ids: [source.id] });
+		// Let the local router enter startMonitoring, but do not wait for filesystem IO.
+		for (
+			let i = 0;
+			i < 200 && FileWatcherManager.isCurrentStart(source.id, generation);
+			i++
+		)
+			await Promise.resolve();
+		assert(
+			!FileWatcherManager.isCurrentStart(source.id, generation),
+			"Manual sync did not start",
+		);
+		const [result] = await Promise.all([sync, backend.close()]);
+		assert.equal(result.results[0].success, false);
+		assert(!FileWatcherManager.isWatching(source.id));
+		console.log("PASS shutdown during manual sync");
 	} finally {
 		await backend.close();
 	}

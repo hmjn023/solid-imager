@@ -1,3 +1,4 @@
+import { fetchUploadBlob } from "~/infrastructure/upload-blob";
 import { defaultState } from "@solid-imager/core/search";
 import { configureClientValidationLocale } from "@solid-imager/ui/validation-locale";
 import { initializeTheme } from "@solid-imager/ui/theme";
@@ -170,6 +171,7 @@ if (connectionError) {
 } else if (desktop) {
 	render(() => <RouterProvider router={router} />, root);
 	desktop.verify?.({
+		fetchUploadBlob,
 		client,
 		openModels: async () => {
 			await router.navigate({ to: "/config" });

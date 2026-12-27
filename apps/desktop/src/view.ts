@@ -543,7 +543,7 @@ async function verifyEdits(
 		return;
 	}
 	await client.presets.update({ id: preset.id, data: { order: "asc" } });
-	await verifyTransfers(source.id, mediaId, queries.client);
+	await verifyTransfers(source.id, mediaId, queries);
 }
 
 async function mediaAction(id: string, action: "move" | "copy" | "delete") {
@@ -598,8 +598,9 @@ async function mediaAction(id: string, action: "move" | "copy" | "delete") {
 async function verifyTransfers(
 	sourceId: string,
 	mediaId: string,
-	api: DesktopQueries["client"],
+	queries: DesktopQueries,
 ) {
+	const api = queries.client;
 	const register = async (index: number) => {
 		const before = await client.sources.list();
 		if ((await solidImagerDesktop.addLocalFolder()) !== "added")
@@ -666,12 +667,9 @@ async function verifyTransfers(
 	});
 	if ((await rows(moves)).length || (await rows(sourceId)).length !== 2)
 		throw new Error("Bulk delete failed");
-	const image = await (
-		await fetch(
-			(await solidImagerDesktop.mediaBase) +
-				mediaContentPath(sourceId, mediaId),
-		)
-	).blob();
+	const image = await queries.fetchUploadBlob(
+		(await solidImagerDesktop.mediaBase) + mediaContentPath(sourceId, mediaId),
+	);
 	const uploaded = await api.media.upload({
 		sourceId: copies,
 		file: new File([image], "probe.png", { type: image.type }),
@@ -813,6 +811,25 @@ async function verifyLocalWorkflows(
 		throw new Error("Manager persistence");
 }
 
+async function verifyLocalPixivDialog() {
+	location.hash = "/pixiv";
+	const click = async (selector: string) => {
+		const element = await waitFor(
+			() => document.querySelector<HTMLElement>(selector) ?? undefined,
+			selector,
+		);
+		element.click();
+	};
+	await click('[data-viewer-menu="https://www.pixiv.net"]');
+	await click('[data-pixiv-account]:not([aria-disabled="true"])');
+	await waitFor(
+		() =>
+			document.querySelector('#pixiv-code[data-method="cookie"]') ?? undefined,
+		"local Pixiv cookie login",
+	);
+	if (document.querySelector("[data-pixiv-switch-method]"))
+		throw new Error("Local Pixiv extension offered");
+}
 async function run(queries: DesktopQueries): Promise<ProbeReport> {
 	const [health, sources, projects] = await Promise.all([
 		client.health(),
@@ -911,6 +928,7 @@ async function run(queries: DesktopQueries): Promise<ProbeReport> {
 			"model removal",
 		);
 	}
+	if (previous) await verifyLocalPixivDialog();
 	return {
 		edits: true,
 		workflows: true,

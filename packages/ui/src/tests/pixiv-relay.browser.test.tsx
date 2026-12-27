@@ -1,3 +1,5 @@
+import { renderComponent } from "./render-component";
+import { PixivAccountDialog } from "../external-viewer/pixiv-account";
 import { createPixivSearchHistory } from "../external-viewer/viewer-search-history";
 import { createRoot, flush } from "solid-js";
 import { expect, it, vi } from "vitest";
@@ -72,3 +74,37 @@ it("checks the real destination and keeps the same account across relay rotation
 		}
 	}
 });
+
+it.each([null, "https://fixture.example"])(
+	"only offers extension login for a server (%s)",
+	async (url) => {
+		const dispose = renderComponent(() => {
+			const account = createPixivAccount(
+				"http://127.0.0.1:4567/token",
+				vi.fn(),
+				fetch,
+				{ id: "fixture", url },
+			);
+			return (
+				<PixivAccountDialog
+					account={account}
+					open={true}
+					onOpenChange={() => {}}
+					onCloseAutoFocus={() => {}}
+				/>
+			);
+		});
+		try {
+			await vi.waitFor(() =>
+				expect(
+					document.querySelector("#pixiv-code")?.getAttribute("data-method"),
+				).toBe(url ? "extension" : "cookie"),
+			);
+			expect(
+				Boolean(document.querySelector("[data-pixiv-switch-method]")),
+			).toBe(Boolean(url));
+		} finally {
+			dispose();
+		}
+	},
+);
