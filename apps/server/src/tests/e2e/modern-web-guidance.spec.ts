@@ -1,4 +1,4 @@
-import { apiPathPattern, routeApi } from "./support/api";
+import { apiPathPattern, apiRoute, routeApi } from "./support/api";
 import type { Page } from "@playwright/test";
 import { mediaContentPath } from "@solid-imager/core/http";
 import {
@@ -284,6 +284,10 @@ for (const mediaType of ["audio", "video"] as const) {
 			release = resolve;
 		});
 		let requested = false;
+		// Switching from the initial detail to the mocked player remounts the
+		// metadata panel. Require a completed replacement for any canceled read.
+		for (const operation of ["characters/list", "ips/list", "projects/list"])
+			browserHealth.allowRetriedGet(apiRoute(operation));
 		browserHealth.allowRequestFailure(
 			apiPathPattern("projects/listForMedia"),
 			"net::ERR_ABORTED",

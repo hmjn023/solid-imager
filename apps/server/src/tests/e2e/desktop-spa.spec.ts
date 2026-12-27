@@ -188,6 +188,12 @@ test("Desktop SPA related media loads thumbnails and follows the selected image"
 				page.getByRole("heading", { name: E2E_SIMILAR_FILE_NAME, exact: true }),
 			).toBeVisible();
 			await expectOriginalLoaded(E2E_SIMILAR_FILE_NAME);
+			// Reload can replace the viewer while its first image is still loading.
+			browserHealth.allowRetriedGet(
+				(url) =>
+					url.pathname ===
+					mediaContentPath(E2E_SOURCE_ID, E2E_SIMILAR_MEDIA_ID),
+			);
 			await reloadDesktopSpaRoute(page);
 			await expectOriginalLoaded(E2E_SIMILAR_FILE_NAME);
 			await related.scrollIntoViewIfNeeded();
