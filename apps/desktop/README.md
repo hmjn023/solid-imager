@@ -24,7 +24,7 @@ xvfb-run -a -s "-screen 0 1280x960x24" bun run --cwd apps/desktop smoke
 
 ### Linux で CEF と WebKitGTK を比較する
 
-既定は WebKitGTK。CEF 版は次のようにビルドと検証の両方で環境変数を指定する。
+既定は WebKitGTK。Linux の CEF 版では `--disable-smooth-scrolling` を標準で有効にし、ホイール入力後のスクロールの余韻を抑える。CEF 版は次のようにビルドと検証の両方で環境変数を指定する。
 
 ```sh
 SOLID_IMAGER_CEF=1 bun run --cwd apps/desktop build

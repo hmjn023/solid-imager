@@ -11,7 +11,11 @@ export default {
 		...(cef && {
 			buildFolder: "build/cef",
 			artifactFolder: "artifacts-cef",
-			linux: { bundleCEF: true, defaultRenderer: "cef" },
+			linux: {
+				bundleCEF: true,
+				defaultRenderer: "cef",
+				chromiumFlags: { "disable-smooth-scrolling": true },
+			},
 		}),
 		mainProcess: "bun",
 		bun: {
