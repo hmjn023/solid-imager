@@ -4,7 +4,11 @@ import {
 	pixivRelatedPageSchema,
 } from "@solid-imager/core/external-viewer";
 import { type } from "arktype";
-import { readUiStorageValue, removeUiStorageValue } from "../shared/ui-storage";
+import {
+	readUiStorageValue,
+	removeUiStorageValue,
+	sessionKey,
+} from "../shared/ui-storage";
 
 const prefix = "solid-imager:pixiv-related-history:v1:";
 const pageParamSchema = pixivRelatedNextIdsSchema.or("null | undefined");
@@ -26,7 +30,7 @@ export function readPixivRelatedSnapshot(
 	key: string,
 ): PixivRelatedSnapshot | undefined {
 	try {
-		const raw = readUiStorageValue(sessionStorage, prefix + key);
+		const raw = readUiStorageValue(sessionStorage, sessionKey(prefix + key));
 		const parsed = snapshotSchema(raw ? JSON.parse(raw) : undefined);
 		return parsed instanceof type.errors ? undefined : parsed;
 	} catch {
@@ -39,7 +43,7 @@ export function writePixivRelatedSnapshot(
 	snapshot: PixivRelatedSnapshot,
 ) {
 	try {
-		sessionStorage.setItem(prefix + key, JSON.stringify(snapshot));
+		sessionStorage.setItem(sessionKey(prefix + key), JSON.stringify(snapshot));
 	} catch {
 		// Keep in-memory navigation usable when browser storage is unavailable.
 	}
@@ -49,7 +53,10 @@ export function clearPixivRelatedSnapshots() {
 	try {
 		const keys = Array.from({ length: sessionStorage.length }, (_, index) =>
 			sessionStorage.key(index),
-		).filter((key): key is string => key !== null && key.startsWith(prefix));
+		).filter(
+			(key): key is string =>
+				key !== null && key.startsWith(sessionKey(prefix)),
+		);
 		for (const key of keys) removeUiStorageValue(sessionStorage, key);
 	} catch {
 		// Browser storage is optional.

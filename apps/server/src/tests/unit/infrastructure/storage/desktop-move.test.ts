@@ -153,3 +153,58 @@ it.each(["source", "destination"])(
 		}
 	},
 );
+
+it("never publishes an editor save made before the first link", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "move-before-"));
+	const from = join(dir, "a.png"),
+		to = join(dir, "b.png"),
+		draft = join(dir, "draft");
+	const link = fs.link;
+	const spy = vi.spyOn(fs, "link").mockImplementationOnce(async (a, b) => {
+		await fs.rename(draft, from);
+		await link(a, b);
+	});
+	try {
+		await writeFile(from, "original");
+		await writeFile(draft, "edited");
+		await expect(
+			ServerMediaStorage.moveFile(dir, "a.png", "b.png"),
+		).rejects.toThrow("changed");
+		expect(await readFile(from, "utf8")).toBe("edited");
+		await expect(fs.stat(to)).rejects.toMatchObject({ code: "ENOENT" });
+	} finally {
+		spy.mockRestore();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("does not mistake a replacement for the file opened for exclusive copy", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "move-during-"));
+	const from = join(dir, "a.png"),
+		to = join(dir, "b.png"),
+		draft = join(dir, "draft");
+	await writeFile(from, "original");
+	await writeFile(draft, "edited");
+	const link = vi
+		.spyOn(fs, "link")
+		.mockRejectedValue(
+			Object.assign(new Error("cross device"), { code: "EXDEV" }),
+		);
+	const open = fs.open;
+	const spy = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+		const handle = await open(...args);
+		if (args[0] === to) await fs.rename(draft, to);
+		return handle;
+	});
+	try {
+		await expect(
+			ServerMediaStorage.moveFile(dir, "a.png", "b.png"),
+		).rejects.toThrow("changed");
+		expect(await readFile(from, "utf8")).toBe("original");
+		expect(await readFile(to, "utf8")).toBe("edited");
+	} finally {
+		spy.mockRestore();
+		link.mockRestore();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

@@ -43,7 +43,7 @@ import {
 	PixivViewingHistoryContent,
 	type PixivViewingHistoryProps,
 } from "./pixiv-viewing-history-dialog";
-import { readUiStorageValue } from "../shared/ui-storage";
+import { readUiStorageValue, sessionKey } from "../shared/ui-storage";
 
 export function PixivArtworkDetail(
 	props: ViewerDetailProps<PixivArtwork> & {
@@ -68,7 +68,7 @@ export function PixivArtworkDetail(
 				const [showOriginal, setShowOriginal] = createSignal(false);
 				const canRead = () => post.pages.length > 1 && !post.isAnimation;
 				const readingKey = () =>
-					"solid-imager:pixiv-reading-position:v1:" +
+					sessionKey("solid-imager:pixiv-reading-position:v1:") +
 					JSON.stringify([...props.readingScope, post.id]);
 				onSettled(() => {
 					if (!canRead()) return;

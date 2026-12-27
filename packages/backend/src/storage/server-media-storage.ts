@@ -6,6 +6,7 @@ import {
 } from "./media-stage";
 import { publishWithJournal } from "./media-publication";
 import { trackPublishedLink } from "./publication";
+import type { BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -39,17 +40,98 @@ async function checkMoveDirectory(base: string, file: string, create: boolean) {
 	}
 }
 
-function sameFile(
-	a: import("node:fs").BigIntStats,
-	b: import("node:fs").BigIntStats,
-) {
+function sameFile(a: BigIntStats, b: BigIntStats) {
 	return a.dev === b.dev && a.ino === b.ino;
 }
 
-async function publishMove(source: string, destination: string) {
+async function removePublished(pathname: string, expected: BigIntStats) {
+	const current = await fs.lstat(pathname, { bigint: true }).catch(() => null);
+	if (current && sameFile(expected, current)) await fs.unlink(pathname);
+}
+
+async function copyExclusive(
+	source: string,
+	destination: string,
+	expected: BigIntStats,
+) {
+	const input = await fs.open(source, "r");
 	try {
-		await fs.link(source, destination);
-		return false;
+		if (!sameFile(await input.stat({ bigint: true }), expected))
+			throw new Error("Move source changed before copy");
+		const output = await fs.open(
+			destination,
+			"wx",
+			Number(expected.mode & 0o777n),
+		);
+		let identity: BigIntStats | undefined;
+		try {
+			try {
+				identity = await output.stat({ bigint: true });
+				const buffer = Buffer.allocUnsafe(1024 * 1024);
+				for (;;) {
+					const { bytesRead } = await input.read(
+						buffer,
+						0,
+						buffer.length,
+						null,
+					);
+					if (!bytesRead) break;
+					let offset = 0;
+					while (offset < bytesRead) {
+						const { bytesWritten } = await output.write(
+							buffer,
+							offset,
+							bytesRead - offset,
+							null,
+						);
+						if (!bytesWritten) throw new Error("Incomplete file move");
+						offset += bytesWritten;
+					}
+				}
+				if ((await output.stat({ bigint: true })).size !== expected.size)
+					throw new Error("Incomplete file move");
+				await output.utimes(expected.atime, expected.mtime);
+			} finally {
+				await output.close();
+			}
+			if (!sameFile(identity, await fs.lstat(destination, { bigint: true })))
+				throw new Error("Move destination changed during copy");
+			return identity;
+		} catch (error) {
+			if (identity) await removePublished(destination, identity);
+			throw error;
+		}
+	} finally {
+		await input.close();
+	}
+}
+
+// Pin the source inode before publishing a link. A concurrent editor save
+// can then neither become the new destination nor be mistaken for our file.
+async function publishMove(
+	source: string,
+	destination: string,
+	expected: BigIntStats,
+	staging: string,
+) {
+	const pin = path.join(
+		staging,
+		source === path.join(staging, "moving") ? "restore-pin" : "pinned",
+	);
+	try {
+		await fs.link(source, pin);
+		try {
+			if (!sameFile(expected, await fs.lstat(pin, { bigint: true })))
+				throw new Error("Move source changed before link");
+			await fs.link(pin, destination);
+			return { copied: false, published: expected };
+		} finally {
+			await fs
+				.unlink(pin)
+				.catch((error: Error) =>
+					logger.warn({ error, pin }, "Could not remove temporary move link"),
+				);
+		}
 	} catch (error) {
 		if (!(
 			error instanceof Error &&
@@ -59,8 +141,10 @@ async function publishMove(source: string, destination: string) {
 			)
 		))
 			throw error;
-		await fs.copyFile(source, destination, fs.constants.COPYFILE_EXCL);
-		return true;
+		return {
+			copied: true,
+			published: await copyExclusive(source, destination, expected),
+		};
 	}
 }
 
@@ -468,13 +552,13 @@ export const ServerMediaStorage: IMediaStorage = {
 		);
 		const held = path.join(staging, "moving");
 		try {
-			const copied = await publishMove(fullSourcePath, fullTargetPath);
-			const published = await fs.lstat(fullTargetPath, { bigint: true });
-			if (!copied && !sameFile(original, published))
-				throw new Error("Move source changed during link");
+			const { copied, published } = await publishMove(
+				fullSourcePath,
+				fullTargetPath,
+				original,
+				staging,
+			);
 			try {
-				if (copied)
-					await fs.utimes(fullTargetPath, original.atime, original.mtime);
 				await fs.rename(fullSourcePath, held);
 				try {
 					const current = await fs.lstat(held, { bigint: true });
@@ -497,10 +581,10 @@ export const ServerMediaStorage: IMediaStorage = {
 					// Restore without overwriting yet another save. Keep the held file
 					// for recovery if the original path has already been reused.
 					try {
-						if (await publishMove(held, fullSourcePath)) {
-							const stat = await fs.lstat(held);
-							await fs.utimes(fullSourcePath, stat.atime, stat.mtime);
-						}
+						const stat = await fs.lstat(held, { bigint: true });
+						if (!stat.isFile())
+							throw new Error("Move source is no longer a file");
+						await publishMove(held, fullSourcePath, stat, staging);
 						await fs.unlink(held);
 					} catch (restoreError) {
 						throw new AggregateError(
@@ -511,11 +595,7 @@ export const ServerMediaStorage: IMediaStorage = {
 					throw error;
 				}
 			} catch (error) {
-				const target = await fs
-					.lstat(fullTargetPath, { bigint: true })
-					.catch(() => null);
-				if (target && sameFile(published, target))
-					await fs.unlink(fullTargetPath);
+				await removePublished(fullTargetPath, published);
 				throw error;
 			}
 		} finally {
