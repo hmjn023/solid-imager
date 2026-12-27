@@ -1,3 +1,4 @@
+import { mediaContentPath } from "@solid-imager/core/http";
 import type { JobEvent, SourceEvent } from "@solid-imager/core/events";
 import type {
 	DesktopBridge,
@@ -5,9 +6,14 @@ import type {
 } from "@solid-imager/core/contract";
 import { Electroview } from "electrobun/view";
 import { ORPCError } from "@orpc/client";
-import { createDesktopClient, type ProbeReport } from "./ipc";
+import {
+	createImportEvents,
+	createDesktopClient,
+	type ProbeReport,
+} from "./ipc";
 import { createJobEvents } from "./job-events";
 
+const importEvents = createImportEvents();
 const jobEvents = createJobEvents();
 const listeners = new Set<(event: SourceEvent) => void>();
 const rpc = Electroview.defineRPC({
@@ -15,6 +21,7 @@ const rpc = Electroview.defineRPC({
 	handlers: {
 		messages: {
 			jobEvent: jobEvents.publish,
+			importEvent: (event) => importEvents.publish(event),
 			sourceEvent(event) {
 				for (const listener of listeners) listener(event);
 			},
@@ -26,14 +33,22 @@ const { request, send } = rpc.proxy;
 
 const client = createDesktopClient(
 	(input) =>
-		input.path[0] === "thumbnails" ||
+		["imports", "downloads", "tags", "characters", "ai", "thumbnails"].includes(
+			input.path[0],
+		) ||
 		(input.path[0] === "media" &&
-			["searchSemantic", "searchSimilar"].includes(input.path[1])) ||
-		(input.path[0] === "ai" &&
-			(/^(scan|start)Batch/.test(input.path[1]) ||
-				["startCcipExtraction", "startEmbeddingExtraction"].includes(
-					input.path[1],
-				))) ||
+			[
+				"searchSemantic",
+				"searchSimilar",
+				"sync",
+				"move",
+				"copy",
+				"delete",
+				"bulkDelete",
+				"bulkMove",
+				"bulkCopyToSource",
+				"bulkMoveToSource",
+			].includes(input.path[1])) ||
 		(input.path[0] === "jobs" &&
 			["cancel", "retry", "retryProcessing", "delete"].includes(
 				input.path[1],
@@ -43,6 +58,7 @@ const client = createDesktopClient(
 			? request.api(input, { maxRequestTime: Infinity })
 			: request.api(input),
 	jobEvents,
+	importEvents,
 );
 
 async function waitFor<T>(
@@ -429,6 +445,354 @@ async function verifyVectorSearch(
 	};
 }
 
+async function verifyEdits(
+	queries: DesktopQueries,
+	mediaId: string,
+	first: boolean,
+) {
+	const [source] = await client.sources.list();
+	if (!source?.id || source.name !== "library")
+		throw new Error("Missing edit source");
+	const ref = { sourceId: source.id, mediaId };
+	const read = () => client.media.getDetails(ref);
+	const caption = "Electrobun lagoon";
+	const tag = "lagoon_probe";
+	const name = "Lagoon search";
+	const control = (selector: string) =>
+		waitFor(
+			() => document.querySelector<HTMLElement>(selector) ?? undefined,
+			selector,
+		);
+	const fill = (element: HTMLElement, value: string) => {
+		if (!(
+			element instanceof HTMLTextAreaElement ||
+			element instanceof HTMLInputElement
+		))
+			throw new Error("Expected field");
+		element.value = value;
+		element.dispatchEvent(new Event("input", { bubbles: true }));
+	};
+	if (first) {
+		(await control("[data-media-description] button:not(:disabled)")).click();
+		fill(await control("[data-media-description] textarea"), caption);
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		(await control("[data-description-save]")).click();
+		await waitFor(
+			() =>
+				document
+					.querySelector("[data-media-description]")
+					?.textContent?.includes(caption)
+					? true
+					: undefined,
+			"description saved",
+		);
+		(await control("[data-media-favorite]:not(:disabled)")).click();
+		await control('[data-media-favorite][aria-pressed="true"]:not(:disabled)');
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "4", bubbles: true }),
+		);
+		for (let i = 0; i < 60 && (await read()).activity.rating !== 4; i++)
+			await new Promise((resolve) => setTimeout(resolve, 80));
+		(await control("[data-edit-tags]:not(:disabled)")).click();
+		const entry = await control("[data-tag-editor] input:not([type=hidden])");
+		entry.focus();
+		fill(entry, tag);
+		const saveTags = await control("[data-save-tags]:not(:disabled)");
+		saveTags.click();
+		await waitFor(() => (!saveTags.isConnected ? true : undefined), "tag save");
+	}
+	const details = await read();
+	if (
+		details.description !== caption ||
+		details.activity.rating !== 4 ||
+		!details.activity.favorite ||
+		!details.tags.some((item) => item.name === tag)
+	)
+		throw new Error(
+			"Metadata mismatch " +
+				JSON.stringify([details.description, details.activity, details.tags]),
+		);
+	if (first) {
+		await queries.openSearch("lagoon");
+		(await control("[data-search-filters]")).click();
+		(await control("[data-save-preset]")).click();
+		const field = await control("#preset-save-name");
+		fill(field, name);
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		field.closest("form")?.requestSubmit();
+		await waitFor(
+			() => (document.getElementById("preset-save-name") ? undefined : true),
+			"save preset",
+		);
+	}
+	const saved = await client.presets.getByName({ name });
+	if (
+		!saved ||
+		!(await client.presets.list()).some((item) => item.id === saved.id)
+	)
+		throw new Error("Preset not found");
+	const preset = await client.presets.get({ id: saved.id });
+	if (!JSON.stringify(preset.value).includes("lagoon"))
+		throw new Error("Preset lost search condition");
+	if (!first) {
+		if (preset.order !== "asc")
+			throw new Error("Preset update lost on restart");
+		await client.presets.delete({ id: saved.id });
+		if (await client.presets.getByName({ name }))
+			throw new Error("Preset still present");
+		return;
+	}
+	await client.presets.update({ id: preset.id, data: { order: "asc" } });
+	await verifyTransfers(source.id, mediaId, queries.client);
+}
+
+async function mediaAction(id: string, action: "move" | "copy" | "delete") {
+	const find = (selector: string) =>
+		waitFor(
+			() => document.querySelector<HTMLElement>(selector) ?? undefined,
+			action + " " + selector,
+		);
+	const tile = await find('[data-media-id="' + id + '"]');
+	const event = {
+		button: 2,
+		bubbles: true,
+		cancelable: true,
+		clientX: 370,
+		clientY: 230,
+	};
+	tile.dispatchEvent(new PointerEvent("pointerdown", event));
+	tile.dispatchEvent(new MouseEvent("contextmenu", event));
+	(await find('[data-media-action="' + action + '"]')).click();
+	if (action === "delete") {
+		const confirm = await find("[data-confirm-media-delete]");
+		confirm.click();
+		await waitFor(
+			() => (!confirm.isConnected ? true : undefined),
+			"confirm deletion",
+		);
+		return;
+	}
+	const trigger = await find(
+		'[role="dialog"] [role="combobox"]:not(:disabled)',
+	);
+	trigger.click();
+	const destination = "library-transfer-" + (action === "copy" ? 1 : 2);
+	const option = await waitFor(
+		() =>
+			Array.from(
+				document.querySelectorAll<HTMLElement>('[role="option"]'),
+			).find((option) => option.textContent?.trim() === destination),
+		destination,
+	);
+	option.click();
+	const submit = await find(
+		'[role="dialog"] button[type="submit"]:not(:disabled)',
+	);
+	submit.click();
+	await waitFor(
+		() => (!submit.isConnected ? true : undefined),
+		action + " complete",
+	);
+}
+
+async function verifyTransfers(
+	sourceId: string,
+	mediaId: string,
+	api: DesktopQueries["client"],
+) {
+	const register = async (index: number) => {
+		const before = await client.sources.list();
+		if ((await solidImagerDesktop.addLocalFolder()) !== "added")
+			throw new Error("Transfer source registration");
+		const added = (await client.sources.list()).find(
+			(item) => !before.some((prev) => prev.id === item.id),
+		);
+		if (!added?.id || added.name !== "library-transfer-" + index)
+			throw new Error("Transfer source not found");
+		return added.id;
+	};
+	const copies = await register(1);
+	const moves = await register(2);
+	const rows = async (id: string) =>
+		(
+			await client.media.search({
+				sourceId: id,
+				params: { offset: 0, limit: 24, order: "desc" },
+			})
+		).media;
+	await mediaAction(mediaId, "copy");
+	const [copy] = await rows(copies);
+	if (!copy || copy.id === mediaId || (await rows(sourceId)).length !== 2)
+		throw new Error("Copy mismatch");
+	await mediaAction(copy.id, "move");
+	const [moved] = await rows(moves);
+	if (!moved || moved.id === mediaId || (await rows(copies)).length)
+		throw new Error("Move mismatch");
+	await mediaAction(moved.id, "delete");
+	if ((await rows(moves)).length) throw new Error("Delete mismatch");
+	const ids = (await rows(sourceId)).map((item) => item.id);
+	const copied = await client.media.bulkCopyToSource({
+		mediaSourceId: sourceId,
+		mediaIds: ids,
+		targetSourceId: copies,
+	});
+	if (!copied.success || copied.items.length !== 2)
+		throw new Error("Bulk copy failed");
+	const group = {
+		mediaSourceId: copies,
+		mediaIds: (await rows(copies)).map((item) => item.id),
+	};
+	const nested = await client.media.bulkMove({
+		...group,
+		destinationPath: "album",
+	});
+	if (
+		!nested.success ||
+		!(await rows(copies)).every((item) => item.filePath.startsWith("album/"))
+	)
+		throw new Error("Folder move failed");
+	const relocated = await client.media.bulkMoveToSource({
+		...group,
+		targetSourceId: moves,
+	});
+	if (!relocated.success || (await rows(copies)).length)
+		throw new Error("Bulk transfer failed");
+	const targets = await rows(moves);
+	if (targets.length !== 2 || targets.some((item) => ids.includes(item.id)))
+		throw new Error("Expected two moved files");
+	await client.media.bulkDelete({
+		mediaSourceId: moves,
+		mediaIds: targets.map((item) => item.id),
+	});
+	if ((await rows(moves)).length || (await rows(sourceId)).length !== 2)
+		throw new Error("Bulk delete failed");
+	const image = await (
+		await fetch(
+			(await solidImagerDesktop.mediaBase) +
+				mediaContentPath(sourceId, mediaId),
+		)
+	).blob();
+	const uploaded = await api.media.upload({
+		sourceId: copies,
+		file: new File([image], "probe.png", { type: image.type }),
+	});
+	if (!uploaded.success) throw new Error("File upload");
+	const [item] = await rows(copies);
+	if (!item || item.id === mediaId || item.filePath !== "probe.png")
+		throw new Error("Upload mismatch");
+	await api.media.delete({ sourceId: copies, mediaId: item.id });
+	for (const id of [copies, moves]) await client.sources.delete({ id });
+}
+
+async function verifyImports(api: DesktopQueries["client"]) {
+	const controller = new AbortController();
+	const events = await api.imports.events(undefined, {
+		signal: controller.signal,
+	});
+	const received = events.next();
+	const timeout = setTimeout(() => controller.abort(), 10000);
+	try {
+		const pending = await api.imports.bulkAdd({
+			items: [{ targetUrl: "https://example.org/desktop-probe.png" }],
+		});
+		const entry = pending.createdRequests?.[0];
+		const event = await received;
+		if (
+			!entry ||
+			event.done ||
+			event.value.event !== "import-request:created" ||
+			(await api.imports.countPending()).count !== 1
+		)
+			throw new Error("Import notification");
+		await api.imports.cancel({ jobIds: [entry.id] });
+		if ((await api.imports.countPending()).count !== 0)
+			throw new Error("Pending import cancellation");
+	} finally {
+		clearTimeout(timeout);
+		controller.abort();
+	}
+}
+
+async function verifyTransferJob(api: DesktopQueries["client"], id: string) {
+	for (let n = 0; n < 150; n++) {
+		const job = await api.jobs.get({ id });
+		if (job.status === "completed") return;
+		if (job.status === "failed") throw new Error(job.type + " failed");
+		await new Promise((resolve) => setTimeout(resolve, 120));
+	}
+	throw new Error("Transfer timeout");
+}
+
+async function verifyLocalWorkflows(
+	queries: DesktopQueries,
+	mediaId: string,
+	first: boolean,
+) {
+	const api = queries.client;
+	const [source] = await api.sources.list();
+	if (!source?.id || source.name !== "library")
+		throw new Error("Unexpected fixture source");
+	const sourceId = source.id;
+	const settings = await api.config.get();
+	if (first) {
+		await api.config.update({
+			downloads: { ...settings.downloads, requestIntervalMs: 1234 },
+		});
+		const ip = await api.ips.create({ name: "Probe IP" });
+		const character = await api.characters.create({
+			name: "Probe character",
+			ipIds: [ip.id],
+		});
+		await api.ips.addToMedia({ mediaId, ipId: ip.id });
+		await api.characters.addToMedia({ mediaId, characterId: character.id });
+		await api.authors.create({ name: "Probe author" });
+		await api.directories.create({ sourceId, path: "", name: "probe-empty" });
+		await api.directories.rename({
+			sourceId,
+			oldPath: "probe-empty",
+			newPath: "probe-renamed",
+		});
+		await api.directories.delete({ sourceId, path: "probe-renamed" });
+		await api.tags.dictionaryStatus();
+		await verifyImports(api);
+		await api.media.findDuplicates({ mediaSourceId: sourceId });
+		await api.media.statistics({ timeZone: "UTC" });
+		await api.ai.regionTargets({ kind: "character", query: "Probe" });
+		await api.viewer.logoutPixiv();
+		const job = await api.sources.enqueueExport({
+			id: sourceId,
+			mode: "ndjson",
+			includeImages: false,
+		});
+		await verifyTransferJob(api, job.id);
+		const file = await api.jobs.downloadArtifact({ id: job.id });
+		const text = await new Response(file).text();
+		if (!text.includes("lagoon")) throw new Error("Export content");
+		const restore = await api.sources.enqueueImport({
+			id: sourceId,
+			mode: "ndjson",
+			file: new File([text], "probe.ndjson", { type: "application/x-ndjson" }),
+		});
+		await verifyTransferJob(api, restore.id);
+		await queries.openModels();
+		await waitFor(
+			() => document.querySelector("[data-model]") ?? undefined,
+			"local settings",
+		);
+	} else if (settings.downloads.requestIntervalMs !== 1234)
+		throw new Error("Settings persistence");
+	if (
+		!(await api.ips.listForMedia({ mediaId })).some(
+			(item) => item.name === "Probe IP",
+		) ||
+		!(await api.characters.listForMedia({ mediaId })).some(
+			(item) => item.name === "Probe character",
+		) ||
+		!(await api.authors.list()).some((item) => item.name === "Probe author")
+	)
+		throw new Error("Manager persistence");
+}
+
 async function run(queries: DesktopQueries): Promise<ProbeReport> {
 	const [health, sources, projects] = await Promise.all([
 		client.health(),
@@ -437,7 +801,7 @@ async function run(queries: DesktopQueries): Promise<ProbeReport> {
 	]);
 	if (health.service !== "solid-imager" || health.status !== "ok")
 		throw new Error("health");
-	const denied = await request.api({ path: ["config", "get"] });
+	const denied = await request.api({ path: ["config", "callWebTool"] });
 	if (denied.ok || denied.code !== "FORBIDDEN") throw new Error("allowlist");
 	try {
 		await client.projects.create({ name: "" });
@@ -490,6 +854,8 @@ async function run(queries: DesktopQueries): Promise<ProbeReport> {
 	const ai = await request.verifyAi();
 	if (ai) await verifyModels(queries, !previous);
 	const result = await library(queries, sources.length === 0);
+	await verifyEdits(queries, result.mediaId, !previous);
+	await verifyLocalWorkflows(queries, result.mediaId, !previous);
 	let search: ProbeReport["search"];
 	if (ai && (await request.verifySearch())) {
 		const [source] = await client.sources.list();
@@ -526,6 +892,8 @@ async function run(queries: DesktopQueries): Promise<ProbeReport> {
 		);
 	}
 	return {
+		edits: true,
+		workflows: true,
 		url,
 		search,
 		...result,
@@ -536,6 +904,8 @@ async function run(queries: DesktopQueries): Promise<ProbeReport> {
 }
 
 const solidImagerDesktop: DesktopBridge = {
+	connection: (command) => request.connection(command),
+	openExternal: (url) => request.openExternal(url),
 	models: (command) => request.models(command),
 	addLocalFolder: () =>
 		request.addLocalFolder(undefined, { maxRequestTime: Infinity }),
@@ -545,11 +915,64 @@ const solidImagerDesktop: DesktopBridge = {
 	},
 	mediaBase: request.mediaBase(),
 	client,
+	verifyRemote(id, projects, remoteClient, base) {
+		void request
+			.isProbe()
+			.then(async (enabled) => {
+				if (!enabled) return;
+				if (id !== "offline") {
+					const rows = await projects();
+					if (rows.length !== 1 || rows[0].name !== id)
+						throw new Error("Remote project isolation: " + id);
+					const mediaId = "00000000-0000-4000-8000-000000000001";
+					const image = new Image();
+					image.src = base + mediaContentPath(mediaId, mediaId);
+					await image.decode();
+					if (image.naturalWidth !== (id === "A" ? 11 : 22))
+						throw new Error("Remote image isolation: " + id);
+					const events = await remoteClient.jobs.events();
+					try {
+						const tick = await events.next();
+						if (
+							tick.done ||
+							tick.value.event !== "job-cancelled" ||
+							tick.value.data.jobId !== id
+						)
+							throw new Error("Remote job isolation: " + id);
+					} finally {
+						await events.return?.();
+					}
+				}
+				const selector =
+					id === "offline"
+						? "[data-use-local]"
+						: id === "A"
+							? '[data-use-server="B"]'
+							: '[data-use-server="offline"]';
+				(
+					await waitFor(
+						() =>
+							document.querySelector<HTMLButtonElement>(selector) ?? undefined,
+						selector,
+					)
+				).click();
+			})
+			.catch((error) => send.failed(String(error)));
+	},
 	verify(queries) {
 		void request
 			.isProbe()
 			.then(async (enabled) => {
-				if (enabled) send.done(await run(queries));
+				if (enabled) {
+					if (location.hash === "#/servers") {
+						location.hash = "/manager";
+						await waitFor(
+							() => (location.hash === "#/manager" ? true : undefined),
+							"local library",
+						);
+					}
+					send.done(await run(queries));
+				}
 			})
 			.catch((error) => send.failed(String(error)));
 	},

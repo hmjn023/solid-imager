@@ -1,7 +1,6 @@
 import { useRenderedSearchState } from "./search-initial-state";
 import { t } from "@solid-imager/i18n";
 import {
-	type MediaSort,
 	type SearchGroup,
 	searchGroupSchema,
 	getSearchConditionFromState,
@@ -9,7 +8,11 @@ import {
 	defaultState,
 	type SearchState,
 } from "@solid-imager/core/search";
-import { type Preset } from "@solid-imager/core/presets";
+import {
+	type Preset,
+	type CreatePresetRequest,
+	type UpdatePresetRequest,
+} from "@solid-imager/core/presets";
 import Trash2 from "@lucide/solid/icons/trash";
 import { deepEqual } from "@solid-imager/core/utils";
 import {
@@ -56,13 +59,8 @@ import { cn } from "../utils/cn";
 
 export interface PresetManagerClient {
 	list(): Promise<Preset[]>;
-	create(data: {
-		name: string;
-		value: SearchGroup;
-		sort?: MediaSort;
-		order?: "asc" | "desc";
-		mode?: "simple" | "pro";
-	}): Promise<unknown>;
+	create(data: CreatePresetRequest): Promise<unknown>;
+	update?(id: number, data: UpdatePresetRequest): Promise<unknown>;
 	delete(id: number): Promise<unknown>;
 }
 
@@ -122,6 +120,10 @@ export function PresetManager(props: PresetManagerProps) {
 			return active ? String(active) : null;
 		},
 	);
+	let draftName = "";
+	const [overwrite, setOverwrite] = createSignal(false);
+	const selectedPreset = () =>
+		presets().find((item) => String(item.id) === selectedPresetId());
 	const isSaveDirty = () => newPresetName().trim().length > 0;
 	const requestCloseSaveDialog = () => {
 		if (isSaving()) return;
@@ -150,13 +152,19 @@ export function PresetManager(props: PresetManagerProps) {
 		setSaveError(null);
 		setIsSaving(true);
 		try {
-			await props.presetClient.create({
+			const data: CreatePresetRequest = {
 				name: trimmedName,
 				value: condition,
 				sort: state.sortBy,
 				order: state.sortOrder,
 				mode: state.mode === "simple" ? "simple" : "pro",
-			});
+			};
+			if (overwrite()) {
+				const selected = selectedPreset();
+				if (!selected || !props.presetClient.update)
+					throw new Error(t("presetManager.couldNotSavePreset"));
+				await props.presetClient.update(selected.id, data);
+			} else await props.presetClient.create(data);
 			setIsSaveDialogOpen(false);
 			setNewPresetName("");
 			void refresh(presets).catch(() => undefined);
@@ -354,6 +362,7 @@ export function PresetManager(props: PresetManagerProps) {
 						if (open) {
 							setSaveError(null);
 							setConfirmSaveDiscard(false);
+							setOverwrite(false);
 							setIsSaveDialogOpen(true);
 						} else {
 							requestCloseSaveDialog();
@@ -362,6 +371,7 @@ export function PresetManager(props: PresetManagerProps) {
 					open={isSaveDialogOpen()}
 				>
 					<DialogTrigger
+						data-save-preset=""
 						as={Button}
 						class="min-h-11 flex-1 sm:min-h-9"
 						variant="secondary"
@@ -398,6 +408,26 @@ export function PresetManager(props: PresetManagerProps) {
 									value={newPresetName()}
 								/>
 							</div>
+							<Show when={props.presetClient.update && selectedPreset()}>
+								{(preset) => (
+									<Label class="flex items-center gap-2">
+										<input
+											type="checkbox"
+											disabled={isSaving()}
+											checked={overwrite()}
+											onChange={(event) => {
+												const checked = event.currentTarget.checked;
+												if (checked) draftName = newPresetName();
+												setOverwrite(checked);
+												setNewPresetName(checked ? preset().name : draftName);
+											}}
+										/>
+										{t("presetManager.overwriteSelected", {
+											name: preset().name,
+										})}
+									</Label>
+								)}
+							</Show>
 							<FormError message={saveError()} />
 							<DialogFooter>
 								<Button

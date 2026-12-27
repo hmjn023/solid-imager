@@ -1,6 +1,6 @@
 # Electrobun 配布検証
 
-Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp を同梱した検証専用アプリを作る。通常起動ではネイティブ WebView に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。既存のサーバや Tauri のデータは使わない。
+Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp を同梱した検証専用アプリを作る。通常起動ではネイティブ WebView に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
 
 ## 実行
 
@@ -22,7 +22,19 @@ xvfb-run -a -s "-screen 0 1280x960x24" bun run --cwd apps/desktop smoke
 
 配布用インストーラーを展開して `./installer` を実行し、SolidImagerProbe を起動すると `#/search` が開く。通常起動では検証用のデータを作成しないため、新規環境では空のライブラリが表示される。`verify` が一時 HOME のランチャーにだけ `SOLID_IMAGER_VERIFY=1` を指定し、以下の検証を行う。WebKit の画面遷移と遅延画像読み込みを確認するため、検証中もウィンドウを表示する。
 
-`apps/tauri` の Vite モード `electrobun` では `electrobun.html` が先に SDK と IPC クライアントを読み込み、通常の `src/main.tsx` が同じルーターと QueryClientProvider を起動する。接続先の選択と Tauri の設定ストアは使用しない。IPC がなければ起動を中止する。通常の Tauri ビルドは従来の HTTP クライアントを使う。
+`bun run --cwd apps/desktop build:spa` は [共有 SPA](../../packages/desktop-spa/src/main.tsx) を Vite の `electrobun` モードで `.runtime/spa` に出力する。[共有 Vite 設定](../../packages/desktop-spa/vite.ts) がルートを生成する。`apps/tauri` や Tauri プラグイン、Rust は不要。配布用ビルドは引き続きモノレポの共有パッケージと `apps/server/drizzle` の SQL を使う。
+
+`electrobun.html` が先に SDK と IPC クライアントを読み込み、共有 SPA がルーターと QueryClientProvider を起動する。IPC がなければ起動を中止する。通常の Tauri ビルドは従来の HTTP クライアントを使う。
+
+## ローカルとリモートの切り替え
+
+サイドバーの「サーバー接続」で接続先を追加・編集・削除し、接続を確認できる。新規登録したサーバーはそのまま選択される。選択中のサーバーを削除するとローカルに戻る。接続に失敗した場合は再試行するか、同じ画面から別のサーバーや「ローカルに切り替え」を選ぶ。ローカルのファイルや DB の内容はリモートと同期しない。
+
+初回は Tauri のアプリデータ配下の `dev.hmjn.solid-imager.desktop/settings.json` から `serverSettings` の接続先一覧と選択 ID だけを読み取る。Linux のアプリデータは `$XDG_DATA_HOME` または `~/.local/share`。旧形式の末尾 `/api/rpc` は取り除く。資格情報を含む URL や HTTP(S) 以外の接続先は除外し、有効な選択がなければローカルで起動する。以降は `~/.solid-imager-probe/connections.json` を使い、Tauri 側の設定変更は取り込まない。
+
+[接続処理](src/connections.ts) は選択中のサーバーの `/api/` 配下だけにリクエストを中継する。接続確認は設定取得に限定する。接続先の切り替え時は WebView を再読み込みし、以前の中継 URL と通信を無効にする。ローカルでは IPC、リモートでは同じ SPA の HTTP クライアントを使う。リモート利用中も内蔵バックエンドとローカルジョブは動作を続ける。
+
+`smoke` は一時領域内に Tauri 形式の設定を用意し、異なるポートの模擬サーバー A と B でプロジェクト、同一 ID の画像、ジョブイベントを照合する。続いて HTTP 503 の接続先からローカルに戻り、再起動時にもローカル選択が維持されることを確認する。実際の Tauri 設定は読み書きしない。
 
 ## ローカルフォルダの追加
 
@@ -83,7 +95,7 @@ SOLID_IMAGER_VERIFY_SEARCH=1 xvfb-run -a -s "-screen 0 1280x960x24" bun run --cw
 
 ## 判定
 
-検証スクリプトは一時 HOME にインストールし、配布物のネイティブランチャーを別プロセスで2回起動する。各起動で同梱の SQL を使って専用 DB に未適用のマイグレーションを適用し、`@solid-imager/backend` の `createBackend().start()` でワーカーを含むサービスを起動する。同梱した `views://mainview/index.html#/manager` から `health`、`sources.list`、`projects.list` を並行して呼ぶ。WebView の検証が完了し、`close()` 後に DB ロックが消えた場合だけ結果を書き出す。両方の終了コードが 0 で、次の順に結果が出れば成功。
+検証スクリプトはインストーラーだけに一時 HOME を指定する。アプリの検証モードは一時ディレクトリ直下の専用フォルダ（`SOLID_IMAGER_VERIFY_ROOT`）を要求する。配布物のネイティブランチャーを別プロセスで2回起動する。各起動で同梱の SQL を使って専用 DB に未適用のマイグレーションを適用し、`@solid-imager/backend` の `createBackend().start()` でワーカーを含むサービスを起動する。同梱した `views://mainview/index.html#/manager` から `health`、`sources.list`、`projects.list` を並行して呼ぶ。WebView の検証が完了し、`close()` 後に DB ロックが消えた場合だけ結果を書き出す。両方の終了コードが 0 で、次の順に結果が出れば成功。
 
 - `PASS write` でマイグレーション済みの PGlite に検証用スキーマ `probe` を作成し、ベクトルを1件保存する。WebView から既存の `projects.create` でプロジェクトを作成し、TanStack Query の一覧を無効化して再取得する。キャッシュ上の ID と日付型、`projects.get` の結果、既存の管理画面に表示されたプロジェクト名を照合する。sharp で 128×96 の PNG から 32×24 の可逆 WebP を生成し、復号した寸法と先頭画素を照合する。
 - `PASS read` で前回の DB から行を読み、ベクトルの距離と文字列類似度がともに 1 であることを確認する。WebP も再度読み込んで検査する。`projects.list` と `projects.get` で前回のプロジェクトを取得し、検証スクリプトが2回の起動で返った ID を照合する。
@@ -98,21 +110,34 @@ SOLID_IMAGER_VERIFY_SEARCH=1 xvfb-run -a -s "-screen 0 1280x960x24" bun run --cw
 
 ## API の呼び出し
 
-WebView の `createDesktopClient` は `AppContractClient` から対象操作の型を取得する。oRPC のリンクが Electrobun の `rpc.proxy.request.api` を呼び、Bun の `createApiHandler` が共有ルーターの `backend.client` に渡す。HTTP API サーバーの起動は不要。Electrobun の IPC には SDK のループバック WebSocket を許可している。
+WebView の `createDesktopClient` は `AppContractClient` から対象操作の型を取得する。oRPC のリンクが Electrobun の `rpc.proxy.request.api` を呼び、Bun の `createApiHandler` が共有ルーターの `backend.client` に渡す。別プロセスのサーバーを起動する必要はない。Electrobun の IPC には SDK のループバック WebSocket を許可している。
 
-検索画面は `media.search`、`media.searchSimilar`、`media.searchSemantic`、`searchSnapshots.capture/get`、検索候補の一覧を使う。詳細画面は `media.getDetails`、`media.getRelated`、`media.recordView`、関連プロジェクトと領域・ベクトル登録状態の読み取りに対応する。公開する操作は [ipc-operations.ts](src/ipc-operations.ts) に列挙し、[dispatch.ts](src/dispatch.ts) で入力検証と呼び出しを行う。検索履歴やメディアの入力を検証し、戻り値は oRPC の `RPCJsonSerializer` で日付を復元する。空のプロジェクト名が `BAD_REQUEST`、未公開の `config.get` が `FORBIDDEN` になることも確認する。
+検索画面は `media.search`、`media.searchSimilar`、`media.searchSemantic`、`searchSnapshots.capture/get`、検索候補の一覧を使う。詳細画面は `media.getDetails`、`media.getRelated`、`media.recordView`、関連プロジェクトと領域・ベクトル登録状態の読み取りに対応する。公開する操作は [ipc-operations.ts](src/ipc-operations.ts) に列挙し、[dispatch.ts](src/dispatch.ts) で入力検証と呼び出しを行う。検索履歴やメディアの入力を検証し、戻り値は oRPC の `RPCJsonSerializer` で日付を復元する。空のプロジェクト名が `BAD_REQUEST`、未公開の `config.callWebTool` が `FORBIDDEN` になることも確認する。
 
-画像は Bun の [画像配信処理](src/media-server.ts) が `127.0.0.1` の自動割当ポートで配信する。起動ごとのランダムなパスを IPC で WebView に渡し、既存の URL 生成処理でソース ID とメディア ID を付加する。原画像とサムネイルの GET のみを受け付け、共有バックエンドの `media.getContent` と `media.getThumbnail` から受け取ったストリームを返す。ファイルシステムのパスを指定する操作は公開しない。
+[ローカル配信処理](src/media-server.ts) は `127.0.0.1` の自動割当ポートを使う。起動ごとにランダムなパスを生成して IPC で渡し、Origin 付きの要求は `views://mainview` だけを許可する。原本とサムネイルはソース ID とメディア ID で取得する。画像・動画・音声の原本には Range と If-Range を引き継ぐ。
 
-画面には未対応の操作も残っている。リモートソースの追加、画像編集、動画や音声の原本配信、ジョブ成果物のダウンロード、アップロードの差し替え、インポート受付のイベント購読は今回の対象外。ルートで `bunx --no-install vitest run apps/desktop/src` を実行すると画面なしで IPC と画像配信のテストを実行できる。
+[専用ルーター](../../packages/backend/src/api/desktop-http.ts) にはファイル転送と外部ビューアーの操作だけを登録する。共有 SPA は OpenAPILink でアップロード、取り込み、成果物のダウンロード、領域分割、ビューアーのセッション操作を呼び出す。`ai.tag`、`ai.tagOppaiOracle`、`ai.detectAndCropCharacters` はファイル入力時だけこの経路に切り替え、[一覧](IPC.md) では通常 IPC に数える。
+
+設定画面ではモデル管理に加え、ジョブ、ダウンロード、メディア、ログ、タグ辞書の設定を扱う。保存先や推論プロバイダー、MCP の設定変更はローカル IPC に公開しない。Linux の外部ログインは [許可した URL](src/external.ts) に限り xdg-open で開く。
+
+### 画像の編集・整理と検索プリセット
+
+- 画像詳細で説明とポジティブタグを編集できる。星評価は 0〜5、お気に入りは独立して保存する。
+- 一覧で画像を右クリックすると、ほかの登録済みソースへのコピー・移動、削除ができる。削除は確認後に実行する。複数選択ではソース間の一括操作と、ローカルソース内の相対フォルダへの移動にも対応する。フォルダ移動では同名ファイルを上書きせず、シンボリックリンク経由の移動を拒否する。移動にはハードリンクが必要。
+- 検索のフィルターから条件を名前付きで保存し、選択して適用・削除できる。選択中の条件を更新するときは保存ダイアログで上書きを明示する。
+- `smoke` は生成した画像を使い、詳細編集、評価、お気に入り、プリセット保存、右クリックメニューでのコピー・移動・削除を WebView から操作する。一括操作は WebView の IPC クライアントで実行する。テスト用に追加した 2 ソース内のコピーだけを移動・削除し、元の PNG が 2 枚残ることと再起動後の保存内容を照合する。
+
+`smoke` は設定と関連付けの永続化、フォルダー操作、アップロード、取り込み通知とキャンセル、NDJSON の書き出し・再取り込みも検査する。外部サービスの実アカウントを使うログインや各動画コーデックの再生は検査に含まない。ルートで `bunx --no-install vitest run apps/desktop/src` を実行すると画面なしで IPC と画像配信のテストを実行できる。
 
 ## IPC の棚卸し
 
 [共有 API の対応一覧](IPC.md) は `appContract` を走査し、通常の IPC、専用経路、未公開に分類する。ネイティブのモデル管理など、共有契約に含まれない機能は集計しない。専用経路は [生成スクリプト](scripts/ipc-coverage.ts) に手動で記録し、通常の IPC では拒否する。例えば `sources.create` はネイティブのフォルダ選択に限定している。
 
-ルートで `bun run --cwd apps/desktop ipc:check` を実行すると、契約と一覧の差分を検出する。通常の IPC はサンプル入力を実際のハンドラーに渡し、モックが受け取る操作名を照合する。ほかの操作は通常の IPC で拒否されることを確認する。実データの処理、専用経路の動作、画面での利用可否はそれぞれ個別のテストや配布版で検証する。この検査は `bun run check` と `bun run test` の両方に含まれる。
+ルートで `bun run --cwd apps/desktop ipc:check` を実行すると、契約と一覧の差分を検出する。通常の IPC はサンプル入力を実際のハンドラーに渡し、モックが受け取る操作名を照合する。ほかの操作が通常の IPC で拒否されることと、専用ルーターの登録内容が許可一覧と一致することを確認する。実データの処理、専用経路の動作、画面での利用可否はそれぞれ個別のテストや配布版で検証する。この検査は `bun run check` と `bun run test` の両方に含まれる。
 
-1. API を追加するときは、WebView に必要な操作と公開可能な入力を検討する。未公開のままでもよい。
+[デスクトップ移行記録](TAURI-RETIREMENT.md) に沿って、未公開の各操作を [優先度の定義](scripts/ipc-priorities.ts) に一度だけ記載する。分類の漏れ、重複、公開済み・削除済みの操作の残存は検査でエラーになる。
+
+1. API を追加するときは、WebView に必要な操作と公開可能な入力を検討する。未公開なら優先度と理由を記載し、通常 IPC や専用経路に移したら優先度の定義から外す。
 2. 通常の IPC に追加する場合は、許可リストとハンドラーを更新し、[疎通テスト](src/ipc-coverage.test.ts) に入力例を追加する。入力境界やエラーのテストは [ipc.test.ts](src/ipc.test.ts) に置く。
 3. `bun run --cwd apps/desktop ipc:generate` で一覧を再生成し、差分をレビューして検査を再実行する。
 

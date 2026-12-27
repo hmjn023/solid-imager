@@ -5,10 +5,11 @@
 	"type": "module",
 	"exports": {},
 	"scripts": {
-		"ipc:check": "vitest run src/ipc-coverage.test.ts",
+		"ipc:check": "vitest run src/ipc-coverage.test.ts src/desktop-http.test.ts",
 		"ipc:generate": "bun scripts/ipc-coverage.ts",
 		"typecheck": "tsc --noEmit",
-		"build": "bun run --cwd ../tauri build:desktop && bun scripts/stage.ts && electrobun build --env=stable",
+		"build:spa": "vite build --mode electrobun --outDir .runtime/spa --emptyOutDir",
+		"build": "bun run build:spa && bun scripts/stage.ts && electrobun build --env=stable",
 		"verify": "bun scripts/verify.ts",
 		"smoke": "bun run build && bun run verify"
 	},
@@ -18,6 +19,7 @@
 		"@orpc/client": "2.0.0-beta.55",
 		"@solid-imager/backend": "workspace:*",
 		"@solid-imager/core": "workspace:*",
+		"@solid-imager/desktop-spa": "workspace:*",
 		"sharp": "0.35.6"
 	},
 	"devDependencies": {
@@ -25,6 +27,13 @@
 		"@types/bun": "1.5.0",
 		"electrobun": "2.0.8",
 		"typescript": "7.1.2",
+		"vite": "^8.4.4",
 		"vitest": "^5.1.2"
+	},
+	"ark": {
+		"precompile": {
+			"config": "../../packages/core/src/ark.config.ts",
+			"preset": "smallest"
+		}
 	}
 }

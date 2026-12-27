@@ -1,3 +1,4 @@
+import { throttle } from "@solid-primitives/scheduled";
 import { t } from "@solid-imager/i18n";
 import {
 	allJobsCompletedEventSchema,
@@ -40,6 +41,13 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 				return;
 			}
 
+			// A transfer emits multiple source events. Refresh the counts once per
+			// burst without delaying status updates or starving a continuous scan.
+			const refreshSources = throttle(() => {
+				void options.queryClient.invalidateQueries({
+					queryKey: options.queryKey,
+				});
+			}, 300);
 			const cleanup = registerEvents((event) => {
 				const activeSourceIds = new Set(options.sourceIds());
 
@@ -59,18 +67,14 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 						) {
 							return;
 						}
-						void options.queryClient.invalidateQueries({
-							queryKey: options.queryKey,
-						});
+						refreshSources();
 						break;
 					}
 					case "media-added":
 					case "media-deleted":
 					case "media-copied":
 					case "media-moved":
-						void options.queryClient.invalidateQueries({
-							queryKey: options.queryKey,
-						});
+						refreshSources();
 						break;
 					case "watcher-error": {
 						const result = watcherErrorEventSchema(event.data);
@@ -113,9 +117,7 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 						if (result.progress || !activeSourceIds.has(result.mediaSourceId)) {
 							return;
 						}
-						void options.queryClient.invalidateQueries({
-							queryKey: options.queryKey,
-						});
+						refreshSources();
 						if (
 							result.status === "error" &&
 							!options.isManualSync?.(result.mediaSourceId)
@@ -134,7 +136,10 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 				}
 			});
 
-			return cleanup;
+			return () => {
+				refreshSources.clear();
+				cleanup();
+			};
 		},
 	);
 }

@@ -14,6 +14,7 @@
     "./ai/postgres-ccip-vector-store": "./src/ai/postgres-ccip-vector-store.ts",
     "./ai/postgres-embedding-store": "./src/ai/postgres-embedding-store.ts",
     "./ai/rust-ai-client": "./src/ai/rust-ai-client.ts",
+    "./api/desktop-http": "./src/api/desktop-http.ts",
     "./api/app-router": "./src/api/app-router.ts",
     "./api/library-writes": "./src/api/library-writes.ts",
     "./api/routers/ai-router": "./src/api/routers/ai-router.ts",

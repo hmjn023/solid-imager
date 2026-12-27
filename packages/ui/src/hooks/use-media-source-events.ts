@@ -130,7 +130,7 @@ function validateAndDispatch<T>(
  * Shared hook that dispatches media-source events to caller-provided callbacks.
  *
  * Event delivery is decoupled from the transport via `MediaSourceEventTransport`,
- * allowing the same hook to work in the server and Tauri clients without
+ * allowing the same hook to work in the server and Desktop SPA clients without
  * transport-specific logic.
  */
 export function useMediaSourceEvents(

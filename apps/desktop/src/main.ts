@@ -1,11 +1,23 @@
 import { quit } from "electrobun/bun/utils";
 import { runDesktop } from "./index";
-import { join } from "node:path";
-import { homedir } from "node:os";
+import { realpath } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
 
-const dir = join(homedir(), ".solid-imager-probe");
+async function dataDirectory(verify: boolean) {
+	if (!verify) return join(homedir(), ".solid-imager-probe");
+	const root = await realpath(process.env.SOLID_IMAGER_VERIFY_ROOT ?? "");
+	if (
+		dirname(root) !== (await realpath(tmpdir())) ||
+		!/^solid-imager-probe-[a-zA-Z0-9]+$/.test(basename(root))
+	)
+		throw new Error("Expected an isolated verification directory");
+	return join(root, ".solid-imager-probe");
+}
 try {
-	const result = await runDesktop(dir, process.env.SOLID_IMAGER_VERIFY === "1");
+	const verify = process.env.SOLID_IMAGER_VERIFY === "1";
+	const dir = await dataDirectory(verify);
+	const result = await runDesktop(dir, verify);
 	if (result) {
 		console.log(JSON.stringify(result));
 		await Bun.write(join(dir, "result.json"), JSON.stringify(result));

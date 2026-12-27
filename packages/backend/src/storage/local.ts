@@ -38,13 +38,50 @@ export class LocalDriver implements MediaSourceDriver {
 	 */
 	private getAbsolutePath(p: string): string {
 		// パストラバーサル攻撃を防ぐために正規化
-		const resolvedPath = path.join(this.basePath, p);
-		if (!resolvedPath.startsWith(this.basePath)) {
+		const resolvedPath = path.resolve(this.basePath, p);
+		const base = path.resolve(this.basePath);
+		if (resolvedPath !== base && !resolvedPath.startsWith(base + path.sep)) {
 			throw new Error("Invalid path");
 		}
 		return resolvedPath;
 	}
 
+	private async directory(p: string, create = false) {
+		const target = this.getAbsolutePath(p);
+		let current = path.resolve(this.basePath);
+		if (target === current) return current;
+		for (const part of path.relative(current, target).split(path.sep)) {
+			current = path.join(current, part);
+			if (create)
+				await fs.mkdir(current).catch((error: NodeJS.ErrnoException) => {
+					if (error.code !== "EEXIST") throw error;
+				});
+			if (!(await fs.lstat(current)).isDirectory())
+				throw new Error("Invalid directory");
+		}
+		return target;
+	}
+	async removeDirectory(p: string, recursive = false) {
+		const target = await this.directory(p);
+		if (target === path.resolve(this.basePath))
+			throw new Error("Cannot delete source root");
+		if (recursive) await fs.rm(target, { recursive: true });
+		else await fs.rmdir(target);
+	}
+	async renameDirectory(from: string, to: string) {
+		const source = await this.directory(from);
+		if (source === path.resolve(this.basePath))
+			throw new Error("Cannot rename source root");
+		await this.directory(path.dirname(to));
+		const destination = this.getAbsolutePath(to);
+		const existing = await fs
+			.lstat(destination)
+			.catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== "ENOENT") throw error;
+			});
+		if (existing) throw new Error("Destination exists");
+		await fs.rename(source, destination);
+	}
 	/**
 	 * Tests the connection to the local media source by checking read and write access to the base path.
 	 * @returns {Promise<{ success: boolean; message?: string }>} A promise that resolves with the connection test result.
@@ -70,13 +107,13 @@ export class LocalDriver implements MediaSourceDriver {
 	 * @returns {Promise<MediaSourceEntry[]>} A promise that resolves with an array of MediaSourceEntry objects.
 	 */
 	async list(p: string): Promise<MediaSourceEntry[]> {
-		const absolutePath = this.getAbsolutePath(p);
+		const absolutePath = await this.directory(p);
 		const entries = await fs.readdir(absolutePath, { withFileTypes: true });
 		return Promise.all(
 			entries.map(async (entry) => {
 				const entryPath = path.join(p, entry.name);
 				const entryAbsolutePath = this.getAbsolutePath(entryPath);
-				const stats = await fs.stat(entryAbsolutePath);
+				const stats = await fs.lstat(entryAbsolutePath);
 				return {
 					path: entryPath,
 					isDirectory: entry.isDirectory(),
@@ -151,8 +188,7 @@ export class LocalDriver implements MediaSourceDriver {
 	 * @returns {Promise<void>} A promise that resolves when the directory has been created.
 	 */
 	async createDirectory(p: string): Promise<void> {
-		const absolutePath = this.getAbsolutePath(p);
-		await fs.mkdir(absolutePath, { recursive: true });
+		await this.directory(p, true);
 	}
 
 	/**

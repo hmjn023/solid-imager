@@ -8,7 +8,9 @@ RuleTester.describe = describe;
 RuleTester.it = it;
 
 const apps = fileURLToPath(new URL("../apps/", import.meta.url));
-const config = path.join(apps, "tauri", "tailwind.config.js");
+const config = fileURLToPath(
+	new URL("../packages/desktop-spa/tailwind.config.js", import.meta.url),
+);
 const cli = path.join(apps, "cli", "src", "consumer.ts");
 new RuleTester().run(
 	"workspace/public-imports",
@@ -49,7 +51,7 @@ new RuleTester().run(
 			},
 			{
 				filename: config,
-				code: 'import preset from "../../packages/ui/tailwind.preset.js";',
+				code: 'import preset from "../ui/tailwind.preset.js";',
 				errors: [/through a public entry/],
 			},
 			{

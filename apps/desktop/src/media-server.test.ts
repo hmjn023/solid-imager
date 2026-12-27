@@ -93,3 +93,56 @@ describe("Desktop image delivery", () => {
 		expect(await missing.text()).toBe("");
 	});
 });
+
+it("streams video ranges and restricts transfer requests and preflight to the WebView", async () => {
+	const { media } = setup();
+	const transfer = vi.fn(async () => new Response("ok"));
+	const handle = createMediaHandler(media, "probe", transfer);
+	const origin = "views://mainview";
+	const upload = base + "/api/sources/" + sourceId + "/media";
+	expect(
+		(
+			await handle(
+				new Request(upload, { method: "OPTIONS", headers: { origin } }),
+			)
+		).headers.get("access-control-allow-origin"),
+	).toBe(origin);
+	for (const url of [upload, upload.replace("probe", "bogus")])
+		expect(
+			(
+				await handle(
+					new Request(url, {
+						method: "POST",
+						headers: { origin: "https://example.com" },
+					}),
+				)
+			).status,
+		).toBe(403);
+	expect(
+		(
+			await handle(
+				new Request(upload.replace("probe", "bogus"), {
+					method: "POST",
+					headers: { origin },
+				}),
+			)
+		).status,
+	).toBe(404);
+	expect(transfer).not.toHaveBeenCalled();
+	expect(
+		await (
+			await handle(new Request(upload, { method: "POST", headers: { origin } }))
+		).text(),
+	).toBe("ok");
+	media.getContent.mockResolvedValue({
+		status: 206,
+		headers: { "content-type": "video/mp4", "content-range": "bytes 0-1/4" },
+		body: new Blob(["ab"]).stream(),
+	});
+	const response = await handle(
+		new Request(base + content, { headers: { origin, range: "bytes=0-1" } }),
+	);
+	expect(response.status).toBe(206);
+	expect(await response.text()).toBe("ab");
+	expect(media.getContent.mock.calls[0][0].headers?.range).toBe("bytes=0-1");
+});

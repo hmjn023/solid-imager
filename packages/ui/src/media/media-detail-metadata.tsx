@@ -63,7 +63,7 @@ export function MediaDescriptionSection(props: {
 	};
 
 	return (
-		<div class="space-y-2">
+		<div data-media-description="" class="space-y-2">
 			<div class="flex items-start justify-between gap-2">
 				<h2 class="font-semibold text-sm">{t("labels.description")}</h2>
 				<Show when={!props.editing}>
@@ -112,6 +112,7 @@ export function MediaDescriptionSection(props: {
 					<div class="flex flex-col gap-2 @[50rem]/detail:flex-row">
 						<Button
 							aria-busy={saving()}
+							data-description-save=""
 							class="min-h-11 w-full @[50rem]/detail:min-h-8 @[50rem]/detail:w-auto"
 							disabled={saving()}
 							onClick={() => {

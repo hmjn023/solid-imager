@@ -19,6 +19,11 @@ const operations = contractOperations();
 const id = "0190e51c-91cf-7000-8000-000000000001";
 const target = { mediaSourceId: id, mediaId: id };
 const location = { sourceId: id, mediaId: id };
+const transfer = {
+	mediaId: id,
+	targetSourceId: "0190e51c-91cf-7000-8000-000000000002",
+};
+const group = { mediaSourceId: id, mediaIds: [id] };
 const inputs: Record<string, unknown> = {
 	health: undefined,
 	"ai.ccipVectorStatus": target,
@@ -51,6 +56,40 @@ const inputs: Record<string, unknown> = {
 	"jobs.targets": { id },
 	"jobs.types": undefined,
 	"media.getDetails": location,
+	"media.update": { ...location, data: { description: "caption" } },
+	"media.updatePreferences": {
+		...location,
+		data: { rating: 4, favorite: true },
+	},
+	"media.updatePositiveTags": {
+		...target,
+		expected: [],
+		entries: [{ name: "tag", fromDictionary: false }],
+	},
+	"media.sync": { sourceId: id, mediaIds: [id] },
+	"media.delete": location,
+	"media.move": transfer,
+	"media.copy": transfer,
+	"media.bulkMove": { ...group, destinationPath: "album" },
+	"media.bulkMoveToSource": {
+		...group,
+		targetSourceId: transfer.targetSourceId,
+	},
+	"media.bulkCopyToSource": {
+		...group,
+		targetSourceId: transfer.targetSourceId,
+	},
+	"media.bulkDelete": group,
+	"tags.dictionarySearch": { query: "tag", offset: 0 },
+	"tags.dictionaryDetail": { name: "tag" },
+	"presets.create": {
+		name: "probe",
+		value: { type: "group", operator: "and", children: [] },
+	},
+	"presets.get": { id: 1 },
+	"presets.getByName": { name: "probe" },
+	"presets.update": { id: 1, data: { name: "renamed" } },
+	"presets.delete": { id: 1 },
 	"media.getRelated": location,
 	"media.recordView": { ...location, viewId: id },
 	"media.search": {
@@ -72,6 +111,113 @@ const inputs: Record<string, unknown> = {
 	"sources.update": { id, data: { name: "probe", description: null } },
 	"tags.list": undefined,
 	"thumbnails.generate": { sourceId: id },
+	"ai.changeRegion": { id, mediaId: id, revision: 1, action: "view" },
+	"ai.detectAndCropCharacters": { mediaId: id },
+	"ai.health": undefined,
+	"ai.materializeRegion": { id, mediaId: id, revision: 1, transparent: false },
+	"ai.offload": {},
+	"ai.queueRegionTags": { targets: [{ id, mediaId: id, revision: 1 }] },
+	"ai.regionSimilarityStatus": { id, mediaId: id },
+	"ai.regionTargets": { kind: "tag", query: "test" },
+	"ai.renderRegion": { id, mediaId: id, revision: 1, transparent: false },
+	"ai.searchRegions": {
+		favorite: false,
+		offset: 0,
+		rating: 0,
+		sameRegion: false,
+		targets: [],
+	},
+	"ai.similarRegions": { id, mediaId: id, revision: 1, topK: 4 },
+	"ai.tag": target,
+	"ai.tagOppaiOracle": target,
+	"authors.beginAccountVerification": {
+		authorId: id,
+		username: "probe",
+		accountId: null,
+	},
+	"authors.confirmAccountVerification": { verificationId: id },
+	"authors.correctMedia": {
+		sourceAuthorId: id,
+		targetAuthorId: null,
+		mediaIds: [id],
+	},
+	"authors.create": { name: "test" },
+	"authors.getAccountVerification": { verificationId: id },
+	"authors.listMedia": { authorId: id },
+	"authors.merge": {
+		sourceAuthorId: id,
+		targetAuthorId: transfer.targetSourceId,
+	},
+	"authors.submitAccountVerification": {
+		verificationId: id,
+		profile: { username: "probe", displayName: "probe", remoteId: "123" },
+	},
+	"authors.updateName": { id, name: "test" },
+	"categories.create": { name: "test" },
+	"categories.delete": { id },
+	"categories.get": { id },
+	"categories.list": undefined,
+	"categories.update": { id, data: { name: "test" } },
+	"characters.addToMedia": { mediaId: id, characterId: id },
+	"characters.clusteringGroups": { runId: id },
+	"characters.clusteringMedia": { runId: id, clusterId: 1 },
+	"characters.clusteringRuns": undefined,
+	"characters.create": { name: "test" },
+	"characters.delete": { id },
+	"characters.get": { id },
+	"characters.listForMedia": { mediaId: id },
+	"characters.removeFromMedia": { mediaId: id, characterId: id },
+	"characters.startClustering": {},
+	"characters.update": { id, data: { name: "test" } },
+	"config.get": undefined,
+	"config.update": { logging: { level: "info" } },
+	"danbooru.getPost": { id: 1 },
+	"danbooru.search": {},
+	"danbooru.suggestTags": { query: "cat" },
+	"directories.create": { sourceId: id, path: "", name: "test" },
+	"directories.delete": { sourceId: id, path: "test" },
+	"directories.list": { sourceId: id, path: "test" },
+	"directories.rename": { sourceId: id, oldPath: "a", newPath: "b" },
+	"downloads.start": {
+		mediaSourceId: id,
+		items: [{ targetUrl: "https://example.org/a.png" }],
+	},
+	"imports.bulkAdd": { items: [{ targetUrl: "https://example.org/a.png" }] },
+	"imports.cancel": { jobIds: [id] },
+	"imports.countPending": undefined,
+	"imports.existingRequestIds": { jobIds: [id] },
+	"imports.listPending": undefined,
+	"imports.process": { jobIds: [id], targetSourceId: id },
+	"ips.addToMedia": { mediaId: id, ipId: id },
+	"ips.create": { name: "test" },
+	"ips.delete": { id },
+	"ips.get": { id },
+	"ips.listForMedia": { mediaId: id },
+	"ips.removeFromMedia": { mediaId: id, ipId: id },
+	"ips.update": { id, data: { name: "test" } },
+	"media.bulkEdit": { ...group, updates: { description: "new" } },
+	"media.bulkTag": { ...group, tagsToAdd: [id], tagsToRemove: [] },
+	"media.findDuplicates": undefined,
+	"media.get": location,
+	"media.getTags": location,
+	"media.reserveUploads": { sourceId: id, filenames: ["a.png"] },
+	"media.statistics": {},
+	"projects.addToMedia": { mediaId: id, projectId: id },
+	"projects.delete": { id },
+	"projects.removeFromMedia": { mediaId: id, projectId: id },
+	"projects.update": { id, data: { name: "test" } },
+	"sources.enqueueExport": { id },
+	"sources.get": { id },
+	"sources.status": { id },
+	"tags.create": { name: "test" },
+	"tags.delete": { id },
+	"tags.dictionaryLegacy": {},
+	"tags.dictionaryMigrate": { sourceName: "old", tagId: id, target: "new" },
+	"tags.dictionaryRefresh": undefined,
+	"tags.dictionaryStatus": undefined,
+	"tags.get": { id },
+	"tags.update": { id, data: { name: "test" } },
+	"thumbnails.clear": { sourceId: id },
 };
 
 it("keeps the reviewed desktop inventory in sync with the shared contract", () => {
@@ -99,9 +245,12 @@ it("detects removed and newly introduced operations", () => {
 	expect(() =>
 		renderInventory(operations.filter((key) => key !== "media.search")),
 	).toThrow("media.search");
-	expect(renderInventory([...operations, "media.future"])).toContain(
-		"`media.future`",
+	expect(() => renderInventory([...operations, "media.future"])).toThrow(
+		"Unclassified IPC operations: media.future",
 	);
+	expect(() =>
+		renderInventory(operations.filter((key) => key !== "utils.fetchUrl")),
+	).toThrow("obsolete IPC priority: utils.fetchUrl");
 });
 
 it("routes each allowed request to the matching backend procedure and denies all other paths", async () => {

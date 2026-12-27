@@ -38,6 +38,8 @@ export { ugoiraMetadataSchema } from "../domain/media/ugoira-schemas";
 export type { UgoiraMetadata } from "../domain/media/ugoira-schemas";
 export {
 	addMediaRequestSchema,
+	mediaPreferencesPatchSchema,
+	updatePositiveMediaTagsSchema,
 	bulkMediaOperationResultSchema,
 	bulkMediaItemResultSchema,
 	downloadItemSchema,

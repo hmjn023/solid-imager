@@ -14,6 +14,8 @@ declare module "electrobun/bun/browser-view" {
 		static defineRPC(config: {
 			handlers: {
 				requests: {
+					connection: import("@solid-imager/core/contract").DesktopBridge["connection"];
+					openExternal(url: string): Promise<void>;
 					models: import("@solid-imager/core/contract").DesktopBridge["models"];
 					addLocalFolder: import("@solid-imager/core/contract").DesktopBridge["addLocalFolder"];
 					addProbeImage(): Promise<void>;
@@ -34,6 +36,9 @@ declare module "electrobun/bun/browser-view" {
 		}): {
 			proxy: {
 				send: {
+					importEvent(
+						event: import("@solid-imager/core/events").ImportEvent,
+					): void;
 					jobEvent(event: import("@solid-imager/core/events").JobEvent): void;
 					sourceEvent(
 						event: import("@solid-imager/core/events").SourceEvent,
@@ -65,6 +70,9 @@ declare module "electrobun/view" {
 			maxRequestTime: number;
 			handlers: {
 				messages: {
+					importEvent(
+						event: import("@solid-imager/core/events").ImportEvent,
+					): void;
 					jobEvent(event: import("@solid-imager/core/events").JobEvent): void;
 					sourceEvent(
 						event: import("@solid-imager/core/events").SourceEvent,
@@ -74,6 +82,8 @@ declare module "electrobun/view" {
 		}): {
 			proxy: {
 				request: {
+					connection: import("@solid-imager/core/contract").DesktopBridge["connection"];
+					openExternal(url: string): Promise<void>;
 					models: import("@solid-imager/core/contract").DesktopBridge["models"];
 					addLocalFolder(
 						input: undefined,

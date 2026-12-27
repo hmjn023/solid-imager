@@ -13,7 +13,7 @@ import { API_PREFIX } from "@solid-imager/core/http";
 import { handleMcpRequest } from "../mcp/http-handler";
 import { appRouter } from "@solid-imager/backend/api/app-router";
 import { API_ERROR_STATUS } from "./http-errors";
-import { API_PUBLIC_ORIGIN } from "./public-origin";
+import { API_PUBLIC_ORIGIN, canSendWriteRequest } from "./public-origin";
 
 interface ApiContext extends ResponseHeadersHandlerPluginContext {
 	initialize: () => void;
@@ -21,20 +21,6 @@ interface ApiContext extends ResponseHeadersHandlerPluginContext {
 	headers: Headers;
 	mediaOrigin: string;
 	pixivAuthorization?: string;
-}
-
-function canSendWriteRequest(request: Request, requestOrigin: string): boolean {
-	const origin = request.headers.get("origin");
-	const site = request.headers.get("sec-fetch-site");
-	// A Chrome extension with host permission can already send requests to this server.
-	if (origin && /^chrome-extension:\/\/[a-p]{32}$/.test(origin)) return true;
-	if (site === "cross-site" || site === "same-site") return false;
-	return (
-		site === "same-origin" ||
-		origin === null ||
-		origin === API_PUBLIC_ORIGIN ||
-		origin === requestOrigin
-	);
 }
 
 const REVALIDATABLE_READS =

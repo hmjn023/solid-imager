@@ -71,7 +71,7 @@ export function WorkspaceSetupFrame(props: ParentProps) {
 }
 
 /**
- * The shared workspace frame used by the web and Tauri clients.
+ * The shared workspace frame used by the web and Desktop SPA clients.
  *
  * Source fetching and mutations stay in each app's adapter. The shell owns the
  * presentation state (sidebar, mobile drawer, command palette, shortcuts, and

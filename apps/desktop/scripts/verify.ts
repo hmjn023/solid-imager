@@ -10,7 +10,6 @@ const archive = join(
 );
 const home = mkdtempSync(join(tmpdir(), "solid-imager-probe-"));
 const env: NodeJS.ProcessEnv = {
-	HOME: home,
 	PATH: "/usr/bin:/bin",
 	LANG: "C.UTF-8",
 };
@@ -27,7 +26,10 @@ const options = {
 try {
 	execFileSync("tar", ["-xzf", archive], options);
 	// Install without a display so the installer won't launch a second instance.
-	execFileSync(join(home, "installer"), [], options);
+	execFileSync(join(home, "installer"), [], {
+		...options,
+		env: { ...env, HOME: home },
+	});
 	const launcher = join(
 		home,
 		".local/share/dev.solid-imager.probe/stable/app/bin/launcher",
@@ -43,6 +45,10 @@ try {
 			env: {
 				...env,
 				SOLID_IMAGER_VERIFY: "1",
+				SOLID_IMAGER_VERIFY_ROOT: home,
+				XDG_CACHE_HOME: join(home, ".cache"),
+				XDG_DATA_HOME: join(home, ".local/share"),
+				XDG_CONFIG_HOME: join(home, ".config"),
 				...(ai && {
 					SOLID_IMAGER_VERIFY_AI: "1",
 					SOLID_IMAGER_VERIFY_SEARCH: search ? "1" : "0",
@@ -64,6 +70,8 @@ try {
 		const report: unknown = await Bun.file(result).json();
 		assert(typeof report === "object" && report !== null && "phase" in report);
 		assert.equal(report.phase, phase);
+		assert("edits" in report && report.edits === true);
+		assert("workflows" in report && report.workflows === true);
 		if (search) {
 			assert("search" in report && report.search);
 			if (phase === "write") ranking = report.search;

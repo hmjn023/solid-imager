@@ -19,6 +19,13 @@ export interface DesktopBridge {
 			status: "missing" | "downloading" | "ready" | "failed";
 		}[]
 	>;
+	readonly connection: (
+		command:
+			| { action: "load" | "connect" }
+			| { action: "save"; json: string }
+			| { action: "health"; url: string },
+	) => Promise<string>;
+	readonly openExternal: (url: string) => Promise<void>;
 	readonly addLocalFolder: () => Promise<
 		"added" | "existing" | "cancelled" | "failed"
 	>;
@@ -27,10 +34,17 @@ export interface DesktopBridge {
 	) => () => void;
 	readonly mediaBase: Promise<string>;
 	readonly client: AppContractClient;
+	readonly verifyRemote?: (
+		id: string,
+		projects: DesktopQueries["projects"],
+		client: AppContractClient,
+		base: string,
+	) => void;
 	readonly verify?: (queries: DesktopQueries) => void;
 }
 
 export interface DesktopQueries {
+	client: AppContractClient;
 	openModels: () => Promise<void>;
 	projects: () => ReturnType<AppContractClient["projects"]["list"]>;
 	sources: () => ReturnType<AppContractClient["sources"]["list"]>;

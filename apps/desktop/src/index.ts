@@ -1,5 +1,7 @@
+import { isRecord } from "@solid-imager/core/utils";
+import { createDesktopHttp } from "@solid-imager/backend/api/desktop-http";
 import { startMediaServer } from "./media-server";
-import { writeProbeImage } from "./fixtures";
+import { startConnectionProbe, writeProbeImage } from "./fixtures";
 import { defaultAppConfig } from "@solid-imager/core/config";
 import { runWebView, VIEW_URL } from "./window";
 import { PGlite } from "@electric-sql/pglite";
@@ -9,8 +11,9 @@ import { db as database } from "@solid-imager/backend/db";
 import { existsSync } from "node:fs";
 import sharp from "sharp";
 import { strict as assert } from "node:assert";
+import { createConnections } from "./connections";
 import { join } from "node:path";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 
 export async function runDesktop(directory: string, verify: boolean) {
 	await mkdir(directory, { recursive: true });
@@ -48,13 +51,22 @@ export async function runDesktop(directory: string, verify: boolean) {
 		);
 	await migratePglite(data, join(import.meta.dir, "../drizzle"));
 	const backend = createBackend();
+	let probe: Awaited<ReturnType<typeof startConnectionProbe>> | undefined;
 	let media: ReturnType<typeof startMediaServer> | undefined;
 	try {
 		await backend.start();
 		assert(existsSync(lock));
-		media = startMediaServer(backend.client.media);
+		const connections = createConnections(
+			directory,
+			verify ? join(directory, "tauri-settings.json") : undefined,
+		);
+		media = startMediaServer(
+			backend.client.media,
+			createDesktopHttp(),
+			connections.forward,
+		);
 		if (!verify) {
-			await runWebView(backend.client, media.base);
+			await runWebView(backend.client, media.base, connections.connection);
 			return;
 		}
 		const db = database.$client;
@@ -73,9 +85,41 @@ export async function runDesktop(directory: string, verify: boolean) {
 			FROM probe.images WHERE id = 1
 		`);
 		const library = join(directory, "library");
+		if (!rows.length) probe = await startConnectionProbe(directory);
 		if (!rows.length) await writeProbeImage(library, "lagoon");
-		const report = await runWebView(backend.client, media.base, library);
+		const report = await runWebView(
+			backend.client,
+			media.base,
+			connections.connection,
+			library,
+			Boolean(probe),
+		);
 		assert(report);
+		if (probe) {
+			for (const hit of ["A/projects", "B/projects", "offline"])
+				assert(probe.hits.has(hit), hit);
+			console.log("PASS remote A → B → offline → local");
+		}
+		const settings: unknown = JSON.parse(
+			await connections.connection({ action: "load" }),
+		);
+		assert(
+			isRecord(settings) &&
+				settings.activeServerId === null &&
+				Array.isArray(settings.servers),
+		);
+		assert.equal(settings.servers.length, 3);
+		assert.deepEqual(
+			(await readdir(library)).filter((file) => file.endsWith(".png")).sort(),
+			["lagoon.png", "sunset.png"],
+		);
+		for (const index of [1, 2]) {
+			const files = await readdir(library + "-transfer-" + index, {
+				recursive: true,
+			});
+			assert(!files.some((file) => file.endsWith(".png")));
+			if (index === 1) assert(files.includes("album"));
+		}
 
 		assert.equal(report.url, VIEW_URL);
 		assert.equal(report.sources, 1);
@@ -112,6 +156,7 @@ export async function runDesktop(directory: string, verify: boolean) {
 		};
 	} finally {
 		try {
+			await probe?.stop();
 			await media?.close();
 		} finally {
 			await backend.close();

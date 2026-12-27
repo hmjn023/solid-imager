@@ -26,7 +26,7 @@ import {
 } from "./support/api";
 
 // Each case owns its viewer routes and browser session. Only production
-// provisions a separate import queue per Web worker. Tauri stays serial.
+// provisions a separate import queue per Web worker. Desktop SPA stays serial.
 if (process.env.E2E_MODE === "production") {
 	test.describe.configure({ mode: "parallel" });
 }
@@ -153,10 +153,11 @@ function waitForViewerSearch(
 	});
 }
 
-test("switches the same canonical tag between viewers, chooses a pixiv name and imports the selected page @mobile-only @tauri", async ({
+test("switches the same canonical tag between viewers, chooses a pixiv name and imports the selected page @mobile-only @desktop-spa", async ({
 	page,
 }, info) => {
-	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
+	const path = (s: string) =>
+		info.project.name === "desktop-spa" ? "/#" + s : s;
 	await mockPixivImage(page);
 	const requests: (typeof viewerRequestSchema.infer)[] = [];
 	await routeViewer(page, async (route, procedure) => {
@@ -193,7 +194,7 @@ test("switches the same canonical tag between viewers, chooses a pixiv name and 
 		await route.fulfill({ json: result });
 	});
 	await page.goto(path("/danbooru"));
-	if (info.project.name !== "tauri") await waitForAppHydration(page);
+	if (info.project.name !== "desktop-spa") await waitForAppHydration(page);
 	const input = page.getByRole("combobox", { name: "Danbooru を検索" });
 	await input.fill("land");
 	await page.getByRole("option", { name: /landscape/ }).click();
@@ -286,10 +287,13 @@ test("reuses matching tag suggestions during delayed completion in both viewers"
 			json: names.map((name) => ({ name, category: 0, postCount: 20 })),
 		});
 	});
-	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru", {
-		waitUntil: "domcontentloaded",
-	});
-	if (info.project.name !== "tauri") await waitForAppHydration(page);
+	await page.goto(
+		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
+		{
+			waitUntil: "domcontentloaded",
+		},
+	);
+	if (info.project.name !== "desktop-spa") await waitForAppHydration(page);
 	const hair = page.getByRole("option", { name: /blue_hair/ });
 	const sky = page.getByRole("option", { name: /blue_sky/ });
 	const headwear = page.getByRole("option", { name: /blue_headwear/ });
@@ -355,7 +359,7 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 		.route("https://www.pixiv.net/**", (route) =>
 			route.fulfill({ contentType: "text/html", body: "<title>pixiv</title>" }),
 		);
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	await expect(
 		page.getByText("別のランキングを選ぶか、タグで作品を検索してください。"),
 	).toBeVisible();
@@ -458,7 +462,7 @@ test("switches Pixiv rankings and followed works and removes applied tags with o
 		else result = [];
 		await route.fulfill({ json: result });
 	});
-	const path = info.project.name === "tauri" ? "/#/pixiv" : "/pixiv";
+	const path = info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv";
 	await page.goto(path);
 	const feed = page.getByRole("combobox", { name: "表示する作品" });
 	await feed.click();
@@ -563,7 +567,9 @@ test("keeps Danbooru and Pixiv applied tags and drafts separate across navigatio
 		});
 	});
 	const initial = waitForViewerSearch(page, "danbooru", "");
-	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
+	await page.goto(
+		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
+	);
 	const danbooru = page.getByRole("combobox", { name: "Danbooru を検索" });
 	const pixiv = page.getByRole("combobox", { name: "pixiv を検索" });
 	const chip = (tag: string) =>
@@ -677,7 +683,7 @@ test("browses private Pixiv bookmarks by tag, opens a work and restores the sele
 		}
 		await route.fulfill({ json: result });
 	});
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	const feed = page.getByRole("combobox", { name: "表示する作品" });
 	const bookmarks = page.getByRole("option", {
 		name: "ブックマーク",
@@ -796,7 +802,7 @@ test("adds and removes a Pixiv bookmark from the artwork and refreshes the list"
 		}
 		return route.fulfill({ json: result });
 	});
-	const path = info.project.name === "tauri" ? "/#/pixiv" : "/pixiv";
+	const path = info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv";
 	const artworkLink = page.getByRole("link", { name: "海の風景 を開く" });
 	await page.goto(path);
 	await artworkLink.click();
@@ -878,7 +884,7 @@ test("restores expanded related works and scroll position on Back and Forward", 
 		});
 	});
 	await page.goto(
-		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
+		info.project.name === "desktop-spa" ? "/#/pixiv/123" : "/pixiv/123",
 	);
 	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
@@ -989,7 +995,7 @@ test("shows Pixiv related works offline before the first load and retains cached
 			json: { posts: [relatedCard], nextIds: [457] },
 		});
 	});
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
 	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
@@ -1066,7 +1072,8 @@ test("loads more related works in batches and retries the same cursor", async ({
 			json: { posts: [card(500), ...ids.map(card)], nextIds: [] },
 		});
 	});
-	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
+	const path = (s: string) =>
+		info.project.name === "desktop-spa" ? "/#" + s : s;
 	await page.goto(path("/pixiv/123"));
 	await selectRelatedMediaTab(page);
 	const related = page.getByRole("region", { name: "関連作品", exact: true });
@@ -1147,7 +1154,7 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 		});
 	});
 	const path = (value: string) =>
-		info.project.name === "tauri" ? "/#" + value : value;
+		info.project.name === "desktop-spa" ? "/#" + value : value;
 	await page.goto(path("/about"));
 	await navigateTo(page, "pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
@@ -1205,7 +1212,8 @@ test("opens the author's works inside Pixiv and restores them after reload", asy
 			},
 		});
 	});
-	const path = (s: string) => (info.project.name === "tauri" ? "/#" + s : s);
+	const path = (s: string) =>
+		info.project.name === "desktop-spa" ? "/#" + s : s;
 	await page.goto(path("/pixiv"));
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
 	await page
@@ -1258,7 +1266,7 @@ test("loads the Pixiv preview until original quality is requested", async ({
 			originals.push(request.url());
 	});
 	await page.goto(
-		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
+		info.project.name === "desktop-spa" ? "/#/pixiv/123" : "/pixiv/123",
 	);
 	const img = page.getByRole("img", { name: artwork.title, exact: true });
 	const toggle = page.getByRole("menuitemcheckbox", { name: "原寸画像を表示" });
@@ -1309,7 +1317,7 @@ test("searches for the exact artwork tag from Pixiv detail", async ({
 		});
 	});
 	await page.goto(
-		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
+		info.project.name === "desktop-spa" ? "/#/pixiv/123" : "/pixiv/123",
 	);
 	await page
 		.getByRole("button", { name: `「${tag}」で検索`, exact: true })
@@ -1364,7 +1372,9 @@ for (const action of ["author", "tag"] as const) {
 				},
 			});
 		});
-		await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+		await page.goto(
+			info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv",
+		);
 		await page.getByRole("link", { name: "海の風景 を開く" }).click();
 		await page
 			.getByRole("button", {
@@ -1417,7 +1427,7 @@ test("reapplies Pixiv search history with operators and exact tags after reload"
 	await routeApi(page, "viewer/suggestTags", (route) =>
 		route.fulfill({ json: [] }),
 	);
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	const open = () => openPixivAction(page, "検索履歴");
 	const dialog = page.getByRole("dialog", { name: "検索履歴", exact: true });
 	const empty = dialog.getByText("検索履歴はありません", { exact: true });
@@ -1507,7 +1517,7 @@ test("reopens recent Pixiv works in order and clears the saved viewing history",
 			json: { posts: id === artwork.id ? [related] : [], nextIds: [] },
 		});
 	});
-	const path = info.project.name === "tauri" ? "/#/pixiv" : "/pixiv";
+	const path = info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv";
 	await page.goto(path);
 	const open = () => openPixivAction(page, "最近見た作品");
 	const history = page.getByRole("dialog", {
@@ -1571,7 +1581,7 @@ test("reads Pixiv pages vertically, jumps by thumbnail and resumes after reload 
 		})),
 	});
 	await mockPixivDetail(page, work);
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
 
 	const open = page.getByRole("button", { name: "縦読み", exact: true });
@@ -1631,7 +1641,7 @@ test("queues selected pixiv pages then all remaining originals in the import inb
 	});
 	await mockPixivDetail(page, work);
 	const path = "/pixiv/" + id;
-	await page.goto(info.project.name === "tauri" ? "/#" + path : path);
+	await page.goto(info.project.name === "desktop-spa" ? "/#" + path : path);
 	const detail = page.getByRole("region", { name: "pixiv #" + id });
 	await detail.getByRole("button", { name: "ページを選ぶ" }).click();
 	const checkbox = (number: number) =>
@@ -1695,7 +1705,7 @@ test("queues selected pixiv pages then all remaining originals in the import inb
 	}
 });
 
-test("connects a pixiv account, restores it on reload and removes private results on logout @tauri", async ({
+test("connects a pixiv account, restores it on reload and removes private results on logout @desktop-spa", async ({
 	page,
 }, info) => {
 	const code = "A".repeat(22),
@@ -1705,9 +1715,9 @@ test("connects a pixiv account, restores it on reload and removes private result
 	let countRestoredChecks = false;
 	const restoredCheck = Promise.withResolvers<void>();
 	const fixtureSession = "123_fixture";
-	if (info.project.name === "tauri") {
+	if (info.project.name === "desktop-spa") {
 		await page.addInitScript(() => {
-			Object.defineProperty(window, "isTauri", { value: true });
+			Object.defineProperty(window, "hasDesktopLogin", { value: true });
 			window.addEventListener(
 				"open_pixiv_login",
 				() => (document.documentElement.dataset.pixivLoginOpened = "true"),
@@ -1767,13 +1777,13 @@ test("connects a pixiv account, restores it on reload and removes private result
 		}
 		await route.fulfill({ json: result });
 	});
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	await expect(
 		page.getByRole("link", { name: "公開作品 を開く" }),
 	).toBeVisible();
 	await openPixivAction(page, "pixiv にログイン");
 	const dialog = page.getByRole("dialog", { name: "pixiv アカウント" });
-	if (info.project.name === "tauri") {
+	if (info.project.name === "desktop-spa") {
 		await dialog
 			.getByRole("button", { name: "公式 pixiv でログイン ↗" })
 			.click();
@@ -1879,7 +1889,7 @@ test("pixiv ugoira switches between the preview and shared video player", async 
 		}),
 	);
 	await page.goto(
-		info.project.name === "tauri" ? "/#/pixiv/123" : "/pixiv/123",
+		info.project.name === "desktop-spa" ? "/#/pixiv/123" : "/pixiv/123",
 	);
 	const detail = page.getByRole("region", { name: "pixiv #123" });
 	await expect(detail.getByRole("img", { name: artwork.title })).toBeVisible();
@@ -1943,7 +1953,7 @@ test("pixiv keeps the ranking on a failed append, retries the same page and star
 			},
 		});
 	});
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	const grid = page.getByRole("region", {
 		name: "メディアグリッド",
 		exact: true,
@@ -1955,7 +1965,7 @@ test("pixiv keeps the ranking on a failed append, retries the same page and star
 	const next = grid.getByRole("link", { name: "作品 201 を開く", exact: true });
 	const scroller = page.locator('[data-media-scroll="pixiv"]');
 	await expect(first).toBeVisible();
-	if (info.project.name !== "tauri") await waitForAppHydration(page);
+	if (info.project.name !== "desktop-spa") await waitForAppHydration(page);
 	await scroller.evaluate(
 		() =>
 			new Promise<void>((resolve) =>
@@ -2071,7 +2081,7 @@ test("a late 401 from a closed pixiv viewer preserves its replacement session", 
 		).toBeVisible();
 		await page.keyboard.press("Escape");
 	};
-	await page.goto(info.project.name === "tauri" ? "/#/pixiv" : "/pixiv");
+	await page.goto(info.project.name === "desktop-spa" ? "/#/pixiv" : "/pixiv");
 	await login();
 	await page.reload();
 	await oldCheckStarted.promise;

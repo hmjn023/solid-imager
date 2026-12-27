@@ -18,6 +18,7 @@ import { ConfigScreen } from "./config-screen";
 import type { ConfigStateScreenProps as ConfigStateScreenBaseProps } from "./config-state-screen.types";
 
 export type ConfigStateScreenProps = ConfigStateScreenBaseProps & {
+	localModels?: () => import("@solidjs/web").JSX.Element;
 	checkAiHealth: () => Promise<AiHealthResponse>;
 };
 
@@ -37,6 +38,7 @@ export function ConfigStateScreen(props: ConfigStateScreenProps) {
 				<Match when={props.data}>
 					{(data) => (
 						<ConfigScreen
+							localModels={props.localModels}
 							checkAiHealth={props.checkAiHealth}
 							class={props.class}
 							data={data()}

@@ -50,6 +50,7 @@ import { StorageConfigSection } from "./config/storage-section";
 import { McpPublicationSettings } from "./mcp-publication-settings";
 
 export type ConfigScreenProps = {
+	localModels?: () => JSX.Element;
 	checkAiHealth: () => Promise<AiHealthResponse>;
 	class?: string;
 	data: AppConfig;
@@ -65,7 +66,9 @@ const CONFIG_TWO_PANE_MIN_WIDTH_REM = 48;
 export function ConfigScreen(props: ConfigScreenProps) {
 	const queryClient = useQueryClient();
 	const [isDesktop, setIsDesktop] = createSignal(true);
-	const [activeTab, setActiveTab] = createSignal("interface");
+	const [activeTab, setActiveTab] = createSignal(
+		props.localModels ? "ai" : "interface",
+	);
 	let scrollAreaEl: HTMLDivElement | undefined;
 
 	const updateWidth = (width: number) => {
@@ -180,7 +183,7 @@ export function ConfigScreen(props: ConfigScreenProps) {
 						value={activeTab()}
 						variant={isDesktop() ? "segmented" : "underline"}
 					>
-						<ConfigSidebar form={form} />
+						<ConfigSidebar local={Boolean(props.localModels)} form={form} />
 
 						<div class="min-w-0 flex-1 space-y-6 px-3 py-4 sm:px-4 @3xl/config:p-0">
 							{props.statusBanner}
@@ -196,6 +199,7 @@ export function ConfigScreen(props: ConfigScreenProps) {
 							</TabsContent>
 							<TabsContent class="mt-0" value="ai">
 								<AiConfigSection
+									localModels={props.localModels}
 									aiHealth={aiHealth}
 									aiHealthError={aiHealthError}
 									baselineAi={baselineAi}

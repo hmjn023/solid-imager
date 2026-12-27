@@ -81,6 +81,7 @@
     "yauzl": "^3.4.0"
   },
   "devDependencies": {
+    "@solid-imager/desktop-spa": "workspace:*",
     "@ark/aot": "3.0.11",
     "@fontsource/noto-sans": "5.3.1",
     "@playwright/test": "^1.66.1",

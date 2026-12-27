@@ -129,7 +129,9 @@ test("Danbooru video imports preserve the original and metadata after navigation
 			contentType: "video/webm",
 		}),
 	);
-	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
+	await page.goto(
+		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
+	);
 	await page
 		.getByRole("link", { name: "Danbooru #101 を開く", exact: true })
 		.click();
@@ -228,7 +230,7 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	});
 	await mockDanbooru(page, [1]);
 	await page.goto(
-		info.project.name === "tauri" ? "/#/danbooru/1420" : "/danbooru/1420",
+		info.project.name === "desktop-spa" ? "/#/danbooru/1420" : "/danbooru/1420",
 	);
 	await expect.poll(() => attempts, { intervals: [100] }).toBe(2);
 	const detail = page.getByRole("region", {
@@ -266,7 +268,7 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	await expect(add).toBeEnabled();
 });
 
-test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobile-only @tauri", async ({
+test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobile-only @desktop-spa", async ({
 	page,
 	browserHealth,
 }, testInfo) => {
@@ -282,7 +284,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 	);
 	const searches = await mockDanbooru(page, [40, 2]);
 	const appPath = (path: string) =>
-		testInfo.project.name === "tauri" ? `/#${path}` : path;
+		testInfo.project.name === "desktop-spa" ? `/#${path}` : path;
 	const menu = page.getByRole("button", {
 		name: "メニューを開く",
 		exact: true,
@@ -526,7 +528,9 @@ test("the collection restores the second-page tile on Back and reload and can sc
 	if (viewport && viewport.width >= 1024)
 		await page.setViewportSize({ ...viewport, height: 520 });
 	const searches = await mockDanbooru(page);
-	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
+	await page.goto(
+		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
+	);
 	const grid = page.getByRole("region", {
 		name: "メディアグリッド",
 		exact: true,
@@ -584,7 +588,7 @@ test(
 		await page.setViewportSize({ width: 1024, height: 520 });
 		const searches = await mockDanbooru(page, [40, 40, 40, 39], true);
 		await page.goto(
-			info.project.name === "tauri" ? "/#/danbooru" : "/danbooru",
+			info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
 		);
 		const grid = page.getByRole("region", {
 			name: "メディアグリッド",
@@ -636,7 +640,7 @@ test("Danbooru recovers failed requests without losing search input", async ({
 		else await route.fallback();
 	});
 	await page.goto(
-		testInfo.project.name === "tauri" ? "/#/danbooru" : "/danbooru",
+		testInfo.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
 	);
 	await expect(
 		page
@@ -661,7 +665,9 @@ test("the shared search field completes a tag at the caret and submits the full 
 	page,
 }, info) => {
 	const searches = await mockDanbooru(page, [1]);
-	await page.goto(info.project.name === "tauri" ? "/#/danbooru" : "/danbooru");
+	await page.goto(
+		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
+	);
 	await expect(
 		page.getByRole("link", { name: "Danbooru #101 を開く" }),
 	).toBeVisible();

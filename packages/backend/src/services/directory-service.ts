@@ -1,3 +1,4 @@
+import { LocalDriver } from "../storage/local";
 import { MediaSourceService } from "./media-source-service";
 import { getDriver } from "../storage/factory";
 
@@ -38,7 +39,9 @@ export const DirectoryService = {
 			throw new Error("Media source not found");
 		}
 		const driver = getDriver(source);
-		const fullPath = `${directoryData.path}/${directoryData.name}`;
+		const fullPath = [directoryData.path, directoryData.name]
+			.filter(Boolean)
+			.join("/");
 		await driver.createDirectory(fullPath);
 		return { success: true, fullPath };
 	},
@@ -53,15 +56,16 @@ export const DirectoryService = {
 	async deleteDirectory(
 		mediaSourceId: string,
 		directoryPath: string,
-		_force?: boolean,
+		force?: boolean,
 	) {
 		const [source] = await MediaSourceService.fetchSourceById(mediaSourceId);
 		if (!source) {
 			throw new Error("Media source not found");
 		}
 		const driver = getDriver(source);
-		// Driver delete might need to handle force/recursive
-		await driver.delete(directoryPath);
+		if (!(driver instanceof LocalDriver))
+			throw new Error("Local directory required");
+		await driver.removeDirectory(directoryPath, force);
 		return { success: true, path: directoryPath };
 	},
 
@@ -82,7 +86,9 @@ export const DirectoryService = {
 			throw new Error("Media source not found");
 		}
 		const driver = getDriver(source);
-		await driver.rename(directoryData.oldPath, directoryData.newPath);
+		if (!(driver instanceof LocalDriver))
+			throw new Error("Local directory required");
+		await driver.renameDirectory(directoryData.oldPath, directoryData.newPath);
 		return {
 			success: true,
 			oldPath: directoryData.oldPath,

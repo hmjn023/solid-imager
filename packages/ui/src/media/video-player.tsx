@@ -28,7 +28,7 @@ interface VideoPlayerProps {
 	onError?: () => void;
 }
 
-/** Shared playback UI for the Web and Tauri media viewers. */
+/** Shared playback UI for the Web and Desktop SPA media viewers. */
 export function VideoPlayer(props: VideoPlayerProps) {
 	const [controlsReady, setControlsReady] = createSignal(false);
 	const [isLooping, setIsLooping] = createSignal(true);

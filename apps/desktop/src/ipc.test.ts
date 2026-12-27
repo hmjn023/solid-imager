@@ -1,11 +1,65 @@
 import { ORPCError } from "@orpc/client";
 import { describe, expect, it, vi } from "vitest";
 import { createApiHandler } from "./dispatch";
-import { createDesktopClient, type DesktopClient } from "./ipc";
+import { defaultAppConfig } from "@solid-imager/core/config";
+import {
+	createDesktopClient,
+	createImportEvents,
+	type DesktopClient,
+} from "./ipc";
 
 function setup() {
 	const backend = {
+		imports: {
+			process: vi.fn<DesktopClient["imports"]["process"]>(),
+			listPending: vi.fn<DesktopClient["imports"]["listPending"]>(),
+			existingRequestIds:
+				vi.fn<DesktopClient["imports"]["existingRequestIds"]>(),
+			countPending: vi.fn<DesktopClient["imports"]["countPending"]>(),
+			cancel: vi.fn<DesktopClient["imports"]["cancel"]>(),
+			bulkAdd: vi.fn<DesktopClient["imports"]["bulkAdd"]>(),
+		},
+		downloads: {
+			start: vi.fn<DesktopClient["downloads"]["start"]>(),
+		},
+		directories: {
+			rename: vi.fn<DesktopClient["directories"]["rename"]>(),
+			list: vi.fn<DesktopClient["directories"]["list"]>(),
+			delete: vi.fn<DesktopClient["directories"]["delete"]>(),
+			create: vi.fn<DesktopClient["directories"]["create"]>(),
+		},
+		danbooru: {
+			suggestTags: vi.fn<DesktopClient["danbooru"]["suggestTags"]>(),
+			search: vi.fn<DesktopClient["danbooru"]["search"]>(),
+			getPost: vi.fn<DesktopClient["danbooru"]["getPost"]>(),
+		},
+		config: {
+			update: vi.fn<DesktopClient["config"]["update"]>(),
+			get: vi.fn<DesktopClient["config"]["get"]>(),
+		},
+		categories: {
+			update: vi.fn<DesktopClient["categories"]["update"]>(),
+			list: vi.fn<DesktopClient["categories"]["list"]>(),
+			get: vi.fn<DesktopClient["categories"]["get"]>(),
+			delete: vi.fn<DesktopClient["categories"]["delete"]>(),
+			create: vi.fn<DesktopClient["categories"]["create"]>(),
+		},
 		ai: {
+			tagOppaiOracle: vi.fn<DesktopClient["ai"]["tagOppaiOracle"]>(),
+			tag: vi.fn<DesktopClient["ai"]["tag"]>(),
+			similarRegions: vi.fn<DesktopClient["ai"]["similarRegions"]>(),
+			searchRegions: vi.fn<DesktopClient["ai"]["searchRegions"]>(),
+			renderRegion: vi.fn<DesktopClient["ai"]["renderRegion"]>(),
+			regionTargets: vi.fn<DesktopClient["ai"]["regionTargets"]>(),
+			regionSimilarityStatus:
+				vi.fn<DesktopClient["ai"]["regionSimilarityStatus"]>(),
+			queueRegionTags: vi.fn<DesktopClient["ai"]["queueRegionTags"]>(),
+			offload: vi.fn<DesktopClient["ai"]["offload"]>(),
+			materializeRegion: vi.fn<DesktopClient["ai"]["materializeRegion"]>(),
+			health: vi.fn<DesktopClient["ai"]["health"]>(),
+			detectAndCropCharacters:
+				vi.fn<DesktopClient["ai"]["detectAndCropCharacters"]>(),
+			changeRegion: vi.fn<DesktopClient["ai"]["changeRegion"]>(),
 			scanBatchTaggingTargets:
 				vi.fn<DesktopClient["ai"]["scanBatchTaggingTargets"]>(),
 			startBatchTagging: vi.fn<DesktopClient["ai"]["startBatchTagging"]>(),
@@ -24,6 +78,25 @@ function setup() {
 			listRegions: vi.fn<DesktopClient["ai"]["listRegions"]>(),
 		},
 		media: {
+			statistics: vi.fn<DesktopClient["media"]["statistics"]>(),
+			reserveUploads: vi.fn<DesktopClient["media"]["reserveUploads"]>(),
+			getTags: vi.fn<DesktopClient["media"]["getTags"]>(),
+			get: vi.fn<DesktopClient["media"]["get"]>(),
+			findDuplicates: vi.fn<DesktopClient["media"]["findDuplicates"]>(),
+			bulkTag: vi.fn<DesktopClient["media"]["bulkTag"]>(),
+			bulkEdit: vi.fn<DesktopClient["media"]["bulkEdit"]>(),
+			bulkCopyToSource: vi.fn<DesktopClient["media"]["bulkCopyToSource"]>(),
+			bulkDelete: vi.fn<DesktopClient["media"]["bulkDelete"]>(),
+			bulkMove: vi.fn<DesktopClient["media"]["bulkMove"]>(),
+			bulkMoveToSource: vi.fn<DesktopClient["media"]["bulkMoveToSource"]>(),
+			copy: vi.fn<DesktopClient["media"]["copy"]>(),
+			delete: vi.fn<DesktopClient["media"]["delete"]>(),
+			move: vi.fn<DesktopClient["media"]["move"]>(),
+			sync: vi.fn<DesktopClient["media"]["sync"]>(),
+			update: vi.fn<DesktopClient["media"]["update"]>(),
+			updatePositiveTags: vi.fn<DesktopClient["media"]["updatePositiveTags"]>(),
+			updatePreferences: vi.fn<DesktopClient["media"]["updatePreferences"]>(),
+
 			recordView: vi.fn<DesktopClient["media"]["recordView"]>(),
 			searchSimilar: vi.fn<DesktopClient["media"]["searchSimilar"]>(),
 			searchSemantic: vi.fn<DesktopClient["media"]["searchSemantic"]>(),
@@ -31,16 +104,73 @@ function setup() {
 			getDetails: vi.fn<DesktopClient["media"]["getDetails"]>(),
 			getRelated: vi.fn<DesktopClient["media"]["getRelated"]>(),
 		},
-		tags: { list: vi.fn<DesktopClient["tags"]["list"]>() },
-		authors: { list: vi.fn<DesktopClient["authors"]["list"]>() },
-		presets: { list: vi.fn<DesktopClient["presets"]["list"]>() },
+		tags: {
+			update: vi.fn<DesktopClient["tags"]["update"]>(),
+			get: vi.fn<DesktopClient["tags"]["get"]>(),
+			dictionaryStatus: vi.fn<DesktopClient["tags"]["dictionaryStatus"]>(),
+			dictionaryRefresh: vi.fn<DesktopClient["tags"]["dictionaryRefresh"]>(),
+			dictionaryMigrate: vi.fn<DesktopClient["tags"]["dictionaryMigrate"]>(),
+			dictionaryLegacy: vi.fn<DesktopClient["tags"]["dictionaryLegacy"]>(),
+			delete: vi.fn<DesktopClient["tags"]["delete"]>(),
+			create: vi.fn<DesktopClient["tags"]["create"]>(),
+			dictionaryDetail: vi.fn<DesktopClient["tags"]["dictionaryDetail"]>(),
+			dictionarySearch: vi.fn<DesktopClient["tags"]["dictionarySearch"]>(),
+			list: vi.fn<DesktopClient["tags"]["list"]>(),
+		},
+		authors: {
+			updateName: vi.fn<DesktopClient["authors"]["updateName"]>(),
+			submitAccountVerification:
+				vi.fn<DesktopClient["authors"]["submitAccountVerification"]>(),
+			merge: vi.fn<DesktopClient["authors"]["merge"]>(),
+			listMedia: vi.fn<DesktopClient["authors"]["listMedia"]>(),
+			getAccountVerification:
+				vi.fn<DesktopClient["authors"]["getAccountVerification"]>(),
+			create: vi.fn<DesktopClient["authors"]["create"]>(),
+			correctMedia: vi.fn<DesktopClient["authors"]["correctMedia"]>(),
+			confirmAccountVerification:
+				vi.fn<DesktopClient["authors"]["confirmAccountVerification"]>(),
+			beginAccountVerification:
+				vi.fn<DesktopClient["authors"]["beginAccountVerification"]>(),
+			list: vi.fn<DesktopClient["authors"]["list"]>(),
+		},
+		presets: {
+			create: vi.fn<DesktopClient["presets"]["create"]>(),
+			delete: vi.fn<DesktopClient["presets"]["delete"]>(),
+			get: vi.fn<DesktopClient["presets"]["get"]>(),
+			getByName: vi.fn<DesktopClient["presets"]["getByName"]>(),
+			update: vi.fn<DesktopClient["presets"]["update"]>(),
+			list: vi.fn<DesktopClient["presets"]["list"]>(),
+		},
 		searchSnapshots: {
 			capture: vi.fn<DesktopClient["searchSnapshots"]["capture"]>(),
 			get: vi.fn<DesktopClient["searchSnapshots"]["get"]>(),
 		},
 		health: vi.fn<DesktopClient["health"]>(),
-		ips: { list: vi.fn<DesktopClient["ips"]["list"]>() },
-		characters: { list: vi.fn<DesktopClient["characters"]["list"]>() },
+		ips: {
+			update: vi.fn<DesktopClient["ips"]["update"]>(),
+			removeFromMedia: vi.fn<DesktopClient["ips"]["removeFromMedia"]>(),
+			listForMedia: vi.fn<DesktopClient["ips"]["listForMedia"]>(),
+			get: vi.fn<DesktopClient["ips"]["get"]>(),
+			delete: vi.fn<DesktopClient["ips"]["delete"]>(),
+			create: vi.fn<DesktopClient["ips"]["create"]>(),
+			addToMedia: vi.fn<DesktopClient["ips"]["addToMedia"]>(),
+			list: vi.fn<DesktopClient["ips"]["list"]>(),
+		},
+		characters: {
+			update: vi.fn<DesktopClient["characters"]["update"]>(),
+			startClustering: vi.fn<DesktopClient["characters"]["startClustering"]>(),
+			removeFromMedia: vi.fn<DesktopClient["characters"]["removeFromMedia"]>(),
+			listForMedia: vi.fn<DesktopClient["characters"]["listForMedia"]>(),
+			get: vi.fn<DesktopClient["characters"]["get"]>(),
+			delete: vi.fn<DesktopClient["characters"]["delete"]>(),
+			create: vi.fn<DesktopClient["characters"]["create"]>(),
+			clusteringRuns: vi.fn<DesktopClient["characters"]["clusteringRuns"]>(),
+			clusteringMedia: vi.fn<DesktopClient["characters"]["clusteringMedia"]>(),
+			clusteringGroups:
+				vi.fn<DesktopClient["characters"]["clusteringGroups"]>(),
+			addToMedia: vi.fn<DesktopClient["characters"]["addToMedia"]>(),
+			list: vi.fn<DesktopClient["characters"]["list"]>(),
+		},
 		jobs: {
 			activeBatches: vi.fn<DesktopClient["jobs"]["activeBatches"]>(),
 			badge: vi.fn<DesktopClient["jobs"]["badge"]>(),
@@ -55,14 +185,24 @@ function setup() {
 			cancel: vi.fn<DesktopClient["jobs"]["cancel"]>(),
 			delete: vi.fn<DesktopClient["jobs"]["delete"]>(),
 		},
-		thumbnails: { generate: vi.fn<DesktopClient["thumbnails"]["generate"]>() },
+		thumbnails: {
+			clear: vi.fn<DesktopClient["thumbnails"]["clear"]>(),
+			generate: vi.fn<DesktopClient["thumbnails"]["generate"]>(),
+		},
 		sources: {
+			status: vi.fn<DesktopClient["sources"]["status"]>(),
+			get: vi.fn<DesktopClient["sources"]["get"]>(),
+			enqueueExport: vi.fn<DesktopClient["sources"]["enqueueExport"]>(),
 			update: vi.fn<DesktopClient["sources"]["update"]>(),
 			delete: vi.fn<DesktopClient["sources"]["delete"]>(),
 			sync: vi.fn<DesktopClient["sources"]["sync"]>(),
 			list: vi.fn<DesktopClient["sources"]["list"]>(),
 		},
 		projects: {
+			update: vi.fn<DesktopClient["projects"]["update"]>(),
+			removeFromMedia: vi.fn<DesktopClient["projects"]["removeFromMedia"]>(),
+			delete: vi.fn<DesktopClient["projects"]["delete"]>(),
+			addToMedia: vi.fn<DesktopClient["projects"]["addToMedia"]>(),
 			listForMedia: vi.fn<DesktopClient["projects"]["listForMedia"]>(),
 			list: vi.fn<DesktopClient["projects"]["list"]>(),
 			get: vi.fn<DesktopClient["projects"]["get"]>(),
@@ -98,8 +238,8 @@ describe("WebView IPC", () => {
 		expect(backend.jobs.activeBatches).toHaveBeenCalledWith({});
 		for (const path of [
 			["jobs", "downloadArtifact"],
-			["characters", "create"],
-			["ips", "delete"],
+			["tools", "create_local_source"],
+			["viewer", "issuePixivBrowserCode"],
 		]) {
 			expect(await handle({ path })).toEqual({ ok: false, code: "FORBIDDEN" });
 		}
@@ -128,7 +268,7 @@ describe("WebView IPC", () => {
 			).toEqual({ ok: false, code: "BAD_REQUEST" });
 		}
 		expect(backend.media.search).toHaveBeenCalledTimes(1);
-		for (const name of ["getContent", "getThumbnail", "delete", "update"])
+		for (const name of ["getContent", "getThumbnail", "upload", "headContent"])
 			expect(await handle({ path: ["media", name], input })).toEqual({
 				ok: false,
 				code: "FORBIDDEN",
@@ -272,8 +412,8 @@ describe("WebView IPC", () => {
 		for (const path of [
 			["projects.create"],
 			["projects", "create", "extra"],
-			["projects", "delete"],
-			["config", "get"],
+			["utils", "fetchUrl"],
+			["config", "callWebTool"],
 			["__proto__", "constructor"],
 			[["projects"], "create"],
 		]) {
@@ -292,6 +432,67 @@ describe("WebView IPC", () => {
 		}
 		expect(backend.projects.create).not.toHaveBeenCalled();
 		expect(backend.projects.get).not.toHaveBeenCalled();
+	});
+
+	it("rejects unsafe media edits, transfers, and malformed presets before dispatch", async () => {
+		const { backend, handle } = setup();
+		const sourceId = crypto.randomUUID();
+		const mediaId = crypto.randomUUID();
+		const ref = { sourceId, mediaId };
+		const group = { mediaSourceId: sourceId, mediaIds: [mediaId] };
+		for (const [method, input] of [
+			[
+				"media.update",
+				{ ...ref, data: { description: "ok", filePath: "elsewhere" } },
+			],
+			["media.updatePreferences", { ...ref, data: { rating: 6 } }],
+			["media.updatePreferences", { ...ref, data: { favorite: "false" } }],
+			[
+				"media.updatePositiveTags",
+				{
+					mediaSourceId: sourceId,
+					mediaId,
+					expected: [],
+					entries: [{ name: " ", fromDictionary: false }],
+				},
+			],
+			["media.delete", { ...ref, path: "other" }],
+			["media.bulkDelete", { ...group, mediaIds: [] }],
+			["media.bulkMoveToSource", { ...group, targetSourceId: sourceId }],
+			["media.copy", { mediaId, targetSourceId: "invalid" }],
+			["presets.delete", { id: 0 }],
+			["presets.create", { name: "bad", value: { conditions: [null] } }],
+			["presets.update", { id: 1, data: { name: " " } }],
+		] as const)
+			expect(await handle({ path: method.split("."), input }), method).toEqual({
+				ok: false,
+				code: "BAD_REQUEST",
+			});
+		for (const destinationPath of [
+			"../outside",
+			"/absolute",
+			"a//b",
+			"a/../b",
+			"C:/outside",
+			"a\\b",
+			"a\0b",
+		])
+			expect(
+				await handle({
+					path: ["media", "bulkMove"],
+					input: { ...group, destinationPath },
+				}),
+			).toEqual({ ok: false, code: "BAD_REQUEST" });
+		for (const fn of [
+			...Object.values(backend.media),
+			...Object.values(backend.presets),
+		])
+			expect(fn).not.toHaveBeenCalled();
+		await handle({
+			path: ["media", "bulkDelete"],
+			input: { ...group, mediaIds: [mediaId, mediaId] },
+		});
+		expect(backend.media.bulkDelete).toHaveBeenCalledWith(group);
 	});
 
 	it("limits source edits to metadata and validates deletion before dispatch", async () => {
@@ -425,4 +626,80 @@ describe("desktop background jobs", () => {
 			missingOnly: true,
 		});
 	});
+});
+
+it("blocks privileged settings, raw filesystem paths and source escapes", async () => {
+	const { handle, backend } = setup();
+	const sourceId = crypto.randomUUID();
+	for (const [key, input] of [
+		["config.update", { storage: { thumbnailDir: "/tmp" } }],
+		["config.update", { ai: { baseUrl: "https://example.org" } }],
+		["config.update", { mcp: { web: ["search_media"] } }],
+		["directories.create", { sourceId, path: "", name: "../escape" }],
+		["directories.rename", { sourceId, oldPath: "a", newPath: "/outside" }],
+		["directories.delete", { sourceId, path: "" }],
+		["directories.delete", { sourceId, path: "album", force: true }],
+		[
+			"media.bulkEdit",
+			{
+				mediaSourceId: sourceId,
+				mediaIds: [sourceId],
+				updates: { filePath: "x" },
+			},
+		],
+		["media.reserveUploads", { sourceId, filenames: ["../x"] }],
+		["imports.bulkAdd", { items: [{ filePath: "/outside" }] }],
+		[
+			"downloads.start",
+			{ mediaSourceId: sourceId, items: [{ targetUrl: "file:///outside" }] },
+		],
+	] as const)
+		expect(await handle({ path: key.split("."), input }), key).toEqual({
+			ok: false,
+			code: "BAD_REQUEST",
+		});
+	expect(backend.config.update).not.toHaveBeenCalled();
+	expect(backend.directories.delete).not.toHaveBeenCalled();
+});
+
+it("keeps private paths and provider settings out of both config responses", async () => {
+	const { backend, client } = setup();
+	const stored = {
+		...defaultAppConfig,
+		ai: { ...defaultAppConfig.ai, baseUrl: "https://private.example.org" },
+		storage: { ...defaultAppConfig.storage, thumbnailDir: "/private/cache" },
+		logging: { level: "warn" as const },
+	};
+	backend.config.get.mockResolvedValue(stored);
+	backend.config.update.mockResolvedValue(stored);
+	const change = { logging: stored.logging };
+	expect(await client.config.get()).toEqual({ ...defaultAppConfig, ...change });
+	expect(await client.config.update(change)).toEqual({
+		...defaultAppConfig,
+		...change,
+	});
+	expect(backend.config.update).toHaveBeenCalledExactlyOnceWith(change);
+});
+
+it("stops only the aborted import subscription and releases returned iterators", async () => {
+	const events = createImportEvents();
+	const request = vi.fn();
+	const client = createDesktopClient(request, undefined, events);
+	const abort = new AbortController();
+	const first = await client.imports.events(undefined, {
+		signal: abort.signal,
+	});
+	const second = await client.imports.events();
+	const waiting = first.next();
+	abort.abort();
+	expect((await waiting).done).toBe(true);
+	const removed = {
+		event: "import-request:deleted" as const,
+		data: { jobIds: [crypto.randomUUID()] },
+	};
+	events.publish(removed);
+	expect((await second.next()).value).toEqual(removed);
+	await second.return?.();
+	events.publish(removed);
+	expect(request).not.toHaveBeenCalled();
 });

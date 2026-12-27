@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findAvailablePort } from "./e2e-port";
-import { readPlaywrightSelection, tauriSelection } from "./e2e-arguments";
+import { readPlaywrightSelection, desktopSpaSelection } from "./e2e-arguments";
 import { changedFiles, selectChangedTargets } from "./e2e-changed";
 
 type E2eMode = "dev" | "production" | "components";
@@ -87,7 +87,12 @@ async function createEnvironment(
 	const portNames =
 		mode === "components"
 			? ["E2E_GALLERY_PORT"]
-			: ["E2E_PORT", "E2E_HMR_PORT", "E2E_TAURI_PORT", "E2E_TAURI_HMR_PORT"];
+			: [
+					"E2E_PORT",
+					"E2E_HMR_PORT",
+					"E2E_DESKTOP_SPA_PORT",
+					"E2E_DESKTOP_SPA_HMR_PORT",
+				];
 	// Playwright collects specs without launching webServer in list mode.
 	const ports = await Promise.all(
 		portNames.map(
@@ -98,7 +103,7 @@ async function createEnvironment(
 	return {
 		...inherited,
 		E2E_MODE: mode,
-		E2E_FULL_TAURI: targets?.fullTauri ? "1" : "0",
+		E2E_FULL_DESKTOP_SPA: targets?.fullDesktopSpa ? "1" : "0",
 		E2E_MATRIX:
 			requestedMode === "full" || inherited.E2E_MATRIX === "1" ? "1" : "0",
 		// Only the current Playwright setup may assign replicas to workers.
@@ -173,8 +178,8 @@ for (const mode of selectedModes()) {
 	const target = mode === "components" ? targets?.components : targets?.app;
 	if (Array.isArray(target) && !target.length) continue;
 	const selected =
-		target === "tauri"
-			? tauriSelection(selection)
+		target === "desktop-spa"
+			? desktopSpaSelection(selection)
 			: Array.isArray(target) && requestedMode !== "smoke"
 				? [...target, ...playwrightArguments]
 				: playwrightArguments;

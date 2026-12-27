@@ -1661,6 +1661,7 @@ export const ja = defineLocale({
 	"presetManager.nameAndSaveTheCurrentSearchConditions":
 		"現在の検索条件に名前を付けて保存します。",
 	"presetManager.noSearchConditions": "検索条件がありません",
+	"presetManager.overwriteSelected": "「{name}」を現在の検索条件で上書きする",
 	"presetManager.presetSaved": "プリセットを保存しました",
 	"presetManager.saveCurrentSearchConditions": "現在の検索条件を保存",
 	"presetManager.selectAPreset": "プリセットを選択...",
@@ -1870,6 +1871,8 @@ export const ja = defineLocale({
 	"select.check": "選択済み",
 	"servers.addOrSwitchServersAndCheckConnectionStatus":
 		"接続先サーバーを追加・切り替え、接続状態を確認します。",
+	"desktop.localLibrary": "ローカルライブラリ",
+	"desktop.useLocal": "ローカルに切り替え",
 	"servers.serverConnections": "サーバー接続",
 	"serverSettings.completeUrlRequired":
 		"完全なサーバーURLを入力してください（例: https://imager.example.com）。",
@@ -1885,8 +1888,8 @@ export const ja = defineLocale({
 	"serverSettingsScreen.addServer": "サーバーを追加",
 	"serverSettingsScreen.checkConnection": "接続を確認",
 	"serverSettingsScreen.checkStatus": "疎通確認",
-	"serverSettingsScreen.chooseWhichSolidImagerServerTheTauriAppUses":
-		"Tauriアプリの接続先を選択します。接続情報はこの端末に保存され、サーバー側の設定とは独立しています。",
+	"serverSettingsScreen.chooseDesktopServer":
+		"デスクトップアプリの接続先を選択します。接続情報はこの端末に保存され、サーバー側の設定とは独立しています。",
 	"serverSettingsScreen.connection": "接続",
 	"serverSettingsScreen.deleteServerDescription":
 		"この端末の保存済みサーバー一覧から「{name}」（{url}）を削除します。",

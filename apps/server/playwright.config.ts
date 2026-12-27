@@ -30,7 +30,7 @@ function getEnvironment(): Record<string, string> {
 const mode = getE2eMode();
 const runtimeDir = process.env.E2E_RUNTIME_DIR;
 const port = process.env.E2E_PORT;
-const tauriPort = process.env.E2E_TAURI_PORT;
+const desktopSpaPort = process.env.E2E_DESKTOP_SPA_PORT;
 
 if (!(runtimeDir && port)) {
 	throw new Error(
@@ -39,10 +39,12 @@ if (!(runtimeDir && port)) {
 }
 
 const baseURL = `http://127.0.0.1:${port}`;
-const tauriBaseURL = tauriPort ? `http://127.0.0.1:${tauriPort}` : undefined;
-const resolvedTauriBaseURL = tauriBaseURL ?? baseURL;
-const tauriSpecs = [
-	"tauri-migration.spec.ts",
+const desktopSpaBaseURL = desktopSpaPort
+	? `http://127.0.0.1:${desktopSpaPort}`
+	: undefined;
+const resolvedDesktopSpaBaseURL = desktopSpaBaseURL ?? baseURL;
+const desktopSpaSpecs = [
+	"desktop-spa.spec.ts",
 	"search-workspace.spec.ts",
 	"danbooru.responsive.spec.ts",
 	"pixiv.responsive.spec.ts",
@@ -75,10 +77,10 @@ function includesSpec(specs: string[]): boolean {
 }
 
 // The shared server builds the SPA in parallel and reserves its API origin.
-const reserveTauriServer =
+const reserveDesktopSpaServer =
 	(!projects.length ||
-		projects.some((name) => matchesGlob("tauri", name.toLowerCase()))) &&
-	includesSpec(tauriSpecs);
+		projects.some((name) => matchesGlob("desktop-spa", name.toLowerCase()))) &&
+	includesSpec(desktopSpaSpecs);
 const shareEmbeddings =
 	!devSmoke &&
 	process.env.E2E_FRESH !== "1" &&
@@ -86,9 +88,9 @@ const shareEmbeddings =
 	(fullMatrix || includesSpec(["video-ai.spec.ts"])) &&
 	includesSpec(["embedding-search.responsive.spec.ts"]);
 
-if (reserveTauriServer && !tauriBaseURL) {
+if (reserveDesktopSpaServer && !desktopSpaBaseURL) {
 	throw new Error(
-		"E2E_TAURI_PORT must be set when running the Tauri E2E fixture.",
+		"E2E_DESKTOP_SPA_PORT must be set when running the Desktop SPA E2E fixture.",
 	);
 }
 
@@ -125,7 +127,7 @@ export default defineConfig({
 		process.argv.slice(3),
 		availableParallelism(),
 	),
-	metadata: { hasTauriServer: reserveTauriServer },
+	metadata: { hasDesktopSpaServer: reserveDesktopSpaServer },
 	timeout: 120_000,
 	expect: {
 		timeout: 15_000,
@@ -147,31 +149,31 @@ export default defineConfig({
 	},
 	projects: [
 		{
-			name: "tauri",
+			name: "desktop-spa",
 			// UI mode starts every configured project server, even when --project
-			// excludes Tauri. Only serve the SPA when its build and API are reserved.
+			// excludes Desktop SPA. Only serve the SPA when its build and API are reserved.
 			webServer:
-				reserveTauriServer && tauriBaseURL
+				reserveDesktopSpaServer && desktopSpaBaseURL
 					? {
 							command:
 								mode === "dev"
-									? `bun x vite dev --config src/tests/e2e/tauri-app/vite.config.ts --host 127.0.0.1 --port ${tauriPort} --strictPort`
-									: "bun src/tests/e2e/tauri-app/serve-production.ts",
+									? `bun x vite dev --config src/tests/e2e/desktop-app/vite.config.ts --host 127.0.0.1 --port ${desktopSpaPort} --strictPort`
+									: "bun src/tests/e2e/desktop-app/serve-production.ts",
 							...serverOptions,
-							url: tauriBaseURL,
+							url: desktopSpaBaseURL,
 						}
 					: undefined,
 			// The SPA is built with a single API origin.
 			workers: 1,
-			testMatch: tauriSpecs.map((spec) => `**/${spec}`),
+			testMatch: desktopSpaSpecs.map((spec) => `**/${spec}`),
 			grep:
-				fullMatrix || process.env.E2E_FULL_TAURI === "1"
+				fullMatrix || process.env.E2E_FULL_DESKTOP_SPA === "1"
 					? undefined
-					: /tauri-migration\.spec\.ts|search-workspace\.spec\.ts|@tauri\b/,
+					: /desktop-spa\.spec\.ts|search-workspace\.spec\.ts|@desktop-spa\b/,
 			use: {
 				...devices["Desktop Chrome"],
 				reducedMotion: "reduce",
-				baseURL: resolvedTauriBaseURL,
+				baseURL: resolvedDesktopSpaBaseURL,
 				viewport: { width: 1600, height: 900 },
 			},
 		},
@@ -179,7 +181,7 @@ export default defineConfig({
 			name: "desktop",
 			testIgnore: [
 				"**/*.responsive.spec.ts",
-				"**/tauri-migration.spec.ts",
+				"**/desktop-spa.spec.ts",
 				"**/*.gallery.spec.ts",
 			],
 			use: {
@@ -241,7 +243,7 @@ export default defineConfig({
 			...serverOptions,
 			env: {
 				...serverOptions.env,
-				E2E_BUILD_TAURI: reserveTauriServer ? "1" : "0",
+				E2E_BUILD_DESKTOP_SPA: reserveDesktopSpaServer ? "1" : "0",
 			},
 			url: mode === "dev" ? `${baseURL}/__e2e_ready` : baseURL,
 		},

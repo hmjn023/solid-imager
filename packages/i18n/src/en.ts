@@ -1663,6 +1663,8 @@ export const en = defineMessages({
 	"presetManager.nameAndSaveTheCurrentSearchConditions":
 		"Name and save the current search conditions.",
 	"presetManager.noSearchConditions": "No search conditions",
+	"presetManager.overwriteSelected":
+		"Overwrite “{name}” with the current search",
 	"presetManager.presetSaved": "Preset saved",
 	"presetManager.saveCurrentSearchConditions": "Save current search conditions",
 	"presetManager.selectAPreset": "Select a preset...",
@@ -1875,6 +1877,8 @@ export const en = defineMessages({
 	"select.check": "Check",
 	"servers.addOrSwitchServersAndCheckConnectionStatus":
 		"Add or switch servers and check connection status.",
+	"desktop.localLibrary": "Local library",
+	"desktop.useLocal": "Use local library",
 	"servers.serverConnections": "Server connections",
 	"serverSettings.completeUrlRequired":
 		"Enter a complete server URL, for example https://imager.example.com.",
@@ -1890,8 +1894,8 @@ export const en = defineMessages({
 	"serverSettingsScreen.addServer": "Add server",
 	"serverSettingsScreen.checkConnection": "Check connection",
 	"serverSettingsScreen.checkStatus": "Health check",
-	"serverSettingsScreen.chooseWhichSolidImagerServerTheTauriAppUses":
-		"Choose which solid-imager server the Tauri app uses. These connections are stored locally on this device and are independent of server-side settings.",
+	"serverSettingsScreen.chooseDesktopServer":
+		"Choose which solid-imager server the desktop app uses. These connections are stored locally on this device and are independent of server-side settings.",
 	"serverSettingsScreen.connection": "Connection",
 	"serverSettingsScreen.deleteServerDescription":
 		'This removes "{name}" ({url}) from saved servers on this device.',

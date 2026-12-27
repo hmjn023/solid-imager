@@ -155,7 +155,7 @@
 				"packages/ui/src/screens/jobs/jobs-inspector.tsx",
 				"packages/ui/src/screens/jobs/job-progress.tsx",
 				"packages/ui/src/screens/config-state-screen.tsx",
-				"apps/tauri/src/components/media/thumbnail-image.tsx",
+				"packages/desktop-spa/src/components/media/thumbnail-image.tsx",
 				"apps/server/src/components/media/thumbnail-image.tsx"
 			],
 			"rules": { "shadcn/require-static-classes": "off" }

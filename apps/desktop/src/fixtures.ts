@@ -16,3 +16,71 @@ export async function writeProbeImage(path: string, name: "lagoon" | "sunset") {
 		.png()
 		.toFile(file);
 }
+
+// Two independent API mounts and one unavailable profile, all on loopback.
+export async function startConnectionProbe(directory: string) {
+	const hits = new Set<string>();
+	const mount = async (name: string, width: number) => {
+		const image = await sharp({
+			create: { width, height: 8, channels: 3, background: "#08766a" },
+		})
+			.png()
+			.toBuffer();
+		return Bun.serve({
+			hostname: "127.0.0.1",
+			port: 0,
+			fetch(request) {
+				const [, id, api, resource] = new URL(request.url).pathname.split("/");
+				if (api !== "api" || id === "offline") {
+					hits.add("offline");
+					return new Response(null, { status: 503 });
+				}
+				if (id !== name) return new Response(null, { status: 404 });
+				hits.add(id + "/" + resource);
+				const path = new URL(request.url).pathname;
+				if (path.endsWith("/content"))
+					return new Response(image, {
+						headers: { "Content-Type": "image/png" },
+					});
+				if (path.endsWith("/jobs/events"))
+					return new Response(
+						"event: message\ndata: " +
+							JSON.stringify({
+								event: "job-cancelled",
+								data: { jobId: name },
+							}) +
+							"\n\nevent: close\n\n",
+						{ headers: { "Content-Type": "text/event-stream" } },
+					);
+				if (resource === "config") return Response.json({ version: "1.0.0" });
+				if (resource === "projects")
+					return Response.json([
+						{
+							id: crypto.randomUUID(),
+							name: id,
+							description: null,
+							createdAt: new Date(),
+							updatedAt: new Date(),
+							archivedAt: null,
+						},
+					]);
+				if (resource === "jobs") return Response.json({ active: 0, failed: 0 });
+				return Response.json([]);
+			},
+		});
+	};
+	const a = await mount("A", 11);
+	const b = await mount("B", 22);
+	const servers = ["A", "B", "offline"].map((id) => ({
+		id,
+		name: id,
+		baseUrl: (id === "A" ? a : b).url.origin + "/" + id + "/api/rpc",
+	}));
+	await Bun.write(
+		join(directory, "tauri-settings.json"),
+		JSON.stringify({
+			serverSettings: { schemaVersion: 1, servers, activeServerId: "A" },
+		}),
+	);
+	return { hits, stop: () => Promise.all([a.stop(true), b.stop(true)]) };
+}

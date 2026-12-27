@@ -48,7 +48,7 @@ import { utilsContract } from "./utils.contract";
 
 /**
  * API Contract Definition
- * フロントエンド（Tauriアプリ、ブラウザ拡張等）とバックエンドで共有される型定義
+ * フロントエンド（Desktop SPAアプリ、ブラウザ拡張等）とバックエンドで共有される型定義
  */
 export const appContract = {
 	health: healthContract,

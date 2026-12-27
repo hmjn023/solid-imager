@@ -105,15 +105,17 @@ export function readPlaywrightSelection(args: string[]) {
 
 // Multiple --project flags form a union. Replace them with their intersection
 // with the affected project before handing the selection back to Playwright.
-export function tauriSelection(
+export function desktopSpaSelection(
 	selection: ReturnType<typeof readPlaywrightSelection>,
 ) {
 	if (
 		selection.projects.length &&
-		!selection.projects.some((name) => matchesGlob("tauri", name.toLowerCase()))
+		!selection.projects.some((name) =>
+			matchesGlob("desktop-spa", name.toLowerCase()),
+		)
 	)
 		return;
-	return ["--project=tauri", ...selection.withoutProjects];
+	return ["--project=desktop-spa", ...selection.withoutProjects];
 }
 
 // Provision servers only when the selected tests can use parallel workers.
@@ -128,7 +130,7 @@ export function defaultAppWorkers(
 	const limit = Math.max(1, Math.min(3, Math.floor(cpus / 2)));
 	if (
 		projects.length &&
-		projects.every((name) => name.toLowerCase() === "tauri")
+		projects.every((name) => name.toLowerCase() === "desktop-spa")
 	)
 		return 1;
 	if (
@@ -138,7 +140,7 @@ export function defaultAppWorkers(
 		// Pixiv cases run independently within a single responsive project.
 		if (/(?:^|\/)pixiv\.responsive\.spec\.ts$/i.test(files[0])) return limit;
 		if (projects.length === 1 && /^[\w-]+$/.test(projects[0])) return 1;
-		// search-workspace is shared by desktop and Tauri.
+		// search-workspace is shared by desktop and Desktop SPA.
 		if (/search-workspace\.spec\.ts/i.test(files[0])) return Math.min(limit, 2);
 		if (!/\.responsive\.spec\.ts/i.test(files[0])) return 1;
 	}

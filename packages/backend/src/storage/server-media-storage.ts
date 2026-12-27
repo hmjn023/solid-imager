@@ -36,6 +36,23 @@ export function resolveSafePath(basePath: string, targetPath: string): string {
 	return resolvedPath;
 }
 
+// A renderer-selected folder must stay inside the registered source, including
+// when an intermediate directory already exists as a symlink.
+async function checkMoveDirectory(base: string, file: string, create: boolean) {
+	let directory = path.resolve(base);
+	const relative = path.relative(directory, path.dirname(file));
+	if (!relative) return;
+	for (const part of relative.split(path.sep)) {
+		directory = path.join(directory, part);
+		if (create)
+			await fs.mkdir(directory).catch((error: NodeJS.ErrnoException) => {
+				if (error.code !== "EEXIST") throw error;
+			});
+		if (!(await fs.lstat(directory)).isDirectory())
+			throw new Error("Invalid move directory");
+	}
+}
+
 async function publishMediaFile(
 	targetPath: string,
 	contents: Blob | ArrayBuffer | Uint8Array,
@@ -429,9 +446,18 @@ export const ServerMediaStorage: IMediaStorage = {
 		const fullSourcePath = resolveSafePath(basePath, sourcePath);
 		const fullTargetPath = resolveSafePath(basePath, targetPath);
 
-		const targetDir = path.dirname(fullTargetPath);
-		await fs.mkdir(targetDir, { recursive: true });
-
-		await fs.rename(fullSourcePath, fullTargetPath);
+		if (fullSourcePath === fullTargetPath) return;
+		await checkMoveDirectory(basePath, fullSourcePath, false);
+		if (!(await fs.lstat(fullSourcePath)).isFile())
+			throw new Error("Invalid move source");
+		await checkMoveDirectory(basePath, fullTargetPath, true);
+		// rename would silently replace an existing image on Linux.
+		await fs.link(fullSourcePath, fullTargetPath);
+		try {
+			await fs.unlink(fullSourcePath);
+		} catch (error) {
+			await fs.unlink(fullTargetPath);
+			throw error;
+		}
 	},
 };

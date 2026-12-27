@@ -28,7 +28,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 - **UIデザインシステム:** [./DESIGN.md](./DESIGN.md)（実装前に参照し、`bun run design:lint` で検証）
 - **API仕様:** [OpenAPI 仕様](./apps/server/public/openapi.json) に対応する HTTP API は `/api`。型付きクライアントには `OpenAPILink` を使う。Scalar API Reference は `/docs/scalar`。
 - **API契約:** `packages/core/src/domain/contract/`（共有実装の集約は `packages/backend/src/api/app-router.ts`）
-- **Tauri SPA:** [`./apps/tauri/src/`](./apps/tauri/src/)、Rust側は [`./apps/tauri/src-tauri/`](./apps/tauri/src-tauri/)
+- **デスクトップ共通 SPA:** [`./packages/desktop-spa/src/`](./packages/desktop-spa/src/)、ホストは [`./apps/desktop/src/`](./apps/desktop/src/)
 - **Web UI実装状況:** [`./REPORT.md`](./REPORT.md)
 - **DBスキーマ:** `packages/db/src/schema.ts` (公開入口は `@solid-imager/db/schema`)
 - **開発・管理スクリプト:** [docs/development.md](docs/development.md)（セットアップ、Bun実行、サービス初期化、パス解決）
@@ -42,7 +42,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 - **`apps/server`**: `@solid-imager/server` (TanStack Start + oRPC)
 - **`apps/desktop`**: `@solid-imager/desktop` (Electrobun 配布検証)
 - **`packages/backend`**: `@solid-imager/backend` (共有 oRPC ルーター、DB 接続、ServiceRegistry、ジョブ、ファイル監視)
-- **`apps/tauri`**: `@solid-imager/tauri` (Tauri + 独立 SPA)
+- **`packages/desktop-spa`**: `@solid-imager/desktop-spa` (Electrobun の Solid SPA)
 - **`apps/cli`**: `@solid-imager/cli` (Bun compileによるシングルバイナリ)
 - **`apps/xtracter`**: ブラウザ拡張機能
 - **`packages/core`**: `@solid-imager/core` (ドメインモデル、Zodスキーマ、contract、リポジトリIF)
@@ -74,7 +74,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 - ドメイン型・schema・portは `@solid-imager/core/media` など機能別入口、HTTPパスは `@solid-imager/core/http` を使う。
 - ユースケースへ必要なrepository操作だけを渡し、serverでapplication factoryに依存を注入する。用途別port・移行先は[パッケージ境界](docs/architecture/workspace-public-api.md)を参照。
 - DB組み立ては `@solid-imager/db` の `createRepositories`、テーブルは `@solid-imager/db/schema`。
-- Web/TauriのTailwindは `@solid-imager/ui/tailwind-preset` を使い、共有部品のクラス探索範囲は `theme.css` で指定する。
+- Web/ElectrobunのTailwindは `@solid-imager/ui/tailwind-preset` を使い、共有部品のクラス探索範囲は `theme.css` で指定する。
 - `bun run lint:boundaries` で設定・スクリプト・テストを含む境界越え・未公開入口・未宣言workspace依存を検出する。
 - 固定の画面文言は `@solid-imager/i18n` の `t` と日英辞書を使う。共通操作は `actions.*` を再利用し、文を連結せず埋め込み引数で表す。UI・通知・アクセシブル名・フォーム検証に直書きを追加すると `bun run lint:ui-text` が失敗する。技術的な識別子、ユーザーデータ、サーバーからの詳細は翻訳しない。新しい表示先を導入する場合は検査ルールと回帰ケースも追加する。運用は [文言と表示言語](docs/development.md#文言と表示言語) を参照。
 - 状態と画面の入口を分ける（例: `@solid-imager/ui/search/state`、`@solid-imager/ui/screens/jobs`）。状態だけの利用で画面を読み込ませない。
@@ -94,7 +94,7 @@ AI生成画像などを整理・検索・配信するメディア管理システ
 - 型・クラスはUpperCamelCase、変数・関数はlowerCamelCase、グローバル定数はCONSTANT_CASE。識別子の先頭・末尾の `_` は避ける。
 - `var`、`namespace`、`const enum`、プリミティブのラッパーインスタンス、`eval` / `Function` は使わない。厳密等価比較を使い、意味のない `{}` 型は避ける。
 - 明白な型は推論を使い、オプショナル値は `?`、単純な配列は `T[]` を優先する。JSDocにTypeScriptと重複する型を書かない。
-- Bun固有APIはserver側で利用できる。ブラウザ・Tauri・共有パッケージではNode互換APIまたはWeb標準APIを優先する。
+- Bun固有APIはserver側で利用できる。ブラウザ・Electrobun・共有パッケージではNode互換APIまたはWeb標準APIを優先する。
 - 通常のコード修正では開発サーバーを起動しない。UI・ブラウザ検証に必要な時は既存ポートを確認して起動する。
 - フォーマットは `.oxfmtrc.json`、lintは `.oxlintrc.json` を正本とし、クォートやインデントの規則を別に重複定義しない。
 

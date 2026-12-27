@@ -1,6 +1,7 @@
+import { openExternal } from "./external";
 import { createModels } from "./models";
 import { openFileDialog } from "electrobun/bun/utils";
-import { mkdtemp, rename, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
@@ -17,7 +18,9 @@ export const VIEW_URL = "views://mainview/index.html#/manager";
 export async function runWebView(
 	client: AppContractClient,
 	mediaBase: string,
+	connection: import("@solid-imager/core/contract").DesktopBridge["connection"],
 	probeFolder?: string,
+	checkConnections = false,
 ) {
 	const verify = probeFolder !== undefined;
 	let offline: string | undefined;
@@ -28,9 +31,10 @@ export async function runWebView(
 		offline = undefined;
 		await rmdir(dir);
 	};
+	let probeSelections = 0;
 	const addLocalFolder = createFolderRegistration(client.sources, () =>
 		probeFolder
-			? Promise.resolve([probeFolder])
+			? selectProbeFolder(probeFolder, probeSelections++)
 			: openFileDialog({
 					startingFolder: homedir(),
 					canChooseFiles: false,
@@ -42,12 +46,14 @@ export async function runWebView(
 		ProbeReport | undefined
 	>();
 	const manager = createModels(
-		join(homedir(), ".solid-imager-probe/models"),
+		process.env.HF_HOME ?? join(homedir(), ".solid-imager-probe/models"),
 		async () => (await client.jobs.activeBatches({})).length > 0,
 	);
 	const rpc = BrowserView.defineRPC({
 		handlers: {
 			requests: {
+				connection,
+				openExternal,
 				models: manager.models,
 				addLocalFolder,
 				addProbeImage: async () => {
@@ -84,8 +90,11 @@ export async function runWebView(
 		},
 	});
 	const unsubscribe = RealtimeEventBus.subscribeToSource("*", (event) => {
-		if (event.event !== "download-error") rpc.proxy.send.sourceEvent(event);
+		rpc.proxy.send.sourceEvent(event);
 	});
+	const unsubscribeImports = RealtimeEventBus.subscribeToImports((event) =>
+		rpc.proxy.send.importEvent(event),
+	);
 	const unsubscribeJobs = RealtimeEventBus.subscribeToJobs(
 		(event) => rpc.proxy.send.jobEvent(event),
 		false,
@@ -100,7 +109,11 @@ export async function runWebView(
 		const window = new BrowserWindow({
 			title: "SolidImagerProbe",
 			frame: { x: 40, y: 40, width: 1180, height: 850 },
-			url: verify ? VIEW_URL : "views://mainview/index.html#/search",
+			url: checkConnections
+				? "views://mainview/index.html#/servers"
+				: verify
+					? VIEW_URL
+					: "views://mainview/index.html#/search",
 			hidden: false,
 			rpc,
 			navigationRules: JSON.stringify([
@@ -116,9 +129,17 @@ export async function runWebView(
 		return await promise;
 	} finally {
 		unsubscribeJobs();
+		unsubscribeImports();
 		unsubscribe();
 		clearTimeout(timer);
 		await manager.close();
 		await restoreProbe();
 	}
+}
+
+async function selectProbeFolder(library: string, index: number) {
+	if (index === 0) return [library];
+	const folder = library + "-transfer-" + index;
+	await mkdir(folder);
+	return [folder];
 }

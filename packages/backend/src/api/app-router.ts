@@ -8,7 +8,7 @@ import { healthRouter } from "./routers/health-router";
  * Server implementation of the shared API contract.
  *
  * Keeping the contract on the implementer makes every server procedure
- * compile against the same contract consumed by Tauri, CLI, and xtracter.
+ * compile against the same contract consumed by Desktop SPA, CLI, and xtracter.
  */
 export const appRouter = implement(appContract).router({
 	...featureRouters,

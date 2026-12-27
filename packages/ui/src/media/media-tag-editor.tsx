@@ -344,6 +344,7 @@ export function MediaTagEditor(props: {
 
 	const renderInput = () => (
 		<form
+			data-tag-editor=""
 			aria-label={t("mediaTagEditor.tagNames")}
 			onFocusOut={(event) => {
 				const next = event.relatedTarget;
@@ -469,6 +470,7 @@ export function MediaTagEditor(props: {
 				onOpenChange={(open) => (open ? begin() : requestClose())}
 			>
 				<DialogTrigger
+					data-edit-tags=""
 					as={Button}
 					class="gap-1.5"
 					size="sm"
@@ -573,6 +575,7 @@ export function MediaTagEditor(props: {
 							type="button"
 							aria-busy={saving()}
 							disabled={saving() || !dirty()}
+							data-save-tags=""
 							onClick={() => void save()}
 						>
 							{saving() ? t("status.saving") : t("actions.save")}
