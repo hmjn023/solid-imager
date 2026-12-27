@@ -7,7 +7,6 @@ import { RouterProvider } from "@tanstack/solid-router";
 import { createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { render } from "@solidjs/web";
 import "./index.css";
-import { initializeCollections } from "./collections";
 import { ServerSettingsScreen } from "./components/server-settings-screen";
 import {
 	getActiveServer,
@@ -39,7 +38,7 @@ type BootstrapState =
 function toError(error: unknown): Error {
 	return error instanceof Error
 		? error
-		: new Error(t("main.unknownCollectionInitializationError"));
+		: new Error(t("main.unknownInitializationError"));
 }
 
 function getSetupSettings(state: BootstrapState): ServerSettings | null {
@@ -74,7 +73,6 @@ function App() {
 				return;
 			}
 			configureApiBaseUrl(activeServer.baseUrl);
-			await initializeCollections();
 			if (currentId === initializationId) {
 				setState({ status: "ready" });
 			}
@@ -111,9 +109,6 @@ function App() {
 								<ServerSettingsScreen
 									initialSettings={settings()}
 									onActivate={async () => {
-										// A retry can have already initialized collections and their
-										// SQLite persistence for the previous server. Reload so the
-										// target and cache scope are both rebuilt from scratch.
 										window.location.reload();
 									}}
 									onNoActiveServer={initialize}
@@ -131,7 +126,6 @@ function App() {
 								initialSettings={settings()}
 								onActivate={async (server) => {
 									configureApiBaseUrl(server.baseUrl);
-									await initializeCollections();
 									setState({ status: "ready" });
 								}}
 							/>

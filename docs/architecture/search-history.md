@@ -92,4 +92,4 @@ sequenceDiagram
 `apps/server/src/tests/e2e/search-workspace.spec.ts` は Web と Tauri の両 project で
 同じシナリオを実行し、選択、確認の取消、一括操作ダイアログ、隔離したソース間の
 実コピー・移動・削除と検索結果の再取得を確認する。Tauri project はブラウザ上の
-adapter による検証であり、native desktop の SQLite・HTTP plugin の実機検証を代替しない。
+adapter による検証であり、native desktop の HTTP・Store plugin の実機検証を代替しない。

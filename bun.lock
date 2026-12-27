@@ -42,6 +42,20 @@
         "vitest": "^5.1.2",
       },
     },
+    "apps/desktop": {
+      "name": "@solid-imager/desktop",
+      "version": "0.0.1",
+      "dependencies": {
+        "@electric-sql/pglite": "0.6.3",
+        "@electric-sql/pglite-pgvector": "0.1.3",
+        "sharp": "0.35.6",
+      },
+      "devDependencies": {
+        "@types/bun": "1.5.0",
+        "electrobun": "2.0.8",
+        "typescript": "7.1.2",
+      },
+    },
     "apps/server": {
       "name": "@solid-imager/server",
       "version": "0.0.0",
@@ -126,14 +140,10 @@
         "@solid-imager/i18n": "workspace:*",
         "@solid-imager/ui": "workspace:*",
         "@solidjs/web": "2.0.5",
-        "@tanstack/db": "1.0.0-rc.1.10",
-        "@tanstack/query-db-collection": "1.5.5",
         "@tanstack/solid-query": "6.0.0-rc.6",
         "@tanstack/solid-router": "2.0.0-rc.12",
-        "@tanstack/tauri-db-sqlite-persistence": "1.0.0-rc.1.10",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-http": "^2.10.0",
-        "@tauri-apps/plugin-sql": "^2.7.0",
         "@tauri-apps/plugin-store": "^2.5.1",
         "arktype": "3.0.11",
         "solid-js": "2.0.5",
@@ -301,8 +311,8 @@
     },
   },
   "trustedDependencies": [
-    "ffmpeg-static",
     "sharp",
+    "ffmpeg-static",
     "dghs-imgutils-rs",
   ],
   "patchedDependencies": {
@@ -893,6 +903,8 @@
 
     "@solid-imager/db": ["@solid-imager/db@workspace:packages/db"],
 
+    "@solid-imager/desktop": ["@solid-imager/desktop@workspace:apps/desktop"],
+
     "@solid-imager/i18n": ["@solid-imager/i18n@workspace:packages/i18n"],
 
     "@solid-imager/pixiv-client": ["@solid-imager/pixiv-client@workspace:packages/pixiv-client"],
@@ -1005,12 +1017,6 @@
 
     "@tanstack/create": ["@tanstack/create@0.71.15", "", { "dependencies": { "ejs": "^3.1.10", "execa": "^9.5.2", "ignore": "^7.0.3", "parse-gitignore": "^2.0.0", "prettier": "^3.5.0", "rimraf": "^6.0.1", "yaml": "^2.8.2", "zod": "^3.24.2" } }, "sha512-e0U71jgqqfJqr0F1QeNwfFMx7KyDl0kTxEGFhQohlgEpoj23tjfBJAymLD1Y3IWnEe6992wyEx69tlfcoDM7Iw=="],
 
-    "@tanstack/db": ["@tanstack/db@1.0.0-rc.1.10", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@tanstack/db-ivm": "1.0.0-rc.1.7", "@tanstack/pacer-lite": "^0.3.0" }, "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-rUBQ0PhbZo5DeLLmxq4D3ObDpdaZLBLYXNQw2TYQtMhqZ3vENYZlhvDgRCbSuIoHKtANR06wprUN167LOcRzsQ=="],
-
-    "@tanstack/db-ivm": ["@tanstack/db-ivm@1.0.0-rc.1.7", "", { "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-zkCAJirgTy+EU/VFtrtxEDb3u0D9iHDiGpIKq1jr3PPRafUlqESzJpTBTvbXuey6gGDUSSxlm4vhrOqfXhbosQ=="],
-
-    "@tanstack/db-sqlite-persistence-core": ["@tanstack/db-sqlite-persistence-core@1.0.0-rc.1.10", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "@tanstack/db": "1.0.0-rc.1.10" }, "peerDependencies": { "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-MjR/17ZgGNeQjAYXk8o/2gpRk9FHC7+mwtfF4qSitw1lbMMD3ZToYvD/rNPgeKJLB5n+/YkUh109zyx1EoVOzg=="],
-
     "@tanstack/devtools-bundler-core": ["@tanstack/devtools-bundler-core@0.1.5", "", { "dependencies": { "@tanstack/devtools-client": "0.0.8", "@tanstack/devtools-event-bus": "0.4.3", "chalk": "^5.6.2", "launch-editor": "^2.14.1", "magic-string": "^0.30.0", "oxc-parser": "^0.120.0", "picomatch": "^4.0.5" } }, "sha512-a/Gru04UJk3Hsd9AXB1RY8ocv5MOqTcntdCMuDyb81B5g76J6LlJfOYkbrTN8OMM1c+Cifk54/KEz/Fr+jGdnw=="],
 
     "@tanstack/devtools-client": ["@tanstack/devtools-client@0.0.8", "", { "dependencies": { "@tanstack/devtools-event-client": "^0.5.0" } }, "sha512-cG3iZkGWCwN330bLBKa8+9r4Of2AXNoz2zUqcsy/4XsD3105ghVBx78cGyvJj9fSclNomPxoqAnDGXXhg1WLvA=="],
@@ -1031,11 +1037,9 @@
 
     "@tanstack/oracles": ["@tanstack/oracles@0.0.7", "", { "peerDependencies": { "fast-check": "^4.0.0", "vitest": "^4.1.0 || ^5.0.0" }, "bin": { "oracle-gaps": "./oracle-gaps/index.mjs", "oracle-replay": "./oracle-replay/index.mjs" } }, "sha512-50AswcGeqU695++Rse0XB++MUJAzAJ2yukWU0ZGwJ/8EM4IuwEjF8dNvra1fWfcYsilI8GUKMEX2Zj26fi29Tw=="],
 
-    "@tanstack/pacer-lite": ["@tanstack/pacer-lite@0.3.0", "", {}, "sha512-+YeHKWX5Zd1Irga2smwAolGtzOcf8VVYhM2QI5XEA5TN58iKKufTjhvrbTCEgLLglR1ynHMGVT/l4m5PkwOdaw=="],
+    "@tanstack/pacer-lite": ["@tanstack/pacer-lite@0.1.1", "", {}, "sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w=="],
 
     "@tanstack/query-core": ["@tanstack/query-core@5.108.9", "", {}, "sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw=="],
-
-    "@tanstack/query-db-collection": ["@tanstack/query-db-collection@1.5.5", "", { "dependencies": { "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@tanstack/db": "^1.0.0-rc.0", "@tanstack/query-core": "^5.90.15", "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-JzJrJbBPP9zUtfAQncGZcE1bsvn1BnBoqJ+MQ5TPU70WudJ69X/wr0DQXhkA2fcIY7XHagaCxN5FjCdf7E3yTA=="],
 
     "@tanstack/router-core": ["@tanstack/router-core@1.172.0", "", { "dependencies": { "@tanstack/history": "1.162.5", "cookie-es": "^3.0.0", "seroval": "^1.6.7", "seroval-plugins": "^1.6.7" } }, "sha512-FtYbpkQYB3EK2TMe2gu/4vz5FM1YCSWmLj8f41+sx6I3RGk/KelZ2ZfmXrTtqkRvz5GG+/gQerAMe2CdzAD0Cg=="],
 
@@ -1073,8 +1077,6 @@
 
     "@tanstack/store": ["@tanstack/store@0.11.2", "", {}, "sha512-sJ4mjol8uQsHV0gOJzzjwXfh2Fwm+Sz0+8deqiTm4jGbMdjzNSW+xZCFm0kUa870uhd8yi+DpKnZb5Kc4apa0Q=="],
 
-    "@tanstack/tauri-db-sqlite-persistence": ["@tanstack/tauri-db-sqlite-persistence@1.0.0-rc.1.10", "", { "dependencies": { "@tanstack/db-sqlite-persistence-core": "1.0.0-rc.1.10" }, "peerDependencies": { "@tauri-apps/plugin-sql": "^2.3.2", "typescript": ">=4.7" }, "optionalPeers": ["typescript"] }, "sha512-ZIittiNLjp2VZ6IZlxCkUzkmU0OhYIspkgE4NxWuWTRfDdRbCeM0xnbTLols3lTTRo+5ADGrsBTNim9vTA3kow=="],
-
     "@tanstack/virtual-core": ["@tanstack/virtual-core@3.22.2", "", {}, "sha512-z/4l0ofpCPSTQPOlKp7BEzCr0ojvKwjJ1RYadtgILUqhTM15hsRPJ5nCKCWRiphZzqT9tBJjBD+Ol81FgK+PCg=="],
 
     "@tanstack/virtual-file-routes": ["@tanstack/virtual-file-routes@1.162.0", "", {}, "sha512-uhOeFyxLcU41HzvrxsGpiWdcMbScY1EDgbZ5K7DVRMYInbLYWAC0EA/kx9wXAoSM8q82bUG2hRl8+EAjE6XAbA=="],
@@ -1108,8 +1110,6 @@
     "@tauri-apps/cli-win32-x64-msvc": ["@tauri-apps/cli-win32-x64-msvc@2.13.1", "", { "os": "win32", "cpu": "x64" }, "sha512-FR5e6ti5NKQxoq8fZ3CIYHg+vXIToeLqoZrWmxFvL4RexfKSzdXvm/1ZBtjSYL6EEZoXqYGn/iLzxUT6CrHJFQ=="],
 
     "@tauri-apps/plugin-http": ["@tauri-apps/plugin-http@2.10.0", "", { "dependencies": { "@tauri-apps/api": "^2.13.0" } }, "sha512-lC6LnFUwwfbxKX6Hd+T0AlCozvHdchuleB9Nze/hhtH9ByUplAK/1rgOvxGtbc7yeCaOD8hq9YsdPKItTZJo9g=="],
-
-    "@tauri-apps/plugin-sql": ["@tauri-apps/plugin-sql@2.7.0", "", { "dependencies": { "@tauri-apps/api": "^2.13.0" } }, "sha512-pq1kEWPhmC9Yxl55kUJDSNgbWa7uOl+RRjFWUNrqLIzcWfhIhQ69M9zVlIDTGSyl6Jxq5omckK7PhcHETez2Ug=="],
 
     "@tauri-apps/plugin-store": ["@tauri-apps/plugin-store@2.5.1", "", { "dependencies": { "@tauri-apps/api": "^2.12.0" } }, "sha512-lm/84hFRWHKayZI08p4upYYvhujcULXZLIJuATz3Ky6ZUN0hlmgvOIUytl8iTJA/no0nfhnaxDDHrPk1C5psaQ=="],
 
@@ -1476,6 +1476,8 @@
     "drizzle-orm": ["drizzle-orm@1.0.0-rc.6", "", { "peerDependencies": { "@aws-sdk/client-rds-data": ">=3", "@aws/aurora-dsql-node-postgres-connector": ">=0.1.9", "@aws/aurora-dsql-postgresjs-connector": ">=0.3.0", "@cloudflare/workers-types": ">=4", "@effect/sql-d1": ">=4.0.0", "@effect/sql-libsql": ">=4.0.0", "@effect/sql-mysql2": ">=4.0.0", "@effect/sql-pg": ">=4.0.0", "@effect/sql-pglite": ">=4.0.0", "@effect/sql-sqlite-bun": ">=4.0.0", "@effect/sql-sqlite-do": ">=4.0.0", "@effect/sql-sqlite-node": ">=4.0.0", "@effect/sql-sqlite-wasm": ">=4.0.0", "@electric-sql/pglite": ">=0.2.0", "@libsql/client": ">=0.10.0", "@libsql/client-wasm": ">=0.10.0", "@neondatabase/serverless": ">=0.10.0", "@op-engineering/op-sqlite": ">=17", "@opentelemetry/api": "^1.4.1", "@planetscale/database": ">=1.13", "@sinclair/typebox": ">=0.34.8", "@sqlitecloud/drivers": ">=1.0.653", "@tidbcloud/serverless": "*", "@tursodatabase/database": ">=0.7.1", "@tursodatabase/database-common": ">=0.7.1", "@tursodatabase/database-wasm": ">=0.7.1", "@tursodatabase/serverless": ">=1.4.0", "@tursodatabase/sync": ">=0.7.1", "@types/better-sqlite3": "*", "@types/mssql": ">=9.1.11", "@types/pg": "*", "@types/sql.js": "*", "@vercel/postgres": ">=0.8.0", "@xata.io/client": "*", "arktype": ">=2.0.0", "better-sqlite3": ">=9.3.0", "bun-types": "*", "effect": ">=4.0.0", "expo-sqlite": ">=14.0.0", "mssql": ">=11.0.1", "mysql2": ">=2", "pg": ">=8", "postgres": ">=3", "sql.js": ">=1", "sqlite3": ">=5", "typebox": ">=1.2.0", "valibot": ">=1.0.0-beta.7", "zod": "^3.25.0 || ^4.0.0" }, "optionalPeers": ["@aws-sdk/client-rds-data", "@aws/aurora-dsql-node-postgres-connector", "@aws/aurora-dsql-postgresjs-connector", "@cloudflare/workers-types", "@effect/sql-d1", "@effect/sql-libsql", "@effect/sql-mysql2", "@effect/sql-pg", "@effect/sql-pglite", "@effect/sql-sqlite-bun", "@effect/sql-sqlite-do", "@effect/sql-sqlite-node", "@effect/sql-sqlite-wasm", "@electric-sql/pglite", "@libsql/client", "@libsql/client-wasm", "@neondatabase/serverless", "@op-engineering/op-sqlite", "@opentelemetry/api", "@planetscale/database", "@sinclair/typebox", "@sqlitecloud/drivers", "@tidbcloud/serverless", "@tursodatabase/database", "@tursodatabase/database-common", "@tursodatabase/database-wasm", "@tursodatabase/serverless", "@tursodatabase/sync", "@types/better-sqlite3", "@types/mssql", "@types/pg", "@types/sql.js", "@vercel/postgres", "@xata.io/client", "arktype", "better-sqlite3", "bun-types", "effect", "expo-sqlite", "mssql", "mysql2", "pg", "postgres", "sql.js", "sqlite3", "typebox", "valibot", "zod"] }, "sha512-z/2UDIuD/IbA862MbficiLc0BZodaWoXqSrv3Opdi1k0lx5oK4iX+rayJ1RwHbwFvvDGJpVP2mTYwxefar1xEg=="],
 
     "ejs": ["ejs@3.1.10", "", { "dependencies": { "jake": "^10.8.5" }, "bin": { "ejs": "bin/cli.js" } }, "sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA=="],
+
+    "electrobun": ["electrobun@2.0.8", "", { "bin": { "electrobun": "bin/electrobun.cjs" } }, "sha512-qqagv5beJtyBmw7NptqPed72hOvk74m6YsOJphjYQS68g9I7dcDCkI6LCF6Hky80d54dyF5iK84/0Fo8jDmSTw=="],
 
     "electron-to-chromium": ["electron-to-chromium@1.5.467", "", {}, "sha512-Nw9X371rtZmYcBSnEijnCDONILjs93biCZO34juC7MBOmK8E+GFnyD4T/WvyrlJkppul7oxg6TwvtKst9SODTw=="],
 
@@ -2400,8 +2402,6 @@
     "@tanstack/devtools-bundler-core/oxc-parser": ["oxc-parser@0.120.0", "", { "dependencies": { "@oxc-project/types": "^0.120.0" }, "optionalDependencies": { "@oxc-parser/binding-android-arm-eabi": "0.120.0", "@oxc-parser/binding-android-arm64": "0.120.0", "@oxc-parser/binding-darwin-arm64": "0.120.0", "@oxc-parser/binding-darwin-x64": "0.120.0", "@oxc-parser/binding-freebsd-x64": "0.120.0", "@oxc-parser/binding-linux-arm-gnueabihf": "0.120.0", "@oxc-parser/binding-linux-arm-musleabihf": "0.120.0", "@oxc-parser/binding-linux-arm64-gnu": "0.120.0", "@oxc-parser/binding-linux-arm64-musl": "0.120.0", "@oxc-parser/binding-linux-ppc64-gnu": "0.120.0", "@oxc-parser/binding-linux-riscv64-gnu": "0.120.0", "@oxc-parser/binding-linux-riscv64-musl": "0.120.0", "@oxc-parser/binding-linux-s390x-gnu": "0.120.0", "@oxc-parser/binding-linux-x64-gnu": "0.120.0", "@oxc-parser/binding-linux-x64-musl": "0.120.0", "@oxc-parser/binding-openharmony-arm64": "0.120.0", "@oxc-parser/binding-wasm32-wasi": "0.120.0", "@oxc-parser/binding-win32-arm64-msvc": "0.120.0", "@oxc-parser/binding-win32-ia32-msvc": "0.120.0", "@oxc-parser/binding-win32-x64-msvc": "0.120.0" } }, "sha512-WyPWZlcIm+Fkte63FGfgFB8mAAk33aH9h5N9lphXVOHSXEBFFsmYdOBedVKly363aWABjZdaj/m9lBfEY4wt+w=="],
 
     "@tanstack/devtools-client/@tanstack/devtools-event-client": ["@tanstack/devtools-event-client@0.5.0", "", { "bin": { "intent": "./bin/intent.js" } }, "sha512-H+OH3zC6Vhu/K0NaVfQKknEKawc/+2PT+D3SB3Ox0V8SiMlTo0abbmH2rH0721R2aNYbjdMXA1oENOd8E2UVoA=="],
-
-    "@tanstack/form-core/@tanstack/pacer-lite": ["@tanstack/pacer-lite@0.1.1", "", {}, "sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w=="],
 
     "@tanstack/router-generator/magic-string": ["magic-string@0.30.21", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.5" } }, "sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ=="],
 

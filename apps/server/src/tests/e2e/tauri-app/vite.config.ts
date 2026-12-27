@@ -173,7 +173,6 @@ export default defineConfig({
 			"@orpc/contract/plugins",
 			"@orpc/openapi",
 			"@orpc/openapi/fetch",
-			"@tanstack/db",
 			"@tanstack/form-core",
 			"@tanstack/solid-hotkeys",
 			"@tanstack/virtual-core",
@@ -187,12 +186,7 @@ export default defineConfig({
 			"~": path.join(tauriRoot, "src"),
 			"@tauri-apps/plugin-http": path.join(adapterDirectory, "http.ts"),
 			"@tauri-apps/api/core": path.join(adapterDirectory, "core.ts"),
-			"@tauri-apps/plugin-sql": path.join(adapterDirectory, "sql.ts"),
 			"@tauri-apps/plugin-store": path.join(adapterDirectory, "store.ts"),
-			"@tanstack/tauri-db-sqlite-persistence": path.join(
-				adapterDirectory,
-				"persistence.ts",
-			),
 		},
 		dedupe: [
 			"@tanstack/query-core",

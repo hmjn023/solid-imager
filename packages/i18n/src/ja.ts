@@ -1129,8 +1129,7 @@ export const ja = defineLocale({
 		"表示言語を保存できませんでした。ブラウザーの保存設定を確認してください。",
 	"locale.title": "表示言語",
 	"main.rootContainerNotFound": "画面の表示先が見つかりません。",
-	"main.unknownCollectionInitializationError":
-		"ローカルデータの初期化中に不明なエラーが発生しました",
+	"main.unknownInitializationError": "起動中に不明なエラーが発生しました",
 	"managementLayout.workspace": "ワークスペース",
 	"manager.createTitle": "{item}を作成",
 	"manager.downloadedValue": "{value0}をダウンロードしました",

@@ -1137,8 +1137,7 @@ export const en = defineMessages({
 		"Could not save the display language. Check browser storage permissions.",
 	"locale.title": "Display language",
 	"main.rootContainerNotFound": "Root container not found.",
-	"main.unknownCollectionInitializationError":
-		"Unknown collection initialization error",
+	"main.unknownInitializationError": "Unknown startup error",
 	"managementLayout.workspace": "Workspace",
 	"manager.createTitle": "Create {item}",
 	"manager.downloadedValue": "Downloaded {value0}",

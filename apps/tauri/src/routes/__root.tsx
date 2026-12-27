@@ -10,7 +10,11 @@ import {
 	type DeletedMediaIdentity,
 	MediaRuntimeContext,
 } from "@solid-imager/ui/media-runtime";
-import { jobsQueryKeys, useObservedQuery } from "@solid-imager/ui/query";
+import {
+	jobsQueryKeys,
+	readQueryData,
+	useObservedQuery,
+} from "@solid-imager/ui/query";
 import {
 	RoutePendingScreen,
 	RouteTransitionIndicator,
@@ -19,16 +23,17 @@ import { Loading } from "solid-js";
 import { ShortcutPreferencesProvider } from "@solid-imager/ui/shortcuts";
 import { Toaster } from "@solid-imager/ui/toast";
 import { triggerBlobDownload } from "@solid-imager/ui/utils";
-import { type QueryClient, useQueryClient } from "@tanstack/solid-query";
+import {
+	type QueryClient,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/solid-query";
 import {
 	createRootRouteWithContext,
 	Outlet,
 	useNavigate,
 	useRouter,
 } from "@tanstack/solid-router";
-import { getCollections, refetchCollection } from "~/collections";
-import { observeSources } from "~/collections/live-sources";
-import { collectionQueryKeys } from "~/collections/query-keys";
 import { PendingDownloadsIndicator } from "~/components/imports/pending-downloads-indicator";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
@@ -49,6 +54,7 @@ import {
 	allCharactersQueryOptions,
 	allIpsQueryOptions,
 	allProjectsQueryOptions,
+	mediaSourcesQueryOptions,
 	projectsForMediaQueryOptions,
 } from "~/queries";
 
@@ -64,8 +70,7 @@ function RootRouteComponent() {
 	const queryClient = useQueryClient();
 	const navigate = useNavigate();
 	const router = useRouter();
-	const { sources } = getCollections();
-	const sourceCollection = observeSources(sources);
+	const mediaSources = useQuery(mediaSourcesQueryOptions);
 	useJobsQueryEvents((signal) => orpc.jobs.events(undefined, { signal }));
 	// Job events can refresh both counts while the first route is rendering.
 	// The sidebar can show the latest cached counts until the refresh settles.
@@ -84,42 +89,18 @@ function RootRouteComponent() {
 		active: activeJobsBadge().data ?? 0,
 		failed: failedJobsBadge().data ?? 0,
 	});
-	const sourceData = () => {
-		const { rows: cachedSources, isReady } = sourceCollection();
-		return cachedSources.length > 0 || (isReady && !sources.utils.isError)
-			? cachedSources
-			: [];
-	};
+	const sourceData = () => readQueryData(mediaSources) ?? [];
 	const sourcePage = useSourcesPage({
 		actions: {
-			createMediaSource: async (data: unknown) => {
-				const result = await createMediaSource(
-					mediaSourceInfoSchema.assert(data),
-				);
-				await refetchCollection(sources);
-				return result;
-			},
-			updateMediaSource: async (id: string, data: unknown) => {
-				const result = await updateMediaSource(
-					id,
-					mediaSourceInfoSchema.assert(data),
-				);
-				await refetchCollection(sources);
-				return result;
-			},
-			deleteMediaSource: async (id: string) => {
-				const result = await deleteMediaSource(id);
-				await refetchCollection(sources);
-				return result;
-			},
-			syncMediaSources: async (ids: string[]) => {
-				const result = await syncMediaSources(ids);
-				await refetchCollection(sources);
-				return result;
-			},
+			createMediaSource: (data: unknown) =>
+				createMediaSource(mediaSourceInfoSchema.assert(data)),
+			updateMediaSource: (id: string, data: unknown) =>
+				updateMediaSource(id, mediaSourceInfoSchema.assert(data)),
+			deleteMediaSource,
+			syncMediaSources,
 		},
 		queryClient,
-		invalidateQueryKey: collectionQueryKeys.sources(),
+		invalidateQueryKey: mediaSourcesQueryOptions().queryKey,
 		registerEvents: subscribeAllSourceEvents,
 		getSourceIds: () =>
 			sourceData()

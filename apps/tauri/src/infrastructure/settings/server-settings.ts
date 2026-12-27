@@ -7,10 +7,11 @@ import {
 } from "@solid-imager/core/http";
 import { Store } from "@tauri-apps/plugin-store";
 import { type } from "arktype";
-import { getBuildTimeServerUrl } from "~/infrastructure/api-base";
-import { removeDatabaseFile } from "~/infrastructure/db/database-files";
-import { replacePersistence } from "~/infrastructure/db/persistence";
-import { setApiBaseUrl } from "~/infrastructure/api-base";
+import {
+	getBuildTimeServerUrl,
+	setApiBaseUrl,
+} from "~/infrastructure/api-base";
+import { queryClient } from "~/query-client";
 
 const SETTINGS_FILE = "settings.json";
 const SETTINGS_KEY = "serverSettings";
@@ -207,7 +208,7 @@ export function getApiDocsUrl(): string | undefined {
 		: undefined;
 }
 
-/** Fully validates candidates before opening, closing, deleting or saving anything. */
+/** Validates candidates before saving settings. */
 function validateSettings(value: ServerSettings): ServerSettings {
 	return normalizeSettings(serverSettingsSchema.assert(value));
 }
@@ -232,47 +233,24 @@ async function commitSettings(next: ServerSettings): Promise<ServerSettings> {
 		oldServer?.id !== nextServer?.id ||
 		oldServer?.baseUrl !== nextServer?.baseUrl;
 	const store = await getStore();
-	let touchedStore = false;
-	const persist = async () => {
-		touchedStore = true;
+	try {
 		await store.set(SETTINGS_KEY, normalized);
 		await store.save();
-	};
-	const reset = changedConnection
-		? (await import("~/collections")).resetCollections
-		: null;
-	let cleanup: Promise<void> = Promise.resolve();
-	const publish = () => {
-		settings = normalized;
-		if (nextServer) setApiBaseUrl(nextServer.baseUrl);
-		// Invalidation is synchronous up to the first await, in the same turn as
-		// publishing the new DB/API target. Disposal completes before returning.
-		cleanup = reset?.() ?? Promise.resolve();
-	};
-	try {
-		// A pending first Database.load is already a runtime operation even while
-		// no connection is published. Queue every target change behind it.
-		if (changedConnection)
-			await replacePersistence(nextServer?.id ?? null, persist, publish);
-		else {
-			await persist();
-			publish();
-		}
 	} catch (error) {
-		if (touchedStore) {
-			try {
-				await store.set(SETTINGS_KEY, previous);
-				await store.save();
-			} catch (rollbackError) {
-				throw new AggregateError(
-					[error, rollbackError],
-					"Failed to save server settings and restore the previous saved settings.",
-				);
-			}
+		try {
+			await store.set(SETTINGS_KEY, previous);
+			await store.save();
+		} catch (rollbackError) {
+			throw new AggregateError(
+				[error, rollbackError],
+				"Failed to save server settings and restore the previous saved settings.",
+			);
 		}
 		throw error;
 	}
-	await cleanup;
+	settings = normalized;
+	if (nextServer) setApiBaseUrl(nextServer.baseUrl);
+	if (changedConnection) queryClient.clear();
 
 	return normalized;
 }
@@ -282,16 +260,6 @@ export function saveServerSettings(
 	next: ServerSettings,
 ): Promise<ServerSettings> {
 	return serializeMutation(() => commitSettings(next));
-}
-
-async function cleanOldCache(id: string): Promise<void> {
-	try {
-		await removeDatabaseFile(id);
-	} catch (error) {
-		// Configuration and runtime already committed. A disposable cache must not
-		// turn a successful connection switch into a misleading save failure.
-		console.warn("Failed to remove an unused server cache", error);
-	}
 }
 
 /** Adds a fully validated profile, selecting it if no server is active. */
@@ -315,7 +283,7 @@ export function addServerConnection(input: {
 	});
 }
 
-/** Removes a profile; its disposable cache is deleted only after configuration commits. */
+/** Removes a profile and selects a fallback when necessary. */
 export function removeServerConnection(id: string): Promise<void> {
 	return serializeMutation(async () => {
 		const current = getServerSettings();
@@ -329,7 +297,6 @@ export function removeServerConnection(id: string): Promise<void> {
 					: current.activeServerId,
 			servers,
 		});
-		await cleanOldCache(id);
 	});
 }
 
@@ -359,12 +326,11 @@ export function updateServerConnection(
 				item.id === existing.id ? updated : item,
 			),
 		});
-		if (urlChanged) await cleanOldCache(existing.id);
 		return updated;
 	});
 }
 
-/** Selects a server and coordinates its running persistence and API target. */
+/** Selects a server and updates the API target and query cache. */
 export function activateServer(id: string): Promise<ServerConnection> {
 	return serializeMutation(async () => {
 		const current = getServerSettings();

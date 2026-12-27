@@ -8,8 +8,5 @@ export async function invoke<T>(command: string): Promise<T> {
 		window.dispatchEvent(new Event(command));
 		return undefined as T;
 	}
-	if (command === "remove_sqlite_database") {
-		return undefined as T;
-	}
 	throw new Error(`Unsupported Tauri command in the E2E fixture: ${command}`);
 }

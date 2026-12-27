@@ -5,7 +5,6 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "allow-remove-sqlite-database",
     "allow-open-x-verification-profile",
     "allow-open-pixiv-login",
     "core:webview:allow-create-webview-window",
@@ -20,11 +19,6 @@
         { "url": "https://*:*" }
       ]
     },
-    "store:default",
-    "sql:default",
-    "sql:allow-execute",
-    "sql:allow-select",
-    "sql:allow-load",
-    "sql:allow-close"
+    "store:default"
   ]
 }

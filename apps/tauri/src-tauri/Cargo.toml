@@ -20,4 +20,3 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 tauri-plugin-http = "2"
 tauri-plugin-store = "2"
 futures-util = "0.3"
-tauri-plugin-sql = { version = "2.4.0", features = ["sqlite"] }

@@ -951,7 +951,7 @@ test(
 );
 
 test(
-	"Tauri server edits and selection reload the persisted connection and fresh collections",
+	"Tauri server edits and selection reload the persisted connection and fresh query data",
 	{ tag: "@dev-smoke" },
 	async ({ page, browserHealth }) => {
 		const apiOrigin = `http://127.0.0.1:${process.env.E2E_PORT}`;
