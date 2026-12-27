@@ -100,7 +100,7 @@ export function PixivPageImports(props: {
 										checked={selected.has(index()) || !!state()}
 										disabled={!page.original || !!state()}
 										onChange={(checked) => toggle(index(), checked)}
-										class="relative min-w-0 rounded-md border border-border data-[checked]:border-primary focus-within:ring-2 focus-within:ring-ring"
+										class="relative min-w-0 rounded-md border border-border data-[checked]:border-primary data-[checked]:bg-accent focus-within:ring-2 focus-within:ring-ring"
 									>
 										<CheckboxControl class="absolute top-2 right-2 bg-background" />
 										<CheckboxLabel class="block cursor-pointer p-1.5 text-sm data-[disabled]:cursor-default">

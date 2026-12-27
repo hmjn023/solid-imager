@@ -29,6 +29,8 @@ type CheckboxProps = CheckboxOptions &
 	Omit<ComponentProps<typeof Field>, "onChange" | "children"> & {
 		children?: import("@solidjs/web").JSX.Element;
 		indeterminate?: boolean;
+		/** Extend the label to the nearest positioned row or card. */
+		stretchToParent?: boolean;
 		validationState?: "valid" | "invalid";
 		onChange?: (checked: boolean) => void;
 	};
@@ -43,12 +45,25 @@ function Checkbox(props: CheckboxProps) {
 				"checked",
 				"defaultChecked",
 				"indeterminate",
+				"class",
+				"stretchToParent",
 				"onChange",
 				"readOnly",
 				"required",
 				"validationState",
 				"value",
 			)}
+			class={(state) =>
+				cn(
+					props.stretchToParent
+						? "[&>label]:before:z-10"
+						: "relative isolate [&>label]:before:-z-10",
+					!props.disabled &&
+						!props.readOnly &&
+						"[&>label]:cursor-pointer [&>label]:before:absolute [&>label]:before:inset-0",
+					typeof props.class === "function" ? props.class(state) : props.class,
+				)
+			}
 			invalid={props.validationState === "invalid"}
 			data-checked={props.checked || undefined}
 			data-disabled={props.disabled || undefined}
@@ -78,7 +93,7 @@ function CheckboxControl(props: CheckboxControlProps) {
 			value={control.value}
 			onCheckedChange={(checked) => control.onChange?.(checked === true)}
 			class={cn(
-				"group/checkbox peer block size-4 shrink-0 rounded-sm border border-primary ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[checked]:border-none data-[indeterminate]:border-none data-[checked]:bg-primary data-[indeterminate]:bg-primary data-[checked]:text-primary-foreground data-[indeterminate]:text-primary-foreground",
+				"group/checkbox peer relative z-20 block cursor-pointer size-4 shrink-0 rounded-sm border border-primary ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 data-[checked]:border-none data-[indeterminate]:border-none data-[checked]:bg-primary data-[indeterminate]:bg-primary data-[checked]:text-primary-foreground data-[indeterminate]:text-primary-foreground",
 				props.class,
 			)}
 		>

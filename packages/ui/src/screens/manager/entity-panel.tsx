@@ -299,9 +299,13 @@ export function EntityTablePanel(props: {
 												<TableRow
 													class={
 														selected()
-															? "bg-accent hover:bg-accent"
-															: "hover:bg-muted"
+															? "cursor-pointer bg-accent hover:bg-accent"
+															: "cursor-pointer hover:bg-muted"
 													}
+													onClick={(event) => {
+														if (event.target.closest("button, a")) return;
+														handleRowSelect(item.id);
+													}}
 												>
 													<TableHead
 														class="h-auto p-0 font-normal text-foreground"

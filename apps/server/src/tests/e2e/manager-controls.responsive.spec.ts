@@ -105,7 +105,12 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await waitForAppHydration(page);
 		await selectManagerCategory(page, "キャラクター");
 		await page
-			.getByRole("button", { name: characterName, exact: true })
+			.getByRole("row")
+			.filter({
+				has: page.getByRole("button", { name: characterName, exact: true }),
+			})
+			.getByRole("cell")
+			.first()
 			.click();
 		await editSelectedManagerItem(page, characterName);
 		const dialog = page.getByRole("dialog", { name: "キャラクターを編集" });
