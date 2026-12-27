@@ -53,7 +53,7 @@
   "scripts": {
     "bench": "bun run --cwd apps/server bench",
     "dev": "bun --filter @solid-imager/server dev",
-    "build": "bun --filter '*' build",
+    "build": "bun --filter '*' --filter '!@solid-imager/desktop' build",
     "start": "bun --filter @solid-imager/server start",
     "deps:update:aube": "aube update -r",
     "lint:boundaries": "oxlint --config tools/workspace-imports.oxlint.json --disable-nested-config apps packages",

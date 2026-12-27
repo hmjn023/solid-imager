@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, rmSync } from "node:fs";
+import { chmodSync, cpSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 // Keep WASM, extension archives and native libraries next to their JS loaders.
@@ -47,6 +47,24 @@ for (const file of [
 	"dghs-imgutils-rs.linux-x64-gnu.node",
 ])
 	cpSync(join(native, file), join(output, "../_libs/dghs-imgutils-rs", file));
+
+// Copy first: Bun can hard-link dependencies into its shared cache and skip
+// ffprobe's chmod postinstall. Only change permissions on our packaged files.
+const video = join(output, "../_libs/video");
+rmSync(video, { recursive: true, force: true });
+const encoder = dirname(require.resolve("ffmpeg-static/package.json"));
+const inspector = dirname(
+	require.resolve("@ffprobe-installer/linux-x64/package.json"),
+);
+for (const file of ["ffmpeg", "ffmpeg.LICENSE", "ffmpeg.README"])
+	cpSync(join(encoder, file), join(video, file));
+cpSync(join(inspector, "package.json"), join(video, "ffprobe-package.json"));
+cpSync(join(inspector, "ffprobe"), join(video, "ffprobe"));
+for (const name of ["ffmpeg", "ffprobe"]) {
+	const binary = join(video, name);
+	chmodSync(binary, 0o755);
+	execFileSync(binary, ["-version"]);
+}
 
 // Extract only the CPU runtime and its notices. No Python installation is needed.
 const wheel = join(output, "../ort.whl");

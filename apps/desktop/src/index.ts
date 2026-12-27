@@ -1,3 +1,5 @@
+import { configureVideoTools } from "@solid-imager/backend/utils/ffmpeg";
+import { verifyVideoTools } from "./verify-video";
 import { isRecord } from "@solid-imager/core/utils";
 import { createDesktopHttp } from "@solid-imager/backend/api/desktop-http";
 import { startMediaServer } from "./media-server";
@@ -21,6 +23,9 @@ import { mkdir, readdir, rename } from "node:fs/promises";
 
 export async function runDesktop(directory: string, verify: boolean) {
 	await mkdir(directory, { recursive: true });
+	const video = join(import.meta.dir, "_libs/video");
+	configureVideoTools(join(video, "ffmpeg"), join(video, "ffprobe"));
+	if (verify) await verifyVideoTools(directory);
 	const data = join(directory, "postgres");
 	const lock = join(data, ".solid-imager-lock");
 	Object.assign(process.env, {

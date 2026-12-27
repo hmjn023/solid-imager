@@ -1,8 +1,12 @@
 # Electrobun 配布検証
 
-Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp を同梱した検証専用アプリを作る。通常起動ではネイティブ WebView に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
+Linux x64（glibc）のデスクトップ向けに、共有バックエンド、PGlite、sharp、FFmpeg、FFprobe を同梱した検証専用アプリを作る。通常起動ではネイティブ WebView に既存の Solid SPA のライブラリを表示する。ウィンドウを閉じると画像配信、ワーカー、DB を終了する。初回は Tauri の接続設定を読み取り、選択済みのサーバーがあれば接続する。
 
 ## 実行
+
+ルートの `bun run build` からは Linux x64 専用の配布処理を除外している。配布物を作る場合は `bun run --cwd apps/desktop build` を明示的に実行する。
+
+動画ツールは `ffmpeg-static` と `@ffprobe-installer/linux-x64` から取得し、配布物の `bun/_libs/video` に実行ファイルとライセンス・配布元情報を配置する。ビルド時に両方の起動を確認する。インストール先のシステムに FFmpeg と FFprobe は不要。配布検証では動画処理中だけ PATH を空の一時ディレクトリに切り替え、生成した2フレームのうごイラ ZIP から MP4 への変換、動画サイズ取得、WebP サムネイル生成を確認する。
 
 ルートで `bun install` を実行した後、次のコマンドで stable ビルドからインストール、再起動まで検証する。初回は Electrobun の CLI が Hutch とランタイムを取得する。ビルドには unzip と PyPI への接続が必要。
 

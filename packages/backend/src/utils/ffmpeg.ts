@@ -10,6 +10,15 @@ let ffmpegPath: string | null = null;
 let isInitialized = false;
 let resolvePromise: Promise<string | null> | null = null;
 
+/** Bind desktop processing to the packaged binaries before starting any workers. */
+export function configureVideoTools(encoder: string, probe: string) {
+	ffmpeg.setFfmpegPath(encoder);
+	ffmpeg.setFfprobePath(probe);
+	ffmpegPath = encoder;
+	resolvePromise = Promise.resolve(encoder);
+	isInitialized = true;
+}
+
 /**
  * Resolve and cache the ffmpeg binary path.
  * Tries ffmpeg-static first, then falls back to system ffmpeg.
