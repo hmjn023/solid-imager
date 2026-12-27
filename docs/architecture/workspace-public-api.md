@@ -4,11 +4,19 @@
 
 | 利用側 | 以前の用途 | 現在の入口 |
 | --- | --- | --- |
-| Web・Tauri・共有 UI・CLI・拡張 | `core/domain/*` から DTO・検索 schema・router 型を取得 | `@solid-imager/core/media` の `MediaDetails`、`@solid-imager/core/search` の `SearchState`、`@solid-imager/core/contract` の API 契約など |
-| Web・Tauri・共有 UI・拡張 | 固定の画面文言を各画面に直書き | `@solid-imager/i18n` の型付き `t`、端末の表示言語、明示的な `createTranslator`。domain・application・DB・API client は依存しない |
+| Web・Electrobun・共有 UI・CLI・拡張 | `core/domain/*` から DTO・検索 schema・router 型を取得 | `@solid-imager/core/media` の `MediaDetails`、`@solid-imager/core/search` の `SearchState`、`@solid-imager/core/contract` の API 契約など |
+| Web・Electrobun・共有 UI・拡張 | 固定の画面文言を各画面に直書き | `@solid-imager/i18n` の型付き `t`、端末の表示言語、明示的な `createTranslator`。domain・application・DB・API client は依存しない |
 | application | `core/domain/repositories/*` から repository 型を取得 | `@solid-imager/core/media` など各機能の port。ストレージやトランザクションは `@solid-imager/core/ports` |
 | server の組み立て・管理スクリプト | `application/services/*` の具象クラス、`application/ports/*` の型、`db/repositories/*` の個別 factory を参照 | `@solid-imager/application/media` の `createMediaService`、`@solid-imager/application/ccip` などの機能別入口、`@solid-imager/db` の `createRepositories` |
 | テスト・migration | server のテストから application の内部ヘルパーを参照。Drizzle はテーブル定義を必要とする | ファイル署名の単体テストは application 内で相対 import。server の結合テストは公開 factory を使い、Drizzle の設定は server の schema ファイル経由で `@solid-imager/db/schema` を使う |
+
+## サーバーとデスクトップの共有バックエンド
+
+`packages/backend` は Bun で動く DB 接続、サービスの組み立て、ジョブ、監視、ストレージ、画像処理を担当する。ホストは `@solid-imager/backend` の `createBackend` で起動・終了を制御する。PGlite の移行は `@solid-imager/backend/migrate` の `migratePglite` にデータディレクトリと SQL ディレクトリを渡す。移行ファイルの生成元は引き続き `apps/server/drizzle`。
+
+oRPC の実装は `@solid-imager/backend/api/app-router` で集約する。サーバーはこのルーターを HTTP と SSR から使い、デスクトップのメインプロセスは `backend.client` で直接呼ぶ。HTTP の送信元判定やレスポンスヘッダーの処理はサーバーに残し、書き込み後のキャッシュ無効化は共有する。
+
+HTTP、SSR、終了シグナルと開発時の遅延起動は `apps/server` に残す。Electrobun はメインプロセスから直接バックエンドを起動する。ブラウザや WebView からこのパッケージを読み込まない。起動順と制約は[開発手順](../development.md#バックエンドを組み込む場合)を参照。
 
 ## 移行前後の件数
 

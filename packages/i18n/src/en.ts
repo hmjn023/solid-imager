@@ -979,6 +979,7 @@ export const en = defineMessages({
 		"Reload the job or select another one from the list.",
 	"jobsScreen.retryFailedJobs": "Retry failed jobs",
 	"jobsScreen.retryFailedStages": "Retry failed stages",
+	"jobsScreen.resumeRemaining": "Resume unfinished work",
 	"jobsScreen.cancelledCount": "Cancelled: {count}",
 	"jobsScreen.cancelImportBatch": "Cancel batch import",
 	"jobsScreen.chooseRetryFile": "Choose replacement file for {filename}",
@@ -1137,8 +1138,7 @@ export const en = defineMessages({
 		"Could not save the display language. Check browser storage permissions.",
 	"locale.title": "Display language",
 	"main.rootContainerNotFound": "Root container not found.",
-	"main.unknownCollectionInitializationError":
-		"Unknown collection initialization error",
+	"main.unknownInitializationError": "Unknown startup error",
 	"managementLayout.workspace": "Workspace",
 	"manager.createTitle": "Create {item}",
 	"manager.downloadedValue": "Downloaded {value0}",
@@ -1663,6 +1663,8 @@ export const en = defineMessages({
 	"presetManager.nameAndSaveTheCurrentSearchConditions":
 		"Name and save the current search conditions.",
 	"presetManager.noSearchConditions": "No search conditions",
+	"presetManager.overwriteSelected":
+		"Overwrite “{name}” with the current search",
 	"presetManager.presetSaved": "Preset saved",
 	"presetManager.saveCurrentSearchConditions": "Save current search conditions",
 	"presetManager.selectAPreset": "Select a preset...",
@@ -1875,6 +1877,8 @@ export const en = defineMessages({
 	"select.check": "Check",
 	"servers.addOrSwitchServersAndCheckConnectionStatus":
 		"Add or switch servers and check connection status.",
+	"desktop.localLibrary": "Local library",
+	"desktop.useLocal": "Use local library",
 	"servers.serverConnections": "Server connections",
 	"serverSettings.completeUrlRequired":
 		"Enter a complete server URL, for example https://imager.example.com.",
@@ -1890,8 +1894,8 @@ export const en = defineMessages({
 	"serverSettingsScreen.addServer": "Add server",
 	"serverSettingsScreen.checkConnection": "Check connection",
 	"serverSettingsScreen.checkStatus": "Health check",
-	"serverSettingsScreen.chooseWhichSolidImagerServerTheTauriAppUses":
-		"Choose which solid-imager server the Tauri app uses. These connections are stored locally on this device and are independent of server-side settings.",
+	"serverSettingsScreen.chooseDesktopServer":
+		"Choose which solid-imager server the desktop app uses. These connections are stored locally on this device and are independent of server-side settings.",
 	"serverSettingsScreen.connection": "Connection",
 	"serverSettingsScreen.deleteServerDescription":
 		'This removes "{name}" ({url}) from saved servers on this device.',
@@ -2027,6 +2031,12 @@ export const en = defineMessages({
 	"sourceList.noSourcesYet": "No sources yet",
 	"sourceList.notSynced": "Not synced",
 	"sourceList.sources": "Sources",
+	"sourceList.unavailable":
+		"Cannot access the folder. Check its location and permissions, then sync again.",
+	"sourceList.retrySync": "Scan failed. Check the files and sync again.",
+	"sourceFormModal.metadataOnly":
+		"Edit the name and description. The folder location is read-only.",
+	"sourceList.progress": "Scanning {processed} / {total}",
 	"sourceList.sync": "Sync",
 	"sourceList.syncError": "Sync error",
 	"sourceList.syncing": "Syncing",
@@ -2235,6 +2245,19 @@ export const en = defineMessages({
 	"useSourcesPage.failedToDeleteSource": "Failed to delete source",
 	"useSourcesPage.failedToDeleteSourceValue":
 		"Failed to delete source: {value0}",
+	"desktop.models": "AI models",
+	"desktop.modelsHint":
+		"Models are downloaded from Hugging Face on first use. You can also download them here in advance.",
+	"desktop.modelSize": "{size} MB",
+	"desktop.ready": "Ready",
+	"desktop.failed": "Download failed. Check your connection and free space.",
+	"desktop.missing": "Not installed",
+	"desktop.downloading": "Downloading {percent}%",
+	"desktop.download": "Download",
+	"desktop.removeModel": "Delete model",
+	"desktop.modelError":
+		"Operation failed. Wait for running jobs to finish and try again.",
+	"desktop.sourceAlreadyRegistered": "This folder is already registered",
 	"useSourcesPage.failedToSaveSource": "Failed to save source",
 	"useSourcesPage.failedToSaveSourceValue": "Failed to save source: {value0}",
 	"useSourcesPage.failedToSyncAllSources": "Failed to sync all sources",

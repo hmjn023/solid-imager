@@ -3,7 +3,7 @@ import { config } from "dotenv";
 import { beforeAll, beforeEach, vi } from "vitest";
 
 // Mock logger module
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: {
 		info: vi.fn(),
 		debug: vi.fn(),
@@ -147,7 +147,8 @@ const { mockDbInstance } = vi.hoisted(() => {
 
 				// 統合テストの場合は新しいPGLiteインスタンスを使用
 				// schemaを動的にインポートしてホイスティングの問題を回避
-				const { createPglite } = await import("~/infrastructure/db/pglite");
+				const { createPglite } =
+					await import("@solid-imager/backend/db/pglite");
 				const { drizzle } = await import("drizzle-orm/pglite");
 				const { migrate } = await import("drizzle-orm/pglite/migrator");
 				const { relations } = await import("@solid-imager/db");
@@ -171,9 +172,7 @@ const { mockDbInstance } = vi.hoisted(() => {
 	};
 });
 
-// ~/infrastructure/db のモックを設定
-vi.mock("~/infrastructure/db", mockDbInstance);
-vi.mock("~/infrastructure/db/index", mockDbInstance);
+vi.mock("@solid-imager/backend/db", mockDbInstance);
 
 // 各テストの前にモックをクリア
 beforeEach(() => {

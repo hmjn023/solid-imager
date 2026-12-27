@@ -1,10 +1,12 @@
 import { expect, it, vi } from "vitest";
 import { handleMcpRequest } from "~/infrastructure/mcp/http-handler";
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 
 let tools: string[] = [];
-vi.mock("~/infrastructure/mcp/catalog", () => ({ toolCatalog: new Map() }));
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/mcp/catalog", () => ({
+	toolCatalog: new Map(),
+}));
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: {
 		getConfigService: () => ({ getConfig: () => ({ mcp: { http: tools } }) }),
 	},

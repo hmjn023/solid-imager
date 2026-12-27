@@ -12,8 +12,8 @@ import {
 } from "@solid-imager/db/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { PostgresCcipVectorStore } from "~/infrastructure/ai/postgres-ccip-vector-store";
-import { db as database } from "~/infrastructure/db";
+import { PostgresCcipVectorStore } from "@solid-imager/backend/ai/postgres-ccip-vector-store";
+import { db as database } from "@solid-imager/backend/db";
 
 const SOURCE_A_ID = "11111111-1111-4111-8111-111111111111";
 const SOURCE_B_ID = "22222222-2222-4222-8222-222222222222";

@@ -12,9 +12,9 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { db } from "~/infrastructure/db";
-import { AuthorRepository } from "~/infrastructure/db/repositories";
-import { services } from "~/infrastructure/service-registry";
+import { db } from "@solid-imager/backend/db";
+import { AuthorRepository } from "@solid-imager/backend/db/repositories";
+import { services } from "@solid-imager/backend/service-registry";
 import {
 	authors,
 	characters,
@@ -28,8 +28,8 @@ import {
 	mediaTags,
 	projects,
 	tags,
-} from "~/infrastructure/db/schema";
-import { BackupService } from "~/infrastructure/services/backup-service";
+} from "@solid-imager/db/schema";
+import { BackupService } from "@solid-imager/backend/services/backup-service";
 
 beforeAll(() => services.registerAuthorRepository(AuthorRepository));
 

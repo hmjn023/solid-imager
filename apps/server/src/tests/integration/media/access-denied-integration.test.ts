@@ -11,12 +11,12 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { db } from "~/infrastructure/db/index";
-import { mediaSources } from "~/infrastructure/db/schema";
+import { db } from "@solid-imager/backend/db";
+import { mediaSources } from "@solid-imager/db/schema";
 import { initServices } from "~/infrastructure/bootstrap";
-import { MediaRepository } from "~/infrastructure/db/repositories";
-import { MediaService } from "~/infrastructure/services/media-service";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
+import { MediaService } from "@solid-imager/backend/services/media-service";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 describe("File System Access Denied Integration", () => {
 	beforeAll(initServices);

@@ -1,4 +1,4 @@
-import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
+import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import { createRepositories } from "@solid-imager/db";
@@ -13,12 +13,12 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, expect, it, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { getExecutor } from "~/infrastructure/db/executor";
-import { JobWorker } from "~/infrastructure/jobs/job-worker";
-import { preparePublication } from "~/infrastructure/jobs/media-guard";
-import { services } from "~/infrastructure/service-registry";
-import { processJob } from "~/infrastructure/services/job-dispatch-service";
+import { db } from "@solid-imager/backend/db";
+import { getExecutor } from "@solid-imager/backend/db/executor";
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
+import { preparePublication } from "@solid-imager/backend/jobs/media-guard";
+import { services } from "@solid-imager/backend/service-registry";
+import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 
 const repos = createRepositories(getExecutor, console);
 const repo = repos.job;
@@ -100,8 +100,8 @@ oracleProperty({
 			"PGlite with simulated metadata extraction, thumbnails and inference.",
 	},
 	owns: [
-		"src/infrastructure/jobs/job-worker.ts#finishAttempt",
-		"src/infrastructure/jobs/tagging-jobs.ts#processAutoTaggingJob",
+		"packages/backend/src/jobs/job-worker.ts#JobWorker.finishAttempt",
+		"packages/backend/src/jobs/tagging-jobs.ts#processAutoTaggingJob",
 	],
 	histories: {
 		arbitrary: fc.record({

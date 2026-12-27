@@ -1,8 +1,8 @@
 import "@solid-imager/core/ark-config";
 import { EventsExtension } from "@modelcontextprotocol/server/ext/events";
 import { type } from "arktype";
-import { RealtimeEventBus } from "../events/realtime-event-bus";
-import { logger } from "../logger";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
+import { logger } from "@solid-imager/backend/logger";
 
 const payloadSchema = type({ jobId: "string.uuid" });
 const eventInputSchema = type({ "+": "reject", "jobId?": "string.uuid" });

@@ -1,5 +1,5 @@
 import { auditRuns } from "../src/infrastructure/jobs/run-audit";
-import { queueFixedBatch } from "../src/infrastructure/services/ai-batch-targets";
+import { queueFixedBatch } from "@solid-imager/backend/services/ai-batch-targets";
 import { importWorkOwner } from "@solid-imager/core/jobs";
 import { and, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -33,13 +33,13 @@ import {
 	EMBEDDING_GEMMA_VERSION,
 	EMBEDDING_GEMMA_DIMENSIONS,
 } from "@solid-imager/core/search";
-import { PostgresEmbeddingStore } from "../src/infrastructure/ai/postgres-embedding-store";
+import { PostgresEmbeddingStore } from "@solid-imager/backend/ai/postgres-embedding-store";
 import { recordDetections, requestRegionVector,claimRegionVector,completeRegionVector } from "@solid-imager/db";
 import { legacyJobs as jobs } from "@solid-imager/db/migrations";
 import { mediaRegions, regionProcessingStates, medias, mediaSources, mediaTags } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/bun-sql";
 import { migrate } from "drizzle-orm/bun-sql/migrator";
-import { copyBackupMediaTags } from "../src/infrastructure/db/backup-media-tags";
+import { copyBackupMediaTags } from "@solid-imager/backend/db/backup-media-tags";
 import { MIGRATIONS_DIR } from "../src/tests/paths";
 import {
 	oldSchema,

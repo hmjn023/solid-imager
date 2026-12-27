@@ -1,13 +1,40 @@
+// Electrobun binds a document to one connection before rendering the SPA.
+// Web and SSR keep their existing unscoped keys.
+let connectionScope: string | undefined;
+export function bindUiSession(connection?: { id: string; url: string | null }) {
+	connectionScope =
+		connection && JSON.stringify([connection.id, connection.url]);
+}
+export function sessionKey(key: string) {
+	return connectionScope
+		? `solid-imager:connection:${connectionScope}:${key}`
+		: key;
+}
+export function scopedHistoryEntry<T extends object>(entry: T) {
+	return connectionScope ? { ...entry, connectionScope } : entry;
+}
+export function belongsToSession(entry: Record<string, unknown>) {
+	return entry.connectionScope === connectionScope;
+}
+
 export const UI_STORAGE_KEYS = {
 	danbooruSearch: "solid-imager:danbooru:search",
 	sidebarExpanded: "solid-imager:sidebar-expanded",
 	searchViewMode: "solid-imager:search:view-mode",
 	sourceViewMode: "solid-imager:source-media:view-mode",
 	gridDensity: "solid-imager:collection:grid-density",
-	mediaContext: "solid-imager:media-context",
-	mediaReturn: "solid-imager:media-return",
-	relatedMediaSeeds: "solid-imager:related-media-seeds:v1",
-	managerBatchRun: "solid-imager:manager:batch-run",
+	get mediaContext() {
+		return sessionKey("solid-imager:media-context");
+	},
+	get mediaReturn() {
+		return sessionKey("solid-imager:media-return");
+	},
+	get relatedMediaSeeds() {
+		return sessionKey("solid-imager:related-media-seeds:v1");
+	},
+	get managerBatchRun() {
+		return sessionKey("solid-imager:manager:batch-run");
+	},
 	theme: "solid-imager:theme",
 } as const;
 
@@ -44,16 +71,18 @@ export function removeUiStorageValue(storage: Storage, key: string): void {
 }
 
 export function getSearchStateStorageKey(presetName: string): string {
-	return `${SEARCH_STATE_STORAGE_PREFIX}${presetName}`;
+	return sessionKey(`${SEARCH_STATE_STORAGE_PREFIX}${presetName}`);
 }
 
 export function getSearchScrollStorageKey(
 	presetName: string,
 	historyEntryKey?: string,
 ): string {
-	return historyEntryKey
-		? `${SEARCH_SCROLL_STORAGE_PREFIX}history:${historyEntryKey}`
-		: `${SEARCH_SCROLL_STORAGE_PREFIX}${presetName}`;
+	return sessionKey(
+		historyEntryKey
+			? `${SEARCH_SCROLL_STORAGE_PREFIX}history:${historyEntryKey}`
+			: `${SEARCH_SCROLL_STORAGE_PREFIX}${presetName}`,
+	);
 }
 
 export function readSearchStateStorageValue(

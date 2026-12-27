@@ -193,7 +193,7 @@ export function useMediaItemActions(options: {
 	};
 }
 
-/** Selection and mutation workflows shared by Web and Tauri collections. */
+/** Selection and mutation workflows shared by Web and Desktop SPA collections. */
 export function useMediaCollectionActions(
 	options: MediaCollectionActionsOptions,
 ) {

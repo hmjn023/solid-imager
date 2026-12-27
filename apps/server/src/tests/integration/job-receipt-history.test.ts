@@ -3,9 +3,9 @@ import { activeRuns, switchImports, switchRuntime } from "@solid-imager/db";
 import { importRequests } from "@solid-imager/db/schema";
 import { canCancelJobType } from "@solid-imager/core/jobs";
 import { expect, it } from "vitest";
-import { jobsRouter } from "~/infrastructure/api/routers/jobs-router";
-import { db } from "~/infrastructure/db";
-import { jobBadgeCache } from "~/infrastructure/services/library-read-cache";
+import { jobsRouter } from "@solid-imager/backend/api/routers/jobs-router";
+import { db } from "@solid-imager/backend/db";
+import { jobBadgeCache } from "@solid-imager/backend/services/library-read-cache";
 
 it("merges receipt history before filtering, ordering and pagination across both cutovers", async () => {
 	const payload = {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { ORPCError } from "@orpc/server";
-import { RustAiClient } from "~/infrastructure/ai/rust-ai-client";
+import { RustAiClient } from "@solid-imager/backend/ai/rust-ai-client";
 
 const mocks = vi.hoisted(() => ({
 	encode: vi.fn(),
@@ -9,13 +9,13 @@ const mocks = vi.hoisted(() => ({
 	remoteText: vi.fn(),
 	createClient: vi.fn(),
 }));
-vi.mock("~/infrastructure/ai/embedding-gemma-worker", () => ({
+vi.mock("@solid-imager/backend/ai/embedding-gemma-worker", () => ({
 	embeddingGemmaWorker: { encode: mocks.encode },
 }));
-vi.mock("~/infrastructure/ai/dghs-imgutils-loader", () => ({
+vi.mock("@solid-imager/backend/ai/dghs-imgutils-loader", () => ({
 	loadDghsImgutils: () => ({ getPixaiTags: mocks.tag }),
 }));
-vi.mock("~/infrastructure/ai/native-inference-process", () => ({
+vi.mock("@solid-imager/backend/ai/native-inference-process", () => ({
 	nativeInferenceProcess: {
 		call: (method: string, ...args: unknown[]) => {
 			if (method === "getPixaiTags") return mocks.tag(...args);

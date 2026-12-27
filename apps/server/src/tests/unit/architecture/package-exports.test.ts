@@ -6,6 +6,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 const resolve = createRequire(import.meta.url).resolve;
 const packages = new URL("../../../../../../packages/", import.meta.url);
 const privateSubpaths = {
+	backend: ["src/api/app-router", "api/local-client"],
 	application: [
 		"services/media-query-service",
 		"services/media-transfer-service",
@@ -59,7 +60,7 @@ it.each([
 	"@solid-imager/cli/src/index.ts",
 	"@solid-imager/server/app-router",
 	"@solid-imager/server/src/infrastructure/api/app-router.ts",
-	"@solid-imager/tauri/src/main.tsx",
+	"@solid-imager/desktop/src/main.ts",
 	"xtracter/src/api.ts",
 ])("keeps the application entry %s out of the library API", (specifier) => {
 	expect(() => resolve(specifier)).toThrow(

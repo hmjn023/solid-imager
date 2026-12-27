@@ -1,19 +1,19 @@
 import type { JobOutput } from "@solid-imager/core/jobs";
-import { processJob } from "../../infrastructure/services/job-dispatch-service";
-import { processMediaTicket } from "../../infrastructure/jobs/media-tickets";
-import { services } from "../../infrastructure/service-registry";
+import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
+import { processMediaTicket } from "@solid-imager/backend/jobs/media-tickets";
+import { services } from "@solid-imager/backend/service-registry";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { SQL } from "bun";
-import { db } from "../../infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	submitBatchUpload,
 	replayImportSubmission,
-} from "../../infrastructure/services/import-submission-retry";
-import { JobRepository } from "../../infrastructure/db/repositories";
+} from "@solid-imager/backend/services/import-submission-retry";
+import { JobRepository } from "@solid-imager/backend/db/repositories";
 import { initServices, prepareServer } from "../../infrastructure/bootstrap";
-import { MediaService } from "../../infrastructure/services/media-service";
-import { ServerMediaStorage } from "../../infrastructure/storage/server-media-storage";
+import { MediaService } from "@solid-imager/backend/services/media-service";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 const [root, sourceId, original, name, workId, mode] = process.argv.slice(2);
 assert.match(root, /\/si-pg18-[^/]+$/);

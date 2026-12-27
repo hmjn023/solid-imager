@@ -5,7 +5,7 @@ import {
 	resolveConfigPath,
 	resolvePgliteDirectory,
 	resolveThumbnailDirectory,
-} from "~/infrastructure/runtime-paths";
+} from "@solid-imager/backend/runtime-paths";
 
 beforeEach(() => {
 	vi.stubGlobal("Bun", { isStandaloneExecutable: true });

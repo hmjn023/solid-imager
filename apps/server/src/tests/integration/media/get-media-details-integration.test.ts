@@ -3,8 +3,8 @@ import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { FIXTURES_DIR } from "~/tests/paths";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db";
-import { MediaRepository } from "~/infrastructure/db/repositories";
+import { db } from "@solid-imager/backend/db";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
 import {
 	type Media,
 	type MediaSource,
@@ -14,8 +14,8 @@ import {
 	mediaTags,
 	tags,
 	viewHistory,
-} from "~/infrastructure/db/schema";
-import { MediaService } from "~/infrastructure/services/media-service";
+} from "@solid-imager/db/schema";
+import { MediaService } from "@solid-imager/backend/services/media-service";
 
 describe("getMediaDetails", () => {
 	let mediaSource: MediaSource;

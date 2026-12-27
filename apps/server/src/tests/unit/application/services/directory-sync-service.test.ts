@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const registrationProgress = vi.hoisted(() => vi.fn(async () => 0));
 
 // Mocks
-vi.mock("~/infrastructure/services/import-submission", () => ({
+vi.mock("@solid-imager/backend/services/import-submission", () => ({
 	reserveImportFiles: vi.fn(async (_source: string, paths: string[]) => ({
 		jobId: "batch",
 		reservations: paths,
@@ -14,7 +14,7 @@ vi.mock("~/infrastructure/services/import-submission", () => ({
 			submit(),
 	finishDirectoryImport: vi.fn(),
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: {
 		info: vi.fn(),
 		error: vi.fn(),
@@ -49,7 +49,7 @@ vi.mock("node:fs/promises", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/db/repositories", () => ({
+vi.mock("@solid-imager/backend/db/repositories", () => ({
 	MediaRepository: {
 		findAllPathsBySourceId: vi.fn(async () => [
 			{ id: "id1", filePath: "file1.jpg" },
@@ -69,27 +69,27 @@ vi.mock("~/infrastructure/db/repositories", () => ({
 	},
 }));
 
-vi.mock("~/infrastructure/services/media-processing-service", () => ({
+vi.mock("@solid-imager/backend/services/media-processing-service", () => ({
 	MediaProcessingService: {
 		registerAndProcess: vi.fn(),
 	},
 }));
 
-vi.mock("~/infrastructure/services/ccip-vector-service", () => ({
+vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: { delete: vi.fn() },
 }));
 
-vi.mock("~/infrastructure/jobs/thumbnails", () => ({
+vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	deleteThumbnail: vi.fn(),
 }));
 
-vi.mock("~/infrastructure/events/realtime-event-bus", () => ({
+vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 	RealtimeEventBus: {
 		publishSource: vi.fn(),
 	},
 }));
 
-vi.mock("~/infrastructure/service-registry", () => {
+vi.mock("@solid-imager/backend/service-registry", () => {
 	const configService = {
 		getConfig: vi.fn(() => ({
 			jobs: { concurrency: 5 },
@@ -105,12 +105,12 @@ vi.mock("~/infrastructure/service-registry", () => {
 	return { services: { getConfigService: () => configService } };
 });
 
-import { RealtimeEventBus } from "~/infrastructure/events/realtime-event-bus";
+import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 import {
 	MediaRepository,
 	DrizzleSourceRepository,
-} from "~/infrastructure/db/repositories";
-import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
+} from "@solid-imager/backend/db/repositories";
+import { MediaProcessingService } from "@solid-imager/backend/services/media-processing-service";
 
 beforeEach(() => {
 	vi.resetAllMocks();
@@ -122,7 +122,7 @@ describe("DirectorySyncService", () => {
 			const mediaSourceId = "source-1";
 
 			const { DirectorySyncService } =
-				await import("~/infrastructure/services/directory-sync-service");
+				await import("@solid-imager/backend/services/directory-sync-service");
 
 			// Execute
 			const result = await DirectorySyncService.syncMediaSource(mediaSourceId);
@@ -130,6 +130,16 @@ describe("DirectorySyncService", () => {
 			// Verify diff calculation
 			expect(result.added).toBe(1);
 			expect(result.deleted).toBe(1);
+			for (const processed of [0, 2]) {
+				expect(RealtimeEventBus.publishSource).toHaveBeenCalledWith(
+					mediaSourceId,
+					"source-sync-status",
+					expect.objectContaining({
+						status: "syncing",
+						progress: { processed, total: 2 },
+					}),
+				);
+			}
 
 			// Verify addition
 			expect(MediaProcessingService.registerAndProcess).toHaveBeenCalledTimes(
@@ -148,7 +158,7 @@ describe("DirectorySyncService", () => {
 		it("coalesces concurrent syncs for the same source", async () => {
 			const mediaSourceId = "source-1";
 			const { DirectorySyncService } =
-				await import("~/infrastructure/services/directory-sync-service");
+				await import("@solid-imager/backend/services/directory-sync-service");
 			let resolveProcessing: (() => void) | undefined;
 			let resolveStarted: (() => void) | undefined;
 			const started = new Promise<void>((resolve) => {
@@ -191,7 +201,7 @@ describe("DirectorySyncService", () => {
 
 		it("publishes a safe message when sync fails", async () => {
 			const { DirectorySyncService } =
-				await import("~/infrastructure/services/directory-sync-service");
+				await import("@solid-imager/backend/services/directory-sync-service");
 			vi.mocked(MediaRepository.findAllPathsBySourceId).mockRejectedValueOnce(
 				new Error("/secret/source-path and password=secret"),
 			);
@@ -275,14 +285,14 @@ describe("large source sync and recovery", () => {
 			},
 		);
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		const sync = DirectorySyncService.syncMediaSource("large-source");
 		try {
 			await started;
 			expect(active).toBe(5);
 			expect(scanned).toBe(count);
 			const { reserveImportFiles } =
-				await import("~/infrastructure/services/import-submission");
+				await import("@solid-imager/backend/services/import-submission");
 			expect(reserveImportFiles).toHaveBeenCalledOnce();
 			expect(vi.mocked(reserveImportFiles).mock.calls[0][1]).toHaveLength(
 				count,
@@ -305,7 +315,7 @@ describe("large source sync and recovery", () => {
 	});
 
 	it("honors a configured job concurrency below five for registration", async () => {
-		const { services } = await import("~/infrastructure/service-registry");
+		const { services } = await import("@solid-imager/backend/service-registry");
 		const config = services.getConfigService().getConfig();
 		vi.mocked(services.getConfigService().getConfig).mockReturnValueOnce({
 			...config,
@@ -325,7 +335,7 @@ describe("large source sync and recovery", () => {
 			},
 		);
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("two-worker-source"),
 		).resolves.toMatchObject({ added: 12 });
@@ -348,7 +358,7 @@ describe("large source sync and recovery", () => {
 			},
 		);
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("balanced-source"),
 		).resolves.toMatchObject({ added: 60, failed: 0 });
@@ -373,7 +383,7 @@ describe("large source sync and recovery", () => {
 			active--;
 		});
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("large-delete-source"),
 		).resolves.toMatchObject({ added: 0, deleted: count });
@@ -399,7 +409,7 @@ describe("large source sync and recovery", () => {
 			},
 		);
 		const first =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			first.DirectorySyncService.syncMediaSource("interrupted-source"),
 		).resolves.toMatchObject({ added: 5 });
@@ -412,7 +422,7 @@ describe("large source sync and recovery", () => {
 		vi.resetModules();
 		vi.mocked(MediaProcessingService.registerAndProcess).mockClear();
 		const restarted =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			restarted.DirectorySyncService.syncMediaSource("interrupted-source"),
 		).resolves.toMatchObject({ added: 7, deleted: 0 });
@@ -444,7 +454,7 @@ describe("large source sync and recovery", () => {
 			} as Awaited<ReturnType<typeof fs.opendir>>)
 			.mockRejectedValueOnce(new Error("EACCES"));
 		const { DirectorySyncService, getSourceSyncState } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("unreadable-source"),
 		).resolves.toMatchObject({
@@ -482,7 +492,7 @@ describe("directory sync final outcomes", () => {
 	it("returns a failure for inaccessible paths with the same persisted and published status", async () => {
 		vi.mocked(fs.access).mockRejectedValueOnce(new Error("secret path"));
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		const result = await DirectorySyncService.syncMediaSource(
 			"unavailable-outcome",
 		);
@@ -518,7 +528,7 @@ describe("directory sync final outcomes", () => {
 			new Error("unavailable file"),
 		);
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("partial-outcome"),
 		).resolves.toMatchObject({
@@ -544,7 +554,7 @@ describe("directory sync final outcomes", () => {
 			new Error("database unavailable"),
 		);
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("unsaved-start"),
 		).resolves.toMatchObject({
@@ -569,7 +579,7 @@ describe("directory sync final outcomes", () => {
 				.mockResolvedValueOnce(undefined as never)
 				.mockRejectedValueOnce(new Error("database unavailable"));
 			const { DirectorySyncService, getSourceSyncState } =
-				await import("~/infrastructure/services/directory-sync-service");
+				await import("@solid-imager/backend/services/directory-sync-service");
 			await expect(
 				DirectorySyncService.syncMediaSource("unsaved-finish"),
 			).resolves.toMatchObject({
@@ -577,7 +587,12 @@ describe("directory sync final outcomes", () => {
 				failureKind: "fatal",
 				error: "Failed to persist directory sync result",
 			});
-			expect(RealtimeEventBus.publishSource).toHaveBeenCalledTimes(1);
+			// Progress notifications are allowed, but the failed commit must never publish a terminal state.
+			for (const [, event, data] of vi.mocked(RealtimeEventBus.publishSource)
+				.mock.calls) {
+				expect(event).toBe("source-sync-status");
+				expect(data).toMatchObject({ status: "syncing" });
+			}
 			expect(RealtimeEventBus.publishSource).toHaveBeenLastCalledWith(
 				"unsaved-finish",
 				"source-sync-status",
@@ -592,7 +607,7 @@ describe("directory sync final outcomes", () => {
 			throw new Error("subscriber unavailable");
 		});
 		const { DirectorySyncService } =
-			await import("~/infrastructure/services/directory-sync-service");
+			await import("@solid-imager/backend/services/directory-sync-service");
 		await expect(
 			DirectorySyncService.syncMediaSource("notification-outcome"),
 		).resolves.toMatchObject({ success: true, failed: 0 });
@@ -603,7 +618,7 @@ describe("directory sync final outcomes", () => {
 	});
 });
 
-vi.mock("~/infrastructure/services/source-sync-lease", () => ({
+vi.mock("@solid-imager/backend/services/source-sync-lease", () => ({
 	markSourcePath: vi.fn(),
 	beginScan: async () => ({
 		dirtyPaths: async () => [],

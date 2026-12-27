@@ -4,7 +4,7 @@ import path from "node:path";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import type { TestProject } from "vitest/node";
-import { createPglite } from "../infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 import { MIGRATIONS_DIR } from "./paths";
 
 declare module "vitest" {

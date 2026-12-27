@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
-import { mediaSources, medias } from "~/infrastructure/db/schema";
-import { DrizzleTransactionManager } from "~/infrastructure/db/transaction-manager";
+import { db } from "@solid-imager/backend/db";
+import { mediaSources, medias } from "@solid-imager/db/schema";
+import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
 import {
 	MediaRepository,
 	TagRepository,
 	IpRepository,
 	DrizzleCharacterRepository,
-} from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 
 it("rolls back failed AI replacements and preserves manual associations after a successful one", async () => {
 	const [source] = await db

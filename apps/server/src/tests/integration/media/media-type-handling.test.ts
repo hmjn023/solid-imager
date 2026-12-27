@@ -11,16 +11,16 @@ import {
 } from "vitest";
 import { FIXTURES_DIR } from "~/tests/paths";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	medias,
 	mediaSources,
 	type MediaSource,
-} from "~/infrastructure/db/schema";
-import { MediaService } from "~/infrastructure/services/media-service";
-import { taggingService } from "~/infrastructure/services/tagging-service";
+} from "@solid-imager/db/schema";
+import { MediaService } from "@solid-imager/backend/services/media-service";
+import { taggingService } from "@solid-imager/backend/services/tagging-service";
 // Mock ServerMediaStorage to avoid needing real media files (ffmpeg/sharp dependencies)
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 vi.spyOn(ServerMediaStorage, "getFileMetadata").mockImplementation(
 	(filePath) => {

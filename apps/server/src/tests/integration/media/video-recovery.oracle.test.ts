@@ -13,31 +13,31 @@ import {
 	mediaUrls,
 	mediaPublications,
 } from "@solid-imager/db/schema";
-import { db } from "~/infrastructure/db";
-import { recoverMediaPublications } from "~/infrastructure/services/recover-media-publications";
+import { db } from "@solid-imager/backend/db";
+import { recoverMediaPublications } from "@solid-imager/backend/services/recover-media-publications";
 import { initServices } from "~/infrastructure/bootstrap";
-import { JobRepository } from "~/infrastructure/db/repositories";
+import { JobRepository } from "@solid-imager/backend/db/repositories";
 import {
 	processDownloadJob,
 	queueDownloadJobs,
-} from "~/infrastructure/jobs/download-jobs";
-import { ServerMediaStorage } from "~/infrastructure/storage/server-media-storage";
-import { convertUgoiraToMp4 } from "~/infrastructure/services/ugoira-converter";
+} from "@solid-imager/backend/jobs/download-jobs";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
+import { convertUgoiraToMp4 } from "@solid-imager/backend/services/ugoira-converter";
 
 vi.mock(
-	"~/infrastructure/jobs/download-rate-limiter",
+	"@solid-imager/backend/jobs/download-rate-limiter",
 	async (importOriginal) => ({
 		...(await importOriginal<
-			typeof import("~/infrastructure/jobs/download-rate-limiter")
+			typeof import("@solid-imager/backend/jobs/download-rate-limiter")
 		>()),
 		waitForDownloadRateLimit: async () => {},
 	}),
 );
-vi.mock("~/infrastructure/services/ugoira-download", () => ({
+vi.mock("@solid-imager/backend/services/ugoira-download", () => ({
 	downloadUgoiraArchive: async (_item: object, file: string) =>
 		fs.writeFile(file, "zip"),
 }));
-vi.mock("~/infrastructure/services/ugoira-converter", () => ({
+vi.mock("@solid-imager/backend/services/ugoira-converter", () => ({
 	convertUgoiraToMp4: vi.fn(async (_archive: string, file: string) => {
 		await fs.writeFile(file, "animation");
 		return { width: 10, height: 10 };
@@ -63,7 +63,7 @@ oracleProperty({
 		limits:
 			"Real PGlite transactions and local files with simulated network, encoder and metadata reader.",
 	},
-	owns: ["src/infrastructure/jobs/download-jobs.ts#handleVideoDownload"],
+	owns: ["packages/backend/src/jobs/download-jobs.ts#handleVideoDownload"],
 	histories: {
 		arbitrary: fc
 			.record({

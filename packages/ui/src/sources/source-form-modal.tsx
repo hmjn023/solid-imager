@@ -78,6 +78,7 @@ export type SourceFormModalProps = {
 	editingSource?: MediaSourceInfo | SafeMediaSource | null;
 	initialValues?: SourceFormData;
 	sourceTypes?: SourceFormType[];
+	lockSourcePath?: boolean;
 	description?: string;
 	submitLabel?: string;
 };
@@ -212,6 +213,7 @@ type SourceTextInputProps = {
 	onBlur: () => void;
 	onChange: (value: string) => void;
 	placeholder?: string;
+	readOnly?: boolean;
 	required?: boolean;
 	type?: "text" | "password";
 };
@@ -241,6 +243,7 @@ function SourceTextInput(props: SourceTextInputProps) {
 			<TextFieldInput
 				aria-required={props.required ? "true" : undefined}
 				id={props.id}
+				readOnly={props.readOnly}
 				onBlur={props.onBlur}
 				onInput={(event) => props.onChange(event.currentTarget.value)}
 				placeholder={props.placeholder}
@@ -357,9 +360,11 @@ export function SourceFormModal(props: SourceFormModalProps) {
 						</DialogTitle>
 						<DialogDescription>
 							{props.description ??
-								t(
-									"sourceFormModal.configureTheConnectionDetailsForYourMediaSource",
-								)}
+								(props.lockSourcePath
+									? t("sourceFormModal.metadataOnly")
+									: t(
+											"sourceFormModal.configureTheConnectionDetailsForYourMediaSource",
+										))}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -485,6 +490,7 @@ export function SourceFormModal(props: SourceFormModalProps) {
 													<SourceTextInput
 														errors={field().state.meta.errors}
 														id={field().name}
+														readOnly={props.lockSourcePath}
 														label={t("sourceFormModal.directoryPath")}
 														onBlur={field().handleBlur}
 														onChange={field().handleChange}

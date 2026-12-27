@@ -15,15 +15,15 @@ import * as fc from "fast-check";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { db } from "~/infrastructure/db";
-import { services } from "~/infrastructure/service-registry";
-import { getThumbnailPath } from "~/infrastructure/jobs/thumbnails";
-import { mediaTasks } from "~/infrastructure/jobs/media-tasks";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
+import { getThumbnailPath } from "@solid-imager/backend/jobs/thumbnails";
+import { mediaTasks } from "@solid-imager/backend/jobs/media-tasks";
 import {
 	JobRepository,
 	MediaProcessingRepository as states,
-} from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/db/repositories";
 
 const mediaSourceId = crypto.randomUUID();
 const mediaId = crypto.randomUUID();
@@ -81,7 +81,7 @@ oracleProperty({
 		limits:
 			"PGlite and local images. Follow-up inference is queued but not executed.",
 	},
-	owns: ["src/infrastructure/services/region-source.ts#materialize"],
+	owns: ["packages/backend/src/services/region-source.ts#materialize"],
 	histories: {
 		arbitrary: fc.integer({ min: 0, max: 7 }),
 		runs: 2,
@@ -185,7 +185,7 @@ it("completes audio tagging without a write or inference", async () => {
 });
 
 it("returns an empty successful response to a caller joining a running tagger", async () => {
-	const { mediaTask } = await import("~/infrastructure/jobs/media-tasks");
+	const { mediaTask } = await import("@solid-imager/backend/jobs/media-tasks");
 	await states.request(
 		mediaId,
 		mediaTask("tagging", services.getConfigService().getConfig()),

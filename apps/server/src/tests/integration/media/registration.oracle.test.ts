@@ -3,8 +3,8 @@ import {
 	claimDirectoryRegistrations,
 	reserveImportFiles,
 	runImportSubmission,
-} from "~/infrastructure/services/import-submission";
-import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
+} from "@solid-imager/backend/services/import-submission";
+import { withClaimWrite } from "@solid-imager/backend/jobs/claim-guard";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -13,15 +13,15 @@ import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, expect, it } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	medias,
 	mediaSources,
 	mediaUrls,
 	mediaProcessingStates,
 } from "@solid-imager/db/schema";
-import { MediaService } from "~/infrastructure/services/media-service";
-import { MediaProcessingService } from "~/infrastructure/services/media-processing-service";
+import { MediaService } from "@solid-imager/backend/services/media-service";
+import { MediaProcessingService } from "@solid-imager/backend/services/media-processing-service";
 
 beforeAll(initServices);
 const png = Buffer.from(
@@ -38,7 +38,7 @@ oracleProperty({
 		limits:
 			"One local PNG per attempt, isolated PGlite. Simulate a rejected thumbnail write after metadata admission.",
 	},
-	owns: ["src/infrastructure/jobs/media-tasks.ts#requestMediaProcessing"],
+	owns: ["packages/backend/src/jobs/media-tasks.ts#requestMediaProcessing"],
 	histories: {
 		arbitrary: fc.shuffledSubarray(["register", "upload", "scan"], {
 			minLength: 1,

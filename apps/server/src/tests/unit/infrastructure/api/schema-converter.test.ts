@@ -7,7 +7,7 @@ import {
 import { mediaSearchResponseSchema } from "@solid-imager/core/media";
 import { StandardJsonSchemaConverter } from "@orpc/json-schema";
 import { expect, it } from "vitest";
-import { schemaConverter } from "~/infrastructure/api/schema-converter";
+import { schemaConverter } from "@solid-imager/backend/api/schema-converter";
 
 it("keeps the search contract's native date metadata while validating through ArkType", () => {
 	const output = mediaContract.search["~orpc"].outputSchemas?.[0];

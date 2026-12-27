@@ -55,6 +55,7 @@ export function MediaDeleteDialog(props: {
 				<AlertDialogFooter>
 					<AlertDialogCancel>{t("actions.cancel")}</AlertDialogCancel>
 					<AlertDialogAction
+						data-confirm-media-delete=""
 						variant="destructive"
 						action={async () => {
 							confirmSucceeded = await props.onConfirm();

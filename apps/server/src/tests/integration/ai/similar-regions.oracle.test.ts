@@ -15,12 +15,12 @@ import { eq, inArray } from "drizzle-orm";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import * as fc from "fast-check";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { aiRouter } from "~/infrastructure/api/routers/ai-router";
-import { vectorInput } from "~/infrastructure/jobs/region-vectors";
-import { regionSource } from "~/infrastructure/services/region-source";
+import { db } from "@solid-imager/backend/db";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { vectorInput } from "@solid-imager/backend/jobs/region-vectors";
+import { regionSource } from "@solid-imager/backend/services/region-source";
 
-vi.mock("~/infrastructure/service-registry", () => ({
+vi.mock("@solid-imager/backend/service-registry", () => ({
 	services: { getConfigService: () => ({ getConfig: () => defaultAppConfig }) },
 }));
 const { ids, regions, anchor, seed } = regionFixture();
@@ -41,7 +41,7 @@ oracleProperty({
 		authority: "#618",
 		limits: "PGlite, real files and router with synthetic vectors.",
 	},
-	owns: ["src/infrastructure/services/similar-regions.ts"],
+	owns: ["packages/backend/src/services/similar-regions.ts"],
 	histories: {
 		arbitrary: fc.record({
 			active: fc.tuple(fc.boolean(), fc.boolean(), fc.boolean()),

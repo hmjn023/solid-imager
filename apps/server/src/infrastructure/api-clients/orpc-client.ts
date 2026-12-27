@@ -7,7 +7,7 @@ import {
 	getRequestHeaders,
 	getRequestUrl,
 } from "@tanstack/solid-start/server";
-import { appRouter } from "~/infrastructure/api/app-router";
+import { appRouter } from "@solid-imager/backend/api/app-router";
 import { resolvePublicOrigin } from "~/infrastructure/api/public-origin";
 
 const getORPCClient = createIsomorphicFn()

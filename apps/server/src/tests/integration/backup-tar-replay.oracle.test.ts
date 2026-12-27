@@ -20,15 +20,10 @@ import { eq, inArray } from "drizzle-orm";
 import * as fc from "fast-check";
 import { pack } from "tar-stream";
 import { vi, expect, it } from "vitest";
-import { LocalDriver } from "~/infrastructure/storage/local";
-import { db } from "~/infrastructure/db";
-import {
-	mediaSources,
-	medias,
-	mediaTags,
-	tags,
-} from "~/infrastructure/db/schema";
-import { BackupService } from "~/infrastructure/services/backup-service";
+import { LocalDriver } from "@solid-imager/backend/storage/local";
+import { db } from "@solid-imager/backend/db";
+import { mediaSources, medias, mediaTags, tags } from "@solid-imager/db/schema";
+import { BackupService } from "@solid-imager/backend/services/backup-service";
 
 type Tag = {
 	name: "archived" | "old" | "unrelated";
@@ -336,7 +331,9 @@ oracleProperty({
 		limits:
 			"Local sources, two distinct paths in a small valid archive, and tag relationships. Uses PGlite and real temporary files. Other associations, and remote storage are outside this law.",
 	},
-	owns: ["src/infrastructure/services/backup-service.ts#_restoreMediaRecords"],
+	owns: [
+		"packages/backend/src/services/backup-service.ts#_restoreMediaRecords",
+	],
 	histories: {
 		arbitrary: fc.record({
 			fileName: fc.constantFrom("shared.bin", "same file.bin"),

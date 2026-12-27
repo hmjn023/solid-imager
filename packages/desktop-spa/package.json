@@ -1,0 +1,46 @@
+{
+	"name": "@solid-imager/desktop-spa",
+	"version": "0.0.0",
+	"private": true,
+	"exports": {
+		".": "./src/main.tsx",
+		"./host": "./src/host.ts",
+		"./vite": "./vite.ts"
+	},
+	"type": "module",
+	"ark": {
+		"precompile": {
+			"config": "../../packages/core/src/ark.config.ts",
+			"preset": "smallest"
+		}
+	},
+	"scripts": {
+		"lint": "oxlint ./src",
+		"format": "oxfmt --write ./src",
+		"check": "oxlint --fix ./src && oxfmt --write ./src",
+		"typecheck": "sh -c 'tsc --noEmit --project ./tsconfig.json'",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@solid-imager/client": "workspace:*",
+		"@solid-imager/core": "workspace:*",
+		"@solid-imager/i18n": "workspace:*",
+		"@solid-imager/ui": "workspace:*",
+		"@solidjs/web": "2.0.5",
+		"@tanstack/solid-query": "6.0.0-rc.6",
+		"@tanstack/solid-router": "2.0.0-rc.12",
+		"arktype": "3.0.11",
+		"solid-js": "2.0.5"
+	},
+	"devDependencies": {
+		"@ark/aot": "3.0.11",
+		"@solidjs/vite-plugin": "3.0.1",
+		"@tailwindcss/vite": "^4.3.5",
+		"@tanstack/router-plugin": "1.170.1",
+		"@types/node": "^26.6.12",
+		"tailwindcss": "^4.3.5",
+		"tailwindcss-animate": "^1.0.7",
+		"typescript": "7.1.2",
+		"vite": "^8.4.4"
+	}
+}

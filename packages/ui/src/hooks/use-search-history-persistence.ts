@@ -28,6 +28,8 @@ import {
 	useCurrentSearchPersistence,
 } from "./use-current-search-persistence";
 
+import { belongsToSession, scopedHistoryEntry } from "../shared/ui-storage";
+
 const HISTORY_VERSION = 1 as const;
 const HISTORY_COMMIT_DEBOUNCE_MS = 500;
 
@@ -58,7 +60,11 @@ function getRecord(value: unknown): Record<string, unknown> {
 function parseHistoryEntry(value: unknown): HistorySnapshotEntry | null {
 	const record = getRecord(value);
 	const candidate = record.searchSnapshot;
-	if (!isRecord(candidate) || candidate.version !== HISTORY_VERSION) {
+	if (
+		!isRecord(candidate) ||
+		!belongsToSession(candidate) ||
+		candidate.version !== HISTORY_VERSION
+	) {
 		return null;
 	}
 	const parsed = searchSnapshotStateSchema(candidate.state);
@@ -184,7 +190,7 @@ export function useSearchHistoryPersistence(
 			path,
 			{
 				...getRecord(currentHistoryState()),
-				...(entry ? { searchSnapshot: entry } : {}),
+				...(entry ? { searchSnapshot: scopedHistoryEntry(entry) } : {}),
 				searchScrollKey: untrack(scrollEntryKey),
 			},
 			{ ignoreBlocker: true },
@@ -239,7 +245,9 @@ export function useSearchHistoryPersistence(
 			lastSessionReady = sessionReady;
 			const generation = ++restoreGeneration;
 			setHistoryRestored(false);
-			const queryId = readSnapshotId(href);
+			const prior = getRecord(currentHistoryState()).searchSnapshot;
+			const foreign = isRecord(prior) && !belongsToSession(prior);
+			const queryId = foreign ? undefined : readSnapshotId(href);
 			const localEntry = parseHistoryEntry(currentHistoryState());
 
 			const restore = async () => {
@@ -329,7 +337,10 @@ export function useSearchHistoryPersistence(
 		const entry: HistorySnapshotEntry = { version: HISTORY_VERSION, state };
 		history.push(
 			createPathWithoutSnapshot(currentHref()),
-			{ ...removeSearchSnapshot(currentHistoryState()), searchSnapshot: entry },
+			{
+				...removeSearchSnapshot(currentHistoryState()),
+				searchSnapshot: scopedHistoryEntry(entry),
+			},
 			{ ignoreBlocker: true },
 		);
 		history.flush();

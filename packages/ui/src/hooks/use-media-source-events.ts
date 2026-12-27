@@ -50,7 +50,10 @@ export type {
  * cleanup function that cancels the subscription.
  */
 export type MediaSourceEventTransport = {
-	listen: (handler: (event: SourceEvent) => void) => () => void;
+	listen: (
+		handler: (event: SourceEvent) => void,
+		onConnected?: () => void,
+	) => () => void;
 };
 
 export type SourceEventStreamFactory = (
@@ -64,7 +67,7 @@ export function createSourceEventTransport(
 	onError?: (error: unknown, retryCount: number, delay: number) => void,
 ): MediaSourceEventTransport {
 	return {
-		listen(handler) {
+		listen(handler, onConnected) {
 			const id = mediaSourceId();
 			if (!id) {
 				return () => {
@@ -76,6 +79,7 @@ export function createSourceEventTransport(
 				(signal) => openStream(id, signal),
 				handler,
 				onError,
+				onConnected,
 			);
 		},
 	};
@@ -130,7 +134,7 @@ function validateAndDispatch<T>(
  * Shared hook that dispatches media-source events to caller-provided callbacks.
  *
  * Event delivery is decoupled from the transport via `MediaSourceEventTransport`,
- * allowing the same hook to work in the server and Tauri clients without
+ * allowing the same hook to work in the server and Desktop SPA clients without
  * transport-specific logic.
  */
 export function useMediaSourceEvents(

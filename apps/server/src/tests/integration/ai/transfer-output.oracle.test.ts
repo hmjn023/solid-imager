@@ -8,12 +8,12 @@ import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";
-import { db } from "~/infrastructure/db";
-import { getExecutor } from "~/infrastructure/db/executor";
-import { withClaimWrite } from "~/infrastructure/jobs/claim-guard";
-import { BackupService } from "~/infrastructure/services/backup-service";
-import { getArtifactPath } from "~/infrastructure/services/job-transfer-storage";
-import { processSourceExportJob } from "~/infrastructure/services/source-transfer-job-service";
+import { db } from "@solid-imager/backend/db";
+import { getExecutor } from "@solid-imager/backend/db/executor";
+import { withClaimWrite } from "@solid-imager/backend/jobs/claim-guard";
+import { BackupService } from "@solid-imager/backend/services/backup-service";
+import { getArtifactPath } from "@solid-imager/backend/services/job-transfer-storage";
+import { processSourceExportJob } from "@solid-imager/backend/services/source-transfer-job-service";
 
 const repo = createRepositories(getExecutor, console).job;
 const mediaSourceId = crypto.randomUUID();
@@ -52,7 +52,7 @@ oracleProperty({
 		limits: "Real files, PGlite, synthetic dump bytes.",
 	},
 	owns: [
-		"src/infrastructure/services/source-transfer-job-service.ts#processSourceExportJob",
+		"packages/backend/src/services/source-transfer-job-service.ts#processSourceExportJob",
 	],
 	histories: {
 		arbitrary: fc.tuple(

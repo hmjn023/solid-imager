@@ -1,10 +1,10 @@
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { inferenceLifecycle } from "~/infrastructure/ai/inference-lifecycle";
+import { inferenceLifecycle } from "@solid-imager/backend/ai/inference-lifecycle";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createNativeInferenceOptions } from "~/infrastructure/ai/inference-options";
-import { EmbeddingGemmaWorker } from "~/infrastructure/ai/embedding-gemma-worker";
+import { createNativeInferenceOptions } from "@solid-imager/backend/ai/inference-options";
+import { EmbeddingGemmaWorker } from "@solid-imager/backend/ai/embedding-gemma-worker";
 
 const mocks = vi.hoisted(() => ({
 	modulePath: "",
@@ -12,10 +12,10 @@ const mocks = vi.hoisted(() => ({
 	info: vi.fn(),
 	error: vi.fn(),
 }));
-vi.mock("~/infrastructure/logger", () => ({
+vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: mocks.info, error: mocks.error },
 }));
-vi.mock("~/infrastructure/ai/dghs-imgutils-loader", () => ({
+vi.mock("@solid-imager/backend/ai/dghs-imgutils-loader", () => ({
 	resolveDghsImgutilsPath: () => mocks.modulePath,
 }));
 describe("EmbeddingGemma worker inference settings", () => {

@@ -6,11 +6,11 @@ import {
 	originValidationResponse,
 } from "@modelcontextprotocol/server";
 import { McpRegistrar } from "@orpc/mcp";
-import { schemaConverter } from "../api/schema-converter";
-import { services } from "~/infrastructure/service-registry";
+import { schemaConverter } from "@solid-imager/backend/api/schema-converter";
+import { services } from "@solid-imager/backend/service-registry";
 import { resolvePublicOrigin } from "../api/public-origin";
 import { createJobEvents } from "./job-events";
-import { toolCatalog } from "./catalog";
+import { toolCatalog } from "@solid-imager/backend/mcp/catalog";
 import type { AnyProcedure } from "@orpc/server";
 
 const allowedHosts = [

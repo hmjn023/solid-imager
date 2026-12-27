@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
-import { viewerRouter } from "~/infrastructure/api/routers/viewer-router";
-import { servePixivAnimation } from "~/infrastructure/services/pixiv-animation";
-import { createPixivSessions } from "~/infrastructure/services/pixiv-sessions";
+import { viewerRouter } from "@solid-imager/backend/api/routers/viewer-router";
+import { servePixivAnimation } from "@solid-imager/backend/services/pixiv-animation";
+import { createPixivSessions } from "@solid-imager/backend/services/pixiv-sessions";
 
 const options = (token: string) => ({
 	context: { pixivAuthorization: "Bearer " + token },

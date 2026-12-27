@@ -137,11 +137,11 @@ export async function serve(
 			ready.media[0]?.id !== data.rows[0].id
 		)
 			throw Error("Wrong isolated dataset");
-		if (profile !== "tauri") return await run(client, url, server.pid);
+		if (profile !== "desktop-spa") return await run(client, url, server.pid);
 		const spaPort = freePort();
-		env.E2E_TAURI_PORT = spaPort;
-		env.E2E_TAURI_HMR_PORT = spaPort;
-		const config = ["--config", "src/tests/e2e/tauri-app/vite.config.ts"];
+		env.E2E_DESKTOP_SPA_PORT = spaPort;
+		env.E2E_DESKTOP_SPA_HMR_PORT = spaPort;
+		const config = ["--config", "src/tests/e2e/desktop-app/vite.config.ts"];
 		if (await spawn(["x", "vite", "build", ...config]).exited)
 			throw Error("SPA build failed");
 		const preview = spawn(["x", "vite", "preview", ...config]);

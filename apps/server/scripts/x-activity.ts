@@ -8,7 +8,7 @@ import { isSafeRecord, uuidSchema } from "@solid-imager/core/primitives";
 import { type } from "arktype";
 import { createClient } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
-import { logger } from "../src/infrastructure/logger";
+import { logger } from "@solid-imager/backend/logger";
 import {
 	downloadsFromLike,
 	likeEventSchema,

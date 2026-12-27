@@ -1,4 +1,4 @@
-import { lockPgliteDirectory } from "../../infrastructure/db/pglite-lock";
+import { lockPgliteDirectory } from "@solid-imager/backend/db/pglite-lock";
 import { execFile } from "node:child_process";
 import {
 	cp,
@@ -21,8 +21,8 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as fc from "fast-check";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPglite } from "../../infrastructure/db/pglite";
-import { checkPgliteRuntime } from "../../infrastructure/db/pglite-check";
+import { createPglite } from "@solid-imager/backend/db/pglite";
+import { checkPgliteRuntime } from "@solid-imager/backend/db/pglite-check";
 import { MIGRATIONS_DIR } from "../paths";
 import { oldSchema, seed, snapshot } from "../rehearsal/migration";
 
@@ -95,7 +95,10 @@ oracleProperty({
 		limits:
 			"Local filesystem, real Bun migration CLI, pre-SET LOGGED schema, one batch and linked media.",
 	},
-	owns: ["src/infrastructure/db/pglite.ts#createPglite", "scripts/migrate.ts"],
+	owns: [
+		"packages/backend/src/db/pglite.ts#createPglite",
+		"apps/server/scripts/migrate.ts",
+	],
 	histories: {
 		arbitrary: fc.record({ busy: fc.boolean(), repeat: fc.boolean() }),
 		fixedSeeds: [619],
@@ -208,7 +211,7 @@ it.skipIf(process.platform === "win32")(
 		await expect(
 			cli(dir, [
 				"-e",
-				'import {lockPgliteDirectory} from "./src/infrastructure/db/pglite-lock";lockPgliteDirectory(process.env.PGLITE_DATA_DIR);process.kill(process.pid,"SIGKILL")',
+				'import {lockPgliteDirectory} from "@solid-imager/backend/db/pglite-lock";lockPgliteDirectory(process.env.PGLITE_DATA_DIR);process.kill(process.pid,"SIGKILL")',
 			]),
 		).rejects.toMatchObject({ signal: "SIGKILL" });
 		await cli(dir);
@@ -258,7 +261,7 @@ oracleProperty({
 		limits:
 			"Rename the locked directory to give it another absolute path without privileged mounts. Only lock operations run during the rename.",
 	},
-	owns: ["src/infrastructure/db/pglite-lock.ts#lockPgliteDirectory"],
+	owns: ["packages/backend/src/db/pglite-lock.ts#lockPgliteDirectory"],
 	histories: {
 		arbitrary: fc.boolean(),
 		runs: 2,
@@ -334,7 +337,7 @@ oracleProperty({
 		limits:
 			"Only disposable PGlite copies. Invalid catalog state is simulated in a rolled-back transaction.",
 	},
-	owns: ["src/infrastructure/db/pglite-check.ts#checkPgliteRuntime"],
+	owns: ["packages/backend/src/db/pglite-check.ts#checkPgliteRuntime"],
 	histories: {
 		arbitrary: fc.record({
 			index: fc.constantFrom(...INDEX_NAMES),
@@ -420,7 +423,7 @@ it("restores completed and delayed media tasks after upgrading and reopening PGl
 				.limit(1);
 			if (initialize) {
 				const { backfillMediaPage } =
-					await import("../../infrastructure/services/media-state-service");
+					await import("@solid-imager/backend/services/media-state-service");
 				const { defaultAppConfig } = await import("@solid-imager/core/config");
 				const context = { db, config: defaultAppConfig, repo };
 				await backfillMediaPage([media.id], () => true, context);

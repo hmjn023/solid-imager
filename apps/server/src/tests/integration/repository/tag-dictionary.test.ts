@@ -8,15 +8,15 @@ import {
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { call } from "@orpc/server";
-import { tagsRouter } from "~/infrastructure/api/routers/tags-router";
+import { tagsRouter } from "@solid-imager/backend/api/routers/tags-router";
 import { initServices } from "~/infrastructure/bootstrap";
-import { db } from "~/infrastructure/db";
-import { services } from "~/infrastructure/service-registry";
-import { startTagDictionarySchedule } from "~/infrastructure/services/tag-dictionary-service";
+import { db } from "@solid-imager/backend/db";
+import { services } from "@solid-imager/backend/service-registry";
+import { startTagDictionarySchedule } from "@solid-imager/backend/services/tag-dictionary-service";
 import {
 	ATTRIBUTES_VERSION,
 	WIKI_VERSION,
-} from "~/infrastructure/services/tag-dictionary-sources";
+} from "@solid-imager/backend/services/tag-dictionary-sources";
 
 const tag: TagDictionaryTagRow = {
 	name: "wavy_hair",
@@ -649,7 +649,7 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 
 	const status = () => call(tagsRouter.dictionaryStatus);
 	const refresh = () => call(tagsRouter.dictionaryRefresh);
-	let stopSchedule: (() => void) | undefined;
+	let stopSchedule: (() => Promise<void>) | undefined;
 	const worker = services.getJobWorker();
 	try {
 		worker.start();
@@ -743,8 +743,8 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 				.items[0]?.name,
 		).toBe("braided_hair");
 	} finally {
-		stopSchedule?.();
-		worker.stop();
+		await stopSchedule?.();
+		await worker.close();
 		vi.unstubAllGlobals();
 	}
 }, 30_000);

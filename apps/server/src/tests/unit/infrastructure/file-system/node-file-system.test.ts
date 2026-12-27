@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { NodeFileSystem } from "~/infrastructure/file-system/node-file-system";
+import { NodeFileSystem } from "@solid-imager/backend/file-system/node-file-system";
 
 describe("NodeFileSystem", () => {
 	let fsService: NodeFileSystem;

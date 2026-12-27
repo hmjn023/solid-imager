@@ -35,6 +35,7 @@ type SourceEventHandler = Parameters<MediaSourceEventTransport["listen"]>[0];
 type SharedSourceTransport = {
 	cleanup: () => void;
 	handlers: Set<SourceEventHandler>;
+	connections: Set<() => void>;
 	idleTimer: ReturnType<typeof setTimeout> | null;
 	idleSince: number | null;
 };
@@ -152,7 +153,11 @@ export function createServerTransport(
 			: undefined;
 	});
 
-	function listen(id: string, handler: SourceEventHandler) {
+	function listen(
+		id: string,
+		handler: SourceEventHandler,
+		onConnected?: () => void,
+	) {
 		let shared = sharedSourceTransports.get(id);
 		if (!shared) {
 			while (
@@ -163,6 +168,7 @@ export function createServerTransport(
 				evictOldestIdleSourceTransport();
 			}
 			const handlers = new Set<SourceEventHandler>();
+			const connections = new Set<() => void>();
 			const transport = createSourceEventTransport(
 				() => id,
 				(sourceId, signal) => orpc.sources.events({ id: sourceId }, { signal }),
@@ -175,17 +181,23 @@ export function createServerTransport(
 			);
 			shared = {
 				handlers,
+				connections,
 				idleTimer: null,
-				cleanup: transport.listen((event) => {
-					invalidatePrefetchedMedia(queryClient, id, event);
-					for (const listener of handlers) {
-						try {
-							listener(event);
-						} catch (err) {
-							console.error({ err }, "Source event listener failed");
+				cleanup: transport.listen(
+					(event) => {
+						invalidatePrefetchedMedia(queryClient, id, event);
+						for (const listener of handlers) {
+							try {
+								listener(event);
+							} catch (err) {
+								console.error({ err }, "Source event listener failed");
+							}
 						}
-					}
-				}),
+					},
+					() => {
+						for (const connected of connections) connected();
+					},
+				),
 				idleSince: null,
 			};
 			sharedSourceTransports.set(id, shared);
@@ -198,6 +210,10 @@ export function createServerTransport(
 		}
 		shared.idleSince = null;
 		shared.handlers.add(handler);
+		if (onConnected) {
+			shared.connections.add(onConnected);
+			if (isResumingFromIdle) onConnected();
+		}
 		if (isResumingFromIdle) {
 			options.onResumeFromIdle?.();
 		}
@@ -208,6 +224,7 @@ export function createServerTransport(
 			}
 			isListening = false;
 			shared.handlers.delete(handler);
+			if (onConnected) shared.connections.delete(onConnected);
 			if (shared.handlers.size === 0) {
 				shared.idleSince = Date.now();
 				shared.idleTimer = setTimeout(() => {
@@ -224,7 +241,7 @@ export function createServerTransport(
 	return createMemo<MediaSourceEventTransport>(() => {
 		const id = eligibleSourceId();
 		return id
-			? { listen: (handler) => listen(id, handler) }
+			? { listen: (handler, onConnected) => listen(id, handler, onConnected) }
 			: INACTIVE_TRANSPORT;
 	});
 }

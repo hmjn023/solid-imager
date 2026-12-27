@@ -5,7 +5,7 @@ import {
 } from "@solid-imager/core/jobs";
 import { type } from "arktype";
 import { expect, it } from "vitest";
-import { createPglite } from "~/infrastructure/db/pglite";
+import { createPglite } from "@solid-imager/backend/db/pglite";
 
 type MigrationJob = {
 	id: number;

@@ -13,7 +13,7 @@ AI生成画像などのメディアを管理する包括的なメディア管理
 
 ### MCP からメディアを操作する
 
-Web と Tauri の **Settings → MCP** で、接続先サーバーの公開候補を検索し、HTTP MCP と WebMCP の公開先を個別に選んで **Save Changes** で保存します。HTTP MCP の初期設定は次の6件です。
+Web とリモート接続中の Electrobun の **Settings → MCP** で、接続先サーバーの公開候補を検索し、HTTP MCP と WebMCP の公開先を個別に選んで **Save Changes** で保存します。HTTP MCP の初期設定は次の6件です。
 
 | ツール | 操作 |
 | --- | --- |
@@ -64,7 +64,7 @@ WebMCP で `ai_startCcipExtraction` を公開すると、`showJob: true` を指�
 ### EmbeddingGemma 2 検索
 
 1. `bun run --cwd apps/server db:migrate` を適用し、Manager → Vector extraction で **EmbeddingGemma 2** を選んでローカル画像の索引を作成します。
-2. 検索バーに `text:赤い服のキャラクター` と入力して Enter を押すか、フィルター内「自然言語検索」に文章を入力します。画像詳細の More actions → Find similar (EmbeddingGemma 2) からは画像を基準に検索できます。Web と Tauri で共通です。
+2. 検索バーに `text:赤い服のキャラクター` と入力して Enter を押すか、フィルター内「自然言語検索」に文章を入力します。画像詳細の More actions → Find similar (EmbeddingGemma 2) からは画像を基準に検索できます。Web と Electrobun で共通です。
 3. 新規登録画像も自動で索引化する場合は、Settings → Jobs の **Enable Auto EmbeddingGemma 2 Extraction** を有効にします（初期値は無効）。
 
 画像と検索文は dghs の Q8・768 次元モデルで符号化し、専用ワーカーで実行します。推論先は全モデル共通の Settings → AI Service の Provider / Device 設定に従い、GPU も同じ設定を使います。Q8 はモデルの重み形式で、CPU/GPU の選択とは独立しています。初回はモデルがダウンロードされます。AI のリモート URL を設定している場合は、同じ API に対応したサーバーへ推論を委譲し、推論サーバー側の共通 Provider / Device 設定を使います。検索にはソースと結果件数を適用し、通常のタグ・ファイル名条件は適用しません。索引作成後に更新された画像は、再抽出されるまで検索結果から除外します。CCIP の索引とは独立しています。
@@ -90,7 +90,8 @@ Tooling: Vite / Oxlint / Oxfmt
 ### プロジェクト構成（モノレポ）
 
 - `apps/server/`: メインサーバー (TanStack Start + oRPC)。バックエンドAPIとWeb UIを統合。
-- `apps/tauri/`: Tauri アプリ。`src/` はWebと共通のワークスペース部品を使う独立 SPA、`src-tauri/` は Rust 実装。
+- `packages/desktop-spa/`: Electrobun の Solid SPA、ルート、Vite 設定。
+- `apps/desktop/`: Electrobun アプリ。共有 SPA と Bun バックエンドを同梱する。[配布検証](apps/desktop/README.md)
 - `apps/cli/`: メディア管理・同期用CLIツール。
 - `apps/xtracter/`: メディア収集用ブラウザ拡張機能。
 - `packages/core/`: ドメインモデル、ArkTypeスキーマ、contract、各種 port。
@@ -99,7 +100,7 @@ Tooling: Vite / Oxlint / Oxfmt
 - `packages/ui/`: 共通UIコンポーネントライブラリ。
 - `packages/client/`: oRPC client factory などの共有クライアント基盤。
 
-oRPC は全クライアントとサーバーで `2.0.0-beta.48` に固定しています。更新時は Web とサーバー、Tauri、CLI、xtracter、およびリモート推論先の Solid Imager を同じリリースに揃えてください。
+oRPC は全クライアントとサーバーで `2.0.0-beta.55` に固定しています。更新時は Web とサーバー、Electrobun、CLI、xtracter、およびリモート推論先の Solid Imager を同じリリースに揃えてください。
 
 人物検出にリモート AI サーバーを使う場合、領域のプレビューと保存時の背景透過も同じサーバーで実行します。背景透過には選択範囲の PNG だけを送信します。先にリモート側を `POST /api/ai/regions/segment` 対応版へ更新してください。リモート側が未対応または通信できない場合、背景透過はエラーになります。
 
@@ -201,7 +202,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 
 ## main 向け PR のテスト
 
-[Main PR tests](.github/workflows/main-pr-tests.yml) は `main` 向け PR の作成・更新・再オープン時とマージキューで、通常テスト、PostgreSQL 18 の復旧テスト、Tauri の Rust テスト、UI ブラウザーテスト、コンポーネント E2E、開発版・本番版の全対応幅のアプリ E2E を並列で実行します。いずれかが失敗してもほかのテストは続行します。
+[Main PR tests](.github/workflows/main-pr-tests.yml) は `main` 向け PR の作成・更新・再オープン時とマージキューで、通常テスト、PostgreSQL 18 の復旧テスト、デスクトップ SPA のビルドと IPC 検査、UI ブラウザーテスト、コンポーネント E2E、開発版・本番版の全対応幅のアプリ E2E を並列で実行します。いずれかが失敗してもほかのテストは続行します。
 
 全テストの成功をマージ条件にするには、GitHub の `main` の保護ルールで `All main PR tests` を必須ステータスチェックに指定します。
 
@@ -221,7 +222,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 | `bun run test:e2e --mode=smoke`                     | devの代表ケースだけを検証 |
 | `bun run test:e2e --mode=dev route-reload.spec.ts`  | 編集中のspecだけをdevで検証 |
 | `bun run test:e2e --mode=production`                | 本番ビルドのアプリE2Eを最大3並列で検証 |
-| `E2E_MATRIX=1 bun run test:e2e --mode=production`   | 本番のみで全対応幅とTauriの共有テストを実行 |
+| `E2E_MATRIX=1 bun run test:e2e --mode=production`   | 本番のみで全対応幅とElectrobunの共有テストを実行 |
 | `bun run test:e2e --mode=components`                | DB不要のコンポーネントE2E |
 | `bun run test:e2e --mode=full`                      | dev・本番で全対応幅のアプリE2E |
 | `bun run format`                                    | Oxfmtによるformat         |
@@ -244,9 +245,9 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 ## 詳細
 
 - **テストの棚卸し・実行方針**: [テスト棚卸し](./docs/testing-audit.md)
-- **API 仕様と実行**: 起動中のサーバーの `/docs/scalar`（Web・Tauri の「API Docs」）で操作を選び、**Test Request → Send** から実行できます。[OpenAPI 仕様](./apps/server/public/openapi.json) は `/openapi.json` で配信します。アプリ・CLI・拡張機能は `OpenAPILink` で同じ `/api` を呼びます。`curl http://localhost:3000/api/sources` でソース一覧、`GET /api/sources/{sourceId}/media/{mediaId}/content` で原本を取得できます。
-- **Tauri SPA**: [`apps/tauri/src/`](./apps/tauri/src/)、Rust側 [`apps/tauri/src-tauri/`](./apps/tauri/src-tauri/)
-- **UI実装状況**: [REPORT.md](./REPORT.md)（Web / Tauriの共有画面）
+- **API 仕様と実行**: 起動中のサーバーの `/docs/scalar`（Web・Electrobun の「API Docs」）で操作を選び、**Test Request → Send** から実行できます。[OpenAPI 仕様](./apps/server/public/openapi.json) は `/openapi.json` で配信します。アプリ・CLI・拡張機能は `OpenAPILink` で同じ `/api` を呼びます。`curl http://localhost:3000/api/sources` でソース一覧、`GET /api/sources/{sourceId}/media/{mediaId}/content` で原本を取得できます。
+- **デスクトップ共通 SPA**: [`packages/desktop-spa/src/`](./packages/desktop-spa/src/)、ホスト [`apps/desktop/src/`](./apps/desktop/src/)
+- **UI実装状況**: [REPORT.md](./REPORT.md)（Web / Electrobunの共有画面）
 - **DBスキーマ**: `packages/db/src/schema.ts`
 - **本番DB移行**: [PostgreSQL 18 / UUIDv7移行手順](./docs/operations/postgresql-18-uuidv7-migration.md)
 - **開発ルール**: [AGENTS.md](./AGENTS.md)

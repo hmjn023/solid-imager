@@ -53,12 +53,21 @@ export type PixivClientFactory = (
 	request: ViewerFetch,
 ) => AppContractClient["viewer"];
 
+// null denotes the embedded backend. The transport URL may contain a temporary relay key.
+export type ViewerConnection = { id: string; url: string | null };
 export function createPixivAccount(
 	base: string,
 	createViewer: PixivClientFactory,
 	send: ViewerFetch = fetch,
+	connection?: ViewerConnection,
 ) {
-	const storageKey = "solid-imager:pixiv-session:" + base;
+	const destination = connection ? connection.url : base;
+	const identity = connection
+		? JSON.stringify([connection.id, destination])
+		: base;
+	const allowed =
+		destination === null || canTransferPixivSession(new URL(destination));
+	const storageKey = "solid-imager:pixiv-session:" + identity;
 	let disposed = false;
 	onCleanup(() => {
 		disposed = true;
@@ -135,7 +144,11 @@ export function createPixivAccount(
 			const parsed = pixivViewerSessionSchema(
 				JSON.parse(sessionStorage.getItem(storageKey) ?? "null"),
 			);
-			if (!(parsed instanceof type.errors) && parsed.expiresAt > Date.now()) {
+			if (
+				allowed &&
+				!(parsed instanceof type.errors) &&
+				parsed.expiresAt > Date.now()
+			) {
 				checkRestoredSession = true;
 				setSession(parsed);
 			} else save(undefined);
@@ -166,10 +179,17 @@ export function createPixivAccount(
 		notice,
 		setNotice,
 		transport,
-		base,
-		scope: () => pixivQueryScope(base, session()?.userId, session()?.expiresAt),
+		identity,
+		supportsExtension: destination !== null,
+		historyScope: () =>
+			ready()
+				? JSON.stringify([identity, session()?.userId ?? "guest"])
+				: undefined,
+		base: destination ?? t("desktop.localLibrary"),
+		scope: () =>
+			pixivQueryScope(identity, session()?.userId, session()?.expiresAt),
 		async login(value: string, useCookie: boolean) {
-			if (!canTransferPixivSession(new URL(base)))
+			if (!allowed)
 				throw new Error(t("pixivAccount.useAnHTTPSOrLocalhostServerToConnect"));
 			const viewer = transport().viewer;
 			let code = value.trim();
@@ -206,13 +226,13 @@ export function PixivAccountDialog(props: {
 	const account = props.account;
 	const [code, setCode] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
-	const [useCookie, setUseCookie] = createSignal(false);
+	const [useCookie, setUseCookie] = createSignal(!account.supportsExtension);
 	const [confirmDiscard, setConfirmDiscard] = createSignal(false);
 	const isDirty = () => !account.session() && code().trim().length > 0;
 	const forceClose = () => {
 		setConfirmDiscard(false);
 		setCode("");
-		setUseCookie(false);
+		setUseCookie(!account.supportsExtension);
 		props.onOpenChange(false);
 	};
 	const close = (value: boolean) => {
@@ -225,7 +245,7 @@ export function PixivAccountDialog(props: {
 		if (!value) {
 			setConfirmDiscard(false);
 			setCode("");
-			setUseCookie(false);
+			setUseCookie(!account.supportsExtension);
 		}
 	};
 	async function submit() {
@@ -339,6 +359,7 @@ export function PixivAccountDialog(props: {
 										</Label>
 										<Input
 											id="pixiv-code"
+											data-method={useCookie() ? "cookie" : "extension"}
 											type="password"
 											autocomplete="off"
 											spellcheck={false}
@@ -347,20 +368,23 @@ export function PixivAccountDialog(props: {
 											required
 										/>
 									</div>
-									<Button
-										type="button"
-										variant="link"
-										disabled={busy()}
-										onClick={() => {
-											setCode("");
-											setUseCookie(!useCookie());
-											account.setNotice("");
-										}}
-									>
-										{useCookie()
-											? t("pixivAccount.useConnectionCode")
-											: t("pixivAccount.connectWithoutTheExtension")}
-									</Button>
+									<Show when={account.supportsExtension}>
+										<Button
+											data-pixiv-switch-method=""
+											type="button"
+											variant="link"
+											disabled={busy()}
+											onClick={() => {
+												setCode("");
+												setUseCookie(!useCookie());
+												account.setNotice("");
+											}}
+										>
+											{useCookie()
+												? t("pixivAccount.useConnectionCode")
+												: t("pixivAccount.connectWithoutTheExtension")}
+										</Button>
+									</Show>
 								</>
 							}
 						>

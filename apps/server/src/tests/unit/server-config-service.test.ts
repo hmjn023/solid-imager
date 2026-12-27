@@ -7,7 +7,7 @@ import {
 	defaultAppConfig,
 } from "@solid-imager/core/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ServerConfigService } from "~/infrastructure/services/server-config-service";
+import { ServerConfigService } from "@solid-imager/backend/services/server-config-service";
 
 vi.mock("node:fs");
 vi.mock("node:fs/promises");

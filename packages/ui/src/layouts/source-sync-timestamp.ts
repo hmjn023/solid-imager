@@ -1,3 +1,4 @@
+import { sourceSyncError } from "../shared/source-sync-error";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { getLocale, t } from "@solid-imager/i18n";
 
@@ -112,10 +113,10 @@ export function sourceSyncDetail(
 		return {
 			text: source.lastSyncError
 				? t("useManagerPage.errorValue", {
-						value0: String(source.lastSyncError),
+						value0: String(sourceSyncError(source.lastSyncError)),
 					})
 				: t("sourceList.syncError"),
-			title: source.lastSyncError ?? t("sourceList.syncError"),
+			title: sourceSyncError(source.lastSyncError) ?? t("sourceList.syncError"),
 		};
 	}
 	if (source.lastSyncCompletedAt) {

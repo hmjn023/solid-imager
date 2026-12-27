@@ -75,6 +75,7 @@
     "./scroll": "./src/public/scroll.ts",
     "./search": "./src/public/search.ts",
     "./search/history": "./src/public/search/history.ts",
+    "./session": "./src/public/session.ts",
     "./search/state": "./src/public/search/state.ts",
     "./select": "./src/primitives/select.tsx",
     "./separator": "./src/primitives/separator.tsx",

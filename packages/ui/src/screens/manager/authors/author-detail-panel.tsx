@@ -43,7 +43,10 @@ export function AuthorDetailPanel(props: {
 							})}
 						</p>
 						<Show
-							when={account.platform === null || account.platform === "twitter"}
+							when={
+								props.actions.accountVerificationEnabled !== false &&
+								(account.platform === null || account.platform === "twitter")
+							}
 						>
 							<AuthorAccountVerificationPanel
 								account={account}
@@ -55,7 +58,12 @@ export function AuthorDetailPanel(props: {
 					</div>
 				)}
 			</For>
-			<Show when={!props.author.accounts?.length}>
+			<Show
+				when={
+					props.actions.accountVerificationEnabled !== false &&
+					!props.author.accounts?.length
+				}
+			>
 				<AuthorAccountVerificationPanel
 					account={null}
 					authorId={props.author.id}

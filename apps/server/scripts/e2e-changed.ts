@@ -60,14 +60,14 @@ const SCREENS = [
 		specs: [
 			"character-clustering.responsive",
 			"related-media.responsive",
-			"tauri-migration",
+			"desktop-spa",
 		],
 	},
 ];
 
 export type ChangedTargets = {
-	app: "all" | "tauri" | string[];
-	fullTauri?: true;
+	app: "all" | "desktop-spa" | string[];
+	fullDesktopSpa?: true;
 	components: "all" | string[];
 };
 
@@ -79,7 +79,7 @@ export function selectChangedTargets(
 	const components = new Set<string>();
 	let allApp = false;
 	let allComponents = false;
-	let tauri = false;
+	let desktopSpa = false;
 	for (const file of files) {
 		if (file.startsWith("docs/") || file.endsWith(".md")) continue;
 		// Both the isolated gallery and several app specs load these assets.
@@ -92,10 +92,11 @@ export function selectChangedTargets(
 			continue;
 		}
 		if (
-			file.startsWith("apps/tauri/") ||
-			file.startsWith(`${E2E_DIR}tauri-app/`)
+			file.startsWith("apps/desktop/") ||
+			file.startsWith("packages/desktop-spa/") ||
+			file.startsWith(`${E2E_DIR}desktop-app/`)
 		) {
-			tauri = true;
+			desktopSpa = true;
 			continue;
 		}
 		if (
@@ -127,16 +128,16 @@ export function selectChangedTargets(
 			allComponents = true;
 	}
 	// Unioning a project filter and file filters on the CLI would instead
-	// intersect them. Run all app tests for mixed Tauri and Web changes.
+	// intersect them. Run all app tests for mixed Desktop SPA and Web changes.
 	const broad =
 		allApp ||
-		(tauri && app.size > 0) ||
+		(desktopSpa && app.size > 0) ||
 		[...app].some((spec) => !existsSync(resolve(root, "apps/server", spec)));
 	return {
-		app: broad ? "all" : tauri ? "tauri" : [...app],
-		// Mixed changes lose --project=tauri. Keep its coverage independently
+		app: broad ? "all" : desktopSpa ? "desktop-spa" : [...app],
+		// Mixed changes lose --project=desktop-spa. Keep its coverage independently
 		// without enabling the full Web viewport matrix.
-		...(broad && tauri ? { fullTauri: true } : {}),
+		...(broad && desktopSpa ? { fullDesktopSpa: true } : {}),
 		components: allComponents ? "all" : [...components],
 	};
 }

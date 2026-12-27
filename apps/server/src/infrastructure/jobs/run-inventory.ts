@@ -1,5 +1,5 @@
 import type { batchParentJobTypes } from "@solid-imager/core/jobs";
-import type { workerJobSchema } from "./job-payloads";
+import type { workerJobSchema } from "@solid-imager/backend/jobs/job-payloads";
 
 type RunType =
 	| (typeof workerJobSchema.infer)["type"]

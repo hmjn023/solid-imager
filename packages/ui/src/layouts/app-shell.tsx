@@ -51,6 +51,7 @@ export type AppShellProps = ParentProps<{
 	renderPendingDownloadsIndicator?: (compact: Accessor<boolean>) => JSX.Element;
 	serverConnectionsHref?: string;
 	sourcePage: UseSourcesPageResult;
+	lockSourcePath?: boolean;
 	statusIndicator?: JSX.Element;
 }>;
 
@@ -70,7 +71,7 @@ export function WorkspaceSetupFrame(props: ParentProps) {
 }
 
 /**
- * The shared workspace frame used by the web and Tauri clients.
+ * The shared workspace frame used by the web and Desktop SPA clients.
  *
  * Source fetching and mutations stay in each app's adapter. The shell owns the
  * presentation state (sidebar, mobile drawer, command palette, shortcuts, and
@@ -180,6 +181,7 @@ export function AppShell(props: AppShellProps) {
 						expanded={sidebarExpanded()}
 						jobsCounts={resolvedJobsCounts()}
 						mediaSources={props.mediaSources()}
+						scanProgress={sourcePage.scanProgress?.()}
 						onAddSource={sourcePage.handleAddSource}
 						onCollapseToggle={toggleSidebar}
 						onDeleteSource={sourcePage.handleDeleteSource}
@@ -230,6 +232,7 @@ export function AppShell(props: AppShellProps) {
 									inDrawer
 									jobsCounts={resolvedJobsCounts()}
 									mediaSources={props.mediaSources()}
+									scanProgress={sourcePage.scanProgress?.()}
 									onAddSource={sourcePage.handleAddSource}
 									onCollapseToggle={undefined}
 									onDeleteSource={sourcePage.handleDeleteSource}
@@ -251,6 +254,7 @@ export function AppShell(props: AppShellProps) {
 					<Show when={formRequested()}>
 						<Loading>
 							<SourceFormModal
+								lockSourcePath={props.lockSourcePath}
 								editingSource={sourcePage.editingSource()}
 								isOpen={sourcePage.showFormModal()}
 								onClose={() => sourcePage.setShowFormModal(false)}

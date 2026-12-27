@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { db } from "~/infrastructure/db";
+import { db } from "@solid-imager/backend/db";
 import {
 	characterIps,
 	characters,
@@ -10,12 +10,12 @@ import {
 	mediaGenerationInfo,
 	medias,
 	mediaSources,
-} from "~/infrastructure/db/schema";
+} from "@solid-imager/db/schema";
 import {
 	getCharacterMediaCounts,
 	getIpMediaCounts,
-} from "~/infrastructure/api/routers/entity-media-counts";
-import { MediaRepository } from "~/infrastructure/db/repositories";
+} from "@solid-imager/backend/api/routers/entity-media-counts";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
 
 describe("library statistics", () => {
 	it("uses local registration days, preserves them on rescan, and agrees with Manager on direct associations", async () => {

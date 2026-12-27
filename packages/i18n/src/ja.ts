@@ -974,6 +974,7 @@ export const ja = defineLocale({
 		"ジョブを再取得するか一覧から別のジョブを選択してください。",
 	"jobsScreen.retryFailedJobs": "失敗したジョブを再試行",
 	"jobsScreen.retryFailedStages": "失敗した工程を再実行",
+	"jobsScreen.resumeRemaining": "未完了の処理を再開",
 	"jobsScreen.cancelledCount": "キャンセル {count}件",
 	"jobsScreen.cancelImportBatch": "一括取り込みをキャンセル",
 	"jobsScreen.chooseRetryFile": "{filename} のファイルを再選択",
@@ -1129,8 +1130,7 @@ export const ja = defineLocale({
 		"表示言語を保存できませんでした。ブラウザーの保存設定を確認してください。",
 	"locale.title": "表示言語",
 	"main.rootContainerNotFound": "画面の表示先が見つかりません。",
-	"main.unknownCollectionInitializationError":
-		"ローカルデータの初期化中に不明なエラーが発生しました",
+	"main.unknownInitializationError": "起動中に不明なエラーが発生しました",
 	"managementLayout.workspace": "ワークスペース",
 	"manager.createTitle": "{item}を作成",
 	"manager.downloadedValue": "{value0}をダウンロードしました",
@@ -1661,6 +1661,7 @@ export const ja = defineLocale({
 	"presetManager.nameAndSaveTheCurrentSearchConditions":
 		"現在の検索条件に名前を付けて保存します。",
 	"presetManager.noSearchConditions": "検索条件がありません",
+	"presetManager.overwriteSelected": "「{name}」を現在の検索条件で上書きする",
 	"presetManager.presetSaved": "プリセットを保存しました",
 	"presetManager.saveCurrentSearchConditions": "現在の検索条件を保存",
 	"presetManager.selectAPreset": "プリセットを選択...",
@@ -1870,6 +1871,8 @@ export const ja = defineLocale({
 	"select.check": "選択済み",
 	"servers.addOrSwitchServersAndCheckConnectionStatus":
 		"接続先サーバーを追加・切り替え、接続状態を確認します。",
+	"desktop.localLibrary": "ローカルライブラリ",
+	"desktop.useLocal": "ローカルに切り替え",
 	"servers.serverConnections": "サーバー接続",
 	"serverSettings.completeUrlRequired":
 		"完全なサーバーURLを入力してください（例: https://imager.example.com）。",
@@ -1885,8 +1888,8 @@ export const ja = defineLocale({
 	"serverSettingsScreen.addServer": "サーバーを追加",
 	"serverSettingsScreen.checkConnection": "接続を確認",
 	"serverSettingsScreen.checkStatus": "疎通確認",
-	"serverSettingsScreen.chooseWhichSolidImagerServerTheTauriAppUses":
-		"Tauriアプリの接続先を選択します。接続情報はこの端末に保存され、サーバー側の設定とは独立しています。",
+	"serverSettingsScreen.chooseDesktopServer":
+		"デスクトップアプリの接続先を選択します。接続情報はこの端末に保存され、サーバー側の設定とは独立しています。",
 	"serverSettingsScreen.connection": "接続",
 	"serverSettingsScreen.deleteServerDescription":
 		"この端末の保存済みサーバー一覧から「{name}」（{url}）を削除します。",
@@ -2021,6 +2024,13 @@ export const ja = defineLocale({
 	"sourceList.noSourcesYet": "ソースはまだありません",
 	"sourceList.notSynced": "未同期",
 	"sourceList.sources": "ソース",
+	"sourceList.unavailable":
+		"フォルダにアクセスできません。場所と権限を確認して再同期してください。",
+	"sourceList.retrySync":
+		"スキャンに失敗しました。ファイルを確認して再同期してください。",
+	"sourceFormModal.metadataOnly":
+		"名前と説明を変更できます。フォルダの場所は変更できません。",
+	"sourceList.progress": "スキャン中 {processed} / {total} 件",
 	"sourceList.sync": "同期",
 	"sourceList.syncError": "同期エラー",
 	"sourceList.syncing": "同期中",
@@ -2235,6 +2245,19 @@ export const ja = defineLocale({
 	"useSourcesPage.failedToDeleteSource": "ソースの削除に失敗しました",
 	"useSourcesPage.failedToDeleteSourceValue":
 		"ソースの削除に失敗しました: {value0}",
+	"desktop.models": "AIモデル",
+	"desktop.modelsHint":
+		"初回のAI処理時に必要なモデルをHugging Faceから取得します。ここで事前にダウンロードすることもできます。",
+	"desktop.modelSize": "{size} MB",
+	"desktop.ready": "利用可能",
+	"desktop.failed": "取得失敗。通信と空き容量を確認してください",
+	"desktop.missing": "未取得",
+	"desktop.downloading": "ダウンロード中 {percent}%",
+	"desktop.download": "ダウンロード",
+	"desktop.removeModel": "モデルを削除",
+	"desktop.modelError":
+		"操作に失敗しました。実行中のジョブがあれば完了後に再試行してください。",
+	"desktop.sourceAlreadyRegistered": "このフォルダはすでに登録されています",
 	"useSourcesPage.failedToSaveSource": "ソースの保存に失敗しました",
 	"useSourcesPage.failedToSaveSourceValue":
 		"ソースの保存に失敗しました: {value0}",
