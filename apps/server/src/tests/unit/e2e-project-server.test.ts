@@ -23,7 +23,7 @@ it.each([
 		vi.stubEnv("E2E_MODE", "production");
 		vi.stubEnv("E2E_RUNTIME_DIR", "test-runtime");
 		vi.stubEnv("E2E_PORT", "3001");
-		vi.stubEnv("E2E_DESKTOP_SPA_PORT", "3002");
+		vi.stubEnv("E2E_DESKTOP_SPA_PORT", undefined);
 		process.argv = ["node", "playwright", "test", ...args];
 		const { default: config } = await import("../../../playwright.config");
 		const desktopSpa = config.projects?.find(
@@ -36,5 +36,30 @@ it.each([
 			? config.webServer[0]
 			: config.webServer;
 		expect(server?.env?.E2E_BUILD_DESKTOP_SPA).toBe(enabled ? "1" : "0");
+	},
+);
+
+it.each(["dev", "production"])(
+	"waits for the complete bound SPA port in %s",
+	async (mode) => {
+		vi.stubEnv("E2E_MODE", mode);
+		vi.stubEnv("E2E_RUNTIME_DIR", "test-runtime");
+		vi.stubEnv("E2E_PORT", "3001");
+		vi.stubEnv("E2E_DESKTOP_SPA_PORT", "3002");
+		process.argv = ["node", "playwright", "test", "--project=desktop-spa"];
+		const { default: config } = await import("../../../playwright.config");
+		const project = config.projects?.find(
+			(entry) => entry.name === "desktop-spa",
+		);
+		const server = project?.webServer;
+		if (!server || Array.isArray(server))
+			throw new Error("Expected a single SPA server");
+		expect(server.url).toBeUndefined();
+		expect(server.command).not.toMatch(/--port|--strictPort/);
+		const ready = server.wait?.stdout;
+		expect(ready?.exec("Desktop SPA listening on 51")).toBeNull();
+		expect(ready?.exec("Desktop SPA listening on 5175\r\n")?.groups).toEqual({
+			E2E_DESKTOP_SPA_PORT: "5175",
+		});
 	},
 );

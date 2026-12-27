@@ -85,14 +85,7 @@ async function createEnvironment(
 		),
 	);
 	const portNames =
-		mode === "components"
-			? ["E2E_GALLERY_PORT"]
-			: [
-					"E2E_PORT",
-					"E2E_HMR_PORT",
-					"E2E_DESKTOP_SPA_PORT",
-					"E2E_DESKTOP_SPA_HMR_PORT",
-				];
+		mode === "components" ? ["E2E_GALLERY_PORT"] : ["E2E_PORT", "E2E_HMR_PORT"];
 	// Playwright collects specs without launching webServer in list mode.
 	const ports = await Promise.all(
 		portNames.map(
@@ -108,6 +101,7 @@ async function createEnvironment(
 			requestedMode === "full" || inherited.E2E_MATRIX === "1" ? "1" : "0",
 		// Only the current Playwright setup may assign replicas to workers.
 		E2E_WORKER_PORTS: "",
+		E2E_DESKTOP_SPA_PORT: "",
 		E2E_EMBEDDING_URL: "",
 		...Object.fromEntries(ports),
 		E2E_RUNTIME_DIR: runtimeDir,

@@ -1,3 +1,4 @@
+import { desktopSpaListener } from "./listener";
 import { mkdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
@@ -30,8 +31,6 @@ function requiredPath(name: string): string {
 }
 
 const runtimeDirectory = requiredPath("E2E_RUNTIME_DIR");
-const desktopSpaPort = requiredPort("E2E_DESKTOP_SPA_PORT");
-const desktopSpaHmrPort = requiredPort("E2E_DESKTOP_SPA_HMR_PORT");
 const serverPort = requiredPort("E2E_PORT");
 // The isolated server runtime is deliberately kept below /tmp, while the
 // checkout lives on a different filesystem in some CI/dev environments. The
@@ -48,7 +47,7 @@ const routeTreePath = path.join(
 mkdirSync(path.dirname(routeTreePath), { recursive: true });
 const outputDirectory = path.join(runtimeDirectory, "desktop-spa-dist");
 const apiTarget = `http://127.0.0.1:${serverPort}`;
-const fixtureOrigin = `http://127.0.0.1:${desktopSpaPort}`;
+
 const routerModulePath = path.join(spaRoot, "src/router.tsx");
 const rpcClientPath = path.join(spaRoot, "src/orpc-client.ts");
 const adapterDirectory = path.join(fixtureDirectory, "adapters");
@@ -96,7 +95,7 @@ function handleBinaryMediaRequest(
 		return;
 	}
 
-	const requestUrl = new URL(req.url, fixtureOrigin);
+	const requestUrl = new URL(req.url, apiTarget);
 	if (
 		!/^\/api\/sources\/[^/]+\/media\/[^/]+\/(?:content|thumbnail)$/.test(
 			requestUrl.pathname,
@@ -196,28 +195,12 @@ export default defineConfig({
 		],
 	},
 	server: {
-		host: "127.0.0.1",
-		port: desktopSpaPort,
-		strictPort: true,
-		cors: { origin: fixtureOrigin },
-		ws: {
-			host: "127.0.0.1",
-			port: desktopSpaHmrPort,
-			clientPort: desktopSpaHmrPort,
-			protocol: "ws",
-		},
 		proxy,
 		fs: {
 			allow: [workspaceRoot, runtimeDirectory],
 		},
 	},
-	preview: {
-		host: "127.0.0.1",
-		port: desktopSpaPort,
-		strictPort: true,
-		cors: { origin: fixtureOrigin },
-		proxy,
-	},
+	preview: { proxy },
 	build: {
 		outDir: outputDirectory,
 		emptyOutDir: true,
@@ -227,6 +210,7 @@ export default defineConfig({
 		"import.meta.env.VITE_API_URL": JSON.stringify(apiTarget),
 	},
 	plugins: [
+		desktopSpaListener(),
 		binaryMediaProxy(),
 		useBrowserHttpAdapter(),
 		tanstackRouter({
