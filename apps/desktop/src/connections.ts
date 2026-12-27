@@ -5,6 +5,7 @@ import {
 	API_PREFIX,
 	CONFIG_ROUTE,
 	migrateLegacyServerUrl,
+	mediaThumbnailPath,
 } from "@solid-imager/core/http";
 import { canTransferPixivSession } from "@solid-imager/core/external-viewer";
 import { isRecord } from "@solid-imager/core/utils";
@@ -218,6 +219,22 @@ export function createConnections(
 				const value = response.headers.get(key);
 				if (value) out.set(key, value);
 			}
+			// Keep only successful, private thumbnail caching. URLs are scoped
+			// to the active connection key, never shared across server switches.
+			const [, , , sourceId, , mediaId] = apiPath.split("/");
+			const cache = response.headers.get("cache-control");
+			if (
+				request.method === "GET" &&
+				response.status === 200 &&
+				!headers.has("authorization") &&
+				sourceId &&
+				mediaId &&
+				apiPath === mediaThumbnailPath(sourceId, mediaId) &&
+				out.get("content-type") === "image/webp" &&
+				cache &&
+				/^private, max-age=\d+(, immutable)?$/i.test(cache)
+			)
+				out.set("cache-control", cache);
 			return new Response(response.body, {
 				headers: out,
 				status: response.status,

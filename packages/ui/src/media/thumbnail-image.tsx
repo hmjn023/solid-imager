@@ -1,3 +1,9 @@
+import { WebKitGridScrollContext } from "./media-grid-item";
+import type { MediaSafe } from "@solid-imager/core/media";
+import type {
+	BuildThumbnailUrlArgs,
+	ThumbnailRequestSize,
+} from "./thumbnail-source";
 import ImageOff from "@lucide/solid/icons/image-off";
 import type { JSX } from "@solidjs/web";
 import {
@@ -7,6 +13,7 @@ import {
 	isHydrating,
 	onCleanup,
 	onSettled,
+	useContext,
 	Show,
 	untrack,
 } from "solid-js";
@@ -89,6 +96,62 @@ function ThumbnailShimmer() {
 	);
 }
 
+type HttpThumbnailImageProps = ThumbnailPresentationProps & {
+	media: MediaSafe;
+	maxRetries?: number;
+	requestedSize?: ThumbnailRequestSize;
+	retryDelayMs?: number;
+	sourceRootPath?: string;
+};
+
+/** HTTP thumbnails use native responsive loading and only schedule retries on errors. */
+export function createHttpThumbnailImage(
+	buildThumbnailUrl: (args: BuildThumbnailUrlArgs) => string,
+) {
+	return function HttpThumbnailImage(props: HttpThumbnailImageProps) {
+		const source = createMemo(() => {
+			const { id: mediaId, mediaSourceId, modifiedAt } = props.media;
+			const sizes = Boolean(props.sizes);
+			const size = props.requestedSize ?? (sizes ? 512 : undefined);
+			const urls = (cacheKey: number) => ({
+				url: buildThumbnailUrl({ mediaId, mediaSourceId, cacheKey, size }),
+				srcSet: sizes
+					? ([256, 512] as const)
+							.map(
+								(size) =>
+									`${buildThumbnailUrl({ mediaId, mediaSourceId, cacheKey, size })} ${size}w`,
+							)
+							.join(", ")
+					: undefined,
+			});
+			return {
+				...urls(new Date(modifiedAt).getTime()),
+				retry: {
+					build: () => urls(Date.now()),
+					delayMs: props.retryDelayMs ?? 1500,
+					maxAttempts: props.maxRetries ?? 10,
+				},
+			};
+		});
+		return (
+			<StaticThumbnailImage
+				cancelOnUnmount={props.cancelOnUnmount}
+				alt={props.alt}
+				class={props.class}
+				enabled={props.enabled}
+				fallback={props.fallback}
+				fetchpriority={props.fetchpriority}
+				height={props.height}
+				loading={props.loading}
+				onSettled={props.onSettled}
+				sizes={props.sizes}
+				source={source()}
+				width={props.width}
+			/>
+		);
+	};
+}
+
 type RetriableStaticSource = StaticThumbnailSource & {
 	retry?: {
 		delayMs: number;
@@ -114,6 +177,15 @@ function thumbnailDisplayKey(source: StaticThumbnailSource, sizes?: string) {
 export function StaticThumbnailImage(
 	props: ThumbnailPresentationProps & { source: RetriableStaticSource },
 ) {
+	const limited = useContext(WebKitGridScrollContext);
+	let released: RetriableStaticSource | undefined;
+	const settle = () => {
+		if (limited && props.cancelOnUnmount) {
+			if (released === props.source) return;
+			released = props.source;
+		}
+		props.onSettled?.();
+	};
 	const [retry, setRetry] = createSignal<{
 		source: RetriableStaticSource;
 		attempt: number;
@@ -145,7 +217,7 @@ export function StaticThumbnailImage(
 			}
 			displayedThumbnails.add(key);
 		}
-		props.onSettled?.();
+		settle();
 	};
 	const allowedSource = () => {
 		const source = current();
@@ -165,9 +237,12 @@ export function StaticThumbnailImage(
 		clearTimer();
 		setRetry({ source, attempt });
 		if (!source.retry || attempt >= source.retry.maxAttempts) {
-			props.onSettled?.();
+			settle();
 			return;
 		}
+		// A missing thumbnail can take seconds to generate. Release its initial
+		// request slot while the retry timer waits so other tiles can load.
+		if (limited && props.cancelOnUnmount && props.enabled !== false) settle();
 		const { build, delayMs } = source.retry;
 		timer = setTimeout(() => {
 			if (source === props.source)

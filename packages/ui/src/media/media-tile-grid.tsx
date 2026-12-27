@@ -17,14 +17,19 @@ import {
 	onSettled,
 	Show,
 	untrack,
+	useContext,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { observePageBoundary } from "../hooks/observe-page-boundary";
-import type { MediaGridImageLoadPolicy } from "./media-grid-item";
+import {
+	WebKitGridScrollContext,
+	type MediaGridImageLoadPolicy,
+} from "./media-grid-item";
 import {
 	createScrollThumbnailQueue,
 	isFastThumbnailScroll,
 } from "./scroll-thumbnail-queue";
+import { bindGridWheel, createScrollBurst } from "./scroll-burst";
 import { MediaGridLinkScope } from "./media-grid-item-link";
 import {
 	getMediaGridClassName,
@@ -85,6 +90,7 @@ type TileGridProps<T extends { id: string | number }> = {
 	enableVirtualization?: boolean;
 	delegateTileLinks?: boolean;
 	eagerCount?: number;
+	placeholderLabel?: (item: T) => string;
 	hasThumbnail?: (item: T) => boolean;
 	ariaLabel?: string;
 	onNavigate?: (item: T) => void;
@@ -109,7 +115,12 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		null,
 	);
 	const [scrollMargin, setScrollMargin] = createSignal(0);
-	const thumbnailQueue = createScrollThumbnailQueue();
+	const webKitGrid = useContext(WebKitGridScrollContext);
+	// WebKitGTK queues detached images behind the event streams on the
+	// desktop proxy. Bound new work even between consecutive wheel bursts.
+	const thumbnailQueue = createScrollThumbnailQueue(webKitGrid ? 4 : undefined);
+	const burst = webKitGrid ? createScrollBurst() : undefined;
+	onCleanup(() => burst?.dispose());
 	let thumbnailFrame: number | undefined;
 	let fastThumbnailScroll = false;
 	const [elementLoadState, setElementLoadState] = createSignal<{
@@ -225,7 +236,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		},
 		getItemKey: (index) => index,
 		overscan: 0,
-		isScrollingResetDelay: THUMBNAIL_SCROLL_IDLE_MS,
+		isScrollingResetDelay: webKitGrid ? 120 : THUMBNAIL_SCROLL_IDLE_MS,
 		onChange: (instance) => {
 			const range = instance.range;
 			if (range) scheduleThumbnails();
@@ -349,7 +360,8 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		const virtualizer = elementRowVirtualizer;
 		const range = virtualizer?.range;
 		const [enabled, setEnabled] = createSignal(
-			!virtualizer?.isScrolling &&
+			(!webKitGrid || !range) &&
+				!virtualizer?.isScrolling &&
 				(!range ||
 					(rowIndex >= range.startIndex && rowIndex <= range.endIndex)),
 		);
@@ -444,6 +456,15 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		};
 	});
 
+	if (webKitGrid) {
+		createEffect(
+			() => (shouldVirtualize() ? scrollElement() : null),
+			(element) => {
+				if (element?.hasAttribute("data-media-results"))
+					return bindGridWheel(element);
+			},
+		);
+	}
 	let offset = 0;
 	let sampledAt = 0;
 	createEffect(scrollElement, (element) => {
@@ -464,6 +485,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				Math.abs(nextOffset - offset),
 				now - sampledAt,
 			);
+			if (fastThumbnailScroll) burst?.extend();
 			offset = nextOffset;
 			sampledAt = now;
 			scheduleThumbnails();
@@ -668,6 +690,51 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		void focusItem(props.items[next].id);
 	};
 
+	const renderRow = (rowIndex: number) => {
+		const tiles = () => (
+			<For each={getRowMedia(rowIndex)}>
+				{(item, index) =>
+					untrack(() =>
+						props.renderItem(
+							item,
+							props.scrollMode === "element" &&
+								(props.hasThumbnail?.(item) ?? true)
+								? createElementImageLoadPolicy(rowIndex, index())
+								: undefined,
+							props.scrollMode === "element" &&
+								rowIndex < INITIAL_PRIORITY_ROWS,
+						),
+					)
+				}
+			</For>
+		);
+		// Only defer newly mounted rows. Existing tiles stay interactive.
+		if (!burst?.active()) return tiles();
+		const [ready, setReady] = createSignal(false);
+		onCleanup(burst.wait(() => setReady(true)));
+		return (
+			<Show
+				when={ready()}
+				fallback={
+					<For each={getRowMedia(rowIndex)}>
+						{(item) => (
+							<div
+								aria-hidden="true"
+								class="flex min-w-0 items-end rounded bg-muted p-2"
+							>
+								<span class="truncate text-muted-foreground text-xs">
+									{props.placeholderLabel?.(item)}
+								</span>
+							</div>
+						)}
+					</For>
+				}
+			>
+				{tiles()}
+			</Show>
+		);
+	};
+
 	const grid = () => (
 		// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegated navigation for the focused tile links/buttons.
 		<section
@@ -740,21 +807,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 									"--media-grid-row-offset": `${row().start - scrollMargin()}px`,
 								}}
 							>
-								<For each={getRowMedia(rowIndex)}>
-									{(item, index) =>
-										untrack(() =>
-											props.renderItem(
-												item,
-												props.scrollMode === "element" &&
-													(props.hasThumbnail?.(item) ?? true)
-													? createElementImageLoadPolicy(rowIndex, index())
-													: undefined,
-												props.scrollMode === "element" &&
-													rowIndex < INITIAL_PRIORITY_ROWS,
-											),
-										)
-									}
-								</For>
+								{renderRow(rowIndex)}
 							</div>
 						);
 					}}

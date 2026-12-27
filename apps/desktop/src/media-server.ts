@@ -43,7 +43,10 @@ export function createMediaHandler(
 				request,
 				url.pathname.slice(remotePrefix.length),
 			);
-			for (const [name, value] of cors) response.headers.set(name, value);
+			for (const [name, value] of cors) {
+				if (name === "cache-control" && response.headers.has(name)) continue;
+				response.headers.set(name, value);
+			}
 			return response;
 		}
 		if (

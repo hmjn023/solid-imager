@@ -66,3 +66,21 @@ describe("scroll thumbnail queue", () => {
 		expect(isFastThumbnailScroll(200, 1_000)).toBe(true);
 	});
 });
+
+it("bounds proxy requests through brief idle frames and resumes with visible tiles", () => {
+	const queue = createScrollThumbnailQueue(2);
+	const tiles = Array.from({ length: 8 }, (_, column) => {
+		const start = vi.fn();
+		const item = queue.register(3, column, false, start);
+		return { start, item };
+	});
+	const range = { startIndex: 3, endIndex: 3 };
+	for (const motion of ["fast", "idle", "slow", "idle"] as const) {
+		queue.update(range, motion, "forward");
+		expect(tiles.filter((t) => t.start.mock.calls.length)).toHaveLength(2);
+	}
+	tiles[0].item.settle();
+	queue.update(range, "idle", null);
+	expect(tiles[2].start).toHaveBeenCalledExactlyOnceWith(true);
+	expect(tiles[3].start).not.toHaveBeenCalled();
+});

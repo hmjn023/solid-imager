@@ -1,3 +1,5 @@
+import { mediaThumbnailPath, mediaContentPath } from "@solid-imager/core/http";
+import { createMediaHandler } from "./media-server";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -153,4 +155,57 @@ it("blocks credentials for insecure upstreams even behind a loopback relay", asy
 		}
 		expect(upstream).toHaveBeenCalledTimes(protocol === "http" ? 0 : 4);
 	}
+});
+
+it("keeps private remote thumbnail caching scoped to successful image requests", async () => {
+	const { connection, forward } = await setup();
+	await connection({ action: "save", json: JSON.stringify(settings) });
+	const key = await connection({
+		action: "connect",
+		expected: settings.servers[0],
+	});
+	const handler = createMediaHandler(
+		{ getContent: vi.fn(), getThumbnail: vi.fn() },
+		"token",
+		undefined,
+		forward,
+	);
+	const source = crypto.randomUUID();
+	const id = crypto.randomUUID();
+	const thumbnail = mediaThumbnailPath(source, id, {
+		size: 256,
+		cacheKey: 123,
+	});
+	const original = mediaContentPath(source, id);
+	const cache = "private, max-age=31536000, immutable";
+	const read = async (
+		path: string,
+		policy = cache,
+		status = 200,
+		auth = false,
+	) => {
+		vi.stubGlobal(
+			"fetch",
+			async () =>
+				new Response(null, {
+					status,
+					headers: { "content-type": "image/webp", "cache-control": policy },
+				}),
+		);
+		const response = await handler(
+			new Request("http://127.0.0.1/token/remote/" + key + path, {
+				headers: auth ? { authorization: "Bearer example" } : {},
+			}),
+		);
+		return response.headers.get("cache-control");
+	};
+	expect(await read(thumbnail)).toBe(cache);
+	expect(await read(thumbnail, "private, max-age=300")).toBe(
+		"private, max-age=300",
+	);
+	expect(await read(thumbnail, "no-store")).toBe("no-store");
+	expect(await read(thumbnail, cache, 204)).toBe("no-store");
+	expect(await read(thumbnail, cache, 200, true)).toBe("no-store");
+	expect(await read(original)).toBe("no-store");
+	expect(await read("/api/sources")).toBe("no-store");
 });

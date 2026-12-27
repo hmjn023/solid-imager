@@ -1,3 +1,4 @@
+import { WebKitGridScrollContext } from "@solid-imager/ui/media-grid-item";
 import { fetchUploadBlob } from "~/infrastructure/upload-blob";
 import {
 	getSearchStateStorageKey,
@@ -43,6 +44,16 @@ if (!root) {
 }
 
 const router = createAppRouter();
+const webKitGtk =
+	Boolean(bridge) &&
+	navigator.userAgent.includes("Linux") &&
+	navigator.userAgent.includes("AppleWebKit") &&
+	!navigator.userAgent.includes("Chrome/");
+const DesktopRouter = () => (
+	<WebKitGridScrollContext value={webKitGtk}>
+		<RouterProvider router={router} />
+	</WebKitGridScrollContext>
+);
 
 type BootstrapState =
 	| { status: "loading" }
@@ -111,7 +122,7 @@ function App() {
 	return (
 		<Switch>
 			<Match when={state().status === "ready"}>
-				<RouterProvider router={router} />
+				<DesktopRouter />
 			</Match>
 			<Match when={state().status === "error"}>
 				<WorkspaceSetupFrame>
@@ -173,7 +184,7 @@ if (connectionError) {
 		root,
 	);
 } else if (desktop) {
-	render(() => <RouterProvider router={router} />, root);
+	render(() => <DesktopRouter />, root);
 	desktop.verify?.({
 		fetchUploadBlob,
 		client,

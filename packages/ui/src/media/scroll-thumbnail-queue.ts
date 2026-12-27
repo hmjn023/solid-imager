@@ -13,7 +13,7 @@ const SLOW_SCROLL_SLOTS = 6;
 const IDLE_PREFETCH_LIMIT = 2;
 
 /** Admits visible thumbnails and drops pending work that fast scrolling has passed. */
-export function createScrollThumbnailQueue() {
+export function createScrollThumbnailQueue(maxPending?: number) {
 	const thumbnails = new Set<Thumbnail>();
 	let lastDirection: "forward" | "backward" = "forward";
 	let idleRange: ThumbnailRange | undefined;
@@ -82,7 +82,10 @@ export function createScrollThumbnailQueue() {
 		if (motion === "idle" && !pending && !waiting.length) {
 			for (const thumbnail of overscan.slice(
 				0,
-				IDLE_PREFETCH_LIMIT - idlePrefetched,
+				Math.min(
+					IDLE_PREFETCH_LIMIT - idlePrefetched,
+					maxPending ?? IDLE_PREFETCH_LIMIT,
+				),
 			)) {
 				thumbnail.enabled = true;
 				idlePrefetched++;
@@ -95,6 +98,8 @@ export function createScrollThumbnailQueue() {
 			motion === "idle"
 				? waiting.length
 				: (motion === "fast" ? FAST_SCROLL_SLOTS : SLOW_SCROLL_SLOTS) - pending;
+		// An idle frame between wheel bursts must not enqueue the whole viewport.
+		if (maxPending !== undefined) slots = Math.min(slots, maxPending - pending);
 		if (motion === "fast") {
 			// A tile on the leading edge is likely to remain visible longest.
 			waiting.sort(
