@@ -1,4 +1,5 @@
 import { bindJsonb } from "@solid-imager/db";
+import type { Transaction } from "@solid-imager/core/ports";
 import { createHash } from "node:crypto";
 import { eq, and } from "drizzle-orm";
 import {
@@ -77,36 +78,49 @@ export async function importOutput(
 		.update(artifactId)
 		.digest("hex");
 	const name = "generated-" + digest + "." + ext;
-	const uploaded = await MediaService.uploadMedia(
-		sourceId,
-		new File([blob], name, { type: blob.type }),
-		{ filename: name, autoIncrement: false, overwrite: false },
-	);
-	const media = await MediaRepository.findByPath(sourceId, uploaded.filePath);
-	if (!media) throw new GenerationError("Media registration pending");
-	if (!uploaded.success) {
-		// A retry can arrive after the file was registered but before the link was written.
-		const original = await readOriginalMediaFile(sourceId, media.id);
-		if (original.error)
-			throw new GenerationError("Media is no longer available");
-		try {
-			const bytes = await new Response(original.file.stream()).arrayBuffer();
-			if (!Buffer.from(bytes).equals(Buffer.from(await blob.arrayBuffer())))
-				throw new GenerationError("Output file conflict");
-		} finally {
-			await original.close().catch(() => undefined);
+	// Claim the artifact in the media registration transaction, before publishing
+	// the staged file. A competing upload rolls back its media and job rows.
+	const conflict = new GenerationError("Artifact link conflict");
+	const link = async (mediaId: string, tx?: Transaction) => {
+		const [claimed] = await getExecutor(tx)
+			.insert(generationArtifacts)
+			.values({ runId: id, artifactId, mediaId, output: bindJsonb(output) })
+			.onConflictDoNothing()
+			.returning({ mediaId: generationArtifacts.mediaId });
+		if (!claimed) throw conflict;
+	};
+	try {
+		const uploaded = await MediaService.uploadMedia(
+			sourceId,
+			new File([blob], name, { type: blob.type }),
+			{ filename: name, autoIncrement: false, overwrite: false },
+			undefined,
+			undefined,
+			link,
+		);
+		if (!uploaded.success) {
+			const media = await MediaRepository.findByPath(
+				sourceId,
+				uploaded.filePath,
+			);
+			if (!media) throw new GenerationError("Media registration pending");
+			// A retry can arrive after the file was registered but before the link was written.
+			const original = await readOriginalMediaFile(sourceId, media.id);
+			if (original.error)
+				throw new GenerationError("Media is no longer available");
+			try {
+				const bytes = await new Response(original.file.stream()).arrayBuffer();
+				if (!Buffer.from(bytes).equals(Buffer.from(await blob.arrayBuffer())))
+					throw new GenerationError("Output file conflict");
+			} finally {
+				await original.close().catch(() => undefined);
+			}
+			await link(media.id);
 		}
+	} catch (error) {
+		if (error !== conflict) throw error;
 	}
-	await getExecutor()
-		.insert(generationArtifacts)
-		.values({
-			runId: id,
-			artifactId,
-			mediaId: media.id,
-			output: bindJsonb(output),
-		})
-		.onConflictDoNothing();
 	const saved = await previous(id, artifactId);
-	if (!saved) throw new GenerationError("Artifact link conflict");
+	if (!saved) throw conflict;
 	return saved;
 }

@@ -99,6 +99,9 @@ function fakeMcp() {
 			);
 		}
 		switch (params.name) {
+			case "upload_file":
+				expect(args.data_base64).toMatch(/^iVBOR/);
+				return reply({ input: "mcp/reference.png" });
 			case "workflows":
 				return reply({ workflow, revision: profile.revision });
 			case "search_models":
@@ -220,7 +223,7 @@ it("imports rows in reverse order exactly once and retains the original preset",
 	const { id, name, kind, ...rest } = preset;
 	await db.insert(generationPresets).values({ id, name, kind, settings: rest });
 	try {
-		fakeMcp();
+		const { validated } = fakeMcp();
 		const plan = await invoke("prepare", settings);
 		await invoke(plan.id + "/run", {});
 		await db
@@ -229,7 +232,11 @@ it("imports rows in reverse order exactly once and retains the original preset",
 			.where(eq(generationPresets.id, id));
 		const get = (artifactId: string) =>
 			invoke(plan.id + "/import", { sourceId: source.id, artifactId });
-		const second = await get("second");
+		const [second, duplicate] = await Promise.all([
+			get("second"),
+			get("second"),
+		]);
+		expect(duplicate.mediaId).toBe(second.mediaId);
 		const first = await get("out");
 		expect(second.output).toMatchObject({
 			row: 2,
@@ -243,11 +250,56 @@ it("imports rows in reverse order exactly once and retains the original preset",
 			await db.select().from(medias).where(eq(medias.mediaSourceId, source.id)),
 		).toHaveLength(2);
 		await db.delete(generationPresets).where(eq(generationPresets.id, id));
+		await invoke("prepare", {
+			...settings,
+			useReferences: true,
+			references: [{ sourceId: source.id, mediaId: first.mediaId }],
+		});
+		expect(validated.at(-1)?.[95].inputs.image).toBe("mcp/reference.png");
+		expect(validated.at(-1)?.[96].inputs.switch).toBe(true);
 		const history = await invoke("media/" + first.mediaId);
 		expect(history.snapshot.settings.presets[0]).toEqual(preset);
 		expect(JSON.stringify(history)).not.toMatch(/sensitive|only-on-server/);
 	} finally {
 		await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("publishes only one file for competing destination sources", async () => {
+	initServices();
+	fakeMcp();
+	const dir = await mkdtemp(join(tmpdir(), "competing-"));
+	const sources = await db
+		.insert(mediaSources)
+		.values(
+			await Promise.all(
+				["a", "b"].map(async (name) => ({
+					type: "local" as const,
+					name: crypto.randomUUID(),
+					connectionInfo: { path: await mkdtemp(join(dir, name)) },
+				})),
+			),
+		)
+		.returning();
+	try {
+		const plan = await invoke("prepare", settings);
+		await invoke(plan.id + "/run", {});
+		const results = await Promise.all(
+			sources.map((source) =>
+				invoke(plan.id + "/import", { sourceId: source.id, artifactId: "out" }),
+			),
+		);
+		expect(results[0].mediaId).toBe(results[1].mediaId);
+		const rows = await Promise.all(
+			sources.map((source) =>
+				db.select().from(medias).where(eq(medias.mediaSourceId, source.id)),
+			),
+		);
+		expect(rows.flat()).toHaveLength(1);
+	} finally {
+		for (const source of sources)
+			await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
 		await rm(dir, { recursive: true, force: true });
 	}
 });

@@ -128,6 +128,7 @@ export interface IMediaService {
 		options: UploadMediaRequest,
 		owner?: ImportWorkOwner,
 		phase?: UploadPhase,
+		beforePublish?: BeforeMediaPublish,
 	): Promise<UploadResponse>;
 
 	getMediaDetails(
@@ -223,5 +224,9 @@ export interface IMediaService {
 	): Promise<FindDuplicatesResponse>;
 }
 
+export type BeforeMediaPublish = (
+	mediaId: string,
+	tx: Transaction,
+) => Promise<void>;
 /** Each invocation independently commits a claim-checked upload phase. */
 export type UploadPhase = <T>(work: () => Promise<T>) => Promise<T>;
