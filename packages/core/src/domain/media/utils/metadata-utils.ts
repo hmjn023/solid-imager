@@ -14,9 +14,21 @@ import {
 } from "../../tags/schemas";
 import { isRecord } from "../../../utils/type-guards";
 
+// Bound parsing per image, including duplicate prompt/workflow chunks.
+// The repair path also limits structural tokens before allocating a second graph.
+function commentBudget() {
+	return {
+		bytes: 8 * 1024 * 1024,
+		comments: 256,
+		replacements: 4096,
+		structure: 262144,
+	};
+}
+type CommentBudget = ReturnType<typeof commentBudget>;
+
 // Python's JSON encoder permits non-finite numbers in e.g. Poser3D is_changed.
 // Keep the raw PNG comment intact and retry only after strict parsing fails.
-function parseComfyJson(text: string): unknown {
+function parseComfyJson(text: string, budget: CommentBudget): unknown {
 	try {
 		return JSON.parse(text);
 	} catch {
@@ -29,9 +41,12 @@ function parseComfyJson(text: string): unknown {
 				i++;
 			} else if (text[i] === '"') {
 				quoted = !quoted;
+			} else if (!quoted && "[{,".includes(text.charAt(i))) {
+				if (--budget.structure < 0) return null;
 			} else if (!quoted && /[NI-]/.test(text.charAt(i))) {
 				number.lastIndex = i;
 				if (!number.test(text)) continue;
+				if (--budget.replacements < 0) return null;
 				repaired += text.slice(start, i) + "null";
 				start = number.lastIndex;
 				i = start - 1;
@@ -41,9 +56,9 @@ function parseComfyJson(text: string): unknown {
 	}
 }
 
-function parseWorkflow(text: string): Workflow | null {
+function parseWorkflow(text: string, budget: CommentBudget): Workflow | null {
 	try {
-		const value = parseComfyJson(text);
+		const value = parseComfyJson(text, budget);
 		if (!isRecord(value)) return null;
 		const parsed = workflowSchema(value);
 		if (!(parsed instanceof type.errors)) return parsed;
@@ -62,12 +77,17 @@ export function extractDataFromComments(
 	const data: ExtractedData = { tags: [], prompt: null, workflow: null };
 	const uiGraphs: Workflow[] = [];
 	const apiGraphs: Workflow[] = [];
+	const limits = commentBudget();
+	const encoder = new TextEncoder();
 	const seenTags = new Set<string>();
 	for (const { keyword, text } of comments) {
 		if (keyword !== "prompt" && keyword !== "workflow") continue;
 		if (keyword === "prompt" && text) data.prompt = text;
 
-		const graph = parseWorkflow(text);
+		if (--limits.comments < 0 || text.length > limits.bytes) continue;
+		limits.bytes -= encoder.encode(text).byteLength;
+		if (limits.bytes < 0) continue;
+		const graph = parseWorkflow(text, limits);
 		if (!graph) continue;
 		// Prefer the editable graph regardless of PNG chunk order.
 		if (
