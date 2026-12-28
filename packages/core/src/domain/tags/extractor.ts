@@ -111,8 +111,11 @@ function* uiWidgetValues(node: UiGraph["nodes"][number]) {
 	}
 }
 
-function* promptValues(workflow: Workflow, nodeTypes: string[]) {
-	const budget = promptBudget();
+function* promptValues(
+	workflow: Workflow,
+	nodeTypes: string[],
+	budget: ReturnType<typeof promptBudget>,
+) {
 	if (!isUiGraph(workflow)) {
 		yield* linkedPrompts(
 			Object.entries(workflow).map(([id, node]) => ({
@@ -171,11 +174,13 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
  * Returns null when no tags were found.
  * @param workflow - Workflow containing nodes or an API-format node map.
  * @param options - Overrides for node types and negative classification rules.
+ * @param budget - Shared prompt limits for all graphs in one image.
  * @returns Extracted positive and negative tags, or null when both are empty.
  */
 export function extractTagsFromWorkflow(
 	workflow: Workflow,
 	options?: TagExtractionOptions,
+	budget = promptBudget(),
 ) {
 	const positiveNodeTypes =
 		options?.positiveNodeTypes ?? DEFAULT_OPTIONS.positiveNodeTypes;
@@ -189,7 +194,10 @@ export function extractTagsFromWorkflow(
 	for (const { value, title, polarity } of promptValues(
 		workflow,
 		positiveNodeTypes,
+		budget,
 	)) {
+		// Also bound raw widgets and values emitted for both polarities.
+		if (typeof value === "string" && (budget.output -= value.length) < 0) break;
 		const tags = processWidgetValueTags(
 			value,
 			title,

@@ -1,4 +1,5 @@
 import "../../../ark.config";
+import { promptBudget } from "../../tags/prompt-links";
 import { type } from "arktype";
 import type { ExtractedData } from "../schemas";
 import {
@@ -82,8 +83,16 @@ export function extractDataFromComments(
 	}
 
 	// UI widgets may retain drafts overwritten by links at execution time.
+	const budget = promptBudget();
 	for (const graph of apiGraphs.length ? apiGraphs : uiGraphs) {
-		const tags = extractTagsFromWorkflow(graph, options);
+		if (
+			budget.steps < 0 ||
+			budget.units < 0 ||
+			budget.matches < 0 ||
+			budget.output < 0
+		)
+			break;
+		const tags = extractTagsFromWorkflow(graph, options, budget);
 		if (!tags) continue;
 		for (const type of ["positive", "negative"] as const) {
 			for (const { name } of tags[`${type}Tags`]) {
