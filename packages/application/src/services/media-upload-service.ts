@@ -181,7 +181,7 @@ export class MediaUploadService {
 					uploadRequest,
 					owner,
 				);
-				await beforePublish?.(mediaId, tx);
+				await beforePublish?.link(mediaId, tx);
 				await publish?.(tx);
 			});
 			registered = true;
@@ -245,6 +245,7 @@ export class MediaUploadService {
 							if (!owner)
 								return {
 									kind: "upload",
+									generation: beforePublish?.generation,
 									description: uploadRequest.description,
 									sourceUrl: uploadRequest.sourceUrl,
 								};

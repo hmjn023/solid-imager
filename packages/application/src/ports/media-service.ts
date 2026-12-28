@@ -1,6 +1,7 @@
 import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 import type { Transaction } from "@solid-imager/core/ports";
 import type {
+	GenerationPublication,
 	FindDuplicatesRequest,
 	FindDuplicatesResponse,
 	Media,
@@ -224,9 +225,9 @@ export interface IMediaService {
 	): Promise<FindDuplicatesResponse>;
 }
 
-export type BeforeMediaPublish = (
-	mediaId: string,
-	tx: Transaction,
-) => Promise<void>;
+export type BeforeMediaPublish = {
+	generation: GenerationPublication;
+	link: (mediaId: string, tx: Transaction) => Promise<void>;
+};
 /** Each invocation independently commits a claim-checked upload phase. */
 export type UploadPhase = <T>(work: () => Promise<T>) => Promise<T>;

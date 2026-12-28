@@ -1,3 +1,5 @@
+import { recoverMediaPublications } from "@solid-imager/backend/services/recover-media-publications";
+import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -300,6 +302,65 @@ it("publishes only one file for competing destination sources", async () => {
 	} finally {
 		for (const source of sources)
 			await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+it("recovers the output and its generation history after publication rolls back", async () => {
+	initServices();
+	fakeMcp();
+	const dir = await mkdtemp(join(tmpdir(), "generation-recovery-"));
+	const [source] = await db
+		.insert(mediaSources)
+		.values({
+			type: "local",
+			name: crypto.randomUUID(),
+			connectionInfo: { path: dir },
+		})
+		.returning();
+	const save = ServerMediaStorage.saveFile;
+	const spy = vi
+		.spyOn(ServerMediaStorage, "saveFile")
+		.mockImplementationOnce((base, file, options) => {
+			const publish = options.publish;
+			if (!publish) throw new Error("Missing publication");
+			return save(base, file, {
+				...options,
+				publish: (info, commit) =>
+					publish(info, async (tx) => {
+						await commit(tx);
+						throw new Error("Interrupted after publication");
+					}),
+			});
+		});
+	try {
+		const plan = await invoke("prepare", settings);
+		await invoke(plan.id + "/run", {});
+		const response = await handleApiRequest(
+			new Request("http://localhost/api/generation/" + plan.id + "/import", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ sourceId: source.id, artifactId: "second" }),
+			}),
+			() => {},
+		);
+		expect(response.status).toBeGreaterThanOrEqual(400);
+		const images = () =>
+			db.select().from(medias).where(eq(medias.mediaSourceId, source.id));
+		expect(await images()).toHaveLength(0);
+		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Offline")));
+		await recoverMediaPublications();
+		await recoverMediaPublications();
+		const rows = await images();
+		expect(rows).toHaveLength(1);
+		expect(await invoke("media/" + rows[0].id)).toMatchObject({
+			id: plan.id,
+			sourceId: source.id,
+			output: { artifactId: "second", positive: "b", seed: "124", row: 2 },
+		});
+	} finally {
+		spy.mockRestore();
+		await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
 		await rm(dir, { recursive: true, force: true });
 	}
 });
