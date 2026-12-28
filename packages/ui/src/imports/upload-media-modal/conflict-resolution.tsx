@@ -50,7 +50,7 @@ export function UploadConflictResolutionField(props: {
 				<For each={getConflictResolutionOptions()}>
 					{(option) => (
 						<RadioGroupItem
-							class="items-start rounded-md border p-3 text-sm data-[checked]:border-primary data-[checked]:bg-primary/5"
+							class="items-start rounded-md border p-3 text-sm has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:bg-accent"
 							value={option.value}
 						>
 							<RadioGroupItemLabel class="block cursor-pointer space-y-1 font-normal leading-normal">

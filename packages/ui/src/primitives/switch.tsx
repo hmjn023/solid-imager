@@ -38,6 +38,7 @@ function Switch(props: SwitchProps) {
 			{...omit(
 				props,
 				"checked",
+				"class",
 				"defaultChecked",
 				"onChange",
 				"readOnly",
@@ -45,6 +46,14 @@ function Switch(props: SwitchProps) {
 				"value",
 				"validationState",
 			)}
+			class={(state) =>
+				cn(
+					"relative isolate min-h-11 sm:min-h-9",
+					(typeof props.class === "function"
+						? props.class(state)
+						: props.class) ?? "flex items-center gap-2",
+				)
+			}
 			invalid={props.validationState === "invalid"}
 			data-checked={props.checked || undefined}
 		>
@@ -74,7 +83,7 @@ function SwitchControl(props: SwitchControlProps) {
 			value={control.value}
 			onCheckedChange={control.onChange}
 			class={cn(
-				"inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input transition-colors transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[disabled]:cursor-not-allowed data-[checked]:bg-primary data-[disabled]:opacity-50",
+				"relative z-10 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent bg-input transition-colors transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[disabled]:cursor-not-allowed data-[checked]:bg-primary data-[disabled]:opacity-50",
 				props.class,
 			)}
 		>
@@ -106,7 +115,7 @@ function SwitchLabel(
 		<FieldLabel
 			{...omit(props, "class")}
 			class={cn(
-				"font-medium text-sm leading-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-70",
+				"cursor-pointer font-medium text-sm leading-none before:absolute before:inset-0 data-[disabled]:before:hidden data-[disabled]:cursor-not-allowed data-[disabled]:opacity-70",
 				props.class,
 			)}
 		/>

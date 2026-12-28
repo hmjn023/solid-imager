@@ -223,11 +223,25 @@ export function DuplicateToolPanel(props: {
 													const thumbnail = () => resolveThumbnail(item);
 													return (
 														<TableRow
-															class={
-																!skipped() && keep()
-																	? "bg-accent hover:bg-accent"
-																	: undefined
-															}
+															class={[
+																{
+																	"cursor-pointer":
+																		!props.manager.isDeletingDuplicates(),
+																	"bg-accent hover:bg-accent":
+																		!skipped() && keep(),
+																},
+															]}
+															onClick={(event) => {
+																if (
+																	props.manager.isDeletingDuplicates() ||
+																	event.target.closest("button, a")
+																)
+																	return;
+																props.manager.setKeepForGroup(
+																	group.id,
+																	item.id,
+																);
+															}}
 														>
 															<TableCell class="px-3 py-2">
 																<button

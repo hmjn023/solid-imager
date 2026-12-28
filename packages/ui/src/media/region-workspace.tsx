@@ -1,3 +1,4 @@
+import ZoomIn from "@lucide/solid/icons/zoom-in";
 import type { MediaRegion } from "@solid-imager/core/tagging";
 import { t } from "@solid-imager/i18n";
 import { skipToken, useQuery } from "@tanstack/solid-query";
@@ -474,14 +475,14 @@ export function RegionWorkspace() {
 											const active = () => isActive(row.id);
 											return (
 												<article
-													class={
-														active()
-															? "flex min-w-0 flex-col gap-2 rounded-lg border border-primary bg-accent/30 p-2.5"
-															: "flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-2.5"
-													}
+													class={[
+														"relative isolate flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-2.5 has-[[data-checked]]:bg-accent [&_button]:z-20 [&_a]:z-20",
+														active() ? "border-primary" : "border-border",
+													]}
 												>
 													<div class="flex flex-wrap items-center justify-between gap-2">
 														<Checkbox
+															stretchToParent
 															checked={Boolean(selectedMap[row.id])}
 															disabled={row.stale}
 															onChange={() => toggle(row.id)}
@@ -590,6 +591,7 @@ export function RegionWorkspace() {
 																				<Button
 																					variant="outline"
 																					size="sm"
+																					class="relative"
 																					onClick={() => preview.retry(row.id)}
 																				>
 																					{t("actions.retry")}
@@ -606,28 +608,34 @@ export function RegionWorkspace() {
 																	const label = () => cropLabel(row, index());
 																	return (
 																		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-																			<button
-																				type="button"
-																				aria-label={t(
-																					"mediaViewer.openValueImageViewer",
-																					{ value0: label() },
-																				)}
-																				class="size-20 shrink-0 cursor-zoom-in rounded border border-border bg-checkerboard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-																				onClick={(event) =>
-																					openCropLightbox(
-																						crop,
-																						label(),
-																						event.currentTarget,
-																					)
-																				}
-																			>
+																			<div class="relative size-20 shrink-0 rounded border border-border bg-checkerboard">
 																				<img
 																					class="pointer-events-none h-full w-full select-none rounded object-contain"
 																					draggable="false"
 																					src={`data:image/${crop.format};base64,${crop.imageBase64}`}
 																					alt={row.label}
 																				/>
-																			</button>
+																				<button
+																					type="button"
+																					aria-label={t(
+																						"mediaViewer.openValueImageViewer",
+																						{ value0: label() },
+																					)}
+																					class="absolute bottom-0 right-0 grid size-7 cursor-zoom-in place-items-center rounded border border-border bg-card text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+																					onClick={(event) =>
+																						openCropLightbox(
+																							crop,
+																							label(),
+																							event.currentTarget,
+																						)
+																					}
+																				>
+																					<ZoomIn
+																						class="size-4"
+																						aria-hidden="true"
+																					/>
+																				</button>
+																			</div>
 																			<div class="flex flex-wrap items-center gap-2">
 																				<a
 																					class={buttonVariants({

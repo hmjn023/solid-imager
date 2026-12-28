@@ -302,8 +302,9 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 											}
 										>
 											{(row, index) => (
-												<article class="grid min-w-0 grid-cols-content-action items-center gap-2 rounded-lg border p-2">
+												<article class="relative isolate grid min-w-0 grid-cols-content-action items-center gap-2 rounded-lg border p-2 has-[[data-checked]]:bg-accent [&_button]:z-20 [&_a]:z-20">
 													<Checkbox
+														stretchToParent
 														checked={selected.has(row.id)}
 														disabled={row.stale}
 														onChange={() => toggle(row.id)}
@@ -388,6 +389,7 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 																				<Button
 																					variant="outline"
 																					size="sm"
+																					class="relative"
 																					onClick={() => preview.retry(row.id)}
 																				>
 																					{t("actions.retry")}

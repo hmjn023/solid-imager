@@ -43,12 +43,12 @@ function RadioGroupItem(props: RadioGroupItemProps) {
 	return (
 		<Field
 			{...omit(props, "class", "children", "value")}
-			class={cn("flex items-center space-x-2", props.class)}
+			class={cn("relative isolate flex items-center space-x-2", props.class)}
 		>
 			<Radio
 				value={props.value}
 				disabled={props.disabled}
-				class="peer relative aspect-square size-4 shrink-0 rounded-full border border-primary text-primary ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50"
+				class="peer relative z-10 cursor-pointer aspect-square size-4 shrink-0 rounded-full border border-primary text-primary ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-disabled:cursor-not-allowed data-disabled:opacity-50"
 			>
 				<RadioIndicator class="flex h-full items-center justify-center">
 					<span class="size-2.5 rounded-full bg-current" aria-hidden="true" />
@@ -66,7 +66,7 @@ function RadioGroupItemLabel(
 		<FieldLabel
 			{...omit(props, "class")}
 			class={cn(
-				"font-medium text-sm leading-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-70",
+				"cursor-pointer font-medium text-sm leading-none before:absolute before:inset-0 before:-z-10 data-[disabled]:before:hidden data-[disabled]:cursor-not-allowed data-[disabled]:opacity-70",
 				props.class,
 			)}
 		/>

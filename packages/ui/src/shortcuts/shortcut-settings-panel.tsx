@@ -318,12 +318,12 @@ export function ShortcutSettingsPanel(
 						<option value="off">{t("shortcutSettingsPanel.never")}</option>
 					</select>
 				</div>
-				<div class="grid min-w-0 gap-1">
+				<div class="relative isolate grid min-w-0 gap-1">
 					<div class="flex items-center gap-2">
 						<input
 							type="checkbox"
 							id={idPrefix + "-characters"}
-							class="size-4 accent-primary"
+							class="relative z-10 size-4 cursor-pointer accent-primary disabled:cursor-not-allowed"
 							disabled={!optionalPreferences}
 							checked={preferences.characterKeysSuspended()}
 							aria-describedby={idPrefix + "-characters-help"}
@@ -333,7 +333,14 @@ export function ShortcutSettingsPanel(
 								)
 							}
 						/>
-						<label for={idPrefix + "-characters"} class="font-medium">
+						<label
+							for={idPrefix + "-characters"}
+							class={
+								optionalPreferences
+									? "cursor-pointer font-medium before:absolute before:inset-0"
+									: "font-medium"
+							}
+						>
 							{t("shortcutSettingsPanel.suspendCharacters")}
 						</label>
 					</div>
