@@ -63,7 +63,7 @@ export async function regionBackupSource(mediaId: string) {
 	return inspectOriginal(media).catch(() => null);
 }
 
-async function originalDigest(path: string) {
+export async function originalDigest(path: string) {
 	const hash = createHash("sha256");
 	for await (const chunk of createReadStream(path)) {
 		if (!Buffer.isBuffer(chunk)) throw new Error("Invalid image stream");
