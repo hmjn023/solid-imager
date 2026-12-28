@@ -7,6 +7,8 @@ export const priorities = {
 				"生成プリセットの管理画面をデスクトップに導入する際に公開範囲を確認する",
 			paths: [
 				"generation.prepare",
+				"generation.importOutput",
+				"generation.history",
 				"generation.run",
 				"generation.status",
 				"generation.cancel",

@@ -1,5 +1,5 @@
 import { admitRegisteredMedia } from "./process-media-job";
-import type { UploadPhase } from "../ports/media-service";
+import type { UploadPhase, BeforeMediaPublish } from "../ports/media-service";
 import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 import path from "node:path";
 import type {
@@ -118,6 +118,7 @@ export async function registerUploadedMedia(
 		basePath,
 		owner,
 	);
+	return insertedMedia.id;
 }
 
 /** Uploads to local sources, registers media and queues processing. Keep published files available for recovery if the database commit is uncertain. */
@@ -136,6 +137,7 @@ export class MediaUploadService {
 		options: UploadMediaRequest,
 		owner?: ImportWorkOwner,
 		guard?: UploadPhase,
+		beforePublish?: BeforeMediaPublish,
 	): Promise<UploadResponse> {
 		if (owner && !guard) throw new Error("Batch uploads require a claim guard");
 		const phase: UploadPhase = guard ?? ((work) => work());
@@ -169,7 +171,7 @@ export class MediaUploadService {
 			publish?: (tx: Transaction) => Promise<void>,
 		) => {
 			await this.transactionManager.transaction(async (tx) => {
-				await registerUploadedMedia(
+				const mediaId = await registerUploadedMedia(
 					this.mediaRepository,
 					this.jobRepo,
 					tx,
@@ -179,6 +181,7 @@ export class MediaUploadService {
 					uploadRequest,
 					owner,
 				);
+				await beforePublish?.link(mediaId, tx);
 				await publish?.(tx);
 			});
 			registered = true;
@@ -242,6 +245,7 @@ export class MediaUploadService {
 							if (!owner)
 								return {
 									kind: "upload",
+									generation: beforePublish?.generation,
 									description: uploadRequest.description,
 									sourceUrl: uploadRequest.sourceUrl,
 								};

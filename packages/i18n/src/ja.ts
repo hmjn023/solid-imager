@@ -1,5 +1,15 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"generation.history": "生成時の条件",
+	"generation.unavailable": "未取得",
+	"generation.row": "行番号（0始まり）",
+	"generation.batch": "バッチ内番号",
+	"generation.seed": "生成シード",
+	"generation.model": "生成モデル",
+	"generation.version": "ワークフローの版",
+	"generation.promptId": "実行 ID",
+	"generation.artifact": "出力 ID",
+	"generation.submitted": "送信時の正負プロンプト",
 	"generation.presets": "生成プリセット",
 	"generation.description":
 		"この画像を使って登録するか、保存済みの設定を編集します。",

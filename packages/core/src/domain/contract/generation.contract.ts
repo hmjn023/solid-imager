@@ -4,6 +4,7 @@ import { openapi } from "@orpc/openapi";
 import { type } from "arktype";
 import {
 	generationSettings,
+	generationHistory,
 	generationStatus,
 	preparedGeneration,
 } from "../generation-presets/generation";
@@ -14,6 +15,30 @@ const tags = ["Generation"];
 const run = type({ id: uuidSchema });
 const command = oc.meta(omitFromMcp);
 export const generationContract = {
+	importOutput: command
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/generation/{id}/import",
+				tags,
+				summary: "生成した画像を取り込む",
+			}),
+		)
+		.input(
+			type({ id: uuidSchema, artifactId: "string >= 1", sourceId: uuidSchema }),
+		)
+		.output(generationHistory),
+	history: command
+		.meta(
+			openapi({
+				method: "GET",
+				path: "/generation/media/{mediaId}",
+				tags,
+				summary: "画像に対応する生成条件を取得",
+			}),
+		)
+		.input(type({ mediaId: uuidSchema }))
+		.output(generationHistory.or("null")),
 	prepare: command
 		.meta(
 			openapi({

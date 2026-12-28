@@ -49,3 +49,11 @@ export const generationStatus = type({
 export type GenerationSettings = typeof generationSettings.infer;
 export type GenerationSnapshot = typeof generationSnapshot.infer;
 export type GenerationOutput = typeof generationOutput.infer;
+
+export const generationHistory = preparedGeneration.merge({
+	mediaId: uuidSchema,
+	sourceId: uuidSchema,
+	promptId: "string",
+	output: generationOutput,
+});
+export type GenerationHistory = typeof generationHistory.infer;

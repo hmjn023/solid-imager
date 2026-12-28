@@ -349,6 +349,7 @@ function fixture(sourcePath: string, targetPath: string, collision: boolean) {
 		async () => {
 			if (fault === "regions") throw failure;
 		},
+		async () => {},
 	);
 	return async (injectedFault: Fault): Promise<Snapshot> => {
 		fault = injectedFault;

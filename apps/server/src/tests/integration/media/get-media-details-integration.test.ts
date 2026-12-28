@@ -108,6 +108,17 @@ describe("getMediaDetails", () => {
 		expect(details.tags[0].type).toBe("positive");
 	});
 
+	it("preserves large ComfyUI prompts when updating generation metadata", async () => {
+		const prompt = JSON.stringify(
+			Array.from({ length: 256 }, () => crypto.randomUUID()),
+		);
+		await MediaRepository.upsertGenerationInfo(media.id, prompt, null);
+
+		const details = await MediaRepository.getDetails(media.id);
+		expect(details?.generationInfo?.prompt).toBe(prompt);
+		expect(details?.generationInfo?.metadata).toEqual({ prompt });
+	});
+
 	it("binds each media ID and reads through the supplied transaction", async () => {
 		expect((await MediaRepository.getDetails(media.id))?.id).toBe(media.id);
 

@@ -1,3 +1,5 @@
+import { GenerationRecord } from "./generation-record";
+import type { GenerationHistory } from "@solid-imager/core/generation-presets";
 import { createSignal, For, Show } from "solid-js";
 import { Button } from "@solid-imager/ui/button";
 import { Input } from "@solid-imager/ui/input";
@@ -11,41 +13,20 @@ import {
 } from "@solid-imager/ui/dialog";
 import { t } from "@solid-imager/i18n";
 import type { MediaDetails } from "@solid-imager/core/media";
-import { mediaThumbnailPath } from "@solid-imager/core/http";
+import {
+	kinds,
+	kindLabel,
+	Preview,
+	field,
+	type Kind,
+	type Ref,
+} from "./generation-fields";
 import type {
 	GenerationPreset,
 	GenerationPresetData,
 } from "@solid-imager/core/generation-presets";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 
-export const kinds = [
-	"character",
-	"outfit",
-	"style",
-	"background",
-	"composition",
-] as const;
-type Kind = GenerationPresetData["kind"];
-type Ref = GenerationPresetData["references"][number];
-export const kindLabel = (kind: Kind) =>
-	kind === "character" ? t("labels.character") : t(`generation.${kind}`);
-export const field =
-	"w-full rounded-md border border-input bg-card px-3 py-2 text-sm";
-export function Preview(props: { image?: Ref }) {
-	return (
-		<Show when={props.image}>
-			{(image) => (
-				<img
-					alt=""
-					class="size-14 rounded-md object-cover"
-					src={mediaThumbnailPath(image().sourceId, image().mediaId, {
-						size: 256,
-					})}
-				/>
-			)}
-		</Show>
-	);
-}
 const api = orpc.generationPresets;
 type Character = { name: string; id: string };
 function CharacterPicker(props: {
@@ -71,6 +52,7 @@ function CharacterPicker(props: {
 }
 
 export function GenerationPresets(props: { media: MediaDetails }) {
+	const [record, setRecord] = createSignal<GenerationHistory | null>(null);
 	const [items, setItems] = createSignal<GenerationPreset[]>([]);
 	const [characters, setCharacters] = createSignal<Character[]>([]);
 	const [filter, setFilter] = createSignal("");
@@ -134,7 +116,15 @@ export function GenerationPresets(props: { media: MediaDetails }) {
 		<Dialog
 			onOpenChange={(open) => {
 				if (open)
-					void run(async () => setCharacters(await orpc.characters.list()));
+					void run(async () => {
+						setRecord(null);
+						const [people, history] = await Promise.all([
+							orpc.characters.list(),
+							orpc.generation.history({ mediaId: props.media.id }),
+						]);
+						setCharacters(people);
+						setRecord(history);
+					});
 			}}
 		>
 			<DialogTrigger as={Button} variant="outline" size="sm">
@@ -148,6 +138,9 @@ export function GenerationPresets(props: { media: MediaDetails }) {
 					<DialogTitle>{t("generation.presets")}</DialogTitle>
 					<DialogDescription>{t("generation.description")}</DialogDescription>
 				</DialogHeader>
+				<Show when={record()}>
+					{(item) => <GenerationRecord record={item()} />}
+				</Show>
 				<Show when={error()}>
 					<p role="alert" class="text-destructive">
 						{error()}
