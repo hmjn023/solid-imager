@@ -57,7 +57,7 @@ test("retains the original character when changing an outfit and can cancel", as
 		presets: [character, coat],
 		positive: "sky",
 		negative: "",
-		useReferences: false,
+		useReferences: true,
 		useLoras: true,
 		references: [],
 		seed: 1,
@@ -97,6 +97,7 @@ test("retains the original character when changing an outfit and can cancel", as
 	);
 	await routeApi(page, "generation/prepare", async (route) => {
 		const data = route.request().postDataJSON();
+		expect(data.excludePresetReferences).toBeUndefined();
 		expect(data.presets.map((p: { name: string }) => p.name)).toEqual([
 			"Alice",
 			"Dress",
@@ -142,7 +143,12 @@ test("retains the original character when changing an outfit and can cancel", as
 		.first()
 		.click();
 	const panel = page.getByRole("dialog", { name: "生成条件と実行" });
+	const exclude = panel.getByRole("checkbox", {
+		name: "プリセットの参照を外す",
+	});
+	await exclude.check();
 	await panel.getByText("生成当時の条件を復元").click();
+	await expect(exclude).not.toBeChecked();
 	await panel.getByText("Dress", { exact: true }).click();
 	await panel.getByText("合成結果と変更箇所を確認").click();
 	await expect(panel.getByText("alice, dress, sky")).toBeVisible();

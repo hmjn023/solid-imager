@@ -145,11 +145,13 @@ function GenerationForm(props: { image: Ref; close: () => void }) {
 		const { settings: original, revision } = record.snapshot;
 		const seed =
 			record.output.seed === null ? original.seed : Number(record.output.seed);
-		change({
+		setPreview(undefined);
+		setError("");
+		setSettings({
 			...original,
 			revision,
 			seed: Number.isSafeInteger(seed) ? seed : original.seed,
-			row: record.output.row ?? undefined,
+			row: record.output.row ?? original.row,
 		});
 	}
 	async function work(action: () => Promise<void>) {
