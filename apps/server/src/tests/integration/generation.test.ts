@@ -64,7 +64,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 });
-function fakeMcp() {
+function fakeMcp(loraSwitch: boolean | "On" | "Off" = false) {
 	vi.stubEnv("COMFY_MCP_URL", "http://local.test/mcp");
 	vi.stubEnv("COMFY_MCP_TOKEN", "only-on-server");
 	vi.stubEnv(
@@ -105,7 +105,16 @@ function fakeMcp() {
 				expect(args.data_base64).toMatch(/^iVBOR/);
 				return reply({ input: "mcp/reference.png" });
 			case "workflows":
-				return reply({ workflow, revision: profile.revision });
+				return reply({
+					workflow: {
+						...workflow,
+						94: {
+							...workflow[94],
+							inputs: { ...workflow[94].inputs, switch_1: loraSwitch },
+						},
+					},
+					revision: profile.revision,
+				});
 			case "search_models":
 				return reply({ items: [{ name: "alice.safetensors" }], more: false });
 			case "validate_workflow":
@@ -183,6 +192,19 @@ it("keeps the character when swapping outfits and retries with the same request 
 	expect(validated[0][96].inputs.switch).toBe(false);
 	expect(workflow[90].inputs.value).toBe("old");
 });
+
+it.each([
+	{ initial: "Off", useLoras: true, expected: "On" },
+	{ initial: "On", useLoras: false, expected: "Off" },
+	{ initial: true, useLoras: false, expected: false },
+] as const)(
+	"sets a LoRA switch from $initial to $expected",
+	async ({ initial, useLoras, expected }) => {
+		const { validated } = fakeMcp(initial);
+		await invoke("prepare", { ...settings, useLoras });
+		expect(validated[0][94].inputs.switch_1).toBe(expected);
+	},
+);
 
 it("rejects unreviewed revisions, missing LoRA and slot overflow before validation", async () => {
 	const { validated, submissions } = fakeMcp();
