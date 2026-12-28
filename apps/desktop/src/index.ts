@@ -1,272 +1,286 @@
-import { configureVideoTools } from "@solid-imager/backend/utils/ffmpeg";
-import { verifyVideoTools } from "./verify-video";
-import { isRecord } from "@solid-imager/core/utils";
-import { createDesktopHttp } from "@solid-imager/backend/api/desktop-http";
-import { startMediaServer } from "./media-server";
-import { startConnectionProbe, writeProbeImage } from "./fixtures";
-import { defaultAppConfig } from "@solid-imager/core/config";
-import { runWebView, VIEW_URL } from "./window";
-import { PGlite } from "@electric-sql/pglite";
-import { FileWatcherManager } from "@solid-imager/backend/jobs/file-watcher-manager";
-import { FileWatcherService } from "@solid-imager/backend/jobs/file-watcher-service";
-import { createModels } from "./models";
-import { hasPendingModelWork } from "@solid-imager/backend/jobs/model-usage";
-import { createBackend } from "@solid-imager/backend";
-import { migratePglite } from "@solid-imager/backend/migrate";
-import { db as database } from "@solid-imager/backend/db";
-import { existsSync } from "node:fs";
-import sharp from "sharp";
-import { strict as assert } from "node:assert";
-import { createConnections } from "./connections";
+import { BrowserView } from "electrobun/bun/browser-view";
+import { createIpcHandlers, DESKTOP_PORT } from "./ipc";
+import { desktopDocument } from "./document";
+import { openExternal } from "./external";
 import { join } from "node:path";
-import { mkdir, readdir, rename } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
+import { migrateDesktopConfig } from "./config";
+import { homedir } from "node:os";
+import { openFileDialog } from "electrobun/bun/utils";
+import { BrowserWindow } from "electrobun/bun/browser-window";
+import { migratePglite } from "@solid-imager/backend/migrate";
+import { configureVideoTools } from "@solid-imager/backend/utils/ffmpeg";
+import { createClient } from "@solid-imager/client";
+import { appContract } from "@solid-imager/core/contract";
+import { isRecord } from "@solid-imager/core/utils";
+import { createConnections, profiles } from "./connections";
+import { createFolderRegistration } from "./folder";
+import { createModels } from "./models";
+import { createSession } from "./session";
+import { verifyVideoTools } from "./verify-video";
+import { seed, verifyWebView } from "./fixtures";
+
+interface WebApp {
+	fetch(request: Request): Response | Promise<Response>;
+	closeServer(): Promise<void>;
+	hasPendingModelWork(): Promise<boolean>;
+	configureVideoTools: typeof configureVideoTools;
+}
+function isWebApp(value: unknown): value is WebApp {
+	return (
+		isRecord(value) &&
+		[
+			"fetch",
+			"closeServer",
+			"hasPendingModelWork",
+			"configureVideoTools",
+		].every((key) => typeof value[key] === "function")
+	);
+}
 
 export async function runDesktop(directory: string, verify: boolean) {
 	await mkdir(directory, { recursive: true });
-	const video = join(import.meta.dir, "_libs/video");
-	configureVideoTools(join(video, "ffmpeg"), join(video, "ffprobe"));
-	if (verify) await verifyVideoTools(directory);
 	const data = join(directory, "postgres");
-	const lock = join(data, ".solid-imager-lock");
+	const home = join(directory, "models");
+	const libs = join(import.meta.dir, "_libs");
+	const encoder = join(import.meta.dir, "../web/server/_libs/ffmpeg");
+	const probe = join(libs, "video/ffprobe");
 	Object.assign(process.env, {
 		DB_HOST: "pglite",
-		HF_HOME: join(directory, "models"),
-		ORT_DYLIB_PATH: join(
-			import.meta.dir,
-			"_libs/onnxruntime/libonnxruntime.so.1.29.0",
-		),
-		SOLID_IMAGER_DESKTOP_BATCHES: "1",
+		NODE_ENV: "production",
 		PGLITE_DATA_DIR: data,
-		CONFIG_PATH: join(directory, "config.json"),
+		HF_HOME: home,
+		ORT_DYLIB_PATH: join(libs, "onnxruntime/libonnxruntime.so.1.29.0"),
 		SOLID_IMAGER_JOB_TRANSFER_DIR: join(directory, "transfers"),
+		SOLID_IMAGER_DESKTOP_BATCHES: "1",
+		CHARACTER_CLUSTERING_DIR: join(directory, "character-clustering"),
 	});
-	assert(
-		existsSync(process.env.ORT_DYLIB_PATH ?? ""),
-		"Bundled ONNX Runtime missing",
+	if (verify) {
+		delete process.env.CONFIG_PATH;
+		delete process.env.SOLID_IMAGER_HOME;
+		process.env.XDG_CONFIG_HOME = join(directory, "../.config");
+		process.env.XDG_CACHE_HOME = join(directory, "../.cache");
+		configureVideoTools(encoder, probe);
+		await verifyVideoTools(directory);
+	}
+	const { connection, forward } = createConnections(
+		directory,
+		verify ? join(directory, "test-settings.json") : undefined,
 	);
-	if (verify && process.env.SOLID_IMAGER_VERIFY_AI === "1")
-		process.env.SOLID_IMAGER_VERIFY_RUNTIME = process.env.ORT_DYLIB_PATH;
-	const config = join(directory, "config.json");
-	if (!existsSync(config))
-		await Bun.write(
-			config,
-			JSON.stringify({
-				...defaultAppConfig,
-				storage: {
-					...defaultAppConfig.storage,
-					thumbnailDir: join(directory, "thumbnails"),
-				},
-			}),
+	async function load() {
+		const saved = profiles(JSON.parse(await connection({ action: "load" })));
+		if (!saved) throw new Error("Invalid desktop profiles");
+		return saved;
+	}
+	async function activeProfile() {
+		const saved = await load();
+		return (
+			saved.servers.find((item) => item.id === saved.activeServerId) ?? null
 		);
-	await migratePglite(data, join(import.meta.dir, "../drizzle"));
-	if (verify && !existsSync(join(directory, "library")))
-		await verifyModelGuard(directory);
-	else if (verify) await verifyShutdownDuringSync();
-	const backend = createBackend();
-	let probe: Awaited<ReturnType<typeof startConnectionProbe>> | undefined;
-	let media: ReturnType<typeof startMediaServer> | undefined;
+	}
+	let active = await activeProfile();
+	let remote = await connection({ action: "connect", expected: active });
+	const session = createSession();
+	const ready = Promise.withResolvers<
+		{ ipcProject: string; restored: boolean; origin: string } | undefined
+	>();
+	let stopped = false;
+	let handle: ((request: Request) => Promise<Response>) | undefined;
+	const server = Bun.serve({
+		hostname: "127.0.0.1",
+		port: DESKTOP_PORT,
+		idleTimeout: 255,
+		fetch(request, listener) {
+			const response = session.authorize(request, listener.url.origin);
+			if (response) return response;
+			return handle?.(request) ?? new Response(null, { status: 503 });
+		},
+	});
+	const origin = server.url.origin;
+	process.env.SOLID_IMAGER_DESKTOP_ORIGIN = origin;
+	const client = createClient(appContract, {
+		url: origin,
+		fetch: (url, init) => {
+			const headers = new Headers(init?.headers);
+			headers.set("cookie", session.cookie);
+			return fetch(url, { ...init, headers, redirect: "error" });
+		},
+	});
+	const folder = createFolderRegistration(client.sources, () =>
+		openFileDialog({
+			startingFolder: homedir(),
+			canChooseFiles: false,
+			canChooseDirectory: true,
+			allowsMultipleSelection: false,
+		}),
+	);
 	try {
-		await backend.start();
-		assert(existsSync(lock));
-		const connections = createConnections(
-			directory,
-			verify ? join(directory, "tauri-settings.json") : undefined,
+		await migrateDesktopConfig(directory);
+		await migratePglite(data, join(import.meta.dir, "../drizzle"));
+		const app: unknown = await import(
+			join(import.meta.dir, "../web/server/index.mjs")
 		);
-		media = startMediaServer(
-			backend.client.media,
-			createDesktopHttp(),
-			connections.forward,
-		);
-		if (!verify) {
-			await runWebView(backend.client, media.access, connections.connection);
-			return;
+		if (!isWebApp(app)) throw new Error("Invalid desktop Nitro build");
+		app.configureVideoTools(encoder, probe);
+		const manager = createModels(home, () => app.hasPendingModelWork());
+		async function invoke(
+			action: string,
+			input: Record<string, unknown>,
+		): Promise<unknown> {
+			switch (action) {
+				case "identity":
+					return { id: active?.id ?? "local", url: active?.baseUrl ?? null };
+				case "external":
+					if (typeof input.url === "string") {
+						await openExternal(input.url);
+						return true;
+					}
+					break;
+				case "profiles":
+					return load();
+				case "save": {
+					await connection({ action: "save", json: JSON.stringify(input) });
+					const expected = await activeProfile();
+					if (
+						active?.id !== expected?.id ||
+						active?.baseUrl !== expected?.baseUrl
+					) {
+						remote = await connection({ action: "connect", expected });
+						active = expected;
+						ipc.reset();
+					}
+					return true;
+				}
+				case "health":
+					if (typeof input.url === "string")
+						return connection({ action: "health", url: input.url });
+					break;
+				case "folder":
+					if (!remote) return folder();
+					break;
+				case "models": {
+					if (remote) break;
+					const { action, id } = input;
+					if (action === "list") return manager.models({ action });
+					if (
+						(action === "download" ||
+							action === "cancel" ||
+							action === "remove") &&
+						(id === "ccip" || id === "pixai" || id === "gemma")
+					)
+						return manager.models({ action, id });
+					break;
+				}
+				case "ready":
+					if (
+						verify &&
+						!remote &&
+						typeof input.id === "string" &&
+						typeof input.restored === "boolean"
+					) {
+						const project = await client.projects.get({ id: input.id });
+						if (project.name !== "IPC persistence")
+							throw new Error("Unexpected IPC project");
+						ready.resolve({
+							ipcProject: input.id,
+							restored: input.restored,
+							origin,
+						});
+						return true;
+					}
+					break;
+				case "failed":
+					if (verify) {
+						ready.reject(new Error(String(input.error)));
+						return true;
+					}
+					break;
+			}
+			throw new Error("Unsupported desktop action");
 		}
-		const db = database.$client;
-		assert(db instanceof PGlite);
-		await db.exec(`
-			CREATE SCHEMA IF NOT EXISTS probe;
-			CREATE TABLE IF NOT EXISTS probe.images (
-				id integer PRIMARY KEY,
-				label text NOT NULL,
-				embedding vector(3) NOT NULL
-			);
-		`);
-		const { rows } = await db.query(`
-			SELECT label, embedding <-> '[1,2,4]'::vector AS distance,
-				similarity(label, 'solid') AS score
-			FROM probe.images WHERE id = 1
-		`);
-		const library = join(directory, "library");
-		if (!rows.length) probe = await startConnectionProbe(directory);
-		if (!rows.length) await writeProbeImage(library, "lagoon");
-		const report = await runWebView(
-			backend.client,
-			media.access,
-			connections.connection,
-			library,
-			Boolean(probe),
-		);
-		assert(report);
-		if (probe) {
-			for (const hit of [
-				"A/projects",
-				"A/reconnected",
-				"B/projects",
-				"offline",
-			])
-				assert(probe.hits.has(hit), hit);
-			console.log("PASS remote A → B → offline → local");
-		}
-		const settings: unknown = JSON.parse(
-			await connections.connection({ action: "load" }),
-		);
-		assert(
-			isRecord(settings) &&
-				settings.activeServerId === null &&
-				Array.isArray(settings.servers),
-		);
-		assert.equal(settings.servers.length, 3);
-		assert.deepEqual(
-			(await readdir(library)).filter((file) => file.endsWith(".png")).sort(),
-			["lagoon.png", "sunset.png"],
-		);
-		for (const index of [1, 2]) {
-			const files = await readdir(library + "-transfer-" + index, {
-				recursive: true,
+		const dispatch = async (request: Request) =>
+			remote
+				? forward(request, remote + new URL(request.url).pathname)
+				: app.fetch(request);
+		const ipc = createIpcHandlers(origin, dispatch, invoke);
+		const script = Bun.file(join(import.meta.dir, "../views/desktop/index.js"));
+		try {
+			handle = async (request) => {
+				const path = new URL(request.url).pathname;
+				if (path === "/_desktop/bridge.js")
+					return new Response(script, {
+						headers: {
+							"Content-Type": "text/javascript",
+							"Cache-Control": "no-store",
+							"X-Content-Type-Options": "nosniff",
+						},
+					});
+				if (path.startsWith("/_desktop/"))
+					return new Response(null, { status: 404 });
+				if (path.startsWith("/api/")) {
+					const result = await dispatch(request);
+					const headers = new Headers(result.headers);
+					headers.set("Cache-Control", "no-store");
+					headers.set("X-Content-Type-Options", "nosniff");
+					headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+					return new Response(result.body, { status: result.status, headers });
+				}
+				const result = await app.fetch(request);
+				const dest = request.headers.get("sec-fetch-dest");
+				if (
+					(dest === "document" ||
+						(!dest && request.headers.get("accept")?.includes("text/html"))) &&
+					result.headers.get("content-type")?.startsWith("text/html") &&
+					result.headers.has("content-security-policy")
+				)
+					return desktopDocument(result, ipc.beginDocument());
+				return result;
+			};
+			const report = verify
+				? await seed(client, directory, origin, session.cookie)
+				: undefined;
+			console.log("Solid Imager listening on " + origin);
+			const window = new BrowserWindow({
+				title: "Solid Imager",
+				url: origin + session.launch,
+				frame: { x: 40, y: 40, width: 1180, height: 850 },
+				hidden: false,
+				sandbox: false,
+				rpc: BrowserView.defineRPC({ handlers: ipc.handlers }),
+				navigationRules: JSON.stringify(["^*", origin + "/*"]),
 			});
-			assert(!files.some((file) => file.endsWith(".png")));
-			if (index === 1) assert(files.includes("album"));
-		}
-
-		assert.equal(report.url, VIEW_URL);
-		assert.equal(report.sources, 1);
-		assert.equal(report.phase, rows.length === 0 ? "write" : "read");
-		const saved = await backend.client.projects.get({ id: report.projectId });
-		assert.equal(saved.name, "Electrobun probe");
-		const file = join(directory, "thumbnail.webp");
-		if (rows.length === 0) {
-			const png = await sharp({
-				create: { width: 128, height: 96, channels: 3, background: "#08766a" },
-			})
-				.png()
-				.toBuffer();
-			await sharp(png).resize(32).webp({ lossless: true }).toFile(file);
-			await db.query("INSERT INTO probe.images VALUES (1, $1, '[1,2,3]')", [
-				"solid",
-			]);
-		} else {
-			assert.deepEqual(rows, [{ label: "solid", distance: 1, score: 1 }]);
-			const [source] = await backend.client.sources.list();
-			assert(source?.id);
-			await FileWatcherService.stopMonitoring(source.id);
-			const offline = library + "-offline";
-			await rename(library, offline);
+			window.on("close", () =>
+				verify
+					? ready.reject(new Error("Closed before verification"))
+					: ready.resolve(undefined),
+			);
+			const poll = verify
+				? setInterval(
+						() => window.webview.executeJavascript(verifyWebView),
+						500,
+					)
+				: undefined;
+			const timeout = verify
+				? setTimeout(
+						() => ready.reject(new Error("WebView verification timeout")),
+						45000,
+					)
+				: undefined;
 			try {
-				const unavailable = await backend.client.sources.sync({
-					ids: [source.id],
-				});
-				assert.equal(unavailable.results[0].success, false);
-				assert(!FileWatcherManager.isWatching(source.id));
+				const verified = await ready.promise;
+				return report && verified ? { ...report, ...verified } : undefined;
 			} finally {
-				await rename(offline, library);
-			}
-			const { results } = await backend.client.sources.sync({
-				ids: [source.id],
-			});
-			assert(results[0].success && FileWatcherManager.isWatching(source.id));
-			console.log(
-				"PASS offline source failure and recovery via manual sync; local Pixiv login",
-			);
-		}
-		const { data, info } = await sharp(file)
-			.raw()
-			.toBuffer({ resolveWithObject: true });
-		assert.equal(info.width, 32);
-		assert.equal(info.height, 24);
-		assert.deepEqual([...data.subarray(0, 3)], [8, 118, 106]);
-		return {
-			...report,
-			bun: Bun.version,
-			sharp: sharp.versions.sharp,
-			vips: sharp.versions.vips,
-			postgres: (await db.query("SHOW server_version")).rows[0],
-			rows,
-		};
-	} finally {
-		try {
-			await probe?.stop();
-			await media?.close();
-		} finally {
-			await backend.close();
-		}
-		assert(!existsSync(lock));
-	}
-}
-
-// Keep the worker stopped so the fixture cannot be claimed during the check.
-async function verifyModelGuard(directory: string) {
-	const backend = createBackend({ backgroundWorker: false });
-	try {
-		await backend.start();
-		const db = database.$client;
-		assert(db instanceof PGlite);
-		const manager = createModels(
-			join(directory, "guard-fixture"),
-			hasPendingModelWork,
-		);
-		const id = crypto.randomUUID();
-		await db.query(
-			"INSERT INTO active_runs (id,type) VALUES ($1,'extract_ccip_vector')",
-			[id],
-		);
-		try {
-			for (const status of ["pending", "in_progress"]) {
-				await db.query("UPDATE active_runs SET status=$1 WHERE id=$2", [
-					status,
-					id,
-				]);
-				await assert.rejects(
-					manager.models({ action: "remove", id: "ccip" }),
-					/Model in use/,
-				);
+				clearInterval(poll);
+				clearTimeout(timeout);
 			}
 		} finally {
-			await db.query("DELETE FROM active_runs WHERE id=$1", [id]);
+			ipc.reset();
+			await server.stop(true);
+			stopped = true;
+			await manager.close();
+			await app.closeServer();
 		}
-		assert.equal(await hasPendingModelWork(), false);
-		console.log(
-			"PASS model removal guard for pending and running individual jobs",
-		);
 	} finally {
-		await backend.close();
-	}
-}
-
-// Run before maintenance so that the manual RPC owns this watcher startup.
-async function verifyShutdownDuringSync() {
-	const backend = createBackend({ backgroundWorker: false });
-	try {
-		await backend.start();
-		const [source] = await backend.client.sources.list();
-		assert(source?.id);
-		const generation = FileWatcherManager.beginStart(source.id);
-		const sync = backend.client.sources.sync({ ids: [source.id] });
-		// Let the local router enter startMonitoring, but do not wait for filesystem IO.
-		for (
-			let i = 0;
-			i < 200 && FileWatcherManager.isCurrentStart(source.id, generation);
-			i++
-		)
-			await Promise.resolve();
-		assert(
-			!FileWatcherManager.isCurrentStart(source.id, generation),
-			"Manual sync did not start",
-		);
-		const [result] = await Promise.all([sync, backend.close()]);
-		assert.equal(result.results[0].success, false);
-		assert(!FileWatcherManager.isWatching(source.id));
-		console.log("PASS shutdown during manual sync");
-	} finally {
-		await backend.close();
+		if (!stopped) await server.stop(true);
 	}
 }

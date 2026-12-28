@@ -114,7 +114,7 @@ new RuleTester().run("ui-text/no-raw-text", plugin.rules["no-raw-text"], {
 		{
 			filename: fileURLToPath(
 				new URL(
-					"../packages/desktop-spa/src/routes/example.tsx",
+					"../apps/server/src/routes/example.tsx",
 					import.meta.url,
 				),
 			),

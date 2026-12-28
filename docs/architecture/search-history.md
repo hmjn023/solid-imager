@@ -27,9 +27,9 @@ filter query、履歴 client、メディア操作 API、通知を渡す。ペー
 処理中の単体操作は二重送信と対象の差し替えを拒否する。
 
 `@solid-imager/ui/screens/search` の `SearchWorkspace` が表示部品と共通ダイアログを
-接続する。各アプリには詳細画面への遷移、画像表示、イベント購読、API client の
-組み立てを残す。Web の workspace view 連携と Electrobun の戻り先保存も各アプリが担当する。
-この共通化では session の保存キーや接続先切替時の状態分離は変更しない。
+接続する。詳細画面への遷移、画像表示、イベント購読、API client の組み立てには
+Web と Electrobun で同じ `apps/server` の実装を使う。Electrobun は画面の初期化前に
+`bindUiSession` で接続先ごとに履歴と検索状態の保存先を分ける。
 
 ```mermaid
 sequenceDiagram
@@ -89,6 +89,6 @@ sequenceDiagram
 
 `use-media-collection-actions.test.ts` は選択の再照合、部分成功、単体操作の失敗・再試行、
 二重送信と処理中の対象保持を検証する。
-`apps/server/src/tests/e2e/search-workspace.spec.ts` は Web と `desktop-spa` の両 project で
-同じシナリオを実行し、選択、確認の取消、一括操作ダイアログ、隔離したソース間の
-実コピー・移動・削除と検索結果の再取得を確認する。`desktop-spa` はブラウザーで動作する。ネイティブの IPC と設定保存は Electrobun 配布版で確認する。
+`apps/server/src/tests/e2e/search-workspace.spec.ts` は Web 版で
+選択、確認の取消、一括操作ダイアログ、隔離したソース間の
+実コピー・移動・削除と検索結果の再取得を確認する。設定保存は Electrobun 配布版で確認する。

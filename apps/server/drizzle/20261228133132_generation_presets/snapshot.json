@@ -1,0 +1,220 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "473a5329-aeff-4bb8-b77b-945ad8f38ead",
+  "prevIds": [
+    "b39a5336-7832-462f-97d5-9a24acc880ff"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "generation_presets"
+      ],
+      "writes": [
+        "s|tbl|public.generation_presets",
+        "n|tbl|public.generation_presets",
+        "e|tbl|public.generation_presets",
+        "n|rel|public.generation_presets",
+        "n|type|public.generation_presets",
+        "n|rel|public.generation_presets_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "generation_presets",
+        "generation_presets_kind_idx"
+      ],
+      "writes": [
+        "s|idx|public.generation_presets_kind_idx",
+        "n|idx|public.generation_presets_kind_idx",
+        "e|idx|public.generation_presets_kind_idx",
+        "n|rel|public.generation_presets_kind_idx"
+      ],
+      "reads": [
+        "n|tbl|public.generation_presets",
+        "n|sch|public",
+        "n|col|public.generation_presets.kind"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "generation_presets",
+        "generation_presets_character_idx"
+      ],
+      "writes": [
+        "s|idx|public.generation_presets_character_idx",
+        "n|idx|public.generation_presets_character_idx",
+        "e|idx|public.generation_presets_character_idx",
+        "n|rel|public.generation_presets_character_idx"
+      ],
+      "reads": [
+        "n|tbl|public.generation_presets",
+        "n|sch|public",
+        "n|col|public.generation_presets.character_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "generation_presets",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "character_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "settings",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "generation_presets_kind_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "generation_presets_character_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "character_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "generation_presets",
+        "name": "generation_presets_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

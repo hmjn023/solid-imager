@@ -142,14 +142,6 @@ export const test = base.extend<
 	appServer: [
 		// oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
 		async ({}, use, worker) => {
-			// Playwright captures the bound port from the project server after
-			// config evaluation, before starting any test workers.
-			if (worker.project.name === "desktop-spa") {
-				const port = process.env.E2E_DESKTOP_SPA_PORT;
-				if (!port)
-					throw new Error("Desktop SPA did not report its listening port");
-				return use(`http://127.0.0.1:${port}`);
-			}
 			const ports = process.env.E2E_WORKER_PORTS;
 			if (!ports) return use(undefined);
 

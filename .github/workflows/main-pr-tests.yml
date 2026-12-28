@@ -26,8 +26,8 @@ jobs:
         include:
           - suite: Unit and integration
             command: bun run test
-          - suite: Desktop SPA
-            command: bun run --cwd apps/desktop build:spa && bun run --cwd apps/desktop ipc:check
+          - suite: Desktop Web
+            command: bun run --cwd apps/desktop build:web && bun run --cwd apps/desktop typecheck
           - suite: PostgreSQL recovery
             command: bun run --cwd apps/server test:postgres-recovery
           - suite: UI browser

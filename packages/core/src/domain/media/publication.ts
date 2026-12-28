@@ -1,4 +1,5 @@
 import "../../ark.config";
+import { generationOutput } from "../generation-presets/generation";
 import { type } from "arktype";
 import { addMediaRequestSchema } from "./schemas";
 import { uploadMediaRequestSchema } from "./upload-schemas";
@@ -16,10 +17,16 @@ const claim = type({
 	attempt: "1 <= number.integer <= 9007199254740991",
 });
 
+const generationPublication = type({
+	runId: "string.uuid",
+	output: generationOutput,
+});
+export type GenerationPublication = typeof generationPublication.infer;
+
 /** Only the fields needed to resume registration or recover the producer checkpoint. */
 export const publicationIntentSchema = uploadMediaRequestSchema
 	.pick("description", "sourceUrl")
-	.merge({ kind: "'upload'" })
+	.merge({ kind: "'upload'", "generation?": generationPublication })
 	.or(claim.merge({ kind: "'import_upload'" }))
 	.or(
 		claim.merge({

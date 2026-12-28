@@ -127,8 +127,9 @@ export function AuthorMediaSection(props: {
 						<div class="divide-y border-y">
 							<For each={page().items}>
 								{(item) => (
-									<div class="flex min-w-0 gap-3 py-3">
+									<div class="relative isolate flex min-w-0 gap-3 py-3 has-[[data-checked]]:bg-accent">
 										<Checkbox
+											stretchToParent
 											checked={props.selected.has(item.id)}
 											disabled={props.busy}
 											onChange={(checked) =>
@@ -137,10 +138,12 @@ export function AuthorMediaSection(props: {
 											class="flex min-h-11 items-center"
 										>
 											<CheckboxControl />
-											<CheckboxLabel class="sr-only">
-												{t("sourceMediaGrid.selectValue", {
-													value0: String(item.fileName),
-												})}
+											<CheckboxLabel class="contents">
+												<span class="sr-only">
+													{t("sourceMediaGrid.selectValue", {
+														value0: String(item.fileName),
+													})}
+												</span>
 											</CheckboxLabel>
 										</Checkbox>
 										<ManagedThumbnailImage
@@ -171,7 +174,7 @@ export function AuthorMediaSection(props: {
 											>
 												{(url) => (
 													<a
-														class="block break-all text-xs text-primary underline"
+														class="relative z-20 block w-fit max-w-full break-all text-xs text-primary underline"
 														href={url}
 														target="_blank"
 														rel="noopener noreferrer"

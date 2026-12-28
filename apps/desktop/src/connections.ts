@@ -5,7 +5,6 @@ import {
 	API_PREFIX,
 	CONFIG_ROUTE,
 	migrateLegacyServerUrl,
-	mediaThumbnailPath,
 } from "@solid-imager/core/http";
 import { canTransferPixivSession } from "@solid-imager/core/external-viewer";
 import { isRecord } from "@solid-imager/core/utils";
@@ -33,7 +32,7 @@ function endpoint(raw: string) {
 }
 
 // Copy only profile fields, never other keys from the Tauri store.
-function profiles(value: unknown) {
+export function profiles(value: unknown) {
 	if (
 		!isRecord(value) ||
 		value.schemaVersion !== 1 ||
@@ -219,22 +218,10 @@ export function createConnections(
 				const value = response.headers.get(key);
 				if (value) out.set(key, value);
 			}
-			// Keep only successful, private thumbnail caching. URLs are scoped
-			// to the active connection key, never shared across server switches.
-			const [, , , sourceId, , mediaId] = apiPath.split("/");
-			const cache = response.headers.get("cache-control");
-			if (
-				request.method === "GET" &&
-				response.status === 200 &&
-				!headers.has("authorization") &&
-				sourceId &&
-				mediaId &&
-				apiPath === mediaThumbnailPath(sourceId, mediaId) &&
-				out.get("content-type") === "image/webp" &&
-				cache &&
-				/^private, max-age=\d+(, immutable)?$/i.test(cache)
-			)
-				out.set("cache-control", cache);
+			// The Web client reuses the same media paths across different profiles.
+			out.set("cache-control", "no-store");
+			out.set("X-Content-Type-Options", "nosniff");
+			out.set("Content-Security-Policy", "default-src 'none'; sandbox");
 			return new Response(response.body, {
 				headers: out,
 				status: response.status,

@@ -1,4 +1,4 @@
-import type { UploadPhase } from "../ports/media-service";
+import type { UploadPhase, BeforeMediaPublish } from "../ports/media-service";
 import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 /**
  * MediaServiceImpl - Thin facade that delegates to focused services.
@@ -68,6 +68,7 @@ export class MediaServiceImpl implements IMediaService {
 		options: UploadMediaRequest,
 		owner?: ImportWorkOwner,
 		phase?: UploadPhase,
+		beforePublish?: BeforeMediaPublish,
 	): Promise<UploadResponse> {
 		return this.uploadService.uploadMedia(
 			mediaSourceId,
@@ -75,6 +76,7 @@ export class MediaServiceImpl implements IMediaService {
 			options,
 			owner,
 			phase,
+			beforePublish,
 		);
 	}
 

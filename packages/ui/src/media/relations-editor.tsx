@@ -181,7 +181,7 @@ function RelationGroupPanel(props: {
 							{(item) => (
 								<li>
 									<Checkbox
-										class="flex min-h-11 min-w-0 items-center gap-2.5 rounded-sm px-3 hover:bg-muted data-[checked]:bg-accent/60"
+										class="flex min-h-11 min-w-0 items-center gap-2.5 rounded-sm px-3 hover:bg-muted data-[checked]:bg-accent"
 										checked={props.draft.ids.includes(item.id)}
 										disabled={props.saving}
 										onChange={(checked) => props.onToggle(item.id, checked)}

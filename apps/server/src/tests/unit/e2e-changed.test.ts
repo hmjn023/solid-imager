@@ -52,8 +52,8 @@ describe("changed E2E tests", () => {
 	});
 
 	it("runs standalone fixtures only where they are used", () => {
-		expect(selectChangedTargets(["apps/desktop/src/view.ts"])).toEqual({
-			app: "desktop-spa",
+		expect(selectChangedTargets(["apps/desktop/src/main.ts"])).toEqual({
+			app: "all",
 			components: [],
 		});
 		expect(
@@ -64,7 +64,7 @@ describe("changed E2E tests", () => {
 		});
 	});
 
-	it("unions known screens once and retains SSR, reload and Desktop SPA coverage", () => {
+	it("unions known screens once and retains SSR and reload coverage", () => {
 		const plan = selectChangedTargets([
 			"apps/server/src/routes/statistics.tsx",
 			"packages/ui/src/external-viewer/pixiv-page-reader.tsx",
@@ -77,32 +77,11 @@ describe("changed E2E tests", () => {
 				"src/tests/e2e/pixiv.responsive.spec.ts",
 				"src/tests/e2e/danbooru.responsive.spec.ts",
 				"src/tests/e2e/character-clustering.responsive.spec.ts",
-				"src/tests/e2e/desktop-spa.spec.ts",
 				"src/tests/e2e/remaining-route-ssr.spec.ts",
 				"src/tests/e2e/route-reload.spec.ts",
 			]),
 		);
 		expect(new Set(plan.app).size).toBe(plan.app.length);
-	});
-
-	it("keeps every Desktop SPA case when Web changes are added in either order", () => {
-		const desktopSpa = "packages/desktop-spa/src/routes/danbooru/$postId.tsx";
-		const only = selectChangedTargets([desktopSpa]);
-		expect(only.app).toBe("desktop-spa");
-		for (const web of [
-			"apps/server/src/routes/statistics.tsx",
-			"apps/server/src/infrastructure/api/http-handler.ts",
-			"bun.lock",
-		]) {
-			for (const files of [
-				[desktopSpa, web],
-				[web, desktopSpa],
-			]) {
-				const mixed = selectChangedTargets(files);
-				expect(mixed.app).toBe("all");
-				expect(mixed.fullDesktopSpa).toBe(true);
-			}
-		}
 	});
 
 	it("widens the selection for shared changes, removed specs and mixed projects", () => {
@@ -121,10 +100,10 @@ describe("changed E2E tests", () => {
 		}
 		expect(
 			selectChangedTargets([
-				"packages/desktop-spa/src/router.tsx",
+				"apps/desktop/src/index.ts",
 				"apps/server/src/routes/statistics.tsx",
 			]),
-		).toEqual({ app: "all", components: [], fullDesktopSpa: true });
+		).toEqual({ app: "all", components: [] });
 		expect(
 			selectChangedTargets([
 				"apps/server/src/infrastructure/api/http-handler.ts",

@@ -109,7 +109,7 @@ async function expectNoOverflow(page: Page) {
 test("Danbooru video imports preserve the original and metadata after navigation and reload", async ({
 	page,
 	browserHealth,
-}, info) => {
+}) => {
 	browserHealth.allowRequestFailure(
 		apiPathPattern("sources/list"),
 		"net::ERR_ABORTED",
@@ -129,9 +129,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 			contentType: "video/webm",
 		}),
 	);
-	await page.goto(
-		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
-	);
+	await page.goto("/danbooru");
 	await page
 		.getByRole("link", { name: "Danbooru #101 を開く", exact: true })
 		.click();
@@ -214,7 +212,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 
 test("Danbooru can re-add a receipt cancelled while the import event connection is down", async ({
 	page,
-}, info) => {
+}) => {
 	const reconnect = Promise.withResolvers<void>();
 	let attempts = 0;
 	await routeApi(page, "imports/events", async (route) => {
@@ -229,9 +227,7 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 		await route.continue();
 	});
 	await mockDanbooru(page, [1]);
-	await page.goto(
-		info.project.name === "desktop-spa" ? "/#/danbooru/1420" : "/danbooru/1420",
-	);
+	await page.goto("/danbooru/1420");
 	await expect.poll(() => attempts, { intervals: [100] }).toBe(2);
 	const detail = page.getByRole("region", {
 		name: "Danbooru #1420",
@@ -268,7 +264,7 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 	await expect(add).toBeEnabled();
 });
 
-test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobile-only @desktop-spa", async ({
+test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobile-only", async ({
 	page,
 	browserHealth,
 }, testInfo) => {
@@ -283,8 +279,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 		"net::ERR_ABORTED",
 	);
 	const searches = await mockDanbooru(page, [40, 2]);
-	const appPath = (path: string) =>
-		testInfo.project.name === "desktop-spa" ? `/#${path}` : path;
+	const appPath = (path: string) => path;
 	const menu = page.getByRole("button", {
 		name: "メニューを開く",
 		exact: true,
@@ -522,15 +517,13 @@ async function expectAnchorRestored(
 
 test("the collection restores the second-page tile on Back and reload and can scroll up to earlier results @320", async ({
 	page,
-}, info) => {
+}) => {
 	// Keep a full second page scrollable on wide displays with eight grid columns.
 	const viewport = page.viewportSize();
 	if (viewport && viewport.width >= 1024)
 		await page.setViewportSize({ ...viewport, height: 520 });
 	const searches = await mockDanbooru(page);
-	await page.goto(
-		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
-	);
+	await page.goto("/danbooru");
 	const grid = page.getByRole("region", {
 		name: "メディアグリッド",
 		exact: true,
@@ -579,7 +572,7 @@ test("the collection restores the second-page tile on Back and reload and can sc
 test(
 	"a long collection renders bounded rows, merges overlapping pages and restores a late tile",
 	{ tag: "@desktop-only" },
-	async ({ page, browserHealth }, info) => {
+	async ({ page, browserHealth }) => {
 		browserHealth.allowRequestFailure(
 			/\/viewer\/danbooru\/thumbnail\?/,
 			"net::ERR_ABORTED",
@@ -587,9 +580,7 @@ test(
 		// Keep the first page taller than the preload margin at desktop widths.
 		await page.setViewportSize({ width: 1024, height: 520 });
 		const searches = await mockDanbooru(page, [40, 40, 40, 39], true);
-		await page.goto(
-			info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
-		);
+		await page.goto("/danbooru");
 		const grid = page.getByRole("region", {
 			name: "メディアグリッド",
 			exact: true,
@@ -623,7 +614,7 @@ test(
 test("Danbooru recovers failed requests without losing search input", async ({
 	page,
 	browserHealth,
-}, testInfo) => {
+}) => {
 	await mockDanbooru(page, [1]);
 	browserHealth.allowResponseFailure(apiPathPattern("viewer/search"));
 	browserHealth.allowConsole(
@@ -639,9 +630,7 @@ test("Danbooru recovers failed requests without losing search input", async ({
 			});
 		else await route.fallback();
 	});
-	await page.goto(
-		testInfo.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
-	);
+	await page.goto("/danbooru");
 	await expect(
 		page
 			.getByRole("alert")
@@ -663,11 +652,9 @@ test("Danbooru recovers failed requests without losing search input", async ({
 
 test("the shared search field completes a tag at the caret and submits the full expression @320", async ({
 	page,
-}, info) => {
+}) => {
 	const searches = await mockDanbooru(page, [1]);
-	await page.goto(
-		info.project.name === "desktop-spa" ? "/#/danbooru" : "/danbooru",
-	);
+	await page.goto("/danbooru");
 	await expect(
 		page.getByRole("link", { name: "Danbooru #101 を開く" }),
 	).toBeVisible();

@@ -44,7 +44,7 @@ export type MediaTransferRepository = Pick<MediaReader, "findById"> &
 	Pick<MediaDetailsReader, "getAuthors" | "getUrls"> &
 	Pick<MediaWriter, "create" | "update" | "delete" | "addUrls">;
 
-export type CopyMediaRegions = (
+export type TransferMediaMetadata = (
 	sourceId: string,
 	targetId: string,
 	tx: Transaction,
@@ -67,7 +67,8 @@ export class MediaTransferService {
 		private readonly logger: ILogger,
 		private readonly deferredActionExecutor: IDeferredActionExecutor,
 		private readonly mediaContextProcessor: IMediaContextProcessor,
-		private readonly copyMediaRegions: CopyMediaRegions,
+		private readonly copyMediaRegions: TransferMediaMetadata,
+		private readonly moveGenerationHistory: TransferMediaMetadata,
 	) {}
 
 	async updateMedia(
@@ -329,6 +330,11 @@ export class MediaTransferService {
 						t,
 					);
 					if (sourceMedia) {
+						await this.moveGenerationHistory(
+							sourceMediaId,
+							copyResult.media.id,
+							t,
+						);
 						accumulatedDeferred.mediaDeletion = {
 							kind: "move",
 							targets: [await this.deleteMediaRecord(sourceMedia, t)],

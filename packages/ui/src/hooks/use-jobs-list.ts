@@ -37,7 +37,7 @@ const jobsHistorySchema = arkType({
 	}),
 });
 
-/** Shared Web/Desktop SPA list: server filters, matching totals, and independently cached pages. */
+/** Shared Web/Desktop list: server filters, matching totals, and independently cached pages. */
 export function useJobsList(
 	client: Pick<AppContractClient["jobs"], "list" | "types">,
 ) {

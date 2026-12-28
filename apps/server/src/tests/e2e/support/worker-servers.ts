@@ -72,13 +72,9 @@ export default async function setup(
 		return;
 	}
 
-	// The Desktop SPA build points at the original server. Only reuse that server
-	// for a Web worker when the Desktop SPA fixture is absent.
 	const ports = await Promise.all(
 		Array.from({ length: config.workers }, async (_, index) =>
-			index === 0 && !config.metadata.hasDesktopSpaServer
-				? port
-				: findAvailablePort(),
+			index === 0 ? port : findAvailablePort(),
 		),
 	);
 	const results = await Promise.allSettled([

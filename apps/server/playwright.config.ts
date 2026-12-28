@@ -1,5 +1,5 @@
 import { availableParallelism } from "node:os";
-import { join, matchesGlob } from "node:path";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_RECORDING } from "./scripts/e2e-recording";
 import {
@@ -38,13 +38,6 @@ if (!(runtimeDir && port)) {
 }
 
 const baseURL = `http://127.0.0.1:${port}`;
-const desktopSpaSpecs = [
-	"desktop-spa.spec.ts",
-	"search-workspace.spec.ts",
-	"danbooru.responsive.spec.ts",
-	"pixiv.responsive.spec.ts",
-];
-
 const { projects, files } = readPlaywrightSelection(process.argv.slice(3));
 // An explicit project is also a way to reproduce a case at any supported
 // width. In normal runs add only widths that exercise a different behavior.
@@ -71,11 +64,6 @@ function includesSpec(specs: string[]): boolean {
 	);
 }
 
-// The shared server builds the SPA in parallel and reserves its API origin.
-const reserveDesktopSpaServer =
-	(!projects.length ||
-		projects.some((name) => matchesGlob("desktop-spa", name.toLowerCase()))) &&
-	includesSpec(desktopSpaSpecs);
 const shareEmbeddings =
 	!devSmoke &&
 	process.env.E2E_FRESH !== "1" &&
@@ -116,7 +104,6 @@ export default defineConfig({
 		process.argv.slice(3),
 		availableParallelism(),
 	),
-	metadata: { hasDesktopSpaServer: reserveDesktopSpaServer },
 	timeout: 120_000,
 	expect: {
 		timeout: 15_000,
@@ -138,42 +125,8 @@ export default defineConfig({
 	},
 	projects: [
 		{
-			name: "desktop-spa",
-			// UI mode starts every configured project server, even when --project
-			// excludes Desktop SPA. Only serve the SPA when its build and API are reserved.
-			webServer: reserveDesktopSpaServer
-				? {
-						command:
-							mode === "dev"
-								? "bun x vite dev --config src/tests/e2e/desktop-app/vite.config.ts"
-								: "bun src/tests/e2e/desktop-app/serve-production.ts",
-						...serverOptions,
-						wait: {
-							stdout:
-								/Desktop SPA listening on (?<E2E_DESKTOP_SPA_PORT>\d+)\r?\n/,
-						},
-					}
-				: undefined,
-			// The SPA is built with a single API origin.
-			workers: 1,
-			testMatch: desktopSpaSpecs.map((spec) => `**/${spec}`),
-			grep:
-				fullMatrix || process.env.E2E_FULL_DESKTOP_SPA === "1"
-					? undefined
-					: /desktop-spa\.spec\.ts|search-workspace\.spec\.ts|@desktop-spa\b/,
-			use: {
-				...devices["Desktop Chrome"],
-				reducedMotion: "reduce",
-				viewport: { width: 1600, height: 900 },
-			},
-		},
-		{
 			name: "desktop",
-			testIgnore: [
-				"**/*.responsive.spec.ts",
-				"**/desktop-spa.spec.ts",
-				"**/*.gallery.spec.ts",
-			],
+			testIgnore: ["**/*.responsive.spec.ts", "**/*.gallery.spec.ts"],
 			use: {
 				...devices["Desktop Chrome"],
 				reducedMotion: "reduce",
@@ -231,10 +184,6 @@ export default defineConfig({
 		{
 			command: "bun scripts/e2e-server.ts",
 			...serverOptions,
-			env: {
-				...serverOptions.env,
-				E2E_BUILD_DESKTOP_SPA: reserveDesktopSpaServer ? "1" : "0",
-			},
 			url: mode === "dev" ? `${baseURL}/__e2e_ready` : baseURL,
 		},
 	],

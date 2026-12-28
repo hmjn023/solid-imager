@@ -244,7 +244,7 @@ export function JobsTable(props: {
 									: undefined;
 							return (
 								<TableRow
-									class={`group/row cursor-pointer transition-colors ${
+									class={`group/row cursor-pointer transition-colors has-[[data-checked]]:bg-accent ${
 										isSelected()
 											? "bg-accent hover:bg-accent"
 											: "hover:bg-muted/70"
@@ -255,7 +255,7 @@ export function JobsTable(props: {
 										props.onSelect(job);
 									}}
 								>
-									<TableCell class="px-2 py-2 text-center [&:has([role=checkbox])]:pr-2">
+									<TableCell class="relative isolate px-2 py-2 text-center [&:has([role=checkbox])]:pr-2">
 										<Show
 											fallback={
 												<span
@@ -268,6 +268,7 @@ export function JobsTable(props: {
 											when={canSelectJob(job, props.bulkAction ?? null)}
 										>
 											<Checkbox
+												stretchToParent
 												aria-label={t("jobsScreen.selectValueJob", {
 													value0: String(jobTypeLabel(job.type)),
 												})}
@@ -276,10 +277,12 @@ export function JobsTable(props: {
 												onChange={() => props.onToggleSelect(job.id)}
 											>
 												<CheckboxControl class="border-input bg-card data-[checked]:border-primary data-[checked]:bg-primary" />
-												<CheckboxLabel class="sr-only">
-													{t("jobsScreen.selectValueJob", {
-														value0: String(jobTypeLabel(job.type)),
-													})}
+												<CheckboxLabel class="contents">
+													<span class="sr-only">
+														{t("jobsScreen.selectValueJob", {
+															value0: String(jobTypeLabel(job.type)),
+														})}
+													</span>
 												</CheckboxLabel>
 											</Checkbox>
 										</Show>
