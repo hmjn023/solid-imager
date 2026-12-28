@@ -108,7 +108,12 @@ export function promptBudget() {
 	return { steps: 8192, matches: 16384, units: 512 * 1024, output: 512 * 1024 };
 }
 type Budget = ReturnType<typeof promptBudget>;
-function replaceText(inputs: Inputs, text: string, budget: Budget) {
+type PartialTags = { partial: string };
+function replaceText(
+	inputs: Inputs,
+	text: string | PartialTags,
+	budget: Budget,
+) {
 	const {
 		regex_pattern: pattern,
 		replace,
@@ -126,22 +131,26 @@ function replaceText(inputs: Inputs, text: string, budget: Budget) {
 		typeof ignoreCase !== "boolean"
 	)
 		return;
-	// Stack node 98. Trim from both ends explicitly to avoid quadratic
-	// backtracking on a long, non-trailing run of whitespace.
+	// Only these two cleanup operations preserve the boundaries of partial tags.
+	const blocks = pattern === String.raw`^[,\s]+|[,\s]+$|,\s*(?=,)`;
 	if (
-		pattern === String.raw`^[,\s]+|[,\s]+$|,[ \t]*(?=,|\n)` &&
+		(blocks || pattern === String.raw`^[,\s]+|[,\s]+$|,[ \t]*(?=,|\n)`) &&
 		replace === "" &&
 		count === 0 &&
 		!inputs.multiline
 	) {
-		if ((budget.units -= text.length) < 0) return;
-		let end = text.length;
-		while (end && /[,\s]/.test(text.charAt(end - 1))) end--;
-		return text
+		const value = typeof text === "string" ? text : text.partial;
+		if ((budget.units -= value.length) < 0) return;
+		// Avoid quadratic backtracking on long runs of internal whitespace.
+		let end = value.length;
+		while (end && /[,\s]/.test(value.charAt(end - 1))) end--;
+		const cleaned = value
 			.slice(0, end)
 			.replace(/^[,\s]+/, "")
-			.replace(/,[ \t]*(?=,|\n)/g, "");
+			.replace(blocks ? /,\s*(?=,)/g : /,[ \t]*(?=,|\n)/g, "");
+		return typeof text === "string" ? cleaned : { partial: cleaned };
 	}
+	if (typeof text !== "string") return;
 	const flags = ignoreCase ? "gi" : "g";
 	let regex: RegExp;
 	if (pattern === "\\s+") regex = /\s+/g;
@@ -185,8 +194,8 @@ export function* linkedPrompts(
 		if (pos) positive.add(pos);
 	}
 
-	// Only a terminal encoder can consume complete tags from a partial join.
-	type Resolved = string | boolean | { partial: string } | undefined;
+	// Keep partial tags marked until they reach a terminal encoder.
+	type Resolved = string | boolean | PartialTags | undefined;
 	const cache = new Map<string, Resolved>();
 	function resolve(value: unknown, depth: number): Resolved {
 		if (--budget.steps < 0 || budget.matches < 0 || budget.units < 0) return;
@@ -252,20 +261,18 @@ export function* linkedPrompts(
 				if (typeof delimiter !== "string") return;
 				let result = "";
 				let partial = false;
-				const separated = delimiter.trim() === ",";
+				const separated = delimiter.trim() === "," || delimiter === "\n";
 				if ((budget.steps -= count) < 0) return;
 				for (let i = 1; i <= count; i++) {
 					const name = "string_" + i;
 					if (i > 1 && !(name in inputs)) continue;
-					const part = read(name);
-					if (typeof part !== "string") {
-						// A comma separates complete tags even when a list row is unknown.
-						if (separated) {
-							partial = true;
-							continue;
-						}
-						return;
+					const value = read(name);
+					if (typeof value !== "string") {
+						if (!separated) return;
+						partial = true;
+						if (typeof value !== "object") continue;
 					}
+					const part = typeof value === "string" ? value : value.partial;
 					if (part) {
 						const size = part.length + (i > 1 ? delimiter.length : 0);
 						if (result.length + size > MAX_LENGTH || (budget.units -= size) < 0)
@@ -278,7 +285,8 @@ export function* linkedPrompts(
 			}
 			case "RegexReplace": {
 				const text = read("string");
-				if (typeof text === "string") return replaceText(inputs, text, budget);
+				if (typeof text === "string" || typeof text === "object")
+					return replaceText(inputs, text, budget);
 				return;
 			}
 			// CR Prompt List has no unambiguous row in the saved graph.
