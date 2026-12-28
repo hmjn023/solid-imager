@@ -8,7 +8,11 @@ import {
 } from "@solid-imager/core/media";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { activeRuns, bindJsonb } from "@solid-imager/db";
-import { mediaPublications, mediaSources } from "@solid-imager/db/schema";
+import {
+	generationArtifacts,
+	mediaPublications,
+	mediaSources,
+} from "@solid-imager/db/schema";
 import { db } from "../db";
 import { JobRepository, MediaRepository } from "../db/repositories";
 import { requestMediaProcessing } from "../jobs/media-tasks";
@@ -85,7 +89,7 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 		if ((await fileIdentity(target)) === row.identity) {
 			if (intent.kind === "upload") {
 				if (!metadata) throw new Error("Publication changed during recovery");
-				await registerUploadedMedia(
+				const mediaId = await registerUploadedMedia(
 					MediaRepository,
 					{ ...JobRepository, requestMediaProcessing },
 					tx,
@@ -94,6 +98,33 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 					{ ...metadata, fileName: name, filePath: row.filePath },
 					intent,
 				);
+				if (intent.generation) {
+					const { runId, output } = intent.generation;
+					// A retry may already have linked this media after the crash.
+					const [linked] = await tx
+						.insert(generationArtifacts)
+						.values({
+							mediaId,
+							runId,
+							artifactId: output.artifactId,
+							output: bindJsonb(output),
+						})
+						.onConflictDoNothing()
+						.returning({ mediaId: generationArtifacts.mediaId });
+					if (!linked) {
+						const [existing] = await tx
+							.select({ mediaId: generationArtifacts.mediaId })
+							.from(generationArtifacts)
+							.where(
+								and(
+									eq(generationArtifacts.runId, runId),
+									eq(generationArtifacts.artifactId, output.artifactId),
+								),
+							);
+						if (existing?.mediaId !== mediaId)
+							throw new Error("Generation artifact conflict during recovery");
+					}
+				}
 			} else {
 				// Restore only the interrupted attempt's checkpoint, never renew its lease or run it here.
 				const checkpoint =

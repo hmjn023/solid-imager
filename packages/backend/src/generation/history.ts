@@ -96,7 +96,7 @@ export async function importOutput(
 			{ filename: name, autoIncrement: false, overwrite: false },
 			undefined,
 			undefined,
-			link,
+			{ generation: { runId: id, output }, link },
 		);
 		if (!uploaded.success) {
 			const media = await MediaRepository.findByPath(
