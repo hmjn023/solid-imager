@@ -27534,8 +27534,16 @@
                             "useReferences": {
                               "type": "boolean"
                             },
+                            "excludePresetReferences": {
+                              "type": "boolean"
+                            },
                             "revision": {
                               "type": "string"
+                            },
+                            "row": {
+                              "type": "integer",
+                              "maximum": 9007199254740991,
+                              "minimum": 0
                             }
                           },
                           "required": [
@@ -27948,8 +27956,16 @@
                                 "useReferences": {
                                   "type": "boolean"
                                 },
+                                "excludePresetReferences": {
+                                  "type": "boolean"
+                                },
                                 "revision": {
                                   "type": "string"
+                                },
+                                "row": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0
                                 }
                               },
                               "required": [
@@ -28187,8 +28203,16 @@
                   "useReferences": {
                     "type": "boolean"
                   },
+                  "excludePresetReferences": {
+                    "type": "boolean"
+                  },
                   "revision": {
                     "type": "string"
+                  },
+                  "row": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 0
                   }
                 },
                 "required": [
@@ -28465,8 +28489,16 @@
                             "useReferences": {
                               "type": "boolean"
                             },
+                            "excludePresetReferences": {
+                              "type": "boolean"
+                            },
                             "revision": {
                               "type": "string"
+                            },
+                            "row": {
+                              "type": "integer",
+                              "maximum": 9007199254740991,
+                              "minimum": 0
                             }
                           },
                           "required": [

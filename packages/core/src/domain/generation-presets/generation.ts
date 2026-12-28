@@ -13,9 +13,11 @@ export const generationSettings = type({
 	negative: "string",
 	useLoras: "boolean",
 	useReferences: "boolean",
+	"excludePresetReferences?": "boolean",
 	references: image.array(),
 	seed: "number.integer & number.safe >= 0",
 	"revision?": "string",
+	"row?": "number.integer & number.safe >= 0",
 });
 export const generationSnapshot = type({
 	settings: generationSettings,

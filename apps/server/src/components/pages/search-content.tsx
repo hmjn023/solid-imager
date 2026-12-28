@@ -1,3 +1,4 @@
+import { GenerationTile } from "~/components/media/generation-dialog";
 import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media/grid-item";
 import { searchSnapshotStateSchema } from "@solid-imager/core/search";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
@@ -98,21 +99,23 @@ export default function SearchContent() {
 				bulkMoveToSource,
 			}}
 			renderMediaItem={(media, options) => (
-				<MediaGridItem
-					detailHash={options?.detailHash}
-					imageLoadPolicy={options?.imageLoadPolicy}
-					isBulkSelectMode={options?.isBulkSelectMode}
-					isSelected={options?.isSelected}
-					isPreviewSelected={options?.isPreviewSelected}
-					media={media}
-					onContextMenu={options?.onContextMenu}
-					onOpenMediaDetail={options?.onOpenMediaDetail}
-					onPreviewSelect={options?.onPreviewSelect}
-					onSelectGesture={options?.onSelectGesture}
-					onToggleSelect={options?.onToggleSelect}
-					priority={options?.priority}
-					onPrepareMediaDetail={options?.onPrepareMediaDetail}
-				/>
+				<GenerationTile media={media} bulk={options?.isBulkSelectMode}>
+					<MediaGridItem
+						detailHash={options?.detailHash}
+						imageLoadPolicy={options?.imageLoadPolicy}
+						isBulkSelectMode={options?.isBulkSelectMode}
+						isSelected={options?.isSelected}
+						isPreviewSelected={options?.isPreviewSelected}
+						media={media}
+						onContextMenu={options?.onContextMenu}
+						onOpenMediaDetail={options?.onOpenMediaDetail}
+						onPreviewSelect={options?.onPreviewSelect}
+						onSelectGesture={options?.onSelectGesture}
+						onToggleSelect={options?.onToggleSelect}
+						priority={options?.priority}
+						onPrepareMediaDetail={options?.onPrepareMediaDetail}
+					/>
+				</GenerationTile>
 			)}
 			onPrepareMediaDetail={workspace.prepareMediaDetail}
 			onOpenMediaDetail={workspace.openMediaDetail}

@@ -1,3 +1,4 @@
+import { routeApi } from "./support/api";
 import { mediaPath } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -20,4 +21,120 @@ test("registers and edits an outfit from media details", async ({ page }) => {
 	page.once("dialog", (d) => d.accept());
 	await dialog.getByRole("button", { name: "削除", exact: true }).click();
 	await expect(dialog.getByText("coat-e2e", { exact: true })).toHaveCount(0);
+});
+
+test("retains the original character when changing an outfit and can cancel", async ({
+	page,
+}) => {
+	const id = crypto.randomUUID();
+	const character = {
+		id: crypto.randomUUID(),
+		name: "Alice",
+		kind: "character",
+		positivePrompt: "alice",
+		negativePrompt: "",
+		references: [],
+		loras: [],
+		models: [],
+	};
+	const coat = {
+		...character,
+		id: crypto.randomUUID(),
+		name: "Coat",
+		kind: "outfit",
+		positivePrompt: "coat",
+	};
+	const dress = {
+		...coat,
+		id: crypto.randomUUID(),
+		name: "Dress",
+		positivePrompt: "dress",
+		missingReferences: [],
+		missingCharacter: false,
+	};
+	const settings = {
+		presets: [character, coat],
+		positive: "sky",
+		negative: "",
+		useReferences: false,
+		useLoras: true,
+		references: [],
+		seed: 1,
+	};
+	const snapshot = {
+		settings,
+		revision: "rev",
+		model: "Anima",
+		positive: "alice, coat, sky",
+		negative: "",
+		loras: [],
+		references: [],
+		changes: ["90.value"],
+	};
+	await routeApi(page, "generation/history", (route) =>
+		route.fulfill({
+			json: {
+				id,
+				sourceId: crypto.randomUUID(),
+				mediaId: crypto.randomUUID(),
+				promptId: "prompt",
+				snapshot,
+				output: {
+					artifactId: "a",
+					node: "1",
+					row: 1,
+					batch: 0,
+					positive: "alice",
+					negative: "",
+					seed: "123",
+				},
+			},
+		}),
+	);
+	await routeApi(page, "generationPresets/list", (route) =>
+		route.fulfill({ json: [dress] }),
+	);
+	await routeApi(page, "generation/prepare", async (route) => {
+		const data = route.request().postDataJSON();
+		expect(data.presets.map((p: { name: string }) => p.name)).toEqual([
+			"Alice",
+			"Dress",
+		]);
+		expect(data).toMatchObject({ seed: 123, row: 1, revision: "rev" });
+		await route.fulfill({
+			json: {
+				id,
+				snapshot: {
+					...snapshot,
+					settings: data,
+					positive: "alice, dress, sky",
+				},
+			},
+		});
+	});
+	await routeApi(page, "generation/run", (route) =>
+		route.fulfill({ json: { promptId: "x", status: "pending", outputs: [] } }),
+	);
+	await routeApi(page, "generation/status", (route) =>
+		route.fulfill({ json: { promptId: "x", status: "pending", outputs: [] } }),
+	);
+	await routeApi(page, "generation/cancel", (route) =>
+		route.fulfill({
+			json: { promptId: "x", status: "cancelled", outputs: [] },
+		}),
+	);
+	await page.goto(mediaPath());
+	await waitForAppHydration(page);
+	await page
+		.getByRole("button", { name: "画像生成", exact: true })
+		.first()
+		.click();
+	const panel = page.getByRole("dialog", { name: "生成条件と実行" });
+	await panel.getByText("生成当時の条件を復元").click();
+	await panel.getByText("Dress", { exact: true }).click();
+	await panel.getByText("合成結果と変更箇所を確認").click();
+	await expect(panel.getByText("alice, dress, sky")).toBeVisible();
+	await panel.getByText("この条件で生成").click();
+	await panel.getByText("生成を中止").click();
+	await expect(panel.getByText(/cancelled/)).toBeVisible();
 });
