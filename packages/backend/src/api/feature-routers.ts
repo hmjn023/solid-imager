@@ -12,6 +12,7 @@ import { jobsRouter } from "./routers/jobs-router";
 import { mediaToolsRouter } from "./routers/media-tools-router";
 import { mediaRouter } from "./routers/media-router";
 import { presetsRouter } from "./routers/presets-router";
+import { generationPresetsRouter } from "./routers/generation-presets-router";
 import { projectsRouter } from "./routers/projects-router";
 import { searchSnapshotsRouter } from "./routers/search-snapshots-router";
 import { sourcesRouter } from "./routers/sources-router";
@@ -40,5 +41,6 @@ export const featureRouters = {
 	jobs: jobsRouter,
 	utils: utilsRouter,
 	presets: presetsRouter,
+	generationPresets: generationPresetsRouter,
 	searchSnapshots: searchSnapshotsRouter,
 };

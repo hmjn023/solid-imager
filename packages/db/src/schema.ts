@@ -1617,3 +1617,22 @@ export const regionProcessingStates = pgTable(
 			.where(sql`${t.status}='in_progress'`),
 	],
 );
+
+// Keep the original IDs after a source or character disappears so clients can
+// identify broken references and replace them without losing the preset.
+export const generationPresets = pgTable(
+	"generation_presets",
+	{
+		id: uuid("id")
+			.primaryKey()
+			.default(sql`uuidv7()`),
+		name: text("name").notNull(),
+		kind: text("kind").notNull(),
+		characterId: uuid("character_id"),
+		settings: jsonb("settings").notNull(),
+	},
+	(table) => [
+		index("generation_presets_kind_idx").on(table.kind),
+		index("generation_presets_character_idx").on(table.characterId),
+	],
+);

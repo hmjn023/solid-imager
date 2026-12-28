@@ -91,4 +91,9 @@ export const openApiTags = [
 		name: "Presets",
 		description: "検索条件を保存したプリセットを作成、取得、更新、削除します。",
 	},
+	{
+		name: "Generation presets",
+		description:
+			"画像生成用のキャラクター、衣装、画風、背景、構図を管理します。",
+	},
 ];

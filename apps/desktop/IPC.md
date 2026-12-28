@@ -1,6 +1,6 @@
 # Electrobun の API 対応状況
 
-共有 oRPC 契約 194 件のうち、通常の IPC は 147 件、専用経路は 26 件、未公開は 21 件。
+共有 oRPC 契約 200 件のうち、通常の IPC は 147 件、専用経路は 26 件、未公開は 27 件。
 
 未公開の分類は [デスクトップ移行記録](TAURI-RETIREMENT.md) に基づく提案。必須は利用手順の維持を指す。通常 IPC の公開許可や画面の動作保証を意味しない。
 
@@ -57,7 +57,11 @@
 
 ## デスクトップ対応必須（0 件）
 
-## 後回し（0 件）
+## 後回し（6 件）
+
+### 生成プリセットの管理画面をデスクトップに導入する際に公開範囲を確認する（6 件）
+
+`generationPresets.create`、`generationPresets.delete`、`generationPresets.duplicate`、`generationPresets.get`、`generationPresets.list`、`generationPresets.update`
 
 ## サーバー専用（21 件）
 

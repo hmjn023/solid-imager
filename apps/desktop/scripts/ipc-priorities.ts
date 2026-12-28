@@ -1,7 +1,20 @@
 // Product decisions for unpublished operations. Never use these as permissions.
 export const priorities = {
 	デスクトップ対応必須: [],
-	後回し: [],
+	後回し: [
+		{
+			reason:
+				"生成プリセットの管理画面をデスクトップに導入する際に公開範囲を確認する",
+			paths: [
+				"generationPresets.create",
+				"generationPresets.delete",
+				"generationPresets.duplicate",
+				"generationPresets.get",
+				"generationPresets.list",
+				"generationPresets.update",
+			],
+		},
+	],
 	サーバー専用: [
 		{
 			reason:

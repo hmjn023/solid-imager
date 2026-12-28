@@ -12,6 +12,7 @@ export const {
 	job: JobRepository,
 	media: MediaRepository,
 	mediaProcessing: MediaProcessingRepository,
+	generationPreset: DrizzleGenerationPresetRepository,
 	preset: DrizzlePresetRepository,
 	project: ProjectRepository,
 	searchSnapshot: SearchSnapshotRepository,
