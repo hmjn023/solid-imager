@@ -1636,3 +1636,13 @@ export const generationPresets = pgTable(
 		index("generation_presets_character_idx").on(table.characterId),
 	],
 );
+
+export const generationRuns = pgTable("generation_runs", {
+	id: uuid("id")
+		.primaryKey()
+		.default(sql`uuidv7()`),
+	planId: text("plan_id").notNull(),
+	promptId: text("prompt_id"),
+	snapshot: jsonb("snapshot").notNull(),
+	createdAt: timestamp("created_at").notNull().defaultNow(),
+});

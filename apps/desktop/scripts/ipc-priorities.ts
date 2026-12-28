@@ -6,6 +6,10 @@ export const priorities = {
 			reason:
 				"生成プリセットの管理画面をデスクトップに導入する際に公開範囲を確認する",
 			paths: [
+				"generation.prepare",
+				"generation.run",
+				"generation.status",
+				"generation.cancel",
 				"generationPresets.create",
 				"generationPresets.delete",
 				"generationPresets.duplicate",
