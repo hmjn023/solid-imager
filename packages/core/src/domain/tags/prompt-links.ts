@@ -102,10 +102,10 @@ function sourceId(value: unknown) {
 // PNG metadata is untrusted. Only run fixed patterns or escaped literal searches,
 // never arbitrary Python regexes. Bound intermediate expansion in shared graphs.
 const MAX_LENGTH = 65536;
-// One budget per workflow, shared by instantiated UI subgraphs. Count reads
+// One budget per image, including repeated comments and UI subgraphs. Count reads
 // from the cache too: repeated consumers still split and materialize the text.
 export function promptBudget() {
-	return { steps: 8192, matches: 16384, units: 512 * 1024 };
+	return { steps: 8192, matches: 16384, units: 512 * 1024, output: 512 * 1024 };
 }
 type Budget = ReturnType<typeof promptBudget>;
 function replaceText(inputs: Inputs, text: string, budget: Budget) {
