@@ -84,6 +84,12 @@ it("keeps stable IDs, independent outfit copies and dangling references without 
 		[],
 	);
 	expect((await request(path, "DELETE")).status).toBe(200);
+	expect((await request(path)).status).toBe(404);
+	expect((await request(path, "PUT", { data })).status).toBe(404);
+	expect(
+		(await request(path + "/duplicate", "POST", { name: data.name })).status,
+	).toBe(404);
+	expect((await request(path, "DELETE")).status).toBe(404);
 	expect(
 		await db.select().from(medias).where(eq(medias.id, media.id)),
 	).toHaveLength(1);
