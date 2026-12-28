@@ -1,3 +1,9 @@
+import {
+	promptBudget,
+	isTextEncoder,
+	linkedPrompts,
+	uiPromptNodes,
+} from "./prompt-links";
 import { isUiGraph } from "./schemas";
 import type { TagData, Workflow, UiGraph } from "./schemas";
 
@@ -11,7 +17,11 @@ export type TagExtractionOptions = {
 };
 
 const DEFAULT_OPTIONS: Required<TagExtractionOptions> = {
-	positiveNodeTypes: ["CLIPTextEncode", "CR Combine Prompt"],
+	positiveNodeTypes: [
+		"CLIPTextEncode",
+		"CR Combine Prompt",
+		"Anima38BV2Prompt",
+	],
 	negativeKeywords: ["negative"],
 	negativeTags: ["lowres"],
 };
@@ -25,6 +35,7 @@ const DEFAULT_OPTIONS: Required<TagExtractionOptions> = {
  * @param nodeTitle - Optional node title used for negative keyword matching.
  * @param negativeTagSet - Exact normalized tags that classify the value as negative.
  * @param options - Optional negative title keywords; defaults to `negative`.
+ * @param polarity - Explicit conditioning connection, if known.
  * @returns Positive and negative normalized tag lists.
  */
 export function processWidgetValueTags(
@@ -32,6 +43,7 @@ export function processWidgetValueTags(
 	nodeTitle: string | undefined,
 	negativeTagSet: Set<string>,
 	options?: TagExtractionOptions,
+	polarity?: "negative" | "positive",
 ): { positiveTags: string[]; negativeTags: string[] } {
 	const negativeKeywords =
 		options?.negativeKeywords ?? DEFAULT_OPTIONS.negativeKeywords;
@@ -40,7 +52,7 @@ export function processWidgetValueTags(
 	const newNegativeTags: string[] = [];
 
 	if (typeof widgetValue === "string") {
-		const parts = widgetValue.split(",");
+		const parts = widgetValue.split(/[,\r\n]/);
 		const processedTags: string[] = [];
 
 		for (const part of parts) {
@@ -58,7 +70,11 @@ export function processWidgetValueTags(
 				negativeTagSet.has(tag),
 			);
 
-			if (isNegativeByTitle || isNegativeByTag) {
+			if (
+				polarity
+					? polarity === "negative"
+					: isNegativeByTitle || isNegativeByTag
+			) {
 				newNegativeTags.push(...processedTags);
 			} else {
 				newPositiveTags.push(...processedTags);
@@ -95,13 +111,29 @@ function* uiWidgetValues(node: UiGraph["nodes"][number]) {
 	}
 }
 
-function* promptValues(workflow: Workflow, nodeTypes: string[]) {
+function* promptValues(
+	workflow: Workflow,
+	nodeTypes: string[],
+	budget: ReturnType<typeof promptBudget>,
+) {
 	if (!isUiGraph(workflow)) {
+		yield* linkedPrompts(
+			Object.entries(workflow).map(([id, node]) => ({
+				id,
+				type: node.class_type,
+				inputs: node.inputs,
+				title: typeof node.title === "string" ? node.title : node._meta?.title,
+			})),
+			nodeTypes,
+			budget,
+		);
 		for (const node of Object.values(workflow)) {
+			if (isTextEncoder(node.class_type)) continue;
 			if (!nodeTypes.includes(node.class_type)) continue;
 			const title =
 				typeof node.title === "string" ? node.title : node._meta?.title;
-			for (const value of Object.values(node.inputs)) yield { value, title };
+			for (const value of Object.values(node.inputs))
+				yield { value, title, polarity: undefined };
 		}
 		return;
 	}
@@ -117,7 +149,9 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
 		for (const subgraph of graph.definitions?.subgraphs ?? []) {
 			if (subgraph.id) definitions.set(subgraph.id, subgraph);
 		}
+		yield* linkedPrompts(uiPromptNodes(graph), nodeTypes, budget);
 		for (const node of graph.nodes) {
+			if (isTextEncoder(node.type)) continue;
 			// NEVER and BYPASS also disable traversal into a subgraph.
 			if (node.mode === 2 || node.mode === 4) continue;
 			const child = definitions.get(node.type);
@@ -125,10 +159,11 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
 			if (!nodeTypes.includes(node.type)) continue;
 			const title = node.title ?? node._meta?.title;
 			for (const value of uiWidgetValues(node)) {
-				yield { value, title };
+				yield { value, title, polarity: undefined };
 			}
 			if (node.inputs && !Array.isArray(node.inputs)) {
-				for (const value of Object.values(node.inputs)) yield { value, title };
+				for (const value of Object.values(node.inputs))
+					yield { value, title, polarity: undefined };
 			}
 		}
 	}
@@ -139,11 +174,13 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
  * Returns null when no tags were found.
  * @param workflow - Workflow containing nodes or an API-format node map.
  * @param options - Overrides for node types and negative classification rules.
+ * @param budget - Shared prompt limits for all graphs in one image.
  * @returns Extracted positive and negative tags, or null when both are empty.
  */
 export function extractTagsFromWorkflow(
 	workflow: Workflow,
 	options?: TagExtractionOptions,
+	budget = promptBudget(),
 ) {
 	const positiveNodeTypes =
 		options?.positiveNodeTypes ?? DEFAULT_OPTIONS.positiveNodeTypes;
@@ -154,8 +191,20 @@ export function extractTagsFromWorkflow(
 	const negativeTagSet = new Set(
 		options?.negativeTags ?? DEFAULT_OPTIONS.negativeTags,
 	);
-	for (const { value, title } of promptValues(workflow, positiveNodeTypes)) {
-		const tags = processWidgetValueTags(value, title, negativeTagSet, options);
+	for (const { value, title, polarity } of promptValues(
+		workflow,
+		positiveNodeTypes,
+		budget,
+	)) {
+		// Also bound raw widgets and values emitted for both polarities.
+		if (typeof value === "string" && (budget.output -= value.length) < 0) break;
+		const tags = processWidgetValueTags(
+			value,
+			title,
+			negativeTagSet,
+			options,
+			polarity,
+		);
 		for (const name of tags.positiveTags)
 			positiveTags.push({ name, source: "extracted" });
 		for (const name of tags.negativeTags)

@@ -24956,7 +24956,8 @@
                                 },
                                 "default": [
                                   "CLIPTextEncode",
-                                  "CR Combine Prompt"
+                                  "CR Combine Prompt",
+                                  "Anima38BV2Prompt"
                                 ]
                               }
                             },
