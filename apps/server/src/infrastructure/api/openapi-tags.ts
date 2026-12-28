@@ -96,4 +96,8 @@ export const openApiTags = [
 		description:
 			"画像生成用のキャラクター、衣装、画風、背景、構図を管理します。",
 	},
+	{
+		name: "Generation",
+		description: "生成条件の検証、実行、進捗確認と取り込みを行います。",
+	},
 ];

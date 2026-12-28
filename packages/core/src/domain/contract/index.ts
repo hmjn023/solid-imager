@@ -15,6 +15,7 @@ export { mediaToolsContract } from "./media-tools.contract";
 export { mediaContract } from "./media.contract";
 export { presetsContract } from "./presets.contract";
 export { generationPresetsContract } from "./generation-presets.contract";
+export { generationContract } from "./generation.contract";
 export type { PresetOrpcLike } from "./presets-client";
 export { projectsContract } from "./projects.contract";
 export { searchSnapshotsContract } from "./search-snapshots.contract";
@@ -41,6 +42,7 @@ import { mediaToolsContract } from "./media-tools.contract";
 import { mediaContract } from "./media.contract";
 import { presetsContract } from "./presets.contract";
 import { generationPresetsContract } from "./generation-presets.contract";
+import { generationContract } from "./generation.contract";
 import { projectsContract } from "./projects.contract";
 import { searchSnapshotsContract } from "./search-snapshots.contract";
 import { sourcesContract } from "./sources.contract";
@@ -75,6 +77,7 @@ export const appContract = {
 	config: configContract,
 	presets: presetsContract,
 	generationPresets: generationPresetsContract,
+	generation: generationContract,
 	searchSnapshots: searchSnapshotsContract,
 };
 
