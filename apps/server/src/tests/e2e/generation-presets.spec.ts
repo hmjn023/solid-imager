@@ -25,6 +25,7 @@ test("registers and edits an outfit from media details", async ({ page }) => {
 
 test("retains the original character when changing an outfit and can cancel", async ({
 	page,
+	browserHealth,
 }) => {
 	const id = crypto.randomUUID();
 	const character = {
@@ -116,6 +117,10 @@ test("retains the original character when changing an outfit and can cancel", as
 	await routeApi(page, "generation/run", (route) => {
 		if (!rejected) {
 			rejected = true;
+			browserHealth.allowResponseFailure("/api/generation/" + id + "/run");
+			browserHealth.allowConsole(
+				/Failed to load resource: the server responded with a status of 400/,
+			);
 			return route.fulfill({ status: 400, json: { message: "expired" } });
 		}
 		return route.fulfill({
