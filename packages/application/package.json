@@ -16,6 +16,7 @@
     "./media": "./src/media.ts",
     "./media-processing": "./src/public/media-processing.ts",
     "./presets": "./src/public/presets.ts",
+    "./generation-presets": "./src/public/generation-presets.ts",
     "./projects": "./src/public/projects.ts",
     "./search": "./src/public/search.ts",
     "./tagging": "./src/public/tagging.ts",

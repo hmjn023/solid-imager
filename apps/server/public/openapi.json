@@ -94,6 +94,10 @@
     {
       "name": "Presets",
       "description": "検索条件を保存したプリセットを作成、取得、更新、削除します。"
+    },
+    {
+      "name": "Generation presets",
+      "description": "画像生成用のキャラクター、衣装、画風、背景、構図を管理します。"
     }
   ],
   "openapi": "3.1.1",
@@ -25848,6 +25852,1290 @@
                       "type": "null"
                     }
                   ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generation-presets": {
+      "get": {
+        "operationId": "generationPresets.list",
+        "summary": "生成プリセットを種別・名前・キャラクターで検索",
+        "tags": [
+          "Generation presets"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "characterId",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "background",
+                "character",
+                "composition",
+                "outfit",
+                "style"
+              ]
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "schema": {
+              "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "background",
+                          "character",
+                          "composition",
+                          "outfit",
+                          "style"
+                        ]
+                      },
+                      "loras": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "pattern": "\\S",
+                              "minLength": 1
+                            },
+                            "strength": {
+                              "type": "number"
+                            },
+                            "clipStrength": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "strength"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "missingCharacter": {
+                        "type": "boolean"
+                      },
+                      "missingReferences": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "mediaId": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            },
+                            "sourceId": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            }
+                          },
+                          "required": [
+                            "mediaId",
+                            "sourceId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "models": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "\\S",
+                          "minLength": 1
+                        }
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "minLength": 1
+                      },
+                      "negativePrompt": {
+                        "type": "string"
+                      },
+                      "positivePrompt": {
+                        "type": "string"
+                      },
+                      "references": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "mediaId": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            },
+                            "sourceId": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            }
+                          },
+                          "required": [
+                            "mediaId",
+                            "sourceId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "characterId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "thumbnail": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "loras",
+                      "missingCharacter",
+                      "missingReferences",
+                      "models",
+                      "name",
+                      "negativePrompt",
+                      "positivePrompt",
+                      "references"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "generationPresets.create",
+        "summary": "生成プリセットを作成",
+        "tags": [
+          "Generation presets"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "background",
+                      "character",
+                      "composition",
+                      "outfit",
+                      "style"
+                    ]
+                  },
+                  "loras": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "\\S",
+                          "minLength": 1
+                        },
+                        "strength": {
+                          "type": "number"
+                        },
+                        "clipStrength": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "strength"
+                      ]
+                    }
+                  },
+                  "models": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "minLength": 1
+                    }
+                  },
+                  "name": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "minLength": 1
+                  },
+                  "negativePrompt": {
+                    "type": "string"
+                  },
+                  "positivePrompt": {
+                    "type": "string"
+                  },
+                  "references": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "sourceId"
+                      ]
+                    }
+                  },
+                  "characterId": {
+                    "type": "string",
+                    "description": "a UUID",
+                    "format": "uuid",
+                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                  },
+                  "thumbnail": {
+                    "type": "object",
+                    "properties": {
+                      "mediaId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "sourceId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      }
+                    },
+                    "required": [
+                      "mediaId",
+                      "sourceId"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "loras",
+                  "models",
+                  "name",
+                  "negativePrompt",
+                  "positivePrompt",
+                  "references"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "background",
+                        "character",
+                        "composition",
+                        "outfit",
+                        "style"
+                      ]
+                    },
+                    "loras": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "\\S",
+                            "minLength": 1
+                          },
+                          "strength": {
+                            "type": "number"
+                          },
+                          "clipStrength": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "strength"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingCharacter": {
+                      "type": "boolean"
+                    },
+                    "missingReferences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "minLength": 1
+                      }
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "minLength": 1
+                    },
+                    "negativePrompt": {
+                      "type": "string"
+                    },
+                    "positivePrompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "characterId": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "thumbnail": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "sourceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "loras",
+                    "missingCharacter",
+                    "missingReferences",
+                    "models",
+                    "name",
+                    "negativePrompt",
+                    "positivePrompt",
+                    "references"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generation-presets/{id}": {
+      "get": {
+        "operationId": "generationPresets.get",
+        "summary": "生成プリセットの詳細と参照切れを取得",
+        "tags": [
+          "Generation presets"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "background",
+                        "character",
+                        "composition",
+                        "outfit",
+                        "style"
+                      ]
+                    },
+                    "loras": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "\\S",
+                            "minLength": 1
+                          },
+                          "strength": {
+                            "type": "number"
+                          },
+                          "clipStrength": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "strength"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingCharacter": {
+                      "type": "boolean"
+                    },
+                    "missingReferences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "minLength": 1
+                      }
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "minLength": 1
+                    },
+                    "negativePrompt": {
+                      "type": "string"
+                    },
+                    "positivePrompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "characterId": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "thumbnail": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "sourceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "loras",
+                    "missingCharacter",
+                    "missingReferences",
+                    "models",
+                    "name",
+                    "negativePrompt",
+                    "positivePrompt",
+                    "references"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "generationPresets.update",
+        "summary": "生成プリセットの設定全体を更新",
+        "tags": [
+          "Generation presets"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "background",
+                          "character",
+                          "composition",
+                          "outfit",
+                          "style"
+                        ]
+                      },
+                      "loras": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "pattern": "\\S",
+                              "minLength": 1
+                            },
+                            "strength": {
+                              "type": "number"
+                            },
+                            "clipStrength": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "strength"
+                          ]
+                        }
+                      },
+                      "models": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "\\S",
+                          "minLength": 1
+                        }
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "minLength": 1
+                      },
+                      "negativePrompt": {
+                        "type": "string"
+                      },
+                      "positivePrompt": {
+                        "type": "string"
+                      },
+                      "references": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "mediaId": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            },
+                            "sourceId": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            }
+                          },
+                          "required": [
+                            "mediaId",
+                            "sourceId"
+                          ]
+                        }
+                      },
+                      "characterId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "thumbnail": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "loras",
+                      "models",
+                      "name",
+                      "negativePrompt",
+                      "positivePrompt",
+                      "references"
+                    ]
+                  }
+                },
+                "required": [
+                  "data"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "background",
+                        "character",
+                        "composition",
+                        "outfit",
+                        "style"
+                      ]
+                    },
+                    "loras": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "\\S",
+                            "minLength": 1
+                          },
+                          "strength": {
+                            "type": "number"
+                          },
+                          "clipStrength": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "strength"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingCharacter": {
+                      "type": "boolean"
+                    },
+                    "missingReferences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "minLength": 1
+                      }
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "minLength": 1
+                    },
+                    "negativePrompt": {
+                      "type": "string"
+                    },
+                    "positivePrompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "characterId": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "thumbnail": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "sourceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "loras",
+                    "missingCharacter",
+                    "missingReferences",
+                    "models",
+                    "name",
+                    "negativePrompt",
+                    "positivePrompt",
+                    "references"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "generationPresets.delete",
+        "summary": "元画像を残して生成プリセットを削除",
+        "tags": [
+          "Generation presets"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {}
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generation-presets/{id}/duplicate": {
+      "post": {
+        "operationId": "generationPresets.duplicate",
+        "summary": "生成プリセットを指定した名前で複製",
+        "tags": [
+          "Generation presets"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "\\S",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "background",
+                        "character",
+                        "composition",
+                        "outfit",
+                        "style"
+                      ]
+                    },
+                    "loras": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "\\S",
+                            "minLength": 1
+                          },
+                          "strength": {
+                            "type": "number"
+                          },
+                          "clipStrength": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "strength"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "missingCharacter": {
+                      "type": "boolean"
+                    },
+                    "missingReferences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "minLength": 1
+                      }
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "minLength": 1
+                    },
+                    "negativePrompt": {
+                      "type": "string"
+                    },
+                    "positivePrompt": {
+                      "type": "string"
+                    },
+                    "references": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "mediaId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          "sourceId": {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          }
+                        },
+                        "required": [
+                          "mediaId",
+                          "sourceId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "characterId": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "thumbnail": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "sourceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "loras",
+                    "missingCharacter",
+                    "missingReferences",
+                    "models",
+                    "name",
+                    "negativePrompt",
+                    "positivePrompt",
+                    "references"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
