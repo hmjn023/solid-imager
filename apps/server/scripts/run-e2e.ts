@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findAvailablePort } from "./e2e-port";
-import { readPlaywrightSelection, desktopSpaSelection } from "./e2e-arguments";
+import { readPlaywrightSelection } from "./e2e-arguments";
 import { changedFiles, selectChangedTargets } from "./e2e-changed";
 
 type E2eMode = "dev" | "production" | "components";
@@ -96,12 +96,10 @@ async function createEnvironment(
 	return {
 		...inherited,
 		E2E_MODE: mode,
-		E2E_FULL_DESKTOP_SPA: targets?.fullDesktopSpa ? "1" : "0",
 		E2E_MATRIX:
 			requestedMode === "full" || inherited.E2E_MATRIX === "1" ? "1" : "0",
 		// Only the current Playwright setup may assign replicas to workers.
 		E2E_WORKER_PORTS: "",
-		E2E_DESKTOP_SPA_PORT: "",
 		E2E_EMBEDDING_URL: "",
 		...Object.fromEntries(ports),
 		E2E_RUNTIME_DIR: runtimeDir,
@@ -172,12 +170,9 @@ for (const mode of selectedModes()) {
 	const target = mode === "components" ? targets?.components : targets?.app;
 	if (Array.isArray(target) && !target.length) continue;
 	const selected =
-		target === "desktop-spa"
-			? desktopSpaSelection(selection)
-			: Array.isArray(target) && requestedMode !== "smoke"
-				? [...target, ...playwrightArguments]
-				: playwrightArguments;
-	if (!selected) continue;
+		Array.isArray(target) && requestedMode !== "smoke"
+			? [...target, ...playwrightArguments]
+			: playwrightArguments;
 	ran = true;
 	await runMode(
 		mode,

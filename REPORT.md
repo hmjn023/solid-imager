@@ -34,4 +34,4 @@ WebとElectrobunは `DESIGN.md` と Design Lab を基準にした共有ワーク
 
 ## ブラウザー検証
 
-隔離 E2E では一時 PGlite とテスト画像を使い、Chromium で `packages/desktop-spa` を起動します。ネイティブ IPC と配布版の動作は `bun run --cwd apps/desktop smoke` で確認します。
+隔離 E2E は Web 版で実行します。Electrobun の配布版は `bun run --cwd apps/desktop smoke` で確認します。

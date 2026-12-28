@@ -1,5 +1,3 @@
-import { matchesGlob } from "node:path";
-
 // Playwright takes positional file filters as well as flags that select tests.
 // Consume values of other flags so a reporter, worker count or trace mode
 // cannot accidentally turn a smoke run into a full dev run.
@@ -103,21 +101,6 @@ export function readPlaywrightSelection(args: string[]) {
 	};
 }
 
-// Multiple --project flags form a union. Replace them with their intersection
-// with the affected project before handing the selection back to Playwright.
-export function desktopSpaSelection(
-	selection: ReturnType<typeof readPlaywrightSelection>,
-) {
-	if (
-		selection.projects.length &&
-		!selection.projects.some((name) =>
-			matchesGlob("desktop-spa", name.toLowerCase()),
-		)
-	)
-		return;
-	return ["--project=desktop-spa", ...selection.withoutProjects];
-}
-
 // Provision servers only when the selected tests can use parallel workers.
 // Playwright applies an explicit --workers/-j after these config defaults.
 export function defaultAppWorkers(
@@ -129,19 +112,12 @@ export function defaultAppWorkers(
 	const { files, projects } = readPlaywrightSelection(args);
 	const limit = Math.max(1, Math.min(3, Math.floor(cpus / 2)));
 	if (
-		projects.length &&
-		projects.every((name) => name.toLowerCase() === "desktop-spa")
-	)
-		return 1;
-	if (
 		files.length === 1 &&
 		/^[\w./-]+\.spec\.ts(?::\d+(?::\d+)?)?$/i.test(files[0])
 	) {
 		// Pixiv cases run independently within a single responsive project.
 		if (/(?:^|\/)pixiv\.responsive\.spec\.ts$/i.test(files[0])) return limit;
 		if (projects.length === 1 && /^[\w-]+$/.test(projects[0])) return 1;
-		// search-workspace is shared by desktop and Desktop SPA.
-		if (/search-workspace\.spec\.ts/i.test(files[0])) return Math.min(limit, 2);
 		if (!/\.responsive\.spec\.ts/i.test(files[0])) return 1;
 	}
 	return limit;

@@ -52,7 +52,7 @@ import { utilsContract } from "./utils.contract";
 
 /**
  * API Contract Definition
- * フロントエンド（Desktop SPAアプリ、ブラウザ拡張等）とバックエンドで共有される型定義
+ * フロントエンド（Desktopアプリ、ブラウザ拡張等）とバックエンドで共有される型定義
  */
 export const appContract = {
 	health: healthContract,
@@ -87,4 +87,4 @@ export type AppContractClient = RouterContractClient<AppContract>;
 
 export type { SourceSyncResult } from "./sources.contract";
 export { isDocumentedProcedure, isMcpEligibleProcedure } from "./publication";
-export type { DesktopBridge, DesktopQueries } from "./desktop";
+export type { DesktopBridge, DesktopTransport } from "./desktop";

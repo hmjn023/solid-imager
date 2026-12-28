@@ -1,5 +1,0 @@
-@layer ui-sdk;
-
-@import "tailwindcss";
-@import "@solid-imager/ui/theme.css";
-@config "../tailwind.config.js";

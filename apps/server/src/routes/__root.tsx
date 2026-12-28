@@ -10,6 +10,7 @@ import {
 	Outlet,
 	Scripts,
 	useLocation,
+	useRouter,
 } from "@tanstack/solid-router";
 import { createSignal, onSettled, type ParentProps, Show } from "solid-js";
 import { isServer } from "@solidjs/web";
@@ -67,6 +68,7 @@ function isStandalonePath(pathname: string): boolean {
 }
 
 function RootDocument(props: ParentProps) {
+	const nonce = useRouter().options.ssr?.nonce;
 	const [isHydrated, setIsHydrated] = createSignal(false);
 	const [locale, setLocale] = createSignal(getLocale());
 	const location = useLocation();
@@ -91,7 +93,7 @@ function RootDocument(props: ParentProps) {
 			<head>
 				<HeadContent />
 				<Show when={!isStandalonePath(location().pathname)}>
-					<script innerHTML={THEME_INIT_SCRIPT} />
+					<script nonce={nonce} innerHTML={THEME_INIT_SCRIPT} />
 				</Show>
 			</head>
 			<body

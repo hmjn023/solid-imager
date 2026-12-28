@@ -2,51 +2,31 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, cpSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-// Keep WASM, extension archives and native libraries next to their JS loaders.
-if (process.platform !== "linux" || process.arch !== "x64") {
-	throw new Error("The probe currently packages Linux x64 (glibc) only.");
-}
-const output = join(import.meta.dir, "../.runtime/node_modules");
-rmSync(output, { force: true, recursive: true });
-function stage(name: string, from = import.meta.dir) {
-	const root = dirname(
-		require.resolve(name + "/package.json", { paths: [from] }),
-	);
-	cpSync(root, join(output, name), {
-		recursive: true,
-		dereference: true,
-		filter: (path) => !path.startsWith(join(root, "node_modules")),
-	});
-	return root;
-}
-stage("@electric-sql/pglite");
-stage("@electric-sql/pglite-pgvector");
-const sharp = stage("sharp");
-for (const name of ["@img/colour", "detect-libc", "semver"]) stage(name, sharp);
-const binding = stage("@img/sharp-linux-x64", sharp);
-stage("@img/sharp-libvips-linux-x64", binding);
+import { stageCommon } from "./stage-common";
 
-// Ship the same ordered SQL migrations that the server applies.
-const migrations = join(output, "../drizzle");
-rmSync(migrations, { force: true, recursive: true });
-cpSync(join(import.meta.dir, "../../server/drizzle"), migrations, {
+const { output, stage } = stageCommon(join(import.meta.dir, "../.runtime"));
+
+const web = join(output, "../web");
+rmSync(web, { recursive: true, force: true });
+cpSync(join(import.meta.dir, "../../server/.output/desktop"), web, {
 	recursive: true,
-	filter: (path) => !path.endsWith(".json"),
 });
 
-// The inference subprocess resolves its native binding beside the bundled Bun entry.
-const worker = require.resolve("@solid-imager/backend/ai/inference-worker.cjs");
-const native = dirname(
-	require.resolve("dghs-imgutils-rs", { paths: [dirname(worker)] }),
-);
-cpSync(worker, join(output, "../inference-worker.cjs"));
-for (const file of [
-	"index.js",
-	"package.json",
-	"LICENSE",
-	"dghs-imgutils-rs.linux-x64-gnu.node",
-])
-	cpSync(join(native, file), join(output, "../_libs/dghs-imgutils-rs", file));
+// Nitro leaves these Node packages external. Resolve transitive dependencies
+// from their actual parents, including fluent-ffmpeg's older async version.
+const staged = new Map<string, string>();
+function stageTree(name: string, from: string) {
+	const manifest = require.resolve(name + "/package.json", { paths: [from] });
+	const previous = staged.get(name);
+	if (previous === manifest) return;
+	if (previous) throw new Error("Conflicting runtime versions of " + name);
+	staged.set(name, manifest);
+	const root = stage(name, from);
+	for (const dependency of Object.keys(require(manifest).dependencies ?? {}))
+		stageTree(dependency, root);
+}
+for (const name of ["fluent-ffmpeg", "tar-stream"])
+	stageTree(name, join(import.meta.dir, "../../server"));
 
 // Copy first: Bun can hard-link dependencies into its shared cache and skip
 // ffprobe's chmod postinstall. Only change permissions on our packaged files.
@@ -56,12 +36,14 @@ const encoder = dirname(require.resolve("ffmpeg-static/package.json"));
 const inspector = dirname(
 	require.resolve("@ffprobe-installer/linux-x64/package.json"),
 );
-for (const file of ["ffmpeg", "ffmpeg.LICENSE", "ffmpeg.README"])
+for (const file of ["ffmpeg.LICENSE", "ffmpeg.README"])
 	cpSync(join(encoder, file), join(video, file));
 cpSync(join(inspector, "package.json"), join(video, "ffprobe-package.json"));
 cpSync(join(inspector, "ffprobe"), join(video, "ffprobe"));
-for (const name of ["ffmpeg", "ffprobe"]) {
-	const binary = join(video, name);
+for (const binary of [
+	join(web, "server/_libs/ffmpeg"),
+	join(video, "ffprobe"),
+]) {
 	chmodSync(binary, 0o755);
 	execFileSync(binary, ["-version"]);
 }

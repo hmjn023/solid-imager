@@ -1,3 +1,4 @@
+import { desktopBuild, desktopFetch } from "../desktop";
 import { createRouterClient } from "@orpc/server";
 import { createClient } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
@@ -12,6 +13,18 @@ import { resolvePublicOrigin } from "~/infrastructure/api/public-origin";
 
 const getORPCClient = createIsomorphicFn()
 	.server(() => {
+		// Keep SSR loaders and browser requests on the same desktop profile.
+		const desktopOrigin = process.env.SOLID_IMAGER_DESKTOP_ORIGIN;
+		if (desktopOrigin) {
+			return createClient(appContract, {
+				url: desktopOrigin,
+				fetch: (url, init) => {
+					const headers = new Headers(init?.headers);
+					headers.set("cookie", getRequestHeaders().get("cookie") ?? "");
+					return fetch(url, { ...init, headers, redirect: "error" });
+				},
+			});
+		}
 		if (process.env.NODE_ENV === "development") {
 			return createClient(appContract, {
 				url: () => getRequestUrl().origin,
@@ -38,7 +51,10 @@ const getORPCClient = createIsomorphicFn()
 		});
 	})
 	.client(() => {
-		return createClient(appContract, { url: window.location.origin });
+		return createClient(appContract, {
+			url: window.location.origin,
+			fetch: desktopBuild ? desktopFetch : undefined,
+		});
 	});
 
 export const client = getORPCClient();

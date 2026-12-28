@@ -1932,6 +1932,8 @@ export const ja = defineLocale({
 	"select.check": "選択済み",
 	"servers.addOrSwitchServersAndCheckConnectionStatus":
 		"接続先サーバーを追加・切り替え、接続状態を確認します。",
+	"desktop.portInUse":
+		"ポート {port} は使用中です。起動中の Solid Imager またはこのポートを使用しているアプリを終了し、もう一度お試しください。",
 	"desktop.localLibrary": "ローカルライブラリ",
 	"desktop.useLocal": "ローカルに切り替え",
 	"servers.serverConnections": "サーバー接続",

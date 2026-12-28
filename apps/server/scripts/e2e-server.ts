@@ -100,24 +100,9 @@ async function startServer(
 		throw new Error("E2E_OUTPUT_DIR must be set by the E2E runner");
 	}
 	// Only start concurrent writes after the isolated directory has been
-	// created. The database, Desktop SPA and Nitro each have separate output paths.
+	// created. The database and Nitro each have separate output paths.
 	const preparation = [seedMediaFixtures(environment.E2E_RUNTIME_DIR)];
 	if (mode === "production" && !replica) {
-		if (environment.E2E_BUILD_DESKTOP_SPA === "1") {
-			preparation.push(
-				runCommand(
-					[
-						process.execPath,
-						"x",
-						"vite",
-						"build",
-						"--config",
-						"src/tests/e2e/desktop-app/vite.config.ts",
-					],
-					environment,
-				),
-			);
-		}
 		preparation.push(
 			ensureProductionBuild({
 				appRoot,
@@ -128,7 +113,7 @@ async function startServer(
 			}),
 		);
 	}
-	// Reap both build processes even if one fails.
+	// Reap both preparation tasks even if one fails.
 	const results = await Promise.allSettled(preparation);
 	for (const result of results) {
 		if (result.status === "rejected") throw result.reason;

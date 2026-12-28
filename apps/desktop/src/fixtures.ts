@@ -1,3 +1,6 @@
+import type { AppContractClient } from "@solid-imager/core/contract";
+import { mediaThumbnailPath } from "@solid-imager/core/http";
+import { strict as assert } from "node:assert";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -17,106 +20,122 @@ export async function writeProbeImage(path: string, name: "lagoon" | "sunset") {
 		.toFile(file);
 }
 
-// Two independent API mounts and one unavailable profile, all on loopback.
-export async function startConnectionProbe(directory: string) {
-	const hits = new Set<string>();
-	const mount = async (name: string, width: number) => {
-		let streams = 0;
-		const sourceId = crypto.randomUUID();
-		const image = await sharp({
-			create: { width, height: 8, channels: 3, background: "#08766a" },
-		})
-			.png()
-			.toBuffer();
-		return Bun.serve({
-			hostname: "127.0.0.1",
-			port: 0,
-			fetch(request) {
-				const [, id, api, resource] = new URL(request.url).pathname.split("/");
-				if (api !== "api" || id === "offline") {
-					hits.add("offline");
-					return new Response(null, { status: 503 });
-				}
-				if (id !== name) return new Response(null, { status: 404 });
-				hits.add(id + "/" + resource);
-				const path = new URL(request.url).pathname;
-				if (name === "A" && resource === "sources") {
-					if (path.endsWith("/events")) {
-						// Drop the stream between progress and completion. Reconnection has no replay.
-						const status =
-							++streams === 1
-								? "event: message\ndata: " +
-									JSON.stringify({
-										event: "source-sync-status",
-										data: {
-											mediaSourceId: sourceId,
-											status: "syncing",
-											progress: { processed: 1, total: 2 },
-										},
-									}) +
-									"\n\n"
-								: "";
-						return new Response(status + "event: close\n\n", {
-							headers: { "Content-Type": "text/event-stream" },
-						});
-					}
-					if (path.endsWith("/sources")) {
-						if (streams >= 2) hits.add("A/reconnected");
-						return Response.json([
-							{
-								id: sourceId,
-								name: "Reconnect",
-								type: "local",
-								description: null,
-								connectionInfo: { path: "/fixture" },
-								syncStatus: "idle",
-							},
-						]);
-					}
-				}
-				if (path.endsWith("/content"))
-					return new Response(image, {
-						headers: { "Content-Type": "image/png" },
-					});
-				if (path.endsWith("/jobs/events"))
-					return new Response(
-						"event: message\ndata: " +
-							JSON.stringify({
-								event: "job-cancelled",
-								data: { jobId: name },
-							}) +
-							"\n\nevent: close\n\n",
-						{ headers: { "Content-Type": "text/event-stream" } },
-					);
-				if (resource === "config") return Response.json({ version: "1.0.0" });
-				if (resource === "projects")
-					return Response.json([
-						{
-							id: crypto.randomUUID(),
-							name: id,
-							description: null,
-							createdAt: new Date(),
-							updatedAt: new Date(),
-							archivedAt: null,
-						},
-					]);
-				if (resource === "jobs") return Response.json({ active: 0, failed: 0 });
-				return Response.json([]);
-			},
+export async function seed(
+	client: AppContractClient,
+	directory: string,
+	origin: string,
+	cookie: string,
+) {
+	const path = join(directory, "library");
+	assert.equal((await fetch(origin + "/api/health")).status, 403);
+	const document = await fetch(origin + "/search", { headers: { cookie } });
+	assert.equal(document.status, 200);
+	assert.equal(document.headers.get("referrer-policy"), "same-origin");
+	const policy = document.headers.get("content-security-policy");
+	const nonce = policy?.match(/script-src 'self' 'nonce-([a-f0-9]+)';/)?.[1];
+	assert(nonce, "Expected a per-document script nonce");
+	assert((await document.text()).includes('nonce="' + nonce + '"'));
+	if (!(await client.sources.list()).length) {
+		await writeProbeImage(path, "lagoon");
+		await client.sources.create({
+			name: "Electrobun",
+			type: "local",
+			description: null,
+			connectionInfo: { path },
 		});
-	};
-	const a = await mount("A", 11);
-	const b = await mount("B", 22);
-	const servers = ["A", "B", "offline"].map((id) => ({
-		id,
-		name: id,
-		baseUrl: (id === "A" ? a : b).url.origin + "/" + id + "/api/rpc",
-	}));
-	await Bun.write(
-		join(directory, "tauri-settings.json"),
-		JSON.stringify({
-			serverSettings: { schemaVersion: 1, servers, activeServerId: "A" },
-		}),
+	}
+	const project =
+		(await client.projects.list()).find((item) => item.name === "Electrobun") ??
+		(await client.projects.create({ name: "Electrobun" }));
+	assert.equal(
+		(await client.projects.get({ id: project.id })).name,
+		project.name,
 	);
-	return { hits, stop: () => Promise.all([a.stop(true), b.stop(true)]) };
+	for (let i = 0; i < 60; i++) {
+		const [image] = (
+			await client.media.search({
+				params: { offset: 0, limit: 10, order: "desc" },
+			})
+		).media;
+		if (image?.fileName === "lagoon.png") {
+			const thumbnail = await fetch(
+				origin +
+					mediaThumbnailPath(image.mediaSourceId, image.id, { size: 512 }),
+				{ headers: { cookie } },
+			);
+			if (
+				thumbnail.ok &&
+				thumbnail.headers.get("content-type") === "image/webp" &&
+				(await thumbnail.arrayBuffer()).byteLength
+			) {
+				const ssr = await fetch(origin + "/search", { headers: { cookie } });
+				assert.match(await ssr.text(), /<img\b[^>]*alt="lagoon\.png"/);
+				return { mediaId: image.id, projectId: project.id };
+			}
+			await thumbnail.body?.cancel();
+		}
+		await Bun.sleep(500);
+	}
+	throw new Error("Image indexing timeout");
 }
+
+// The test upstream is this listener without the desktop cookie. Its 403
+// exercises the offline path without depending on an external service.
+export const verifyWebView = `
+(async () => {
+	if (document.documentElement.dataset.hydrated !== "true" || window.probePending) return;
+	const bridge = window.solidImagerDesktop;
+	const phase = sessionStorage.getItem("connectionPhase");
+	if (location.pathname === "/servers" && phase === "add") {
+		const name = document.querySelector("#server-name");
+		const url = document.querySelector("#server-url");
+		if (!name || !url) return;
+		window.probePending = true;
+		// Solid batches signal changes. Submit only after both input events settle.
+		for (const [field,value] of [[name,"Offline"],[url,location.origin]]) {
+			field.focus();
+			field.value = value;
+			field.dispatchEvent(new InputEvent("input",{bubbles:true,composed:true,data:value}));
+			await new Promise(resolve => requestAnimationFrame(resolve));
+		}
+		sessionStorage.setItem("connectionPhase", "remote");
+		name.form.requestSubmit();
+		return;
+	}
+	if (location.pathname === "/servers") {
+		const button = document.querySelector("[data-use-local]");
+		if (!button) return;
+		window.probePending = true;
+		sessionStorage.setItem("connectionPhase", "local");
+		button.click();
+		return;
+	}
+	if (phase === "remote") {
+		window.probePending = true;
+		if ((await bridge.fetch(location.origin + "/api/sources")).status !== 403) throw Error("Unexpected IPC relay response");
+		if ((await fetch("/api/sources")).status !== 403) throw Error("Unexpected HTTP relay response");
+		location.replace("/servers");
+		return;
+	}
+	if (!Array.from(document.images).some(i => i.alt === "lagoon.png" && i.naturalWidth > 0)) return;
+	window.probePending = true;
+	if (phase === "local") {
+		sessionStorage.removeItem("connectionPhase");
+		const key = "solid-imager:ipc-probe";
+		const stored = localStorage.getItem(key);
+		const result = await bridge.fetch(location.origin + "/api/projects" + (stored ? "/" + stored : ""),
+			stored ? {} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:"IPC persistence"})});
+		if (!result.ok) throw Error("IPC project request failed: " + result.status);
+		const project = await result.json();
+		if (project.name !== "IPC persistence" || (stored && stored !== project.id)) throw Error("Incorrect IPC project");
+		if (!stored) {
+			localStorage.setItem(key,project.id);
+			localStorage.setItem("solid-imager:theme","dark");
+		} else if (document.documentElement.dataset.theme !== "dark") throw Error("Theme not restored");
+		await bridge.invoke("ready", {id:project.id,restored:stored !== null});
+		return;
+	}
+	sessionStorage.setItem("connectionPhase", "add");
+	location.replace("/servers");
+})().catch(error => window.solidImagerDesktop.invoke("failed",{error:String(error)}));
+`;

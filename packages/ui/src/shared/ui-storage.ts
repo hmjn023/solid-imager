@@ -1,4 +1,4 @@
-// Electrobun binds a document to one connection before rendering the SPA.
+// Electrobun binds a document to one connection before rendering the Web UI.
 // Web and SSR keep their existing unscoped keys.
 let connectionScope: string | undefined;
 export function bindUiSession(connection?: { id: string; url: string | null }) {

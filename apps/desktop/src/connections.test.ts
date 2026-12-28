@@ -1,5 +1,5 @@
 import { mediaThumbnailPath, mediaContentPath } from "@solid-imager/core/http";
-import { createMediaHandler } from "./media-server";
+
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,10 +92,9 @@ it("pins API traffic to the selected mount and expires old media and event reque
 		action: "connect",
 		expected: settings.servers[0],
 	});
-	const req = new Request(
-		"http://127.0.0.1/token/remote/" + key + "/api/items?x=1",
-		{ headers: { Range: "bytes=0-4", Cookie: "private" } },
-	);
+	const req = new Request("http://127.0.0.1/" + key + "/api/items?x=1", {
+		headers: { Range: "bytes=0-4", Cookie: "private" },
+	});
 	const result = await forward(req, key + "/api/items");
 	expect(result.status).toBe(206);
 	expect(result.headers.get("content-range")).toBe("bytes 0-4/20");
@@ -157,19 +156,13 @@ it("blocks credentials for insecure upstreams even behind a loopback relay", asy
 	}
 });
 
-it("keeps private remote thumbnail caching scoped to successful image requests", async () => {
+it("never reuses a remote response across profile switches", async () => {
 	const { connection, forward } = await setup();
 	await connection({ action: "save", json: JSON.stringify(settings) });
 	const key = await connection({
 		action: "connect",
 		expected: settings.servers[0],
 	});
-	const handler = createMediaHandler(
-		{ getContent: vi.fn(), getThumbnail: vi.fn() },
-		"token",
-		undefined,
-		forward,
-	);
 	const source = crypto.randomUUID();
 	const id = crypto.randomUUID();
 	const thumbnail = mediaThumbnailPath(source, id, {
@@ -192,17 +185,16 @@ it("keeps private remote thumbnail caching scoped to successful image requests",
 					headers: { "content-type": "image/webp", "cache-control": policy },
 				}),
 		);
-		const response = await handler(
-			new Request("http://127.0.0.1/token/remote/" + key + path, {
+		const response = await forward(
+			new Request("http://127.0.0.1/" + key + path, {
 				headers: auth ? { authorization: "Bearer example" } : {},
 			}),
+			key + new URL("http://127.0.0.1" + path).pathname,
 		);
 		return response.headers.get("cache-control");
 	};
-	expect(await read(thumbnail)).toBe(cache);
-	expect(await read(thumbnail, "private, max-age=300")).toBe(
-		"private, max-age=300",
-	);
+	expect(await read(thumbnail)).toBe("no-store");
+	expect(await read(thumbnail, "private, max-age=300")).toBe("no-store");
 	expect(await read(thumbnail, "no-store")).toBe("no-store");
 	expect(await read(thumbnail, cache, 204)).toBe("no-store");
 	expect(await read(thumbnail, cache, 200, true)).toBe("no-store");

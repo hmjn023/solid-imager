@@ -2,8 +2,11 @@ import fs from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-function standalone() {
-	return typeof Bun !== "undefined" && Bun.isStandaloneExecutable;
+function usesStandalonePaths() {
+	return (
+		Boolean(process.env.SOLID_IMAGER_DESKTOP_ORIGIN) ||
+		(typeof Bun !== "undefined" && Bun.isStandaloneExecutable)
+	);
 }
 
 function xdgDirectory(value: string | undefined, fallback: string) {
@@ -20,7 +23,7 @@ function instanceHome() {
 
 export function resolveConfigPath() {
 	if (process.env.CONFIG_PATH) return path.resolve(process.env.CONFIG_PATH);
-	if (standalone()) {
+	if (usesStandalonePaths()) {
 		const root =
 			instanceHome() ?? xdgDirectory(process.env.XDG_CONFIG_HOME, ".config");
 		return path.join(root, "config.json");
@@ -34,7 +37,7 @@ export function resolveConfigPath() {
 
 export function resolvePgliteDirectory() {
 	const configured = process.env.PGLITE_DATA_DIR;
-	if (!standalone()) return configured || path.resolve(".data/pglite");
+	if (!usesStandalonePaths()) return configured || path.resolve(".data/pglite");
 	if (configured?.startsWith("memory://")) return configured;
 	const directory = configured?.replace(/^file:\/\//, "");
 	if (directory && path.isAbsolute(directory)) return directory;
@@ -45,7 +48,7 @@ export function resolvePgliteDirectory() {
 }
 
 export function resolveThumbnailDirectory(directory: string) {
-	if (!standalone() || path.isAbsolute(directory)) return directory;
+	if (!usesStandalonePaths() || path.isAbsolute(directory)) return directory;
 	const home = instanceHome();
 	if (home) return path.resolve(home, directory);
 	const root = xdgDirectory(process.env.XDG_CACHE_HOME, ".cache");

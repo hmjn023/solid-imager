@@ -6,10 +6,39 @@ import { NotFoundScreen } from "@solid-imager/ui/screens/not-found";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { createRouter as createTanStackRouter } from "@tanstack/solid-router";
 import { createServerOnlyFn } from "@tanstack/solid-start";
+import { setResponseHeader } from "@tanstack/solid-start/server";
 import { isServer } from "@solidjs/web";
 import type { ParentProps } from "solid-js";
 import { routeTree } from "#route-tree";
 import type { logger as LoggerInstance } from "@solid-imager/backend/logger";
+
+import { desktopBuild, prepareDesktopDocument } from "./infrastructure/desktop";
+
+if (desktopBuild && !isServer) await prepareDesktopDocument();
+
+// Allow Start's per-request hydration scripts while keeping the WebView's
+// executable content local. Image and media origins match the viewer policies.
+const desktopSsr = createServerOnlyFn(() => {
+	const nonce = crypto.randomUUID().replaceAll("-", "");
+	setResponseHeader("Referrer-Policy", "same-origin");
+	setResponseHeader(
+		"Content-Security-Policy",
+		[
+			"default-src 'none'",
+			`script-src 'self' 'nonce-${nonce}'`,
+			"style-src 'self' 'unsafe-inline'",
+			"img-src 'self' blob: data: https://donmai.us https://*.donmai.us https://pbs.twimg.com https://downloads.fanbox.cc",
+			"media-src 'self' blob: https://donmai.us https://*.donmai.us",
+			"font-src 'self' data:",
+			"connect-src 'self' https:",
+			"worker-src 'self' blob:",
+			"base-uri 'none'",
+			"frame-ancestors 'none'",
+			"form-action 'none'",
+		].join("; "),
+	);
+	return { nonce };
+});
 
 function createAppQueryClient(): QueryClient {
 	const config = createAppQueryClientConfig(isTransientApiError);
@@ -68,6 +97,7 @@ export function getRouter() {
 		// Keep the current screen visible during navigation. The app shell
 		// indicates route loading and each screen owns its data placeholders.
 		return createTanStackRouter({
+			ssr: isServer && desktopBuild ? desktopSsr() : undefined,
 			routeTree,
 			context: { queryClient },
 			scrollRestoration: true,

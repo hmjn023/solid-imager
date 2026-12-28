@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
 	defaultAppWorkers,
 	readPlaywrightSelection,
-	desktopSpaSelection,
 } from "../../../scripts/e2e-arguments";
 
 describe("E2E test selection", () => {
@@ -41,7 +40,7 @@ describe("E2E test selection", () => {
 		const selection = readPlaywrightSelection([
 			"pixiv.responsive.spec.ts:51",
 			"--project",
-			"desktop-spa",
+			"responsive-390",
 			"responsive-*",
 			"--project=desktop",
 			"-g",
@@ -49,30 +48,11 @@ describe("E2E test selection", () => {
 		]);
 		expect(selection).toEqual({
 			files: ["pixiv.responsive.spec.ts:51"],
-			projects: ["desktop-spa", "responsive-*", "desktop"],
+			projects: ["responsive-390", "responsive-*", "desktop"],
 			withoutProjects: ["pixiv.responsive.spec.ts:51", "-g", "viewer"],
 			listOnly: false,
 			hasSelection: true,
 		});
-	});
-
-	it("intersects Desktop SPA-only changes with explicit projects without dropping other options", () => {
-		expect(
-			desktopSpaSelection(readPlaywrightSelection(["--project=desktop"])),
-		).toBeUndefined();
-		expect(
-			desktopSpaSelection(
-				readPlaywrightSelection([
-					"--project",
-					"desktop",
-					"desktop-sp*",
-					"--project=responsive-320",
-					"-g",
-					"reload",
-					"--list",
-				]),
-			),
-		).toEqual(["--project=desktop-spa", "-g", "reload", "--list"]);
 	});
 
 	it("respects an explicit filter even when no file is provided", () => {
@@ -96,11 +76,8 @@ describe("E2E app workers", () => {
 
 	it("does not provision extra databases for serial projects or a single desktop spec", () => {
 		for (const args of [
-			["--project=desktop-spa"],
 			["app-nav.responsive.spec.ts", "--project=responsive-390"],
-			["pixiv.responsive.spec.ts", "--project=desktop-spa"],
 			["search-workspace.spec.ts", "--project=desktop"],
-			["desktop-spa.spec.ts"],
 			["src/tests/e2e/route-reload.spec.ts:28:1", "--reporter", "list"],
 		])
 			expect(defaultAppWorkers("production", args, 8)).toBe(1);
@@ -109,12 +86,12 @@ describe("E2E app workers", () => {
 	it("keeps parallelism for shared specs, file patterns and multiple files", () => {
 		expect(
 			defaultAppWorkers("production", ["search-workspace.spec.ts"], 8),
-		).toBe(2);
+		).toBe(1);
 		for (const args of [
 			["pixiv.responsive.spec.ts", "--project=responsive-*"],
 			["pixiv.responsive.spec.ts", "--project=responsive-390"],
 			["app-nav.responsive.spec.ts:42"],
-			["--project", "desktop-spa", "desktop"],
+			["--project", "responsive-390", "desktop"],
 			["route-reload.spec.ts", "media-http.spec.ts"],
 			[".*search.*"],
 		])

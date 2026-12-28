@@ -17,7 +17,6 @@ COPY packages/backend/package.json packages/backend/
 COPY packages/client/package.json packages/client/
 COPY packages/core/package.json packages/core/
 COPY packages/db/package.json packages/db/
-COPY packages/desktop-spa/package.json packages/desktop-spa/
 COPY packages/i18n/package.json packages/i18n/
 COPY packages/pixiv-client/package.json packages/pixiv-client/
 COPY packages/ui/package.json packages/ui/

@@ -155,7 +155,6 @@
 				"packages/ui/src/screens/jobs/jobs-inspector.tsx",
 				"packages/ui/src/screens/jobs/job-progress.tsx",
 				"packages/ui/src/screens/config-state-screen.tsx",
-				"packages/desktop-spa/src/components/media/thumbnail-image.tsx",
 				"apps/server/src/components/media/thumbnail-image.tsx"
 			],
 			"rules": { "shadcn/require-static-classes": "off" }
@@ -176,6 +175,7 @@
 				"apps/server/src/routes/jobs.tsx",
 				"apps/server/src/routes/manager.tsx",
 				"apps/server/src/routes/search.tsx",
+				"apps/server/src/routes/servers.tsx",
 				"apps/server/src/routes/sources/index.tsx",
 				"apps/server/src/routes/docs/scalar/index.tsx"
 			],

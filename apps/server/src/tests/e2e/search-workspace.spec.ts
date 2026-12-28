@@ -21,11 +21,10 @@ import {
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-// Both projects execute this same scenario through their own route and API adapters.
 test("shared search selection, bulk dialog, copy, move and delete workflows", async ({
 	page,
 	browserHealth,
-}, testInfo) => {
+}) => {
 	// Copy/move/delete and fixture cleanup invalidate the source list while a
 	// previous refresh can still be pending. Only its deliberate abort is allowed.
 	browserHealth.allowRequestFailure(
@@ -133,11 +132,8 @@ test("shared search selection, bulk dialog, copy, move and delete workflows", as
 			await snapshot.json(),
 		);
 		const searchPath = `/search?search=${id}`;
-		await page.goto(
-			testInfo.project.name === "desktop-spa" ? `/#${searchPath}` : searchPath,
-		);
-		if (testInfo.project.name !== "desktop-spa")
-			await waitForAppHydration(page);
+		await page.goto(searchPath);
+		await waitForAppHydration(page);
 		await expect(mediaItem(E2E_PRIMARY_MEDIA_ID)).toBeVisible();
 		await expect(mediaItem(E2E_SIMILAR_MEDIA_ID)).toBeVisible();
 		await mediaItem(E2E_PRIMARY_MEDIA_ID).click({ modifiers: ["Control"] });

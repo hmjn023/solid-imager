@@ -57,17 +57,12 @@ const SCREENS = [
 	{
 		match:
 			/^packages\/ui\/src\/screens\/manager\/character-clustering(?:\.tsx|-start\.tsx|\/)/,
-		specs: [
-			"character-clustering.responsive",
-			"related-media.responsive",
-			"desktop-spa",
-		],
+		specs: ["character-clustering.responsive", "related-media.responsive"],
 	},
 ];
 
 export type ChangedTargets = {
-	app: "all" | "desktop-spa" | string[];
-	fullDesktopSpa?: true;
+	app: "all" | string[];
 	components: "all" | string[];
 };
 
@@ -79,7 +74,6 @@ export function selectChangedTargets(
 	const components = new Set<string>();
 	let allApp = false;
 	let allComponents = false;
-	let desktopSpa = false;
 	for (const file of files) {
 		if (file.startsWith("docs/") || file.endsWith(".md")) continue;
 		// Both the isolated gallery and several app specs load these assets.
@@ -91,12 +85,8 @@ export function selectChangedTargets(
 			allComponents = true;
 			continue;
 		}
-		if (
-			file.startsWith("apps/desktop/") ||
-			file.startsWith("packages/desktop-spa/") ||
-			file.startsWith(`${E2E_DIR}desktop-app/`)
-		) {
-			desktopSpa = true;
+		if (file.startsWith("apps/desktop/")) {
+			allApp = true;
 			continue;
 		}
 		if (
@@ -127,17 +117,11 @@ export function selectChangedTargets(
 		if (!file.startsWith("apps/server/src/") || file.startsWith(E2E_DIR))
 			allComponents = true;
 	}
-	// Unioning a project filter and file filters on the CLI would instead
-	// intersect them. Run all app tests for mixed Desktop SPA and Web changes.
 	const broad =
 		allApp ||
-		(desktopSpa && app.size > 0) ||
 		[...app].some((spec) => !existsSync(resolve(root, "apps/server", spec)));
 	return {
-		app: broad ? "all" : desktopSpa ? "desktop-spa" : [...app],
-		// Mixed changes lose --project=desktop-spa. Keep its coverage independently
-		// without enabling the full Web viewport matrix.
-		...(broad && desktopSpa ? { fullDesktopSpa: true } : {}),
+		app: broad ? "all" : [...app],
 		components: allComponents ? "all" : [...components],
 	};
 }

@@ -107,7 +107,7 @@ export class Report {
 			build: runtime ? "prebuilt" : "production",
 			browser: "",
 			...(suite === "memory" ? memoryPlan(smoke) : {}),
-			...(suite === "web" || suite === "desktop-spa" || suite === "all"
+			...(suite === "web" || suite === "all"
 				? { viewport: "1440x900", motion: "reduce", contexts: smoke ? 1 : 30 }
 				: {}),
 			databaseVersion: "",
