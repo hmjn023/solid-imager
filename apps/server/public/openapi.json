@@ -27147,6 +27147,863 @@
         }
       }
     },
+    "/generation/{id}/import": {
+      "post": {
+        "operationId": "generation.importOutput",
+        "summary": "生成した画像を取り込む",
+        "tags": [
+          "Generation"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "id",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "artifactId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sourceId": {
+                    "type": "string",
+                    "description": "a UUID",
+                    "format": "uuid",
+                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                  }
+                },
+                "required": [
+                  "artifactId",
+                  "sourceId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "mediaId": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    },
+                    "output": {
+                      "type": "object",
+                      "properties": {
+                        "artifactId": {
+                          "type": "string"
+                        },
+                        "batch": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "negative": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "node": {
+                          "type": "string"
+                        },
+                        "positive": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "row": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "seed": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "artifactId",
+                        "batch",
+                        "negative",
+                        "node",
+                        "positive",
+                        "row",
+                        "seed"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "promptId": {
+                      "type": "string"
+                    },
+                    "snapshot": {
+                      "type": "object",
+                      "properties": {
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "loras": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string",
+                                "pattern": "\\S",
+                                "minLength": 1
+                              },
+                              "strength": {
+                                "type": "number"
+                              },
+                              "clipStrength": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "strength"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "negative": {
+                          "type": "string"
+                        },
+                        "positive": {
+                          "type": "string"
+                        },
+                        "references": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "mediaId": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "sourceId": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              }
+                            },
+                            "required": [
+                              "mediaId",
+                              "sourceId"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "revision": {
+                          "type": "string"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "properties": {
+                            "negative": {
+                              "type": "string"
+                            },
+                            "positive": {
+                              "type": "string"
+                            },
+                            "presets": {
+                              "type": "array",
+                              "maxItems": 5,
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "background",
+                                      "character",
+                                      "composition",
+                                      "outfit",
+                                      "style"
+                                    ]
+                                  },
+                                  "loras": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "name": {
+                                          "type": "string",
+                                          "pattern": "\\S",
+                                          "minLength": 1
+                                        },
+                                        "strength": {
+                                          "type": "number"
+                                        },
+                                        "clipStrength": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "strength"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "models": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "\\S",
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "minLength": 1
+                                  },
+                                  "negativePrompt": {
+                                    "type": "string"
+                                  },
+                                  "positivePrompt": {
+                                    "type": "string"
+                                  },
+                                  "references": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "mediaId": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "sourceId": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        }
+                                      },
+                                      "required": [
+                                        "mediaId",
+                                        "sourceId"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "characterId": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  },
+                                  "thumbnail": {
+                                    "type": "object",
+                                    "properties": {
+                                      "mediaId": {
+                                        "type": "string",
+                                        "description": "a UUID",
+                                        "format": "uuid",
+                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                      },
+                                      "sourceId": {
+                                        "type": "string",
+                                        "description": "a UUID",
+                                        "format": "uuid",
+                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                      }
+                                    },
+                                    "required": [
+                                      "mediaId",
+                                      "sourceId"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "kind",
+                                  "loras",
+                                  "models",
+                                  "name",
+                                  "negativePrompt",
+                                  "positivePrompt",
+                                  "references"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "references": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "mediaId": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  },
+                                  "sourceId": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  }
+                                },
+                                "required": [
+                                  "mediaId",
+                                  "sourceId"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "seed": {
+                              "type": "integer",
+                              "maximum": 9007199254740991,
+                              "minimum": 0
+                            },
+                            "useLoras": {
+                              "type": "boolean"
+                            },
+                            "useReferences": {
+                              "type": "boolean"
+                            },
+                            "revision": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "negative",
+                            "positive",
+                            "presets",
+                            "references",
+                            "seed",
+                            "useLoras",
+                            "useReferences"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "changes",
+                        "loras",
+                        "model",
+                        "negative",
+                        "positive",
+                        "references",
+                        "revision",
+                        "settings"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sourceId": {
+                      "type": "string",
+                      "description": "a UUID",
+                      "format": "uuid",
+                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "mediaId",
+                    "output",
+                    "promptId",
+                    "snapshot",
+                    "sourceId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/generation/media/{mediaId}": {
+      "get": {
+        "operationId": "generation.history",
+        "summary": "画像に対応する生成条件を取得",
+        "tags": [
+          "Generation"
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "required": true,
+            "name": "mediaId",
+            "schema": {
+              "type": "string",
+              "description": "a UUID",
+              "format": "uuid",
+              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "output": {
+                          "type": "object",
+                          "properties": {
+                            "artifactId": {
+                              "type": "string"
+                            },
+                            "batch": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "negative": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "node": {
+                              "type": "string"
+                            },
+                            "positive": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "row": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "seed": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "artifactId",
+                            "batch",
+                            "negative",
+                            "node",
+                            "positive",
+                            "row",
+                            "seed"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "promptId": {
+                          "type": "string"
+                        },
+                        "snapshot": {
+                          "type": "object",
+                          "properties": {
+                            "changes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "loras": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "pattern": "\\S",
+                                    "minLength": 1
+                                  },
+                                  "strength": {
+                                    "type": "number"
+                                  },
+                                  "clipStrength": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "name",
+                                  "strength"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "negative": {
+                              "type": "string"
+                            },
+                            "positive": {
+                              "type": "string"
+                            },
+                            "references": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "mediaId": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  },
+                                  "sourceId": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  }
+                                },
+                                "required": [
+                                  "mediaId",
+                                  "sourceId"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "revision": {
+                              "type": "string"
+                            },
+                            "settings": {
+                              "type": "object",
+                              "properties": {
+                                "negative": {
+                                  "type": "string"
+                                },
+                                "positive": {
+                                  "type": "string"
+                                },
+                                "presets": {
+                                  "type": "array",
+                                  "maxItems": 5,
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "description": "a UUID",
+                                        "format": "uuid",
+                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "background",
+                                          "character",
+                                          "composition",
+                                          "outfit",
+                                          "style"
+                                        ]
+                                      },
+                                      "loras": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "name": {
+                                              "type": "string",
+                                              "pattern": "\\S",
+                                              "minLength": 1
+                                            },
+                                            "strength": {
+                                              "type": "number"
+                                            },
+                                            "clipStrength": {
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "name",
+                                            "strength"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "models": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "pattern": "\\S",
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "name": {
+                                        "type": "string",
+                                        "pattern": "\\S",
+                                        "minLength": 1
+                                      },
+                                      "negativePrompt": {
+                                        "type": "string"
+                                      },
+                                      "positivePrompt": {
+                                        "type": "string"
+                                      },
+                                      "references": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "mediaId": {
+                                              "type": "string",
+                                              "description": "a UUID",
+                                              "format": "uuid",
+                                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                            },
+                                            "sourceId": {
+                                              "type": "string",
+                                              "description": "a UUID",
+                                              "format": "uuid",
+                                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                            }
+                                          },
+                                          "required": [
+                                            "mediaId",
+                                            "sourceId"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "characterId": {
+                                        "type": "string",
+                                        "description": "a UUID",
+                                        "format": "uuid",
+                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                      },
+                                      "thumbnail": {
+                                        "type": "object",
+                                        "properties": {
+                                          "mediaId": {
+                                            "type": "string",
+                                            "description": "a UUID",
+                                            "format": "uuid",
+                                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                          },
+                                          "sourceId": {
+                                            "type": "string",
+                                            "description": "a UUID",
+                                            "format": "uuid",
+                                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                          }
+                                        },
+                                        "required": [
+                                          "mediaId",
+                                          "sourceId"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "kind",
+                                      "loras",
+                                      "models",
+                                      "name",
+                                      "negativePrompt",
+                                      "positivePrompt",
+                                      "references"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "references": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "mediaId": {
+                                        "type": "string",
+                                        "description": "a UUID",
+                                        "format": "uuid",
+                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                      },
+                                      "sourceId": {
+                                        "type": "string",
+                                        "description": "a UUID",
+                                        "format": "uuid",
+                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                      }
+                                    },
+                                    "required": [
+                                      "mediaId",
+                                      "sourceId"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "seed": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0
+                                },
+                                "useLoras": {
+                                  "type": "boolean"
+                                },
+                                "useReferences": {
+                                  "type": "boolean"
+                                },
+                                "revision": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "negative",
+                                "positive",
+                                "presets",
+                                "references",
+                                "seed",
+                                "useLoras",
+                                "useReferences"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "changes",
+                            "loras",
+                            "model",
+                            "negative",
+                            "positive",
+                            "references",
+                            "revision",
+                            "settings"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "mediaId",
+                        "output",
+                        "promptId",
+                        "snapshot",
+                        "sourceId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/generation/prepare": {
       "post": {
         "operationId": "generation.prepare",

@@ -1,5 +1,15 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"generation.history": "Generation history",
+	"generation.unavailable": "Unavailable",
+	"generation.row": "Row index (zero-based)",
+	"generation.batch": "Batch index",
+	"generation.seed": "Generation seed",
+	"generation.model": "Generation model",
+	"generation.version": "Workflow revision",
+	"generation.promptId": "Prompt ID",
+	"generation.artifact": "Artifact ID",
+	"generation.submitted": "Submitted positive and negative prompts",
 	"generation.presets": "Generation presets",
 	"generation.description":
 		"Create a preset from this image or edit a saved preset.",

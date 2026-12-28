@@ -1,3 +1,14 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { initServices } from "~/infrastructure/bootstrap";
+import { db } from "@solid-imager/backend/db";
+import {
+	mediaSources,
+	medias,
+	generationPresets,
+} from "@solid-imager/db/schema";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it, vi } from "vitest";
 import { handleApiRequest } from "~/infrastructure/api/http-handler";
@@ -64,6 +75,14 @@ function fakeMcp() {
 		expect(new Headers(init.headers).get("authorization")).toBe(
 			"Bearer only-on-server",
 		);
+		if (url.pathname.startsWith("/artifacts/"))
+			return new Response(
+				Buffer.from(
+					"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+					"base64",
+				),
+				{ headers: { "Content-Type": "image/png" } },
+			);
 		if (typeof init.body !== "string") throw new Error("Expected JSON");
 		const { id, params } = JSON.parse(init.body);
 		const args = params.arguments;
@@ -106,6 +125,12 @@ function fakeMcp() {
 							url: "sensitive",
 							generation: { positive: "a", row_index: 1, seed: "123" },
 						},
+						{
+							node: "100",
+							name: "a.png",
+							artifact_id: "second",
+							generation: { positive: "b", row_index: 2, seed: "124" },
+						},
 					],
 				});
 			default:
@@ -132,7 +157,7 @@ it("keeps the character when swapping outfits and retries with the same request 
 		});
 		expect(prepared.snapshot.positive).toBe("alice, " + outfit + ", sky");
 		const result = await invoke(prepared.id + "/run", {});
-		expect(result.outputs).toMatchObject([
+		expect(result.outputs.slice(0, 1)).toMatchObject([
 			{ artifactId: "out", row: 1, positive: "a" },
 		]);
 		expect(JSON.stringify(result)).not.toContain("sensitive");
@@ -179,4 +204,50 @@ it("rejects unreviewed revisions, missing LoRA and slot overflow before validati
 	}
 	expect(validated).toHaveLength(0);
 	expect(submissions).toHaveLength(0);
+});
+
+it("imports rows in reverse order exactly once and retains the original preset", async () => {
+	initServices();
+	const dir = await mkdtemp(join(tmpdir(), "anima-"));
+	const [source] = await db
+		.insert(mediaSources)
+		.values({
+			type: "local",
+			name: crypto.randomUUID(),
+			connectionInfo: { path: dir },
+		})
+		.returning();
+	const { id, name, kind, ...rest } = preset;
+	await db.insert(generationPresets).values({ id, name, kind, settings: rest });
+	try {
+		fakeMcp();
+		const plan = await invoke("prepare", settings);
+		await invoke(plan.id + "/run", {});
+		await db
+			.update(generationPresets)
+			.set({ name: "changed" })
+			.where(eq(generationPresets.id, id));
+		const get = (artifactId: string) =>
+			invoke(plan.id + "/import", { sourceId: source.id, artifactId });
+		const second = await get("second");
+		const first = await get("out");
+		expect(second.output).toMatchObject({
+			row: 2,
+			positive: "b",
+			seed: "124",
+			negative: null,
+		});
+		expect(first.output).toMatchObject({ row: 1, positive: "a", seed: "123" });
+		expect((await get("second")).mediaId).toBe(second.mediaId);
+		expect(
+			await db.select().from(medias).where(eq(medias.mediaSourceId, source.id)),
+		).toHaveLength(2);
+		await db.delete(generationPresets).where(eq(generationPresets.id, id));
+		const history = await invoke("media/" + first.mediaId);
+		expect(history.snapshot.settings.presets[0]).toEqual(preset);
+		expect(JSON.stringify(history)).not.toMatch(/sensitive|only-on-server/);
+	} finally {
+		await db.delete(mediaSources).where(eq(mediaSources.id, source.id));
+		await rm(dir, { recursive: true, force: true });
+	}
 });
