@@ -860,3 +860,22 @@ it("bounds aggregate replacement work across a shared primitive and multiple con
 	expect(tags.length).toBeLessThan(12);
 	expect(tags.every((tag) => tag.name.length === 4096)).toBe(true);
 });
+
+it.each(["CLIPTextEncode", "CR Combine Prompt"])(
+	"shares the %s extraction limit across PNG comments",
+	(class_type) => {
+		const comments = Array.from({ length: 12 }, (_, i) => ({
+			keyword: "prompt",
+			text: JSON.stringify({
+				out: {
+					class_type,
+					inputs: { text: String.fromCharCode(97 + i).repeat(65536) },
+				},
+			}),
+		}));
+		const result = extractDataFromComments(comments);
+		expect(result.tags).toHaveLength(8);
+		expect(result.prompt).toBe(comments.at(-1)?.text);
+		expect(extractDataFromComments(comments.slice(-1)).tags).toHaveLength(1);
+	},
+);
