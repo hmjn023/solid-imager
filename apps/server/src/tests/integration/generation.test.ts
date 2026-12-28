@@ -1,3 +1,4 @@
+import { MediaService } from "@solid-imager/backend/services/media-service";
 import { recoverMediaPublications } from "@solid-imager/backend/services/recover-media-publications";
 import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -321,6 +322,22 @@ it("publishes only one file for competing destination sources", async () => {
 			),
 		);
 		expect(rows.flat()).toHaveLength(1);
+		const sourceId = results[0].sourceId;
+		const targetId = sources[0].id === sourceId ? sources[1].id : sources[0].id;
+		const original = results[0].mediaId;
+		const copy = await MediaService.copyMedia(original, targetId);
+		expect(await invoke("media/" + copy.media.id)).toBeNull();
+		const moved = await MediaService.moveMedia(original, targetId);
+		expect(await invoke("media/" + original)).toBeNull();
+		expect(await invoke("media/" + moved.media.id)).toMatchObject({
+			id: plan.id,
+			sourceId: targetId,
+			output: results[0].output,
+		});
+		expect(
+			(await invoke(plan.id + "/import", { sourceId, artifactId: "out" }))
+				.mediaId,
+		).toBe(moved.media.id);
 	} finally {
 		for (const source of sources)
 			await db.delete(mediaSources).where(eq(mediaSources.id, source.id));

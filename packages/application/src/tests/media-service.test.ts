@@ -149,6 +149,7 @@ describe("MediaService Unit Tests", () => {
 			deferredActionExecutor: { execute: vi.fn() },
 			mediaContextProcessor,
 			copyMediaRegions: vi.fn(),
+			moveGenerationHistory: vi.fn(),
 		});
 	});
 
