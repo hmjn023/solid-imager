@@ -19,6 +19,7 @@ import { notifySource } from "../../events/state-notifications";
 import { logger } from "../../logger";
 import {
 	createMediaFileResponse,
+	createPsdPreviewResponse,
 	mediaFileSandbox,
 } from "../../http/media-file-response";
 import { BulkOperationService } from "../../services/bulk-operation-service";
@@ -82,14 +83,12 @@ async function mediaFileResponse(
 			preview === "png" &&
 			media.contentType === "image/vnd.adobe.photoshop"
 		) {
-			const png = await renderPsd(media.file.size, () =>
-				webReadableToNodeStream(media.file.stream()),
-			);
-			return createMediaFileResponse(
-				request,
-				new Blob([new Uint8Array(png)]),
-				"image/png",
-			);
+			return await createPsdPreviewResponse(request, media, async () => {
+				const png = await renderPsd(media.file.size, () =>
+					webReadableToNodeStream(media.file.stream()),
+				);
+				return new Blob([new Uint8Array(png)]);
+			});
 		}
 		const accelerationPath = await mediaAccelerationPath(
 			media.filePath,

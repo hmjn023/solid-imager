@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { createMediaFileResponse } from "@solid-imager/backend/http/media-file-response";
+import { describe, expect, it, vi } from "vitest";
+import {
+	createMediaFileResponse,
+	createPsdPreviewResponse,
+} from "@solid-imager/backend/http/media-file-response";
 
 const fixture = new Blob(["0123456789"], { type: "video/mp4" });
 
@@ -141,5 +144,59 @@ describe("media file HTTP responses", () => {
 		expect(response.headers.get("Content-Length")).toBe("10");
 		expect(response.headers.get("Content-Type")).toBe("video/mp4");
 		expect(await response.text()).toBe("");
+	});
+});
+
+describe("PSD preview caching", () => {
+	it.each(["GET", "HEAD"])(
+		"revalidates %s before decoding and closes the unused source",
+		async (method) => {
+			const source = {
+				revision: { etag: '"original-1"' },
+				close: vi.fn(async () => {}),
+			};
+			const render = vi.fn(async () => new Blob(["preview"]));
+			const initial = await createPsdPreviewResponse(request(), source, render);
+			const etag = initial.headers.get("ETag");
+			expect(etag).toBeTruthy();
+			expect(etag).not.toBe(source.revision.etag);
+			expect(initial.headers.get("Cache-Control")).toBe("private, no-cache");
+			expect(initial.headers.get("Content-Type")).toBe("image/png");
+			expect(await initial.text()).toBe("preview");
+			const cached = await createPsdPreviewResponse(
+				request(
+					{ "If-None-Match": `"other", W/${etag}`, Range: "bytes=0-3" },
+					method,
+				),
+				source,
+				render,
+			);
+			expect(cached.status).toBe(304);
+			expect(cached.body).toBeNull();
+			expect(cached.headers.get("ETag")).toBe(etag);
+			expect(cached.headers.get("Cache-Control")).toBe("private, no-cache");
+			expect(source.close).toHaveBeenCalledTimes(1);
+			expect(render).toHaveBeenCalledTimes(1);
+		},
+	);
+
+	it("regenerates the PNG when the source revision changes", async () => {
+		const source = {
+			revision: { etag: '"original-1"' },
+			close: vi.fn(async () => {}),
+		};
+		const render = vi.fn(async () => new Blob(["preview"]));
+		const first = await createPsdPreviewResponse(request(), source, render);
+		const etag = first.headers.get("ETag") ?? "";
+		source.revision.etag = '"original-2"';
+		const updated = await createPsdPreviewResponse(
+			request({ "If-None-Match": etag, "If-Range": etag, Range: "bytes=0-3" }),
+			source,
+			render,
+		);
+		expect(updated.status).toBe(200);
+		expect(updated.headers.get("ETag")).not.toBe(etag);
+		expect(await updated.text()).toBe("preview");
+		expect(render).toHaveBeenCalledTimes(2);
 	});
 });
