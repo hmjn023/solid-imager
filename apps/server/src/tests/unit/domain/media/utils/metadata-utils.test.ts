@@ -473,3 +473,208 @@ describe("ComfyUI metadata", () => {
 		});
 	});
 });
+
+describe("ComfyUI prompt recovery", () => {
+	function read(graph: object) {
+		return extractDataFromComments([
+			{ keyword: "prompt", text: JSON.stringify(graph) },
+		]).tags;
+	}
+
+	it("repairs Python numbers outside quoted strings and preserves the source", () => {
+		const text = String.raw`{"1":{"class_type":"Poser3D","inputs":{},"is_changed":[NaN],"other":[Infinity,-Infinity]},"2":{"class_type":"CLIPTextEncode","inputs":{"text":"NaN, \"Infinity\", cat"}}}`;
+		const result = extractDataFromComments([{ keyword: "prompt", text }]);
+		expect(result.prompt).toBe(text);
+		expect(result.workflow).toMatchObject({
+			1: { is_changed: [null], other: [null, null] },
+			2: { inputs: { text: 'NaN, "Infinity", cat' } },
+		});
+		expect(result.tags.map((tag) => tag.name)).toEqual([
+			"NaN",
+			"Infinity",
+			"cat",
+		]);
+	});
+
+	it("retains an independent workflow when the prompt cannot be repaired", () => {
+		const workflow = {
+			nodes: [{ type: "CLIPTextEncode", widgets_values: ["sky"] }],
+		};
+		const result = extractDataFromComments([
+			{ keyword: "workflow", text: JSON.stringify(workflow) },
+			{ keyword: "prompt", text: '{"broken":[NaN, invalid]}' },
+		]);
+		expect(result.workflow).toEqual(workflow);
+		expect(result.tags).toEqual([{ name: "sky", type: "positive" }]);
+	});
+
+	it("follows the selected branch, join order, replacement and sampler polarity", () => {
+		expect(
+			read({
+				1: {
+					class_type: "PrimitiveStringMultiline",
+					inputs: { value: "red coat" },
+				},
+				2: {
+					class_type: "LazySwitchKJ",
+					inputs: { switch: false, on_false: ["1", 0], on_true: "unselected" },
+				},
+				3: {
+					class_type: "JoinStringMulti",
+					inputs: {
+						inputcount: 2,
+						string_2: ["2", 0],
+						string_1: "solo",
+						string_3: "unused",
+						delimiter: ", ",
+					},
+				},
+				4: {
+					class_type: "RegexReplace",
+					inputs: { string: ["3", 0], regex_pattern: "red", replace: "blue" },
+				},
+				5: {
+					class_type: "Anima38BV2Prompt",
+					inputs: { prompt: ["4", 0], model: "ignored" },
+				},
+				6: { class_type: "CLIPTextEncode", inputs: { text: "blur" } },
+				7: {
+					class_type: "KSampler",
+					inputs: { positive: ["5", 0], negative: ["6", 0] },
+				},
+			}),
+		).toEqual([
+			{ name: "solo", type: "positive" },
+			{ name: "blue_coat", type: "positive" },
+			{ name: "blur", type: "negative" },
+		]);
+	});
+
+	it("resolves tuple and object UI links without reading stale text", () => {
+		const graph = {
+			nodes: [
+				{
+					id: 1,
+					type: "PrimitiveStringMultiline",
+					widgets_values: ["blue   sky"],
+				},
+				{
+					id: 2,
+					type: "LazySwitchKJ",
+					widgets_values: [true],
+					inputs: [{ name: "on_true", link: 1 }],
+				},
+				{
+					id: 3,
+					type: "JoinStringMulti",
+					widgets_values: [2, ", ", false],
+					inputs: [
+						{ name: "string_1", link: 2 },
+						{ name: "string_2", link: 3 },
+					],
+				},
+				{
+					id: 4,
+					type: "RegexReplace",
+					widgets_values: ["draft", "\\s+", " "],
+					inputs: [{ name: "string", link: 4 }],
+				},
+				{
+					id: 5,
+					type: "CLIPTextEncode",
+					widgets_values: ["draft"],
+					inputs: [{ name: "text", link: 5 }],
+				},
+				{ id: 6, type: "PrimitiveStringMultiline", widgets_values: ["clouds"] },
+				{
+					id: 7,
+					type: "Anima38BV2Prompt",
+					title: "Negative",
+					inputs: [{ name: "prompt", link: 6 }],
+				},
+			],
+			links: [
+				[1, 1, 0, 2, 0, "STRING"],
+				[2, 2, 0, 3, 0, "STRING"],
+				[3, 6, 0, 3, 1, "STRING"],
+				[4, 3, 0, 4, 0, "STRING"],
+				{
+					id: 5,
+					origin_id: 4,
+					origin_slot: "0",
+					target_id: 5,
+					target_slot: 0,
+					type: "STRING",
+				},
+				[6, 6, 0, 7, 0, "STRING"],
+			],
+		};
+		expect(read(graph)).toEqual([
+			{ name: "blue_sky", type: "positive" },
+			{ name: "clouds", type: "positive" },
+			{ name: "clouds", type: "negative" },
+		]);
+		const result = extractDataFromComments([
+			{ keyword: "workflow", text: JSON.stringify(graph) },
+			{
+				keyword: "prompt",
+				text: JSON.stringify({
+					1: { class_type: "Anima38BV2Prompt", inputs: { prompt: "row two" } },
+				}),
+			},
+		]);
+		expect(result.tags).toEqual([{ name: "row_two", type: "positive" }]);
+	});
+
+	it.each([", ", " "])(
+		"only recovers complete tags around an unresolved row with delimiter %j",
+		(delimiter) => {
+			const tags = read({
+				1: {
+					class_type: "CR Prompt List",
+					inputs: { multiline_text: "red dress\nblue coat" },
+				},
+				2: {
+					class_type: "JoinStringMulti",
+					inputs: {
+						inputcount: 2,
+						string_1: "solo",
+						string_2: ["1", 0],
+						delimiter,
+					},
+				},
+				3: { class_type: "CLIPTextEncode", inputs: { text: ["2", 0] } },
+			});
+			expect(tags).toEqual(
+				delimiter === ", " ? [{ name: "solo", type: "positive" }] : [],
+			);
+		},
+	);
+
+	it.each([
+		{
+			class_type: "LazySwitchKJ",
+			inputs: { switch: true, on_true: ["1", 0], on_false: "inactive" },
+		},
+		{
+			class_type: "LazySwitchKJ",
+			inputs: { switch: ["9", 0], on_true: "a", on_false: "b" },
+		},
+		{
+			class_type: "CR Prompt List",
+			inputs: { multiline_text: "row one\nrow two" },
+		},
+		{ class_type: "Unknown", inputs: { value: "guess" } },
+		{
+			class_type: "RegexReplace",
+			inputs: { string: "abc", regex_pattern: "(a+)+$", replace: "unsafe" },
+		},
+	])("skips unresolved $class_type", (node) => {
+		expect(
+			read({
+				1: node,
+				2: { class_type: "CLIPTextEncode", inputs: { text: ["1", 0] } },
+			}),
+		).toEqual([]);
+	});
+});

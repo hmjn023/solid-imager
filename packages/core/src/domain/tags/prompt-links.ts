@@ -1,0 +1,241 @@
+import type { UiGraph } from "./schemas";
+
+type Inputs = Record<string, unknown>;
+type PromptNode = {
+	id?: string;
+	type: string;
+	inputs: Inputs;
+	title?: string;
+};
+
+export function isTextEncoder(type: string) {
+	return type === "CLIPTextEncode" || type === "Anima38BV2Prompt";
+}
+
+const WIDGET_NAMES = new Map([
+	["PrimitiveStringMultiline", ["value"]],
+	["PrimitiveBoolean", ["value"]],
+	["LazySwitchKJ", ["switch"]],
+	["JoinStringMulti", ["inputcount", "delimiter", "return_list"]],
+	[
+		"RegexReplace",
+		[
+			"string",
+			"regex_pattern",
+			"replace",
+			"case_insensitive",
+			"multiline",
+			"dotall",
+			"count",
+		],
+	],
+	["CLIPTextEncode", ["text"]],
+	["Anima38BV2Prompt", ["prompt"]],
+]);
+
+export function uiPromptNodes(graph: UiGraph): PromptNode[] {
+	const links = new Map<
+		string,
+		{ source: unknown; target: string; slot: number }
+	>();
+	for (const link of graph.links ?? []) {
+		const [id, origin, output, target, slot] = Array.isArray(link)
+			? link
+			: [
+					link.id,
+					link.origin_id,
+					link.origin_slot,
+					link.target_id,
+					link.target_slot,
+				];
+		links.set(String(id), {
+			source: [origin, output],
+			target: String(target),
+			slot: Number(slot),
+		});
+	}
+	return graph.nodes
+		.filter((node) => node.mode !== 2 && node.mode !== 4)
+		.map((node) => {
+			const id = node.id?.toString();
+			const widgets = node.widgets_values;
+			const inputs: Inputs = Array.isArray(widgets)
+				? Object.fromEntries(
+						(WIDGET_NAMES.get(node.type) ?? []).map((name, index) => [
+							name,
+							widgets[index],
+						]),
+					)
+				: { ...widgets };
+			if (Array.isArray(node.inputs)) {
+				for (const [index, input] of node.inputs.entries()) {
+					if (input.link == null) continue;
+					const link = links.get(String(input.link));
+					// A broken link still overrides the saved widget draft.
+					inputs[input.name] =
+						link && link.target === id && link.slot === index
+							? link.source
+							: null;
+				}
+			} else Object.assign(inputs, node.inputs);
+			return {
+				id,
+				type: node.type,
+				title: node.title ?? node._meta?.title,
+				inputs,
+			};
+		});
+}
+
+function sourceId(value: unknown) {
+	if (
+		!Array.isArray(value) ||
+		value.length !== 2 ||
+		(value[1] !== 0 && value[1] !== "0")
+	)
+		return;
+	if (typeof value[0] === "number" || typeof value[0] === "string")
+		return String(value[0]);
+}
+
+// PNG metadata is untrusted. Only run fixed patterns or escaped literal searches,
+// never arbitrary Python regexes. Bound intermediate expansion in shared graphs.
+const MAX_LENGTH = 65536;
+function replaceText(inputs: Inputs, text: string) {
+	const {
+		regex_pattern: pattern,
+		replace,
+		count = 0,
+		case_insensitive: ignoreCase = true,
+	} = inputs;
+	if (
+		typeof pattern !== "string" ||
+		!pattern ||
+		typeof replace !== "string" ||
+		replace.includes("\\") ||
+		typeof count !== "number" ||
+		!Number.isInteger(count) ||
+		count < 0 ||
+		typeof ignoreCase !== "boolean"
+	)
+		return;
+	const flags = ignoreCase ? "gi" : "g";
+	let regex: RegExp;
+	if (pattern === "\\s+") regex = /\s+/g;
+	else if (pattern === ",+") regex = /,+/g;
+	else if (pattern === ",\\s*") regex = /,\s*/g;
+	else if (pattern.length <= 256 && !/[.*+?^${}()|[\]\\]/.test(pattern))
+		regex = new RegExp(pattern, flags);
+	else return;
+	let result = "";
+	let start = 0;
+	let matches = 0;
+	for (const match of text.matchAll(regex)) {
+		result += text.slice(start, match.index) + replace;
+		if (result.length > MAX_LENGTH) return;
+		start = match.index + match[0].length;
+		if (++matches === count) break;
+	}
+	return result + text.slice(start);
+}
+
+export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
+	const byId = new Map<string, PromptNode>();
+	const negative = new Set<string>();
+	const positive = new Set<string>();
+	for (const node of nodes) {
+		if (node.id != null) byId.set(node.id, node);
+		const neg = sourceId(node.inputs.negative);
+		const pos = sourceId(node.inputs.positive);
+		if (neg) negative.add(neg);
+		if (pos) positive.add(pos);
+	}
+
+	const cache = new Map<string, string | boolean | undefined>();
+	function resolve(
+		value: unknown,
+		depth: number,
+	): string | boolean | undefined {
+		if (
+			typeof value === "boolean" ||
+			(typeof value === "string" && value.length <= MAX_LENGTH)
+		)
+			return value;
+		const id = sourceId(value);
+		if (!id || depth >= 64) return;
+		if (cache.has(id)) return cache.get(id);
+		const node = byId.get(id);
+		if (!node) return;
+		cache.set(id, undefined); // Break cycles, including indirect switches.
+		const result = evaluate(node, depth + 1);
+		if (typeof result === "string" && result.length > MAX_LENGTH) return;
+		cache.set(id, result);
+		return result;
+	}
+
+	function evaluate({ type, inputs }: PromptNode, depth: number) {
+		const read = (name: string) => resolve(inputs[name], depth);
+		switch (type) {
+			case "PrimitiveStringMultiline":
+			case "PrimitiveBoolean":
+				return read("value");
+			case "LazySwitchKJ": {
+				const enabled = read("switch");
+				if (typeof enabled !== "boolean") return;
+				return read(enabled ? "on_true" : "on_false");
+			}
+			case "JoinStringMulti": {
+				const { inputcount: count } = inputs;
+				if (
+					inputs.return_list ||
+					typeof count !== "number" ||
+					!Number.isInteger(count) ||
+					count < 1 ||
+					count > 1000
+				)
+					return;
+				const delimiter =
+					inputs.delimiter === undefined ? " " : read("delimiter");
+				if (typeof delimiter !== "string") return;
+				let result = "";
+				for (let i = 1; i <= count; i++) {
+					const name = "string_" + i;
+					if (i > 1 && !(name in inputs)) continue;
+					const part = read(name);
+					if (typeof part !== "string") {
+						// A comma separates complete tags even when a list row is unknown.
+						if (delimiter.trim() === ",") continue;
+						return;
+					}
+					if (part) result += (i > 1 ? delimiter : "") + part;
+					if (result.length > MAX_LENGTH) return;
+				}
+				return result;
+			}
+			case "RegexReplace": {
+				const text = read("string");
+				if (typeof text === "string") return replaceText(inputs, text);
+				return;
+			}
+			// CR Prompt List has no unambiguous row in the saved graph.
+			default:
+				return;
+		}
+	}
+
+	for (const { id, type, inputs, title } of nodes) {
+		if (!types.includes(type)) continue;
+		if (!isTextEncoder(type)) continue;
+		const value = resolve(
+			type === "CLIPTextEncode" ? inputs.text : inputs.prompt,
+			0,
+		);
+		if (typeof value !== "string") continue;
+		if (id && positive.has(id))
+			yield { value, title, polarity: "positive" as const };
+		if (id && negative.has(id))
+			yield { value, title, polarity: "negative" as const };
+		if (!id || (!positive.has(id) && !negative.has(id)))
+			yield { value, title, polarity: undefined };
+	}
+}

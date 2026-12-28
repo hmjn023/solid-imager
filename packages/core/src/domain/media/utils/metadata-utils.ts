@@ -13,9 +13,36 @@ import {
 } from "../../tags/schemas";
 import { isRecord } from "../../../utils/type-guards";
 
+// Python's JSON encoder permits non-finite numbers in e.g. Poser3D is_changed.
+// Keep the raw PNG comment intact and retry only after strict parsing fails.
+function parseComfyJson(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		let quoted = false;
+		let start = 0;
+		let repaired = "";
+		const number = /(?:NaN|-?Infinity)(?=[\s,}\]])/y;
+		for (let i = 0; i < text.length; i++) {
+			if (quoted && text[i] === "\\") {
+				i++;
+			} else if (text[i] === '"') {
+				quoted = !quoted;
+			} else if (!quoted && /[NI-]/.test(text.charAt(i))) {
+				number.lastIndex = i;
+				if (!number.test(text)) continue;
+				repaired += text.slice(start, i) + "null";
+				start = number.lastIndex;
+				i = start - 1;
+			}
+		}
+		return start ? JSON.parse(repaired + text.slice(start)) : null;
+	}
+}
+
 function parseWorkflow(text: string): Workflow | null {
 	try {
-		const value: unknown = JSON.parse(text);
+		const value = parseComfyJson(text);
 		if (!isRecord(value)) return null;
 		const parsed = workflowSchema(value);
 		if (!(parsed instanceof type.errors)) return parsed;
