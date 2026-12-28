@@ -13,6 +13,7 @@ export function isTextEncoder(type: string) {
 }
 
 const WIDGET_NAMES = new Map([
+	["PrimitiveString", ["value"]],
 	["PrimitiveStringMultiline", ["value"]],
 	["PrimitiveBoolean", ["value"]],
 	["LazySwitchKJ", ["switch"]],
@@ -119,6 +120,21 @@ function replaceText(inputs: Inputs, text: string) {
 		typeof ignoreCase !== "boolean"
 	)
 		return;
+	// Stack node 98. Trim from both ends explicitly to avoid quadratic
+	// backtracking on a long, non-trailing run of whitespace.
+	if (
+		pattern === String.raw`^[,\s]+|[,\s]+$|,[ \t]*(?=,|\n)` &&
+		replace === "" &&
+		count === 0 &&
+		!inputs.multiline
+	) {
+		let end = text.length;
+		while (end && /[,\s]/.test(text.charAt(end - 1))) end--;
+		return text
+			.slice(0, end)
+			.replace(/^[,\s]+/, "")
+			.replace(/,[ \t]*(?=,|\n)/g, "");
+	}
 	const flags = ignoreCase ? "gi" : "g";
 	let regex: RegExp;
 	if (pattern === "\\s+") regex = /\s+/g;
@@ -151,11 +167,10 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 		if (pos) positive.add(pos);
 	}
 
-	const cache = new Map<string, string | boolean | undefined>();
-	function resolve(
-		value: unknown,
-		depth: number,
-	): string | boolean | undefined {
+	// Only a terminal encoder can consume complete tags from a partial join.
+	type Resolved = string | boolean | { partial: string } | undefined;
+	const cache = new Map<string, Resolved>();
+	function resolve(value: unknown, depth: number): Resolved {
 		if (
 			typeof value === "boolean" ||
 			(typeof value === "string" && value.length <= MAX_LENGTH)
@@ -176,6 +191,7 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 	function evaluate({ type, inputs }: PromptNode, depth: number) {
 		const read = (name: string) => resolve(inputs[name], depth);
 		switch (type) {
+			case "PrimitiveString":
 			case "PrimitiveStringMultiline":
 			case "PrimitiveBoolean":
 				return read("value");
@@ -198,19 +214,23 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 					inputs.delimiter === undefined ? " " : read("delimiter");
 				if (typeof delimiter !== "string") return;
 				let result = "";
+				let partial = false;
 				for (let i = 1; i <= count; i++) {
 					const name = "string_" + i;
 					if (i > 1 && !(name in inputs)) continue;
 					const part = read(name);
 					if (typeof part !== "string") {
 						// A comma separates complete tags even when a list row is unknown.
-						if (delimiter.trim() === ",") continue;
+						if (delimiter.trim() === ",") {
+							partial = true;
+							continue;
+						}
 						return;
 					}
 					if (part) result += (i > 1 ? delimiter : "") + part;
 					if (result.length > MAX_LENGTH) return;
 				}
-				return result;
+				return partial ? { partial: result } : result;
 			}
 			case "RegexReplace": {
 				const text = read("string");
@@ -226,10 +246,11 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 	for (const { id, type, inputs, title } of nodes) {
 		if (!types.includes(type)) continue;
 		if (!isTextEncoder(type)) continue;
-		const value = resolve(
+		const resolved = resolve(
 			type === "CLIPTextEncode" ? inputs.text : inputs.prompt,
 			0,
 		);
+		const value = typeof resolved === "object" ? resolved.partial : resolved;
 		if (typeof value !== "string") continue;
 		if (id && positive.has(id))
 			yield { value, title, polarity: "positive" as const };

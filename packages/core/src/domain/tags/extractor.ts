@@ -47,7 +47,7 @@ export function processWidgetValueTags(
 	const newNegativeTags: string[] = [];
 
 	if (typeof widgetValue === "string") {
-		const parts = widgetValue.split(",");
+		const parts = widgetValue.split(/[,\r\n]/);
 		const processedTags: string[] = [];
 
 		for (const part of parts) {

@@ -678,3 +678,160 @@ describe("ComfyUI prompt recovery", () => {
 		).toEqual([]);
 	});
 });
+
+describe("Anima Studio Stack text path", () => {
+	const cleanup = String.raw`^[,\s]+|[,\s]+$|,[ \t]*(?=,|\n)`;
+	function tags(graph: object) {
+		return extractDataFromComments([
+			{ keyword: "prompt", text: JSON.stringify(graph) },
+		]).tags;
+	}
+	it.each([false, true])(
+		"keeps positive and negative prompts with supplemental text enabled=%s",
+		(enabled) => {
+			const api = {
+				90: {
+					class_type: "PrimitiveStringMultiline",
+					inputs: { value: " ,cat,  , coat, " },
+				},
+				91: {
+					class_type: "PrimitiveStringMultiline",
+					inputs: { value: "sky, clouds" },
+				},
+				110: { class_type: "PrimitiveString", inputs: { value: "" } },
+				96: {
+					class_type: "LazySwitchKJ",
+					inputs: { switch: enabled, on_false: ["110", 0], on_true: ["91", 0] },
+				},
+				97: {
+					class_type: "JoinStringMulti",
+					inputs: {
+						inputcount: 2,
+						string_1: ["90", 0],
+						string_2: ["96", 0],
+						delimiter: "\n",
+						return_list: false,
+					},
+				},
+				98: {
+					class_type: "RegexReplace",
+					inputs: {
+						string: ["97", 0],
+						regex_pattern: cleanup,
+						replace: "",
+						count: 0,
+					},
+				},
+				99: { class_type: "Anima38BV2Prompt", inputs: { prompt: ["98", 0] } },
+				100: {
+					class_type: "CLIPTextEncode",
+					inputs: { text: "blur" },
+					_meta: { title: "Negative" },
+				},
+			};
+			const expected = [
+				...(enabled ? ["cat", "coat", "sky", "clouds"] : ["cat", "coat"]).map(
+					(name) => ({ name, type: "positive" }),
+				),
+				{ name: "blur", type: "negative" },
+			];
+			expect(tags(api)).toEqual(expected);
+			const nodes = [
+				{
+					id: 90,
+					type: "PrimitiveStringMultiline",
+					widgets_values: [api[90].inputs.value],
+				},
+				{
+					id: 91,
+					type: "PrimitiveStringMultiline",
+					widgets_values: [api[91].inputs.value],
+				},
+				{ id: 110, type: "PrimitiveString", widgets_values: [""] },
+				{
+					id: 96,
+					type: "LazySwitchKJ",
+					widgets_values: [enabled],
+					inputs: [
+						{ name: "on_false", link: 1 },
+						{ name: "on_true", link: 2 },
+					],
+				},
+				{
+					id: 97,
+					type: "JoinStringMulti",
+					widgets_values: [2, "\n", false],
+					inputs: [
+						{ name: "string_1", link: 3 },
+						{ name: "string_2", link: 4 },
+					],
+				},
+				{
+					id: 98,
+					type: "RegexReplace",
+					widgets_values: ["", cleanup, "", true, false, false, 0],
+					inputs: [{ name: "string", link: 5 }],
+				},
+				{
+					id: 99,
+					type: "Anima38BV2Prompt",
+					inputs: [{ name: "prompt", link: 6 }],
+				},
+				{
+					id: 100,
+					type: "CLIPTextEncode",
+					widgets_values: ["blur"],
+					title: "Negative",
+				},
+			];
+			expect(
+				tags({
+					nodes,
+					links: [
+						[1, 110, 0, 96, 0, "STRING"],
+						[2, 91, 0, 96, 1, "STRING"],
+						[3, 90, 0, 97, 0, "STRING"],
+						[4, 96, 0, 97, 1, "STRING"],
+						[5, 97, 0, 98, 0, "STRING"],
+						[6, 98, 0, 99, 0, "STRING"],
+					],
+				}),
+			).toEqual(expected);
+		},
+	);
+	it.each([
+		{
+			class_type: "JoinStringMulti",
+			inputs: {
+				inputcount: 2,
+				string_1: ["2", 0],
+				string_2: " ears",
+				delimiter: "",
+			},
+		},
+		{
+			class_type: "RegexReplace",
+			inputs: { string: ["2", 0], regex_pattern: "cat", replace: "dog" },
+		},
+	])(
+		"does not fabricate tags through $class_type after an unknown row",
+		(node) => {
+			expect(
+				tags({
+					1: { class_type: "CR Prompt List", inputs: {} },
+					2: {
+						class_type: "JoinStringMulti",
+						inputs: {
+							inputcount: 2,
+							string_1: "cat",
+							string_2: ["1", 0],
+							delimiter: ",",
+						},
+					},
+					3: node,
+					4: { class_type: "CLIPTextEncode", inputs: { text: ["3", 0] } },
+				}),
+			).toEqual([]);
+		},
+	);
+});
