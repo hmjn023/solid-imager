@@ -835,3 +835,28 @@ describe("Anima Studio Stack text path", () => {
 		},
 	);
 });
+
+it("bounds aggregate replacement work across a shared primitive and multiple consumers", () => {
+	const graph: Record<string, object> = {
+		source: {
+			class_type: "PrimitiveString",
+			inputs: { value: "x".repeat(4096) },
+		},
+	};
+	for (let i = 0; i < 12; i++) {
+		graph["replace" + i] = {
+			class_type: "RegexReplace",
+			inputs: { string: ["source", 0], regex_pattern: "x", replace: String(i) },
+		};
+		graph["out" + i] = {
+			class_type: "CLIPTextEncode",
+			inputs: { text: ["replace" + i, 0] },
+		};
+	}
+	const { tags } = extractDataFromComments([
+		{ keyword: "prompt", text: JSON.stringify(graph) },
+	]);
+	expect(tags.length).toBeGreaterThan(0);
+	expect(tags.length).toBeLessThan(12);
+	expect(tags.every((tag) => tag.name.length === 4096)).toBe(true);
+});
