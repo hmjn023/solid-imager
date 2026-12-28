@@ -1,3 +1,4 @@
+import { bindJsonb } from "../jsonb";
 import {
 	generationPresetData,
 	type GenerationPresetData,
@@ -13,7 +14,12 @@ function columns({
 	characterId,
 	...settings
 }: GenerationPresetData) {
-	return { name, kind, characterId: characterId ?? null, settings };
+	return {
+		name,
+		kind,
+		characterId: characterId ?? null,
+		settings: bindJsonb(settings),
+	};
 }
 
 export function createGenerationPresetRepository(

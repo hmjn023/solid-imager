@@ -1,3 +1,4 @@
+import { bindJsonb } from "@solid-imager/db";
 import { createHash } from "node:crypto";
 import { eq, and } from "drizzle-orm";
 import {
@@ -98,7 +99,12 @@ export async function importOutput(
 	}
 	await getExecutor()
 		.insert(generationArtifacts)
-		.values({ runId: id, artifactId, mediaId: media.id, output })
+		.values({
+			runId: id,
+			artifactId,
+			mediaId: media.id,
+			output: bindJsonb(output),
+		})
 		.onConflictDoNothing();
 	const saved = await previous(id, artifactId);
 	if (!saved) throw new GenerationError("Artifact link conflict");

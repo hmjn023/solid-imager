@@ -1,3 +1,4 @@
+import { bindJsonb } from "@solid-imager/db";
 import { GenerationError } from "./errors";
 import { type } from "arktype";
 import { eq } from "drizzle-orm";
@@ -34,7 +35,7 @@ export async function prepare(settings: GenerationSettings) {
 	);
 	const [row] = await getExecutor()
 		.insert(generationRuns)
-		.values(prepared)
+		.values({ planId: prepared.planId, snapshot: bindJsonb(prepared.snapshot) })
 		.returning({ id: generationRuns.id });
 	return { id: row.id, snapshot: prepared.snapshot };
 }
