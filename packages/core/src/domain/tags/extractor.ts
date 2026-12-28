@@ -1,4 +1,9 @@
-import { isTextEncoder, linkedPrompts, uiPromptNodes } from "./prompt-links";
+import {
+	promptBudget,
+	isTextEncoder,
+	linkedPrompts,
+	uiPromptNodes,
+} from "./prompt-links";
 import { isUiGraph } from "./schemas";
 import type { TagData, Workflow, UiGraph } from "./schemas";
 
@@ -107,6 +112,7 @@ function* uiWidgetValues(node: UiGraph["nodes"][number]) {
 }
 
 function* promptValues(workflow: Workflow, nodeTypes: string[]) {
+	const budget = promptBudget();
 	if (!isUiGraph(workflow)) {
 		yield* linkedPrompts(
 			Object.entries(workflow).map(([id, node]) => ({
@@ -116,6 +122,7 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
 				title: typeof node.title === "string" ? node.title : node._meta?.title,
 			})),
 			nodeTypes,
+			budget,
 		);
 		for (const node of Object.values(workflow)) {
 			if (isTextEncoder(node.class_type)) continue;
@@ -139,7 +146,7 @@ function* promptValues(workflow: Workflow, nodeTypes: string[]) {
 		for (const subgraph of graph.definitions?.subgraphs ?? []) {
 			if (subgraph.id) definitions.set(subgraph.id, subgraph);
 		}
-		yield* linkedPrompts(uiPromptNodes(graph), nodeTypes);
+		yield* linkedPrompts(uiPromptNodes(graph), nodeTypes, budget);
 		for (const node of graph.nodes) {
 			if (isTextEncoder(node.type)) continue;
 			// NEVER and BYPASS also disable traversal into a subgraph.

@@ -102,7 +102,13 @@ function sourceId(value: unknown) {
 // PNG metadata is untrusted. Only run fixed patterns or escaped literal searches,
 // never arbitrary Python regexes. Bound intermediate expansion in shared graphs.
 const MAX_LENGTH = 65536;
-function replaceText(inputs: Inputs, text: string) {
+// One budget per workflow, shared by instantiated UI subgraphs. Count reads
+// from the cache too: repeated consumers still split and materialize the text.
+export function promptBudget() {
+	return { steps: 8192, matches: 16384, units: 512 * 1024 };
+}
+type Budget = ReturnType<typeof promptBudget>;
+function replaceText(inputs: Inputs, text: string, budget: Budget) {
 	const {
 		regex_pattern: pattern,
 		replace,
@@ -128,6 +134,7 @@ function replaceText(inputs: Inputs, text: string) {
 		count === 0 &&
 		!inputs.multiline
 	) {
+		if ((budget.units -= text.length) < 0) return;
 		let end = text.length;
 		while (end && /[,\s]/.test(text.charAt(end - 1))) end--;
 		return text
@@ -147,6 +154,13 @@ function replaceText(inputs: Inputs, text: string) {
 	let start = 0;
 	let matches = 0;
 	for (const match of text.matchAll(regex)) {
+		const size = match.index - start + replace.length;
+		if (
+			--budget.matches < 0 ||
+			(budget.units -= size) < 0 ||
+			result.length + size > MAX_LENGTH
+		)
+			return;
 		result += text.slice(start, match.index) + replace;
 		if (result.length > MAX_LENGTH) return;
 		start = match.index + match[0].length;
@@ -155,7 +169,11 @@ function replaceText(inputs: Inputs, text: string) {
 	return result + text.slice(start);
 }
 
-export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
+export function* linkedPrompts(
+	nodes: PromptNode[],
+	types: string[],
+	budget: Budget,
+) {
 	const byId = new Map<string, PromptNode>();
 	const negative = new Set<string>();
 	const positive = new Set<string>();
@@ -171,6 +189,18 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 	type Resolved = string | boolean | { partial: string } | undefined;
 	const cache = new Map<string, Resolved>();
 	function resolve(value: unknown, depth: number): Resolved {
+		if (--budget.steps < 0 || budget.matches < 0 || budget.units < 0) return;
+		const result = readValue(value, depth);
+		const size =
+			typeof result === "string"
+				? result.length
+				: typeof result === "object"
+					? result.partial.length
+					: 0;
+		if ((budget.units -= size) < 0) return;
+		return result;
+	}
+	function readValue(value: unknown, depth: number): Resolved {
 		if (
 			typeof value === "boolean" ||
 			(typeof value === "string" && value.length <= MAX_LENGTH)
@@ -183,7 +213,14 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 		if (!node) return;
 		cache.set(id, undefined); // Break cycles, including indirect switches.
 		const result = evaluate(node, depth + 1);
-		if (typeof result === "string" && result.length > MAX_LENGTH) return;
+		if (
+			budget.steps < 0 ||
+			budget.matches < 0 ||
+			budget.units < 0 ||
+			(typeof result === "string" &&
+				result.length > Math.min(MAX_LENGTH, budget.units))
+		)
+			return;
 		cache.set(id, result);
 		return result;
 	}
@@ -215,26 +252,33 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 				if (typeof delimiter !== "string") return;
 				let result = "";
 				let partial = false;
+				const separated = delimiter.trim() === ",";
+				if ((budget.steps -= count) < 0) return;
 				for (let i = 1; i <= count; i++) {
 					const name = "string_" + i;
 					if (i > 1 && !(name in inputs)) continue;
 					const part = read(name);
 					if (typeof part !== "string") {
 						// A comma separates complete tags even when a list row is unknown.
-						if (delimiter.trim() === ",") {
+						if (separated) {
 							partial = true;
 							continue;
 						}
 						return;
 					}
-					if (part) result += (i > 1 ? delimiter : "") + part;
+					if (part) {
+						const size = part.length + (i > 1 ? delimiter.length : 0);
+						if (result.length + size > MAX_LENGTH || (budget.units -= size) < 0)
+							return;
+						result += (i > 1 ? delimiter : "") + part;
+					}
 					if (result.length > MAX_LENGTH) return;
 				}
 				return partial ? { partial: result } : result;
 			}
 			case "RegexReplace": {
 				const text = read("string");
-				if (typeof text === "string") return replaceText(inputs, text);
+				if (typeof text === "string") return replaceText(inputs, text, budget);
 				return;
 			}
 			// CR Prompt List has no unambiguous row in the saved graph.
@@ -244,6 +288,7 @@ export function* linkedPrompts(nodes: PromptNode[], types: string[]) {
 	}
 
 	for (const { id, type, inputs, title } of nodes) {
+		if (budget.steps < 0 || budget.matches < 0 || budget.units < 0) return;
 		if (!types.includes(type)) continue;
 		if (!isTextEncoder(type)) continue;
 		const resolved = resolve(
