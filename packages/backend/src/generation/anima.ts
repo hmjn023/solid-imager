@@ -151,7 +151,10 @@ export async function prepareAnima(
 	bind(profile.seed).set(settings.seed);
 	for (const [i, slot] of profile.loras.entries()) {
 		const lora = loras[i];
-		bind(slot.enabled).set(Boolean(lora));
+		const enabled = bind(slot.enabled);
+		if (enabled.original === "On" || enabled.original === "Off")
+			enabled.set(lora ? "On" : "Off");
+		else enabled.set(Boolean(lora));
 		if (!lora) continue;
 		bind(slot.name).set(lora.name);
 		bind(slot.strength).set(lora.strength);
