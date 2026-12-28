@@ -1,5 +1,9 @@
 import { routeApi } from "./support/api";
-import { mediaPath } from "./support/fixture";
+import {
+	mediaPath,
+	E2E_SIMILAR_MEDIA_ID,
+	E2E_SOURCE_ID,
+} from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 test("registers and edits an outfit from media details", async ({ page }) => {
@@ -53,13 +57,17 @@ test("retains the original character when changing an outfit and can cancel", as
 		missingReferences: [],
 		missingCharacter: false,
 	};
+	const historicalRef = {
+		sourceId: E2E_SOURCE_ID,
+		mediaId: E2E_SIMILAR_MEDIA_ID,
+	};
 	const settings = {
 		presets: [character, coat],
 		positive: "sky",
 		negative: "",
 		useReferences: true,
 		useLoras: true,
-		references: [],
+		references: [historicalRef],
 		seed: 1,
 	};
 	const snapshot = {
@@ -97,6 +105,7 @@ test("retains the original character when changing an outfit and can cancel", as
 	);
 	await routeApi(page, "generation/prepare", async (route) => {
 		const data = route.request().postDataJSON();
+		expect(data.references).toEqual([historicalRef]);
 		expect(data.excludePresetReferences).toBeUndefined();
 		expect(data.presets.map((p: { name: string }) => p.name)).toEqual([
 			"Alice",
@@ -150,6 +159,14 @@ test("retains the original character when changing an outfit and can cancel", as
 	await panel.getByText("生成当時の条件を復元").click();
 	await expect(exclude).not.toBeChecked();
 	await panel.getByText("Dress", { exact: true }).click();
+	const historicalButton = panel.getByRole("button", {
+		name: new RegExp(E2E_SIMILAR_MEDIA_ID),
+	});
+	await expect(historicalButton).toHaveAttribute("aria-pressed", "true");
+	await historicalButton.click();
+	await expect(historicalButton).toHaveAttribute("aria-pressed", "false");
+	await historicalButton.click();
+	await expect(historicalButton).toHaveAttribute("aria-pressed", "true");
 	await panel.getByText("合成結果と変更箇所を確認").click();
 	await expect(panel.getByText("alice, dress, sky")).toBeVisible();
 	await panel.getByText("この条件で生成").click();

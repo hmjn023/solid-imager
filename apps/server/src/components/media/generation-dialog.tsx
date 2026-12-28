@@ -98,6 +98,7 @@ function GenerationForm(props: { image: Ref; close: () => void }) {
 	const navigation = useWorkspaceNavigation();
 	const [items, setItems] = createSignal<GenerationPreset[]>([]);
 	const [history, setHistory] = createSignal<GenerationHistory | null>(null);
+	const [restoredReferences, setRestoredReferences] = createSignal<Ref[]>([]);
 	const [settings, setSettings] = createSignal<GenerationSettings>({
 		presets: [],
 		positive: "",
@@ -143,6 +144,7 @@ function GenerationForm(props: { image: Ref; close: () => void }) {
 	}
 	function restore(record: GenerationHistory) {
 		const { settings: original, revision } = record.snapshot;
+		setRestoredReferences(original.references);
 		const seed =
 			record.output.seed === null ? original.seed : Number(record.output.seed);
 		setPreview(undefined);
@@ -230,6 +232,7 @@ function GenerationForm(props: { image: Ref; close: () => void }) {
 			[
 				props.image,
 				...settings().references,
+				...restoredReferences(),
 				...items().flatMap((p) => p.references),
 			].map((ref) => [ref.mediaId, ref]),
 		).values(),
