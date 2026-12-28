@@ -1,5 +1,10 @@
 import { openPrimarySearch } from "./support/library";
-import { apiPathPattern, apiRequest, routeApi } from "./support/api";
+import {
+	apiPathPattern,
+	apiRequest,
+	apiResponse,
+	routeApi,
+} from "./support/api";
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
@@ -307,19 +312,40 @@ test.describe("loading and recovery", () => {
 		browserHealth.allowConsole(
 			"Failed to load resource: the server responded with a status of 503",
 		);
-		await page.route(mediaDetailsEndpoint, (route) =>
-			route.fulfill({
+		// The 503 unmounts the cached preview and aborts its job subscription.
+		// Let the stream open first so browserHealth can verify a successful SSE response.
+		const releaseError = Promise.withResolvers<void>();
+		await page.route(mediaDetailsEndpoint, async (route) => {
+			await releaseError.promise;
+			await route.fulfill({
 				status: 503,
 				contentType: "text/plain",
 				body: "Service Unavailable",
-			}),
-		);
+			});
+		});
 
 		await page.goto(sourcePath());
 		await waitForAppHydration(page);
-		await page
-			.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) })
-			.click();
+		// The layout's separate stream includes replaySince.
+		const isJobStream = apiResponse("jobs/events");
+		try {
+			await Promise.all([
+				page.waitForResponse(
+					(response) =>
+						isJobStream(response) &&
+						!new URL(response.url()).searchParams.has("replaySince") &&
+						response.ok() &&
+						response
+							.headers()
+							["content-type"]?.startsWith("text/event-stream") === true,
+				),
+				page
+					.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) })
+					.click(),
+			]);
+		} finally {
+			releaseError.resolve();
+		}
 		await expect(page).toHaveURL(new RegExp(`${mediaPath()}/?$`));
 		await expect(
 			page.getByRole("link", { name: "ライブラリ", exact: true }),

@@ -144,9 +144,10 @@ export class LocalImageProcessor implements IImageProcessor {
 			const path = await import("node:path");
 			const ext = path.extname(mediaPath).toLowerCase();
 
-			// Skip metadata extraction for videos and audio for now
+			// Skip formats without supported image comment extraction.
 			if (
 				[
+					".psd",
 					".mp4",
 					".webm",
 					".mov",
@@ -192,26 +193,12 @@ export class LocalImageProcessor implements IImageProcessor {
 			}
 
 			// Get tag extraction options from config with fallback
-			let tagExtractionOptions: {
-				positiveNodeTypes: string[];
-				negativeKeywords: string[];
-				negativeTags: string[];
-			};
+			let tagExtractionOptions;
 			try {
-				const tagExtractionConfig = services.getConfigService().getConfig()
-					.media.tagExtraction.comfyui;
-				tagExtractionOptions = {
-					positiveNodeTypes: tagExtractionConfig.positiveNodeTypes,
-					negativeKeywords: tagExtractionConfig.negativeKeywords,
-					negativeTags: tagExtractionConfig.negativeTags,
-				};
+				tagExtractionOptions = services.getConfigService().getConfig().media
+					.tagExtraction.comfyui;
 			} catch {
-				// Fallback for tests or when ConfigService is not registered
-				tagExtractionOptions = {
-					positiveNodeTypes: ["CLIPTextEncode", "CR Combine Prompt"],
-					negativeKeywords: ["negative"],
-					negativeTags: ["lowres"],
-				};
+				// Use the extractor defaults when ConfigService is unavailable.
 			}
 
 			const { tags, prompt, workflow } = extractDataFromComments(

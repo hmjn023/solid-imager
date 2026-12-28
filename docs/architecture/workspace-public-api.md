@@ -12,11 +12,11 @@
 
 ## サーバーとデスクトップの共有バックエンド
 
-`packages/backend` は Bun で動く DB 接続、サービスの組み立て、ジョブ、監視、ストレージ、画像処理を担当する。ホストは `@solid-imager/backend` の `createBackend` で起動・終了を制御する。PGlite の移行は `@solid-imager/backend/migrate` の `migratePglite` にデータディレクトリと SQL ディレクトリを渡す。移行ファイルの生成元は引き続き `apps/server/drizzle`。
+`packages/backend` は Bun で動く DB 接続、サービスの組み立て、ジョブ、監視、ストレージ、画像処理を担当する。`apps/server` は `@solid-imager/backend` の `createBackendRuntime` で起動・終了を制御する。PGlite の移行は `@solid-imager/backend/migrate` の `migratePglite` にデータディレクトリと SQL ディレクトリを渡す。移行ファイルの生成元は引き続き `apps/server/drizzle`。
 
-oRPC の実装は `@solid-imager/backend/api/app-router` で集約する。サーバーはこのルーターを HTTP と SSR から使い、デスクトップのメインプロセスは `backend.client` で直接呼ぶ。HTTP の送信元判定やレスポンスヘッダーの処理はサーバーに残し、書き込み後のキャッシュ無効化は共有する。
+oRPC の実装は `@solid-imager/backend/api/app-router` で集約する。通常の Web 版はこのルーターを HTTP と SSR から使う。Electrobun では SSR とメディア配信に固定オリジンの HTTP、WebView の通常の JSON API に [IPC](../../apps/desktop/src/ipc.ts) を使う。ホストは HTTP セッションまたは文書別の IPC トークンを検証し、選択に応じて同梱の Nitro または接続先サーバーに転送する。
 
-HTTP、SSR、終了シグナルと開発時の遅延起動は `apps/server` に残す。Electrobun はメインプロセスから直接バックエンドを起動する。ブラウザや WebView からこのパッケージを読み込まない。起動順と制約は[開発手順](../development.md#バックエンドを組み込む場合)を参照。
+HTTP、SSR、終了シグナルと開発時の遅延起動は `apps/server` に残す。Electrobun は [Nitro のデスクトップ用エントリー](../../apps/server/server/desktop.ts) を読み込み、ウィンドウを閉じたときにサーバーを停止する。ブラウザや WebView からこのパッケージを読み込まない。起動順と制約は[開発手順](../development.md#バックエンドを組み込む場合)を参照。
 
 ## 移行前後の件数
 

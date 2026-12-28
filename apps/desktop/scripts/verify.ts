@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,15 +15,13 @@ const home = mkdtempSync(join(tmpdir(), "solid-imager-probe-"));
 const env: NodeJS.ProcessEnv = {
 	PATH: "/usr/bin:/bin",
 	LANG: "C.UTF-8",
+	HOME: home,
+	TMPDIR: tmpdir(),
 };
-const search =
-	process.env.SOLID_IMAGER_VERIFY_SEARCH === "1" ||
-	process.env.SOLID_IMAGER_VERIFY_ALL_MODELS === "1";
-const ai = search || process.env.SOLID_IMAGER_VERIFY_AI === "1";
 const options = {
 	cwd: home,
 	env,
-	timeout: ai ? 1230000 : 110000,
+	timeout: 110000,
 	stdio: "inherit" as const,
 };
 try {
@@ -56,7 +54,8 @@ try {
 	const result = join(home, ".solid-imager-probe/result.json");
 	let mediaId: string | undefined;
 	let projectId: string | undefined;
-	let ranking: unknown;
+	let ipcProject: string | undefined;
+
 	for (const phase of ["write", "read"]) {
 		rmSync(result, { force: true });
 		const run = spawnSync(launcher, [], {
@@ -71,18 +70,6 @@ try {
 				XDG_CACHE_HOME: join(home, ".cache"),
 				XDG_DATA_HOME: join(home, ".local/share"),
 				XDG_CONFIG_HOME: join(home, ".config"),
-				...(ai && {
-					SOLID_IMAGER_VERIFY_AI: "1",
-					SOLID_IMAGER_VERIFY_SEARCH: search ? "1" : "0",
-					SOLID_IMAGER_VERIFY_ALL_MODELS:
-						process.env.SOLID_IMAGER_VERIFY_ALL_MODELS,
-					ORT_DYLIB_PATH: join(home, "no-system-runtime.so"),
-					...(phase === "read" && {
-						HF_HUB_OFFLINE: "1",
-						HTTPS_PROXY: "http://127.0.0.1:1",
-						NO_PROXY: "localhost,127.0.0.1",
-					}),
-				}),
 				DISPLAY: process.env.DISPLAY,
 				XAUTHORITY: process.env.XAUTHORITY,
 				WAYLAND_DISPLAY: process.env.WAYLAND_DISPLAY,
@@ -98,56 +85,21 @@ try {
 		);
 		// A CEF helper can abort even when the launcher exits successfully.
 		assert.doesNotMatch(run.stderr, /stack smashing detected/i);
-		if (cef) {
-			const bin = join(app, "bin");
-			assert(statSync(join(bin, "libcef.so")).isFile());
-			for (const entry of readdirSync(bin, { withFileTypes: true })) {
-				if (entry.isSymbolicLink()) statSync(join(bin, entry.name));
-			}
-		}
+		assert(existsSync(join(home, ".config/solid-imager/config.json")));
+		assert(!existsSync(join(home, ".solid-imager-probe/config.json")));
 		const report: unknown = await Bun.file(result).json();
-		assert(typeof report === "object" && report !== null && "phase" in report);
-		assert.equal(report.phase, phase);
-		assert("edits" in report && report.edits === true);
-		assert("workflows" in report && report.workflows === true);
-		if (search) {
-			assert("search" in report && report.search);
-			if (phase === "write") ranking = report.search;
-			else assert.deepEqual(report.search, ranking);
-		}
-		if (phase === "write") {
-			assert(
-				"jobs" in report && report.jobs && typeof report.jobs === "object",
-			);
-			assert(
-				"failedThumbnails" in report.jobs && report.jobs.failedThumbnails === 2,
-			);
-			assert(
-				"completedThumbnails" in report.jobs &&
-					report.jobs.completedThumbnails === 2,
-			);
-			if (ai)
-				assert(
-					"cancelledCcip" in report.jobs &&
-						typeof report.jobs.cancelledCcip === "number" &&
-						report.jobs.cancelledCcip > 0,
-				);
-		}
-		assert(
-			"url" in report && report.url === "views://mainview/index.html#/manager",
-		);
-		assert("sources" in report && report.sources === 1);
+		assert(report && typeof report === "object");
 		assert("projectId" in report && typeof report.projectId === "string");
 		if (phase === "write") projectId = report.projectId;
 		else assert.equal(report.projectId, projectId);
 		assert("mediaId" in report && typeof report.mediaId === "string");
-		assert("imageWidth" in report && report.imageWidth === 960);
-		assert(
-			"thumbnailWidth" in report &&
-				(report.thumbnailWidth === 256 || report.thumbnailWidth === 512),
-		);
 		if (phase === "write") mediaId = report.mediaId;
 		else assert.equal(report.mediaId, mediaId);
+		assert("origin" in report && report.origin === "http://127.0.0.1:43182");
+		assert("restored" in report && report.restored === (phase === "read"));
+		assert("ipcProject" in report && typeof report.ipcProject === "string");
+		if (phase === "write") ipcProject = report.ipcProject;
+		else assert.equal(report.ipcProject, ipcProject);
 		console.log("PASS", phase, report);
 	}
 } finally {

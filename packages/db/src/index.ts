@@ -1,3 +1,4 @@
+import { createGenerationPresetRepository } from "./repositories/generation-preset-repository";
 export { createPublicationQueue } from "./repositories/run-completion";
 export { bindJsonb } from "./jsonb";
 export { auditImportRequests } from "./repositories/import-requests";
@@ -68,6 +69,7 @@ export function createRepositories(
 			tagRepository: tag,
 			logger,
 		}),
+		generationPreset: createGenerationPresetRepository(getExecutor),
 		preset: createPresetRepository(getExecutor),
 		project: createProjectRepository(getExecutor),
 		searchSnapshot: createSearchSnapshotRepository(getExecutor),

@@ -7,6 +7,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineNitroConfig({
   preset: "bun",
+  ...(process.env.SOLID_IMAGER_DESKTOP_BUILD === "1" && {
+    entry: path.join(__dirname, "server/desktop.ts"),
+    output: {
+      dir: path.join(__dirname, ".output/desktop"),
+      serverDir: path.join(__dirname, ".output/desktop/server"),
+      publicDir: path.join(__dirname, ".output/desktop/public"),
+    },
+  }),
   plugins: [path.join(__dirname, "server/plugins/bootstrap.ts")],
   // Nitro's default development runner is a Node worker. The server uses
   // Bun-only APIs such as Bun.SQL and Bun.Image, so keep the dev environment

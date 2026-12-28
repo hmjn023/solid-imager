@@ -91,7 +91,7 @@ export const StorageConfigSchema = type({
 export const ComfyUiTagExtractionSchema = type({
 	positiveNodeTypes: type.string
 		.array()
-		.default(() => ["CLIPTextEncode", "CR Combine Prompt"]),
+		.default(() => ["CLIPTextEncode", "CR Combine Prompt", "Anima38BV2Prompt"]),
 	negativeKeywords: type.string.array().default(() => ["negative"]),
 	negativeTags: type.string.array().default(() => ["lowres"]),
 });
@@ -101,7 +101,7 @@ export const TagExtractionConfigSchema = type({
 });
 
 const DEFAULT_EXTENSIONS = {
-	image: [".jpg", ".jpeg", ".png", ".webp"],
+	image: [".jpg", ".jpeg", ".png", ".webp", ".psd"],
 	video: [".mp4", ".webm", ".mov"],
 	audio: [".mp3", ".wav"],
 } as const;

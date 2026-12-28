@@ -90,8 +90,7 @@ Tooling: Vite / Oxlint / Oxfmt
 ### プロジェクト構成（モノレポ）
 
 - `apps/server/`: メインサーバー (TanStack Start + oRPC)。バックエンドAPIとWeb UIを統合。
-- `packages/desktop-spa/`: Electrobun の Solid SPA、ルート、Vite 設定。
-- `apps/desktop/`: Electrobun アプリ。共有 SPA と Bun バックエンドを同梱する。[配布検証](apps/desktop/README.md)
+- `apps/desktop/`: Electrobun アプリ。Web 版の Nitro 本番ビルドを同梱する。[配布検証](apps/desktop/README.md)
 - `apps/cli/`: メディア管理・同期用CLIツール。
 - `apps/xtracter/`: メディア収集用ブラウザ拡張機能。
 - `packages/core/`: ドメインモデル、ArkTypeスキーマ、contract、各種 port。
@@ -202,7 +201,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 
 ## main 向け PR のテスト
 
-[Main PR tests](.github/workflows/main-pr-tests.yml) は `main` 向け PR の作成・更新・再オープン時とマージキューで、通常テスト、PostgreSQL 18 の復旧テスト、デスクトップ SPA のビルドと IPC 検査、UI ブラウザーテスト、コンポーネント E2E、開発版・本番版の全対応幅のアプリ E2E を並列で実行します。いずれかが失敗してもほかのテストは続行します。
+[Main PR tests](.github/workflows/main-pr-tests.yml) は `main` 向け PR の作成・更新・再オープン時とマージキューで、通常テスト、PostgreSQL 18 の復旧テスト、Electrobun 用 Web ビルドと型検査、UI ブラウザーテスト、コンポーネント E2E、開発版・本番版の全対応幅のアプリ E2E を並列で実行します。いずれかが失敗してもほかのテストは続行します。
 
 全テストの成功をマージ条件にするには、GitHub の `main` の保護ルールで `All main PR tests` を必須ステータスチェックに指定します。
 
@@ -222,7 +221,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 | `bun run test:e2e --mode=smoke`                     | devの代表ケースだけを検証 |
 | `bun run test:e2e --mode=dev route-reload.spec.ts`  | 編集中のspecだけをdevで検証 |
 | `bun run test:e2e --mode=production`                | 本番ビルドのアプリE2Eを最大3並列で検証 |
-| `E2E_MATRIX=1 bun run test:e2e --mode=production`   | 本番のみで全対応幅とElectrobunの共有テストを実行 |
+| `E2E_MATRIX=1 bun run test:e2e --mode=production`   | 本番のみで全対応幅のテストを実行 |
 | `bun run test:e2e --mode=components`                | DB不要のコンポーネントE2E |
 | `bun run test:e2e --mode=full`                      | dev・本番で全対応幅のアプリE2E |
 | `bun run format`                                    | Oxfmtによるformat         |
@@ -246,7 +245,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 
 - **テストの棚卸し・実行方針**: [テスト棚卸し](./docs/testing-audit.md)
 - **API 仕様と実行**: 起動中のサーバーの `/docs/scalar`（Web・Electrobun の「API Docs」）で操作を選び、**Test Request → Send** から実行できます。[OpenAPI 仕様](./apps/server/public/openapi.json) は `/openapi.json` で配信します。アプリ・CLI・拡張機能は `OpenAPILink` で同じ `/api` を呼びます。`curl http://localhost:3000/api/sources` でソース一覧、`GET /api/sources/{sourceId}/media/{mediaId}/content` で原本を取得できます。
-- **デスクトップ共通 SPA**: [`packages/desktop-spa/src/`](./packages/desktop-spa/src/)、ホスト [`apps/desktop/src/`](./apps/desktop/src/)
+- **Web・デスクトップ共通画面**: [Web ルート](./apps/server/src/routes/)、[Electrobun ホスト](./apps/desktop/src/)
 - **UI実装状況**: [REPORT.md](./REPORT.md)（Web / Electrobunの共有画面）
 - **DBスキーマ**: `packages/db/src/schema.ts`
 - **本番DB移行**: [PostgreSQL 18 / UUIDv7移行手順](./docs/operations/postgresql-18-uuidv7-migration.md)

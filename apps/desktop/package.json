@@ -5,34 +5,32 @@
 	"type": "module",
 	"exports": {},
 	"scripts": {
-		"ipc:check": "vitest run src/ipc-coverage.test.ts src/desktop-http.test.ts",
-		"ipc:generate": "bun scripts/ipc-coverage.ts",
 		"typecheck": "tsc --noEmit",
-		"build:spa": "vite build --mode electrobun --outDir .runtime/spa --emptyOutDir",
-		"build": "bun run build:spa && bun scripts/stage.ts && electrobun build --env=stable",
+		"build:web": "VITE_ELECTROBUN=1 SOLID_IMAGER_DESKTOP_BUILD=1 bun run --cwd ../server build",
+		"package": "bun scripts/stage.ts && electrobun build --env=stable",
+		"build": "bun run build:web && bun run package",
+		"dev": "bun run build:web && bun scripts/stage.ts && electrobun dev",
 		"verify": "bun scripts/verify.ts",
 		"smoke": "bun run build && bun run verify"
 	},
 	"dependencies": {
 		"@electric-sql/pglite": "0.6.3",
 		"@electric-sql/pglite-pgvector": "0.1.3",
-		"@orpc/client": "2.0.0-beta.55",
 		"@solid-imager/backend": "workspace:*",
 		"@solid-imager/core": "workspace:*",
-		"@solid-imager/desktop-spa": "workspace:*",
+		"@solid-imager/client": "workspace:*",
+		"@solid-imager/i18n": "workspace:*",
 		"sharp": "0.35.6"
 	},
 	"optionalDependencies": {
 		"@ffprobe-installer/linux-x64": "5.2.0"
 	},
 	"devDependencies": {
-		"@orpc/server": "2.0.0-beta.55",
 		"@types/bun": "1.5.0",
 		"electrobun": "2.0.8",
 		"fflate": "0.8.3",
 		"ffmpeg-static": "^5.3.0",
 		"typescript": "7.1.2",
-		"vite": "^8.4.4",
 		"vitest": "^5.1.2"
 	},
 	"ark": {

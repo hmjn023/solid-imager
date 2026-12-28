@@ -1,4 +1,7 @@
-import { quit } from "electrobun/bun/utils";
+import { createTranslator } from "@solid-imager/i18n";
+import { isRecord } from "@solid-imager/core/utils";
+import { DESKTOP_PORT } from "./ipc";
+import { quit, showMessageBox } from "electrobun/bun/utils";
 import { removeObsoleteCefLinks } from "./cef-links";
 import { runDesktop } from "./index";
 import { realpath } from "node:fs/promises";
@@ -30,5 +33,21 @@ try {
 	quit();
 } catch (error) {
 	console.error(error);
+	if (
+		process.env.SOLID_IMAGER_VERIFY !== "1" &&
+		isRecord(error) &&
+		error.code === "EADDRINUSE"
+	) {
+		const translate = createTranslator(
+			Intl.DateTimeFormat().resolvedOptions().locale.startsWith("ja")
+				? "ja"
+				: "en",
+		);
+		await showMessageBox({
+			type: "error",
+			title: "Solid Imager",
+			message: translate("desktop.portInUse", { port: DESKTOP_PORT }),
+		});
+	}
 	quit(1);
 }

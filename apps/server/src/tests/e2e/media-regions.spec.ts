@@ -246,6 +246,22 @@ test("keeps committed revisions after a failed batch item", async ({
 	).toBeVisible();
 	await page.getByRole("button", { name: "すべて選択" }).click();
 	await page.getByRole("button", { name: "すべて解除" }).click();
+	const card = list.getByRole("article").first();
+	const checkbox = card.getByRole("checkbox");
+	const initialBackground = await card.evaluate(
+		(element) => getComputedStyle(element).backgroundColor,
+	);
+	await card.click({ position: { x: 6, y: 6 } });
+	await expect(checkbox).toBeChecked();
+	await expect(card).not.toHaveCSS("background-color", initialBackground);
+	const thumbnail = await card.locator("img").boundingBox();
+	if (!thumbnail) throw new Error("Missing region thumbnail");
+	await page.mouse.click(
+		thumbnail.x + thumbnail.width / 2,
+		thumbnail.y + thumbnail.height / 2,
+	);
+	await expect(checkbox).not.toBeChecked();
+	await expect(card).toHaveCSS("background-color", initialBackground);
 	for (const number of [1, 2])
 		await list
 			.getByRole("checkbox", { name: new RegExp("^領域 " + number + " ") })

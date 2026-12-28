@@ -66,7 +66,7 @@ const CONFIG_TWO_PANE_MIN_WIDTH_REM = 48;
 export function ConfigScreen(props: ConfigScreenProps) {
 	const queryClient = useQueryClient();
 	const [isDesktop, setIsDesktop] = createSignal(true);
-	const [activeTab, setActiveTab] = createSignal(
+	const [activeTab, setActiveTab] = createSignal<string>(() =>
 		props.localModels ? "ai" : "interface",
 	);
 	let scrollAreaEl: HTMLDivElement | undefined;

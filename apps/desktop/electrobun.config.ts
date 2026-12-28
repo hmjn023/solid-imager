@@ -24,6 +24,7 @@ export default {
 			},
 		}),
 		mainProcess: "bun",
+		views: { desktop: { entrypoint: "src/view.ts" } },
 		bun: {
 			entrypoint: "src/main.ts",
 			define: {
@@ -37,13 +38,10 @@ export default {
 				"@electric-sql/pglite-pgvector",
 			],
 		},
-		views: { mainview: { entrypoint: "src/view.ts" } },
 		copy: {
-			".runtime/spa/electrobun.html": "views/mainview/index.html",
-			".runtime/spa/assets": "views/mainview/assets",
+			".runtime/web": "web",
 			".runtime/node_modules": "node_modules",
 			".runtime/drizzle": "drizzle",
-			".runtime/inference-worker.cjs": "bun/inference-worker.cjs",
 			".runtime/_libs": "bun/_libs",
 		},
 	},

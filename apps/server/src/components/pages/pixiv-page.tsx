@@ -1,3 +1,4 @@
+import { desktopConnection } from "~/infrastructure/desktop";
 import { createClient } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
 import { useRouter } from "@tanstack/solid-router";
@@ -10,6 +11,7 @@ export function PixivPage() {
 		<ExternalViewerRoute
 			history={history}
 			provider="pixiv"
+			connection={desktopConnection}
 			createViewer={(url, fetch) =>
 				createClient(appContract, { url, fetch }).viewer
 			}

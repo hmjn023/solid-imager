@@ -75,7 +75,7 @@ test("source file intake routes picked manifests and dropped files separately", 
 	await addMedia.click();
 	const picker = await chosen;
 	expect(await picker.element().getAttribute("accept")).toBe(
-		"image/*,video/*,audio/*,.json",
+		"image/*,video/*,audio/*,.psd,.json",
 	);
 	await picker.setFiles({
 		name: "download.manifest",

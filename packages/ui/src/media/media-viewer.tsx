@@ -1,6 +1,7 @@
 import { createEventListener } from "@solid-primitives/event-listener";
 import Minimize2 from "@lucide/solid/icons/minimize-2";
 import X from "@lucide/solid/icons/x";
+import { PsdLayers } from "./psd-layers";
 import { RegionOverlay } from "./region-overlay";
 import { cn } from "../utils/cn";
 import { t } from "@solid-imager/i18n";
@@ -48,6 +49,7 @@ export interface MediaViewerProps {
 		| { type: MediaSource["type"]; url: string; originalUrl?: string };
 	fileName: string;
 	placeholderUrl?: string;
+	loadPsd?: (signal: AbortSignal) => Promise<Response>;
 	width?: number;
 	height?: number;
 }
@@ -584,6 +586,13 @@ export function ImageLightboxDialog(props: ImageLightboxDialogProps) {
 export function MediaViewer(props: MediaViewerProps) {
 	const shortcutPreferences = useDetailShortcutPreferences();
 	const mediaSource = createMemo(() => props.source);
+	const layerSource = createMemo(() => {
+		const load = props.loadPsd;
+		return load && props.fileName.toLowerCase().endsWith(".psd")
+			? { source: mediaSource(), load }
+			: undefined;
+	});
+	const [layerPreview, setLayerPreview] = createSignal<ResolvedMedia>();
 	const [resolvedMedia, setResolvedMedia] = createSignal<ResolvedMedia>();
 	const [failure, setFailure] = createSignal<{
 		source: MediaViewerProps["source"];
@@ -592,6 +601,8 @@ export function MediaViewer(props: MediaViewerProps) {
 	const [retryCount, setRetryCount] = createSignal(0);
 	const currentMedia = createMemo<ResolvedMedia | undefined>(() => {
 		const source = mediaSource();
+		const preview = layerPreview();
+		if (preview?.source === source) return preview;
 		const failed = failure();
 		if (failed?.source === source) {
 			if (
@@ -629,6 +640,7 @@ export function MediaViewer(props: MediaViewerProps) {
 		() => ({ source: mediaSource(), attempt: retryCount() }),
 		({ source }, previous) => {
 			if (previous) setFailure(undefined);
+			setLayerPreview(undefined);
 			setIsViewerOpen(false);
 			setLoadedUrl(undefined);
 			if ("url" in source) return;
@@ -823,6 +835,7 @@ export function MediaViewer(props: MediaViewerProps) {
 									<Show
 										when={
 											props.placeholderUrl &&
+											media !== layerPreview() &&
 											pendingPlaceholder() === media.url &&
 											loadedUrl() !== media.url &&
 											placeholderFailed() !== props.placeholderUrl
@@ -860,6 +873,16 @@ export function MediaViewer(props: MediaViewerProps) {
 				</Switch>
 				<Show when={currentMedia()?.source.type === "image"}>
 					<RegionOverlay />
+				</Show>
+				<Show keyed when={layerSource()}>
+					{({ source, load }) => (
+						<PsdLayers
+							load={load}
+							onPreview={(url) =>
+								setLayerPreview(url ? { source, url } : undefined)
+							}
+						/>
+					)}
 				</Show>
 			</section>
 			<Show keyed when={currentMedia()}>

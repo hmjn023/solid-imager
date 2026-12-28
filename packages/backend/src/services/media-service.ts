@@ -3,6 +3,9 @@ import {
 	type IMediaService,
 } from "@solid-imager/application/media";
 import { DrizzleTransactionManager } from "../db/transaction-manager";
+import { eq } from "drizzle-orm";
+import { generationArtifacts } from "@solid-imager/db/schema";
+import { getExecutor } from "../db/executor";
 import { RealtimeEventBus } from "../events/realtime-event-bus";
 import { logger } from "../logger";
 import { services } from "../service-registry";
@@ -41,6 +44,12 @@ function getMediaService(): IMediaService {
 		mediaDeletionEffects,
 		logger,
 		deferredActionExecutor: { execute: executeDeferredActions },
+		async moveGenerationHistory(sourceId, targetId, tx) {
+			await getExecutor(tx)
+				.update(generationArtifacts)
+				.set({ mediaId: targetId })
+				.where(eq(generationArtifacts.mediaId, sourceId));
+		},
 		async copyMediaRegions(sourceId, targetId, tx) {
 			const { copyMediaRegions } = await import("./region-transfer");
 			await copyMediaRegions(sourceId, targetId, tx);

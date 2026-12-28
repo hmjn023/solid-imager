@@ -1,8 +1,10 @@
+import { GenerationButton } from "../media/generation-dialog";
+import { GenerationPresets } from "../media/generation-presets";
 import {
 	ConnectedMediaActions as MediaActions,
 	ConnectedMediaSidebar as MediaSidebar,
 } from "@solid-imager/ui/connected-media";
-import { mediaContentPath } from "@solid-imager/core/http";
+import { mediaPreviewPath } from "@solid-imager/core/http";
 import { readMediaContext } from "@solid-imager/ui/media-context";
 import { t } from "@solid-imager/i18n";
 import { MediaDetailHeader } from "@solid-imager/ui/media-detail-header";
@@ -80,6 +82,10 @@ export function MediaDetailPage(props: {
 					onUpdate={() => onUpdate()}
 					renderActions={(actionMedia, actionOnUpdate) => (
 						<ClientOnly>
+							<Show when={actionMedia.mediaType === "image"}>
+								<GenerationButton media={actionMedia} />
+							</Show>
+							<GenerationPresets media={actionMedia} />
 							<MediaActions media={actionMedia} onUpdate={actionOnUpdate} />
 						</ClientOnly>
 					)}
@@ -163,11 +169,7 @@ function useAdjacentMediaPrefetch(
 								detail.fileSize > MAX_PREFETCH_BYTES
 							)
 								return;
-							const url = mediaContentPath(
-								detail.mediaSourceId,
-								detail.id,
-								detail.modifiedAt,
-							);
+							const url = mediaPreviewPath(detail);
 							if (warmed.has(url)) return;
 							if (warmed.size >= 24) {
 								const oldest = warmed.values().next().value;

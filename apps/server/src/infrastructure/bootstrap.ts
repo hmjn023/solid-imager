@@ -28,6 +28,7 @@ function createServer() {
 		installed = true;
 	}
 	return {
+		closeServer: runtime.close,
 		initServices: runtime.initialize,
 		prepareServer: () => runtime.start(false),
 		startBackgroundWorker: () => {
@@ -42,6 +43,7 @@ function createServer() {
 }
 
 export const {
+	closeServer,
 	initServices,
 	prepareServer,
 	startBackgroundWorker,

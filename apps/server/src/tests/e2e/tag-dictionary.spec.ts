@@ -395,7 +395,11 @@ test("saves the optional Wiki lookup setting and starts with it off", async ({
 	await mediaTab.click();
 	await expect(setting).not.toBeChecked();
 
-	await setting.press("Space");
+	const description = page.getByText(/^説明がないタグの詳細を開く/);
+	await description.scrollIntoViewIfNeeded();
+	const bounds = await description.boundingBox();
+	if (!bounds) throw new Error("Missing Wiki lookup description");
+	await page.mouse.click(bounds.x + 5, bounds.y + 5);
 	await expect(setting).toBeChecked();
 	await save.click();
 	await expect(settingsSavedNotification(page)).toBeVisible();

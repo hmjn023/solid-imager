@@ -39,6 +39,8 @@ export function getContentTypeFromExtension(fileName: string): string {
 			return "image/jpeg";
 		case "png":
 			return "image/png";
+		case "psd":
+			return "image/vnd.adobe.photoshop";
 		case "bmp":
 			return "image/bmp";
 		case "svg":
