@@ -47,6 +47,16 @@ test.beforeEach(({ browserHealth }) => {
 	);
 });
 
+test("theme cards accept clicks in their padding @390", async ({ page }) => {
+	await page.goto("/config");
+	await waitForAppHydration(page);
+	await selectSettingsCategory(page, "画面表示");
+	const dark = page.getByRole("radio", { name: /ダーク/ });
+	await expect(dark).not.toBeChecked();
+	await dark.locator("..").click({ position: { x: 5, y: 5 } });
+	await expect(dark).toBeChecked();
+});
+
 test("edits linked IPs and characters without losing the selection across tabs @390", async ({
 	browserHealth,
 	page,
@@ -114,6 +124,12 @@ test("edits linked IPs and characters without losing the selection across tabs @
 			name: new RegExp(characterName),
 		});
 		await expect(character).toBeVisible();
+		const row = dialog.getByRole("listitem").filter({
+			has: page.getByRole("checkbox", { name: new RegExp(characterName) }),
+		});
+		await row.click({ position: { x: 4, y: 5 } });
+		await expect(character).toBeChecked();
+		await character.uncheck();
 		await dialog.getByText(characterName, { exact: true }).click();
 		await expect(character).toBeChecked();
 		await search.fill("no matching relation");

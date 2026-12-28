@@ -228,8 +228,9 @@ export function SourceMediaListRow(props: {
 			}
 		>
 			<Show when={props.gridProps.isBulkSelectMode?.()}>
-				<TableCell class="px-3 py-2">
+				<TableCell class="relative isolate px-3 py-2">
 					<Checkbox
+						stretchToParent
 						checked={props.gridProps.isSelected?.(props.id) ?? false}
 						class="flex min-h-11 items-center justify-center sm:min-h-10"
 						data-collection-row-control=""
@@ -237,10 +238,12 @@ export function SourceMediaListRow(props: {
 						onClick={(event: MouseEvent) => event.stopPropagation()}
 					>
 						<CheckboxControl />
-						<CheckboxLabel class="sr-only">
-							{t("sourceMediaGrid.selectValue", {
-								value0: String(props.media().fileName),
-							})}
+						<CheckboxLabel class="contents">
+							<span class="sr-only">
+								{t("sourceMediaGrid.selectValue", {
+									value0: String(props.media().fileName),
+								})}
+							</span>
 						</CheckboxLabel>
 					</Checkbox>
 				</TableCell>

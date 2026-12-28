@@ -297,6 +297,20 @@ test("drops a duplicate scan after scope change and confirms the actual source a
 		page.getByRole("button", { name: "1件を削除", exact: true }),
 	).toHaveCount(0);
 	await page.getByRole("button", { name: "重複を検出", exact: true }).click();
+	const other = page.getByRole("rowheader", {
+		name: E2E_SIMILAR_FILE_NAME,
+		exact: true,
+	});
+	await other.click();
+	await expect(
+		page
+			.getByRole("row")
+			.filter({ has: other })
+			.getByRole("button", { pressed: true }),
+	).toBeVisible();
+	await page
+		.getByRole("rowheader", { name: E2E_PRIMARY_FILE_NAME, exact: true })
+		.click();
 	await page.getByRole("button", { name: "1件を削除", exact: true }).click();
 	const confirmation = page.getByRole("alertdialog");
 	await expect(confirmation).toContainText(

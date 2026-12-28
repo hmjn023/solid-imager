@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b48a0942-171b-443b-bc98-d2de11bfb00f",
+  "prevIds": [
+    "1d2a6b0a-cfa0-4234-b1bf-61f7c98907e3"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "media_generation_info",
+        "idx_media_generation_info_metadata"
+      ],
+      "writes": [
+        "s|idx|public.idx_media_generation_info_metadata",
+        "n|idx|public.idx_media_generation_info_metadata",
+        "e|idx|public.idx_media_generation_info_metadata",
+        "n|rel|public.idx_media_generation_info_metadata"
+      ],
+      "reads": [
+        "e|tbl|public.media_generation_info",
+        "n|sch|public",
+        "e|col|public.media_generation_info.metadata"
+      ],
+      "sharedWrites": []
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"idx_media_generation_info_metadata\"]"
+    }
+  ]
+}

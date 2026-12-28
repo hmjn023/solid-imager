@@ -1,3 +1,4 @@
+import { originalDigest } from "./region-source";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -8,7 +9,12 @@ import {
 } from "@solid-imager/core/media";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { activeRuns, bindJsonb } from "@solid-imager/db";
-import { mediaPublications, mediaSources } from "@solid-imager/db/schema";
+import {
+	generationArtifacts,
+	medias,
+	mediaPublications,
+	mediaSources,
+} from "@solid-imager/db/schema";
 import { db } from "../db";
 import { JobRepository, MediaRepository } from "../db/repositories";
 import { requestMediaProcessing } from "../jobs/media-tasks";
@@ -85,7 +91,59 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 		if ((await fileIdentity(target)) === row.identity) {
 			if (intent.kind === "upload") {
 				if (!metadata) throw new Error("Publication changed during recovery");
-				await registerUploadedMedia(
+				// A retry can finish in another source before startup recovery.
+				// Keep the winning link and retire this journal without re-registering it.
+				if (intent.generation) {
+					const { runId, output } = intent.generation;
+					const [winner] = await tx
+						.select({
+							sourceId: medias.mediaSourceId,
+							filePath: medias.filePath,
+							connection: mediaSources.connectionInfo,
+						})
+						.from(generationArtifacts)
+						.innerJoin(medias, eq(medias.id, generationArtifacts.mediaId))
+						.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
+						.where(
+							and(
+								eq(generationArtifacts.runId, runId),
+								eq(generationArtifacts.artifactId, output.artifactId),
+							),
+						)
+						.for("update", { of: generationArtifacts });
+					if (
+						winner &&
+						(winner.sourceId !== row.sourceId ||
+							winner.filePath !== row.filePath)
+					) {
+						// Never remove a registered, replaced or shared file, or the only remaining copy.
+						const winnerPath = resolveSafePath(
+							localConnectionSchema.assert(winner.connection).path,
+							winner.filePath,
+						);
+						const identity = await fileIdentity(winnerPath);
+						if (
+							identity &&
+							identity !== row.identity &&
+							(await originalDigest(target)) ===
+								(await originalDigest(winnerPath)) &&
+							(await fileIdentity(winnerPath)) === identity &&
+							!(await MediaRepository.findByPath(
+								row.sourceId,
+								row.filePath,
+								tx,
+							)) &&
+							(await fileIdentity(target)) === row.identity
+						)
+							await fs.unlink(target);
+						await tx
+							.update(mediaPublications)
+							.set({ committed: true })
+							.where(key);
+						return true;
+					}
+				}
+				const mediaId = await registerUploadedMedia(
 					MediaRepository,
 					{ ...JobRepository, requestMediaProcessing },
 					tx,
@@ -94,6 +152,33 @@ async function recover(row: typeof mediaPublications.$inferSelect) {
 					{ ...metadata, fileName: name, filePath: row.filePath },
 					intent,
 				);
+				if (intent.generation) {
+					const { runId, output } = intent.generation;
+					// A retry may already have linked this media after the crash.
+					const [linked] = await tx
+						.insert(generationArtifacts)
+						.values({
+							mediaId,
+							runId,
+							artifactId: output.artifactId,
+							output: bindJsonb(output),
+						})
+						.onConflictDoNothing()
+						.returning({ mediaId: generationArtifacts.mediaId });
+					if (!linked) {
+						const [existing] = await tx
+							.select({ mediaId: generationArtifacts.mediaId })
+							.from(generationArtifacts)
+							.where(
+								and(
+									eq(generationArtifacts.runId, runId),
+									eq(generationArtifacts.artifactId, output.artifactId),
+								),
+							);
+						if (existing?.mediaId !== mediaId)
+							throw new Error("Generation artifact conflict during recovery");
+					}
+				}
 			} else {
 				// Restore only the interrupted attempt's checkpoint, never renew its lease or run it here.
 				const checkpoint =

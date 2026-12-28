@@ -79,4 +79,5 @@ export {
 	publicationIntentSchema,
 	savedDownloadRegistration,
 	type PublicationIntent,
+	type GenerationPublication,
 } from "../domain/media/publication";

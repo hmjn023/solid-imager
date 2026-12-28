@@ -180,9 +180,24 @@ test("author correction preserves coauthors after direct navigation and F5", asy
 	await expect(
 		page.getByRole("combobox", { name: "修正対象の作者", exact: true }),
 	).toHaveValue(/E2E incorrect author/);
-	await page
-		.getByRole("checkbox", { name: `${E2E_PRIMARY_FILE_NAME}を選択` })
-		.press("Space");
+	const selection = page.getByRole("checkbox", {
+		name: `${E2E_PRIMARY_FILE_NAME}を選択`,
+	});
+	const thumbnail = page.getByRole("img", {
+		name: E2E_PRIMARY_FILE_NAME,
+		exact: true,
+	});
+	await thumbnail.scrollIntoViewIfNeeded();
+	const bounds = await thumbnail.boundingBox();
+	if (!bounds) throw new Error("Missing author media thumbnail");
+	await page.mouse.click(
+		bounds.x + bounds.width / 2,
+		bounds.y + bounds.height / 2,
+	);
+	await expect(selection).toBeChecked();
+	await selection.press("Space");
+	await expect(selection).not.toBeChecked();
+	await selection.press("Space");
 	if (E2E_RECORDING !== "off") {
 		await testInfo.attach("author-management", {
 			body: await page.screenshot({ fullPage: true, animations: "disabled" }),

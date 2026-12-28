@@ -1,3 +1,5 @@
+import { GenerationButton } from "../media/generation-dialog";
+import { GenerationPresets } from "../media/generation-presets";
 import {
 	ConnectedMediaActions as MediaActions,
 	ConnectedMediaSidebar as MediaSidebar,
@@ -80,6 +82,10 @@ export function MediaDetailPage(props: {
 					onUpdate={() => onUpdate()}
 					renderActions={(actionMedia, actionOnUpdate) => (
 						<ClientOnly>
+							<Show when={actionMedia.mediaType === "image"}>
+								<GenerationButton media={actionMedia} />
+							</Show>
+							<GenerationPresets media={actionMedia} />
 							<MediaActions media={actionMedia} onUpdate={actionOnUpdate} />
 						</ClientOnly>
 					)}

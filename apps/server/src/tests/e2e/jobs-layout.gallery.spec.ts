@@ -169,6 +169,16 @@ test("bulk retry controls fit after returning to the job list", async ({
 	await expect(apply).toBeDisabled();
 	await expect(apply).toBeInViewport({ ratio: 1 });
 	expect((await selectAll.boundingBox())?.height).toBeLessThan(32);
+	const cell = page
+		.getByRole("cell")
+		.filter({ has: page.getByRole("checkbox") })
+		.first();
+	await cell.click({ position: { x: 4, y: 4 } });
+	await expect(cell.getByRole("checkbox")).toBeChecked();
+	await expect(
+		page.getByRole("complementary", { name: "ジョブの詳細" }),
+	).toBeHidden();
+	await cell.getByRole("checkbox").uncheck();
 	await selectAll.click();
 	await expect(page.getByText("3件中3件を選択")).toBeVisible();
 	await page.getByRole("combobox", { name: "ジョブの一括操作" }).click();

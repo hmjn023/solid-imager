@@ -1,3 +1,4 @@
+import { GenerationTile } from "~/components/media/generation-dialog";
 import {
 	ConnectedMediaGridItem as MediaGridItem,
 	ConnectedUploadMediaModal as UploadMediaModal,
@@ -35,21 +36,23 @@ export function SourceMediaPage(props: { mediaSourceId?: Accessor<string> }) {
 			onPrepareMediaDetail={workspace.prepareMediaDetail}
 			searchHistoryClient={SearchHistoryClient}
 			renderItem={(media, options, onToggleSelect) => (
-				<MediaGridItem
-					detailHash={options.detailHash}
-					imageLoadPolicy={options.imageLoadPolicy}
-					isBulkSelectMode={options.isBulkSelectMode}
-					isPreviewSelected={options.isPreviewSelected}
-					isSelected={options.isSelected}
-					media={media}
-					onContextMenu={options.onContextMenu}
-					onOpenMediaDetail={options.onOpenMediaDetail}
-					onPrepareMediaDetail={options.onPrepareMediaDetail}
-					onPreviewSelect={options.onPreviewSelect}
-					onSelectGesture={options.onSelectGesture}
-					onToggleSelect={onToggleSelect}
-					priority={options.priority}
-				/>
+				<GenerationTile media={media} bulk={options?.isBulkSelectMode}>
+					<MediaGridItem
+						detailHash={options.detailHash}
+						imageLoadPolicy={options.imageLoadPolicy}
+						isBulkSelectMode={options.isBulkSelectMode}
+						isPreviewSelected={options.isPreviewSelected}
+						isSelected={options.isSelected}
+						media={media}
+						onContextMenu={options.onContextMenu}
+						onOpenMediaDetail={options.onOpenMediaDetail}
+						onPrepareMediaDetail={options.onPrepareMediaDetail}
+						onPreviewSelect={options.onPreviewSelect}
+						onSelectGesture={options.onSelectGesture}
+						onToggleSelect={onToggleSelect}
+						priority={options.priority}
+					/>
+				</GenerationTile>
 			)}
 			renderMediaPreview={(media) => (
 				<ThumbnailImage
