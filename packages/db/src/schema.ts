@@ -647,7 +647,6 @@ export const mediaGenerationInfo = pgTable(
 		steps: integer("steps").default(0),
 	},
 	(table) => [
-		index("idx_media_generation_info_metadata").on(table.metadata),
 		index("idx_media_generation_info_ai_generated").on(table.aiGenerated),
 		index("idx_media_generation_info_model_name").on(table.modelName),
 		index("idx_media_generation_info_prompt_trgm").using(
