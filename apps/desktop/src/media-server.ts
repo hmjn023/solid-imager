@@ -96,7 +96,13 @@ export function createMediaHandler(
 			const result =
 				path === mediaContentPath(sourceId, mediaId)
 					? await media.getContent(
-							{ params, ...headersIn },
+							{
+								params,
+								...headersIn,
+								...(url.searchParams.get("preview") === "png"
+									? { query: { preview: "png" as const } }
+									: {}),
+							},
 							{ signal: request.signal },
 						)
 					: path === mediaThumbnailPath(sourceId, mediaId)

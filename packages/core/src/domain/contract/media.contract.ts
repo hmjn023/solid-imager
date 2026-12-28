@@ -48,6 +48,7 @@ const mediaContentRequestHeadersSchema = type({
 const mediaContentQuerySchema = type({
 	"t?": "string",
 	"mtime?": "string",
+	"preview?": "'png'",
 });
 const mediaContentHeadersSchema = type({
 	"etag?": "string",
@@ -203,7 +204,7 @@ export const mediaContract = {
 				method: "GET",
 				path: MEDIA_CONTENT_ROUTE,
 				tags: ["Media"],
-				summary: "メディア原本を取得",
+				summary: "メディア原本を取得（preview=png で PSD の合成画像を取得）",
 				inputStructure: "detailed",
 				outputStructure: "detailed",
 				spec: (operation) => {

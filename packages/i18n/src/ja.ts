@@ -1411,6 +1411,13 @@ export const ja = defineLocale({
 	"mediaViewer.imagePanControls": "画像の移動操作",
 	"mediaViewer.imagePreviewUnavailable": "画像のプレビューを表示できません",
 	"mediaViewer.imageZoomControls": "画像のズーム操作",
+	"mediaViewer.approximateLayers":
+		"一部の効果や描画モードは、切り替え後の表示に反映されない場合があります。",
+	"mediaViewer.layers": "レイヤー",
+	"mediaViewer.layerError": "PSD のレイヤーを表示できませんでした。",
+	"mediaViewer.noLayers": "この PSD には個別のレイヤーがありません。",
+	"mediaViewer.layerNumber": "レイヤー {number}",
+	"mediaViewer.resetLayers": "保存時の表示に戻す",
 	"mediaViewer.loadingPreview": "メディアのプレビューを読み込み中",
 	"mediaViewer.openValueImageViewer": "{value0}の画像ビューアーを開く",
 	"mediaViewer.openLightboxShortcutHint": "拡大表示 (Space)",

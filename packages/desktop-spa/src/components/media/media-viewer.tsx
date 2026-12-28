@@ -6,7 +6,8 @@ import {
 } from "@solid-imager/ui/media-viewer";
 import { createMemo } from "solid-js";
 import { buildMediaContentUrl } from "~/infrastructure/media/thumbnail-runtime";
-import { getApiFetch } from "~/infrastructure/fetch-helpers";
+import { mediaPreviewPath } from "@solid-imager/core/http";
+import { buildAbsoluteUrl, getApiFetch } from "~/infrastructure/fetch-helpers";
 
 const MIME_BY_EXTENSION: Record<string, string> = {
 	mp4: "video/mp4",
@@ -57,7 +58,7 @@ class ApiMediaSource implements MediaSource {
 	}
 
 	async getUrl(signal?: AbortSignal) {
-		const url = buildMediaContentUrl(this.media.mediaSourceId, this.media.id);
+		const url = buildAbsoluteUrl(mediaPreviewPath(this.media));
 		// Like thumbnails, native media elements can load the remote URL without a JS CORS fetch.
 		if (this.type !== "image") return url;
 		const response = await getApiFetch()(url, { cache: "no-store", signal });
@@ -70,7 +71,10 @@ class ApiMediaSource implements MediaSource {
 		}
 		const blob = await response.blob();
 		const typedBlob = new Blob([blob], {
-			type: resolveMimeType(this.media.fileName),
+			type:
+				blob.type === "image/png"
+					? blob.type
+					: resolveMimeType(this.media.fileName),
 		});
 		return URL.createObjectURL(typedBlob);
 	}
@@ -95,6 +99,12 @@ export function MediaViewer(props: { media: MediaDetails }) {
 		<SharedMediaViewer
 			fileName={props.media.fileName}
 			height={props.media.height}
+			loadPsd={(signal) =>
+				getApiFetch()(
+					buildMediaContentUrl(props.media.mediaSourceId, props.media.id),
+					{ signal },
+				)
+			}
 			source={source()}
 			width={props.media.width}
 		/>

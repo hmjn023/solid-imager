@@ -101,7 +101,7 @@ export const TagExtractionConfigSchema = type({
 });
 
 const DEFAULT_EXTENSIONS = {
-	image: [".jpg", ".jpeg", ".png", ".webp"],
+	image: [".jpg", ".jpeg", ".png", ".webp", ".psd"],
 	video: [".mp4", ".webm", ".mov"],
 	audio: [".mp3", ".wav"],
 } as const;
