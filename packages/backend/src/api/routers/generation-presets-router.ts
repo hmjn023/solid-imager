@@ -1,4 +1,5 @@
-import { implement } from "@orpc/server";
+import { ResourceNotFoundError } from "@solid-imager/core/errors";
+import { implement, ORPCError } from "@orpc/server";
 import { generationPresetsContract } from "@solid-imager/core/contract";
 import { createGenerationPresetService } from "@solid-imager/application/generation-presets";
 import { DrizzleGenerationPresetRepository } from "../../db/repositories";
@@ -6,7 +7,15 @@ import { DrizzleGenerationPresetRepository } from "../../db/repositories";
 const service = createGenerationPresetService(
 	DrizzleGenerationPresetRepository,
 );
-const os = implement(generationPresetsContract);
+const os = implement(generationPresetsContract).use(async ({ next }) => {
+	try {
+		return await next();
+	} catch (error) {
+		if (error instanceof ResourceNotFoundError)
+			throw new ORPCError("NOT_FOUND", { cause: error });
+		throw error;
+	}
+});
 export const generationPresetsRouter = os.router({
 	list: os.list.handler(({ input }) => service.list(input)),
 	get: os.get.handler(({ input }) => service.get(input.id)),
