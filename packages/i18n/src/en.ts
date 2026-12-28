@@ -1475,6 +1475,13 @@ export const en = defineMessages({
 	"mediaViewer.imagePanControls": "Image pan controls",
 	"mediaViewer.imagePreviewUnavailable": "Image preview unavailable",
 	"mediaViewer.imageZoomControls": "Image zoom controls",
+	"mediaViewer.approximateLayers":
+		"Some effects and blend modes may look different after toggling layers.",
+	"mediaViewer.layers": "Layers",
+	"mediaViewer.layerError": "Could not display PSD layers.",
+	"mediaViewer.noLayers": "This PSD has no separate layers.",
+	"mediaViewer.layerNumber": "Layer {number}",
+	"mediaViewer.resetLayers": "Restore saved visibility",
 	"mediaViewer.loadingPreview": "Loading media preview",
 	"mediaViewer.openValueImageViewer": "Open {value0} image viewer",
 	"mediaViewer.openLightboxShortcutHint": "Expand image (Space)",

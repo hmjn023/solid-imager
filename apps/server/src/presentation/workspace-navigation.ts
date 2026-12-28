@@ -1,4 +1,4 @@
-import { mediaContentPath } from "@solid-imager/core/http";
+import { mediaPreviewPath } from "@solid-imager/core/http";
 import type { Media } from "@solid-imager/core/media";
 import {
 	saveMediaContext,
@@ -7,7 +7,7 @@ import {
 import { useLocation, useRouter } from "@tanstack/solid-router";
 
 type DetailTarget = MediaContextItem &
-	Partial<Pick<Media, "mediaType" | "modifiedAt">>;
+	Partial<Pick<Media, "mediaType" | "modifiedAt" | "fileName">>;
 
 // Start the selected image while the router still loads and mounts the detail screen.
 // Preparing a tile and opening it can happen in the same event.
@@ -19,7 +19,7 @@ function preparePreview(media: DetailTarget) {
 		typeof Image === "undefined"
 	)
 		return;
-	const url = mediaContentPath(media.mediaSourceId, media.id, media.modifiedAt);
+	const url = mediaPreviewPath(media);
 	if (pendingPreview?.getAttribute("src") === url) return;
 	const image = new Image();
 	pendingPreview = image;

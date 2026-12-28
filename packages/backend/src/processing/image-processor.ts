@@ -144,9 +144,10 @@ export class LocalImageProcessor implements IImageProcessor {
 			const path = await import("node:path");
 			const ext = path.extname(mediaPath).toLowerCase();
 
-			// Skip metadata extraction for videos and audio for now
+			// Skip formats without supported image comment extraction.
 			if (
 				[
+					".psd",
 					".mp4",
 					".webm",
 					".mov",

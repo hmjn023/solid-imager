@@ -44,6 +44,27 @@ export function mediaFileSandbox(contentType: string): string {
 		: "sandbox";
 }
 
+/** Revalidate the PNG before starting FFmpeg or reading the pinned PSD. */
+export async function createPsdPreviewResponse(
+	request: Pick<Request, "method" | "headers">,
+	source: { revision: MediaFileRevision; close(): Promise<void> },
+	render: () => Promise<Blob>,
+): Promise<Response> {
+	// Keep the PNG validator distinct from the original. Bump the version if the encoding changes.
+	const etag = `"psd-png-v1-${source.revision.etag.slice(1, -1)}"`;
+	const condition = request.headers.get("If-None-Match");
+	if (condition && matchesEntityTag(condition, etag)) {
+		await source.close();
+		return new Response(null, {
+			status: 304,
+			headers: { ETag: etag, "Cache-Control": "private, no-cache" },
+		});
+	}
+	return createMediaFileResponse(request, await render(), "image/png", {
+		etag,
+	});
+}
+
 /** Preserves byte-range streaming when a Bun file passes through Node/Nitro adapters. */
 export function createMediaFileResponse(
 	request: Pick<Request, "method" | "headers">,

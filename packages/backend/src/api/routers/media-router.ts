@@ -1,3 +1,5 @@
+import { renderPsd } from "../../processing/psd";
+import { webReadableToNodeStream } from "../../utils/stream-utils";
 import { reserveImportFiles } from "../../services/import-submission";
 import {
 	isUploadBatchCancelled,
@@ -17,6 +19,7 @@ import { notifySource } from "../../events/state-notifications";
 import { logger } from "../../logger";
 import {
 	createMediaFileResponse,
+	createPsdPreviewResponse,
 	mediaFileSandbox,
 } from "../../http/media-file-response";
 import { BulkOperationService } from "../../services/bulk-operation-service";
@@ -59,6 +62,7 @@ async function mediaFileResponse(
 	location: { sourceId: string; mediaId: string },
 	request: Pick<Request, "method" | "headers">,
 	context: ResponseHeadersHandlerPluginContext & { headers?: Headers },
+	preview?: "png",
 ) {
 	const media = await readOriginalMediaFile(
 		location.sourceId,
@@ -75,6 +79,17 @@ async function mediaFileResponse(
 		!headers.has("Range") &&
 		!hasConditionalHeaders(headers);
 	try {
+		if (
+			preview === "png" &&
+			media.contentType === "image/vnd.adobe.photoshop"
+		) {
+			return await createPsdPreviewResponse(request, media, async () => {
+				const png = await renderPsd(media.file.size, () =>
+					webReadableToNodeStream(media.file.stream()),
+				);
+				return new Blob([new Uint8Array(png)]);
+			});
+		}
 		const accelerationPath = await mediaAccelerationPath(
 			media.filePath,
 			canAccelerate,
@@ -289,6 +304,7 @@ export const mediaRouter = os.router({
 				headers: requestHeaders(input.headers),
 			},
 			context,
+			input.query?.preview,
 		);
 		const { status, body } = response;
 		const headers = Object.fromEntries(response.headers);
@@ -314,6 +330,7 @@ export const mediaRouter = os.router({
 				headers: context.headers ?? new Headers(),
 			},
 			context,
+			input.preview,
 		);
 		const headers = Object.fromEntries(response.headers);
 		if (response.status === 304) return { status: 304, headers };

@@ -29,7 +29,15 @@ import { refreshChangedMedia } from "../services/refresh-changed-media";
 const sourceRepo = DrizzleSourceRepository;
 
 // Supported file extensions for media detection
-const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"];
+const IMAGE_EXTENSIONS = [
+	".jpg",
+	".jpeg",
+	".png",
+	".gif",
+	".webp",
+	".bmp",
+	".psd",
+];
 const VIDEO_EXTENSIONS = [".mp4", ".webm", ".mov"];
 const AUDIO_EXTENSIONS = [".mp3", ".wav"];
 const ALL_MEDIA_EXTENSIONS = [

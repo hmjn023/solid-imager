@@ -377,7 +377,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 			</Show>
 
 			<FileInput
-				accept="image/*,video/*,audio/*,.json"
+				accept="image/*,video/*,audio/*,.psd,.json"
 				announcement={() => null}
 				class="hidden"
 				controller={filePicker}

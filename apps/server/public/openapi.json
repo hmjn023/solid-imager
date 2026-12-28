@@ -7694,7 +7694,7 @@
     "/sources/{sourceId}/media/{mediaId}/content": {
       "get": {
         "operationId": "media.getContent",
-        "summary": "メディア原本を取得",
+        "summary": "メディア原本を取得（preview=png で PSD の合成画像を取得）",
         "tags": [
           "Media"
         ],
@@ -7726,6 +7726,16 @@
             "name": "mtime",
             "schema": {
               "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "schema": {
+              "type": "string",
+              "const": "png"
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -7976,6 +7986,16 @@
             "name": "mtime",
             "schema": {
               "type": "string"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "schema": {
+              "type": "string",
+              "const": "png"
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -24916,7 +24936,8 @@
                               ".jpg",
                               ".jpeg",
                               ".png",
-                              ".webp"
+                              ".webp",
+                              ".psd"
                             ]
                           },
                           "video": {

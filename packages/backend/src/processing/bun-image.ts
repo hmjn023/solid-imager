@@ -1,3 +1,6 @@
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
+import { readPsdDimensions, renderPsd } from "./psd";
 import sharp from "sharp";
 
 /**
@@ -19,6 +22,7 @@ export async function getImageMetadata(input: string): Promise<{
 	width?: number;
 	height?: number;
 }> {
+	if (/\.psd$/i.test(input)) return readPsdDimensions(input);
 	try {
 		const metadata = await openBunImage(input).metadata();
 		return { width: metadata.width, height: metadata.height };
@@ -37,6 +41,15 @@ export async function writeWebpThumbnail(
 	size: number,
 	quality: number,
 ): Promise<void> {
+	if (/\.psd$/i.test(input)) {
+		const png = await renderPsd(
+			(await stat(input)).size,
+			() => createReadStream(input),
+			size,
+		);
+		await sharp(png).webp({ quality }).toFile(output);
+		return;
+	}
 	try {
 		await openBunImage(input)
 			.resize(size, size, { fit: "inside", withoutEnlargement: true })

@@ -44,6 +44,22 @@ export function mediaContentPath(
 	return modifiedAt ? `${path}?mtime=${modifiedAt.getTime()}` : path;
 }
 
+export function mediaPreviewPath(media: {
+	mediaSourceId: string;
+	id: string;
+	fileName?: string;
+	modifiedAt?: Date;
+}) {
+	const path = mediaContentPath(
+		media.mediaSourceId,
+		media.id,
+		media.modifiedAt,
+	);
+	return media.fileName?.toLowerCase().endsWith(".psd")
+		? path + (media.modifiedAt ? "&" : "?") + "preview=png"
+		: path;
+}
+
 export function mediaThumbnailPath(
 	sourceId: string,
 	mediaId: string,
