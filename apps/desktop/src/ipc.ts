@@ -31,7 +31,7 @@ export interface DesktopRpc {
 export function isJsonPath(path: string) {
 	return (
 		path.startsWith(API_PREFIX + "/") &&
-		!/(?:\/(?:events|artifact|content|thumbnail)|\/viewer\/pixiv\/(?:image|animations\/[^/]+))\/?$/.test(
+		!/(?:\/(?:events|artifact|content|thumbnail)|\/utils\/fetch-url|\/viewer\/pixiv\/(?:image|animations\/[^/]+))\/?$/.test(
 			path,
 		)
 	);

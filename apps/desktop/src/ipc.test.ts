@@ -58,6 +58,8 @@ describe("desktop IPC", () => {
 		"/api/%2e%2e/search",
 		"/api/jobs/events",
 		"/api/jobs/a/artifact",
+		"/api/utils/fetch-url",
+		"/api/utils/fetch-url/",
 		"/api/viewer/pixiv/image",
 		"/api/viewer/pixiv/animations/1",
 		"/api/sources/s/media/m/content",
