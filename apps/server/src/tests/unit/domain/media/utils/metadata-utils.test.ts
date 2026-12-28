@@ -686,6 +686,85 @@ describe("Anima Studio Stack text path", () => {
 			{ keyword: "prompt", text: JSON.stringify(graph) },
 		]).tags;
 	}
+	it("recovers the original Blocks cleanup before the supplemental join", () => {
+		expect(
+			tags({
+				98: {
+					class_type: "RegexReplace",
+					inputs: {
+						string: " ,cat, \n, sky, ",
+						regex_pattern: String.raw`^[,\s]+|[,\s]+$|,\s*(?=,)`,
+						replace: "",
+					},
+				},
+				99: {
+					class_type: "JoinStringMulti",
+					inputs: {
+						inputcount: 2,
+						delimiter: "\n",
+						string_1: ["98", 0],
+						string_2: "clouds",
+					},
+				},
+				41: { class_type: "CLIPTextEncode", inputs: { text: ["99", 0] } },
+			}),
+		).toEqual(
+			["cat", "sky", "clouds"].map((name) => ({ name, type: "positive" })),
+		);
+	});
+
+	it("keeps shared Stack tags through the supplemental join and cleanup without guessing the row", () => {
+		expect(
+			tags({
+				116: {
+					class_type: "CR Prompt List",
+					inputs: { multiline_text: "smiling\nlaughing" },
+				},
+				118: {
+					class_type: "LazySwitchKJ",
+					inputs: {
+						switch: true,
+						on_false: "standing",
+						on_true: ["116", 0],
+					},
+				},
+				97: {
+					class_type: "JoinStringMulti",
+					inputs: {
+						inputcount: 3,
+						delimiter: ", ",
+						string_1: "solo",
+						string_2: ["118", 0],
+						string_3: "blue sky,",
+					},
+				},
+				99: {
+					class_type: "JoinStringMulti",
+					inputs: {
+						inputcount: 2,
+						delimiter: "\n",
+						string_1: ["97", 0],
+						string_2: "clouds",
+					},
+				},
+				98: {
+					class_type: "RegexReplace",
+					inputs: {
+						string: ["99", 0],
+						regex_pattern: cleanup,
+						replace: "",
+					},
+				},
+				41: { class_type: "CLIPTextEncode", inputs: { text: ["98", 0] } },
+			}),
+		).toEqual(
+			["solo", "blue_sky", "clouds"].map((name) => ({
+				name,
+				type: "positive",
+			})),
+		);
+	});
+
 	it.each([false, true])(
 		"keeps positive and negative prompts with supplemental text enabled=%s",
 		(enabled) => {
