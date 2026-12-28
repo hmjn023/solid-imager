@@ -1,5 +1,27 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"generation.discard": "実行の追跡を終了",
+	"generation.discardWarning":
+		"実行の追跡を終了しますか？ すでに開始した生成は停止しません。重複を避けるため、再生成する前に実行状況を確認してください。",
+	"generation.open": "画像生成",
+	"generation.title": "生成条件と実行",
+	"generation.priority":
+		"選択した順にプリセットを結合し、手入力を末尾に追加します。指定した入力欄を置き換え、保存済みワークフローは変更しません。",
+	"generation.useLoras": "LoRA を使う",
+	"generation.useRefs": "参照画像を使う",
+	"generation.toggleRef": "参照画像 {id} を切り替え",
+	"generation.working": "生成サービスに接続中…",
+	"generation.state": "生成状況：{status}",
+	"generation.retryRun": "同じ実行 ID で再接続",
+	"generation.cancel": "生成を中止",
+	"generation.again": "条件を編集して再生成",
+	"generation.result": "出力 {id}（行 {row}）を取り込んで開く",
+	"generation.restore": "生成当時の条件を復元",
+	"generation.prepare": "合成結果と変更箇所を確認",
+	"generation.changes": "変更する入力：{inputs}",
+	"generation.run": "この条件で生成",
+	"generation.skipRef": "プリセットの参照を外す",
+	"generation.rowHint": "元の行番号：{row}",
 	"generation.history": "生成時の条件",
 	"generation.unavailable": "未取得",
 	"generation.row": "行番号（0始まり）",

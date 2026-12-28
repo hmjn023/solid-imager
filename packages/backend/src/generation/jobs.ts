@@ -87,6 +87,16 @@ export async function generationAction(
 		}),
 	);
 	const status = current.status;
+	if (["failed", "rejected", "lost", "unverified"].includes(status)) {
+		const details = type({
+			"error?": { "type?": "string", "exception_type?": "string" },
+		})(await client.call("job", { ...args, action: "error" }));
+		const reason =
+			details instanceof type.errors
+				? undefined
+				: (details.error?.exception_type ?? details.error?.type);
+		return { promptId, status, outputs: [], error: reason ?? status };
+	}
 	if (status !== "completed" && status !== "partial")
 		return { promptId, status, outputs: [] };
 	const result = files.assert(await client.call("fetch_outputs", args));

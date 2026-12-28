@@ -22,6 +22,7 @@ const profileSchema = type({
 	negative: slot,
 	seed: slot,
 	model: slot,
+	"rows?": { start: slot, count: slot },
 	loras: type({
 		name: slot,
 		strength: slot,
@@ -58,9 +59,12 @@ export async function prepareAnima(
 	const references = settings.useReferences
 		? [
 				...new Map(
-					[...settings.references, ...presets.flatMap((p) => p.references)].map(
-						(ref) => [ref.sourceId + "/" + ref.mediaId, ref],
-					),
+					[
+						...settings.references,
+						...(settings.excludePresetReferences
+							? []
+							: presets.flatMap((p) => p.references)),
+					].map((ref) => [ref.sourceId + "/" + ref.mediaId, ref]),
 				).values(),
 			]
 		: [];
@@ -149,6 +153,12 @@ export async function prepareAnima(
 	bind(profile.positive).set(positive);
 	bind(profile.negative).set(negative);
 	bind(profile.seed).set(settings.seed);
+	if (settings.row !== undefined) {
+		if (!profile.rows)
+			throw new GenerationError("Missing row bindings: start_index / max_rows");
+		bind(profile.rows.start).set(settings.row);
+		bind(profile.rows.count).set(1);
+	}
 	for (const [i, slot] of profile.loras.entries()) {
 		const lora = loras[i];
 		const enabled = bind(slot.enabled);
