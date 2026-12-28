@@ -1,5 +1,8 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"generation.discard": "Stop tracking this run",
+	"generation.discardWarning":
+		"Stop tracking this run? This will not cancel an existing job. Check its status before generating again to avoid duplicates.",
 	"generation.open": "Generate image",
 	"generation.title": "Generation settings and run",
 	"generation.priority":

@@ -276,6 +276,16 @@ function GenerationForm(props: { image: Ref; close: () => void }) {
 									{t("generation.cancel")}
 								</Button>
 							</Show>
+							<Show when={!busy() && (!status() || status() === "unknown")}>
+								<Button
+									variant="outline"
+									onClick={() => {
+										if (window.confirm(t("generation.discardWarning"))) reset();
+									}}
+								>
+									{t("generation.discard")}
+								</Button>
+							</Show>
 							<Show when={!pending() && status() && status() !== "unknown"}>
 								<Button disabled={busy()} variant="outline" onClick={reset}>
 									{t("generation.again")}

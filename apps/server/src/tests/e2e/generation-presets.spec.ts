@@ -112,9 +112,16 @@ test("retains the original character when changing an outfit and can cancel", as
 			},
 		});
 	});
-	await routeApi(page, "generation/run", (route) =>
-		route.fulfill({ json: { promptId: "x", status: "pending", outputs: [] } }),
-	);
+	let rejected = false;
+	await routeApi(page, "generation/run", (route) => {
+		if (!rejected) {
+			rejected = true;
+			return route.fulfill({ status: 400, json: { message: "expired" } });
+		}
+		return route.fulfill({
+			json: { promptId: "x", status: "pending", outputs: [] },
+		});
+	});
 	await routeApi(page, "generation/status", (route) =>
 		route.fulfill({ json: { promptId: "x", status: "pending", outputs: [] } }),
 	);
@@ -134,6 +141,12 @@ test("retains the original character when changing an outfit and can cancel", as
 	await panel.getByText("Dress", { exact: true }).click();
 	await panel.getByText("合成結果と変更箇所を確認").click();
 	await expect(panel.getByText("alice, dress, sky")).toBeVisible();
+	await panel.getByText("この条件で生成").click();
+	await expect(panel.getByText("同じ実行 ID で再接続")).toBeVisible();
+	page.once("dialog", (dialog) => dialog.accept());
+	await panel.getByText("実行の追跡を終了").click();
+	await expect(panel.getByText("この条件で生成")).toHaveCount(0);
+	await panel.getByText("合成結果と変更箇所を確認").click();
 	await panel.getByText("この条件で生成").click();
 	await panel.getByText("生成を中止").click();
 	await expect(panel.getByText(/cancelled/)).toBeVisible();

@@ -1,5 +1,8 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"generation.discard": "実行の追跡を終了",
+	"generation.discardWarning":
+		"実行の追跡を終了しますか？ すでに開始した生成は停止しません。重複を避けるため、再生成する前に実行状況を確認してください。",
 	"generation.open": "画像生成",
 	"generation.title": "生成条件と実行",
 	"generation.priority":
