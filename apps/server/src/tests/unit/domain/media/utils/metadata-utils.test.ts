@@ -958,3 +958,36 @@ it.each(["CLIPTextEncode", "CR Combine Prompt"])(
 		expect(extractDataFromComments(comments.slice(-1)).tags).toHaveLength(1);
 	},
 );
+
+it("limits non-finite repairs across comments and preserves the unparsed source", () => {
+	const comment = (count: number, tag: string) => ({
+		keyword: "prompt",
+		text:
+			'{"1":{"class_type":"CLIPTextEncode","inputs":{"text":"' +
+			tag +
+			'"},"is_changed":[' +
+			"NaN,".repeat(count - 1) +
+			"NaN]}}",
+	});
+	const last = comment(2049, "second");
+	const result = extractDataFromComments([comment(2048, "first"), last]);
+	expect(result.tags.map((tag) => tag.name)).toEqual(["first"]);
+	expect(result.prompt).toBe(last.text);
+	expect(extractDataFromComments([comment(4097, "large")]).workflow).toBeNull();
+});
+it("bounds total UTF-8 bytes before parsing repeated workflow chunks", () => {
+	const text = JSON.stringify({
+		1: {
+			class_type: "CLIPTextEncode",
+			inputs: { text: "sky" },
+			data: "あ".repeat(1500000),
+		},
+	});
+	const last = text.replace("sky", "sea");
+	const result = extractDataFromComments([
+		{ keyword: "prompt", text },
+		{ keyword: "prompt", text: last },
+	]);
+	expect(result.tags.map((tag) => tag.name)).toEqual(["sky"]);
+	expect(result.prompt).toBe(last);
+});
