@@ -391,6 +391,7 @@ export const en = defineMessages({
 	"regions.selectToInspect":
 		"Select a registered region to edit its metadata and tags.",
 	"review.approveNext": "Register candidates and finish review",
+	"review.navigationDescription": "Review and correct detected person regions",
 	"review.title": "Region review",
 	"review.start": "Detect people in all pending images",
 	"review.scope":

@@ -387,6 +387,7 @@ export const ja = defineLocale({
 	"regions.selectToInspect":
 		"登録済みの領域を選択すると、メタデータやタグを編集できます。",
 	"review.approveNext": "候補を登録して確認完了",
+	"review.navigationDescription": "人物検出の結果を確認・修正",
 	"review.title": "領域一括レビュー",
 	"review.start": "全画像の未検出分を処理",
 	"review.scope":

@@ -9,7 +9,10 @@ import { expect, test, waitForAppHydration } from "./support/test";
 test("open a pending image in the region review editor", async ({ page }) => {
 	await page.goto("/manager");
 	await waitForAppHydration(page);
-	await page.getByRole("button", { name: "領域一括レビュー" }).click();
+	await page
+		.getByRole("navigation", { name: "管理カテゴリ" })
+		.getByRole("button", { name: /領域一括レビュー/ })
+		.click();
 	await expect(page).toHaveURL(/review=true/);
 	await page.reload();
 	await waitForAppHydration(page);
@@ -114,4 +117,14 @@ test("detect and review a page including an image without candidates", async ({
 	).toBeVisible();
 	await page.getByRole("button", { name: "確認済み", exact: true }).click();
 	await expect(page.getByText("0 領域", { exact: true })).toBeVisible();
+});
+
+test("open region review from compact manager tools", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/manager");
+	await waitForAppHydration(page);
+	const navigation = page.getByRole("navigation", { name: "管理カテゴリ" });
+	await navigation.getByRole("button", { name: /ツール/ }).click();
+	await navigation.getByRole("button", { name: "領域一括レビュー" }).click();
+	await expect(page).toHaveURL(/review=true/);
 });

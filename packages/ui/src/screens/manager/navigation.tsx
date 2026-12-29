@@ -5,6 +5,7 @@ import CopyCheck from "@lucide/solid/icons/copy-check";
 import Folder from "@lucide/solid/icons/folder";
 import Image from "@lucide/solid/icons/image";
 import Library from "@lucide/solid/icons/library";
+import Scan from "@lucide/solid/icons/scan";
 import ScanFace from "@lucide/solid/icons/scan-face";
 import Tags from "@lucide/solid/icons/tags";
 import UserRound from "@lucide/solid/icons/user-round";
@@ -36,6 +37,8 @@ function ManagerCategoryIcon(props: { value: ManagerCategoryValue }) {
 			return <UserRound aria-hidden="true" size={16} />;
 		case "characters":
 			return <ScanFace aria-hidden="true" size={16} />;
+		case "regionReview":
+			return <Scan aria-hidden="true" size={16} />;
 		case "tagging":
 			return <Bot aria-hidden="true" size={16} />;
 		case "tagDictionary":
