@@ -62,6 +62,42 @@ function locationKey(location: RegionReviewLocation) {
 	return [location.status, location.page ?? 1, location.image].join("/");
 }
 
+// A manual override belongs to this tab and this revision of the original image.
+function createReviewSelection() {
+	const overrides = new Map<string, boolean>();
+	function key(mediaId: string, revision: string) {
+		return `solid-imager:review:selection:${mediaId}:${revision}`;
+	}
+	function remember(mediaId: string, revision: string, value?: boolean) {
+		const id = key(mediaId, revision);
+		if (value === undefined) overrides.delete(id);
+		else overrides.set(id, value);
+		try {
+			if (value === undefined) sessionStorage.removeItem(id);
+			else sessionStorage.setItem(id, String(value));
+		} catch {
+			// Storage may be disabled. Keep the in-memory choice until the screen closes.
+		}
+	}
+	function checked(item: RegionReviewItem) {
+		if (!item.sourceRevision) return false;
+		const id = key(item.mediaId, item.sourceRevision);
+		if (!overrides.has(id)) {
+			try {
+				const saved = sessionStorage.getItem(id);
+				if (saved === "true" || saved === "false")
+					overrides.set(id, saved === "true");
+			} catch {
+				/* Use the persisted registration state. */
+			}
+		}
+		return (
+			overrides.get(id) ?? item.boxes.some((box) => box.state === "registered")
+		);
+	}
+	return { remember, checked };
+}
+
 export function RegionReview(props: ReviewProps) {
 	const runtime = useMediaRuntime();
 	const client = useQueryClient();
@@ -73,7 +109,19 @@ export function RegionReview(props: ReviewProps) {
 		pageSize: 24,
 		counts: { pending: 0, ready: 0, reviewed: 0 },
 	});
+	const selection = createReviewSelection();
 	const [selected, setSelected] = createSignal<string[]>([]);
+	function updateSelection(items: RegionReviewItem[], checked: boolean) {
+		for (const item of items) {
+			if (item.sourceRevision)
+				selection.remember(item.mediaId, item.sourceRevision, checked);
+		}
+		setSelected(
+			page()
+				.items.filter(selection.checked)
+				.map((item) => item.mediaId),
+		);
+	}
 	const [error, setError] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
 	const [batch, setBatch] = createSignal<{ jobId: string; total?: number }>();
@@ -134,9 +182,9 @@ export function RegionReview(props: ReviewProps) {
 			if (listElement) listElement.scrollTop = 0;
 		}
 		if (item) setLastImage(item.mediaId);
-		setSelected((ids) =>
-			samePage
-				? ids.filter((id) => result.items.some((row) => row.mediaId === id))
+		setSelected(
+			filter === "ready"
+				? result.items.filter(selection.checked).map((row) => row.mediaId)
 				: [],
 		);
 		setStatus(filter);
@@ -242,6 +290,7 @@ export function RegionReview(props: ReviewProps) {
 		candidates: ApproveRegions["candidates"],
 	) {
 		await props.api.approveRegions({ mediaId, sourceRevision, candidates });
+		selection.remember(mediaId, sourceRevision);
 		void client.invalidateQueries({
 			queryKey: sourceMediaQueryKeys.forSource(sourceId),
 			refetchType: "none",
@@ -252,13 +301,8 @@ export function RegionReview(props: ReviewProps) {
 		});
 	}
 	function selectRegisteredImage(mediaId: string) {
-		if (
-			disposed ||
-			status() !== "ready" ||
-			!page().items.some((item) => item.mediaId === mediaId)
-		)
-			return;
-		setSelected((ids) => (ids.includes(mediaId) ? ids : [...ids, mediaId]));
+		const item = page().items.find((row) => row.mediaId === mediaId);
+		if (item?.sourceRevision) selection.remember(mediaId, item.sourceRevision);
 	}
 	const selectedItems = () =>
 		page().items.filter((item) => selected().includes(item.mediaId));
@@ -412,11 +456,7 @@ export function RegionReview(props: ReviewProps) {
 								<Checkbox
 									disabled={busy()}
 									checked={selected().length === page().items.length}
-									onChange={(value) =>
-										setSelected(
-											value ? page().items.map((item) => item.mediaId) : [],
-										)
-									}
+									onChange={(value) => updateSelection(page().items, value)}
 									class="flex items-center gap-2 text-sm"
 								>
 									<CheckboxControl />
@@ -507,11 +547,7 @@ export function RegionReview(props: ReviewProps) {
 															disabled={busy()}
 															checked={selected().includes(item.mediaId)}
 															onChange={(value) =>
-																setSelected((ids) =>
-																	value
-																		? [...ids, item.mediaId]
-																		: ids.filter((id) => id !== item.mediaId),
-																)
+																updateSelection([item], value)
 															}
 														>
 															<CheckboxControl />

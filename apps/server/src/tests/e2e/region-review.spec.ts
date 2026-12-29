@@ -296,56 +296,12 @@ test("skip and finish zero-candidate images, then recover from an empty last pag
 test("saving selected regions checks the image on return and keeps the other selections", async ({
 	page,
 }) => {
-	const pending = async () => {
-		const response = await apiRequest(page.request, "ai/listRegionReviews", {
-			status: "pending",
-		});
-		return regionReviewPageSchema.assert(await response.json()).items;
-	};
-	const [first, second] = (await pending()).filter(
-		(item) => !item.boxes.length,
-	);
-	for (const x of [0, 0.5]) {
-		const add = await apiRequest(page.request, "ai/changeRegion", {
-			action: "add",
-			mediaId: second.mediaId,
-			reason: "review-selection",
-			box: { x, y: 0, width: 0.5, height: 1 },
-		});
-		expect(add.ok()).toBe(true);
-	}
-	const boxes =
-		(await pending()).find((item) => item.mediaId === second.mediaId)?.boxes ??
-		[];
-	expect(boxes).toHaveLength(2);
-	for (const { id, revision } of boxes) {
-		const change = await apiRequest(page.request, "ai/changeRegion", {
-			action: "state",
-			mediaId: second.mediaId,
-			id,
-			revision,
-			state: "candidate",
-		});
-		expect(change.ok()).toBe(true);
-	}
-	// Supply a review queue without running inference. Keep registration and region reads on the real API.
-	await routeApi(page, "ai/listRegionReviews", async (route) => {
-		const items = (await pending())
-			.filter(
-				(item) =>
-					item.mediaId === first.mediaId || item.mediaId === second.mediaId,
-			)
-			.map((item) => ({ ...item, sourceRevision: "v1" }));
-		return route.fulfill({
-			json: {
-				items,
-				hasMore: false,
-				page: 1,
-				pageSize: 24,
-				counts: { ready: 2, reviewed: 0, pending: 0 },
-			},
-		});
+	const response = await apiRequest(page.request, "ai/listRegionReviews", {
+		status: "ready",
 	});
+	const [first, second] = regionReviewPageSchema.assert(
+		await response.json(),
+	).items;
 	await page.goto("/manager?review=true");
 	await waitForAppHydration(page);
 	const selected = page.getByRole("checkbox", { name: first.fileName });
@@ -370,9 +326,20 @@ test("saving selected regions checks the image on return and keeps the other sel
 	await expect(selected).toBeChecked();
 	await expect(
 		page.getByRole("button", {
-			name: "残りの候補 1 件を登録し、2 枚を確認済みにする",
+			name: "残りの候補 3 件を登録し、2 枚を確認済みにする",
 		}),
 	).toBeVisible();
+	await page.reload();
+	await waitForAppHydration(page);
+	await expect(saved).toBeChecked();
+	await expect(selected).toBeChecked();
+	await page.getByRole("button", { name: "未検出", exact: true }).click();
+	await page.getByRole("button", { name: "確認待ち", exact: true }).click();
+	await expect(saved).toBeChecked();
 	await saved.click();
 	await expect(saved).not.toBeChecked();
+	await page.reload();
+	await waitForAppHydration(page);
+	await expect(saved).not.toBeChecked();
+	await expect(selected).toBeChecked();
 });
