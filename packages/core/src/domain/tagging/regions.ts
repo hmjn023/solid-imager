@@ -255,8 +255,13 @@ export const similarRegionsResultSchema = type({
 export type SimilarRegionsInput = typeof similarRegionsInputSchema.infer;
 export type SimilarRegionsResult = typeof similarRegionsResultSchema.infer;
 
-export const regionReviewQuerySchema = type({
+export const regionReviewLocationSchema = type({
 	status: "'pending' | 'ready' | 'reviewed'",
+	"page?": "number.integer >= 1",
+	"image?": "string.uuid",
+});
+export const regionReviewQuerySchema = type({
+	"...": regionReviewLocationSchema,
 	"after?": "string.uuid",
 });
 export const regionReviewBoxSchema = type({
@@ -272,6 +277,19 @@ export const regionReviewItemSchema = type({
 	sourceRevision: "string | null",
 	boxes: regionReviewBoxSchema.array(),
 });
+export const regionReviewPageSchema = type({
+	items: regionReviewItemSchema.array(),
+	hasMore: "boolean",
+	page: "number.integer >= 1",
+	pageSize: "number.integer >= 1",
+	counts: {
+		pending: "number.integer >= 0",
+		ready: "number.integer >= 0",
+		reviewed: "number.integer >= 0",
+	},
+});
+export type RegionReviewPage = typeof regionReviewPageSchema.infer;
+export type RegionReviewLocation = typeof regionReviewLocationSchema.infer;
 export const approveRegionsSchema = type({
 	mediaId: "string.uuid",
 	sourceRevision: "string",

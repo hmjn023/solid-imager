@@ -390,14 +390,23 @@ export const en = defineMessages({
 	"regions.preview": "Crop preview",
 	"regions.selectToInspect":
 		"Select a registered region to edit its metadata and tags.",
-	"review.position": "Image {current} of {total} on this page",
+	"review.queuePosition": "No. {current} in queue",
+	"review.position": "Image {current} of {total}",
+	"review.page": "Page {page} of {pages}",
+	"review.progress": "{reviewed} of {total} reviewed · {remaining} remaining",
+	"review.finishNext": "Mark reviewed and continue",
+	"review.finishBack": "Mark reviewed and return to list",
+	"review.running": "Detecting people",
+	"review.keys": "← Previous　→ Next　Esc List",
+	"review.keysApprove":
+		"← Previous　→ Skip　Shift + Enter Mark reviewed　Esc List",
 	"review.boxSaved": "Region saved",
 	"review.approveNext": "Register candidates and open next image",
 	"review.approveBack": "Register candidates and return to list",
 	"review.pendingHint":
 		"Saved manual regions appear under Pending detection. Detecting people moves the image to Awaiting review.",
 	"review.readyHint":
-		"Saving a region keeps the image in Awaiting review. Finishing candidate registration moves it to Reviewed.",
+		"Saving a region keeps the image in Awaiting review. Finishing the review moves it to Reviewed.",
 	"review.navigationDescription": "Review and correct detected person regions",
 	"review.title": "Region review",
 	"review.start": "Detect people in all pending images",

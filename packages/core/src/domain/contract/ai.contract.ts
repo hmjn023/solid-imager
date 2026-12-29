@@ -10,7 +10,7 @@ import { fileSchema, uuidSchema } from "../shared/primitives";
 import {
 	queueRegionsSchema,
 	regionReviewQuerySchema,
-	regionReviewItemSchema,
+	regionReviewPageSchema,
 	approveRegionsSchema,
 	regionChangeSchema,
 	regionKindSchema,
@@ -184,9 +184,7 @@ export const aiContract = {
 			}),
 		)
 		.input(regionReviewQuerySchema)
-		.output(
-			type({ items: regionReviewItemSchema.array(), hasMore: "boolean" }),
-		),
+		.output(regionReviewPageSchema),
 	approveRegions: oc
 		.meta(
 			openapi({

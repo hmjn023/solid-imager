@@ -9,7 +9,12 @@ import { useQueryClient } from "@tanstack/solid-query";
 import { Show } from "solid-js";
 import { RegionReview } from "@solid-imager/ui/screens/region-review";
 import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
-import { ClientOnly, useLoaderData, useNavigate } from "@tanstack/solid-router";
+import {
+	ClientOnly,
+	useLoaderData,
+	useNavigate,
+	useSearch,
+} from "@tanstack/solid-router";
 import type { JSX } from "@solidjs/web";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
@@ -39,13 +44,44 @@ export function ManagerPage(): JSX.Element {
 			}
 		>
 			<ClientOnly>
-				<RegionReview
-					api={orpc.ai}
-					details={(input) => orpc.media.getDetails(input)}
-					close={() => workspace.setRegionReview(false)}
-				/>
+				<ReviewPage close={() => workspace.setRegionReview(false)} />
 			</ClientOnly>
 		</Show>
+	);
+}
+
+function ReviewPage(props: { close: () => void }) {
+	const search = useSearch({ from: "/manager" });
+	const navigate = useNavigate({ from: "/manager" });
+	return (
+		<RegionReview
+			api={orpc.ai}
+			location={{
+				status: search().reviewStatus ?? "ready",
+				page: search().reviewPage ?? 1,
+				image: search().reviewImage,
+			}}
+			navigate={(location, replace) =>
+				navigate({
+					to: "/manager",
+					replace,
+					resetScroll: false,
+					search: {
+						review: true,
+						reviewStatus: location.status,
+						reviewPage: location.page,
+						reviewImage: location.image,
+					},
+				})
+			}
+			activeDetection={async () =>
+				(await orpc.jobs.activeBatches({})).find(
+					(job) => job.type === "region_detection_parent",
+				)?.id
+			}
+			details={(input) => orpc.media.getDetails(input)}
+			close={props.close}
+		/>
 	);
 }
 function ManagerTools(props: { openReview: () => void }): JSX.Element {

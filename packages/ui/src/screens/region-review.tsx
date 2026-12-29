@@ -3,12 +3,24 @@ import type {
 	ApproveRegions,
 	RegionReviewItem,
 	RegionReviewQuery,
+	RegionReviewPage,
+	RegionReviewLocation,
 } from "@solid-imager/core/tagging";
 import ArrowLeft from "@lucide/solid/icons/arrow-left";
 import { t } from "@solid-imager/i18n";
 import { useQueryClient } from "@tanstack/solid-query";
 import { useBlocker } from "@tanstack/solid-router";
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createHotkey } from "@tanstack/solid-hotkeys";
+import { useShortcutPreferences } from "../shortcuts/preferences-provider";
+import {
+	createEffect,
+	untrack,
+	createSignal,
+	For,
+	onCleanup,
+	onSettled,
+	Show,
+} from "solid-js";
 import { useMediaRuntime } from "../media/media-runtime-context";
 import { boxStyle } from "../media/region-box-editor";
 import { RegionWorkspace } from "../media/region-workspace";
@@ -26,12 +38,12 @@ import {
 	searchQueryKeys,
 	sourceMediaQueryKeys,
 } from "../query-options/search-query";
-type ReviewList = (
-	query: RegionReviewQuery,
-) => Promise<{ items: RegionReviewItem[]; hasMore: boolean }>;
-
+type ReviewList = (query: RegionReviewQuery) => Promise<RegionReviewPage>;
 type Status = RegionReviewQuery["status"];
 type ReviewProps = {
+	location: RegionReviewLocation;
+	navigate: (location: RegionReviewLocation, replace: boolean) => Promise<void>;
+	activeDetection: () => Promise<string | undefined>;
 	api: {
 		listRegionReviews: ReviewList;
 		startRegionDetection: (
@@ -46,67 +58,180 @@ type ReviewProps = {
 	close: () => void;
 };
 
+function locationKey(location: RegionReviewLocation) {
+	return [location.status, location.page ?? 1, location.image].join("/");
+}
+
 export function RegionReview(props: ReviewProps) {
 	const runtime = useMediaRuntime();
 	const client = useQueryClient();
 	const [status, setStatus] = createSignal<Status>("ready");
-	const [history, setHistory] = createSignal<string[]>([]);
-	const [page, setPage] = createSignal<Awaited<ReturnType<ReviewList>>>({
+	const [page, setPage] = createSignal<RegionReviewPage>({
 		items: [],
 		hasMore: false,
+		page: 1,
+		pageSize: 24,
+		counts: { pending: 0, ready: 0, reviewed: 0 },
 	});
 	const [selected, setSelected] = createSignal<string[]>([]);
 	const [error, setError] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
-	const [batch, setBatch] =
-		createSignal<
-			Awaited<ReturnType<ReviewProps["api"]["startRegionDetection"]>>
-		>();
+	const [batch, setBatch] = createSignal<{ jobId: string; total?: number }>();
 	const [editor, setEditor] = createSignal<MediaDetails>();
-
+	const [lastImage, setLastImage] = createSignal<string>();
 	let listElement: HTMLDivElement | undefined;
 	let scrollTop = 0;
-	const [lastImage, setLastImage] = createSignal<string>();
 	let disposed = false;
+	let generation = 0;
+	let displayed = "";
+	let timer: ReturnType<typeof setTimeout> | undefined;
 	onCleanup(() => {
 		disposed = true;
+		generation++;
+		clearTimeout(timer);
 	});
-	const list: ReviewList = (query) => props.api.listRegionReviews(query);
+	const index = () =>
+		page().items.findIndex((item) => item.mediaId === editor()?.id);
+	const offset = () => (page().page - 1) * page().pageSize;
+	const total = () => page().counts[status()];
+	const hasNext = () => index() + 1 < page().items.length || page().hasMore;
+	const progress = () =>
+		t("review.progress", {
+			reviewed: String(page().counts.reviewed),
+			total: String(
+				page().counts.pending + page().counts.ready + page().counts.reviewed,
+			),
+			remaining: String(page().counts.ready + page().counts.pending),
+		});
 	async function perform(task: () => Promise<void>) {
+		if (busy() || disposed) return;
+		const token = generation;
 		setBusy(true);
 		setError("");
 		try {
 			await task();
 		} catch (e) {
-			setError(String(e));
+			if (token === generation) setError(String(e));
 		} finally {
-			setBusy(false);
+			if (token === generation) setBusy(false);
 		}
 	}
-	async function load(filter = status(), stack = history()) {
-		const result = await list({ status: filter, after: stack.at(-1) });
-		const samePage = filter === status() && stack === history();
-		setStatus(filter);
-		setHistory(stack);
-		setPage(result);
-		setSelected((ids) =>
-			samePage
-				? ids.filter((id) => result.items.some((item) => item.mediaId === id))
-				: [],
-		);
+	async function show(
+		filter: Status,
+		result: RegionReviewPage,
+		item?: RegionReviewItem,
+		push = false,
+	) {
+		const token = generation;
+		const details = item
+			? await props.details({ mediaId: item.mediaId, sourceId: item.sourceId })
+			: undefined;
+		if (token !== generation) return;
+		const samePage = filter === status() && result.page === page().page;
 		if (!samePage) {
-			setLastImage(undefined);
 			scrollTop = 0;
+			setLastImage(undefined);
 			if (listElement) listElement.scrollTop = 0;
 		}
-		setEditor(undefined);
+		if (item) setLastImage(item.mediaId);
+		setSelected((ids) =>
+			samePage
+				? ids.filter((id) => result.items.some((row) => row.mediaId === id))
+				: [],
+		);
+		setStatus(filter);
+		setPage(result);
+		setEditor(details);
+		const location = {
+			status: filter,
+			page: result.page,
+			image: item?.mediaId,
+		};
+		displayed = locationKey(location);
+		if (displayed !== locationKey(props.location))
+			await props.navigate(location, !push);
+	}
+	async function load(filter = status(), number = page().page, image?: string) {
+		const token = generation;
+		const result = await props.api.listRegionReviews({
+			status: filter,
+			page: number,
+			image,
+		});
+		if (token !== generation) return;
+		await show(
+			filter,
+			result,
+			result.items.find((item) => item.mediaId === image),
+		);
+	}
+	createEffect(
+		() => locationKey(props.location),
+		(key) => {
+			if (key === displayed) return;
+			generation++;
+			setBusy(false);
+			untrack(() => {
+				const { status, page, image } = props.location;
+				void perform(() => load(status, page, image));
+			});
+		},
+	);
+	function edit(item: RegionReviewItem) {
+		scrollTop = listElement?.scrollTop ?? 0;
+		void perform(() => show(status(), page(), item, true));
+	}
+	function move(direction: 1 | -1) {
+		void perform(async () => {
+			const item = page().items[index() + direction];
+			if (item) return show(status(), page(), item);
+			const token = generation;
+			const result = await props.api.listRegionReviews({
+				status: status(),
+				page: page().page + direction,
+			});
+			if (token !== generation) return;
+			await show(
+				status(),
+				result,
+				result.page === page().page
+					? undefined
+					: result.items.at(direction === 1 ? 0 : -1),
+			);
+		});
+	}
+
+	// Reconcile with the server even if a short job completed before the first poll.
+	async function checkDetection() {
+		const observed = batch();
+		try {
+			const jobId = await props.activeDetection();
+			if (disposed || observed !== batch()) return;
+			if (jobId) {
+				if (jobId !== observed?.jobId) setBatch({ jobId });
+			} else if (observed && !busy()) {
+				setBatch(undefined);
+				// Leaving the editor always fetches a fresh list. Never replace an unsaved edit.
+				if (!editor()) await perform(() => load());
+			}
+		} catch {
+			// A temporary connection failure must not lose the job being tracked.
+		} finally {
+			if (!disposed && batch()) {
+				clearTimeout(timer);
+				timer = setTimeout(checkDetection, 2000);
+			}
+		}
 	}
 	onSettled(() => {
-		void perform(() => load());
+		void checkDetection();
 	});
 	function start() {
 		void perform(async () => {
-			setBatch(await props.api.startRegionDetection({}));
+			const job = await props.api.startRegionDetection({});
+			setBatch(job);
+			clearTimeout(timer);
+			timer = setTimeout(checkDetection, 1000);
 			await load();
 		});
 	}
@@ -152,23 +277,37 @@ export function RegionReview(props: ReviewProps) {
 			setError(errors.join("\n"));
 		});
 	}
-	function edit(item: RegionReviewItem) {
-		if (!editor()) scrollTop = listElement?.scrollTop ?? 0;
+	function finish(candidates: ApproveRegions["candidates"]) {
 		void perform(async () => {
-			const details = await props.details({
-				mediaId: item.mediaId,
-				sourceId: item.sourceId,
+			const current = page().items[index()];
+			if (!current?.sourceRevision) return;
+			const nextIndex = index();
+			const token = generation;
+			await approveImage(
+				current.mediaId,
+				current.sourceId,
+				current.sourceRevision,
+				candidates,
+			);
+			if (token !== generation) return;
+			// Removing this image shifts its successor into the same slot, even at a page boundary.
+			const result = await props.api.listRegionReviews({
+				status: "ready",
+				page: page().page,
 			});
-			setLastImage(item.mediaId);
-			setEditor(details);
+			if (token !== generation) return;
+			const next =
+				result.page === page().page ? result.items[nextIndex] : undefined;
+			try {
+				await show("ready", result, next);
+			} catch (e) {
+				if (token === generation) await show("ready", result);
+				throw e;
+			}
 		});
 	}
-	const index = () =>
-		page().items.findIndex((item) => item.mediaId === editor()?.id);
-	const nextItem = () => page().items[index() + 1];
-	const previousItem = () => page().items[index() - 1];
 	return (
-		<section class="flex h-full min-h-0 flex-col bg-background text-foreground">
+		<section class="flex h-full min-h-0 flex-col overflow-y-auto bg-background text-foreground">
 			<Show when={error()}>
 				<p
 					role="alert"
@@ -184,14 +323,20 @@ export function RegionReview(props: ReviewProps) {
 					<>
 						<header class="flex flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-3">
 							<h1 class="mr-auto text-xl font-semibold">{t("review.title")}</h1>
-							<Button size="sm" disabled={busy()} onClick={start}>
+							<Button
+								size="sm"
+								disabled={busy() || Boolean(batch())}
+								onClick={start}
+							>
 								{t("review.start")}
 							</Button>
 							<Show when={batch()}>
 								{(job) => (
 									<>
 										<output class="text-sm">
-											{t("review.queued", { count: String(job().total) })}
+											{job().total === undefined
+												? t("review.running")
+												: t("review.queued", { count: String(job().total) })}
 										</output>
 										<Button
 											variant="outline"
@@ -211,9 +356,12 @@ export function RegionReview(props: ReviewProps) {
 							>
 								{t("actions.close")}
 							</Button>
-							<p class="w-full text-xs text-muted-foreground">
-								{t("review.scope")}
-							</p>
+							<div class="flex w-full flex-wrap items-center gap-x-4 gap-y-1">
+								<output class="text-sm font-medium tabular-nums">
+									{progress()}
+								</output>
+								<p class="text-xs text-muted-foreground">{t("review.scope")}</p>
+							</div>
 						</header>
 						<div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
 							<For each={["ready", "pending", "reviewed"] as const}>
@@ -223,9 +371,12 @@ export function RegionReview(props: ReviewProps) {
 										variant={status() === filter ? "secondary" : "ghost"}
 										aria-pressed={status() === filter}
 										disabled={busy()}
-										onClick={() => void perform(() => load(filter, []))}
+										onClick={() => void perform(() => load(filter, 1))}
 									>
-										{t(`review.${filter}`)}
+										<span>{t(`review.${filter}`)}</span>
+										<span aria-hidden="true" class="tabular-nums">
+											{page().counts[filter]}
+										</span>
 									</Button>
 								)}
 							</For>
@@ -253,21 +404,27 @@ export function RegionReview(props: ReviewProps) {
 										{t("searchScreen.selectAllLoadedItems")}
 									</CheckboxLabel>
 								</Checkbox>
-								<Button
-									size="sm"
-									disabled={busy() || !selected().length}
-									onClick={approve}
-								>
-									{t("review.approve", { count: String(selected().length) })}
-								</Button>
+								<Show when={selected().length > 0}>
+									<Button size="sm" disabled={busy()} onClick={approve}>
+										{t("review.approve", { count: String(selected().length) })}
+									</Button>
+								</Show>
 							</Show>
-							<div class="ml-auto flex gap-2">
+							<div class="ml-auto flex items-center gap-2">
+								<span class="text-xs tabular-nums text-muted-foreground">
+									{t("review.page", {
+										page: String(page().page),
+										pages: String(
+											Math.max(1, Math.ceil(total() / page().pageSize)),
+										),
+									})}
+								</span>
 								<Button
 									variant="outline"
 									size="sm"
-									disabled={busy() || !history().length}
+									disabled={busy() || page().page === 1}
 									onClick={() =>
-										void perform(() => load(status(), history().slice(0, -1)))
+										void perform(() => load(status(), page().page - 1))
 									}
 								>
 									{t("actions.previous")}
@@ -276,13 +433,9 @@ export function RegionReview(props: ReviewProps) {
 									variant="outline"
 									size="sm"
 									disabled={busy() || !page().hasMore}
-									onClick={() => {
-										const last = page().items.at(-1);
-										if (last)
-											void perform(() =>
-												load(status(), [...history(), last.mediaId]),
-											);
-									}}
+									onClick={() =>
+										void perform(() => load(status(), page().page + 1))
+									}
 								>
 									{t("actions.next")}
 								</Button>
@@ -373,50 +526,15 @@ export function RegionReview(props: ReviewProps) {
 						runtime={runtime}
 					>
 						<ReviewEditor
-							approve={
-								status() === "ready"
-									? (candidates) =>
-											void perform(async () => {
-												const current = page().items.find(
-													(item) => item.mediaId === media.id,
-												);
-												if (!current?.sourceRevision) return;
-												const next = nextItem();
-												await approveImage(
-													media.id,
-													current.sourceId,
-													current.sourceRevision,
-													candidates,
-												);
-												if (next) {
-													const details = await props
-														.details({
-															mediaId: next.mediaId,
-															sourceId: next.sourceId,
-														})
-														.catch(async (error) => {
-															await load();
-															throw error;
-														});
-													setLastImage(next.mediaId);
-													setPage((currentPage) => ({
-														...currentPage,
-														items: currentPage.items.filter(
-															(item) => item.mediaId !== media.id,
-														),
-													}));
-													setEditor(details);
-												} else await load();
-											})
-									: undefined
-							}
+							approve={status() === "ready" ? finish : undefined}
 							busy={busy()}
 							status={status()}
-							position={index() + 1}
-							total={page().items.length}
-							previous={previousItem() ? () => edit(previousItem()) : undefined}
+							position={offset() + index() + 1}
+							total={total()}
+							progress={progress()}
+							previous={offset() + index() > 0 ? () => move(-1) : undefined}
 							back={() => void perform(() => load())}
-							next={nextItem() ? () => edit(nextItem()) : undefined}
+							next={hasNext() ? () => move(1) : undefined}
 						/>
 					</RegionWorkspaceProvider>
 				)}
@@ -430,6 +548,7 @@ function ReviewEditor(props: {
 	busy: boolean;
 	status: Status;
 	position: number;
+	progress: string;
 	total: number;
 	previous?: () => void;
 	back: () => void;
@@ -439,74 +558,140 @@ function ReviewEditor(props: {
 	if (!workspace) return null;
 	const dirty = () => workspace.boxDirty() || workspace.dirty();
 	useBlocker({ shouldBlockFn: dirty, enableBeforeUnload: dirty });
+	const [editing, setEditing] = createSignal(false);
 	const disabled = () =>
-		props.busy || dirty() || workspace.busy() || workspace.mutating();
+		props.busy ||
+		editing() ||
+		dirty() ||
+		workspace.busy() ||
+		workspace.mutating();
+	const candidates = () =>
+		workspace
+			.rows()
+			.filter((row) => row.state === "candidate" && !row.stale)
+			.map(({ id, revision }) => ({ id, revision }));
+	const canFinish = () =>
+		Boolean(props.approve) && !disabled() && !workspace.error();
+	const finish = () => {
+		if (canFinish()) props.approve?.(candidates());
+	};
+	const shortcuts = useShortcutPreferences();
+	const enabled = () =>
+		!disabled() && !shortcuts.isSuspended() && !shortcuts.isRecording();
+	createHotkey(
+		"ArrowLeft",
+		() => props.previous?.(),
+		() => ({
+			enabled: enabled() && Boolean(props.previous),
+			ignoreInputs: true,
+			requireReset: true,
+		}),
+	);
+	createHotkey(
+		"ArrowRight",
+		() => props.next?.(),
+		() => ({
+			enabled: enabled() && Boolean(props.next),
+			ignoreInputs: true,
+			requireReset: true,
+		}),
+	);
+	createHotkey("Shift+Enter", finish, () => ({
+		enabled: enabled() && canFinish(),
+		ignoreInputs: true,
+		requireReset: true,
+	}));
+	createHotkey(
+		"Escape",
+		() => props.back(),
+		() => ({ enabled: enabled(), ignoreInputs: true, requireReset: true }),
+	);
 	return (
 		<>
-			<div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={disabled()}
-					onClick={props.back}
-				>
-					<ArrowLeft size={16} aria-hidden="true" />
-					{t("mediaDetailLayout.backToList")}
-				</Button>
-				<span class="text-xs text-muted-foreground">
-					{t(`review.${props.status}`)}
-				</span>
-				<h1 class="min-w-0 flex-1 truncate text-sm font-semibold">
-					{workspace.media().fileName}
-				</h1>
-				<span class="text-sm tabular-nums">
-					{t("review.position", {
-						current: String(props.position),
-						total: String(props.total),
-					})}
-				</span>
-				<Button
-					size="sm"
-					variant="outline"
-					disabled={disabled() || !props.previous}
-					onClick={() => props.previous?.()}
-				>
-					{t("pixivArtworkDetail.previousImage")}
-				</Button>
-				<Button
-					size="sm"
-					variant="outline"
-					disabled={disabled() || !props.next}
-					onClick={() => props.next?.()}
-				>
-					{t("pixivArtworkDetail.nextImage")}
-				</Button>
-				<Show when={props.approve}>
+			<header class="flex flex-col gap-2 border-b border-border bg-card px-3 py-2 sm:px-4">
+				<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-keyshortcuts="Escape"
+						disabled={disabled()}
+						onClick={props.back}
+					>
+						<ArrowLeft size={16} aria-hidden="true" />
+						{t("mediaDetailLayout.backToList")}
+					</Button>
+					<span class="text-xs text-muted-foreground">
+						{t(`review.${props.status}`)}
+					</span>
+					<span class="text-sm tabular-nums">
+						{props.status === "ready"
+							? t("review.queuePosition", { current: String(props.position) })
+							: t("review.position", {
+									current: String(props.position),
+									total: String(props.total),
+								})}
+					</span>
+					<h1
+						title={workspace.media().fileName}
+						class="order-last w-full break-all text-sm font-semibold sm:order-none sm:w-auto sm:min-w-40 sm:flex-1 sm:truncate"
+					>
+						{workspace.media().fileName}
+					</h1>
+					<output class="text-xs tabular-nums text-muted-foreground">
+						{props.progress}
+					</output>
+				</div>
+				<div class="flex flex-wrap items-center gap-2">
 					<Button
 						size="sm"
-						disabled={disabled() || Boolean(workspace.error())}
-						onClick={() =>
-							props.approve?.(
-								workspace
-									.rows()
-									.filter((row) => row.state === "candidate" && !row.stale)
-									.map(({ id, revision }) => ({ id, revision })),
-							)
-						}
+						variant="outline"
+						aria-keyshortcuts="ArrowLeft"
+						disabled={disabled() || !props.previous}
+						onClick={() => props.previous?.()}
 					>
-						{props.next ? t("review.approveNext") : t("review.approveBack")}
+						{t("pixivArtworkDetail.previousImage")}
 					</Button>
+					<Button
+						size="sm"
+						variant="outline"
+						aria-keyshortcuts="ArrowRight"
+						disabled={disabled() || !props.next}
+						onClick={() => props.next?.()}
+					>
+						{props.approve
+							? t("uploadMediaModal.skip")
+							: t("pixivArtworkDetail.nextImage")}
+					</Button>
+					<Show when={props.approve}>
+						<Button
+							size="sm"
+							aria-keyshortcuts="Shift+Enter"
+							disabled={!canFinish()}
+							onClick={finish}
+						>
+							{candidates().length
+								? props.next
+									? t("review.approveNext")
+									: t("review.approveBack")
+								: props.next
+									? t("review.finishNext")
+									: t("review.finishBack")}
+						</Button>
+					</Show>
+					<span class="ml-auto hidden text-xs text-muted-foreground lg:inline">
+						{props.approve ? t("review.keysApprove") : t("review.keys")}
+					</span>
+				</div>
+				<Show when={props.status !== "reviewed"}>
+					<p class="text-xs text-muted-foreground">
+						{props.status === "pending"
+							? t("review.pendingHint")
+							: t("review.readyHint")}
+					</p>
 				</Show>
-			</div>
-			<Show when={props.status !== "reviewed"}>
-				<p class="border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
-					{props.status === "pending"
-						? t("review.pendingHint")
-						: t("review.readyHint")}
-				</p>
-			</Show>
+			</header>
 			<div class="min-h-0 flex-1 overflow-y-auto">
-				<RegionWorkspace />
+				<RegionWorkspace onBoxEditing={setEditing} />
 			</div>
 		</>
 	);

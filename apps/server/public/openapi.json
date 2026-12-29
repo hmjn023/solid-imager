@@ -18427,6 +18427,16 @@
                     "description": "a UUID",
                     "format": "uuid",
                     "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                  },
+                  "image": {
+                    "type": "string",
+                    "description": "a UUID",
+                    "format": "uuid",
+                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1
                   }
                 },
                 "required": [
@@ -18444,6 +18454,29 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "pending": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ready": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "reviewed": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "pending",
+                        "ready",
+                        "reviewed"
+                      ],
+                      "additionalProperties": false
+                    },
                     "hasMore": {
                       "type": "boolean"
                     },
@@ -18537,11 +18570,22 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1
                     }
                   },
                   "required": [
+                    "counts",
                     "hasMore",
-                    "items"
+                    "items",
+                    "page",
+                    "pageSize"
                   ],
                   "additionalProperties": false
                 }

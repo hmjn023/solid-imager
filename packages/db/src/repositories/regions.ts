@@ -635,6 +635,49 @@ export async function listRegionReviews(
 	input: RegionReviewQuery,
 ) {
 	const pageSize = 24;
+	const currentReview = and(
+		eq(regionReviews.mediaId, medias.id),
+		eq(regionReviews.sourceModifiedAt, medias.modifiedAt),
+	);
+	const localImages = and(
+		eq(medias.mediaType, "image"),
+		eq(mediaSources.type, "local"),
+	);
+	const pending = sql`${regionReviews.mediaId} IS NULL`;
+	const matches =
+		input.status === "pending"
+			? pending
+			: eq(regionReviews.reviewed, input.status === "reviewed");
+	// Count the rows before a bookmarked image too: its page can change as other images are reviewed.
+	const [summary] = await db
+		.select({
+			pending: sql<number>`count(*) filter (where ${pending})`.mapWith(Number),
+			ready:
+				sql<number>`count(*) filter (where not ${regionReviews.reviewed})`.mapWith(
+					Number,
+				),
+			reviewed:
+				sql<number>`count(*) filter (where ${regionReviews.reviewed})`.mapWith(
+					Number,
+				),
+			before: input.image
+				? sql<number>`count(*) filter (where ${matches} and ${medias.id} < ${input.image})`.mapWith(
+						Number,
+					)
+				: sql<number>`0`,
+		})
+		.from(medias)
+		.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
+		.leftJoin(regionReviews, currentReview)
+		.where(localImages);
+	const { before, ...counts } = summary;
+	const requested = input.image
+		? Math.floor(before / pageSize) + 1
+		: (input.page ?? 1);
+	const pageNumber = Math.min(
+		requested,
+		Math.max(1, Math.ceil(counts[input.status] / pageSize)),
+	);
 	const rows = await db
 		.select({
 			mediaId: medias.id,
@@ -644,23 +687,15 @@ export async function listRegionReviews(
 		})
 		.from(medias)
 		.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
-		.leftJoin(
-			regionReviews,
-			and(
-				eq(regionReviews.mediaId, medias.id),
-				eq(regionReviews.sourceModifiedAt, medias.modifiedAt),
-			),
-		)
+		.leftJoin(regionReviews, currentReview)
 		.where(
 			and(
-				eq(medias.mediaType, "image"),
-				eq(mediaSources.type, "local"),
+				localImages,
+				matches,
 				input.after ? sql`${medias.id} > ${input.after}` : undefined,
-				input.status === "pending"
-					? sql`${regionReviews.mediaId} IS NULL`
-					: eq(regionReviews.reviewed, input.status === "reviewed"),
 			),
 		)
+		.offset(input.after ? 0 : (pageNumber - 1) * pageSize)
 		.orderBy(asc(medias.id))
 		.limit(pageSize + 1);
 	const page = rows.slice(0, pageSize);
@@ -692,6 +727,9 @@ export async function listRegionReviews(
 					),
 				);
 	return {
+		counts,
+		page: pageNumber,
+		pageSize,
 		items: page.map((item) => ({
 			...item,
 			boxes: boxes

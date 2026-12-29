@@ -44,7 +44,9 @@ function snapshotRegion(row: MediaRegion): MediaRegion {
 	};
 }
 
-export function RegionWorkspace() {
+export function RegionWorkspace(props: {
+	onBoxEditing?: (editing: boolean) => void;
+}) {
 	const workspace = useRegionWorkspace();
 	if (!workspace) return null;
 	const navigate = useNavigate();
@@ -112,6 +114,12 @@ export function RegionWorkspace() {
 		{},
 	);
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
+	createEffect(
+		() => Boolean(editing()),
+		(value) => {
+			props.onBoxEditing?.(value);
+		},
+	);
 	const [lightboxOpen, setLightboxOpen] = createSignal(false);
 	const [lightboxTarget, setLightboxTarget] = createSignal<{
 		src: string;

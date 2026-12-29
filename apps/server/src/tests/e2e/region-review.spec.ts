@@ -1,4 +1,5 @@
-import { routeApi } from "./support/api";
+import { regionReviewPageSchema } from "@solid-imager/core/tagging";
+import { apiRequest, routeApi } from "./support/api";
 import {
 	E2E_PRIMARY_MEDIA_ID,
 	E2E_PRIMARY_FILE_NAME,
@@ -66,9 +67,9 @@ test("save and edit a manual region, restore the list position and reload the sa
 	await expect(move).toHaveCount(0, { timeout: 5000 });
 	await expect(page.getByText("領域を保存しました")).toBeVisible();
 	await page.getByRole("button", { name: "次の画像", exact: true }).click();
-	await expect(page.getByText("このページの 14 / 24 枚目")).toBeVisible();
+	await expect(page.getByText(/^14 \/ \d+ 枚目$/)).toBeVisible();
 	await page.getByRole("button", { name: "前の画像", exact: true }).click();
-	await expect(page.getByText("このページの 13 / 24 枚目")).toBeVisible();
+	await expect(page.getByText(/^13 \/ \d+ 枚目$/)).toBeVisible();
 	await page.getByRole("button", { name: "一覧に戻る" }).click();
 	await expect(
 		page.getByRole("button", { name: "未検出", exact: true }),
@@ -115,7 +116,13 @@ test("detect and review a page including an image without candidates", async ({
 		sourceRevision: "v1",
 		boxes: [],
 	};
+	let started = false;
 	let detected = false;
+	const jobId = crypto.randomUUID();
+	await routeApi(page, "jobs/activeBatches", (route) => {
+		if (started) detected = true;
+		return route.fulfill({ json: [] });
+	});
 	let reviewed = false;
 	await routeApi(page, "ai/listRegionReviews", (route) => {
 		const { status } = route.request().postDataJSON();
@@ -127,12 +134,19 @@ test("detect and review a page including an image without candidates", async ({
 					? [{ ...item, sourceRevision: detected ? "v1" : null }]
 					: [],
 				hasMore: false,
+				page: 1,
+				pageSize: 24,
+				counts: {
+					pending: detected ? 0 : 1,
+					ready: detected && !reviewed ? 1 : 0,
+					reviewed: reviewed ? 1 : 0,
+				},
 			},
 		});
 	});
 	await routeApi(page, "ai/startRegionDetection", (route) => {
-		detected = true;
-		return route.fulfill({ json: { jobId: crypto.randomUUID(), total: 1 } });
+		started = true;
+		return route.fulfill({ json: { jobId, total: 1 } });
 	});
 	await routeApi(page, "ai/approveRegions", (route) => {
 		expect(route.request().postDataJSON()).toEqual({
@@ -151,7 +165,7 @@ test("detect and review a page including an image without candidates", async ({
 	await page.locator("section button:has(img)").first().click();
 	await page.getByRole("button", { name: "一覧に戻る" }).click();
 	await page
-		.getByRole("button", { name: "1 枚の候補を登録して確認済みにする" })
+		.getByRole("button", { name: "1 枚を確認済みにする（候補は登録）" })
 		.click();
 	await expect(
 		page.getByText("このページに対象の画像はありません"),
@@ -168,4 +182,115 @@ test("open region review from compact manager tools", async ({ page }) => {
 	await navigation.getByRole("button", { name: /ツール/ }).click();
 	await navigation.getByRole("button", { name: "領域一括レビュー" }).click();
 	await expect(page).toHaveURL(/review=true/);
+});
+
+test("navigate across pages, reload a bookmark, and return to the list with browser history", async ({
+	page,
+}) => {
+	await page.goto("/manager?review=true&reviewStatus=pending");
+	await waitForAppHydration(page);
+	const cards = page.locator("section button:has(img)");
+	await expect(cards).toHaveCount(24);
+	await cards.last().click();
+	await expect(page.getByText(/^24 \/ \d+ 枚目$/)).toBeVisible();
+	const next = page.getByRole("button", { name: "次の画像", exact: true });
+	await expect(next).toBeEnabled();
+	await page.keyboard.press("ArrowRight");
+	await expect(page.getByText(/^25 \/ \d+ 枚目$/)).toBeVisible();
+	await expect(page).toHaveURL(/reviewPage=2/);
+	const name = await page.locator("section h1").first().innerText();
+	await page.reload();
+	await waitForAppHydration(page);
+	await expect(page.locator("section h1").first()).toHaveText(name);
+	await expect(page.getByRole("button", { name: "前の画像" })).toBeEnabled();
+	await page.keyboard.press("ArrowLeft");
+	await expect(page.getByText(/^24 \/ \d+ 枚目$/)).toBeVisible();
+	await page.goBack();
+	await expect(cards).toHaveCount(24);
+	await expect(
+		page.getByRole("button", { name: "未検出", exact: true }),
+	).toHaveAttribute("aria-pressed", "true");
+	await page.getByRole("button", { name: "次へ", exact: true }).click();
+	await expect(page).toHaveURL(/reviewPage=2/);
+	await page.reload();
+	await waitForAppHydration(page);
+	await expect(cards.first().locator("img")).toHaveAttribute("alt", name);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await cards.first().click();
+	await expect(page.locator("section h1").first()).toHaveText(name);
+	await expect(page.getByRole("button", { name: "手動で追加" })).toBeEnabled();
+	await page.keyboard.press("Escape");
+	await expect(cards.first()).toBeVisible();
+});
+
+test("skip and finish zero-candidate images, then recover from an empty last page", async ({
+	page,
+}) => {
+	const pending = async (number: number) => {
+		const response = await apiRequest(page.request, "ai/listRegionReviews", {
+			status: "pending",
+			page: number,
+		});
+		return regionReviewPageSchema.assert(await response.json()).items;
+	};
+	const items = [...(await pending(1)), ...(await pending(2))]
+		.slice(0, 26)
+		.map((item) => ({ ...item, sourceRevision: "v1", boxes: [] }));
+	let ready = items.slice();
+	await routeApi(page, "ai/listRegionReviews", (route) => {
+		const pageNumber = Math.min(
+			route.request().postDataJSON().page,
+			Math.ceil(ready.length / 24),
+		);
+		return route.fulfill({
+			json: {
+				items: ready.slice((pageNumber - 1) * 24, pageNumber * 24),
+				hasMore: pageNumber * 24 < ready.length,
+				page: pageNumber,
+				pageSize: 24,
+				counts: {
+					ready: ready.length,
+					reviewed: items.length - ready.length,
+					pending: 0,
+				},
+			},
+		});
+	});
+	await routeApi(page, "ai/approveRegions", (route) => {
+		const { mediaId, candidates } = route.request().postDataJSON();
+		expect(candidates).toEqual([]);
+		ready = ready.filter((item) => item.mediaId !== mediaId);
+		return route.fulfill({ json: true });
+	});
+	await page.goto("/manager?review=true");
+	await waitForAppHydration(page);
+	const cards = page.locator("section button:has(img)");
+	await cards.nth(22).click();
+	await page.getByRole("button", { name: "スキップ", exact: true }).click();
+	await expect(
+		page.getByRole("heading", { name: items[23].fileName }),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "確認完了して次へ" }),
+	).toBeEnabled();
+	await page.keyboard.press("Shift+Enter");
+	await expect(
+		page.getByRole("heading", { name: items[24].fileName }),
+	).toBeVisible();
+	await expect(
+		page.getByText("確認済み 1 / 26 枚 ・ 残り 25 枚"),
+	).toBeVisible();
+	await page.getByRole("button", { name: "スキップ", exact: true }).click();
+	await expect(
+		page.getByRole("button", { name: "確認完了して一覧へ" }),
+	).toBeEnabled();
+	await page.keyboard.press("Shift+Enter");
+	await expect(cards).toHaveCount(24);
+	await expect(
+		page.getByText("確認済み 2 / 26 枚 ・ 残り 24 枚"),
+	).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "前へ", exact: true }),
+	).toBeDisabled();
+	await expect(page).toHaveURL(/reviewPage=1/);
 });

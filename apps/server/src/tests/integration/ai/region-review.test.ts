@@ -7,7 +7,7 @@ import {
 	approveRegions,
 	listRegionReviews,
 } from "@solid-imager/db";
-import { medias, mediaSources } from "@solid-imager/db/schema";
+import { medias, mediaSources, regionReviews } from "@solid-imager/db/schema";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -133,4 +133,50 @@ it("shows saved manual boxes before detection without marking the image detected
 		sourceRevision: null,
 		boxes: [{ ...edited, state: "registered", id: created.id }],
 	});
+});
+
+it("locates bookmarked images and clamps the last page after a review", async () => {
+	const [original] = await db
+		.select()
+		.from(medias)
+		.where(eq(medias.id, mediaId));
+	const ids = Array.from({ length: 25 }, () => crypto.randomUUID()).sort();
+	const modifiedAt = new Date(1700000000000);
+	await db.insert(medias).values(
+		ids.map((id) => ({
+			id,
+			mediaSourceId: original.mediaSourceId,
+			filePath: id,
+			fileName: id,
+			mediaType: "image" as const,
+			width: 8,
+			height: 8,
+			modifiedAt,
+		})),
+	);
+	await db.insert(regionReviews).values(
+		ids.map((id) => ({
+			mediaId: id,
+			sourceModifiedAt: modifiedAt,
+			sourceRevision: "v1",
+		})),
+	);
+	const last = await listRegionReviews(db, { status: "ready", image: ids[24] });
+	expect(last).toMatchObject({
+		page: 2,
+		counts: { ready: 25 },
+		items: [{ mediaId: ids[24] }],
+	});
+	await db
+		.update(regionReviews)
+		.set({ reviewed: true })
+		.where(eq(regionReviews.mediaId, ids[0]));
+	const current = await listRegionReviews(db, { status: "ready", page: 2 });
+	expect(current.page).toBe(1);
+	expect(current.counts.ready).toBe(24);
+	expect(current.counts.reviewed).toBe(last.counts.reviewed + 1);
+	expect(current.items.at(-1)?.mediaId).toBe(ids[24]);
+	expect(
+		(await listRegionReviews(db, { status: "ready", image: ids[24] })).page,
+	).toBe(1);
 });
