@@ -131,7 +131,7 @@ export function RegionReview(props: ReviewProps) {
 	let scrollTop = 0;
 	let disposed = false;
 	let generation = 0;
-	let displayed = "";
+	let targetLocation = "";
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	onCleanup(() => {
 		disposed = true;
@@ -151,8 +151,12 @@ export function RegionReview(props: ReviewProps) {
 			),
 			remaining: String(page().counts.ready + page().counts.pending),
 		});
-	async function perform(task: () => Promise<void>) {
-		if (busy() || disposed) return;
+	async function perform(
+		task: () => Promise<void>,
+		mode: "action" | "navigation" = "action",
+	) {
+		if (disposed || (mode === "action" && busy())) return;
+		if (mode === "navigation") generation++;
 		const token = generation;
 		setBusy(true);
 		setError("");
@@ -195,8 +199,8 @@ export function RegionReview(props: ReviewProps) {
 			page: result.page,
 			image: item?.mediaId,
 		};
-		displayed = locationKey(location);
-		if (displayed !== locationKey(props.location))
+		targetLocation = locationKey(location);
+		if (targetLocation !== locationKey(props.location))
 			await props.navigate(location, !push);
 	}
 	async function load(filter = status(), number = page().page, image?: string) {
@@ -216,12 +220,12 @@ export function RegionReview(props: ReviewProps) {
 	createEffect(
 		() => locationKey(props.location),
 		(key) => {
-			if (key === displayed) return;
-			generation++;
-			setBusy(false);
+			// Router transitions may emit the same location again before the list arrives.
+			if (key === targetLocation) return;
+			targetLocation = key;
 			untrack(() => {
 				const { status, page, image } = props.location;
-				void perform(() => load(status, page, image));
+				void perform(() => load(status, page, image), "navigation");
 			});
 		},
 	);
