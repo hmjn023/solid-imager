@@ -4,6 +4,7 @@ import type {
 	RegionReviewItem,
 	RegionReviewQuery,
 } from "@solid-imager/core/tagging";
+import ArrowLeft from "@lucide/solid/icons/arrow-left";
 import { t } from "@solid-imager/i18n";
 import { useQueryClient } from "@tanstack/solid-query";
 import { useBlocker } from "@tanstack/solid-router";
@@ -63,6 +64,9 @@ export function RegionReview(props: ReviewProps) {
 		>();
 	const [editor, setEditor] = createSignal<MediaDetails>();
 
+	let listElement: HTMLDivElement | undefined;
+	let scrollTop = 0;
+	const [lastImage, setLastImage] = createSignal<string>();
 	let disposed = false;
 	onCleanup(() => {
 		disposed = true;
@@ -81,10 +85,20 @@ export function RegionReview(props: ReviewProps) {
 	}
 	async function load(filter = status(), stack = history()) {
 		const result = await list({ status: filter, after: stack.at(-1) });
+		const samePage = filter === status() && stack === history();
 		setStatus(filter);
 		setHistory(stack);
 		setPage(result);
-		setSelected([]);
+		setSelected((ids) =>
+			samePage
+				? ids.filter((id) => result.items.some((item) => item.mediaId === id))
+				: [],
+		);
+		if (!samePage) {
+			setLastImage(undefined);
+			scrollTop = 0;
+			if (listElement) listElement.scrollTop = 0;
+		}
 		setEditor(undefined);
 	}
 	onSettled(() => {
@@ -139,16 +153,20 @@ export function RegionReview(props: ReviewProps) {
 		});
 	}
 	function edit(item: RegionReviewItem) {
+		if (!editor()) scrollTop = listElement?.scrollTop ?? 0;
 		void perform(async () => {
-			setEditor(
-				await props.details({ mediaId: item.mediaId, sourceId: item.sourceId }),
-			);
+			const details = await props.details({
+				mediaId: item.mediaId,
+				sourceId: item.sourceId,
+			});
+			setLastImage(item.mediaId);
+			setEditor(details);
 		});
 	}
-	const nextItem = () =>
-		page().items[
-			page().items.findIndex((item) => item.mediaId === editor()?.id) + 1
-		];
+	const index = () =>
+		page().items.findIndex((item) => item.mediaId === editor()?.id);
+	const nextItem = () => page().items[index() + 1];
+	const previousItem = () => page().items[index() - 1];
 	return (
 		<section class="flex h-full min-h-0 flex-col bg-background text-foreground">
 			<Show when={error()}>
@@ -271,6 +289,18 @@ export function RegionReview(props: ReviewProps) {
 							</div>
 						</div>
 						<div
+							ref={(element) => {
+								listElement = element;
+								requestAnimationFrame(() => {
+									if (!element.isConnected) return;
+									element.scrollTop = scrollTop;
+									const current = element.querySelector<HTMLButtonElement>(
+										'[aria-current="true"]',
+									);
+									current?.focus({ preventScroll: true });
+									current?.scrollIntoView({ block: "nearest" });
+								});
+							}}
 							class="min-h-0 flex-1 overflow-y-auto p-4"
 							aria-busy={busy() ? "true" : "false"}
 						>
@@ -288,6 +318,7 @@ export function RegionReview(props: ReviewProps) {
 											<div class="min-w-0">
 												<ReviewImage
 													item={item}
+													current={item.mediaId === lastImage()}
 													busy={busy()}
 													edit={() => edit(item)}
 												/>
@@ -316,7 +347,9 @@ export function RegionReview(props: ReviewProps) {
 															</CheckboxLabel>
 														</Checkbox>
 													</Show>
-													<Show when={item.sourceRevision}>
+													<Show
+														when={item.sourceRevision || item.boxes.length > 0}
+													>
 														<span class="ml-auto shrink-0 text-xs text-muted-foreground">
 															{t("review.count", {
 																count: String(item.boxes.length),
@@ -355,18 +388,33 @@ export function RegionReview(props: ReviewProps) {
 													current.sourceRevision,
 													candidates,
 												);
-												if (next)
-													setEditor(
-														await props.details({
+												if (next) {
+													const details = await props
+														.details({
 															mediaId: next.mediaId,
 															sourceId: next.sourceId,
-														}),
-													);
-												else await load();
+														})
+														.catch(async (error) => {
+															await load();
+															throw error;
+														});
+													setLastImage(next.mediaId);
+													setPage((currentPage) => ({
+														...currentPage,
+														items: currentPage.items.filter(
+															(item) => item.mediaId !== media.id,
+														),
+													}));
+													setEditor(details);
+												} else await load();
 											})
 									: undefined
 							}
 							busy={busy()}
+							status={status()}
+							position={index() + 1}
+							total={page().items.length}
+							previous={previousItem() ? () => edit(previousItem()) : undefined}
 							back={() => void perform(() => load())}
 							next={nextItem() ? () => edit(nextItem()) : undefined}
 						/>
@@ -380,6 +428,10 @@ export function RegionReview(props: ReviewProps) {
 function ReviewEditor(props: {
 	approve?: (candidates: ApproveRegions["candidates"]) => void;
 	busy: boolean;
+	status: Status;
+	position: number;
+	total: number;
+	previous?: () => void;
 	back: () => void;
 	next?: () => void;
 }) {
@@ -398,17 +450,36 @@ function ReviewEditor(props: {
 					disabled={disabled()}
 					onClick={props.back}
 				>
-					{t("review.title")}
+					<ArrowLeft size={16} aria-hidden="true" />
+					{t("mediaDetailLayout.backToList")}
 				</Button>
+				<span class="text-xs text-muted-foreground">
+					{t(`review.${props.status}`)}
+				</span>
 				<h1 class="min-w-0 flex-1 truncate text-sm font-semibold">
 					{workspace.media().fileName}
 				</h1>
+				<span class="text-sm tabular-nums">
+					{t("review.position", {
+						current: String(props.position),
+						total: String(props.total),
+					})}
+				</span>
 				<Button
 					size="sm"
+					variant="outline"
+					disabled={disabled() || !props.previous}
+					onClick={() => props.previous?.()}
+				>
+					{t("pixivArtworkDetail.previousImage")}
+				</Button>
+				<Button
+					size="sm"
+					variant="outline"
 					disabled={disabled() || !props.next}
 					onClick={() => props.next?.()}
 				>
-					{t("actions.next")}
+					{t("pixivArtworkDetail.nextImage")}
 				</Button>
 				<Show when={props.approve}>
 					<Button
@@ -423,10 +494,17 @@ function ReviewEditor(props: {
 							)
 						}
 					>
-						{t("review.approveNext")}
+						{props.next ? t("review.approveNext") : t("review.approveBack")}
 					</Button>
 				</Show>
 			</div>
+			<Show when={props.status !== "reviewed"}>
+				<p class="border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
+					{props.status === "pending"
+						? t("review.pendingHint")
+						: t("review.readyHint")}
+				</p>
+			</Show>
 			<div class="min-h-0 flex-1 overflow-y-auto">
 				<RegionWorkspace />
 			</div>
@@ -436,6 +514,7 @@ function ReviewEditor(props: {
 
 function ReviewImage(props: {
 	item: RegionReviewItem;
+	current: boolean;
 	busy: boolean;
 	edit: () => void;
 }) {
@@ -444,7 +523,8 @@ function ReviewImage(props: {
 	return (
 		<button
 			type="button"
-			class="@container-size flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
+			aria-current={props.current ? "true" : undefined}
+			class="@container-size aria-current:ring-2 aria-current:ring-primary aria-current:ring-offset-2 flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
 			disabled={props.busy}
 			onClick={props.edit}
 		>

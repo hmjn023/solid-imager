@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	changeRegion,
 	recordDetections,
 	approveRegions,
 	listRegionReviews,
@@ -85,5 +86,51 @@ it("checks revisions, records empty runs, and reopens changed images", async () 
 		.update(medias)
 		.set({ modifiedAt: new Date(0) })
 		.where(eq(medias.id, mediaId));
-	expect(await find("pending")).toBeDefined();
+	expect((await find("pending"))?.boxes).toEqual([]);
+});
+
+it("shows saved manual boxes before detection without marking the image detected", async () => {
+	const id = crypto.randomUUID();
+	const [original] = await db
+		.select()
+		.from(medias)
+		.where(eq(medias.id, mediaId));
+	const name = "manual.png";
+	await writeFile(
+		join(root, name),
+		await sharp(join(root, fileName)).png().toBuffer(),
+	);
+	await db.insert(medias).values({
+		id,
+		mediaSourceId: original.mediaSourceId,
+		fileName: name,
+		filePath: name,
+		mediaType: "image",
+		width: 8,
+		height: 8,
+	});
+	const source = await regionSource(id);
+	const box = { x: 0, y: 0, width: 0.5, height: 0.5 };
+	const [created] = await changeRegion(db, source, {
+		action: "add",
+		mediaId: id,
+		box,
+		reason: "manual",
+	});
+	const edited = { ...box, x: 0.25 };
+	await changeRegion(db, source, {
+		action: "edit",
+		mediaId: id,
+		id: created.id,
+		revision: created.revision,
+		box: edited,
+		reason: "manual",
+	});
+	const pending = (
+		await listRegionReviews(db, { status: "pending" })
+	).items.find((item) => item.mediaId === id);
+	expect(pending).toMatchObject({
+		sourceRevision: null,
+		boxes: [{ ...edited, state: "registered", id: created.id }],
+	});
 });

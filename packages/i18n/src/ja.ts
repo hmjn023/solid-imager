@@ -386,7 +386,14 @@ export const ja = defineLocale({
 	"regions.preview": "切り抜きプレビュー",
 	"regions.selectToInspect":
 		"登録済みの領域を選択すると、メタデータやタグを編集できます。",
-	"review.approveNext": "候補を登録して確認完了",
+	"review.position": "このページの {current} / {total} 枚目",
+	"review.boxSaved": "領域を保存しました",
+	"review.approveNext": "候補を登録して次の画像へ",
+	"review.approveBack": "候補を登録して一覧へ",
+	"review.pendingHint":
+		"手動で保存した枠は「未検出」にも表示されます。人物を検出すると画像は「確認待ち」に移ります。",
+	"review.readyHint":
+		"枠を保存しても画像は「確認待ち」に残ります。候補の登録を完了すると「確認済み」に移ります。",
 	"review.navigationDescription": "人物検出の結果を確認・修正",
 	"review.title": "領域一括レビュー",
 	"review.start": "全画像の未検出分を処理",

@@ -612,6 +612,7 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 			invalidateSearchCaches(sourceId);
+			setNotice(t("review.boxSaved"));
 			return next;
 		});
 
@@ -637,6 +638,7 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 			invalidateSearchCaches(sourceId);
+			setNotice(t("review.boxSaved"));
 			return next;
 		});
 	};

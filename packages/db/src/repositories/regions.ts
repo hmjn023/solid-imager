@@ -664,32 +664,33 @@ export async function listRegionReviews(
 		.orderBy(asc(medias.id))
 		.limit(pageSize + 1);
 	const page = rows.slice(0, pageSize);
-	const boxes =
-		input.status === "pending" || !page.length
-			? []
-			: await db
-					.select({
-						mediaId: r.mediaId,
-						sourceRevision: r.sourceRevision,
-						id: r.id,
-						revision: r.revision,
-						state: r.state,
-						x: r.x,
-						y: r.y,
-						width: r.width,
-						height: r.height,
-					})
-					.from(r)
-					.where(
-						and(
-							inArray(
-								r.mediaId,
-								page.map((item) => item.mediaId),
-							),
-							ne(r.kind, "full"),
-							ne(r.state, "excluded"),
+	const boxes = !page.length
+		? []
+		: await db
+				.select({
+					mediaId: r.mediaId,
+					sourceRevision: r.sourceRevision,
+					id: r.id,
+					revision: r.revision,
+					state: r.state,
+					x: r.x,
+					y: r.y,
+					width: r.width,
+					height: r.height,
+				})
+				.from(r)
+				.innerJoin(medias, eq(medias.id, r.mediaId))
+				.where(
+					and(
+						eq(r.sourceModifiedAt, medias.modifiedAt),
+						inArray(
+							r.mediaId,
+							page.map((item) => item.mediaId),
 						),
-					);
+						ne(r.kind, "full"),
+						ne(r.state, "excluded"),
+					),
+				);
 	return {
 		items: page.map((item) => ({
 			...item,
@@ -697,7 +698,8 @@ export async function listRegionReviews(
 				.filter(
 					(box) =>
 						box.mediaId === item.mediaId &&
-						box.sourceRevision === item.sourceRevision,
+						(item.sourceRevision === null ||
+							box.sourceRevision === item.sourceRevision),
 				)
 				.map(({ mediaId, sourceRevision, ...box }) =>
 					regionReviewBoxSchema.assert(box),

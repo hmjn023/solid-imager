@@ -6,7 +6,9 @@ import {
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-test("open a pending image in the region review editor", async ({ page }) => {
+test("save and edit a manual region, restore the list position and reload the saved box", async ({
+	page,
+}) => {
 	await page.goto("/manager");
 	await waitForAppHydration(page);
 	await page
@@ -17,7 +19,8 @@ test("open a pending image in the region review editor", async ({ page }) => {
 	await page.reload();
 	await waitForAppHydration(page);
 	await page.getByRole("button", { name: "未検出", exact: true }).click();
-	await page.locator("section button:has(img)").first().click();
+	const card = page.locator("section button:has(img)").nth(12);
+	await card.click();
 	await page.getByRole("button", { name: "手動で追加" }).click();
 	const move = page.getByRole("button", {
 		name: "矢印キーまたはドラッグで移動",
@@ -59,11 +62,47 @@ test("open a pending image in the region review editor", async ({ page }) => {
 	expect(
 		await page.evaluate(() => document.body.dataset.dragged),
 	).toBeUndefined();
-	await page.getByRole("button", { name: "キャンセル", exact: true }).click();
-	await page.getByRole("button", { name: "領域一括レビュー" }).click();
+	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await expect(move).toHaveCount(0, { timeout: 5000 });
+	await expect(page.getByText("領域を保存しました")).toBeVisible();
+	await page.getByRole("button", { name: "次の画像", exact: true }).click();
+	await expect(page.getByText("このページの 14 / 24 枚目")).toBeVisible();
+	await page.getByRole("button", { name: "前の画像", exact: true }).click();
+	await expect(page.getByText("このページの 13 / 24 枚目")).toBeVisible();
+	await page.getByRole("button", { name: "一覧に戻る" }).click();
 	await expect(
 		page.getByRole("button", { name: "未検出", exact: true }),
 	).toHaveAttribute("aria-pressed", "true");
+	await expect(card.locator(".region-box")).toHaveCount(1);
+	await expect(card).toBeInViewport();
+	await expect(card).toBeFocused();
+	const original = await card.locator(".region-box").getAttribute("style");
+	await card.click();
+	await page.getByRole("button", { name: "編集", exact: true }).first().click();
+	const current = await bounds();
+	await drag(
+		current.x + current.width / 2,
+		current.y + current.height / 2,
+		-25,
+		0,
+	);
+	await page.getByRole("button", { name: "保存", exact: true }).click();
+	await expect(move).toHaveCount(0);
+	await page.getByRole("button", { name: "一覧に戻る" }).click();
+	await expect(card.locator(".region-box")).toBeVisible();
+	const edited = await card.locator(".region-box").getAttribute("style");
+	expect(edited).not.toEqual(original);
+	await page.reload();
+	await waitForAppHydration(page);
+	await page.getByRole("button", { name: "未検出", exact: true }).click();
+	await expect(card.locator(".region-box")).toHaveAttribute(
+		"style",
+		edited ?? "",
+	);
+	await card.click();
+	await expect(
+		page.getByRole("button", { name: "編集", exact: true }).first(),
+	).toBeVisible();
 });
 
 test("detect and review a page including an image without candidates", async ({
@@ -109,6 +148,8 @@ test("detect and review a page including an image without candidates", async ({
 	await page.getByRole("button", { name: "全画像の未検出分を処理" }).click();
 	await expect(page.getByText("0 領域", { exact: true })).toBeVisible();
 	await page.getByText("表示分をすべて選択").click();
+	await page.locator("section button:has(img)").first().click();
+	await page.getByRole("button", { name: "一覧に戻る" }).click();
 	await page
 		.getByRole("button", { name: "1 枚の候補を登録して確認済みにする" })
 		.click();
@@ -125,6 +166,6 @@ test("open region review from compact manager tools", async ({ page }) => {
 	await waitForAppHydration(page);
 	const navigation = page.getByRole("navigation", { name: "管理カテゴリ" });
 	await navigation.getByRole("button", { name: /ツール/ }).click();
-	await navigation.getByRole("button", { name: "領域一括レビュー" }).click();
+	await navigation.getByRole("button", { name: "一覧に戻る" }).click();
 	await expect(page).toHaveURL(/review=true/);
 });
