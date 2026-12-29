@@ -166,6 +166,6 @@ test("open region review from compact manager tools", async ({ page }) => {
 	await waitForAppHydration(page);
 	const navigation = page.getByRole("navigation", { name: "管理カテゴリ" });
 	await navigation.getByRole("button", { name: /ツール/ }).click();
-	await navigation.getByRole("button", { name: "一覧に戻る" }).click();
+	await navigation.getByRole("button", { name: "領域一括レビュー" }).click();
 	await expect(page).toHaveURL(/review=true/);
 });
