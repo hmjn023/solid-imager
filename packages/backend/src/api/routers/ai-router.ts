@@ -13,6 +13,8 @@ import {
 	assertRegion,
 	lockRegionSource,
 	listRegions,
+	listRegionReviews,
+	approveRegions,
 	changeRegion,
 	findRegionTargets,
 	searchRegions,
@@ -30,18 +32,14 @@ import { tmpdir } from "node:os";
 import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { implement, ORPCError } from "@orpc/server";
-import { createClient } from "@solid-imager/client";
-import { aiContract, appContract } from "@solid-imager/core/contract";
-import {
-	type DetectAndCropResponse,
-	detectAndCropResponseSchema,
-} from "@solid-imager/core/tagging";
+
+import { aiContract } from "@solid-imager/core/contract";
+import { type DetectAndCropResponse } from "@solid-imager/core/tagging";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 
 import { findLatestCcipJob } from "@solid-imager/db";
 import sharp from "sharp";
 import { inferenceLifecycle } from "../../ai/inference-lifecycle";
-import { nativeInferenceProcess } from "../../ai/native-inference-process";
 import { createNativeInferenceOptions } from "../../ai/inference-options";
 import { db } from "../../db";
 import { MediaProcessingRepository } from "../../db/repositories";
@@ -64,53 +62,12 @@ import {
 	queueEmbeddingBatch,
 } from "../../jobs/embedding-jobs";
 
-// Native detectors and older peers may ignore EXIF. Give them the same
-// upright pixels as the editor, retaining the original bytes when possible.
-async function withDetectionImage<T>(
-	input:
-		| Buffer
-		| Pick<
-				Awaited<ReturnType<typeof regionSource>>,
-				"fullPath" | "orientation"
-		  >,
-	detect: (imagePath: string) => Promise<T>,
-) {
-	const { orientation, format } = Buffer.isBuffer(input)
-		? await sharp(input).metadata()
-		: { orientation: input.orientation, format: "png" };
-	const image = Buffer.isBuffer(input) ? input : input.fullPath;
-	const orient = orientation !== undefined && orientation > 1;
-	if (!orient && typeof image === "string") return detect(image);
-	const directory = await mkdtemp(path.join(tmpdir(), "crop-"));
-	try {
-		// ISNetIS selects its decoder by extension. Use the detected format, never the upload name.
-		const imagePath = path.join(
-			directory,
-			orient ? "oriented.png" : `upload.${format}`,
-		);
-		if (orient) await sharp(image).autoOrient().png().toFile(imagePath);
-		else await Bun.write(imagePath, image);
-		return await detect(imagePath);
-	} finally {
-		await rm(directory, { recursive: true, force: true });
-	}
-}
-
-async function callRemoteCrop(
-	remoteUrl: string,
-	fileBuffer: Buffer,
-	fileName: string,
-	transparent: boolean,
-	timeoutMs: number,
-): Promise<unknown> {
-	const file = new File([new Uint8Array(fileBuffer)], fileName);
-	const remoteOrpc = createClient(appContract, { url: remoteUrl, timeoutMs });
-	// Older peers reject multipart boolean fields. Their default is already opaque.
-	return remoteOrpc.ai.detectAndCropCharacters(
-		transparent ? { file, transparent } : { file },
-	);
-}
-
+import {
+	detectPeople,
+	remotePeople,
+	withDetectionImage,
+	queueRegionDetection,
+} from "../../jobs/region-detection";
 const os = implement(aiContract);
 
 /** Initial progress is a post-commit hint; its delivery cannot undo batch acceptance. */
@@ -626,6 +583,17 @@ export const aiRouter = os.router({
 	similarRegions: os.similarRegions.handler(({ input }) =>
 		similarRegions(input),
 	),
+	startRegionDetection: os.startRegionDetection.handler(async () => {
+		const batch = await queueRegionDetection();
+		notifyBatchQueued(batch.id, batch.total);
+		return { jobId: batch.id, total: batch.total };
+	}),
+	listRegionReviews: os.listRegionReviews.handler(({ input }) =>
+		listRegionReviews(db, input),
+	),
+	approveRegions: os.approveRegions.handler(async ({ input }) =>
+		approveRegions(db, await regionSource(input.mediaId), input),
+	),
 	listRegions: os.listRegions.handler(async ({ input }) => {
 		return listRegions(db, await regionSource(input.mediaId));
 	}),
@@ -707,19 +675,7 @@ export const aiRouter = os.router({
 				const config = services.getConfigService().getConfig();
 				const inferenceOptions = createNativeInferenceOptions(config.ai);
 				async function detectLocal(imagePath: string) {
-					const detections = await inferenceLifecycle.run(
-						"detection",
-						async () =>
-							nativeInferenceProcess.call(
-								"detectPerson",
-								imagePath,
-								undefined,
-								undefined,
-								undefined,
-								undefined,
-								inferenceOptions,
-							),
-					);
+					const detections = await detectPeople(imagePath, inferenceOptions);
 					return {
 						detections: await Promise.all(
 							detections.map((det, idx) =>
@@ -747,14 +703,11 @@ export const aiRouter = os.router({
 					result = await withDetectionImage(source, async (imagePath) => {
 						if (!remoteUrl) return detectLocal(imagePath);
 						remote = true;
-						return detectAndCropResponseSchema.assert(
-							await callRemoteCrop(
-								remoteUrl,
-								Buffer.from(await Bun.file(imagePath).bytes()),
-								path.basename(imagePath),
-								transparent,
-								config.ai.timeoutMs,
-							),
+						return remotePeople(
+							remoteUrl,
+							imagePath,
+							transparent,
+							config.ai.timeoutMs,
 						);
 					});
 				}

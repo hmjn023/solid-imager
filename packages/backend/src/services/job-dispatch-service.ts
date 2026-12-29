@@ -110,6 +110,12 @@ export async function processJob(
 			await processDownloadJob(job);
 			return;
 		},
+		async detectRegions(mediaId, sourceId) {
+			if (!output) throw new Error("Claimed output required");
+			const { prepareRegionDetection } =
+				await import("../jobs/region-detection");
+			await prepareRegionDetection(mediaId, sourceId, output);
+		},
 		async tagRegion(payload, sourceId) {
 			if (!output) throw new Error("Claimed output required");
 			const { prepareRegionTags } = await import("../jobs/region-tagging");

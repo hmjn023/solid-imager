@@ -132,19 +132,27 @@ export async function verifySource(
 	)
 		throw new Error("Image changed");
 }
+export async function savePersonBoxes(
+	source: Source,
+	detections: Parameters<typeof recordDetections>[2],
+	remote: boolean,
+	executor: Parameters<typeof recordDetections>[0] = db,
+) {
+	await verifySource(source, executor);
+	return recordDetections(
+		executor,
+		source,
+		detections,
+		remote ? "remote-person" : "dghs-person-m",
+		remote ? "unreported" : "v1.1",
+	);
+}
 export async function saveDetections(
 	source: Source,
 	result: DetectAndCropResponse,
 	remote: boolean,
 ) {
-	await verifySource(source);
-	const ids = await recordDetections(
-		db,
-		source,
-		result.detections,
-		remote ? "remote-person" : "dghs-person-m",
-		remote ? "unreported" : "v1.1",
-	);
+	const ids = await savePersonBoxes(source, result.detections, remote);
 	return {
 		detections: result.detections.map((item, i) => ({
 			...item,

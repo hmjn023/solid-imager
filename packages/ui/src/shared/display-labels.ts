@@ -4,6 +4,8 @@ import { t, type StaticMessageKey } from "@solid-imager/i18n";
 const JOB_TYPE_KEYS: Record<string, StaticMessageKey | undefined> = {
 	processMedia: "jobTypes.processMedia",
 	downloadImage: "jobTypes.downloadImage",
+	region_detection: "jobTypes.region_detection",
+	region_detection_parent: "jobTypes.region_detection_parent",
 	region_tagging: "jobTypes.region_tagging",
 	auto_tagging: "jobTypes.auto_tagging",
 	extract_ccip_vector: "jobTypes.extract_ccip_vector",

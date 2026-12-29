@@ -60,7 +60,7 @@ export function importWorkOwner(job: Job): ImportWorkOwner | undefined {
 
 // Region tagging shares inference capacity but is never an import dependency.
 export const workerAiStages = [
-	["auto_tagging", "region_tagging"],
+	["auto_tagging", "region_tagging", "region_detection"],
 	importAiStages[1],
 	importAiStages[2],
 ] as const;

@@ -442,6 +442,10 @@ export function createManagerBatchController(options: {
 		batchDisplayKind: () => batchDisplay()?.kind ?? null,
 		displayedJobId: () => batchDisplay()?.jobId ?? null,
 		trackBatchJob: (job: JobDto) => {
+			if (job.type === "region_detection_parent") {
+				onOpenJobs?.(job.id);
+				return;
+			}
 			const context = batchContext(
 				job.type === "bulk_tagging_parent"
 					? "tagging"

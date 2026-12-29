@@ -26,6 +26,8 @@ export async function hasPendingModelWork() {
 					"extract_ccip_vector",
 					"extract_embedding_vector",
 					"region_tagging",
+					"region_detection",
+					"region_detection_parent",
 				]),
 			),
 		)

@@ -104,6 +104,7 @@ export function RegionWorkspaceProvider(
 	props: ParentProps<{
 		media: Accessor<MediaDetails>;
 		runtime: MediaRuntimeValue;
+		embedded?: boolean;
 		onUpdate?: () => void;
 	}>,
 ) {
@@ -484,7 +485,7 @@ export function RegionWorkspaceProvider(
 		}
 		confirmSelection(() => {
 			supersedeSelection(props.media().id);
-			if (hash().replace(/^#/, "") === targetHash) {
+			if (props.embedded || hash().replace(/^#/, "") === targetHash) {
 				setActiveTab("regions");
 				if (row) {
 					setSelectedId(row.id);
@@ -514,7 +515,12 @@ export function RegionWorkspaceProvider(
 
 	let loadedMedia = "";
 	createEffect(
-		() => [mounted(), props.media().id, hash()] as const,
+		() =>
+			[
+				mounted(),
+				props.media().id,
+				props.embedded ? "regions" : hash(),
+			] as const,
 		([isMounted, id, fragment]) => {
 			if (!isMounted) return;
 			untrack(() => {

@@ -251,9 +251,10 @@ export function CharacterCropModal(props: CharacterCropModalProps) {
 								</div>
 								<div class="crop-workspace grid min-h-0 min-w-0 flex-1 gap-2 md:grid-cols-2">
 									<div class="crop-original grid min-h-0 min-w-0 place-items-center">
-										<div class="relative h-fit w-fit max-w-full">
+										<div class="relative h-fit w-fit max-w-full select-none">
 											<img
-												class="block max-w-full"
+												draggable="false"
+												class="pointer-events-none select-none block max-w-full"
 												src={props.imageUrl}
 												alt={props.media.fileName}
 											/>

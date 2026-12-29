@@ -49,6 +49,7 @@ export type JobTerminalStatus = typeof jobTerminalStatusSchema.infer;
 
 /** Job types whose progress is aggregated from child jobs. */
 export const batchParentJobTypes = [
+	"region_detection_parent",
 	"batch_ccip_parent",
 	"bulk_tagging_parent",
 	"thumbnail_generation_parent",

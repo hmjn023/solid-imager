@@ -62,6 +62,7 @@ export type {
 
 /** Renders the selected management tool and shows active server batches, including runs started by other clients. */
 export function ManagerScreen(props: {
+	openReview?: () => void;
 	manager: UseManagerPageResult;
 	transferActions?: ManagerTransferActions;
 	authorActions?: AuthorManagementActions;
@@ -159,6 +160,17 @@ export function ManagerScreen(props: {
 		<ManagementScreen
 			header={
 				<ManagementHeader
+					actions={
+						<Show when={props.openReview}>
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => props.openReview?.()}
+							>
+								{t("review.title")}
+							</Button>
+						</Show>
+					}
 					description={t(
 						"managerScreen.manageClassificationDataAndSubmitBatchJobs",
 					)}

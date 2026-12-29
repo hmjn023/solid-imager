@@ -4,6 +4,7 @@ import { listedJobs as jobs } from "./job-history";
 
 // Parent/dispatch records should appear beside the inference work they represent.
 const INFERENCE_DISPLAY_ALIASES: Readonly<Record<string, readonly string[]>> = {
+	region_detection: ["region_detection_parent"],
 	auto_tagging: ["bulk_tagging_parent", "bulk_tagging_dispatch"],
 	extract_embedding_batch: ["batch_embedding_parent"],
 	extract_ccip_vector: ["batch_ccip_parent", "batch_ccip_dispatch"],

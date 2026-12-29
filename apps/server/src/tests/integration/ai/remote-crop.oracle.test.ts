@@ -139,6 +139,52 @@ afterAll(async () => {
 	vi.unstubAllGlobals();
 	if (root) await rm(root, { recursive: true, force: true });
 });
+it("discards cancelled detection output and resumes the original review batch", async () => {
+	const { processJob } =
+		await import("@solid-imager/backend/services/job-dispatch-service");
+	const batch = await call(aiRouter.startRegionDetection, {});
+	expect(batch.total).toBe(1);
+	expect(await call(aiRouter.startRegionDetection, {})).toEqual(batch);
+	const queue = repositories.job;
+	const [cancelled] = await queue.claimPending(1, {
+		includeTypes: ["region_detection"],
+	});
+	const discarded: JobOutput = {};
+	await processJob(cancelled, undefined, discarded);
+	await queue.requestCancellation(batch.jobId);
+	await queue.finishAttempt(
+		cancelled.id,
+		cancelled.attemptCount ?? 0,
+		{ status: "completed", result: null },
+		cancelled.claimToken,
+		discarded,
+	);
+	expect(await call(aiRouter.listRegions, { mediaId })).toEqual([]);
+	expect(await queue.retryFailedBatch(batch.jobId)).not.toBeNull();
+	const [job] = await queue.claimPending(1, {
+		includeTypes: ["region_detection"],
+	});
+	const output: JobOutput = {};
+	await processJob(job, undefined, output);
+	expect(await call(aiRouter.listRegions, { mediaId })).toEqual([]);
+	await queue.finishAttempt(
+		job.id,
+		job.attemptCount ?? 0,
+		{ status: "completed", result: null },
+		job.claimToken,
+		output,
+	);
+	const [parent] = await db.select().from(jobs).where(eq(jobs.id, batch.jobId));
+	expect(parent).toMatchObject({
+		status: "completed",
+		payload: { total: 1, processed: 1, failed: 0 },
+	});
+	expect((await call(aiRouter.startRegionDetection, {})).total).toBe(0);
+	const page = await call(aiRouter.listRegionReviews, { status: "ready" });
+	expect(
+		page.items.find((item) => item.mediaId === mediaId)?.boxes[0],
+	).toMatchObject({ state: "candidate", x: expect.closeTo(0.1) });
+});
 const law = "remote-crop-profile";
 oracleProperty({
 	id: law,

@@ -111,6 +111,9 @@ function BatchCounts(props: {
 }
 
 const batchLabels: Record<string, string> = {
+	get region_detection_parent() {
+		return t("jobTypes.region_detection_parent");
+	},
 	get batch_ccip_parent() {
 		return t("jobTypes.extract_ccip_vector");
 	},

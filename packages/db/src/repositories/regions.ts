@@ -16,6 +16,9 @@ import {
 	type RegionRef,
 	type RegionJob,
 	type RegionSearch,
+	type ApproveRegions,
+	type RegionReviewQuery,
+	regionReviewBoxSchema,
 	type RegionChange,
 	type RegionTarget,
 	type MediaRegion,
@@ -24,6 +27,8 @@ import {
 } from "@solid-imager/core/tagging";
 import {
 	medias,
+	mediaSources,
+	regionReviews,
 	ccipEmbeddings,
 	regionImageEmbeddings,
 	regionProcessingStates,
@@ -168,6 +173,15 @@ export async function recordDetections(
 				.returning({ id: r.id });
 			ids.push(row.id);
 		}
+		const checkpoint = {
+			sourceModifiedAt: sql`${s.exactModifiedAt}::timestamp`,
+			sourceRevision: s.revision,
+			reviewed: false,
+		};
+		await tx
+			.insert(regionReviews)
+			.values({ mediaId: s.mediaId, ...checkpoint })
+			.onConflictDoUpdate({ target: regionReviews.mediaId, set: checkpoint });
 		return ids;
 	});
 }
@@ -458,6 +472,11 @@ export async function changeRegion(
 					break;
 				case "state":
 					patch.state = input.state;
+					if (input.state === "candidate")
+						await tx
+							.update(regionReviews)
+							.set({ reviewed: false })
+							.where(eq(regionReviews.mediaId, s.mediaId));
 					break;
 				case "delete":
 					await tx.delete(r).where(match);
@@ -608,5 +627,130 @@ export async function changeRegion(
 			}
 		}
 		return listRegions(tx, s);
+	});
+}
+
+export async function listRegionReviews(
+	db: DrizzleExecutor,
+	input: RegionReviewQuery,
+) {
+	const pageSize = 24;
+	const rows = await db
+		.select({
+			mediaId: medias.id,
+			sourceId: medias.mediaSourceId,
+			fileName: medias.fileName,
+			sourceRevision: regionReviews.sourceRevision,
+		})
+		.from(medias)
+		.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
+		.leftJoin(
+			regionReviews,
+			and(
+				eq(regionReviews.mediaId, medias.id),
+				eq(regionReviews.sourceModifiedAt, medias.modifiedAt),
+			),
+		)
+		.where(
+			and(
+				eq(medias.mediaType, "image"),
+				eq(mediaSources.type, "local"),
+				input.after ? sql`${medias.id} > ${input.after}` : undefined,
+				input.status === "pending"
+					? sql`${regionReviews.mediaId} IS NULL`
+					: eq(regionReviews.reviewed, input.status === "reviewed"),
+			),
+		)
+		.orderBy(asc(medias.id))
+		.limit(pageSize + 1);
+	const page = rows.slice(0, pageSize);
+	const boxes =
+		input.status === "pending" || !page.length
+			? []
+			: await db
+					.select({
+						mediaId: r.mediaId,
+						sourceRevision: r.sourceRevision,
+						id: r.id,
+						revision: r.revision,
+						state: r.state,
+						x: r.x,
+						y: r.y,
+						width: r.width,
+						height: r.height,
+					})
+					.from(r)
+					.where(
+						and(
+							inArray(
+								r.mediaId,
+								page.map((item) => item.mediaId),
+							),
+							ne(r.kind, "full"),
+							ne(r.state, "excluded"),
+						),
+					);
+	return {
+		items: page.map((item) => ({
+			...item,
+			boxes: boxes
+				.filter(
+					(box) =>
+						box.mediaId === item.mediaId &&
+						box.sourceRevision === item.sourceRevision,
+				)
+				.map(({ mediaId, sourceRevision, ...box }) =>
+					regionReviewBoxSchema.assert(box),
+				),
+		})),
+		hasMore: rows.length > pageSize,
+	};
+}
+
+export async function approveRegions(
+	db: DrizzleExecutor,
+	s: RegionSource,
+	input: ApproveRegions,
+) {
+	return db.transaction(async (tx) => {
+		await lockRegionSource(tx, s);
+		if (input.sourceRevision !== s.revision) throw new Error("Source changed");
+		const filter = and(
+			eq(r.mediaId, s.mediaId),
+			eq(r.sourceRevision, s.revision),
+			ne(r.kind, "full"),
+			eq(r.state, "candidate"),
+		);
+		const candidates = await tx
+			.select({ id: r.id, revision: r.revision })
+			.from(r)
+			.where(filter)
+			.for("update");
+		const expected = new Map(input.candidates.map((c) => [c.id, c.revision]));
+		if (
+			expected.size !== candidates.length ||
+			candidates.some((c) => expected.get(c.id) !== c.revision)
+		)
+			throw new Error("Candidates changed");
+		const marked = await tx
+			.update(regionReviews)
+			.set({ reviewed: true })
+			.where(
+				and(
+					eq(regionReviews.mediaId, s.mediaId),
+					eq(regionReviews.sourceRevision, s.revision),
+				),
+			)
+			.returning({ id: regionReviews.mediaId });
+		if (!marked.length) throw new Error("Detection required");
+		await tx
+			.update(r)
+			.set({
+				state: "registered",
+				revision: sql`${r.revision}+1`,
+				updatedAt: new Date(),
+			})
+			.where(filter);
+		return true;
 	});
 }

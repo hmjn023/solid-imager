@@ -98,6 +98,7 @@ type Operations = {
 	prepareMedia(mediaId: string): Promise<unknown>;
 	submitImport(): Promise<unknown>;
 	download(): Promise<unknown>;
+	detectRegions(mediaId: string, sourceId: string): Promise<void>;
 	tagRegion(payload: RegionJob, sourceId: string): Promise<unknown>;
 	tag(): Promise<unknown>;
 	embed(): Promise<unknown>;
@@ -184,6 +185,11 @@ const rawWorkerJobSchema = type({
 	.or({
 		type: "'extract_ccip_vector'",
 		payload: extractionPayloadSchema,
+		mediaSourceId: "string.uuid",
+	})
+	.or({
+		type: "'region_detection'",
+		payload: importBatchContextSchema.merge({ mediaId: "string.uuid" }),
 		mediaSourceId: "string.uuid",
 	})
 	.or({
@@ -302,6 +308,13 @@ function attachWorkerJob(data: RawWorkerJob) {
 				mediaPlan,
 			};
 		}
+		case "region_detection":
+			return {
+				...data,
+				execute: (ops: Operations) =>
+					ops.detectRegions(data.payload.mediaId, data.mediaSourceId),
+				mediaPlan: undefined,
+			};
 		case "region_tagging":
 			return {
 				...data,

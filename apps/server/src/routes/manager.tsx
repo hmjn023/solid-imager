@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/solid-router";
+import { type } from "arktype";
 import { isServer } from "@solidjs/web";
 import { jobsQueryKeys } from "@solid-imager/ui/query";
 import { ManagerPage } from "~/components/pages/manager-page";
@@ -11,6 +12,7 @@ import {
 import type { RouteLoaderContext } from "~/infrastructure/router/route-types";
 
 export const Route = createFileRoute("/manager")({
+	validateSearch: type({ "review?": "true" }),
 	loader: async ({ context }: RouteLoaderContext) => {
 		if (!isServer) return;
 		const [activeBatches] = await Promise.allSettled([

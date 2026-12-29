@@ -146,6 +146,7 @@ const EXAMPLES = {
 	},
 	import_register: CONTEXT,
 	downloadImage: { targetUrl: "https://example.com/image.png" },
+	region_detection: { ...CONTEXT, mediaId: MEDIA_ID },
 	region_tagging: { mediaId: MEDIA_ID, id: MEDIA_ID, revision: 1 },
 	auto_tagging: { mediaId: MEDIA_ID },
 	extract_embedding_vector: { mediaId: MEDIA_ID },
