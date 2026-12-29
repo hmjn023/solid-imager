@@ -164,9 +164,7 @@ test("detect and review a page including an image without candidates", async ({
 	await page.getByText("表示分をすべて選択").click();
 	await page.locator("section button:has(img)").first().click();
 	await page.getByRole("button", { name: "一覧に戻る" }).click();
-	await page
-		.getByRole("button", { name: "1 枚を確認済みにする（候補は登録）" })
-		.click();
+	await page.getByRole("button", { name: "1 枚を確認済みにする" }).click();
 	await expect(
 		page.getByText("このページに対象の画像はありません"),
 	).toBeVisible();
@@ -293,4 +291,88 @@ test("skip and finish zero-candidate images, then recover from an empty last pag
 		page.getByRole("button", { name: "前へ", exact: true }),
 	).toBeDisabled();
 	await expect(page).toHaveURL(/reviewPage=1/);
+});
+
+test("saving selected regions checks the image on return and keeps the other selections", async ({
+	page,
+}) => {
+	const pending = async () => {
+		const response = await apiRequest(page.request, "ai/listRegionReviews", {
+			status: "pending",
+		});
+		return regionReviewPageSchema.assert(await response.json()).items;
+	};
+	const [first, second] = (await pending()).filter(
+		(item) => !item.boxes.length,
+	);
+	for (const x of [0, 0.5]) {
+		const add = await apiRequest(page.request, "ai/changeRegion", {
+			action: "add",
+			mediaId: second.mediaId,
+			reason: "review-selection",
+			box: { x, y: 0, width: 0.5, height: 1 },
+		});
+		expect(add.ok()).toBe(true);
+	}
+	const boxes =
+		(await pending()).find((item) => item.mediaId === second.mediaId)?.boxes ??
+		[];
+	expect(boxes).toHaveLength(2);
+	for (const { id, revision } of boxes) {
+		const change = await apiRequest(page.request, "ai/changeRegion", {
+			action: "state",
+			mediaId: second.mediaId,
+			id,
+			revision,
+			state: "candidate",
+		});
+		expect(change.ok()).toBe(true);
+	}
+	// Supply a review queue without running inference. Keep registration and region reads on the real API.
+	await routeApi(page, "ai/listRegionReviews", async (route) => {
+		const items = (await pending())
+			.filter(
+				(item) =>
+					item.mediaId === first.mediaId || item.mediaId === second.mediaId,
+			)
+			.map((item) => ({ ...item, sourceRevision: "v1" }));
+		return route.fulfill({
+			json: {
+				items,
+				hasMore: false,
+				page: 1,
+				pageSize: 24,
+				counts: { ready: 2, reviewed: 0, pending: 0 },
+			},
+		});
+	});
+	await page.goto("/manager?review=true");
+	await waitForAppHydration(page);
+	const selected = page.getByRole("checkbox", { name: first.fileName });
+	const saved = page.getByRole("checkbox", { name: second.fileName });
+	const open = page.getByRole("button", { name: second.fileName });
+	await selected.click();
+	await open.click();
+	await page.getByRole("button", { name: "一覧に戻る" }).click();
+	await expect(saved).not.toBeChecked();
+	await open.click();
+	await page
+		.getByRole("region", { name: "領域とプレビュー" })
+		.getByRole("checkbox", { name: /候補/ })
+		.first()
+		.click();
+	await page.getByRole("button", { name: "選択した領域を保存" }).click();
+	await expect(
+		page.getByText("領域を更新しました", { exact: true }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "一覧に戻る" }).click();
+	await expect(saved).toBeChecked();
+	await expect(selected).toBeChecked();
+	await expect(
+		page.getByRole("button", {
+			name: "残りの候補 1 件を登録し、2 枚を確認済みにする",
+		}),
+	).toBeVisible();
+	await saved.click();
+	await expect(saved).not.toBeChecked();
 });

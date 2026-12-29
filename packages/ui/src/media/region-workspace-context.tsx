@@ -105,6 +105,7 @@ export function RegionWorkspaceProvider(
 		media: Accessor<MediaDetails>;
 		runtime: MediaRuntimeValue;
 		embedded?: boolean;
+		onRegionsRegistered?: (mediaId: string) => void;
 		onUpdate?: () => void;
 	}>,
 ) {
@@ -651,6 +652,7 @@ export function RegionWorkspaceProvider(
 				register: true,
 				extraction: { ccip, gemma2, pixai },
 			});
+			props.onRegionsRegistered?.(mediaId);
 			invalidateSearchCaches(sourceId);
 			if (jobIds.length) {
 				trackRegionTags(mediaId, jobIds, props.runtime.client.jobs);

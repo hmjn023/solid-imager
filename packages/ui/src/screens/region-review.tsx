@@ -251,10 +251,30 @@ export function RegionReview(props: ReviewProps) {
 			refetchType: "none",
 		});
 	}
-	function approve() {
-		const targets = page().items.filter((item) =>
-			selected().includes(item.mediaId),
+	function selectRegisteredImage(mediaId: string) {
+		if (
+			disposed ||
+			status() !== "ready" ||
+			!page().items.some((item) => item.mediaId === mediaId)
+		)
+			return;
+		setSelected((ids) => (ids.includes(mediaId) ? ids : [...ids, mediaId]));
+	}
+	const selectedItems = () =>
+		page().items.filter((item) => selected().includes(item.mediaId));
+	const approvalLabel = () => {
+		const candidates = selectedItems().reduce(
+			(sum, item) =>
+				sum + item.boxes.filter((box) => box.state === "candidate").length,
+			0,
 		);
+		const count = String(selected().length);
+		return candidates
+			? t("review.approveCandidates", { count, candidates: String(candidates) })
+			: t("review.approve", { count });
+	};
+	function approve() {
+		const targets = selectedItems();
 		void perform(async () => {
 			const errors: string[] = [];
 			for (const item of targets) {
@@ -406,7 +426,7 @@ export function RegionReview(props: ReviewProps) {
 								</Checkbox>
 								<Show when={selected().length > 0}>
 									<Button size="sm" disabled={busy()} onClick={approve}>
-										{t("review.approve", { count: String(selected().length) })}
+										{approvalLabel()}
 									</Button>
 								</Show>
 							</Show>
@@ -522,6 +542,7 @@ export function RegionReview(props: ReviewProps) {
 				{(media) => (
 					<RegionWorkspaceProvider
 						embedded
+						onRegionsRegistered={selectRegisteredImage}
 						media={() => media}
 						runtime={runtime}
 					>

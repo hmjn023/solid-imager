@@ -406,7 +406,7 @@ export const en = defineMessages({
 	"review.pendingHint":
 		"Saved manual regions appear under Pending detection. Detecting people moves the image to Awaiting review.",
 	"review.readyHint":
-		"Saving a region keeps the image in Awaiting review. Finishing the review moves it to Reviewed.",
+		"Saving selected regions also checks the image in the list. Finish the review to move it to Reviewed.",
 	"review.navigationDescription": "Review and correct detected person regions",
 	"review.title": "Region review",
 	"review.start": "Detect people in all pending images",
@@ -419,7 +419,9 @@ export const en = defineMessages({
 	"review.pending": "Pending detection",
 	"review.ready": "Awaiting review",
 	"review.reviewed": "Reviewed",
-	"review.approve": "Register candidates and mark {count} images reviewed",
+	"review.approve": "Mark {count} images reviewed",
+	"review.approveCandidates":
+		"Register {candidates} remaining candidates and mark {count} images reviewed",
 	"review.empty": "No images on this page",
 	"review.count": "Regions: {count}",
 	"regions.title": "People regions",

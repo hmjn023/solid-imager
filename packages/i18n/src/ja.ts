@@ -401,7 +401,7 @@ export const ja = defineLocale({
 	"review.pendingHint":
 		"手動で保存した枠は「未検出」にも表示されます。人物を検出すると画像は「確認待ち」に移ります。",
 	"review.readyHint":
-		"枠を保存しても画像は「確認待ち」に残ります。確認を完了すると「確認済み」に移ります。",
+		"「選択した領域を保存」で一覧の画像にもチェックが入ります。確認を完了すると「確認済み」に移ります。",
 	"review.navigationDescription": "人物検出の結果を確認・修正",
 	"review.title": "領域一括レビュー",
 	"review.start": "全画像の未検出分を処理",
@@ -414,7 +414,9 @@ export const ja = defineLocale({
 	"review.pending": "未検出",
 	"review.ready": "確認待ち",
 	"review.reviewed": "確認済み",
-	"review.approve": "{count} 枚を確認済みにする（候補は登録）",
+	"review.approve": "{count} 枚を確認済みにする",
+	"review.approveCandidates":
+		"残りの候補 {candidates} 件を登録し、{count} 枚を確認済みにする",
 	"review.empty": "このページに対象の画像はありません",
 	"review.count": "{count} 領域",
 	"regions.title": "人物領域",
