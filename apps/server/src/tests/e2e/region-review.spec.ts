@@ -329,6 +329,13 @@ test("saving selected regions checks the image on return and keeps the other sel
 			name: "残りの候補 3 件を登録し、2 枚を確認済みにする",
 		}),
 	).toBeVisible();
+	await page.getByRole("button", { name: "閉じる", exact: true }).click();
+	await page
+		.getByRole("navigation", { name: "管理カテゴリ" })
+		.getByRole("button", { name: /領域一括レビュー/ })
+		.click();
+	await expect(saved).toBeChecked();
+	await expect(selected).toBeChecked();
 	await page.reload();
 	await waitForAppHydration(page);
 	await expect(saved).toBeChecked();
