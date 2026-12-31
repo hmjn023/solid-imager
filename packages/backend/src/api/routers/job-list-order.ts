@@ -20,7 +20,9 @@ const PARALLEL_JOB_TYPES = [
 export function jobListOrder() {
 	const active = inArray(jobs.status, ["in_progress", "pending"]);
 	const inferenceStages = stages.map(({ types, extra, parent }, index) => {
-		const displayTypes = [...types, ...extra, parent];
+		const displayTypes: string[] = [...types, ...extra, parent];
+		if (parent === "bulk_tagging_parent")
+			displayTypes.push("region_detection_parent");
 		return sql`WHEN ${inArray(jobs.type, displayTypes)} THEN ${index + 1}::int`;
 	});
 	const stage = sql`CASE

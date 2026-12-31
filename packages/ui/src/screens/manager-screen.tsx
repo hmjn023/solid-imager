@@ -63,6 +63,7 @@ export type {
 
 /** Renders the selected management tool and shows active server batches, including runs started by other clients. */
 export function ManagerScreen(props: {
+	openReview: () => void;
 	manager: UseManagerPageResult;
 	renderPresets?: () => JSX.Element;
 	openPresets?: boolean;
@@ -133,6 +134,7 @@ export function ManagerScreen(props: {
 		activeQueryState().phase === "data" ||
 		(activeQueryState().phase === "empty" && !isCrudCategory(activeCategory()));
 	const changeCategory = (value: ManagerCategoryValue) => {
+		if (value === "regionReview") return props.openReview();
 		setQuery("");
 		setSelectedId(null);
 		setActiveCategory(value);

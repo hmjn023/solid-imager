@@ -5,6 +5,7 @@ import { activeRuns } from "../run-storage";
 import type { DrizzleExecutor } from "../types";
 
 const batchTypes = {
+	regions: ["region_detection_parent", "region_detection"],
 	embedding: ["batch_embedding_parent", "extract_embedding_vector"],
 	tagging: ["bulk_tagging_parent", "auto_tagging"],
 	ccip: ["batch_ccip_parent", "extract_ccip_vector"],
@@ -13,7 +14,7 @@ const batchTypes = {
 
 type FixedMediaBatch =
 	| {
-			kind: "ccip" | "tagging" | "embedding";
+			kind: "regions" | "ccip" | "tagging" | "embedding";
 			mediaSourceId?: string;
 			force?: boolean;
 	  }
@@ -132,7 +133,7 @@ export async function countInconsistentBatches(
 			from active_runs p
 			where (p.type='import_batch_parent' and p.status='in_progress')
 				or (p.type='batch_embedding_parent' and (p.status='in_progress' or p.payload ? 'total'))
-				or (p.type in ('bulk_tagging_parent','batch_ccip_parent','thumbnail_generation_parent')
+				or (p.type in ('bulk_tagging_parent','batch_ccip_parent','thumbnail_generation_parent','region_detection_parent')
 					and p.payload->>'itemized'='true')
 		) p cross join lateral (
 			select count(*) as total,

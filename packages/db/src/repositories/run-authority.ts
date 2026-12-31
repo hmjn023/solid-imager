@@ -107,7 +107,7 @@ export async function switchRuntime(
 			.select({ id: sql<string>`id` })
 			.from(sql`active_runs`)
 			.where(
-				sql`claim_token is not null or (status='in_progress' and type not in ('bulk_tagging_parent','batch_ccip_parent','batch_embedding_parent','import_batch_parent','thumbnail_generation_parent','import_batch_target'))`,
+				sql`claim_token is not null or (status='in_progress' and type not in ('bulk_tagging_parent','batch_ccip_parent','batch_embedding_parent','import_batch_parent','thumbnail_generation_parent','region_detection_parent','import_batch_target'))`,
 			)
 			.limit(1);
 		if (busy) throw new Error("Drain running work before changing authority");

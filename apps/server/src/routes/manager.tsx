@@ -13,6 +13,10 @@ import type { RouteLoaderContext } from "~/infrastructure/router/route-types";
 
 export const Route = createFileRoute("/manager")({
 	validateSearch: type({
+		"review?": "true",
+		"reviewStatus?": "'pending' | 'ready' | 'reviewed'",
+		"reviewPage?": "number.integer >= 1",
+		"reviewImage?": "string.uuid",
 		"presetSourceId?": "string.uuid",
 		"presetMediaId?": "string.uuid",
 	}),

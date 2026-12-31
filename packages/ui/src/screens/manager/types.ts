@@ -4,6 +4,7 @@ import type { ManagerEntityType } from "../../hooks/use-manager-page";
 
 export type ManagerCategoryValue =
 	| ManagerEntityType
+	| "regionReview"
 	| "transfer"
 	| "authors"
 	| "clustering"
@@ -91,6 +92,16 @@ export const MANAGER_CATEGORIES: ManagerCategory[] = [
 			return t("tagDictionary.title");
 		},
 		value: "tagDictionary",
+	},
+	{
+		get description() {
+			return t("review.navigationDescription");
+		},
+		group: "Tools",
+		get label() {
+			return t("review.title");
+		},
+		value: "regionReview",
 	},
 	{
 		get description() {

@@ -338,7 +338,7 @@ export async function reconcileStaleImportBatches(
 	olderThan: SQL,
 ) {
 	const stale = and(
-		sql`(${jobs.type} in ('import_batch_parent','batch_embedding_parent') or (${jobs.type} in ('batch_ccip_parent','bulk_tagging_parent','thumbnail_generation_parent') and ${normalizedPayloadExpression()}->>'itemized'='true'))`,
+		sql`(${jobs.type} in ('import_batch_parent','batch_embedding_parent') or (${jobs.type} in ('batch_ccip_parent','bulk_tagging_parent','thumbnail_generation_parent','region_detection_parent') and ${normalizedPayloadExpression()}->>'itemized'='true'))`,
 		eq(jobs.status, "in_progress"),
 		lt(jobs.updatedAt, olderThan),
 	);

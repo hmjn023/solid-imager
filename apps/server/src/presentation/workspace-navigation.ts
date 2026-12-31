@@ -56,6 +56,8 @@ function destination(target: WorkspaceTarget) {
 // Human navigation and assisted navigation use the same route and return history.
 export type WorkspaceNavigation = {
 	href: () => string;
+	regionReview: () => boolean;
+	setRegionReview: (open: boolean) => void;
 	selectedJobId: () => string | undefined;
 	clearSelectedJob: () => void;
 	pathname: () => string;
@@ -86,6 +88,12 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
 	return {
 		// The browser history already changed while the next route is still rendering.
 		href: () => router.history.location.href,
+		regionReview: () => location().search.review === true,
+		setRegionReview: (open) =>
+			void router.navigate({
+				to: "/manager",
+				search: open ? { review: true } : {},
+			}),
 		selectedJobId: () => location().search.jobId,
 		clearSelectedJob: () =>
 			void router.navigate({ to: "/jobs", search: { jobId: undefined } }),

@@ -168,6 +168,8 @@ export class Page extends Queries {
 		const mouse = this.doc.screen.mouse;
 		return {
 			move: mouse.move.bind(mouse),
+			down: mouse.down.bind(mouse),
+			up: mouse.up.bind(mouse),
 			wheel: mouse.wheel.bind(mouse),
 			click: async (x: number, y: number) => {
 				await mouse.move(x, y);

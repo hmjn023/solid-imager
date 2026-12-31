@@ -19,6 +19,7 @@ export async function hasPendingModelWork() {
 				inArray(activeRuns.type, [
 					...inferenceStages.map((stage) => stage.parent),
 					...workerAiStages.flat(),
+					"region_detection_parent",
 				]),
 			),
 		)

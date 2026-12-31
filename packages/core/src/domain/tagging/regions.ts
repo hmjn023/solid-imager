@@ -254,3 +254,47 @@ export const similarRegionsResultSchema = type({
 });
 export type SimilarRegionsInput = typeof similarRegionsInputSchema.infer;
 export type SimilarRegionsResult = typeof similarRegionsResultSchema.infer;
+
+export const regionReviewLocationSchema = type({
+	status: "'pending' | 'ready' | 'reviewed'",
+	"page?": "number.integer >= 1",
+	"image?": "string.uuid",
+});
+export const regionReviewQuerySchema = type({
+	"...": regionReviewLocationSchema,
+	"after?": "string.uuid",
+});
+export const regionReviewBoxSchema = type({
+	...regionBoxFields,
+	id: "string.uuid",
+	revision: "number.integer",
+	state: "'candidate' | 'registered'",
+});
+export const regionReviewItemSchema = type({
+	mediaId: "string.uuid",
+	sourceId: "string.uuid",
+	fileName: "string",
+	sourceRevision: "string | null",
+	boxes: regionReviewBoxSchema.array(),
+});
+export const regionReviewPageSchema = type({
+	items: regionReviewItemSchema.array(),
+	hasMore: "boolean",
+	page: "number.integer >= 1",
+	pageSize: "number.integer >= 1",
+	counts: {
+		pending: "number.integer >= 0",
+		ready: "number.integer >= 0",
+		reviewed: "number.integer >= 0",
+	},
+});
+export type RegionReviewPage = typeof regionReviewPageSchema.infer;
+export type RegionReviewLocation = typeof regionReviewLocationSchema.infer;
+export const approveRegionsSchema = type({
+	mediaId: "string.uuid",
+	sourceRevision: "string",
+	candidates: regionReviewBoxSchema.pick("id", "revision").array(),
+});
+export type RegionReviewQuery = typeof regionReviewQuerySchema.infer;
+export type RegionReviewItem = typeof regionReviewItemSchema.infer;
+export type ApproveRegions = typeof approveRegionsSchema.infer;

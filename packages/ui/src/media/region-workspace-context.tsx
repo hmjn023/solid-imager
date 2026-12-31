@@ -104,6 +104,8 @@ export function RegionWorkspaceProvider(
 	props: ParentProps<{
 		media: Accessor<MediaDetails>;
 		runtime: MediaRuntimeValue;
+		embedded?: boolean;
+		onRegionsRegistered?: (mediaId: string) => void;
 		onUpdate?: () => void;
 	}>,
 ) {
@@ -484,7 +486,7 @@ export function RegionWorkspaceProvider(
 		}
 		confirmSelection(() => {
 			supersedeSelection(props.media().id);
-			if (hash().replace(/^#/, "") === targetHash) {
+			if (props.embedded || hash().replace(/^#/, "") === targetHash) {
 				setActiveTab("regions");
 				if (row) {
 					setSelectedId(row.id);
@@ -514,7 +516,12 @@ export function RegionWorkspaceProvider(
 
 	let loadedMedia = "";
 	createEffect(
-		() => [mounted(), props.media().id, hash()] as const,
+		() =>
+			[
+				mounted(),
+				props.media().id,
+				props.embedded ? "regions" : hash(),
+			] as const,
 		([isMounted, id, fragment]) => {
 			if (!isMounted) return;
 			untrack(() => {
@@ -606,6 +613,7 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 			invalidateSearchCaches(sourceId);
+			setNotice(t("review.boxSaved"));
 			return next;
 		});
 
@@ -631,6 +639,7 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 			invalidateSearchCaches(sourceId);
+			setNotice(t("review.boxSaved"));
 			return next;
 		});
 	};
@@ -643,6 +652,7 @@ export function RegionWorkspaceProvider(
 				register: true,
 				extraction: { ccip, gemma2, pixai },
 			});
+			props.onRegionsRegistered?.(mediaId);
 			invalidateSearchCaches(sourceId);
 			if (jobIds.length) {
 				trackRegionTags(mediaId, jobIds, props.runtime.client.jobs);

@@ -130,6 +130,11 @@ export const workerJobSchema = type({
 		mediaSourceId: "string.uuid",
 	})
 	.or({
+		type: "'region_detection'",
+		payload: importBatchContextSchema.merge({ mediaId: "string.uuid" }),
+		mediaSourceId: "string.uuid",
+	})
+	.or({
 		type: "'region_tagging'",
 		payload: regionJobSchema,
 		mediaSourceId: "string.uuid",

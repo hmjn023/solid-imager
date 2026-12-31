@@ -69,6 +69,15 @@ export async function processJob(
 			await processDownloadJob(job, output);
 			return;
 		}
+		case "region_detection": {
+			const { prepareRegionDetection } =
+				await import("../jobs/region-detection");
+			return prepareRegionDetection(
+				parsed.payload.mediaId,
+				parsed.mediaSourceId,
+				output,
+			);
+		}
 		case "region_tagging": {
 			const { prepareRegionTags } = await import("../jobs/region-tagging");
 			return prepareRegionTags(parsed.payload, parsed.mediaSourceId, output);

@@ -44,7 +44,9 @@ function snapshotRegion(row: MediaRegion): MediaRegion {
 	};
 }
 
-export function RegionWorkspace() {
+export function RegionWorkspace(props: {
+	onBoxEditing?: (editing: boolean) => void;
+}) {
 	const workspace = useRegionWorkspace();
 	if (!workspace) return null;
 	const navigate = useNavigate();
@@ -112,6 +114,12 @@ export function RegionWorkspace() {
 		{},
 	);
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
+	createEffect(
+		() => Boolean(editing()),
+		(value) => {
+			props.onBoxEditing?.(value);
+		},
+	);
 	const [lightboxOpen, setLightboxOpen] = createSignal(false);
 	const [lightboxTarget, setLightboxTarget] = createSignal<{
 		src: string;
@@ -252,8 +260,9 @@ export function RegionWorkspace() {
 						<div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2 lg:overflow-hidden">
 							<div class="flex min-h-0 min-w-0 flex-col gap-4 p-4 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-border scrollbar-stable">
 								<div class="grid place-items-center rounded-lg border border-border bg-surface-subtle p-2">
-									<div class="relative h-fit w-fit max-w-full">
+									<div class="relative h-fit w-fit max-w-full select-none">
 										<img
+											draggable="false"
 											class="region-image block w-auto max-w-full rounded object-contain"
 											src={imageUrl()}
 											alt={workspace.media().fileName}

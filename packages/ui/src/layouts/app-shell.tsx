@@ -5,8 +5,6 @@ import type { Accessor, ParentProps } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import {
 	createMemo,
-	lazy,
-	Loading,
 	Show,
 	createEffect,
 	createContext,
@@ -25,6 +23,7 @@ import {
 } from "../primitives/sheet";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { SidebarProvider, useIsMobile } from "../primitives/sidebar";
+import { SourceFormModal } from "../sources/source-form-modal";
 import { SourceDeleteModal } from "../sources/source-delete-modal";
 
 import { readUiStorageValue, UI_STORAGE_KEYS } from "../shared/ui-storage";
@@ -32,10 +31,6 @@ import { AddSourceContext } from "../workspace/add-source-context";
 import { CommandCenter } from "./command-center";
 import { MobileHeader } from "./mobile-header";
 import { type JobsBadgeCounts, Sidebar } from "./sidebar";
-const SourceFormModal = lazy(async () => ({
-	default: (await import("../sources/source-form-modal")).SourceFormModal,
-}));
-
 export type { JobsBadgeCounts } from "./sidebar";
 
 /** Provides live active/failed job counts to the shared workspace sidebar. */
@@ -252,15 +247,13 @@ export function AppShell(props: AppShellProps) {
 					</Show>
 
 					<Show when={formRequested()}>
-						<Loading>
-							<SourceFormModal
-								lockSourcePath={props.lockSourcePath}
-								editingSource={sourcePage.editingSource()}
-								isOpen={sourcePage.showFormModal()}
-								onClose={() => sourcePage.setShowFormModal(false)}
-								onSubmit={sourcePage.handleFormSubmit}
-							/>
-						</Loading>
+						<SourceFormModal
+							lockSourcePath={props.lockSourcePath}
+							editingSource={sourcePage.editingSource()}
+							isOpen={sourcePage.showFormModal()}
+							onClose={() => sourcePage.setShowFormModal(false)}
+							onSubmit={sourcePage.handleFormSubmit}
+						/>
 					</Show>
 					<Show when={deleteRequested()}>
 						<SourceDeleteModal

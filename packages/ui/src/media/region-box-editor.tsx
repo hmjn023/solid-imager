@@ -3,7 +3,13 @@ import type { MediaRegion } from "@solid-imager/core/tagging";
 import { createSignal, For, onCleanup, untrack } from "solid-js";
 import { Input } from "../primitives/input";
 import { Button } from "../primitives/button";
-import { minimumRegionSize, fitRegionBox } from "./region-box-size";
+import {
+	dragRegionBox,
+	resizeHandles,
+	type BoxHandle,
+	minimumRegionSize,
+	fitRegionBox,
+} from "./region-box-size";
 type Box = MediaRegion["box"];
 export function boxStyle(box: Box) {
 	return `${box.y * 100}% ${(1 - box.x - box.width) * 100}% ${(1 - box.y - box.height) * 100}% ${box.x * 100}%`;
@@ -35,33 +41,26 @@ export function RegionBoxEditor(props: {
 		reportDirty?.(isBoxDirty(next));
 		return next;
 	}
-	function handle(resize: boolean) {
+	function handle(direction: BoxHandle) {
 		let start = untrack(box),
 			x = 0,
 			y = 0;
 		function move(b: Box, dx: number, dy: number) {
-			update(
-				resize
-					? {
-							...b,
-							width: Math.min(1 - b.x, b.width + dx),
-							height: Math.min(1 - b.y, b.height + dy),
-						}
-					: { ...b, x: b.x + dx, y: b.y + dy },
-			);
+			const size = minimum();
+			if (size) update(dragRegionBox(b, direction, dx, dy, size));
 		}
 		return (
-			<Button
+			<button
 				type="button"
-				variant="secondary"
-				aria-label={resize ? t("regions.resize") : t("regions.move")}
-				class={
-					resize
-						? "absolute -right-2 -bottom-2 size-6 p-0 touch-none cursor-nwse-resize select-none after:absolute after:-inset-2"
-						: "absolute inset-0 h-full w-full bg-transparent p-0 shadow-none touch-none cursor-move select-none hover:bg-primary/10"
+				aria-label={
+					direction === "move"
+						? t("regions.move")
+						: t("regions.resize", { edge: t(`regions.handle.${direction}`) })
 				}
+				class={`absolute grid touch-none select-none place-items-center focus-visible:ring-2 focus-visible:ring-ring ${direction === "move" ? "inset-0 cursor-move hover:bg-primary/10" : resizeHandles[direction]}`}
 				onPointerDown={(e) => {
 					if (e.button !== 0 || !e.isPrimary) return;
+					e.preventDefault();
 					start = box();
 					x = e.clientX;
 					y = e.clientY;
@@ -87,8 +86,10 @@ export function RegionBoxEditor(props: {
 					);
 				}}
 			>
-				{resize && "↘"}
-			</Button>
+				{direction !== "move" && (
+					<span class="pointer-events-none size-2.5 rounded-sm border border-background bg-primary shadow-sm" />
+				)}
+			</button>
 		);
 	}
 	return (
@@ -97,7 +98,8 @@ export function RegionBoxEditor(props: {
 				ref={(el) => {
 					frame = el;
 				}}
-				class="relative mx-auto w-fit max-w-full"
+				class="relative mx-auto w-fit max-w-full select-none"
+				onDragStart={(event) => event.preventDefault()}
 			>
 				<img
 					src={props.src}
@@ -108,16 +110,23 @@ export function RegionBoxEditor(props: {
 						update(box());
 					}}
 					onError={() => setMinimum(undefined)}
-					class="block region-image max-w-full"
+					class="pointer-events-none block region-image max-w-full select-none"
 					alt=""
-					draggable={false}
+					draggable="false"
 				/>
 				<div
 					class="region-box absolute border-2 border-primary bg-primary/10"
 					style={{ "--region-box": boxStyle(box()) }}
 				>
-					{handle(false)}
-					{handle(true)}
+					{handle("move")}
+					{handle("top")}
+					{handle("bottom")}
+					{handle("left")}
+					{handle("right")}
+					{handle("topLeft")}
+					{handle("topRight")}
+					{handle("bottomLeft")}
+					{handle("bottomRight")}
 				</div>
 			</div>
 			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">

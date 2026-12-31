@@ -118,7 +118,10 @@ export function useSourcesEvents(options: UseSourcesEventsOptions): void {
 							return;
 						}
 						options.onStatus?.(result);
-						if (result.progress || !activeSourceIds.has(result.mediaSourceId)) {
+						if (result.progress) return;
+						// A short initial scan can finish before the first list containing the new source arrives.
+						if (!activeSourceIds.has(result.mediaSourceId)) {
+							if (result.status !== "syncing") refreshSources();
 							return;
 						}
 						refreshSources();

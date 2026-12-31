@@ -1,0 +1,161 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "73ad18c3-f76f-41e9-b9aa-7d42d09edc43",
+  "prevIds": [
+    "b48a0942-171b-443b-bc98-d2de11bfb00f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_reviews"
+      ],
+      "writes": [
+        "s|tbl|public.media_region_reviews",
+        "n|tbl|public.media_region_reviews",
+        "e|tbl|public.media_region_reviews",
+        "n|rel|public.media_region_reviews",
+        "n|type|public.media_region_reviews",
+        "n|rel|public.media_region_reviews_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "media_region_reviews"
+      ],
+      "writes": [
+        "s|fk|public.media_region_reviews.media_region_reviews_media_id_media_id_fkey",
+        "n|fk|public.media_region_reviews.media_region_reviews_media_id_media_id_fkey",
+        "e|fk|public.media_region_reviews.media_region_reviews_media_id_media_id_fkey",
+        "n|con|public.media_region_reviews.media_region_reviews_media_id_media_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.media_region_reviews",
+        "n|sch|public",
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.media_region_reviews.media_id",
+        "n|col|public.media.id",
+        "e|uniqueness|public.media.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "media_region_reviews",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_reviews",
+        "name": "media_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_reviews",
+        "name": "source_modified_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_reviews",
+        "name": "source_revision",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_reviews",
+        "name": "reviewed",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_reviews",
+        "name": "media_region_reviews_media_id_media_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "media_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "media_region_reviews",
+        "name": "media_region_reviews_pkey",
+        "columns": [
+          "media_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

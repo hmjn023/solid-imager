@@ -16,6 +16,9 @@ import {
 	type RegionRef,
 	type RegionJob,
 	type RegionSearch,
+	type ApproveRegions,
+	type RegionReviewQuery,
+	regionReviewBoxSchema,
 	type RegionChange,
 	type RegionTarget,
 	type MediaRegion,
@@ -24,6 +27,8 @@ import {
 } from "@solid-imager/core/tagging";
 import {
 	medias,
+	mediaSources,
+	regionReviews,
 	ccipEmbeddings,
 	regionImageEmbeddings,
 	regionProcessingStates,
@@ -168,6 +173,15 @@ export async function recordDetections(
 				.returning({ id: r.id });
 			ids.push(row.id);
 		}
+		const checkpoint = {
+			sourceModifiedAt: sql`${s.exactModifiedAt}::timestamp`,
+			sourceRevision: s.revision,
+			reviewed: false,
+		};
+		await tx
+			.insert(regionReviews)
+			.values({ mediaId: s.mediaId, ...checkpoint })
+			.onConflictDoUpdate({ target: regionReviews.mediaId, set: checkpoint });
 		return ids;
 	});
 }
@@ -458,6 +472,11 @@ export async function changeRegion(
 					break;
 				case "state":
 					patch.state = input.state;
+					if (input.state === "candidate")
+						await tx
+							.update(regionReviews)
+							.set({ reviewed: false })
+							.where(eq(regionReviews.mediaId, s.mediaId));
 					break;
 				case "delete":
 					await tx.delete(r).where(match);
@@ -608,5 +627,183 @@ export async function changeRegion(
 			}
 		}
 		return listRegions(tx, s);
+	});
+}
+
+export async function listRegionReviews(
+	db: DrizzleExecutor,
+	input: RegionReviewQuery,
+	pendingRevision?: (id: string) => Promise<string | undefined>,
+) {
+	const pageSize = 24;
+	const currentReview = and(
+		eq(regionReviews.mediaId, medias.id),
+		eq(regionReviews.sourceModifiedAt, medias.modifiedAt),
+	);
+	const localImages = and(
+		eq(medias.mediaType, "image"),
+		eq(mediaSources.type, "local"),
+	);
+	const pending = sql`${regionReviews.mediaId} IS NULL`;
+	const matches =
+		input.status === "pending"
+			? pending
+			: eq(regionReviews.reviewed, input.status === "reviewed");
+	// Count the rows before a bookmarked image too: its page can change as other images are reviewed.
+	const [summary] = await db
+		.select({
+			pending: sql<number>`count(*) filter (where ${pending})`.mapWith(Number),
+			ready:
+				sql<number>`count(*) filter (where not ${regionReviews.reviewed})`.mapWith(
+					Number,
+				),
+			reviewed:
+				sql<number>`count(*) filter (where ${regionReviews.reviewed})`.mapWith(
+					Number,
+				),
+			before: input.image
+				? sql<number>`count(*) filter (where ${matches} and ${medias.id} < ${input.image})`.mapWith(
+						Number,
+					)
+				: sql<number>`0`,
+		})
+		.from(medias)
+		.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
+		.leftJoin(regionReviews, currentReview)
+		.where(localImages);
+	const { before, ...counts } = summary;
+	const requested = input.image
+		? Math.floor(before / pageSize) + 1
+		: (input.page ?? 1);
+	const pageNumber = Math.min(
+		requested,
+		Math.max(1, Math.ceil(counts[input.status] / pageSize)),
+	);
+	const rows = await db
+		.select({
+			mediaId: medias.id,
+			sourceId: medias.mediaSourceId,
+			fileName: medias.fileName,
+			sourceRevision: regionReviews.sourceRevision,
+		})
+		.from(medias)
+		.innerJoin(mediaSources, eq(mediaSources.id, medias.mediaSourceId))
+		.leftJoin(regionReviews, currentReview)
+		.where(
+			and(
+				localImages,
+				matches,
+				input.after ? sql`${medias.id} > ${input.after}` : undefined,
+			),
+		)
+		.offset(input.after ? 0 : (pageNumber - 1) * pageSize)
+		.orderBy(asc(medias.id))
+		.limit(pageSize + 1);
+	const page = rows.slice(0, pageSize);
+	const boxes = !page.length
+		? []
+		: await db
+				.select({
+					mediaId: r.mediaId,
+					sourceRevision: r.sourceRevision,
+					id: r.id,
+					revision: r.revision,
+					state: r.state,
+					x: r.x,
+					y: r.y,
+					width: r.width,
+					height: r.height,
+				})
+				.from(r)
+				.innerJoin(medias, eq(medias.id, r.mediaId))
+				.where(
+					and(
+						eq(r.sourceModifiedAt, medias.modifiedAt),
+						inArray(
+							r.mediaId,
+							page.map((item) => item.mediaId),
+						),
+						ne(r.kind, "full"),
+						ne(r.state, "excluded"),
+					),
+				);
+	// Pending images can still have manual boxes. Hide boxes from old originals.
+	const pendingRevisions = new Map<string, string | undefined>();
+	if (pendingRevision) {
+		for (const item of page)
+			if (
+				!item.sourceRevision &&
+				boxes.some((box) => box.mediaId === item.mediaId)
+			)
+				pendingRevisions.set(item.mediaId, await pendingRevision(item.mediaId));
+	}
+	return {
+		counts,
+		page: pageNumber,
+		pageSize,
+		items: page.map((item) => ({
+			...item,
+			boxes: boxes
+				.filter(
+					(box) =>
+						box.mediaId === item.mediaId &&
+						(item.sourceRevision === null
+							? !pendingRevision ||
+								box.sourceRevision === pendingRevisions.get(item.mediaId)
+							: box.sourceRevision === item.sourceRevision),
+				)
+				.map(({ mediaId, sourceRevision, ...box }) =>
+					regionReviewBoxSchema.assert(box),
+				),
+		})),
+		hasMore: rows.length > pageSize,
+	};
+}
+
+export async function approveRegions(
+	db: DrizzleExecutor,
+	s: RegionSource,
+	input: ApproveRegions,
+) {
+	return db.transaction(async (tx) => {
+		await lockRegionSource(tx, s);
+		if (input.sourceRevision !== s.revision) throw new Error("Source changed");
+		const filter = and(
+			eq(r.mediaId, s.mediaId),
+			eq(r.sourceRevision, s.revision),
+			ne(r.kind, "full"),
+			eq(r.state, "candidate"),
+		);
+		const candidates = await tx
+			.select({ id: r.id, revision: r.revision })
+			.from(r)
+			.where(filter)
+			.for("update");
+		const expected = new Map(input.candidates.map((c) => [c.id, c.revision]));
+		if (
+			expected.size !== candidates.length ||
+			candidates.some((c) => expected.get(c.id) !== c.revision)
+		)
+			throw new Error("Candidates changed");
+		const marked = await tx
+			.update(regionReviews)
+			.set({ reviewed: true })
+			.where(
+				and(
+					eq(regionReviews.mediaId, s.mediaId),
+					eq(regionReviews.sourceRevision, s.revision),
+				),
+			)
+			.returning({ id: regionReviews.mediaId });
+		if (!marked.length) throw new Error("Detection required");
+		await tx
+			.update(r)
+			.set({
+				state: "registered",
+				revision: sql`${r.revision}+1`,
+				updatedAt: new Date(),
+			})
+			.where(filter);
+		return true;
 	});
 }

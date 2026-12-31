@@ -39,7 +39,7 @@ export function readImportBatch(job: Pick<Job, "payload" | "parentId">) {
 export const inferenceStages = [
 	{
 		types: ["auto_tagging"],
-		extra: ["region_tagging"],
+		extra: ["region_tagging", "region_detection"],
 		task: "tagging",
 		region: null,
 		enabled: "enableAutoTagging",

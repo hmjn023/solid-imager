@@ -123,7 +123,8 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
 
   const pgliteDir = path.join(runtimeDir, "pglite");
   const client = createPglite(pgliteDir);
-  const db = drizzle({ client });
+  const { recordDetections, relations } = await import("@solid-imager/db");
+  const db = drizzle({ client, relations });
 
   try {
     await migrate(db, { migrationsFolder: path.join(appRoot, "drizzle") });
@@ -215,6 +216,14 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
         };
       }),
     ]);
+    // Seed real detection results so the review screen reads the same rows that registration updates.
+    const { regionSource } = await import("@solid-imager/backend/services/region-source");
+    for (const { id } of paginatedMedia.slice(0, 2)) {
+      const source = await regionSource(id, db);
+      await recordDetections(db, source, [0, 128].map(x => ({
+        label: "person", score: 0.95, bbox: { x1: x, y1: 0, x2: x + 128, y2: 256 },
+      })), "fixture", "1");
+    }
     await db.insert(authors).values([
       { id: E2E_WRONG_AUTHOR_ID, name: "E2E incorrect author" },
       { id: E2E_CORRECT_AUTHOR_ID, name: "E2E correct author" },
