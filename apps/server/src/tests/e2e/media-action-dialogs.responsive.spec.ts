@@ -2,7 +2,7 @@ import { apiPathPattern, apiRequest } from "./support/api";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import {
 	captureSearchSnapshotResponseSchema,
 	defaultState,

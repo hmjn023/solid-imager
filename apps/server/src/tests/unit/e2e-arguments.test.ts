@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
 	defaultAppWorkers,
-	readPlaywrightSelection,
+	readE2eSelection,
 } from "../../../scripts/e2e-arguments";
 
 describe("E2E test selection", () => {
 	it("keeps the default dev smoke selection when listing or changing execution options", () => {
-		const selection = readPlaywrightSelection([
+		const selection = readE2eSelection([
 			"--list",
 			"--headed",
 			"-x",
@@ -37,7 +37,7 @@ describe("E2E test selection", () => {
 	});
 
 	it("keeps file and project filters distinct, including a line and multiple projects", () => {
-		const selection = readPlaywrightSelection([
+		const selection = readE2eSelection([
 			"pixiv.responsive.spec.ts:51",
 			"--project",
 			"responsive-390",
@@ -61,7 +61,7 @@ describe("E2E test selection", () => {
 			["--last-failed"],
 			["--test-list=cases.txt"],
 		]) {
-			expect(readPlaywrightSelection(args).hasSelection).toBe(true);
+			expect(readE2eSelection(args).hasSelection).toBe(true);
 		}
 	});
 });

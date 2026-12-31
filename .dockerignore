@@ -21,7 +21,6 @@
 **/.data
 **/.output
 **/test-results
-**/playwright-report
 **/node_modules
 **/.env*
 **/config.json

@@ -2,7 +2,12 @@ import { expect, test } from "./support/test";
 
 for (const width of [375, 1440]) {
 	test.describe(`candidate selection at ${width}px`, () => {
-		test.use({ hasTouch: true, viewport: { width, height: 900 } });
+		test.beforeEach(async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await page.doc.session.send("Emulation.setTouchEmulationEnabled", {
+				enabled: true,
+			});
+		});
 
 		for (const kind of ["Regular", "Virtual"]) {
 			test(`${kind} filtered candidates can be tapped`, async ({ page }) => {
@@ -52,7 +57,7 @@ for (const width of [375, 1440]) {
 
 			test(`${kind} candidates remain scrollable by touch`, async ({
 				page,
-				context,
+				session: context,
 			}) => {
 				await page.goto(
 					`http://127.0.0.1:${process.env.E2E_GALLERY_PORT}/?combobox=1`,
@@ -89,7 +94,7 @@ for (const width of [375, 1440]) {
 					type: "touchEnd",
 					touchPoints: [],
 				});
-				await session.detach();
+
 				await expect
 					.poll(() =>
 						listbox.evaluate((element) => {

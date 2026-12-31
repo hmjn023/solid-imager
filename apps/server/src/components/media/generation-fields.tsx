@@ -15,13 +15,17 @@ export const kindLabel = (kind: Kind) =>
 	kind === "character" ? t("labels.character") : t(`generation.${kind}`);
 export const field =
 	"w-full rounded-md border border-input bg-card px-3 py-2 text-sm";
-export function Preview(props: { image?: Ref }) {
+export function Preview(props: { image?: Ref; large?: boolean }) {
 	return (
 		<Show when={props.image}>
 			{(image) => (
 				<img
 					alt=""
-					class="size-14 rounded-md object-cover"
+					class={
+						props.large
+							? "aspect-4/3 w-full rounded-t-lg object-cover"
+							: "size-14 rounded-md object-cover"
+					}
 					src={mediaThumbnailPath(image().sourceId, image().mediaId, {
 						size: 256,
 					})}

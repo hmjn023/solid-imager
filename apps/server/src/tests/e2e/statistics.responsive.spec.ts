@@ -3,7 +3,7 @@ import { apiPathPattern } from "./support/api";
 import { E2E_SOURCE_ID } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
-test.beforeAll(async ({ request }) => {
+test.beforeAll(async ({ client: request }) => {
 	if (process.env.E2E_MODE !== "dev") return;
 	// Compile the cold Vite SSR graph before the browser's navigation timer starts.
 	const response = await request.get("/statistics", { timeout: 60_000 });
@@ -87,7 +87,8 @@ test("statistics opens from the sidebar and recovers a failed request @desktop-o
 
 test("chart views show composition, cumulative counts and selectable ranking bars @320", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	if (testInfo.project.name === "responsive-desktop")
 		await page.setViewportSize({ width: 1440, height: 1200 });
 	const counts = [
@@ -168,7 +169,6 @@ test("chart views show composition, cumulative counts and selectable ranking bar
 	if (E2E_RECORDING !== "off") {
 		await page.screenshot({
 			path: testInfo.outputPath("statistics-overview.png"),
-			animations: "disabled",
 		});
 	}
 	await page.getByRole("button", { name: "累計", exact: true }).click();

@@ -8,10 +8,6 @@ const { spawn, findAvailablePort, waitForSourceSync } = vi.hoisted(() => ({
 	waitForSourceSync: vi.fn(),
 }));
 
-// Reuse Vitest's poll assertion without starting Playwright's test runtime.
-vi.mock("@playwright/test", async () => ({
-	expect: (await import("vitest")).expect,
-}));
 vi.mock("node:child_process", () => ({ spawn }));
 vi.mock("../../../scripts/e2e-port", () => ({ findAvailablePort }));
 vi.mock("../e2e/support/wait-for-source-sync", () => ({ waitForSourceSync }));

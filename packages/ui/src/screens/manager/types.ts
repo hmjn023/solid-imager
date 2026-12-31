@@ -7,6 +7,7 @@ export type ManagerCategoryValue =
 	| "transfer"
 	| "authors"
 	| "clustering"
+	| "generationPresets"
 	| "tagDictionary";
 
 export type ManagerCategory = {
@@ -90,6 +91,16 @@ export const MANAGER_CATEGORIES: ManagerCategory[] = [
 			return t("tagDictionary.title");
 		},
 		value: "tagDictionary",
+	},
+	{
+		get description() {
+			return t("generation.description");
+		},
+		group: "Entities",
+		get label() {
+			return t("generation.presets");
+		},
+		value: "generationPresets",
 	},
 	{
 		get description() {

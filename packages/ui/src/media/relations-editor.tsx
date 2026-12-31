@@ -371,7 +371,7 @@ export function RelationsEditor(props: Props) {
 					{t("actions.edit")}
 				</DialogTrigger>
 				<DialogContent
-					class="workspace-theme flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-120 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
+					class="workspace-theme @container/relations flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-120 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
 					closeDisabled={saving()}
 					onOpenAutoFocus={(event) => {
 						if (
@@ -385,7 +385,7 @@ export function RelationsEditor(props: Props) {
 				>
 					<DialogHeader class="border-b border-border bg-card p-4 pr-14 text-start sm:px-5 sm:pr-14">
 						<DialogTitle>{t("relationsEditor.editRelations")}</DialogTitle>
-						<DialogDescription>
+						<DialogDescription class="@max-[17rem]/relations:sr-only">
 							{t("relationsEditor.editHelp")}
 						</DialogDescription>
 					</DialogHeader>
@@ -397,13 +397,13 @@ export function RelationsEditor(props: Props) {
 						<div class="shrink-0 border-b border-border bg-card px-3 py-2 sm:px-5">
 							<TabsList
 								aria-label={t("mediaSidebar.relations")}
-								class="grid w-full grid-cols-3 gap-1"
+								class="grid w-full grid-cols-3 gap-1 @max-[17rem]/relations:flex"
 							>
 								<For each={RELATION_GROUPS}>
 									{(key) => (
 										<TabsTrigger
 											value={key}
-											class="min-h-11 min-w-0 flex-col gap-0.5 px-0.5 text-xs data-[selected]:bg-accent data-[selected]:text-accent-foreground sm:min-h-9 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm"
+											class="min-h-11 min-w-0 @max-[17rem]/relations:flex-auto @max-[17rem]/relations:whitespace-normal flex-col gap-0.5 px-0.5 text-xs data-[selected]:bg-accent data-[selected]:text-accent-foreground sm:min-h-9 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm"
 										>
 											{props.groups[key].title}
 											<span class="rounded-full bg-card px-1.5 text-xs tabular-nums">
@@ -460,7 +460,7 @@ export function RelationsEditor(props: Props) {
 							</div>
 						)}
 					</Show>
-					<DialogFooter class="flex-row justify-end border-t border-border bg-card px-3 py-3 sm:px-5 [&>button]:w-auto">
+					<DialogFooter class="flex-row @max-[17rem]/relations:grid @max-[17rem]/relations:grid-cols-2 @max-[17rem]/relations:gap-1 @max-[17rem]/relations:[&>button]:px-1 @max-[17rem]/relations:[&>button]:text-xs @max-[17rem]/relations:[&>button]:h-auto @max-[17rem]/relations:[&>button]:whitespace-normal justify-end border-t border-border bg-card px-3 py-3 sm:px-5 [&>button]:w-auto">
 						<Button
 							class="min-h-11 sm:min-h-9"
 							type="button"

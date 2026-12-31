@@ -6,7 +6,7 @@ import {
 } from "./support/api";
 import type { JobDto, JobListRequest } from "@solid-imager/core/jobs";
 import { mediaThumbnailPath } from "@solid-imager/core/http";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { E2E_PRIMARY_MEDIA_ID, E2E_SOURCE_ID } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -65,7 +65,7 @@ test("shows a download sent by another client without freezing the job screen", 
 	baseURL,
 	browserHealth,
 	page,
-	request,
+	client: request,
 }) => {
 	for (const operation of ["jobs/list", "jobs/types"]) {
 		browserHealth.allowRequestFailure(

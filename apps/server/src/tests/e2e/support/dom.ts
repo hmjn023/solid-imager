@@ -1,4 +1,4 @@
-import type { JSHandle, Locator } from "@playwright/test";
+import type { JSHandle, Locator } from "./browser";
 import { expect } from "./test";
 
 /** The action should wait for the resulting UI state before returning. */

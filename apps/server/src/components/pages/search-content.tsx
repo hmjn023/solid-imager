@@ -1,4 +1,4 @@
-import { GenerationTile } from "~/components/media/generation-dialog";
+import { GenerationMenuProvider } from "~/components/media/generation-menu";
 import { ConnectedMediaGridItem as MediaGridItem } from "@solid-imager/ui/connected-media/grid-item";
 import { searchSnapshotStateSchema } from "@solid-imager/core/search";
 import { createPresetClient } from "@solid-imager/ui/preset-client";
@@ -87,19 +87,19 @@ export default function SearchContent() {
 		onAllJobsCompleted: page.refreshSearchResults,
 	});
 	return (
-		<SearchWorkspace
-			controller={controller}
-			sourceSelectController={sourceSelect}
-			presetClient={presetClient}
-			operations={{
-				listSources: fetchMediaSources,
-				bulkCopyToSource,
-				bulkDeleteMedia,
-				bulkMoveMedia,
-				bulkMoveToSource,
-			}}
-			renderMediaItem={(media, options) => (
-				<GenerationTile media={media} bulk={options?.isBulkSelectMode}>
+		<GenerationMenuProvider>
+			<SearchWorkspace
+				controller={controller}
+				sourceSelectController={sourceSelect}
+				presetClient={presetClient}
+				operations={{
+					listSources: fetchMediaSources,
+					bulkCopyToSource,
+					bulkDeleteMedia,
+					bulkMoveMedia,
+					bulkMoveToSource,
+				}}
+				renderMediaItem={(media, options) => (
 					<MediaGridItem
 						detailHash={options?.detailHash}
 						imageLoadPolicy={options?.imageLoadPolicy}
@@ -115,21 +115,21 @@ export default function SearchContent() {
 						priority={options?.priority}
 						onPrepareMediaDetail={options?.onPrepareMediaDetail}
 					/>
-				</GenerationTile>
-			)}
-			onPrepareMediaDetail={workspace.prepareMediaDetail}
-			onOpenMediaDetail={workspace.openMediaDetail}
-			renderMediaPreview={(media) => (
-				<ThumbnailImage
-					alt={media.fileName}
-					class="h-full w-full object-contain"
-					height={media.height}
-					loading="eager"
-					media={media}
-					requestedSize={512}
-					width={media.width}
-				/>
-			)}
-		/>
+				)}
+				onPrepareMediaDetail={workspace.prepareMediaDetail}
+				onOpenMediaDetail={workspace.openMediaDetail}
+				renderMediaPreview={(media) => (
+					<ThumbnailImage
+						alt={media.fileName}
+						class="h-full w-full object-contain"
+						height={media.height}
+						loading="eager"
+						media={media}
+						requestedSize={512}
+						width={media.width}
+					/>
+				)}
+			/>
+		</GenerationMenuProvider>
 	);
 }

@@ -52,15 +52,15 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 	expect(response.ok()).toBe(true);
 	const { jobId, reservations } = await response.json();
 	await page
-		.getByRole("button", { name: new RegExp(jobId) })
-		.filter({ visible: true })
+		.getByRole("button", { name: new RegExp(jobId), visible: true })
 		.click();
 	await expect(page).toHaveURL(
 		(url) => url.searchParams.get("jobId") === jobId,
 	);
-	const table = page
-		.getByRole("table", { name: /バッチの処理対象|Batch targets/i })
-		.filter({ visible: true });
+	const table = page.getByRole("table", {
+		name: /バッチの処理対象|Batch targets/i,
+		visible: true,
+	});
 	const stages = page.getByRole("region", {
 		name: /工程別の進捗|Progress by stage/i,
 	});
@@ -117,8 +117,8 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 	await page
 		.getByRole("button", {
 			name: /一括取り込みをキャンセル|Cancel batch import/i,
+			visible: true,
 		})
-		.filter({ visible: true })
 		.click();
 	await expect(uploadProgress).toHaveAttribute("aria-valuenow", "100");
 	await expect(stages).toContainText(/キャンセル 25件|Cancelled: 25/);
@@ -134,7 +134,7 @@ test("opens a batch, pages past 25 targets and restores its details after reload
 
 test("saves one file when the same Pixiv item is approved twice in a batch", async ({
 	baseURL,
-	request,
+	client: request,
 }) => {
 	if (!baseURL) throw new Error("Expected the isolated test server URL");
 	const targetUrl = new URL(
@@ -184,7 +184,7 @@ test("saves one file when the same Pixiv item is approved twice in a batch", asy
 
 test("retries a failed upload from the parent and replaces only its file", async ({
 	page,
-	request,
+	client: request,
 	browserHealth,
 }) => {
 	for (const operation of [
@@ -222,9 +222,10 @@ test("retries a failed upload from the parent and replaces only its file", async
 	).toBe(false);
 	await page.goto(`/jobs?jobId=${jobId}`);
 	await waitForAppHydration(page);
-	const retry = page
-		.getByRole("button", { name: /失敗した工程を再実行|Retry failed stages/i })
-		.filter({ visible: true });
+	const retry = page.getByRole("button", {
+		name: /失敗した工程を再実行|Retry failed stages/i,
+		visible: true,
+	});
 	await expect(retry).toBeVisible();
 	const response = page.waitForResponse(
 		(res) => apiResponse("jobs/retry")(res) && res.ok(),
@@ -241,8 +242,7 @@ test("retries a failed upload from the parent and replaces only its file", async
 	await page.reload();
 	await waitForAppHydration(page);
 	await page
-		.getByLabel(new RegExp(name))
-		.filter({ visible: true })
+		.getByLabel(new RegExp(name), { visible: true })
 		.setInputFiles({ name, mimeType: "image/png", buffer: good });
 	const parent = async () =>
 		await (await apiRequest(request, "jobs/get", { id: jobId })).json();

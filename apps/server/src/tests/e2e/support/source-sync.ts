@@ -1,4 +1,4 @@
-import type { Browser } from "@playwright/test";
+import type { Browser } from "./browser";
 import { E2E_SOURCE_NAME, sourcePath } from "./fixture";
 import { waitForAppHydration } from "./test";
 

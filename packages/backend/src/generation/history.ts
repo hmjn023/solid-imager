@@ -16,8 +16,12 @@ import { MediaRepository } from "../db/repositories";
 import { getExecutor } from "../db/executor";
 import { MediaService } from "../services/media-service";
 import { readOriginalMediaFile } from "../services/media-files";
-import { comfyClient } from "./comfy";
-import { generationAction } from "./jobs";
+import { isDeepStrictEqual } from "node:util";
+import type {
+	GenerationRecord,
+	GenerationHistory,
+} from "@solid-imager/core/generation-presets";
+import sharp from "sharp";
 import { GenerationError } from "./errors";
 
 export async function history(mediaId: string) {
@@ -55,24 +59,90 @@ async function previous(runId: string, artifactId: string) {
 	return found ? history(found.mediaId) : null;
 }
 
-export async function importOutput(
-	id: string,
-	artifactId: string,
-	sourceId: string,
+// A run may have several outputs. Never replace a snapshot shared by other images.
+async function ensureRun(
+	{ id, promptId, snapshot }: GenerationRecord,
+	tx?: Transaction,
 ) {
-	const existing = await previous(id, artifactId);
-	if (existing) return existing;
-	const { outputs } = await generationAction(id, "status");
-	const output = outputs.find((o) => o.artifactId === artifactId);
-	if (!output) throw new GenerationError("Unknown generation artifact");
-	const response = await comfyClient().artifact(artifactId);
-	const blob = await response.blob();
+	const db = getExecutor(tx);
+	await db
+		.insert(generationRuns)
+		.values({ id, promptId, planId: "external", snapshot: bindJsonb(snapshot) })
+		.onConflictDoNothing();
+	const [run] = await db
+		.select()
+		.from(generationRuns)
+		.where(eq(generationRuns.id, id));
+	if (
+		run.promptId !== promptId ||
+		!isDeepStrictEqual(generationSnapshot.assert(run.snapshot), snapshot)
+	)
+		throw new GenerationError("Run ID already has different settings");
+}
+
+function sameOutput(saved: GenerationHistory | null, record: GenerationRecord) {
+	if (
+		!saved ||
+		saved.id !== record.id ||
+		!isDeepStrictEqual(saved.output, record.output)
+	)
+		throw new GenerationError("Generation record conflict");
+	return saved;
+}
+
+export async function register(mediaId: string, record: GenerationRecord) {
+	await getExecutor().transaction(async (tx) => {
+		const [media] = await tx
+			.select({ type: medias.mediaType })
+			.from(medias)
+			.where(eq(medias.id, mediaId))
+			.for("update");
+		if (media?.type !== "image") throw new GenerationError("Image not found");
+		await ensureRun(record, tx);
+		await tx
+			.insert(generationArtifacts)
+			.values({
+				runId: record.id,
+				artifactId: record.output.artifactId,
+				mediaId,
+				output: bindJsonb(record.output),
+			})
+			.onConflictDoNothing();
+		const [link] = await tx
+			.select()
+			.from(generationArtifacts)
+			.where(eq(generationArtifacts.mediaId, mediaId));
+		if (
+			!link ||
+			link.runId !== record.id ||
+			!isDeepStrictEqual(generationOutput.assert(link.output), record.output)
+		)
+			throw new GenerationError("Generation record conflict");
+	});
+	return sameOutput(await history(mediaId), record);
+}
+
+export async function importOutput(
+	record: GenerationRecord,
+	sourceId: string,
+	blob: File,
+) {
+	const { id, output } = record;
+	const { artifactId } = output;
 	const ext = new Map([
 		["image/png", "png"],
 		["image/jpeg", "jpg"],
 		["image/webp", "webp"],
 	]).get(blob.type.split(";")[0]);
 	if (!ext) throw new GenerationError("Unsupported artifact format");
+	const info = await sharp(await blob.arrayBuffer())
+		.metadata()
+		.catch(() => null);
+	if (!info || info.format !== (ext === "jpg" ? "jpeg" : ext))
+		throw new GenerationError("Invalid image");
+	await ensureRun(record);
+	const existing = await previous(id, artifactId);
+	if (existing) return sameOutput(existing, record);
 	const digest = createHash("sha256")
 		.update(id)
 		.update(artifactId)
@@ -92,7 +162,7 @@ export async function importOutput(
 	try {
 		const uploaded = await MediaService.uploadMedia(
 			sourceId,
-			new File([blob], name, { type: blob.type }),
+			blob,
 			{ filename: name, autoIncrement: false, overwrite: false },
 			undefined,
 			undefined,
@@ -122,5 +192,5 @@ export async function importOutput(
 	}
 	const saved = await previous(id, artifactId);
 	if (!saved) throw conflict;
-	return saved;
+	return sameOutput(saved, record);
 }

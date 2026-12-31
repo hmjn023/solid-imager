@@ -1,5 +1,5 @@
-import { GenerationButton } from "../media/generation-dialog";
-import { GenerationPresets } from "../media/generation-presets";
+import { GenerationHistoryProvider } from "../media/generation-record";
+import { GenerationMenuProvider } from "../media/generation-menu";
 import {
 	ConnectedMediaActions as MediaActions,
 	ConnectedMediaSidebar as MediaSidebar,
@@ -82,11 +82,9 @@ export function MediaDetailPage(props: {
 					onUpdate={() => onUpdate()}
 					renderActions={(actionMedia, actionOnUpdate) => (
 						<ClientOnly>
-							<Show when={actionMedia.mediaType === "image"}>
-								<GenerationButton media={actionMedia} />
-							</Show>
-							<GenerationPresets media={actionMedia} />
-							<MediaActions media={actionMedia} onUpdate={actionOnUpdate} />
+							<GenerationMenuProvider>
+								<MediaActions media={actionMedia} onUpdate={actionOnUpdate} />
+							</GenerationMenuProvider>
 						</ClientOnly>
 					)}
 					sourceName={sourceName()}
@@ -95,11 +93,16 @@ export function MediaDetailPage(props: {
 			renderMediaSidebar={(media, isUpdating, onUpdate) => (
 				<ClientOnly>
 					<AfterPreviewFrame>
-						<MediaSidebar
-							isUpdating={isUpdating}
-							media={media}
-							onUpdate={onUpdate}
-						/>
+						<GenerationHistoryProvider
+							mediaId={media.id}
+							image={media.mediaType === "image"}
+						>
+							<MediaSidebar
+								isUpdating={isUpdating}
+								media={media}
+								onUpdate={onUpdate}
+							/>
+						</GenerationHistoryProvider>
 					</AfterPreviewFrame>
 				</ClientOnly>
 			)}

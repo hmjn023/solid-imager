@@ -30,7 +30,7 @@ const restoreJobSchema = type({
 
 test("restores an archive's original media and metadata into the selected source", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const root = await mkdtemp(path.join(getE2eRuntimeDir(), "restore-"));
 	const destination = path.join(root, "destination");

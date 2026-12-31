@@ -1,3 +1,4 @@
+import { GenerationPresets } from "../media/generation-presets";
 import { downloadCompletedJobArtifact } from "@solid-imager/client";
 import {
 	createManagerPageActions,
@@ -6,7 +7,7 @@ import {
 } from "@solid-imager/ui/manager";
 import { ManagerScreen } from "@solid-imager/ui/screens/manager";
 import { useQueryClient } from "@tanstack/solid-query";
-import { useLoaderData, useNavigate } from "@tanstack/solid-router";
+import { useLoaderData, useNavigate, useSearch } from "@tanstack/solid-router";
 import type { JSX } from "@solidjs/web";
 import { useBatchJobEvents } from "~/hooks/use-batch-job-events";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
@@ -27,6 +28,11 @@ const managerQueryOptions = {
 const managerActions = createManagerPageActions(orpc);
 
 export function ManagerPage(): JSX.Element {
+	const search = useSearch({ from: "/manager" });
+	const image = () => {
+		const { presetMediaId: mediaId, presetSourceId: sourceId } = search();
+		return mediaId && sourceId ? { sourceId, mediaId } : undefined;
+	};
 	const navigate = useNavigate({ from: "/manager" });
 	const initialActiveBatches = useLoaderData({ from: "/manager" });
 	const queryClient = useQueryClient();
@@ -54,5 +60,12 @@ export function ManagerPage(): JSX.Element {
 		downloadArtifact: (jobId) => downloadCompletedJobArtifact(orpc.jobs, jobId),
 	});
 
-	return <ManagerScreen manager={manager} {...bindings} />;
+	return (
+		<ManagerScreen
+			openPresets={!!image()}
+			renderPresets={() => <GenerationPresets image={image()} />}
+			manager={manager}
+			{...bindings}
+		/>
+	);
 }

@@ -1,7 +1,47 @@
 import tailwindcss from "@tailwindcss/vite";
-import { playwright } from "@vitest/browser-playwright";
+import { launch } from "@e2e-dev/core";
+import { web, type WebScreen } from "@e2e-dev/web/engine";
+import { preview } from "@vitest/browser-preview";
+import type { BrowserProviderOption } from "vitest/node";
 import solidPlugin from "@solidjs/vite-plugin";
 import { defineConfig } from "vitest/config";
+
+let screen: WebScreen | undefined;
+// Vitest supplies in-frame locators. e2e owns Chromium and its lifetime.
+function chromiumProvider(): BrowserProviderOption {
+	const provider = preview();
+	return {
+		...provider,
+		providerFactory(project) {
+			const frame = provider.providerFactory(project);
+			let context: AsyncDisposable | undefined;
+			return {
+				name: frame.name,
+				initScripts: frame.initScripts,
+				supportsParallelism: false,
+				getCommandsContext: (id) => frame.getCommandsContext(id),
+				async openPage(_id, url) {
+					await context?.[Symbol.asyncDispose]();
+					const browser = await launch(
+						web({
+							app: { url: new URL(url).origin },
+							viewport: { width: 1440, height: 900 },
+						}),
+					);
+					context = browser;
+					screen = browser.screen;
+					await browser.screen.navigate(url);
+				},
+				async close() {
+					await context?.[Symbol.asyncDispose]();
+					context = undefined;
+					screen = undefined;
+					await frame.close();
+				},
+			};
+		},
+	};
+}
 
 export default defineConfig({
 	plugins: [solidPlugin(), tailwindcss()],
@@ -31,8 +71,18 @@ export default defineConfig({
 		setupFiles: ["./src/tests/browser.setup.ts"],
 		browser: {
 			enabled: true,
-			provider: playwright(),
-			headless: true,
+			provider: chromiumProvider(),
+			commands: {
+				async activateButton(_context, name: string) {
+					if (!screen) throw Error("No active browser");
+					await screen
+						.frameLocator("iframe")
+						.getByRole("button", { name, exact: true })
+						.click();
+				},
+			},
+			headless: false,
+			screenshotFailures: false,
 			instances: [{ browser: "chromium" }],
 		},
 	},

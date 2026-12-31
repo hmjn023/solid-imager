@@ -6,7 +6,7 @@ import {
 	test,
 	waitForAppHydration,
 } from "./support/test";
-import type { Locator, Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "./support/browser";
 import {
 	viewerRequestSchema,
 	pixivArtworkSchema,
@@ -28,7 +28,7 @@ import {
 // Each case owns its viewer routes and browser session. Only production
 // provisions a separate import queue per Web worker.
 if (process.env.E2E_MODE === "production") {
-	test.describe.configure({ mode: "parallel" });
+	test.describe.configure({ parallel: true });
 }
 
 const VIEWER_PROCEDURES = [
@@ -68,10 +68,7 @@ async function navigateTo(page: Page, name: string) {
 		exact: true,
 	});
 	if ((page.viewportSize()?.width ?? 1280) < 768) await menu.click();
-	await page
-		.getByRole("link", { name, exact: true })
-		.filter({ visible: true })
-		.click();
+	await page.getByRole("link", { name, exact: true, visible: true }).click();
 }
 
 function pixivActions(page: Page) {
@@ -369,9 +366,7 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 		await expect(control).toBeVisible();
 	}
 	await expect(
-		page
-			.getByText("デイリーランキング", { exact: true })
-			.filter({ visible: true }),
+		page.getByText("デイリーランキング", { exact: true, visible: true }),
 	).toHaveCount(1);
 	const headingBounds = await heading.boundingBox();
 	const searchBounds = await search.boundingBox();

@@ -5,6 +5,7 @@ import { cn } from "../utils/cn";
 export type SearchTokenChipProps = {
 	class?: string;
 	destructive?: boolean;
+	filename?: boolean;
 	label: string;
 	onRemove?: () => void;
 	removable?: boolean;
@@ -12,11 +13,14 @@ export type SearchTokenChipProps = {
 };
 
 export function SearchTokenChip(props: SearchTokenChipProps) {
+	const extension = () =>
+		props.filename ? props.label.match(/\.[a-z0-9]{1,12}$/i)?.[0] : undefined;
 	const removable = () => props.removable !== false && props.onRemove;
 	return (
 		<span
 			class={cn(
-				"inline-flex min-h-11 max-w-52 items-center gap-1 px-1.5 font-medium text-label-sm sm:h-6 sm:min-h-6",
+				"inline-flex min-h-11 min-w-0 items-center gap-1 px-1.5 font-medium text-label-sm sm:h-6 sm:min-h-6",
+				props.filename ? "max-w-full sm:max-w-96" : "max-w-52",
 				removable() ? "rounded-full" : "rounded",
 				props.destructive
 					? "bg-error text-error-foreground"
@@ -25,7 +29,29 @@ export function SearchTokenChip(props: SearchTokenChipProps) {
 			)}
 			data-slot="search-token-chip"
 		>
-			<span class="truncate">{props.label}</span>
+			<span
+				class={cn(
+					"flex min-w-0",
+					props.filename && "@max-[16rem]/filters:block",
+				)}
+				title={props.filename ? props.label : undefined}
+			>
+				<span
+					class={cn(
+						"truncate",
+						props.filename &&
+							"@max-[16rem]/filters:whitespace-normal @max-[16rem]/filters:wrap-anywhere",
+					)}
+				>
+					{props.label.slice(
+						0,
+						props.label.length - (extension()?.length ?? 0),
+					)}
+				</span>
+				<Show when={extension()}>
+					{(suffix) => <span class="shrink-0">{suffix()}</span>}
+				</Show>
+			</span>
 			<Show when={removable()}>
 				<button
 					aria-label={props.removeLabel}

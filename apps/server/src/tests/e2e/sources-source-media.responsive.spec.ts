@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "./support/browser";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	E2E_PRIMARY_MEDIA_ID,
@@ -50,25 +50,22 @@ async function expectInsideViewport(
 	expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
 }
 
-test(
-	"the root entry point redirects to canonical search",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.goto("/");
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		await waitForAppHydration(page);
-		await expect(
-			page.getByText("すべてのメディア", { exact: true }).last(),
-		).toBeVisible();
-		await expectRouteHealthy(page);
-	},
-);
+test("the root entry point redirects to canonical search @desktop-only", async ({
+	page,
+}) => {
+	await page.goto("/");
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	await waitForAppHydration(page);
+	await expect(
+		page.getByText("すべてのメディア", { exact: true }).last(),
+	).toBeVisible();
+	await expectRouteHealthy(page);
+});
 
 test("source media exposes mobile filters and touch selection @320", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	await page.goto(sourcePath());
 	await expect(
 		page
@@ -183,9 +180,7 @@ test("source media exposes mobile filters and touch selection @320", async ({
 		exact: true,
 	});
 	await fileNameInput.fill(E2E_PRIMARY_FILE_NAME);
-	await filterDialog
-		.getByRole("button", { name: "閉じる", exact: true })
-		.click();
+	await filterDialog.getByRole("button", { name: "適用", exact: true }).click();
 	await expect(filterDialog).toBeHidden();
 	await expect(resultCount).toHaveText("1件");
 	await expect(

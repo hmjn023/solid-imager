@@ -127,3 +127,12 @@ export function useWorkspaceNavigation(): WorkspaceNavigation {
 		},
 	};
 }
+
+export function usePresetRegistration() {
+	const router = useRouter();
+	return (presetSourceId: string, presetMediaId: string) =>
+		router.navigate({
+			to: "/manager",
+			search: { presetSourceId, presetMediaId },
+		});
+}
