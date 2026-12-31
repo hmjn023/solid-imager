@@ -68,6 +68,9 @@
     "test": "node tools/ui-text.test.mjs && bun run --cwd packages/i18n test && node tools/workspace-imports.test.mjs && bun run --cwd apps/server test:x-activity && vitest run",
     "test:browser": "bun run --cwd packages/ui test:browser",
     "test:e2e": "bun run --cwd apps/server test:e2e",
+    "test:e2e:pilot": "bun run --cwd apps/server test:e2e:pilot",
+    "test:e2e:media": "bun run --cwd apps/server test:e2e:media",
+    "review:ui": "bun run --cwd apps/server review:ui",
     "typecheck": "bun --filter '*' typecheck && tsc -p tools/tsconfig.json",
     "prepare": "husky",
     "lint:ui-text": "oxlint --config tools/ui-text.oxlint.json --disable-nested-config apps packages"
@@ -111,6 +114,8 @@
     ]
   },
   "patchedDependencies": {
+    "@e2e-dev/web@0.18.0-beta.2": "patches/@e2e-dev%2Fweb@0.18.0-beta.2.patch",
+    "@vitest/browser@5.1.2": "patches/@vitest%2Fbrowser@5.1.2.patch",
     "@solidjs/signals@2.0.5": "patches/@solidjs%2Fsignals@2.0.5.patch",
     "@tanstack/solid-query@6.0.0-rc.6": "patches/@tanstack%2Fsolid-query@6.0.0-rc.6.patch",
     "@tanstack/oracles@0.0.7": "patches/@tanstack%2Foracles@0.0.7.patch",

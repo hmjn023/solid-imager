@@ -17,10 +17,10 @@
 | 領域 | 調査結果 | 実装への影響 |
 | --- | --- | --- |
 | 実行基盤 | ルート package.json は check、test、test:e2e を分離。apps/server/src/tests/integration/backup/performance.test.ts は復元の個別テスト。共通の計測・履歴比較コマンドは見当たらない | 通常テストと独立させ、集計・比較の正しさは Vitest で検証 |
-| 起動 | apps/server/scripts/run-e2e.ts、e2e-server.ts と apps/server/playwright.config.ts が production ビルド、専用ポート、runtime、複数 worker を管理。e2e-server.ts は DB_HOST を pglite に固定 | ビルド・起動・終了処理を副作用のない関数に切り出す。ベンチは 1 worker、録画・trace なし。E2E の既定値は維持 |
+| 起動 | apps/server/scripts/run-e2e.ts、e2e-server.ts と apps/server/e2e.app.config.ts が production ビルド、専用ポート、runtime、複数 worker を管理。e2e-server.ts は DB_HOST を pglite に固定 | ビルド・起動・終了処理を副作用のない関数に切り出す。ベンチは 1 worker、録画・trace なし。E2E の既定値は維持 |
 | データ | apps/server/scripts/isolated-runtime.ts は画像2枚とページング用600件を用意。後者は同じ原本と WebP をリンクし ID はランダム | ディレクトリの安全確認と migration を再利用。ベンチ用 seed を別に注入し、既存 E2E のデータを変更しない |
 | 画面 | apps/server/src/tests/e2e/search-ssr.spec.ts は /search の SSR と hydration 後の再利用を検証。support/library.ts は次ページの先読みを待機 | 初回表示で検索 HTTP の発生を必須にしない。操作前に先読みを落ち着かせ、対象結果の ID で完了判定 |
-| HTTP | packages/core/src/domain/contract/media.contract.ts に検索契約。packages/client/src/create-client.ts に型付きクライアント。apps/server/src/tests/e2e/support/api.ts は Playwright 用 | 実 HTTP に対して既存クライアントを使用。ブラウザ用のルート差し替えは使わない |
+| HTTP | packages/core/src/domain/contract/media.contract.ts に検索契約。packages/client/src/create-client.ts に型付きクライアント。apps/server/src/tests/e2e/support/api.ts は e2e 用 | 実 HTTP に対して既存クライアントを使用。ブラウザ用のルート差し替えは使わない |
 | DB | packages/db/src/repositories/media-repository.ts の search と globalSearch は makeExecuteSearch を共有。packages/db/src/tests/test-database.ts は Vitest の inject に依存 | Bun スクリプトでは @solid-imager/db の createRepositories と専用接続を使用。ベクトル検索は apps/server/src/infrastructure/ai/postgres-embedding-store.ts の search を別途測る |
 | ジョブ | apps/server/src/infrastructure/jobs/job-worker.ts が実行を管理。thumbnails.ts は 256/512 の生成と処理中の重複抑止を持つ。packages/core/src/domain/jobs/schemas.ts に作成・開始・終了時刻がある | 生成済みファイルの再利用や重複の抑止を成功件数に含めない。再試行と未完了を記録 |
 
@@ -43,7 +43,7 @@
 
 ### 3. Web フロントエンド
 
-- 既存 Playwright を使い Chromium、1440×900、表示倍率、モーション設定を固定。圧縮率と解像度の異なる再現可能な画像群を用意し、一覧用サムネイルを事前生成する。計測対象のリクエストに失敗があれば無効とする。
+- 既存 e2e を使い Chromium、1440×900、表示倍率、モーション設定を固定。圧縮率と解像度の異なる再現可能な画像群を用意し、一覧用サムネイルを事前生成する。計測対象のリクエストに失敗があれば無効とする。
 - ブラウザ内の同一時計で開始と終了を取る。初回は navigation 開始、操作は入力確定・クリックイベントを起点とする。対象画像が表示領域内にあり、期待する画像のデコードが終わった後の描画機会を連続する requestAnimationFrame で近似する。物理画面への表示時刻とは区別する。
 - /search の最初の画像、検索確定から新結果の先頭画像、タグ変更、プレビュー、次画像を各30回。旧結果と先読みを誤認しないよう対象 ID が変わる条件を選ぶ。初回は新規ブラウザコンテキスト、再訪は同一コンテキストで分ける。サーバーと OS のキャッシュ状態は別に記録する。
 - 一定距離・時間のスクロールでフレーム間隔の p95、33.3ms 超の割合、平均 FPS、実移動距離を記録。検索とプレビューを50往復し Chromium の JS ヒープ使用量の推移を記録する。ヒープ増加だけでリークと断定しない。

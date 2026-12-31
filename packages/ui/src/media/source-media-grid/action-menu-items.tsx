@@ -1,3 +1,5 @@
+import Bookmark from "@lucide/solid/icons/bookmark";
+import { GenerationMenuContext } from "../media-runtime-context";
 import Copy from "@lucide/solid/icons/copy";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import FolderInput from "@lucide/solid/icons/folder-input";
@@ -8,7 +10,7 @@ import type { Media } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import type { JSX } from "@solidjs/web";
 import type { Accessor } from "solid-js";
-import { Show } from "solid-js";
+import { Show, useContext } from "solid-js";
 import {
 	ContextMenuGroup,
 	ContextMenuGroupLabel,
@@ -35,6 +37,7 @@ export function MediaActionMenuItems(props: {
 	onCopyMediaImage: (media: Media) => void | Promise<void>;
 	onOpenOriginalMedia: (media: Media) => void;
 }) {
+	const openGeneration = useContext(GenerationMenuContext);
 	const showOpenInNewTab = () => props.gridProps.showOpenInNewTab ?? true;
 	const Item = (itemProps: {
 		children: JSX.Element;
@@ -177,6 +180,20 @@ export function MediaActionMenuItems(props: {
 					<ScanSearch aria-hidden="true" class="mr-2 shrink-0" size={14} />
 					{t("sourceMediaGrid.similaritySearchEmbeddingGemma2")}
 				</Item>
+			</Show>
+			<Show
+				when={
+					openGeneration &&
+					!props.gridProps.isBulkSelectMode?.() &&
+					props.media().mediaType === "image"
+				}
+			>
+				<Separator />
+				<Item onSelect={() => openGeneration?.({ media: props.media() })}>
+					<Bookmark aria-hidden="true" class="mr-2 shrink-0" size={14} />
+					{t("generation.registerPreset")}
+				</Item>
+				<Separator />
 			</Show>
 			<Show when={props.gridProps.onToggleSelect}>
 				<Item

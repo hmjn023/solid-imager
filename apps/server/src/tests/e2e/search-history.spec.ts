@@ -10,7 +10,7 @@ import { expect, test, waitForAppHydration } from "./support/test";
 const snapshotUrl = /\/search\?search=[0-9a-f-]{36}$/;
 
 async function waitForSearchSnapshot(
-	page: import("@playwright/test").Page,
+	page: import("./support/browser").Page,
 	query: string,
 ): Promise<string> {
 	const response = await page.waitForResponse(
@@ -24,11 +24,11 @@ async function waitForSearchSnapshot(
 	return page.url();
 }
 
-function searchInput(page: import("@playwright/test").Page) {
+function searchInput(page: import("./support/browser").Page) {
 	return page.getByRole("combobox", { name: "メディアを検索", exact: true });
 }
 
-function searchToken(page: import("@playwright/test").Page, fileName: string) {
+function searchToken(page: import("./support/browser").Page, fileName: string) {
 	return page.getByRole("button", {
 		name: `name:${fileName}を解除`,
 		exact: true,
@@ -36,7 +36,7 @@ function searchToken(page: import("@playwright/test").Page, fileName: string) {
 }
 
 async function expectSearchState(
-	page: import("@playwright/test").Page,
+	page: import("./support/browser").Page,
 	fileName: string,
 ): Promise<void> {
 	await expect(searchInput(page)).toHaveValue("");

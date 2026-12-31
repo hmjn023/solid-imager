@@ -1,6 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { commands, page } from "vitest/browser";
 import { VideoPlayer } from "../media/video-player";
 import { MediaViewer } from "../media/media-viewer";
 import { renderComponent } from "./render-component";
@@ -88,13 +88,14 @@ test("reflects fullscreen changes in the viewer button", async ({
 	});
 	await expect.element(enter).toHaveAttribute("aria-pressed", "false");
 	const icon = enter.element().querySelector("svg")?.innerHTML;
-	await enter.click();
+	// Fullscreen requires a trusted user gesture in Chromium.
+	await commands.activateButton(t("mediaViewer.enterFullscreen"));
 	const exit = page.getByRole("button", {
 		name: t("mediaViewer.exitFullscreen"),
 	});
 	await expect.element(exit).toHaveAttribute("aria-pressed", "true");
 	expect(exit.element().querySelector("svg")?.innerHTML).not.toBe(icon);
-	await exit.click();
+	await commands.activateButton(t("mediaViewer.exitFullscreen"));
 	await expect.element(enter).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -154,3 +155,9 @@ test("stops playback and resets the native video request on disposal", () => {
 	expect(video.hasAttribute("src")).toBe(false);
 	expect(load).toHaveBeenCalled();
 });
+
+declare module "vitest/browser" {
+	interface BrowserCommands {
+		activateButton(name: string): Promise<void>;
+	}
+}

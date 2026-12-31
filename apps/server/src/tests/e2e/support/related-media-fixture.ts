@@ -1,6 +1,6 @@
 import "@solid-imager/core/ark-config";
 import { randomUUID } from "node:crypto";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Page } from "./browser";
 import { uuidSchema } from "@solid-imager/core/primitives";
 import { type } from "arktype";
 import { apiRequest } from "./api";

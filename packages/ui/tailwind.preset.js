@@ -137,6 +137,7 @@ const solidUiPreset = {
 		},
 		gridTemplateColumns: {
 			"label-field": "5rem minmax(0, 1fr)",
+			"metadata-field": "max-content minmax(0, 1fr)",
 			"settings-sidebar": "12rem minmax(0, 1fr)",
 			"workspace-sidebar": "minmax(0, 1fr) clamp(20rem, 26vw, 26rem)",
 			"detail-sidebar": "minmax(0, 1fr) 22rem",
@@ -209,7 +210,8 @@ const solidUiPreset = {
 			"menu-compact": "min(34dvh, 18rem)",
 			"menu-medium": "min(32rem, 60dvh)",
 			"menu-small": "min(28rem, 60dvh)",
-			"media-detail-stack": "62dvh",
+			// Reserve space below the preview for panel tabs and the tag editor.
+			"media-detail-stack": "min(62dvh, max(9rem, 100cqh - 10rem))",
 			"list": "300px",
 		},
 		height: {

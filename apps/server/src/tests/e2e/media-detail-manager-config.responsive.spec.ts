@@ -7,7 +7,7 @@ import {
 	apiRequest,
 	apiRequestInput,
 } from "./support/api";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import {
 	captureSearchSnapshotResponseSchema,
 	defaultState,
@@ -60,8 +60,9 @@ test("theme cards accept clicks in their padding @390", async ({ page }) => {
 test("edits linked IPs and characters without losing the selection across tabs @390", async ({
 	browserHealth,
 	page,
-	request,
-}, testInfo) => {
+	client: request,
+	testInfo,
+}) => {
 	// The RPC client may cancel the empty response body after reading the 200.
 	browserHealth.allowRequestFailure(
 		apiPathPattern("ips/addToMedia"),
@@ -217,12 +218,10 @@ async function sampleImagePixel(
 	page: Page,
 	accessibleName: string,
 ): Promise<number[]> {
-	const image = page.locator("img.object-contain").and(
-		page.getByRole("img", {
-			name: accessibleName,
-			exact: true,
-		}),
+	const image = page.locator(
+		`img.object-contain[alt=${JSON.stringify(accessibleName)}]`,
 	);
+	await expect(image).toHaveAccessibleName(accessibleName);
 	await expect(image).toBeVisible();
 	return image.evaluate((element) => {
 		if (!(element instanceof HTMLImageElement)) {
@@ -259,7 +258,7 @@ async function openMediaDetail(
 }
 
 test("originals and details support private revalidation", async ({
-	request,
+	client: request,
 }) => {
 	const location = { sourceId: E2E_SOURCE_ID, mediaId: E2E_PRIMARY_MEDIA_ID };
 	const detailsUrl = `/api/sources/${location.sourceId}/media/${location.mediaId}/details`;
@@ -361,7 +360,7 @@ test("media detail follows the second thumbnail after returning to the list", as
 
 test("image navigation keeps the viewer and source event stream across records", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const sortedState = {
 		...defaultState,
@@ -425,7 +424,7 @@ test("image navigation keeps the viewer and source event stream across records",
 		page.getByRole("heading", { name: first.fileName, exact: true }),
 	).toBeVisible();
 	const viewer = page.locator("[data-media-viewer]");
-	const initialView = await viewer.elementHandle();
+	const initialView = await viewer.evaluateHandle((element) => element);
 	expect(initialView).not.toBeNull();
 	await expect.poll(() => sourceStreams).toBe(1);
 	await expectVisit(first.id);
@@ -494,7 +493,9 @@ test("source intent prefetch uses saved filters and revalidates on entry @deskto
 	const sourceLink = page.getByRole("link", {
 		name: new RegExp(E2E_SOURCE_NAME),
 	});
-	const matchesSourceSearch = (response: import("@playwright/test").Response) =>
+	const matchesSourceSearch = (
+		response: import("./support/browser").Response,
+	) =>
 		apiResponse("media/search")(response) &&
 		apiRequestInput(response.request(), "media/search").sourceId ===
 			E2E_SOURCE_ID;
@@ -522,7 +523,7 @@ test("source intent prefetch uses saved filters and revalidates on entry @deskto
 test("a source change invalidates an inactive prefetched detail @desktop-only", async ({
 	page,
 	browserHealth,
-	request,
+	client: request,
 }) => {
 	// Leaving the detail can cancel its speculative reads for neighboring items.
 	for (const operation of ["media/getDetails", "media/getContent"]) {
@@ -600,72 +601,66 @@ test("media detail follows the second search result after returning to search", 
 	expect(similarPixel).not.toEqual(primaryPixel);
 });
 
-test(
-	"media detail returns to its saved collection URL after direct navigation",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page, request }) => {
-		const captured = await apiRequest(request, "searchSnapshots/capture", {
-			state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
-		});
-		await expect(captured).toBeOK();
-		const { id } = captureSearchSnapshotResponseSchema.assert(
-			await captured.json(),
-		);
-		await page.goto(mediaPath(E2E_PRIMARY_MEDIA_ID));
-		await waitForAppHydration(page);
-		const savedReturnPath = `/search?search=${id}#results`;
-		await page.evaluate((returnPath) => {
-			sessionStorage.setItem("solid-imager:media-return", returnPath);
-		}, savedReturnPath);
+test("media detail returns to its saved collection URL after direct navigation @desktop-only", async ({
+	page,
+	client: request,
+}) => {
+	const captured = await apiRequest(request, "searchSnapshots/capture", {
+		state: { ...defaultState, searchQuery: E2E_PRIMARY_FILE_NAME },
+	});
+	await expect(captured).toBeOK();
+	const { id } = captureSearchSnapshotResponseSchema.assert(
+		await captured.json(),
+	);
+	await page.goto(mediaPath(E2E_PRIMARY_MEDIA_ID));
+	await waitForAppHydration(page);
+	const savedReturnPath = `/search?search=${id}#results`;
+	await page.evaluate((returnPath) => {
+		sessionStorage.setItem("solid-imager:media-return", returnPath);
+	}, savedReturnPath);
 
-		await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
-		await expect
-			.poll(() => {
-				const url = new URL(page.url());
-				return `${url.pathname}${url.search}${url.hash}`;
-			})
-			.toBe(savedReturnPath);
-		await expect(
-			page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
-		).toBeVisible();
-		await expect(
-			page.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`),
-		).toHaveCount(0);
-	},
-);
+	await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
+	await expect
+		.poll(() => {
+			const url = new URL(page.url());
+			return `${url.pathname}${url.search}${url.hash}`;
+		})
+		.toBe(savedReturnPath);
+	await expect(
+		page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`),
+	).toBeVisible();
+	await expect(
+		page.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`),
+	).toHaveCount(0);
+});
 
-test(
-	"media detail list back does not re-enter detail on browser back",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await seedPrimarySearch(page);
-		await page.goto("/about");
-		await waitForAppHydration(page);
-		await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
-		await waitForAppHydration(page);
-		const tile = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
-		await expect(tile).toBeVisible();
+test("media detail list back does not re-enter detail on browser back @desktop-only", async ({
+	page,
+}) => {
+	await seedPrimarySearch(page);
+	await page.goto("/about");
+	await waitForAppHydration(page);
+	await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
+	await waitForAppHydration(page);
+	const tile = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
+	await expect(tile).toBeVisible();
 
-		await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, "/search");
-		await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
-		await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
-		await expect(tile).toBeVisible();
+	await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, "/search");
+	await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
+	await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+	await expect(tile).toBeVisible();
 
-		await page.goBack();
-		await expect.poll(() => new URL(page.url()).pathname).toBe("/about");
-		await expect(
-			page.getByRole("button", { name: "一覧に戻る", exact: true }),
-		).toHaveCount(0);
-	},
-);
+	await page.goBack();
+	await expect.poll(() => new URL(page.url()).pathname).toBe("/about");
+	await expect(
+		page.getByRole("button", { name: "一覧に戻る", exact: true }),
+	).toHaveCount(0);
+});
 
 test("media detail, manager, and settings remain usable on narrow screens @320 @768", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	if (testInfo.project.name === "responsive-768") {
 		await page.setViewportSize({ width: 940, height: 1036 });
 	}

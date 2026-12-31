@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { apiPathPattern, apiRequestMatches } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
 import {
@@ -22,181 +22,161 @@ async function openSearch(page: Page): Promise<void> {
 	await expect(page.locator("[data-media-id]").first()).toBeVisible();
 }
 
-test(
-	"Workspace command palette opens from the keyboard and restores focus",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await openSearch(page);
+test("Workspace command palette opens from the keyboard and restores focus @desktop-only", async ({
+	page,
+}) => {
+	await openSearch(page);
 
-		const origin = page.getByRole("button", {
-			name: "クイック操作",
-			exact: true,
-		});
-		await expect(origin).toBeVisible();
-		await origin.focus();
-		await expect(origin).toBeFocused();
+	const origin = page.getByRole("button", {
+		name: "クイック操作",
+		exact: true,
+	});
+	await expect(origin).toBeVisible();
+	await origin.focus();
+	await expect(origin).toBeFocused();
 
-		await page.keyboard.press("ControlOrMeta+KeyK");
-		const palette = page.getByRole("dialog", { name: "クイック操作" });
-		await expect(palette).toBeVisible();
-		await expect(palette.getByPlaceholder("操作を検索...")).toBeFocused();
+	await page.keyboard.press("ControlOrMeta+k");
+	const palette = page.getByRole("dialog", { name: "クイック操作" });
+	await expect(palette).toBeVisible();
+	await expect(palette.getByPlaceholder("操作を検索...")).toBeFocused();
 
-		const items = palette.getByRole("option");
-		await expect(items.first()).toHaveAttribute("aria-selected", "true");
-		await page.keyboard.press("ArrowUp");
-		await expect(items.last()).toHaveAttribute("aria-selected", "true");
-		await page.keyboard.press("ArrowDown");
-		await expect(items.first()).toHaveAttribute("aria-selected", "true");
+	const items = palette.getByRole("option");
+	await expect(items.first()).toHaveAttribute("aria-selected", "true");
+	await page.keyboard.press("ArrowUp");
+	await expect(items.last()).toHaveAttribute("aria-selected", "true");
+	await page.keyboard.press("ArrowDown");
+	await expect(items.first()).toHaveAttribute("aria-selected", "true");
 
-		await page.keyboard.press("Escape");
-		await expect(palette).toBeHidden();
-		await expect(origin).toBeFocused();
-	},
-);
+	await page.keyboard.press("Escape");
+	await expect(palette).toBeHidden();
+	await expect(origin).toBeFocused();
+});
 
 for (const reducedMotion of ["no-preference", "reduce"] as const) {
-	test(
-		`Workspace command palette hands off focus to another dialog (${reducedMotion})`,
-		{ tag: "@desktop-only" },
-		async ({ page }) => {
-			await page.emulateMedia({ reducedMotion });
-			await openSearch(page);
-			const origin = page.getByRole("combobox", {
-				name: "メディアを検索",
-				exact: true,
-			});
-			await origin.focus();
-			const palette = page.getByRole("dialog", { name: "クイック操作" });
-			const commandInput = palette.getByRole("combobox", {
-				name: "クイック操作を検索",
-			});
+	test(`Workspace command palette hands off focus to another dialog (${reducedMotion}) @desktop-only`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ reducedMotion });
+		await openSearch(page);
+		const origin = page.getByRole("combobox", {
+			name: "メディアを検索",
+			exact: true,
+		});
+		await origin.focus();
+		const palette = page.getByRole("dialog", { name: "クイック操作" });
+		const commandInput = palette.getByRole("combobox", {
+			name: "クイック操作を検索",
+		});
 
-			for (const [action, title] of [
-				["メディアソースを追加", "ソースを追加"],
-				["キーボードショートカット", "キーボードショートカット"],
-			]) {
-				await page.keyboard.press("ControlOrMeta+KeyK");
-				await expect(commandInput).toBeFocused();
-				await commandInput.fill(action);
-				await expect(
-					palette.getByRole("option", { name: action }),
-				).toHaveAttribute("aria-selected", "true");
-				await commandInput.press("Enter");
+		for (const [action, title] of [
+			["メディアソースを追加", "ソースを追加"],
+			["キーボードショートカット", "キーボードショートカット"],
+		]) {
+			await page.keyboard.press("ControlOrMeta+k");
+			await expect(commandInput).toBeFocused();
+			await commandInput.fill(action);
+			await expect(
+				palette.getByRole("option", { name: action }),
+			).toHaveAttribute("aria-selected", "true");
+			await commandInput.press("Enter");
 
-				const destination = page.getByRole("dialog", { name: title });
-				await expect(destination).toBeVisible();
-				expect(
-					await page
-						.locator('[data-slot="dialog-backdrop"][data-ending-style]')
-						.count(),
-				).toBe(0);
-				await expect(destination.locator(":focus")).toHaveCount(1);
-				await page.keyboard.press("Escape");
-				await expect(destination).toBeHidden();
-				await expect(origin).toBeFocused();
-			}
-		},
-	);
+			const destination = page.getByRole("dialog", { name: title });
+			await expect(destination).toBeVisible();
+			expect(
+				await page
+					.locator('[data-slot="dialog-backdrop"][data-ending-style]')
+					.count(),
+			).toBe(0);
+			await expect(destination.locator(":focus")).toHaveCount(1);
+			await page.keyboard.press("Escape");
+			await expect(destination).toBeHidden();
+			await expect(origin).toBeFocused();
+		}
+	});
 }
 
-test(
-	"Workspace slash shortcut focuses search without swallowing slash input",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await openSearch(page);
+test("Workspace slash shortcut focuses search without swallowing slash input @desktop-only", async ({
+	page,
+}) => {
+	await openSearch(page);
 
-		const searchInput = page.getByRole("combobox", {
-			name: "メディアを検索",
-			exact: true,
-		});
-		const filterButton = page.getByRole("button", {
-			name: /検索フィルター、\d+件の条件/,
-		});
-		// The server-rendered toolbar is visible before its shortcuts are active.
-		await expect(
-			page.locator(".virtualized-media-row [data-media-id]").first(),
-		).toBeVisible();
-		const hint = page
-			.getByRole("navigation", { name: "主要ナビゲーション" })
-			.getByRole("link", { name: "ライブラリ", exact: true })
-			.locator("kbd");
-		await expect(hint).toBeHidden();
-		await page.keyboard.down("Alt");
-		try {
-			await expect(hint).toBeVisible();
-		} finally {
-			await page.keyboard.up("Alt");
-		}
-		await expect(hint).toBeHidden();
-		await filterButton.focus();
-		await expect(filterButton).toBeFocused();
+	const searchInput = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	const filterButton = page.getByRole("button", {
+		name: /検索フィルター、\d+件の条件/,
+	});
+	// The server-rendered toolbar is visible before its shortcuts are active.
+	await expect(
+		page.locator(".virtualized-media-row [data-media-id]").first(),
+	).toBeVisible();
+	const hint = page
+		.getByRole("navigation", { name: "主要ナビゲーション" })
+		.getByRole("link", { name: "ライブラリ", exact: true })
+		.locator("kbd");
+	await expect(hint).toBeHidden();
+	await page.keyboard.down("Alt");
+	try {
+		await expect(hint).toBeVisible();
+	} finally {
+		await page.keyboard.up("Alt");
+	}
+	await expect(hint).toBeHidden();
+	await filterButton.focus();
+	await expect(filterButton).toBeFocused();
 
-		await page.keyboard.press("/");
-		await expect(searchInput).toBeFocused();
+	await page.keyboard.press("/");
+	await expect(searchInput).toBeFocused();
 
-		await page.keyboard.type("e2e");
-		await page.keyboard.press("/");
-		await expect(searchInput).toHaveValue("e2e/");
-	},
-);
+	await page.keyboard.type("e2e");
+	await page.keyboard.press("/");
+	await expect(searchInput).toHaveValue("e2e/");
+});
 
-test(
-	"Workspace source search keeps URL paste in the input context",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.goto(sourcePath);
-		await waitForAppHydration(page);
+test("Workspace source search keeps URL paste in the input context @desktop-only", async ({
+	page,
+}) => {
+	await page.goto(sourcePath);
+	await waitForAppHydration(page);
 
-		const searchInput = page.getByRole("combobox", {
-			name: "メディアを検索",
-			exact: true,
-		});
-		await searchInput.focus();
-		const pastedUrl = "https://fixture.invalid/reference.png";
-		await page
-			.context()
-			.grantPermissions(["clipboard-read", "clipboard-write"], {
-				origin: new URL(page.url()).origin,
-			});
-		await page.evaluate((url) => navigator.clipboard.writeText(url), pastedUrl);
-		await searchInput.press("ControlOrMeta+KeyV");
+	const searchInput = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await searchInput.focus();
+	const pastedUrl = "https://fixture.invalid/reference.png";
+	await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+		origin: new URL(page.url()).origin,
+	});
+	await page.evaluate((url) => navigator.clipboard.writeText(url), pastedUrl);
+	await searchInput.press("ControlOrMeta+v");
 
-		await expect(searchInput).toBeFocused();
-		await expect(searchInput).toHaveValue(pastedUrl);
-		await expect(
-			page.getByRole("dialog", { name: "メディアをアップロード" }),
-		).toHaveCount(0);
-	},
-);
+	await expect(searchInput).toBeFocused();
+	await expect(searchInput).toHaveValue(pastedUrl);
+	await expect(
+		page.getByRole("dialog", { name: "メディアをアップロード" }),
+	).toHaveCount(0);
+});
 
-test(
-	"Workspace source collection supports additive and range selection gestures",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.setViewportSize({ width: 1600, height: 900 });
-		await page.goto(sourcePath);
-		await waitForAppHydration(page);
+test("Workspace source collection supports additive and range selection gestures @desktop-only", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await page.goto(sourcePath);
+	await waitForAppHydration(page);
 
-		const mediaItems = page.locator("[data-media-id]");
-		await expect(mediaItems.nth(4)).toBeVisible();
-		const bulkActions = page.getByTestId("bulk-actions-bar");
+	const mediaItems = page.locator("[data-media-id]");
+	await expect(mediaItems.nth(4)).toBeVisible();
+	const bulkActions = page.getByTestId("bulk-actions-bar");
 
-		await mediaItems.nth(0).click({ modifiers: ["Control"] });
-		await expect(bulkActions).toContainText("1件選択中");
-		await mediaItems.nth(2).click({ modifiers: ["Control"] });
-		await expect(bulkActions).toContainText("2件選択中");
-		await mediaItems.nth(4).click({ modifiers: ["Shift"] });
-		await expect(bulkActions).toContainText("3件選択中");
-	},
-);
+	await mediaItems.nth(0).click({ modifiers: ["Control"] });
+	await expect(bulkActions).toContainText("1件選択中");
+	await mediaItems.nth(2).click({ modifiers: ["Control"] });
+	await expect(bulkActions).toContainText("2件選択中");
+	await mediaItems.nth(4).click({ modifiers: ["Shift"] });
+	await expect(bulkActions).toContainText("3件選択中");
+});
 
 for (const collection of [
 	{ name: "Library", path: searchPath, bulkBar: "search-bulk-actions-bar" },
@@ -319,96 +299,88 @@ for (const collection of [
 	});
 }
 
-test(
-	"Workspace grid preserves thumbnails when entering and leaving selection mode",
-	{ tag: ["@desktop-only", "@dom-stability"] },
-	async ({ page }) => {
-		await openSearch(page);
-		const media = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
-		const thumbnail = media.getByRole("img", { name: E2E_PRIMARY_FILE_NAME });
-		await expectDomPreserved({ thumbnail }, async () => {
-			await media.press("Space");
-			await expect(media).toHaveAttribute("aria-pressed", "true");
-			await expect(media).toBeFocused();
-		});
+test("Workspace grid preserves thumbnails when entering and leaving selection mode @desktop-only @dom-stability", async ({
+	page,
+}) => {
+	await openSearch(page);
+	const media = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
+	const thumbnail = media.getByRole("img", { name: E2E_PRIMARY_FILE_NAME });
+	await expectDomPreserved({ thumbnail }, async () => {
+		await media.press("Space");
+		await expect(media).toHaveAttribute("aria-pressed", "true");
+		await expect(media).toBeFocused();
+	});
 
-		await expectDomPreserved({ thumbnail }, async () => {
-			await page.getByRole("button", { name: "複数選択", exact: true }).click();
-			await expect(media).toHaveRole("link");
-		});
-	},
-);
+	await expectDomPreserved({ thumbnail }, async () => {
+		await page.getByRole("button", { name: "複数選択", exact: true }).click();
+		await expect(media).toHaveRole("link");
+	});
+});
 
-test(
-	"Workspace global search keeps collection selection independent from preview",
-	{
-		tag: "@desktop-only",
-	},
-	async ({ page }) => {
-		await page.setViewportSize({ width: 1600, height: 900 });
-		await openSearch(page);
+test("Workspace global search keeps collection selection independent from preview @desktop-only", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await openSearch(page);
 
-		const mediaItems = page.locator("[data-media-id]");
-		await expect(mediaItems.nth(1)).toBeVisible();
-		const bulkActions = page.getByTestId("search-bulk-actions-bar");
+	const mediaItems = page.locator("[data-media-id]");
+	await expect(mediaItems.nth(1)).toBeVisible();
+	const bulkActions = page.getByTestId("search-bulk-actions-bar");
 
-		await mediaItems.nth(0).click({ modifiers: ["Control"] });
-		await expect(bulkActions).toContainText("1件選択中");
-		await mediaItems.nth(1).click({ modifiers: ["Shift"] });
-		await expect(bulkActions).toContainText("2件選択中");
-	},
-);
+	await mediaItems.nth(0).click({ modifiers: ["Control"] });
+	await expect(bulkActions).toContainText("1件選択中");
+	await mediaItems.nth(1).click({ modifiers: ["Shift"] });
+	await expect(bulkActions).toContainText("2件選択中");
+});
 
-test(
-	"Workspace fine-pointer collection preserves preview fields and separates selection from opening detail",
-	{ tag: ["@desktop-only", "@dom-stability"] },
-	async ({ page }) => {
-		await page.setViewportSize({ width: 1600, height: 900 });
-		await openSearch(page);
+test("Workspace fine-pointer collection preserves preview fields and separates selection from opening detail @desktop-only @dom-stability", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1600, height: 900 });
+	await openSearch(page);
 
-		const primaryMedia = page.locator(
-			`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
-		);
-		const similarMedia = page.locator(
-			`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`,
-		);
-		const inspector = page.getByRole("complementary", {
-			name: "選択中のメディア",
-		});
-		const heading = inspector.getByRole("heading", { level: 3 });
-		await primaryMedia.click();
-		await expect(heading).toHaveText(E2E_PRIMARY_FILE_NAME);
-		await expectDomPreserved({ heading }, async () => {
-			await similarMedia.click();
-			await expect(heading).toHaveText(E2E_SIMILAR_FILE_NAME);
-			await expect(
-				inspector.getByRole("img", { name: E2E_SIMILAR_FILE_NAME }),
-			).toBeVisible();
-		});
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		await expect(similarMedia).toHaveAttribute("aria-current", "true");
-		await expect(similarMedia).not.toHaveAttribute("aria-pressed");
-
-		// Let the detail query settle before navigating back to the collection.
-		const relatedLoaded = page.waitForEvent(
-			"requestfinished",
-			apiRequestMatches("media/getRelated"),
-		);
-		await similarMedia.dblclick();
-		await relatedLoaded;
-		await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
+	const primaryMedia = page.locator(
+		`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
+	);
+	const similarMedia = page.locator(
+		`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`,
+	);
+	const inspector = page.getByRole("complementary", {
+		name: "選択中のメディア",
+	});
+	const heading = inspector.getByRole("heading", { level: 3 });
+	await primaryMedia.click();
+	await expect(heading).toHaveText(E2E_PRIMARY_FILE_NAME);
+	await expectDomPreserved({ heading }, async () => {
+		await similarMedia.click();
+		await expect(heading).toHaveText(E2E_SIMILAR_FILE_NAME);
 		await expect(
-			page.locator(`[data-media-viewer] img[alt="${E2E_SIMILAR_FILE_NAME}"]`),
+			inspector.getByRole("img", { name: E2E_SIMILAR_FILE_NAME }),
 		).toBeVisible();
+	});
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	await expect(similarMedia).toHaveAttribute("aria-current", "true");
+	await expect(similarMedia).not.toHaveAttribute("aria-pressed");
 
-		await page.goBack();
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		await expect(primaryMedia).toBeVisible();
-		await primaryMedia.focus();
-		await page.keyboard.press("Enter");
-		await expect(page).toHaveURL(mediaPath(E2E_PRIMARY_MEDIA_ID));
-	},
-);
+	// Let the detail query settle before navigating back to the collection.
+	const relatedLoaded = page.waitForEvent(
+		"requestfinished",
+		apiRequestMatches("media/getRelated"),
+	);
+	await similarMedia.dblclick();
+	await relatedLoaded;
+	await expect(page).toHaveURL(mediaPath(E2E_SIMILAR_MEDIA_ID));
+	await expect(
+		page.locator(`[data-media-viewer] img[alt="${E2E_SIMILAR_FILE_NAME}"]`),
+	).toBeVisible();
+
+	await page.goBack();
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	await expect(primaryMedia).toBeVisible();
+	await primaryMedia.focus();
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(mediaPath(E2E_PRIMARY_MEDIA_ID));
+});
 
 test("Workspace detail resets zoom and hands focus from More actions to delete confirmation", async ({
 	page,

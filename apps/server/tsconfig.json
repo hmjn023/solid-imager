@@ -11,6 +11,15 @@
 			"~/*": ["./src/*"]
 		}
 	},
-	"include": ["src", "src/**/*.ts", "src/**/*.tsx", "scripts/**/*.ts"],
+	"include": [
+		"e2e.config.ts",
+		"e2e.app.config.ts",
+		"e2e.media.config.ts",
+		"e2e.review.config.ts",
+		"src",
+		"src/**/*.ts",
+		"src/**/*.tsx",
+		"scripts/**/*.ts"
+	],
 	"exclude": ["node_modules", ".vinxi", ".output", "dist"]
 }

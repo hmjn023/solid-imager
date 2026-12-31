@@ -1,5 +1,5 @@
 import { openLibraryWithPrefetch } from "./support/library";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { apiPathPattern, apiRequest } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
 import { E2E_PRIMARY_FILE_NAME, sourcePath } from "./support/fixture";
@@ -16,8 +16,9 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 
 test("loads a preset without optional settings in the source list", async ({
 	page,
-	request,
-}, testInfo) => {
+	client: request,
+	testInfo,
+}) => {
 	const presetName = `E2E preset ${testInfo.project.name}`;
 	const response = await apiRequest(request, "presets/create", {
 		name: presetName,
@@ -110,7 +111,7 @@ test("keeps search filters available when presets fail to load", async ({
 		await expect(status).toHaveText("");
 		await expect(filename).toHaveValue(E2E_PRIMARY_FILE_NAME);
 	});
-	await filters.getByRole("button", { name: "閉じる", exact: true }).click();
+	await filters.getByRole("button", { name: "適用", exact: true }).click();
 	await expect(filters).toBeHidden();
 	await expect(page.getByText("1件", { exact: true })).toBeVisible();
 	await page.reload({ waitUntil: "domcontentloaded" });
@@ -122,7 +123,8 @@ test("keeps search filters available when presets fail to load", async ({
 test("search keeps controls usable without horizontal overflow @390 @768", async ({
 	page,
 	browserHealth,
-}, testInfo) => {
+	testInfo,
+}) => {
 	const checkpoint = browserHealth.requestCheckpoint();
 	const tagRequests = () =>
 		browserHealth.apiRequestCountPathSince(checkpoint, "/api/tags");
@@ -184,11 +186,11 @@ test("search keeps controls usable without horizontal overflow @390 @768", async
 		0,
 	);
 	await fileNameInput.fill(E2E_PRIMARY_FILE_NAME);
-	const closeFilters = filterDialog.getByRole("button", {
-		name: "閉じる",
+	const applyFilters = filterDialog.getByRole("button", {
+		name: "適用",
 		exact: true,
 	});
-	await closeFilters.click();
+	await applyFilters.click();
 	await expect(filterDialog).toBeHidden();
 	await expect(page.getByText("1件", { exact: true })).toBeVisible();
 	await expect(primaryResult).toBeVisible();
@@ -216,9 +218,9 @@ test("search keeps controls usable without horizontal overflow @390 @768", async
 	await expect(lastFilter).toBeFocused();
 	// Leave the combobox's suggestions before activating the footer.
 	await lastFilter.press("Tab");
-	await expect(closeFilters).toBeInViewport();
+	await expect(applyFilters).toBeInViewport();
 	await expectNoHorizontalOverflow(page);
-	await closeFilters.click();
+	await applyFilters.click();
 	await expect(filterDialog).toBeHidden();
 	await expect
 		.poll(async () =>

@@ -1,5 +1,6 @@
 import { t } from "@solid-imager/i18n";
 import ArrowDownUp from "@lucide/solid/icons/arrow-down-up";
+import Bookmark from "@lucide/solid/icons/bookmark";
 import Bot from "@lucide/solid/icons/bot";
 import CopyCheck from "@lucide/solid/icons/copy-check";
 import Folder from "@lucide/solid/icons/folder";
@@ -38,6 +39,8 @@ function ManagerCategoryIcon(props: { value: ManagerCategoryValue }) {
 			return <ScanFace aria-hidden="true" size={16} />;
 		case "tagging":
 			return <Bot aria-hidden="true" size={16} />;
+		case "generationPresets":
+			return <Bookmark aria-hidden="true" size={16} />;
 		case "tagDictionary":
 			return <Tags aria-hidden="true" size={16} />;
 		case "vectors":
@@ -75,6 +78,7 @@ function CategoryCountBadge(props: { count: number; active: boolean }) {
 }
 
 function CompactManagerNavigation(props: {
+	showPresets?: boolean;
 	active: ManagerCategoryValue;
 	counts?: ManagerCategoryCounts;
 	onChange: (value: ManagerCategoryValue) => void;
@@ -102,10 +106,18 @@ function CompactManagerNavigation(props: {
 		scrollActiveChipIntoView();
 	});
 	const visibleCategories = createMemo(() =>
-		MANAGER_CATEGORIES.filter((category) => category.group === selectedGroup()),
+		MANAGER_CATEGORIES.filter(
+			(category) =>
+				category.group === selectedGroup() &&
+				(props.showPresets || category.value !== "generationPresets"),
+		),
 	);
 	const groupCount = (group: CategoryGroup) =>
-		MANAGER_CATEGORIES.filter((category) => category.group === group).length;
+		MANAGER_CATEGORIES.filter(
+			(category) =>
+				category.group === group &&
+				(props.showPresets || category.value !== "generationPresets"),
+		).length;
 
 	return (
 		<nav aria-label={t("navigation.managerCategories")} class="space-y-2">
@@ -186,6 +198,7 @@ function CompactManagerNavigation(props: {
 }
 
 export function ManagerCategoryNavigation(props: {
+	showPresets?: boolean;
 	active: ManagerCategoryValue;
 	compact?: boolean;
 	counts?: ManagerCategoryCounts;
@@ -194,6 +207,7 @@ export function ManagerCategoryNavigation(props: {
 	if (props.compact) {
 		return (
 			<CompactManagerNavigation
+				showPresets={props.showPresets}
 				active={props.active}
 				counts={props.counts}
 				onChange={props.onChange}
@@ -218,7 +232,10 @@ export function ManagerCategoryNavigation(props: {
 							<div class="space-y-0.5">
 								<For
 									each={MANAGER_CATEGORIES.filter(
-										(category) => category.group === group,
+										(category) =>
+											category.group === group &&
+											(props.showPresets ||
+												category.value !== "generationPresets"),
 									)}
 								>
 									{(category) => {

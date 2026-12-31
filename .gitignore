@@ -44,6 +44,8 @@ requirements/.obsidian/**
 CALUDE.md
 GEMINI.md
 playwright-report/
+.playwright-cli/
+/apps/server/.e2e/
 test-results/
 
 # PGlite
@@ -62,7 +64,6 @@ apps/server/.tanstack/
 config.json
 dev.log
 
-.playwright-cli/
 apps/server/src/routeTree.gen.ts
 .worktree/
 # Systemd & Certbot & Nginx (for production deployment, not committed)

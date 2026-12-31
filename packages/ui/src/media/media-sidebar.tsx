@@ -1,3 +1,4 @@
+import { GenerationRecordContext } from "./media-runtime-context";
 import { RegionMetadataEditor } from "./region-inspector";
 import { useRegionWorkspace } from "./region-workspace-context";
 import {
@@ -152,7 +153,16 @@ export function MediaSidebar(props: MediaSidebarProps) {
 		tags().filter((tag) => tag.type === "negative"),
 	);
 
+	const record = useContext(GenerationRecordContext);
 	const genInfo = createMemo(() => props.media.generationInfo);
+	const embedded = () =>
+		Boolean(
+			genInfo()?.prompt ||
+			genInfo()?.negativePrompt ||
+			genInfo()?.modelName ||
+			(genInfo()?.seed ?? -1) >= 0 ||
+			(genInfo()?.workflow && JSON.stringify(genInfo()?.workflow) !== "{}"),
+		);
 
 	const showingRegions = () => workspace?.activeTab() === "regions";
 	const metadataSupport = {
@@ -242,6 +252,52 @@ export function MediaSidebar(props: MediaSidebarProps) {
 					</div>
 				}
 			>
+				<MediaPositiveTagsSection
+					tags={positiveTags()}
+					onSearchTag={props.onSearchTag}
+					wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
+					action={
+						<MediaTagEditor
+							tags={positiveTags()}
+							dictionary={props.tagDictionaryLookup}
+							disabled={isPlaceholder()}
+							shortcutFocus={!showingRegions()}
+							open={editingTags()}
+							onOpenChange={setEditingTags}
+							onDirtyChange={setTagsDirty}
+							onSave={props.onPositiveTagsUpdate}
+							onUpdated={props.onUpdate}
+						/>
+					}
+				/>
+
+				<Show when={negativeTags().length > 0}>
+					<div class="space-y-2">
+						<h2 class="font-semibold text-sm">
+							{t("configScreen.negativeTags")}
+						</h2>
+						<div class="flex flex-wrap gap-2">
+							<For each={negativeTags()}>
+								{(tag) => (
+									<MediaTagBadge
+										onSearch={
+											props.onSearchTag
+												? () => props.onSearchTag?.(tag.name)
+												: undefined
+										}
+										title={t("mediaSidebar.sourceValue", {
+											value0: String(tag.source),
+										})}
+										variant="secondary"
+										name={tag.name}
+										wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
+									/>
+								)}
+							</For>
+						</div>
+					</div>
+				</Show>
+
 				<MediaDescriptionSection
 					description={props.media.description}
 					disabled={isPlaceholder()}
@@ -348,60 +404,7 @@ export function MediaSidebar(props: MediaSidebarProps) {
 					}
 				/>
 
-				<MediaPositiveTagsSection
-					tags={positiveTags()}
-					onSearchTag={props.onSearchTag}
-					wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
-					action={
-						<MediaTagEditor
-							tags={positiveTags()}
-							dictionary={props.tagDictionaryLookup}
-							disabled={isPlaceholder()}
-							shortcutFocus={!showingRegions()}
-							open={editingTags()}
-							onOpenChange={setEditingTags}
-							onDirtyChange={setTagsDirty}
-							onSave={props.onPositiveTagsUpdate}
-							onUpdated={props.onUpdate}
-						/>
-					}
-				/>
-
-				<Show when={negativeTags().length > 0}>
-					<div class="space-y-2">
-						<h2 class="font-semibold text-sm">
-							{t("configScreen.negativeTags")}
-						</h2>
-						<div class="flex flex-wrap gap-2">
-							<For each={negativeTags()}>
-								{(tag) => (
-									<MediaTagBadge
-										onSearch={
-											props.onSearchTag
-												? () => props.onSearchTag?.(tag.name)
-												: undefined
-										}
-										title={t("mediaSidebar.sourceValue", {
-											value0: String(tag.source),
-										})}
-										variant="secondary"
-										name={tag.name}
-										wikiLookup={props.tagDictionaryLookup?.dictionaryDetail}
-									/>
-								)}
-							</For>
-						</div>
-					</div>
-				</Show>
-
-				<Show
-					when={
-						genInfo()?.prompt ||
-						genInfo()?.negativePrompt ||
-						(Boolean(genInfo()?.workflow) &&
-							JSON.stringify(genInfo()?.workflow) !== "{}")
-					}
-				>
+				<Show when={record?.available() || embedded()}>
 					<div class="space-y-2">
 						<Collapsible.Root>
 							<Collapsible.Trigger class="flex min-h-11 w-full items-center justify-between font-semibold text-sm @[50rem]/detail:min-h-9">
@@ -412,50 +415,69 @@ export function MediaSidebar(props: MediaSidebarProps) {
 								/>
 							</Collapsible.Trigger>
 							<Collapsible.Content class="space-y-2 text-sm">
-								<Show when={genInfo()?.prompt}>
-									<div>
-										<div class="mb-1 flex items-center justify-between">
-											<span class="font-medium text-muted-foreground">
-												{t("mediaSidebar.prompt")}
-											</span>
-											<ClipboardCopy text={genInfo()?.prompt ?? ""} />
-										</div>
-										<p class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
-											{genInfo()?.prompt}
+								{record?.render()}
+								<Show when={embedded()}>
+									<h4 class="font-medium">{t("generation.embedded")}</h4>
+									<Show when={genInfo()?.modelName}>
+										<p class="break-all">
+											{t("generation.model")} · {genInfo()?.modelName}
 										</p>
-									</div>
-								</Show>
-								<Show when={genInfo()?.negativePrompt}>
-									<div>
-										<div class="mb-1 flex items-center justify-between">
-											<span class="font-medium text-muted-foreground">
-												{t("mediaSidebar.negativePrompt")}
-											</span>
-											<ClipboardCopy text={genInfo()?.negativePrompt ?? ""} />
-										</div>
-										<p class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
-											{genInfo()?.negativePrompt}
+									</Show>
+									<Show when={(genInfo()?.seed ?? -1) >= 0}>
+										<p>
+											{t("generation.seed")} · {genInfo()?.seed}
 										</p>
-									</div>
-								</Show>
-								<Show when={Boolean(genInfo()?.workflow)}>
-									<div>
-										<div class="mb-1 flex items-center justify-between">
-											<span class="font-medium text-muted-foreground">
-												{t("mediaSidebar.workflow")}
-											</span>
-											<ClipboardCopy
-												text={
-													genInfo()?.workflow
-														? JSON.stringify(genInfo()?.workflow)
-														: ""
-												}
-											/>
+									</Show>
+									<Show when={genInfo()?.prompt}>
+										<div>
+											<div class="mb-1 flex items-center justify-between">
+												<span class="font-medium text-muted-foreground">
+													{t("mediaSidebar.prompt")}
+												</span>
+												<ClipboardCopy text={genInfo()?.prompt ?? ""} />
+											</div>
+											<p class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
+												{genInfo()?.prompt}
+											</p>
 										</div>
-										<pre class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
-											{JSON.stringify(genInfo()?.workflow, null, 2)}
-										</pre>
-									</div>
+									</Show>
+									<Show when={genInfo()?.negativePrompt}>
+										<div>
+											<div class="mb-1 flex items-center justify-between">
+												<span class="font-medium text-muted-foreground">
+													{t("mediaSidebar.negativePrompt")}
+												</span>
+												<ClipboardCopy text={genInfo()?.negativePrompt ?? ""} />
+											</div>
+											<p class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
+												{genInfo()?.negativePrompt}
+											</p>
+										</div>
+									</Show>
+									<Show
+										when={
+											Boolean(genInfo()?.workflow) &&
+											JSON.stringify(genInfo()?.workflow) !== "{}"
+										}
+									>
+										<div>
+											<div class="mb-1 flex items-center justify-between">
+												<span class="font-medium text-muted-foreground">
+													{t("mediaSidebar.workflow")}
+												</span>
+												<ClipboardCopy
+													text={
+														genInfo()?.workflow
+															? JSON.stringify(genInfo()?.workflow)
+															: ""
+													}
+												/>
+											</div>
+											<pre class="max-h-32 overflow-y-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">
+												{JSON.stringify(genInfo()?.workflow, null, 2)}
+											</pre>
+										</div>
+									</Show>
 								</Show>
 							</Collapsible.Content>
 						</Collapsible.Root>

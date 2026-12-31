@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
@@ -44,7 +44,7 @@ async function listSourcesFromScalar(page: Page, apiPrefix: string) {
 
 test("Scalar reloads the bundled documentation and sends a request to the local HTTP API", async ({
 	page,
-	context,
+	session: context,
 }) => {
 	await page.goto("/about");
 	let specRequests = 0;
@@ -71,7 +71,7 @@ test("Scalar reloads the bundled documentation and sends a request to the local 
 });
 
 test("the published API exposes typed resource operations and HTTP errors", async ({
-	request,
+	client: request,
 }) => {
 	const specResponse = await request.get("/openapi.json");
 	const spec = await specResponse.json();
@@ -105,7 +105,7 @@ test("the published API exposes typed resource operations and HTTP errors", asyn
 });
 
 test("HTTP API accepts the documented multipart upload and detects an existing file", async ({
-	request,
+	client: request,
 }) => {
 	const file = await readFile(getFixtureMediaPath(E2E_PRIMARY_FILE_NAME));
 	const response = await request.post(`/api/sources/${E2E_SOURCE_ID}/media`, {
@@ -135,13 +135,23 @@ test("the API reference lists operations with JavaScript disabled", async ({
 	try {
 		const page = await context.newPage();
 		await page.goto("/docs/scalar");
-		await expect(
-			page.getByRole("heading", { name: "Solid Imager oRPC API" }),
-		).toBeVisible();
-		await page.getByText("API operations", { exact: true }).click();
-		await expect(
-			page.getByText("GET /tools/sources", { exact: true }),
-		).toBeVisible();
+		// The e2e reader skips noscript descendants even when scripting is disabled.
+		expect(
+			await page.evaluate(
+				() => document.querySelector<HTMLElement>("noscript h1")?.innerText,
+			),
+		).toBe("Solid Imager oRPC API");
+		const point = await page.evaluate(() => {
+			const summary = document.querySelector("noscript summary");
+			if (summary?.textContent !== "API operations")
+				throw Error("Missing API outline");
+			const rect = summary.getBoundingClientRect();
+			return { x: rect.left + 8, y: rect.top + rect.height / 2 };
+		});
+		await page.mouse.click(point.x, point.y);
+		expect(
+			await page.evaluate(() => document.body.innerText.split("\n")),
+		).toContain("GET /tools/sources");
 	} finally {
 		await context.close();
 	}
@@ -152,7 +162,7 @@ test("Scalar works when a proxy serves only /imager/ and strips the prefix", asy
 	baseURL,
 }) => {
 	const prefix = "/imager";
-	if (!baseURL) throw new Error("Missing Playwright baseURL");
+	if (!baseURL) throw new Error("Missing e2e baseURL");
 	const server = new URL(baseURL);
 	await page.route(
 		(url) => url.origin === server.origin,
@@ -174,7 +184,7 @@ test("Scalar works when a proxy serves only /imager/ and strips the prefix", asy
 });
 
 test("the HTTP API behind TLS termination validates the configured public Origin", async ({
-	request,
+	client: request,
 }) => {
 	const path = "/api/media/search";
 	const publicOrigin = "https://imager.example.test";

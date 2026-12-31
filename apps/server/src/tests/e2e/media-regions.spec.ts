@@ -284,7 +284,7 @@ test("keeps committed revisions after a failed batch item", async ({
 
 test("a delayed job refreshes both the open modal and the inspector without another detection", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const { apiRequest, routeApi } = await import("./support/api");
 	const { E2E_PRIMARY_MEDIA_ID: mediaId } = await import("./support/fixture");
@@ -377,7 +377,7 @@ test("a delayed job refreshes both the open modal and the inspector without anot
 
 test("region similarity opens the winning crop on a different parent with real CCIP", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const { apiRequest } = await import("./support/api");
 	const { E2E_PRIMARY_MEDIA_ID, E2E_SIMILAR_MEDIA_ID } =

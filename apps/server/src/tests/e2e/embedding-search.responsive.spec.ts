@@ -16,7 +16,7 @@ import { expect, test as base, waitForAppHydration } from "./support/test";
 const test = base.extend<{
 	embeddingSource: { sourceId: string; sourceName: string };
 }>({
-	embeddingSource: async ({ request, baseURL }, use) => {
+	embeddingSource: async ({ client: request, baseURL }, use) => {
 		if (!baseURL) throw new Error("Missing isolated server URL");
 		const encoder = process.env.E2E_EMBEDDING_URL;
 		const configResponse = await apiRequest(request, "config/get", {});
@@ -76,7 +76,8 @@ test("indexes real EmbeddingGemma 2 images and restores natural language and ima
 	page,
 	browserHealth,
 	embeddingSource,
-}, testInfo) => {
+	testInfo,
+}) => {
 	test.setTimeout(240_000);
 	// Leaving Manager and reloading detail intentionally close its job stream;
 	// Chromium can report the final abort after the next document has loaded.
@@ -321,7 +322,6 @@ test("indexes real EmbeddingGemma 2 images and restores natural language and ima
 	if (E2E_RECORDING !== "off") {
 		await page.screenshot({
 			path: testInfo.outputPath("embedding-search.png"),
-			animations: "disabled",
 		});
 	}
 	// Both collection entry points must preserve the explicitly chosen model.

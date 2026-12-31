@@ -8,7 +8,7 @@ import { expect, test, waitForAppHydration } from "./support/test";
 
 test("settings fields associate help and errors and save corrected values", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const original = await apiRequest(request, "config/get");
 	expect(original.ok()).toBe(true);

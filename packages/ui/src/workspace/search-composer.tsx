@@ -1,3 +1,4 @@
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import {
 	canonicalTagName,
 	type TagDictionaryEntry,
@@ -78,6 +79,7 @@ function ActiveSearchTokenChip(props: {
 	return (
 		<SearchTokenChip
 			destructive={props.token.destructive}
+			filename={props.token.key === "searchQuery"}
 			label={`${props.token.prefix}:${props.token.value}`}
 			onRemove={() => props.onRemove(props.token)}
 			removable={props.token.removable}
@@ -91,6 +93,26 @@ function ActiveSearchTokenChip(props: {
 
 export function SearchComposer(props: SearchComposerProps) {
 	const dictionarySearch = useOptionalTagDictionarySearch();
+	// Tokens and toolbar controls change the space left for the input independently of the viewport.
+	const [placeholder, setPlaceholder] = createSignal<StaticMessageKey>(
+		"searchComposer.shortPlaceholder",
+	);
+	const inputObserver =
+		typeof ResizeObserver === "undefined"
+			? undefined
+			: makeResizeObserver(([entry]) => {
+					if (!entry) return;
+					const widthEm =
+						entry.contentRect.width /
+						Number.parseFloat(getComputedStyle(entry.target).fontSize);
+					setPlaceholder(
+						widthEm >= 26
+							? "searchComposer.searchOrTextTagAuthorSimilarLimit100"
+							: widthEm >= 14
+								? "searchComposer.shortPlaceholder"
+								: "searchComposer.searchMedia",
+					);
+				});
 	const [suggestionDraft, setSuggestionDraft] = createDebouncedSignal("", 150);
 	const [removedAnnouncement, setRemovedAnnouncement] = createSignal("");
 	const [dictionaryRevision, setDictionaryRevision] = createSignal(0);
@@ -177,7 +199,10 @@ export function SearchComposer(props: SearchComposerProps) {
 			draft={props.draft}
 			id="search-composer"
 			label={t("searchComposer.searchMedia")}
-			inputRef={props.inputRef}
+			inputRef={(input) => {
+				inputObserver?.observe(input);
+				props.inputRef?.(input);
+			}}
 			onDraftChange={props.onDraftChange}
 			onEmptyBackspace={() => {
 				const last = props.tokens.findLast(
@@ -202,7 +227,7 @@ export function SearchComposer(props: SearchComposerProps) {
 			onSubmit={props.onSubmit}
 			options={suggestions()}
 			optionValue={(option) => `${option.key}:${option.value}`}
-			placeholder={t("searchComposer.searchOrTextTagAuthorSimilarLimit100")}
+			placeholder={t(placeholder())}
 			virtualized
 		>
 			<Show when={props.showTokens !== false}>

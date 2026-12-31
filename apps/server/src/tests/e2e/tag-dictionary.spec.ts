@@ -94,10 +94,7 @@ test("browses the imported dictionary after reload and assigns a tag from the me
 	browserHealth.allowRequestFailure(firstDictionaryPage, "net::ERR_ABORTED");
 	await page.goto("/manager");
 	await waitForAppHydration(page);
-	await page
-		.getByRole("button", { name: /^タグ辞書/ })
-		.filter({ visible: true })
-		.click();
+	await page.getByRole("button", { name: /^タグ辞書/, visible: true }).click();
 	await expect(
 		page.getByRole("heading", { name: "タグ辞書", exact: true }),
 	).toBeVisible();
@@ -279,7 +276,7 @@ test("browses the imported dictionary after reload and assigns a tag from the me
 
 test("confirms manual migration and keeps the tag attached to the media after reload", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const oldName = `e2e_old_hair_label_${crypto.randomUUID()}`;
 	const imagePath = mediaPath(E2E_SIMILAR_MEDIA_ID);
@@ -317,8 +314,7 @@ test("confirms manual migration and keeps the tag attached to the media after re
 		await page.goto("/manager");
 		await waitForAppHydration(page);
 		await page
-			.getByRole("button", { name: /^タグ辞書/ })
-			.filter({ visible: true })
+			.getByRole("button", { name: /^タグ辞書/, visible: true })
 			.click();
 		await Promise.all([
 			page.waitForEvent(

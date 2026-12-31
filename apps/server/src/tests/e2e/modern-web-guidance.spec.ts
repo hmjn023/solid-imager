@@ -1,5 +1,5 @@
 import { apiPathPattern, apiRoute, routeApi } from "./support/api";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { mediaContentPath } from "@solid-imager/core/http";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -225,7 +225,16 @@ test("reduced motion suppresses image transitions and popover scaling", async ({
 		name: "その他の操作",
 		exact: true,
 	});
-	await actions.click({ trial: true });
+	await expect
+		.poll(() =>
+			actions.evaluate((node) => {
+				const r = node.getBoundingClientRect();
+				return node.contains(
+					document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+				);
+			}),
+		)
+		.toBe(true);
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await actions.click();
 	const menu = page.getByRole("menu");
@@ -369,7 +378,7 @@ for (const mediaType of ["audio", "video"] as const) {
 				.toBeGreaterThan(0);
 		} finally {
 			release();
-			await page.unrouteAll({ behavior: "wait" });
+			await page.unrouteAll();
 		}
 	});
 }

@@ -1,3 +1,4 @@
+import { useEditorViewport } from "../hooks/use-editor-viewport";
 import { createEventListener } from "@solid-primitives/event-listener";
 import { FormError } from "../primitives/form-message";
 import type { UpdatePositiveMediaTags } from "@solid-imager/core/media";
@@ -124,6 +125,7 @@ export function MediaTagEditor(props: {
 	onSave: (tags: TagUpdate) => Promise<void>;
 	onUpdated?: () => void;
 }) {
+	const viewport = useEditorViewport(() => props.open);
 	const isMetadataActive = useContext(MediaDetailMetadataActiveContext);
 	const shortcutPreferences = useDetailShortcutPreferences();
 	const [input, setInput] = createSignal("");
@@ -138,6 +140,7 @@ export function MediaTagEditor(props: {
 	const [failedPageQuery, setFailedPageQuery] = createSignal<string>();
 	const [query, setQuery] = createDebouncedSignal("", 200);
 	const hintId = createUniqueId();
+	const saveHintId = createUniqueId();
 	const names = createMemo(() => [...assignments().keys()]);
 	const initialNames = createMemo(
 		() => new Set(expected().map(({ name }) => name)),
@@ -185,8 +188,10 @@ export function MediaTagEditor(props: {
 			}
 		}
 	};
+	const hasPendingTag = () =>
+		pendingName().length > 0 && !assignments().has(pendingName());
 	const dirty = () =>
-		(pendingName().length > 0 && !assignments().has(pendingName())) ||
+		hasPendingTag() ||
 		assignments().size !== initialNames().size ||
 		[...assignments()].some(
 			([name, fromDictionary]) => fromDictionary || !initialNames().has(name),
@@ -314,7 +319,7 @@ export function MediaTagEditor(props: {
 		if (saving() || !dirty()) return;
 		const entries = new Map(assignments());
 		const name = pendingName();
-		if (name && !entries.has(name)) {
+		if (hasPendingTag()) {
 			entries.set(name, false);
 			setAssignments(entries);
 		}
@@ -404,7 +409,10 @@ export function MediaTagEditor(props: {
 				)}
 			>
 				<ComboboxLabel>{t("mediaTagEditor.tagNames")}</ComboboxLabel>
-				<p id={hintId} class="text-sm text-muted-foreground">
+				<p
+					id={hintId}
+					class="text-sm text-muted-foreground in-data-[editor-viewport]:sr-only @max-[17rem]/editor:sr-only"
+				>
 					{t("mediaTagEditor.entryHelp")}
 				</p>
 				<div class="flex items-center gap-2">
@@ -414,7 +422,7 @@ export function MediaTagEditor(props: {
 								entryInput = element;
 							}}
 							value={input()}
-							hintId={hintId}
+							hintId={hasPendingTag() ? `${hintId} ${saveHintId}` : hintId}
 							onDismiss={requestClose}
 							onPaste={(event) => {
 								const text = event.clipboardData?.getData("text/plain");
@@ -493,6 +501,11 @@ export function MediaTagEditor(props: {
 					</Show>
 				</DialogTrigger>
 				<DialogContent
+					data-editor-viewport={viewport() ? "" : undefined}
+					style={{
+						"--editor-top": viewport()?.top,
+						"--editor-height": viewport()?.height,
+					}}
 					closeDisabled={saving()}
 					onOpenAutoFocus={(event) => {
 						if (!openedByShortcut) return;
@@ -506,16 +519,18 @@ export function MediaTagEditor(props: {
 							});
 						}
 					}}
-					class="workspace-theme flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-144 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
+					class="workspace-theme @container/editor flex h-dialog-screen data-[editor-viewport]:translate-x-0 data-[editor-viewport]:translate-y-0 max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-144 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
 				>
 					<DialogHeader class="border-b border-border bg-card p-4 pr-14 text-start sm:px-5 sm:pr-14">
-						<DialogTitle>{t("mediaTagEditor.title")}</DialogTitle>
-						<DialogDescription>
+						<DialogTitle class="text-balance">
+							{t("mediaTagEditor.title")}
+						</DialogTitle>
+						<DialogDescription class="in-data-[editor-viewport]:sr-only @max-[17rem]/editor:sr-only">
 							{t("mediaTagEditor.description")}
 						</DialogDescription>
 					</DialogHeader>
-					<div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain bg-background p-3 md:grid-cols-3 md:items-start sm:p-5">
-						<section class="min-w-0 rounded-lg border border-border bg-muted/50 p-3">
+					<div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain bg-background p-3 in-data-[editor-viewport]:gap-2 in-data-[editor-viewport]:py-2 md:grid-cols-3 md:items-start sm:p-5">
+						<section class="min-w-0 rounded-lg border border-border bg-muted/50 p-3 @max-[17rem]/editor:order-last in-data-[editor-viewport]:order-last in-data-[editor-viewport]:p-2">
 							<h3
 								class="font-semibold text-sm"
 								ref={(heading) => {
@@ -562,7 +577,15 @@ export function MediaTagEditor(props: {
 						class="shrink-0 px-4 py-2 wrap-anywhere"
 						message={error()}
 					/>
-					<DialogFooter class="flex-row justify-end border-t border-border bg-card px-3 py-3 sm:px-5 [&>button]:w-auto">
+					<DialogFooter class="flex-row @max-[17rem]/editor:flex-wrap @max-[17rem]/editor:gap-1 @max-[17rem]/editor:[&>button]:px-1.5 items-center justify-end border-t border-border bg-card px-3 py-3 in-data-[editor-viewport]:py-2 sm:px-5 [&>button]:w-auto">
+						<Show when={hasPendingTag()}>
+							<p
+								id={saveHintId}
+								class="mr-auto @max-[17rem]/editor:basis-full text-balance text-xs text-foreground"
+							>
+								{t("mediaTagEditor.pendingSave")}
+							</p>
+						</Show>
 						<Button
 							type="button"
 							variant="outline"
@@ -575,6 +598,7 @@ export function MediaTagEditor(props: {
 							type="button"
 							aria-busy={saving()}
 							disabled={saving() || !dirty()}
+							aria-describedby={hasPendingTag() ? saveHintId : undefined}
 							data-save-tags=""
 							onClick={() => void save()}
 						>

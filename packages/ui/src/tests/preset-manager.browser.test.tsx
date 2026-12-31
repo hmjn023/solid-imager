@@ -34,7 +34,9 @@ test("only overwrites the selected preset after explicit opt-in and preserves th
 		)),
 	);
 	const save = { name: t("actions.save"), exact: true };
-	await page.getByRole("button", save).click();
+	await page
+		.getByRole("button", { name: t("presetManager.saveAsPreset"), exact: true })
+		.click();
 	const dialog = page.getByRole("dialog");
 	const name = dialog.getByRole("textbox");
 	const overwrite = dialog.getByRole("checkbox", {

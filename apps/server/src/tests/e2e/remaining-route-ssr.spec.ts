@@ -226,7 +226,7 @@ test("statistics renders charts with the reporting time zone and reuses the quer
 	baseURL,
 	browser,
 	browserHealth,
-	context,
+	session: context,
 	page,
 }) => {
 	const zone = await page.evaluate(
