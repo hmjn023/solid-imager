@@ -188,9 +188,23 @@ it("fences old writers, rejects rollback during a claim and cascades across part
 		.insert(activeRuns)
 		.values({ type: "batch_ccip_parent", status: "in_progress" })
 		.returning();
-	await db
+	const [target] = await db
 		.insert(activeRuns)
-		.values({ parentId: parent.id, type: "batch_ccip_dispatch", payload: {} });
+		.values({
+			parentId: parent.id,
+			type: "import_batch_target",
+			status: "in_progress",
+		})
+		.returning();
+	await db.insert(activeRuns).values({
+		parentId: target.id,
+		type: "extract_ccip_vector",
+		payload: {
+			mediaId: crypto.randomUUID(),
+			importBatchId: parent.id,
+			importTargetId: target.id,
+		},
+	});
 	expect(await JobRepository.claimPending(1)).toHaveLength(1);
 	await expect(switchRuntime(db, "rollback", state.epoch)).rejects.toThrow(
 		"Drain",

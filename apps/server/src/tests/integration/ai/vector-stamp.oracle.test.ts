@@ -1,3 +1,5 @@
+import { extractionPayloadSchema } from "@solid-imager/backend/jobs/job-payloads";
+import { migrateSavedBatches } from "@solid-imager/backend/services/ai-batch-targets";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import type { VectorJobAttempt } from "@solid-imager/core/jobs";
 import { createRunServices, lockVectorWrite } from "@solid-imager/db";
@@ -8,19 +10,29 @@ import { eq, sql } from "drizzle-orm";
 import * as fc from "fast-check";
 import { beforeAll, vi } from "vitest";
 import { db } from "@solid-imager/backend/db";
-import { processCcipExtractionJob } from "@solid-imager/backend/jobs/ccip-jobs";
-import {
-	processEmbeddingExtractionJob,
-	processEmbeddingBatchJob,
-} from "@solid-imager/backend/jobs/embedding-jobs";
+import { prepareVectorAttempt } from "@solid-imager/backend/jobs/vector-attempt";
+async function simulateCcip(
+	job: import("@solid-imager/core/jobs").Job,
+	output?: import("@solid-imager/core/jobs").JobOutput,
+) {
+	const { mediaId, force } = extractionPayloadSchema.assert(job.payload);
+	const source = job.mediaSourceId;
+	if (!source) throw new Error("Missing source");
+	await extract(
+		source,
+		mediaId,
+		force,
+		await prepareVectorAttempt(job, source, [mediaId], output),
+	);
+}
+import { processEmbeddingExtractionJob } from "@solid-imager/backend/jobs/embedding-jobs";
 import { services } from "@solid-imager/backend/service-registry";
 
-const { extract, extractBatch } = vi.hoisted(() => ({
+const { extract } = vi.hoisted(() => ({
 	extract: vi.fn(),
-	extractBatch: vi.fn(),
 }));
 vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
-	ccipVectorService: { extract, extractBatch },
+	ccipVectorService: { extract },
 }));
 vi.mock("@solid-imager/backend/services/embedding-search-service", () => ({
 	getEmbeddingSearchService: () => ({ extract }),
@@ -65,7 +77,7 @@ oracleProperty({
 			"Two PGlite media rows and synthetic inference. The worker and vector write lock are real.",
 	},
 	owns: [
-		"packages/backend/src/jobs/ccip-jobs.ts#processCcipExtractionJob",
+		"packages/backend/src/jobs/media-tickets.ts#processMediaTicket",
 		"packages/backend/src/jobs/embedding-jobs.ts#processEmbeddingExtractionJob",
 	],
 	histories: {
@@ -99,14 +111,20 @@ oracleProperty({
 		const job = await repo.create({
 			type: kind === "legacy" ? "extract_embedding_batch" : type,
 			mediaSourceId,
-			status: "in_progress",
+			status: kind === "legacy" || kind === "chunk" ? "pending" : "in_progress",
 			attemptCount: 1,
-			parentId: kind === "legacy" ? null : parent.id,
+			parentId: kind === "legacy" || kind === "chunk" ? null : parent.id,
 			payload:
 				kind === "chunk"
 					? { mediaIds: ids }
 					: kind === "legacy"
-						? { mediaSourceId, force: true, total: 2 }
+						? {
+								mediaSourceId,
+								force: true,
+								total: 2,
+								cursor: ids[0],
+								processed: 1,
+							}
 						: { mediaId: ids[1] },
 		});
 		let accepted: boolean | undefined;
@@ -123,7 +141,7 @@ oracleProperty({
 						tx,
 						owner,
 						type,
-						(kind === "chunk" ? ids : [ids[1]]).map((mediaId) => ({
+						[ids[1]].map((mediaId) => ({
 							mediaId,
 							mediaModifiedAt: modifiedAt,
 							model: "fixture",
@@ -148,18 +166,25 @@ oracleProperty({
 				return { skipped: false };
 			},
 		);
-		extractBatch.mockImplementation(
-			async (
-				...args: [string, string[], boolean, number, VectorJobAttempt]
-			) => {
-				const owner = args[4];
-				await probe(owner);
-				return ids.map(() => ({ status: "fulfilled" }));
-			},
-		);
-		if (kind === "legacy") await processEmbeddingBatchJob(job);
-		else if (kind === "embedding") await processEmbeddingExtractionJob(job, {});
-		else await processCcipExtractionJob(job, {});
+		if (kind === "chunk") {
+			await migrateSavedBatches(db);
+			await migrateSavedBatches(db);
+			const children = await repo.claimPending(3);
+			if (children.length !== 2) throw new Error("Chunk was not split");
+			for (const child of children) await simulateCcip(child, {});
+		} else if (kind === "legacy") {
+			await migrateSavedBatches(db);
+			await migrateSavedBatches(db);
+			const children = await repo.claimPending(3);
+			if (
+				children.length !== 1 ||
+				(await repo.findById(job.id))?.type !== "batch_embedding_parent"
+			)
+				throw new Error("Cursor replayed or parent lost");
+			await processEmbeddingExtractionJob(children[0], {});
+		} else if (kind === "embedding")
+			await processEmbeddingExtractionJob(job, {});
+		else await simulateCcip(job, {});
 		observe("accepted", accepted);
 	},
 	check: (history, trace, expected) =>

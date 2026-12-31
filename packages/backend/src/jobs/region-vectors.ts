@@ -31,9 +31,9 @@ import {
 import { db } from "../db";
 import { JobRepository } from "../db/repositories";
 import { services } from "../service-registry";
-import { logger } from "../logger";
+
 import { regionSource } from "../services/region-source";
-import { transient } from "./job-retry";
+import { executeAttempt } from "./attempt";
 import type { JobOutput } from "@solid-imager/core/jobs";
 
 export function regionVectorProfile(
@@ -139,71 +139,64 @@ export async function runRegionVector(claim: RegionClaim) {
 		id: input.regionId,
 		revision: input.revision,
 	};
-	const heartbeat = setInterval(
-		() =>
-			void heartbeatRegionVector(db, claim).catch((err) =>
-				logger.warn({ err }, "Region heartbeat failed"),
-			),
-		300000,
-	);
-	try {
-		const generation = services.getConfigService().aiGeneration;
-		const source = await regionSource(input.mediaId);
-		const valid = (row: typeof mediaRegions.$inferSelect) =>
-			row.state === "registered" &&
-			generation === services.getConfigService().aiGeneration &&
-			regionVectorRevision(vectorInput(source, row, input.kind)) ===
-				claim.requestedRevision;
-		const initial = await assertRegion(db, source, ref);
-		if (initial.state !== "registered") throw new Error("Region input changed");
-		if (!valid(initial)) {
-			await replaceRegionClaim(
-				db,
-				claim,
-				vectorInput(source, initial, input.kind),
-			);
-			return;
-		}
-		const { prepareRegionTags } = await import("./region-tagging");
-		const output: JobOutput = {};
-		await prepareRegionTags(
-			{
-				...ref,
-				extraction: {
-					ccip: input.kind === "ccip",
-					gemma2: input.kind === "gemma2",
-					pixai: false,
-				},
-			},
-			input.sourceId,
-			output,
-		);
-		const write = output.write;
-		if (!write) throw new Error("Missing region output");
-		await db.transaction(async (tx) => {
-			await lockRegionSource(tx, source);
-			// The shared output writer verifies the original under this lock before publishing.
-			const current = await assertRegion(tx, source, ref);
-			if (current.state !== "registered")
+	await executeAttempt({
+		heartbeat: () => heartbeatRegionVector(db, claim),
+		fail: (message, retryable) =>
+			failRegionVector(db, claim, message, retryable),
+		execute: async () => {
+			const generation = services.getConfigService().aiGeneration;
+			const source = await regionSource(input.mediaId);
+			const valid = (row: typeof mediaRegions.$inferSelect) =>
+				row.state === "registered" &&
+				generation === services.getConfigService().aiGeneration &&
+				regionVectorRevision(vectorInput(source, row, input.kind)) ===
+					claim.requestedRevision;
+			const initial = await assertRegion(db, source, ref);
+			if (initial.state !== "registered")
 				throw new Error("Region input changed");
-			if (!valid(current)) {
+			if (!valid(initial)) {
 				await replaceRegionClaim(
-					tx,
+					db,
 					claim,
-					vectorInput(source, current, input.kind),
+					vectorInput(source, initial, input.kind),
 				);
 				return;
 			}
-			await completeRegionVector(tx, claim, async () => {
-				await write(tx, JobRepository);
-				if (!valid(current)) throw new Error("Region input changed");
+			const { prepareRegionTags } = await import("./region-tagging");
+			const output: JobOutput = {};
+			await prepareRegionTags(
+				{
+					...ref,
+					extraction: {
+						ccip: input.kind === "ccip",
+						gemma2: input.kind === "gemma2",
+						pixai: false,
+					},
+				},
+				input.sourceId,
+				output,
+			);
+			const write = output.write;
+			if (!write) throw new Error("Missing region output");
+			await db.transaction(async (tx) => {
+				await lockRegionSource(tx, source);
+				// The shared output writer verifies the original under this lock before publishing.
+				const current = await assertRegion(tx, source, ref);
+				if (current.state !== "registered")
+					throw new Error("Region input changed");
+				if (!valid(current)) {
+					await replaceRegionClaim(
+						tx,
+						claim,
+						vectorInput(source, current, input.kind),
+					);
+					return;
+				}
+				await completeRegionVector(tx, claim, async () => {
+					await write(tx, JobRepository);
+					if (!valid(current)) throw new Error("Region input changed");
+				});
 			});
-		});
-	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Region processing failed";
-		await failRegionVector(db, claim, message, transient(error));
-	} finally {
-		clearInterval(heartbeat);
-	}
+		},
+	});
 }

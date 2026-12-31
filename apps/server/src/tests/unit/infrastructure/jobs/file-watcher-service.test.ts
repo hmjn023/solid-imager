@@ -1,3 +1,10 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {
+	fileIdentity,
+	rememberPublication,
+} from "@solid-imager/backend/storage/publication";
 import { acknowledgeSourceChange } from "@solid-imager/backend/services/source-sync-lease";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { refreshChangedMedia } from "@solid-imager/backend/services/refresh-changed-media";
@@ -171,6 +178,64 @@ describe("pending monitor requests", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
 		vi.mocked(FileWatcherManager.start).mockResolvedValue(true);
+	});
+
+	it("acknowledges an imported file without scheduling standalone AI but refreshes a replacement", async () => {
+		const item = source("import");
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "watch-import-"));
+		item.connectionInfo.path = root;
+		const name = "download.png";
+		const file = path.join(root, name);
+		try {
+			await fs.writeFile(file, "original");
+			const identity = await fileIdentity(file);
+			if (!identity) throw new Error("Missing file identity");
+			vi.mocked(DrizzleSourceRepository.findById).mockResolvedValue(item);
+			vi.mocked(DirectorySyncService.syncMediaSource).mockResolvedValue({
+				sourceId: item.id,
+				success: true,
+				added: 0,
+				deleted: 0,
+				failed: 0,
+			});
+			vi.mocked(MediaRepository.findByPath).mockResolvedValue({
+				id: "imported",
+				mediaSourceId: item.id,
+				fileName: name,
+				filePath: name,
+				mediaType: "image",
+				width: 1,
+				height: 1,
+				fileSize: 8,
+				description: null,
+				createdAt: new Date(),
+				modifiedAt: new Date(),
+				indexedAt: new Date(),
+				status: "active",
+			});
+			await FileWatcherService.startMonitoring(item.id);
+			const callbacks = vi.mocked(FileWatcherManager.start).mock.calls[0][2];
+			rememberPublication(item.id, name, identity);
+			await callbacks.onAdd(name);
+			expect(acknowledgeSourceChange).toHaveBeenCalledExactlyOnceWith({
+				id: item.id,
+				filePath: name,
+				revision: 1n,
+			});
+			expect(refreshChangedMedia).not.toHaveBeenCalled();
+			expect(MediaProcessingService.registerAndProcess).not.toHaveBeenCalled();
+
+			await callbacks.onChange(name);
+			expect(refreshChangedMedia).toHaveBeenCalledTimes(1);
+			rememberPublication(item.id, name, identity);
+			await fs.rename(file, file + ".old");
+			await fs.writeFile(file, "replaced");
+			await callbacks.onAdd(name);
+			expect(refreshChangedMedia).toHaveBeenCalledTimes(2);
+		} finally {
+			await FileWatcherService.stopMonitoring(item.id);
+			await fs.rm(root, { recursive: true, force: true });
+		}
 	});
 
 	it.each(["complete", "partial"] as const)(

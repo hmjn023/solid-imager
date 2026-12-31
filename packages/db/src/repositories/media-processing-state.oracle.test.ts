@@ -1,3 +1,12 @@
+import { mediaRegions, regionProcessingStates as regions } from "../schema";
+import {
+	claimRegionVector,
+	completeRegionVector,
+	failRegionVector,
+	heartbeatRegionVector,
+	recoverRegionVectors,
+	requestRegionVector,
+} from "./region-processing";
 import type { MediaTask, MediaTaskKind } from "@solid-imager/core/processing";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import { eq, sql } from "drizzle-orm";
@@ -275,4 +284,131 @@ it("shares one recovery limit across abandoned tickets and standalone work", asy
 	).toHaveLength(2);
 	expect(await repo.recoverExpired(2)).toBe(2);
 	expect(await repo.recoverExpired(2)).toBe(0);
+});
+
+const SHARED = "processing-lease-recovery";
+oracleProperty({
+	id: SHARED,
+	law: {
+		statement:
+			"A failed or expired attempt releases its lease. Only the current owner can publish, and the fourth failure exhausts retries for either target.",
+		authority: "Shared processing state lifecycle",
+		limits: "PGlite with forced deadlines and one CCIP task per target.",
+	},
+	owns: ["src/repositories/processing-state.ts"],
+	histories: {
+		arbitrary: fc.array(fc.constantFrom("expire", "fail"), {
+			minLength: 0,
+			maxLength: 4,
+		}),
+		runs: 5,
+		fixedSeeds: [621],
+		fixed: [
+			{ name: "exhaust", history: ["expire", "fail", "expire", "fail"] },
+			{ name: "recover", history: ["fail", "expire"] },
+		],
+	},
+	model: (history) => {
+		const terminal = {
+			status: history.length === 4 ? "failed" : "ready",
+			attemptCount: Math.min(4, history.length + 1),
+			claimToken: null,
+		};
+		return {
+			media: terminal,
+			region: terminal,
+			writes: history.length === 4 ? 0 : 2,
+		};
+	},
+	driver: async (history, observe) => {
+		const db = fixture.database;
+		await db.delete(states);
+		await db.delete(mediaRegions);
+		const [region] = await db
+			.insert(mediaRegions)
+			.values({ mediaId: MEDIA, kind: "full", sourceModifiedAt: new Date() })
+			.returning();
+		await requestRegionVector(db, {
+			...MODEL,
+			regionId: region.id,
+			mediaId: MEDIA,
+			sourceId: SOURCE,
+			sourceRevision: "1",
+			revision: 1,
+			box: [0, 0, 1, 1],
+			kind: "ccip",
+			embeddingVersion: 1,
+			rendererVersion: 1,
+			transparent: false,
+		});
+		await repo.request(MEDIA, TASKS[3]);
+		let writes = 0;
+		const write = async () => {
+			writes++;
+		};
+		const stale: Array<() => Promise<void>> = [];
+		for (let i = 0; i < 4; i++) {
+			const media = await claim("ccip");
+			const crop = await claimRegionVector(db, "ccip", 2);
+			if (!crop) throw new Error("Missing region claim");
+			const publish = async () => {
+				await repo.complete(media, write);
+				await db.transaction((tx) => completeRegionVector(tx, crop, write));
+			};
+			await repo.heartbeat(media);
+			await heartbeatRegionVector(db, crop);
+			for (const replay of stale) await replay();
+			if (!history[i]) {
+				await publish();
+				await publish();
+				break;
+			}
+			if (history[i] === "expire") {
+				await db.update(states).set({ leaseExpiresAt: new Date(0) });
+				await db.update(regions).set({ leaseExpiresAt: new Date(0) });
+				await publish();
+				await repo.recoverExpired(1);
+				await recoverRegionVectors(db, 1);
+			} else {
+				await repo.fail(media, "transient", true);
+				await failRegionVector(db, crop, "transient", true);
+			}
+			stale.push(publish);
+			if (i < 3) {
+				await db
+					.update(states)
+					.set({ availableAt: new Date(0) })
+					.where(eq(states.status, "pending"));
+				await db
+					.update(regions)
+					.set({ availableAt: new Date(0) })
+					.where(eq(regions.status, "pending"));
+			}
+		}
+		const snapshot = ({
+			status,
+			attemptCount,
+			claimToken,
+		}: typeof states.$inferSelect | typeof regions.$inferSelect) => ({
+			status,
+			attemptCount,
+			claimToken,
+		});
+		observe("settled", {
+			media: snapshot((await db.select().from(states))[0]),
+			region: snapshot((await db.select().from(regions))[0]),
+			writes,
+		});
+	},
+	check: (_history, trace, expected) =>
+		differs("settled", SHARED, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "double publish",
+			law: SHARED,
+			history: { fixed: "recover" },
+			corrupt: (trace) =>
+				trace.map((event) => ({ ...event, value: { writes: 4 } })),
+		},
+	],
 });

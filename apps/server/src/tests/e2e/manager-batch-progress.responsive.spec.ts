@@ -125,7 +125,7 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 		const job = activeBatchJob(
 			jobId,
 			kind === "embedding"
-				? "extract_embedding_batch"
+				? "batch_embedding_parent"
 				: kind === "ccip"
 					? "batch_ccip_parent"
 					: kind === "tagging"

@@ -1,13 +1,34 @@
+vi.mock("@solid-imager/backend/jobs/claim-guard", () => ({
+	withClaimWrite: (_job: unknown, work: () => Promise<unknown>) => work(),
+	checkpointJob: (job: { payload: object }, patch: object) => {
+		job.payload = { ...job.payload, ...patch };
+	},
+}));
+const linked = new Set<string>();
+vi.mock("@solid-imager/backend/storage/publication", () => ({
+	fileIdentity: async (file: string) =>
+		file.endsWith("staged.mp4") || file.includes("/.") || linked.has(file)
+			? "identity"
+			: null,
+	rememberPublication: vi.fn(),
+	trackPublishedLink: (_src: string, target: string) => linked.add(target),
+}));
+vi.mock("@solid-imager/backend/storage/media-stage", () => ({
+	reserveStage: async () => crypto.randomUUID(),
+	forgetStage: async () => {},
+	STAGE_DIRECTORY: /^\./,
+}));
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { processDownloadJob } from "@solid-imager/backend/jobs/download-jobs";
+import type { Job, JobOutput } from "@solid-imager/core/jobs";
+function processDownloadJob(job: Job, output: JobOutput = {}) {
+	return download(job, output);
+}
+import { processDownloadJob as download } from "@solid-imager/backend/jobs/download-jobs";
 import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
-import {
-	JobRepository,
-	MediaRepository,
-} from "@solid-imager/backend/db/repositories";
+import { MediaRepository } from "@solid-imager/backend/db/repositories";
 
 // Hoisted mocks
 // Hoisted mocks
@@ -100,6 +121,7 @@ vi.mock("@solid-imager/backend/services/media-processing-service", () => ({
 vi.mock("node:fs/promises", () => ({
 	default: {
 		mkdir: vi.fn(),
+		rmdir: vi.fn(async () => {}),
 		stat: vi.fn(),
 		writeFile: vi.fn(),
 		unlink: vi.fn(),
@@ -144,10 +166,11 @@ const DOWNLOAD_FILENAME_PATTERN = /^user_twitter_123_image\.jpg$/;
 describe("processDownloadJob", () => {
 	beforeEach(async () => {
 		vi.resetAllMocks();
+		linked.clear();
 		mockMatchTagNames.mockResolvedValue(new Map<string, string>());
 		vi.mocked(fs.access).mockRejectedValue(new Error("ENOENT"));
 		vi.mocked(fs.mkdtemp).mockResolvedValue(
-			"/tmp/downloads/.xtracter-ugoira-fixture",
+			"/tmp/downloads/.xtracter-ugoira-fixtur",
 		);
 		fetchMock.mockResolvedValue({
 			ok: true,
@@ -249,12 +272,19 @@ describe("processDownloadJob", () => {
 			id: "job-vx-error",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: { targetUrl: TWITTER_POST_URL },
 		} as any;
 
-		await expect(processDownloadJob(job)).rejects.toThrow(
+		const output: JobOutput = {};
+		await expect(processDownloadJob(job, output)).rejects.toThrow(
 			"vxTwitter returned a non-JSON response",
 		);
+		for (const status of [null, "pending", "cancelled"] as const)
+			await output.afterSettlement?.(status);
+		expect(RealtimeEventBus.publishSource).not.toHaveBeenCalled();
+		await output.afterSettlement?.("failed");
 		expect(RealtimeEventBus.publishSource).toHaveBeenCalledWith(
 			"source-1",
 			"download-error",
@@ -280,6 +310,8 @@ describe("processDownloadJob", () => {
 			id: "job-vx-mixed",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: {
 				targetUrl: TWITTER_POST_URL,
 				cookies: [
@@ -332,6 +364,8 @@ describe("processDownloadJob", () => {
 			id: "job-vx-indexed",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: { targetUrl: `${TWITTER_POST_URL}/video/2` },
 		} as any);
 
@@ -350,6 +384,7 @@ describe("processDownloadJob", () => {
 			attemptCount: 2,
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
 			payload: {
 				targetUrl: TWITTER_POST_URL,
 				importBatchId: crypto.randomUUID(),
@@ -393,6 +428,8 @@ describe("processDownloadJob", () => {
 				id: "job-vx-untrusted",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload: { targetUrl: TWITTER_POST_URL },
 			} as any),
 		).rejects.toThrow("vxTwitter returned no downloadable MP4");
@@ -405,13 +442,14 @@ describe("processDownloadJob", () => {
 			id: crypto.randomUUID(),
 			parentId,
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			mediaSourceId: "source-1",
 			payload: {
 				targetUrl: "https://x.com/user/status/123",
 				importBatchId: crypto.randomUUID(),
 				importTargetId: parentId,
 			},
-			attemptCount: 1,
 		} as any;
 		mockTwitterPost([
 			{ type: "video", url: "https://video.twimg.com/123.mp4" },
@@ -422,9 +460,7 @@ describe("processDownloadJob", () => {
 				new Response(clip, { headers: { "content-type": "video/mp4" } }),
 			);
 		}
-		vi.mocked(JobRepository.update).mockImplementation(async (_id, data) => {
-			job.payload = data.payload;
-		});
+
 		mockMediaRegisterAndProcess
 			.mockResolvedValueOnce({ id: "first" })
 			.mockRejectedValueOnce(new Error("registration interrupted"))
@@ -462,8 +498,10 @@ describe("processDownloadJob", () => {
 			const job = {
 				id: crypto.randomUUID(),
 				parentId,
-				attemptCount: 1,
+
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				mediaSourceId: "source-1",
 				payload: {
 					targetUrl: "https://x.com/user/status/123",
@@ -479,10 +517,10 @@ describe("processDownloadJob", () => {
 					headers: { "content-type": "video/mp4" },
 				}),
 			);
+			vi.mocked(fs.mkdtemp).mockImplementation(disk.mkdtemp);
+			vi.mocked(fs.rmdir).mockImplementation(disk.rmdir);
 			vi.mocked(fs.writeFile).mockImplementation(disk.writeFile);
-			vi.mocked(JobRepository.update).mockImplementation(async (_id, data) => {
-				job.payload = data.payload;
-			});
+
 			vi.mocked(fs.access).mockImplementation(disk.access);
 			vi.mocked(fs.stat).mockImplementation(disk.stat);
 			vi.mocked(fs.unlink).mockImplementation(disk.unlink);
@@ -523,6 +561,8 @@ describe("processDownloadJob", () => {
 			id: "job-vx-metadata",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: {
 				targetUrl: "https://example.com/image.jpg",
 				sourceUrls: ["https://x.com/user/status/123"],
@@ -556,6 +596,8 @@ describe("processDownloadJob", () => {
 			id: "job-1",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: { ...item },
 		} as any;
 
@@ -644,6 +686,8 @@ describe("processDownloadJob", () => {
 				id: "job-pixiv-original",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload,
 			} as any);
 
@@ -682,6 +726,8 @@ describe("processDownloadJob", () => {
 			id: "job-ugoira",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: {
 				targetUrl,
 				sourceUrls,
@@ -702,11 +748,11 @@ describe("processDownloadJob", () => {
 
 		expect(mockDownloadUgoiraArchive).toHaveBeenCalledWith(
 			expect.objectContaining({ targetUrl, sourceUrls, ugoira }),
-			"/tmp/downloads/.xtracter-ugoira-fixture/frames.zip",
+			"/tmp/downloads/.xtracter-ugoira-fixtur/frames.zip",
 		);
 		expect(mockConvertUgoiraToMp4).toHaveBeenCalledWith(
-			"/tmp/downloads/.xtracter-ugoira-fixture/frames.zip",
-			"/tmp/downloads/.xtracter-ugoira-fixture/animation.mp4",
+			"/tmp/downloads/.xtracter-ugoira-fixtur/frames.zip",
+			"/tmp/downloads/.xtracter-ugoira-fixtur/animation.mp4",
 			ugoira.frames,
 		);
 		expect(fetchMock).not.toHaveBeenCalled();
@@ -721,9 +767,8 @@ describe("processDownloadJob", () => {
 				createdAt: new Date(job.payload.createdAt),
 			}),
 		);
-		expect(fs.rm).toHaveBeenCalledWith(
-			"/tmp/downloads/.xtracter-ugoira-fixture",
-			{ recursive: true, force: true },
+		expect(fs.rmdir).toHaveBeenCalledWith(
+			"/tmp/downloads/.xtracter-ugoira-fixtur",
 		);
 	});
 
@@ -742,17 +787,21 @@ describe("processDownloadJob", () => {
 				id: "job-ugoira-failure",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload: {
 					targetUrl,
 					sourceUrls: [targetUrl, "https://www.pixiv.net/artworks/101003492"],
 					ugoira: { frames: [{ file: "0.jpg", delay: 50 }] },
 				},
 			} as any;
-			await expect(processDownloadJob(job)).rejects.toThrow(error);
+			const output: JobOutput = {};
+			await expect(processDownloadJob(job, output)).rejects.toThrow(error);
+			await output.afterSettlement?.("failed");
 			expect(fs.link).not.toHaveBeenCalled();
 			expect(mockMediaRegisterAndProcess).not.toHaveBeenCalled();
 			expect(fs.rm).toHaveBeenCalledWith(
-				"/tmp/downloads/.xtracter-ugoira-fixture",
+				"/tmp/downloads/.xtracter-ugoira-fixtur",
 				{ recursive: true, force: true },
 			);
 			expect(RealtimeEventBus.publishSource).toHaveBeenCalledExactlyOnceWith(
@@ -764,7 +813,7 @@ describe("processDownloadJob", () => {
 	);
 
 	it.each([false, true])(
-		"cleans a failed registration only when no media row owns the MP4 (registered=%s)",
+		"keeps a checkpointed MP4 after failed registration (registered=%s)",
 		async (registered) => {
 			mockMediaRegisterAndProcess.mockRejectedValueOnce(
 				new Error("registration failed"),
@@ -781,6 +830,8 @@ describe("processDownloadJob", () => {
 				id: "failed-registration",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload: {
 					targetUrl,
 					sourceUrls: [targetUrl, "https://www.pixiv.net/artworks/101003492"],
@@ -788,15 +839,10 @@ describe("processDownloadJob", () => {
 				},
 			} as any;
 			await expect(processDownloadJob(job)).rejects.toThrow();
-			if (registered) expect(fs.unlink).not.toHaveBeenCalled();
-			else
-				expect(fs.unlink).toHaveBeenCalledWith(
-					expect.stringMatching(/^\/tmp\/downloads\/[^/]+\.mp4$/),
-				);
-			expect(fs.rm).toHaveBeenCalledWith(
-				"/tmp/downloads/.xtracter-ugoira-fixture",
-				{ recursive: true, force: true },
+			expect(fs.unlink).not.toHaveBeenCalledWith(
+				expect.stringMatching(/^\/tmp\/downloads\/[^.][^/]+\.mp4$/),
 			);
+			expect(job.payload.downloadOutputs[0].publishedIdentity).toBeTruthy();
 		},
 	);
 
@@ -805,6 +851,8 @@ describe("processDownloadJob", () => {
 			id: "bad-ugoira",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: {
 				targetUrl: "https://i.pximg.net/file.jpg",
 				ugoira: { frames: [{ file: "../bad.jpg", delay: 50 }] },
@@ -841,6 +889,8 @@ describe("processDownloadJob", () => {
 				id: "job-danbooru-video",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload,
 			} as any);
 			expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
@@ -884,6 +934,8 @@ describe("processDownloadJob", () => {
 				id: "job-non-image",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload: {
 					targetUrl: "https://cdn.donmai.us/original/123.mp4",
 				},
@@ -921,6 +973,8 @@ describe("processDownloadJob", () => {
 				id: "job-extension",
 				mediaSourceId: "source-1",
 				type: "downloadImage",
+				claimToken: crypto.randomUUID(),
+				attemptCount: 1,
 				payload: { targetUrl },
 			} as any;
 
@@ -945,6 +999,8 @@ describe("processDownloadJob", () => {
 			id: "job-unsupported-image",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: { targetUrl: "https://example.com/page.html" },
 		} as any;
 
@@ -967,6 +1023,8 @@ describe("processDownloadJob", () => {
 			id: "job-2",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: { ...item },
 		} as any;
 
@@ -1003,6 +1061,8 @@ describe("processDownloadJob", () => {
 			id: "job-3",
 			mediaSourceId: "source-1",
 			type: "downloadImage",
+			claimToken: crypto.randomUUID(),
+			attemptCount: 1,
 			payload: { ...item },
 		} as any;
 

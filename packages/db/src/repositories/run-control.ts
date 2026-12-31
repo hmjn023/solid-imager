@@ -1,7 +1,6 @@
 import { mediaProcessingStates as states } from "../schema";
 import { activeClaim, jobClock } from "./job-lease";
 import {
-	batchParentJobTypes,
 	readImportBatch,
 	hasBatchTargetHistory,
 	type RunControl,
@@ -133,22 +132,6 @@ export function createRunControl(db: () => DrizzleExecutor): RunControl {
 				const importBatch = cancelled && readImportBatch(cancelled);
 				if (cancelled?.status === "cancelled" && importBatch) {
 					await settleImportTarget(tx, importBatch);
-				} else if (cancelled?.status === "cancelled" && cancelled.parentId) {
-					await tx
-						.update(jobs)
-						.set({
-							status: "failed",
-							error: "A batch job was cancelled",
-							finishedAt: sql`NOW()`,
-							updatedAt: sql`NOW()`,
-						})
-						.where(
-							and(
-								eq(jobs.id, cancelled.parentId),
-								eq(jobs.status, "in_progress"),
-								inArray(jobs.type, [...batchParentJobTypes]),
-							),
-						);
 				}
 			});
 		},

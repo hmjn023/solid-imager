@@ -1,6 +1,27 @@
-import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
+import { defaultAppConfig } from "@solid-imager/core/config";
+vi.mock("@solid-imager/backend/jobs/thumbnails", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@solid-imager/backend/jobs/thumbnails")
+	>()),
+	stageThumbnails: async () => ({
+		publish: async () => {},
+		cleanup: async () => {},
+	}),
+}));
+vi.mock(
+	"@solid-imager/backend/events/state-notifications",
+	async (importOriginal) => ({
+		...(await importOriginal<
+			typeof import("@solid-imager/backend/events/state-notifications")
+		>()),
+		notifySource: () => notify(),
+	}),
+);
+import { queueEmbeddingBatch } from "@solid-imager/backend/jobs/embedding-jobs";
+import { imageEmbeddings } from "@solid-imager/db/schema";
+
 import { retireTestJobs } from "@solid-imager/db/testing";
-import { createMediaProcessingService } from "@solid-imager/application/media-processing";
+
 import { createRepositories } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import {
@@ -16,10 +37,13 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { db } from "@solid-imager/backend/db";
 import { getExecutor } from "@solid-imager/backend/db/executor";
 import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
-import { preparePublication } from "@solid-imager/backend/jobs/media-guard";
+
 import { services } from "@solid-imager/backend/service-registry";
 import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 
+const encodeImage = vi.fn(async () =>
+	Array.from({ length: 768 }, (_, i) => Number(i === 0)),
+);
 const repos = createRepositories(getExecutor, console);
 const repo = repos.job;
 const mediaSourceId = "10000000-0000-4000-8000-000000000001";
@@ -50,6 +74,7 @@ beforeAll(async () => {
 	services.registerCharacterRepository(repos.character);
 	services.registerIpRepository(repos.ip);
 	services.registerAiClient({
+		extractImageEmbeddingByPath: encodeImage,
 		tagImageByPath: async () => ({
 			general: { [tagName]: 0.9 },
 			character: {},
@@ -58,29 +83,20 @@ beforeAll(async () => {
 			ips_mapping: {},
 		}),
 	} as any);
-	services.registerMediaProcessingService(
-		createMediaProcessingService({
-			transactionManager: DrizzleTransactionManager,
-			sourceRepo: repos.source,
-			mediaRepo: repos.media,
-			tagRepo: repos.tag,
-			authorRepo: repos.author,
-			characterRepo: repos.character,
-			ipRepo: repos.ip,
-			projectRepo: repos.project,
-			jobRepo: repo,
-			imageProcessor: {
-				extractMetadata: async () => ({ prompt: "fixture", tags: [] }),
-			} as any,
-			mediaStorage: {} as any,
-			enableAutoTagging: true,
-			enableAutoCcipExtraction: true,
-			enableAutoEmbeddingExtraction: true,
-			supportedExtensions: { image: [], video: [], audio: [] },
-			generateThumbnail: async () => {},
-			publishSourceEvent: notify,
+	services.registerConfigService({
+		getConfig: () => ({
+			...defaultAppConfig,
+			jobs: {
+				...defaultAppConfig.jobs,
+				enableAutoTagging: true,
+				enableAutoCcipExtraction: true,
+				enableAutoEmbeddingExtraction: true,
+			},
 		}),
-	);
+	} as any);
+	services.registerImageProcessor({
+		extractMetadata: async () => ({ prompt: "fixture", tags: [] }),
+	} as any);
 });
 const law = "media-output-and-followups-are-atomic";
 const monitor = async () => ({
@@ -100,8 +116,8 @@ oracleProperty({
 			"PGlite with simulated metadata extraction, thumbnails and inference.",
 	},
 	owns: [
-		"packages/backend/src/jobs/job-worker.ts#JobWorker.finishAttempt",
-		"packages/backend/src/jobs/tagging-jobs.ts#processAutoTaggingJob",
+		"packages/backend/src/jobs/job-execution.ts#JobExecution.finishAttempt",
+		"packages/backend/src/jobs/media-tasks.ts#prepare",
 	],
 	histories: {
 		arbitrary: fc.record({
@@ -204,7 +220,7 @@ oracleProperty({
 	],
 });
 
-it("prevents an old thumbnail render from replacing its successor", async () => {
+it("rejects a stale thumbnail ticket and a cancelled successor before publication", async () => {
 	await db.delete(jobs);
 	await repo.create({
 		type: "generate_thumbnail",
@@ -212,17 +228,24 @@ it("prevents an old thumbnail render from replacing its successor", async () => 
 		payload: { mediaId, size: 512 },
 	});
 	const [first] = await repo.claimPending(1);
-	const old = await preparePublication(first, mediaId, "a");
-	await db.update(jobs).set({ leaseExpiresAt: new Date(0) });
-	await repo.requeueStaleInProgress();
+	const publish = vi.fn(async () => {});
+	const worker = new JobWorker(repo, async (job, signal, output) => {
+		await processJob(job, signal, output);
+		const save = output.write;
+		output.write = async (tx, queue) => {
+			await save?.(tx, queue);
+			await publish();
+		};
+		if (job.attemptCount === 1) {
+			await db.update(jobs).set({ leaseExpiresAt: new Date(0) });
+			await repo.requeueStaleInProgress();
+		} else await repo.requestCancellation(job.id);
+	});
+	await worker["processJob"](first);
 	const [next] = await repo.claimPending(1);
-	const current = await preparePublication(next, mediaId, "a");
-	const rename = vi.fn(async () => {});
-	await current.publish(rename);
-	await expect(old.publish(rename)).rejects.toThrow("claim lost");
-	await repo.requestCancellation(next.id);
-	await expect(current.publish(rename)).rejects.toThrow("claim lost");
-	expect(rename).toHaveBeenCalledTimes(1);
+	await worker["processJob"](next);
+	expect((await repo.findById(first.id))?.status).toBe("cancelled");
+	expect(publish).not.toHaveBeenCalled();
 });
 
 it("retains the successor's tags when the original inference returns late", async () => {
@@ -254,4 +277,102 @@ it("retains the successor's tags when the original inference returns late", asyn
 	} finally {
 		tagName = "fixture";
 	}
+});
+
+// Two independent parent requests arrive before either can publish. An
+// unchanged image needs one encoding, unless the follower explicitly forces it.
+const reuseLaw = "shared-embedding-result-across-batches";
+oracleProperty({
+	id: reuseLaw,
+	law: {
+		statement:
+			"Each live batch completes once. An unchanged non-forced follower reuses a committed embedding. A replacement or forced request computes again.",
+		authority: "Shared inference for identical inputs and explicit refresh",
+		limits:
+			"One local image and two fixed batches on PGlite. The encoder is counted, with synthetic vectors.",
+	},
+	owns: [
+		"packages/backend/src/jobs/embedding-jobs.ts#processEmbeddingExtractionJob",
+		"packages/backend/src/jobs/job-group.ts#executeJobGroup",
+	],
+	histories: {
+		arbitrary: fc.record({
+			force: fc.boolean(),
+			replace: fc.boolean(),
+			cancel: fc.boolean(),
+		}),
+		runs: 8,
+		fixedSeeds: [621],
+		fixed: [
+			{
+				name: "reuse",
+				history: { force: false, replace: false, cancel: false },
+			},
+			{
+				name: "refresh",
+				history: { force: true, replace: false, cancel: false },
+			},
+			{
+				name: "changed",
+				history: { force: false, replace: true, cancel: false },
+			},
+			{
+				name: "cancel follower",
+				history: { force: false, replace: false, cancel: true },
+			},
+		],
+	},
+	model: ({ force, replace, cancel }) => ({
+		calls: 1 + Number(!cancel && (force || replace)),
+		completed: cancel ? 1 : 2,
+		cancelled: Number(cancel),
+	}),
+	driver: async ({ force, replace, cancel }, observe) => {
+		await db.delete(jobs);
+		await db.delete(imageEmbeddings);
+		encodeImage.mockClear();
+		const worker = new JobWorker(repo, processJob);
+		const first = await queueEmbeddingBatch({ mediaSourceId, force: false });
+		const claim = () =>
+			repo.claimPending(3, {
+				includeTypes: ["extract_embedding_vector"],
+				poolLimit: 3,
+				groupAi: true,
+				preferStandalone: true,
+			});
+		const [leader] = await claim();
+		const second = await queueEmbeddingBatch({ mediaSourceId, force });
+		if (cancel) await repo.requestCancellation(second.id);
+		await worker["processJob"](leader);
+		if (replace)
+			await db
+				.update(medias)
+				.set({ modifiedAt: sql`modified_at+interval '1 second'` })
+				.where(eq(medias.id, mediaId));
+		for (const item of await claim()) await worker["processJob"](item);
+		const statuses = await Promise.all(
+			[first, second].map(
+				async (batch) => (await repo.findById(batch.id))?.status,
+			),
+		);
+		observe("settled", {
+			calls: encodeImage.mock.calls.length,
+			completed: statuses.filter((s) => s === "completed").length,
+			cancelled: statuses.filter((s) => s === "cancelled").length,
+		});
+	},
+	check: (_, trace, expected) =>
+		differs("settled", reuseLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "encoded twice",
+			law: reuseLaw,
+			history: { fixed: "reuse" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({
+					...entry,
+					value: { calls: 2, completed: 2, cancelled: 0 },
+				})),
+		},
+	],
 });

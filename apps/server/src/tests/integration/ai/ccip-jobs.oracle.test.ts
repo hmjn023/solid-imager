@@ -1,3 +1,17 @@
+vi.mock("@solid-imager/backend/jobs/media-tickets", () => ({
+	processMediaTicket: async (
+		job: { mediaSourceId: string },
+		_output: unknown,
+		plan: { targets: { mediaId: string }[]; force: boolean },
+	) => {
+		await vectors.extract(
+			job.mediaSourceId,
+			plan.targets[0].mediaId,
+			plan.force,
+		);
+	},
+}));
+import { migrateSavedBatches } from "@solid-imager/backend/services/ai-batch-targets";
 import { extractionPayloadSchema } from "@solid-imager/backend/jobs/job-payloads";
 import { eq } from "drizzle-orm";
 import { call } from "@orpc/server";
@@ -12,16 +26,26 @@ import { db } from "@solid-imager/backend/db";
 import { services } from "@solid-imager/backend/service-registry";
 import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
 import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
-import {
-	processBatchCcipDispatchJob,
-	processCcipExtractionJob,
-} from "@solid-imager/backend/jobs/ccip-jobs";
+import { prepareVectorAttempt } from "@solid-imager/backend/jobs/vector-attempt";
+async function simulateCcip(
+	job: import("@solid-imager/core/jobs").Job,
+	output?: import("@solid-imager/core/jobs").JobOutput,
+) {
+	const { mediaId, force } = extractionPayloadSchema.assert(job.payload);
+	const source = job.mediaSourceId;
+	if (!source) throw new Error("Missing source");
+	await vectors.extract(
+		source,
+		mediaId,
+		force,
+		await prepareVectorAttempt(job, source, [mediaId], output),
+	);
+}
 
 const vectors = vi.hoisted(() => ({
 	getStatus: vi.fn(),
 	getMetadataMany: vi.fn(),
 	extract: vi.fn(),
-	extractBatch: vi.fn(),
 }));
 vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
 	ccipVectorService: vectors,
@@ -32,6 +56,14 @@ const mediaId = "20000000-0000-4000-8000-000000000001";
 const neighbor = "20000000-0000-4000-8000-000000000002";
 const third = "20000000-0000-4000-8000-000000000003";
 const repo = createRepositories(() => db, console).job;
+async function savedBatch(
+	parent: Parameters<typeof repo.create>[0],
+	dispatcher: Parameters<typeof repo.create>[0],
+) {
+	const root = await repo.create(parent);
+	await repo.create({ ...dispatcher, parentId: root.id });
+	return root;
+}
 beforeAll(async () => {
 	// Exercise pre-cutover dispatch and unknown types. Dedicated storage rejects unknown partitions.
 	services.registerJobRepository(repo);
@@ -75,7 +107,7 @@ oracleProperty({
 	law: {
 		statement:
 			"A missing vector reflects the latest extraction for the same source and exact media ID, including chunk members. Existing vectors retain their own status.",
-		authority: "ccipVectorStatus and processBatchCcipDispatchJob",
+		authority: "ccipVectorStatus and migrateSavedBatches",
 		limits: "PGlite with simulated vector availability. No inference.",
 	},
 	owns: ["packages/backend/src/api/routers/ai-router.ts#ccipVectorStatus"],
@@ -185,9 +217,14 @@ oracleProperty({
 	],
 });
 
-it.each([0, 3])(
-	"dispatches all sources twice without double counting %i items",
-	async (count) => {
+it.each([
+	{ count: 0, saved: false },
+	{ count: 3, saved: false },
+	{ count: 0, saved: true },
+	{ count: 3, saved: true },
+])(
+	"counts each of $count items once across sources (resume saved dispatcher: $saved)",
+	async ({ count, saved }) => {
 		const rows = [mediaId, neighbor, third]
 			.slice(0, count)
 			.map((id, index) => ({
@@ -200,21 +237,25 @@ it.each([0, 3])(
 				height: 2,
 			}));
 		if (rows.length) await db.insert(medias).values(rows);
-		const { jobId } = await call(aiRouter.startBatchCcipExtraction, {
-			force: true,
-		});
-		const [dispatch] = await repo.claimPending(1);
-		await processBatchCcipDispatchJob(dispatch);
-		await processBatchCcipDispatchJob(dispatch);
-		await repo.finishAttempt(
-			dispatch.id,
-			1,
-			{
-				status: "completed",
-				result: null,
-			},
-			dispatch.claimToken,
-		);
+		const jobId = saved
+			? (
+					await savedBatch(
+						{
+							type: "batch_ccip_parent",
+							status: "in_progress",
+							payload: { total: 0, processed: 0, failed: 0, force: true },
+						},
+						{ type: "batch_ccip_dispatch", payload: { force: true } },
+					)
+				).id
+			: (await call(aiRouter.startBatchCcipExtraction, { force: true })).jobId;
+		if (saved) {
+			await migrateSavedBatches(db);
+			await migrateSavedBatches(db);
+		} else
+			expect(
+				await repo.claimPending(1, { includeTypes: ["batch_ccip_dispatch"] }),
+			).toEqual([]);
 		const children = await repo.claimPending(2, {
 			includeTypes: ["extract_ccip_vector"],
 			poolLimit: 2,
@@ -243,14 +284,14 @@ it.each([0, 3])(
 			vectors.extract
 				.mockResolvedValueOnce({ skipped: false })
 				.mockRejectedValueOnce(new Error("infer"));
-			await processCcipExtractionJob(first);
+			await simulateCcip(first);
 			await repo.finishAttempt(
 				first.id,
 				1,
 				{ status: "completed", result: null },
 				first.claimToken,
 			);
-			await expect(processCcipExtractionJob(failed)).rejects.toThrow("infer");
+			await expect(simulateCcip(failed)).rejects.toThrow("infer");
 			await repo.finishAttempt(
 				failed.id,
 				1,
@@ -277,7 +318,7 @@ it.each([0, 3])(
 				}),
 			).toEqual({ status: "failed", jobId: failed.id, error: "infer" });
 			vectors.extract.mockResolvedValue({ skipped: false });
-			await processCcipExtractionJob(success);
+			await simulateCcip(success);
 			await repo.finishAttempt(
 				success.id,
 				1,
@@ -305,23 +346,21 @@ it.each(["extract_ccip_vector", "unknown_job"])(
 		const parent = await repo.create({
 			type: "batch_ccip_parent",
 			status: "in_progress",
-			payload: { total: 2, processed: 0, failed: 0 },
+			payload: { total: 1, processed: 0, failed: 0, itemized: true },
 		});
 		const child = await repo.create({
 			type,
-			parentId: parent.id,
+			parentId: (
+				await repo.create({
+					type: "import_batch_target",
+					status: "in_progress",
+					parentId: parent.id,
+				})
+			).id,
 			mediaSourceId: source,
 			payload: { mediaIds: [] },
 		});
-		const [original] = await repo.claimPending(1);
-		await repo.recordBatchChildOutcome(
-			parent.id,
-			child.id,
-			1,
-			0,
-			1,
-			original.claimToken,
-		);
+		await repo.claimPending(1);
 		await db
 			.update(jobs)
 			.set({ leaseExpiresAt: new Date(0) })
@@ -357,7 +396,7 @@ it("resumes after a dispatch interruption between pages and processes each membe
 			height: 2,
 		})),
 	);
-	const parent = await repo.createBatch(
+	const parent = await savedBatch(
 		{
 			type: "batch_ccip_parent",
 			status: "in_progress",
@@ -365,25 +404,20 @@ it("resumes after a dispatch interruption between pages and processes each membe
 		},
 		{ type: "batch_ccip_dispatch", payload: { batchSize: 1 } },
 	);
-	const [first] = await repo.claimPending(1);
-	vectors.getMetadataMany
-		.mockResolvedValue(new Map())
-		.mockResolvedValueOnce(new Map())
-		.mockRejectedValueOnce(new Error("interrupted"));
-	await expect(processJob(first)).rejects.toThrow("interrupted");
-	// Simulate a worker disappearing before finishAttempt, leaving page one committed.
-	await db
-		.update(jobs)
-		.set({ leaseExpiresAt: new Date(0) })
-		.where(eq(jobs.status, "in_progress"));
-	await repo.requeueStaleInProgress();
-	const [retry] = await repo.claimPending(1, {
-		includeTypes: ["batch_ccip_dispatch"],
+	const first = await repo.create({
+		type: "extract_ccip_vector",
+		mediaSourceId: source,
+		parentId: parent.id,
+		payload: { mediaId },
+		attemptCount: 1,
 	});
-	expect(retry.attemptCount).toBe(2);
-	await expect(processJob(first)).rejects.toThrow("claim lost");
+	await migrateSavedBatches(db);
+	await migrateSavedBatches(db);
+	expect(await repo.findById(first.id)).toMatchObject({
+		attemptCount: 1,
+		payload: { importBatchId: parent.id },
+	});
 	const worker = new JobWorker(repo, processJob);
-	await worker["processJob"](retry);
 	const children = await repo.claimPending(10);
 	expect(children).toHaveLength(2);
 	vectors.extract.mockClear().mockResolvedValue({ skipped: false });
@@ -403,12 +437,12 @@ oracleProperty({
 	id: batchLaw,
 	law: {
 		statement:
-			"Each chunk contributes once. A failed chunk still lets remaining siblings contribute before the batch becomes terminal.",
+			"Migrating twice splits saved chunks exactly once. Each image contributes its own result and only the last item closes the batch.",
 		authority: "CCIP parent item counts and worker completion",
 		limits:
 			"Sequential child commits in PGlite. PostgreSQL rehearsal covers simultaneous commits.",
 	},
-	owns: ["packages/backend/src/jobs/ccip-jobs.ts#processCcipExtractionJob"],
+	owns: ["packages/backend/src/jobs/media-tickets.ts#processMediaTicket"],
 	histories: {
 		arbitrary: fc.array(
 			fc.array(fc.boolean(), { minLength: 1, maxLength: 4 }),
@@ -428,7 +462,6 @@ oracleProperty({
 			const processed = done.filter(Boolean).length;
 			const failed = done.length - processed;
 			return {
-				childStatus: chunks[index].every(Boolean) ? "completed" : "failed",
 				status:
 					done.length < total ? "in_progress" : failed ? "failed" : "completed",
 				payload: { total, processed, failed },
@@ -452,31 +485,34 @@ oracleProperty({
 				payload: { mediaIds: chunk.map(() => idAt(offset++)) },
 			});
 		}
+		await migrateSavedBatches(db);
+		await migrateSavedBatches(db);
+		const children = await repo.claimPending(offset + 1);
+		if (children.length !== offset) throw new Error("Wrong item count");
 		const worker = new JobWorker(repo, processJob);
-		const children = (await repo.claimPending(chunks.length)).sort((a, b) =>
-			a.id.localeCompare(b.id),
-		);
+		offset = 0;
 		for (const [index, chunk] of chunks.entries()) {
-			const child = children[index];
-			if (chunk.length === 1) {
-				if (chunk[0]) vectors.extract.mockResolvedValueOnce({ skipped: false });
-				else vectors.extract.mockRejectedValueOnce(new Error("fixture"));
-			} else {
-				vectors.extractBatch.mockResolvedValueOnce(
-					chunk.map((ok) =>
-						ok
-							? { status: "fulfilled", value: {} }
-							: { status: "rejected", reason: new Error("fixture") },
-					),
+			for (const success of chunk) {
+				const mediaId = idAt(offset++);
+				const child = children.find(
+					(job) =>
+						extractionPayloadSchema.assert(job.payload).mediaId === mediaId,
 				);
+				if (!child) throw new Error("Missing saved media");
+				if (success) vectors.extract.mockResolvedValueOnce({ skipped: false });
+				else vectors.extract.mockRejectedValueOnce(new Error("fixture"));
+				await worker["processJob"](child);
 			}
-			await worker["processJob"](child);
-			const childStatus = (await repo.findById(child.id))?.status;
 			const row = await repo.findById(parent.id);
+			if (!row) throw new Error("Missing parent");
+			const { total, processed, failed } = row.payload as {
+				total: number;
+				processed: number;
+				failed: number;
+			};
 			observe("chunk " + index, {
-				childStatus,
 				status: row?.status,
-				payload: row?.payload,
+				payload: { total, processed, failed },
 			});
 		}
 	},

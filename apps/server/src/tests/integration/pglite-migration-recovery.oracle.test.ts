@@ -1,3 +1,4 @@
+import { migrateSavedBatches } from "@solid-imager/backend/services/ai-batch-targets";
 import { lockPgliteDirectory } from "@solid-imager/backend/db/pglite-lock";
 import { execFile } from "node:child_process";
 import {
@@ -142,6 +143,7 @@ oracleProperty({
 				const db = drizzle({ client, relations });
 				const repo = createRepositories(() => db, console).job;
 				const actual = await snapshot(db);
+				await migrateSavedBatches(db);
 				const [job] = await repo.claimPending(1);
 				observe("restart", {
 					refused,
@@ -596,6 +598,7 @@ it("reopens an upgraded PGlite after retirement and restores the legacy queue wi
 		}
 		const db = drizzle({ client, relations });
 		const repo = createRepositories(() => db, console).job;
+		await migrateSavedBatches(db);
 		const [job] = await repo.claimPending(1);
 		expect(job.type).toBe("auto_tagging");
 		await repo.finishAttempt(

@@ -1,3 +1,12 @@
+vi.mock("@solid-imager/backend/jobs/media-tickets", () => ({
+	processMediaTicket: async (
+		job: { mediaSourceId: string },
+		_output: unknown,
+		plan: { targets: { mediaId: string }[]; force: boolean },
+	) => {
+		await extract(job.mediaSourceId, plan.targets[0].mediaId, plan.force);
+	},
+}));
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { mkdir, writeFile, utimes, rm } from "node:fs/promises";
 import path from "node:path";
@@ -20,9 +29,9 @@ import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
 import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 import { RealtimeEventBus } from "@solid-imager/backend/events/realtime-event-bus";
 
-const extractBatch = vi.hoisted(() => vi.fn());
+const extract = vi.hoisted(() => vi.fn());
 vi.mock("@solid-imager/backend/services/ccip-vector-service", () => ({
-	ccipVectorService: { extractBatch },
+	ccipVectorService: { extract },
 }));
 const SOURCE = "11111111-1111-4111-8111-111111111111";
 const MEDIA_IDS = [
@@ -65,7 +74,7 @@ oracleProperty({
 	},
 	owns: [
 		"packages/backend/src/jobs/job-worker.ts#JobWorker.processJob",
-		"packages/backend/src/jobs/ccip-jobs.ts#processCcipExtractionJob",
+		"packages/backend/src/jobs/media-tickets.ts#processMediaTicket",
 	],
 	histories: {
 		arbitrary: fc.array(ACTIONS, { minLength: 1, maxLength: 14 }),
@@ -111,19 +120,18 @@ oracleProperty({
 			) {
 				if (action === "success") {
 					status = "completed";
-					processed = 2;
+					processed = 1;
 				} else if (action !== "missing" && retries < 3) {
 					status = "pending";
 					retries++;
 				} else {
 					status = "failed";
-					processed = action === "partial" ? 1 : 0;
-					failed = 2 - processed;
+					failed = 1;
 				}
 			}
 			const parent =
 				status === "cancelled"
-					? "failed"
+					? "cancelled"
 					: status === "pending"
 						? "in_progress"
 						: status;
@@ -145,13 +153,22 @@ oracleProperty({
 		const parent = await repo.create({
 			type: "batch_ccip_parent",
 			status: "in_progress",
-			payload: { total: 2, processed: 0, failed: 0 },
+			payload: { itemized: true, total: 1, processed: 0, failed: 0 },
+		});
+		const target = await repo.create({
+			type: "import_batch_target",
+			parentId: parent.id,
+			status: "in_progress",
 		});
 		const child = await repo.create({
-			parentId: parent.id,
+			parentId: target.id,
 			mediaSourceId: SOURCE,
 			type: "extract_ccip_vector",
-			payload: { mediaIds: MEDIA_IDS },
+			payload: {
+				mediaId: MEDIA_IDS[0],
+				importBatchId: parent.id,
+				importTargetId: target.id,
+			},
 		});
 		let [current] = await repo.claimPending(1);
 		let previous = current;
@@ -179,16 +196,14 @@ oracleProperty({
 				before?.status === "in_progress" &&
 				["timeout", "partial", "missing", "success"].includes(action)
 			) {
-				const ok = { status: "fulfilled", value: {} };
-				const transient = { status: "rejected", reason: timeout() };
-				if (action === "timeout") extractBatch.mockRejectedValueOnce(timeout());
+				if (action === "success")
+					extract.mockResolvedValueOnce({ skipped: false });
 				else if (action === "missing")
-					extractBatch.mockRejectedValueOnce(new Error("Media not found"));
+					extract.mockRejectedValueOnce(new Error("Media not found"));
 				else
-					extractBatch.mockResolvedValueOnce([
-						ok,
-						action === "partial" ? transient : ok,
-					]);
+					extract.mockRejectedValueOnce(
+						action === "partial" ? new AggregateError([timeout()]) : timeout(),
+					);
 				previous = current;
 				await worker["processJob"](current);
 				const [timing] = await db
@@ -486,6 +501,98 @@ oracleProperty({
 			history: { fixed: "stale request" },
 			corrupt: (trace) =>
 				trace.map((t) => ({ ...t, value: ["queued", "pending", 2] })),
+		},
+	],
+});
+
+const lifecycle = "shared-claimed-job-lifecycle";
+oracleProperty({
+	id: lifecycle,
+	law: {
+		statement:
+			"Each dispatch invokes its processor once and publishes only successful current output. Cancellation wins before publication.",
+		authority: "Shared job execution",
+		limits: "Real queue transactions with simulated processors.",
+	},
+	owns: ["packages/backend/src/jobs/job-execution.ts#JobExecution.run"],
+	histories: {
+		arbitrary: fc.record({
+			kind: fc.constantFrom(
+				"downloadImage",
+				"source_export",
+				"source_restore",
+				"processMedia",
+				"generate_thumbnail",
+				"auto_tagging",
+				"extract_embedding_vector",
+				"extract_ccip_vector",
+				"tag_dictionary_refresh",
+				"character_clustering",
+				"region_tagging",
+			),
+			action: fc.constantFrom("success", "fail", "cancel", "expire"),
+		}),
+		runs: 22,
+		fixedSeeds: [621],
+		fixed: [
+			{
+				name: "late download",
+				history: { kind: "downloadImage", action: "expire" },
+			},
+			{
+				name: "cancel export",
+				history: { kind: "source_export", action: "cancel" },
+			},
+		],
+	},
+	model: ({ action }) => [
+		1,
+		action === "success" ? 1 : 0,
+		action === "expire"
+			? "in_progress"
+			: action === "cancel"
+				? "cancelled"
+				: action === "success"
+					? "completed"
+					: "failed",
+	],
+	driver: async ({ kind, action }, observe) => {
+		await db.delete(jobs);
+		await repo.create({ type: kind, mediaSourceId: SOURCE });
+		const [job] = await repo.claimPending(1);
+		let calls = 0,
+			published = 0;
+		await new JobWorker(repo, async (_, __, output) => {
+			calls++;
+			output.write = async () => {
+				published++;
+			};
+			if (action === "fail") throw new Error("permanent");
+			if (action === "expire" || action === "cancel")
+				await db
+					.update(jobs)
+					.set(
+						action === "expire"
+							? { leaseExpiresAt: sql`clock_timestamp()` }
+							: { cancelRequestedAt: sql`clock_timestamp()` },
+					)
+					.where(eq(jobs.id, job.id));
+		})["processJob"](job);
+		observe("finish", [
+			calls,
+			published,
+			(await repo.findById(job.id))?.status,
+		]);
+	},
+	check: (_history, trace, model) =>
+		differs("finish", lifecycle, trace[0]?.value, model) ?? pass,
+	calibrations: [
+		{
+			name: "published after expiry",
+			law: lifecycle,
+			history: { fixed: "late download" },
+			corrupt: (trace) =>
+				trace.map((t) => ({ ...t, value: [1, 1, "in_progress"] })),
 		},
 	],
 });

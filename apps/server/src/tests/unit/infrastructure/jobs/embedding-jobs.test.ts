@@ -1,18 +1,14 @@
+import { migrateSavedBatches } from "@solid-imager/backend/services/ai-batch-targets";
 import { activeRuns } from "@solid-imager/db";
 import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
 } from "@solid-imager/core/search";
-import {
-	type VectorJobAttempt,
-	importWorkOwner,
-	type RunServices,
-} from "@solid-imager/core/jobs";
+import { importWorkOwner, type RunServices } from "@solid-imager/core/jobs";
 import { listBatchTargets } from "@solid-imager/backend/services/job-batch-targets";
 import { runImportSubmission } from "@solid-imager/backend/services/import-submission";
 import {
 	type DrizzleExecutor,
-	requireJobTransaction,
 	createImportBatch,
 	createRepositories,
 } from "@solid-imager/db";
@@ -65,7 +61,6 @@ vi.mock("@solid-imager/backend/logger", () => ({
 import {
 	countEmbeddingTargets,
 	queueEmbeddingBatch,
-	processEmbeddingBatchJob,
 	processEmbeddingExtractionJob,
 } from "@solid-imager/backend/jobs/embedding-jobs";
 
@@ -541,24 +536,19 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		});
 		expect(await repo.retryFailedBatch(id)).toBeNull();
 	});
-	it("does not run cancelled or replaced job attempts, and validates extraction payloads", async () => {
-		const job = await mocks.repository.create({
-			type: "extract_embedding_batch",
-			status: "in_progress",
-			payload: {},
-		});
-		await mocks.repository.requestCancellation(job.id);
-		await processEmbeddingBatchJob(job);
-		expect(mocks.extract).not.toHaveBeenCalled();
-		await database
-			.update(activeRuns)
-			.set({ attemptCount: 1, cancelRequestedAt: null })
-			.where(eq(activeRuns.id, job.id));
-		await processEmbeddingBatchJob(job);
-		expect(mocks.extract).not.toHaveBeenCalled();
-		await expect(
-			processEmbeddingBatchJob({ ...job, payload: { cursor: "invalid-id" } }),
-		).rejects.toThrow();
+	it("never migrates a live Gemma attempt or a cancelled job", async () => {
+		for (const status of ["in_progress", "cancelled"] as const) {
+			const job = await mocks.repository.create({
+				type: "extract_embedding_batch",
+				status,
+				payload: {},
+			});
+			await migrateSavedBatches(database);
+			expect(await mocks.repository.findById(job.id)).toMatchObject({
+				status,
+				type: "extract_embedding_batch",
+			});
+		}
 	});
 	it("retrieves active, current visual neighbors across sources without the anchor", async () => {
 		await store.upsert(record(ids[0], vector(1)));
@@ -624,149 +614,23 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		await expect(store.upsert(record(ids[1], vector(0)))).rejects.toThrow();
 	});
 
-	it("rolls back a legacy vector and cursor if the checkpoint expires after writing", async () => {
+	it("retains a finished cursor and failure count without rescheduling the prefix", async () => {
 		const job = await mocks.repository.create({
 			type: "extract_embedding_batch",
 			mediaSourceId: sourceId,
-			status: "in_progress",
-			payload: { mediaSourceId: sourceId },
-		});
-		mocks.extract.mockImplementation(
-			async (
-				source: string,
-				id: string,
-				force: boolean,
-				owner: VectorJobAttempt,
-			) => {
-				await store.upsert(record(id, vector(1)), owner);
-				const output = owner.output;
-				if (!output?.write) throw new Error("Expected a staged vector");
-				const write = output.write;
-				output.write = async (tx, queue) => {
-					await write(tx, queue);
-					await requireJobTransaction(tx)
-						.update(activeRuns)
-						.set({ leaseExpiresAt: new Date(0) });
-				};
+			payload: {
+				force: true,
+				processed: 2,
+				failed: 1,
+				cursor: "ffffffff-ffff-4fff-bfff-ffffffffffff",
 			},
-		);
-		await processEmbeddingBatchJob(job);
-		expect(mocks.extract).toHaveBeenCalledOnce();
-		expect(await store.get(ids[0])).toBeNull();
+		});
+		await migrateSavedBatches(database);
 		expect(await mocks.repository.findById(job.id)).toMatchObject({
-			payload: { processed: 0, failed: 0 },
+			type: "batch_embedding_parent",
+			status: "failed",
+			payload: { itemized: true, total: 3, processed: 2, failed: 1 },
 		});
-	});
-
-	it("rolls back a failed vector and continues to the next item", async () => {
-		mocks.extract.mockImplementation(
-			async (
-				source: string,
-				id: string,
-				force: boolean,
-				owner: VectorJobAttempt,
-			) => {
-				await store.upsert(record(id, vector(1)), owner);
-				if (id === ids[0] && owner.output) {
-					const write = owner.output.write;
-					owner.output.write = async (tx, queue) => {
-						await write?.(tx, queue);
-						throw new Error("rejected vector");
-					};
-				}
-			},
-		);
-		const job = await mocks.repository.create({
-			type: "extract_embedding_batch",
-			mediaSourceId: sourceId,
-			status: "in_progress",
-			payload: { mediaSourceId: sourceId, force: true },
-		});
-		await expect(processEmbeddingBatchJob(job)).rejects.toThrow(
-			"1 EmbeddingGemma",
-		);
-		expect(await store.get(ids[0])).toBeNull();
-		expect(await store.get(ids[1])).not.toBeNull();
-	});
-	it("runs a scoped batch and retries failed videos without losing its AI job payload", async () => {
-		mocks.extract.mockImplementation(async (source: string, id: string) => {
-			if (id === ids[1]) throw new Error("Inference unavailable");
-			await store.upsert(record(id, vector(1)));
-		});
-		const job = await mocks.repository.create({
-			type: "extract_embedding_batch",
-			mediaSourceId: sourceId,
-			status: "in_progress",
-			payload: { mediaSourceId: sourceId },
-		});
-		await expect(processEmbeddingBatchJob(job)).rejects.toThrow(
-			"1 EmbeddingGemma",
-		);
-		expect(mocks.info).toHaveBeenCalledWith(
-			expect.objectContaining({
-				jobId: job.id,
-				processed: 0,
-				failed: 0,
-				total: 2,
-			}),
-			"EmbeddingGemma 2 batch started",
-		);
-		expect(mocks.info).toHaveBeenCalledWith(
-			expect.objectContaining({
-				jobId: job.id,
-				mediaId: ids[0],
-				processed: 1,
-				failed: 0,
-				total: 2,
-				durationMs: expect.any(Number),
-			}),
-			"EmbeddingGemma 2 batch progress",
-		);
-		expect(mocks.info).toHaveBeenCalledWith(
-			expect.objectContaining({
-				jobId: job.id,
-				mediaId: ids[1],
-				processed: 1,
-				failed: 1,
-				total: 2,
-			}),
-			"EmbeddingGemma 2 batch progress",
-		);
-		expect(mocks.error).toHaveBeenCalledWith(
-			expect.objectContaining({
-				jobId: job.id,
-				processed: 1,
-				failed: 1,
-				total: 2,
-			}),
-			"EmbeddingGemma 2 batch failed",
-		);
-		expect(
-			await countEmbeddingTargets({ mediaSourceId: sourceId, force: false }),
-		).toBe(1);
-		mocks.extract.mockImplementation(async (source: string, id: string) =>
-			store.upsert(record(id, vector(1))),
-		);
-		const retry = await mocks.repository.findById(job.id);
-		await processEmbeddingBatchJob(retry);
-		expect(mocks.info).toHaveBeenCalledWith(
-			expect.objectContaining({
-				jobId: job.id,
-				processed: 1,
-				failed: 0,
-				total: 1,
-				durationMs: expect.any(Number),
-			}),
-			"EmbeddingGemma 2 indexing completed",
-		);
-		expect(
-			await countEmbeddingTargets({ mediaSourceId: sourceId, force: false }),
-		).toBe(0);
-		expect(await countEmbeddingTargets({ force: false })).toBe(1);
-		expect(mocks.publishJob).toHaveBeenCalledWith(
-			"job-progress",
-			expect.objectContaining({ jobId: job.id, processed: 1, total: 1 }),
-		);
 	});
 	it("includes active videos and filters archived media before applying the recommendation limit", async () => {
 		await store.upsert(record(ids[0], vector(1)));

@@ -1,3 +1,4 @@
+import * as guard from "@solid-imager/backend/jobs/claim-guard";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -183,7 +184,7 @@ oracleProperty({
 			const job = await claim();
 			const link = fs.link.bind(fs),
 				unlink = fs.unlink.bind(fs),
-				update = JobRepository.update.bind(JobRepository);
+				update = guard.checkpointJob;
 			let published = "";
 			vi.spyOn(fs, "link").mockImplementation(async (from, to) => {
 				if (action === "unsupported" && !stopped) {
@@ -198,9 +199,9 @@ oracleProperty({
 				await unlink(file);
 				if (["unlink", "replace"].includes(action) && !stopped) interrupt();
 			});
-			vi.spyOn(JobRepository, "update").mockImplementation(async (...args) => {
+			vi.spyOn(guard, "checkpointJob").mockImplementation(async (...args) => {
 				await update(...args);
-				const next = args[1].payload;
+				const next = args[1];
 				if (
 					action === "cursor" &&
 					!stopped &&
@@ -217,14 +218,16 @@ oracleProperty({
 						return interrupt();
 					},
 				);
-			if (action === "finished") await processDownloadJob(job);
+			if (action === "finished") await processDownloadJob(job, {});
 			else if (action === "unsupported") {
-				await expect(processDownloadJob(job)).rejects.toThrow(
+				await expect(processDownloadJob(job, {})).rejects.toThrow(
 					"allows hard links",
 				);
 				expect(await ServerMediaStorage.scanDirectory(dir)).toEqual([]);
 			} else
-				await expect(processDownloadJob(job)).rejects.toThrow("interrupted");
+				await expect(processDownloadJob(job, {})).rejects.toThrow(
+					"interrupted",
+				);
 			if (action === "terminal" || action === "fetch") {
 				await recoverMediaPublications();
 				expect(await fs.readdir(dir)).toHaveLength(1);
@@ -279,12 +282,12 @@ oracleProperty({
 			expect(next.id).toBe(job.id);
 			expect(next.attemptCount).toBe(2);
 			if (action === "replace") {
-				await expect(processDownloadJob(next)).rejects.toThrow(
+				await expect(processDownloadJob(next, {})).rejects.toThrow(
 					"missing or replaced",
 				);
 				expect(await fs.readFile(published, "utf8")).toBe("replacement");
 			} else {
-				await processDownloadJob(next);
+				await processDownloadJob(next, {});
 				expect(await fs.readdir(dir)).toHaveLength(ugoira ? 1 : 2);
 			}
 			const saved = await rows();

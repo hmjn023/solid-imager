@@ -1,15 +1,11 @@
 import "@solid-imager/core/ark-config";
 import { type } from "arktype";
-import type { processMediaTicket } from "../jobs/media-tickets";
-import { isRecord } from "@solid-imager/core/utils";
-import { workerJobSchema } from "../jobs/job-payloads";
+
+import { workerJobSchema, type MediaTicketPlan } from "../jobs/job-payloads";
 import type { DeferredActions } from "@solid-imager/application/media";
 import type { Job, JobOutput } from "@solid-imager/core/jobs";
 import { RealtimeEventBus } from "../events/realtime-event-bus";
-import {
-	processAutoTaggingJob,
-	processBulkTaggingDispatchJob,
-} from "../jobs/tagging-jobs";
+
 import { logger } from "../logger";
 import { services } from "../service-registry";
 import {
@@ -19,36 +15,11 @@ import {
 
 import { mediaDeletionEffects } from "./media-deletion-effects";
 
-/** Thumbnail operations injected into job dispatch to avoid a direct module dependency. */
-export type ThumbnailJobHandlers = {
-	processThumbnailGenerationJob: (
-		job: Job,
-		output?: JobOutput,
-	) => Promise<void>;
-};
-
-let thumbnailJobHandlers: ThumbnailJobHandlers | undefined;
-
-/** Registers the thumbnail handlers required before thumbnail jobs or deletions run. */
-export function configureThumbnailJobHandlers(
-	handlers: ThumbnailJobHandlers,
-): void {
-	thumbnailJobHandlers = handlers;
-}
-
-function getThumbnailJobHandlers(): ThumbnailJobHandlers {
-	if (!thumbnailJobHandlers) {
-		throw new Error("Thumbnail job handlers have not been configured.");
-	}
-	return thumbnailJobHandlers;
-}
-
 /** Dispatches a job to its type-specific handler; most types require a media source ID. */
 export async function processJob(
 	job: Job,
-	signal?: AbortSignal,
-	output?: JobOutput,
-	runTicket?: typeof processMediaTicket,
+	signal: AbortSignal | undefined,
+	output: JobOutput,
 ) {
 	signal?.throwIfAborted();
 	const parsed = workerJobSchema(job);
@@ -61,107 +32,81 @@ export async function processJob(
 		parsed.throw();
 		throw new Error(parsed.summary);
 	}
-	if (
-		output &&
-		runTicket &&
-		"mediaPlan" in parsed &&
-		parsed.mediaPlan &&
-		(await runTicket(job, output, parsed.mediaPlan, signal))
-	)
-		return;
-	return parsed.execute({
-		async refreshDictionary() {
+	const ticket = async (plan: MediaTicketPlan) => {
+		const { processMediaTicket } = await import("../jobs/media-tickets");
+		await processMediaTicket(job, output, plan, signal);
+	};
+	switch (parsed.type) {
+		case "tag_dictionary_refresh": {
 			const { processTagDictionaryRefresh } =
 				await import("./tag-dictionary-service");
 			return processTagDictionaryRefresh(job);
-		},
-		async clusterCharacters() {
+		}
+		case "character_clustering": {
 			const { processCharacterClusteringJob } =
 				await import("./character-clustering-job-service");
 			return processCharacterClusteringJob(job, services.getJobRepository());
-		},
-		async prepareMedia(mediaId: string) {
-			const { MediaProcessingService } =
-				await import("./media-processing-service");
-			if (output && job.mediaSourceId) {
-				const { prepareMediaGuard } = await import("../jobs/media-guard");
-				const guard = await prepareMediaGuard(
-					job.mediaSourceId,
-					mediaId,
-					undefined,
-					isRecord(job.payload) ? job.payload.workRevision : undefined,
-				);
-				await MediaProcessingService.executeProcessMediaJob(job, output);
-				const save = output.write;
-				output.write = async (tx, queue) => {
-					await guard(tx);
-					await save?.(tx, queue);
-				};
-			} else await MediaProcessingService.executeProcessMediaJob(job);
-			return;
-		},
-		async submitImport() {
+		}
+		case "processMedia": {
+			const { mediaId, skipMetadataExtraction = false } = parsed.payload;
+			const targets: MediaTicketPlan["targets"] = [];
+			if (!skipMetadataExtraction) targets.push({ mediaId, kind: "metadata" });
+			targets.push({ mediaId, kind: "thumbnail" });
+			return ticket({
+				targets,
+				force: true,
+				ingestion: { skipMetadataExtraction },
+			});
+		}
+		case "import_register":
+		case "import_upload": {
 			const { replayImportSubmission } =
 				await import("./import-submission-retry");
-			return replayImportSubmission(job);
-		},
-		async download() {
+			return replayImportSubmission(job, output);
+		}
+		case "downloadImage": {
 			const { processDownloadJob } = await import("../jobs/download-jobs");
-			await processDownloadJob(job);
+			await processDownloadJob(job, output);
 			return;
-		},
-		async tagRegion(payload, sourceId) {
-			if (!output) throw new Error("Claimed output required");
+		}
+		case "region_tagging": {
 			const { prepareRegionTags } = await import("../jobs/region-tagging");
-			await prepareRegionTags(payload, sourceId, output);
-		},
-		async tag() {
-			await processAutoTaggingJob(job, output);
-			return;
-		},
-		async embed() {
+			return prepareRegionTags(parsed.payload, parsed.mediaSourceId, output);
+		}
+		case "auto_tagging": {
+			return ticket({
+				targets: [{ mediaId: parsed.payload.mediaId, kind: "tagging" }],
+				force: parsed.payload.force ?? false,
+			});
+		}
+		case "extract_embedding_vector": {
 			const { processEmbeddingExtractionJob } =
 				await import("../jobs/embedding-jobs");
 			await processEmbeddingExtractionJob(job, output);
 			return;
-		},
-		async embedBatch() {
-			const { processEmbeddingBatchJob } =
-				await import("../jobs/embedding-jobs");
-			await processEmbeddingBatchJob(job, signal);
+		}
+		case "extract_ccip_vector": {
+			return ticket({
+				targets: [{ mediaId: parsed.payload.mediaId, kind: "ccip" }],
+				force: parsed.payload.force,
+			});
+		}
+		case "generate_thumbnail": {
+			return ticket({
+				targets: [{ mediaId: parsed.payload.mediaId, kind: "thumbnail" }],
+				force: true,
+			});
+		}
+		case "source_export": {
+			await processSourceExportJob(job, output, signal);
 			return;
-		},
-		async extractCcip() {
-			const { processCcipExtractionJob } = await import("../jobs/ccip-jobs");
-			await processCcipExtractionJob(job, output);
-			return;
-		},
-		async dispatchTags() {
-			await processBulkTaggingDispatchJob(job, output);
-			return;
-		},
-		async dispatchCcip() {
-			const { processBatchCcipDispatchJob } = await import("../jobs/ccip-jobs");
-			await processBatchCcipDispatchJob(job, signal, output);
-			return;
-		},
-		async thumbnail() {
-			if (output)
-				await getThumbnailJobHandlers().processThumbnailGenerationJob(
-					job,
-					output,
-				);
-			else await getThumbnailJobHandlers().processThumbnailGenerationJob(job);
-			return;
-		},
-		async exportSource() {
-			await processSourceExportJob(job, output);
-			return;
-		},
-		async restoreSource() {
-			return processSourceRestoreJob(job);
-		},
-	});
+		}
+		case "source_restore": {
+			return processSourceRestoreJob(job, output);
+		}
+		default:
+			return parsed satisfies never;
+	}
 }
 
 async function dispatchDeferredJobs(groups: DeferredActions["jobs"]) {

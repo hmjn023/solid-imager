@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import {
 	importWorkOwner,
+	enqueueInference,
 	type Job,
 	type JobOutput,
 } from "@solid-imager/core/jobs";
@@ -20,7 +21,7 @@ import { services } from "../service-registry";
 import { lockCurrentJob } from "./claim-guard";
 import type { MediaTicketPlan } from "./job-payloads";
 import { mediaTask, prepare } from "./media-tasks";
-import { MediaConfigurationChangedError, shouldRetryJob } from "./job-retry";
+import { MediaConfigurationChangedError } from "./job-retry";
 
 // A ticket fixes batch membership and carries the existing cancellation/progress contract.
 // Computation, input snapshots and publication are shared with standalone media tasks.
@@ -30,8 +31,9 @@ export async function processMediaTicket(
 	plan: MediaTicketPlan,
 	signal?: AbortSignal,
 ) {
-	if (!job.claimToken || !job.mediaSourceId) return false;
-	const { targets, force, grouped = false, ingestion } = plan;
+	if (!job.claimToken || !job.mediaSourceId)
+		throw new Error("Claimed media ticket required");
+	const { targets, force, ingestion } = plan;
 	const config = () => services.getConfigService().getConfig();
 	const token = job.claimToken;
 	const sourceId = job.mediaSourceId;
@@ -39,7 +41,7 @@ export async function processMediaTicket(
 	const cleanups: (() => Promise<void>)[] = [];
 	const outputs: { claim: MediaProcessingClaim; result: JobOutput }[] = [];
 	const claims: MediaProcessingClaim[] = [];
-	const errors: unknown[] = [];
+
 	let metadataError: string | undefined;
 	let thumbnailError: string | undefined;
 	const scope = and(
@@ -93,7 +95,6 @@ export async function processMediaTicket(
 		},
 	};
 
-	const progress = !!job.parentId && !owner;
 	const busy = new Error("Media task already claimed");
 	const claimTasks = async (tasks: MediaTicketPlan["targets"]) => {
 		const mediaId = tasks[0]?.mediaId;
@@ -141,20 +142,11 @@ export async function processMediaTicket(
 			}
 		}
 	};
-	// Only ingestion pairs tasks for one image. Grouped CCIP jobs must
-	// retain independent claims and partial success for different images.
-	const ordered = targets.toSorted((a, b) =>
-		a.mediaId.localeCompare(b.mediaId),
-	);
-	if (ingestion) claims.push(...(await claimTasks(ordered)));
-	for (const [index, target] of ordered.entries()) {
+	claims.push(...(await claimTasks(targets)));
+	for (const [index, target] of targets.entries()) {
 		signal?.throwIfAborted();
-		let current = ingestion ? claims[index] : undefined;
+		const current = claims[index];
 		try {
-			if (!current) {
-				[current] = await claimTasks([target]);
-				claims.push(current);
-			}
 			const result: JobOutput = {};
 			const cleanup = await prepare(current, result, undefined, force);
 			if (cleanup) cleanups.push(cleanup);
@@ -182,115 +174,81 @@ export async function processMediaTicket(
 				thumbnailError = error instanceof Error ? error.message : String(error);
 				continue;
 			}
-			errors.push(error);
-			if (!grouped) break;
+			throw error;
 		}
 	}
-	const failure =
-		errors.length > 1
-			? new AggregateError(errors, "CCIP member extraction failed")
-			: errors[0];
-	if (progress && (!errors.length || !shouldRetryJob(job, failure))) {
-		output.progress = grouped
-			? { processed: outputs.length, failed: errors.length }
-			: { processed: errors.length ? 0 : 1, failed: errors.length ? 1 : 0 };
-	}
-	if (!errors.length || grouped) {
-		const checkTask = (task: MediaProcessingClaim["input"]["task"]) => {
-			if (
-				!isDeepStrictEqual(
-					mediaTaskSchema.assert(mediaTask(task.kind, config())),
-					task,
-				)
+	const checkTask = (task: MediaProcessingClaim["input"]["task"]) => {
+		if (
+			!isDeepStrictEqual(
+				mediaTaskSchema.assert(mediaTask(task.kind, config())),
+				task,
 			)
-				throw new MediaConfigurationChangedError(
-					"Processing configuration changed",
-				);
-		};
-		if (!ingestion && !grouped && !errors.length && outputs.length === 1) {
-			const { claim, result } = outputs[0];
-			if (result.write)
-				output.media.ai = {
-					claim,
-					write: result.write,
-					verify: () => checkTask(claim.input.task),
-				};
-		}
-		output.write = async (transaction, queue) => {
-			const tx = requireJobTransaction(transaction);
-			for (const { claim, result } of outputs) {
-				const { task } = claim.input;
-				const checkConfiguration = () => checkTask(task);
-				let done = false;
-				try {
-					checkConfiguration();
-					done = await withJobExecutor(tx, () =>
-						repo.complete(claim, async (handle) => {
-							checkConfiguration();
-							await result.write?.(handle, queue);
-							checkConfiguration();
-						}),
-					);
-				} catch (error) {
-					// Only a filesystem failure in the thumbnail savepoint is optional.
-					// Claim loss, input changes and database failures must still roll back the job.
-					if (
-						!ingestion ||
-						task.kind !== "thumbnail" ||
-						claim.input.mediaType === "video" ||
-						!isRecord(error) ||
-						typeof error.syscall !== "string" ||
-						![
-							"rename",
-							"link",
-							"open",
-							"unlink",
-							"stat",
-							"lstat",
-							"write",
-						].includes(error.syscall)
-					)
-						throw error;
-					thumbnailError =
-						error instanceof Error ? error.message : error.syscall;
-					result.afterCommit = undefined;
-					continue;
-				}
-				if (!done) {
-					if (!grouped || !output.progress)
-						throw new Error("Media claim superseded");
-					output.progress.processed--;
-					output.progress.failed++;
-				}
-			}
-			if (ingestion) {
-				const input = claims[0].input;
-				if (input.mediaType !== "image" && input.mediaType !== "video") return;
-				const settings = config().jobs;
-				const types = [
-					...(settings.enableAutoTagging && !ingestion.skipMetadataExtraction
-						? ["auto_tagging"]
-						: []),
-					...(settings.enableAutoEmbeddingExtraction
-						? ["extract_embedding_vector"]
-						: []),
-					...(settings.enableAutoCcipExtraction ? ["extract_ccip_vector"] : []),
-				];
-				for (const type of types)
-					await queue.createIfUnique(
-						{
-							type,
-							mediaSourceId: sourceId,
-							payload: { mediaId: input.mediaId },
-						},
-						owner,
-					);
-			}
-		};
-		output.afterCommit = () => {
-			for (const item of outputs) item.result.afterCommit?.();
-		};
+		)
+			throw new MediaConfigurationChangedError(
+				"Processing configuration changed",
+			);
+	};
+	if (!ingestion && outputs.length === 1) {
+		const { claim, result } = outputs[0];
+		if (result.write)
+			output.media.ai = {
+				claim,
+				write: result.write,
+				verify: () => checkTask(claim.input.task),
+			};
 	}
-	if (errors.length) throw failure;
-	return true;
+	output.write = async (transaction, queue) => {
+		const tx = requireJobTransaction(transaction);
+		for (const { claim, result } of outputs) {
+			const { task } = claim.input;
+			const checkConfiguration = () => checkTask(task);
+			let done = false;
+			try {
+				checkConfiguration();
+				done = await withJobExecutor(tx, () =>
+					repo.complete(claim, async (handle) => {
+						checkConfiguration();
+						await result.write?.(handle, queue);
+						checkConfiguration();
+					}),
+				);
+			} catch (error) {
+				// Only a filesystem failure in the thumbnail savepoint is optional.
+				// Claim loss, input changes and database failures must still roll back the job.
+				if (
+					!ingestion ||
+					task.kind !== "thumbnail" ||
+					claim.input.mediaType === "video" ||
+					!isRecord(error) ||
+					typeof error.syscall !== "string" ||
+					![
+						"rename",
+						"link",
+						"open",
+						"unlink",
+						"stat",
+						"lstat",
+						"write",
+					].includes(error.syscall)
+				)
+					throw error;
+				thumbnailError = error instanceof Error ? error.message : error.syscall;
+				result.afterCommit = undefined;
+				continue;
+			}
+			if (!done) throw new Error("Media claim superseded");
+		}
+		if (ingestion)
+			await enqueueInference(
+				queue,
+				config().jobs,
+				claims[0].input,
+				ingestion.skipMetadataExtraction,
+				owner,
+			);
+	};
+	output.afterCommit = () => {
+		for (const item of outputs) item.result.afterCommit?.();
+	};
+	return;
 }

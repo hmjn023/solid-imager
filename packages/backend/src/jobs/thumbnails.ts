@@ -2,35 +2,16 @@ import { uuidSchema } from "@solid-imager/core/primitives";
 import type { DrizzleExecutor } from "@solid-imager/db";
 import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+
 import path from "node:path";
-import {
-	generateThumbnailJobPayloadSchema,
-	type ThumbnailSize,
-} from "@solid-imager/core/thumbnails";
-import {
-	readImportBatch,
-	type Job,
-	type JobOutput,
-} from "@solid-imager/core/jobs";
+import { type ThumbnailSize } from "@solid-imager/core/thumbnails";
+
 import type { Media } from "@solid-imager/core/media";
-import { notifyJob, notifySource } from "../events/state-notifications";
+import { notifyJob } from "../events/state-notifications";
 import { ImageProcessor } from "../processing/image-processor";
 import { MediaRepository, DrizzleSourceRepository } from "../db/repositories";
 import { resolveThumbnailDirectory } from "../runtime-paths";
 import { services } from "../service-registry";
-
-type Publication = Awaited<
-	ReturnType<typeof import("./media-guard").preparePublication>
->;
-async function publicationFor(
-	job: Job | undefined,
-	media: Pick<Media, "id" | "filePath">,
-) {
-	if (!job) return;
-	const { preparePublication } = await import("./media-guard");
-	return preparePublication(job, media.id, media.filePath);
-}
 
 const sourceRepo = DrizzleSourceRepository;
 
@@ -39,9 +20,8 @@ export const THUMBNAIL_SIZE_SMALL = 256 as const;
 export const THUMBNAIL_SIZE_LARGE = 512 as const;
 const DEFAULT_THUMBNAIL_SIZE = THUMBNAIL_SIZE_LARGE;
 const DEFAULT_THUMBNAIL_QUALITY = 80;
-const ENQUEUE_CONCURRENCY = 25;
+
 const FILE_CHECK_CONCURRENCY = 50;
-const thumbnailRenders = new Map<string, Promise<void>>();
 
 type ThumbnailQueueGlobal = typeof globalThis & {
 	__THUMBNAIL_QUEUE_IN_FLIGHT__?: Map<string, Promise<void>>;
@@ -150,76 +130,10 @@ export async function thumbnailExists(
 	}
 }
 
-/**
- * Generates a thumbnail for the specified media item.
- * The thumbnail is resized, converted to WebP format, and saved to the cache directory.
- * @param {Media} media - The media object from the database.
- * @param {string} sourcePath - The absolute path to the media source directory.
- * @returns {Promise<void>} A promise that resolves when the thumbnail has been generated.
- */
-export async function generateThumbnail(
-	media: Pick<Media, "id" | "filePath">,
-	sourcePath: string,
-	mediaSourceId: string,
-	job?: Job,
-): Promise<void> {
-	const publication = await publicationFor(job, media);
-	const inputPath = path.join(sourcePath, media.filePath);
-	await generateThumbnailAtSize(
-		inputPath,
-		mediaSourceId,
-		media.id,
-		THUMBNAIL_SIZE_LARGE,
-		publication,
-	);
-	await generateThumbnailAtSize(
-		getThumbnailPath(mediaSourceId, media.id, THUMBNAIL_SIZE_LARGE),
-		mediaSourceId,
-		media.id,
-		THUMBNAIL_SIZE_SMALL,
-		publication,
-	);
-}
-
 function inputRevision(stats: Stats): string {
 	return [stats.dev, stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(
 		":",
 	);
-}
-
-async function generateThumbnailAtSize(
-	inputPath: string,
-	mediaSourceId: string,
-	mediaId: string,
-	size: ThumbnailSize,
-	publication?: Publication,
-): Promise<void> {
-	const inputBefore = await fs.stat(inputPath);
-	const storageConfig = getStorageConfig();
-	const outputPath = getThumbnailPath(mediaSourceId, mediaId, size);
-	// Import and AI can request the same video frame before either has published it.
-	const key = JSON.stringify([
-		publication?.token,
-		inputPath,
-		inputRevision(inputBefore),
-		outputPath,
-		size,
-		storageConfig.thumbnailSize,
-		storageConfig.thumbnailQuality,
-	]);
-	const existing = thumbnailRenders.get(key);
-	if (existing) return existing;
-
-	const rendering = publishThumbnail(
-		inputPath,
-		inputBefore,
-		outputPath,
-		size,
-		storageConfig,
-		publication,
-	).finally(() => thumbnailRenders.delete(key));
-	thumbnailRenders.set(key, rendering);
-	return rendering;
 }
 
 async function renderThumbnail(
@@ -243,106 +157,6 @@ async function renderThumbnail(
 			storageConfig.thumbnailQuality,
 		);
 	}
-}
-
-async function publishThumbnail(
-	inputPath: string,
-	inputBefore: Stats,
-	outputPath: string,
-	size: ThumbnailSize,
-	storageConfig: ReturnType<typeof getStorageConfig>,
-	publication?: Publication,
-): Promise<void> {
-	await fs.mkdir(path.dirname(outputPath), { recursive: true });
-	const temporaryPath = `${outputPath}.${randomUUID()}.webp`;
-	try {
-		await renderThumbnail(inputPath, temporaryPath, size, storageConfig);
-		const inputAfter = await fs.stat(inputPath);
-		if (inputRevision(inputBefore) !== inputRevision(inputAfter)) {
-			throw new Error(
-				"Media changed during thumbnail generation; retry the operation",
-			);
-		}
-		// Preserve the input generation even if it changes between this check and rename.
-		await fs.utimes(temporaryPath, inputBefore.atime, inputBefore.mtime);
-		// Readers, including AI inference, must never see a partly written thumbnail.
-		const rename = async () => {
-			if (
-				inputRevision(inputBefore) !== inputRevision(await fs.stat(inputPath))
-			)
-				throw new Error("Media changed before thumbnail publication");
-			await fs.rename(temporaryPath, outputPath);
-		};
-		if (publication) await publication.publish(rename);
-		else await rename();
-	} finally {
-		await fs.rm(temporaryPath, { force: true });
-	}
-}
-
-export async function generateThumbnailForMedia(
-	mediaSourceId: string,
-	mediaId: string,
-	size: ThumbnailSize,
-	job?: Job,
-): Promise<void> {
-	if (!job && services.getJobRepository?.().requestMediaProcessing) {
-		const { ensureMediaOutput } = await import("./media-tasks");
-		await ensureMediaOutput(mediaSourceId, mediaId, "thumbnail");
-		return;
-	}
-	const [source, media] = await Promise.all([
-		sourceRepo.findById(mediaSourceId),
-		MediaRepository.findById(mediaId),
-	]);
-	if (
-		source?.type !== "local" ||
-		!media ||
-		media.mediaSourceId !== mediaSourceId
-	) {
-		throw new Error("Media or local source not found");
-	}
-	const sourcePath = (source.connectionInfo as { path?: string }).path;
-	if (!sourcePath) {
-		throw new Error("Local source path is missing");
-	}
-
-	const publication = await publicationFor(job, media);
-	const originalPath = path.join(sourcePath, media.filePath);
-	if (size === THUMBNAIL_SIZE_SMALL) {
-		const largePath = getThumbnailPath(
-			mediaSourceId,
-			mediaId,
-			THUMBNAIL_SIZE_LARGE,
-		);
-		if (
-			!(await thumbnailExists(mediaSourceId, mediaId, THUMBNAIL_SIZE_LARGE))
-		) {
-			await generateThumbnailAtSize(
-				originalPath,
-				mediaSourceId,
-				mediaId,
-				THUMBNAIL_SIZE_LARGE,
-				publication,
-			);
-		}
-		await generateThumbnailAtSize(
-			largePath,
-			mediaSourceId,
-			mediaId,
-			THUMBNAIL_SIZE_SMALL,
-			publication,
-		);
-		return;
-	}
-
-	await generateThumbnailAtSize(
-		originalPath,
-		mediaSourceId,
-		mediaId,
-		THUMBNAIL_SIZE_LARGE,
-		publication,
-	);
 }
 
 /**
@@ -394,7 +208,6 @@ export async function generateThumbnailsForSource(
 		return { count: 0 };
 	}
 
-	const jobRepo = services.getJobRepository();
 	const { queueFixedBatch } = await import("../services/ai-batch-targets");
 	const { getExecutor } = await import("../db/executor");
 	const fixed = await queueFixedBatch(getExecutor(), {
@@ -403,71 +216,14 @@ export async function generateThumbnailsForSource(
 		ids: targets.map((t) => t.id),
 		size: options.size,
 	});
-	if (fixed) {
-		if (!fixed.total) return { count: 0 };
-		notifyJob("job-progress", {
-			jobId: fixed.id,
-			created: true,
-			processed: 0,
-			total: fixed.total,
-		});
-		return { count: fixed.total, jobId: fixed.id };
-	}
-	const parent = await jobRepo.create({
-		type: "thumbnail_generation_parent",
-		mediaSourceId,
-		status: "in_progress",
-		payload: {
-			total: targets.length,
-			processed: 0,
-			failed: 0,
-			mediaSourceId,
-		},
-	});
-
+	if (!fixed.total) return { count: 0 };
 	notifyJob("job-progress", {
-		jobId: parent.id,
+		jobId: fixed.id,
 		created: true,
 		processed: 0,
-		total: targets.length,
+		total: fixed.total,
 	});
-	let count = 0;
-	try {
-		for (let index = 0; index < targets.length; index += ENQUEUE_CONCURRENCY) {
-			const chunk = targets.slice(index, index + ENQUEUE_CONCURRENCY);
-			const created = await Promise.all(
-				chunk.map((media) =>
-					jobRepo.createIfUnique({
-						type: "generate_thumbnail",
-						mediaSourceId,
-						parentId: parent.id,
-						payload: { mediaId: media.id, size: options.size },
-					}),
-				),
-			);
-			count += created.filter(Boolean).length;
-		}
-
-		const currentProgress = await jobRepo.setBatchTotal(parent.id, count);
-		if (count === 0) {
-			await finalizeThumbnailParent(parent.id, currentProgress);
-			return { count: 0 };
-		}
-		if (currentProgress.processed + currentProgress.failed >= count) {
-			await finalizeThumbnailParent(parent.id, {
-				...currentProgress,
-				total: count,
-			});
-		}
-		return { count, jobId: parent.id };
-	} catch (error) {
-		await jobRepo.update(parent.id, { status: "failed" });
-		notifyJob("job-failed", {
-			jobId: parent.id,
-			error: "Thumbnail scheduling failed",
-		});
-		throw error;
-	}
+	return { count: fixed.total, jobId: fixed.id };
 }
 
 async function filterMissingThumbnails(
@@ -506,112 +262,19 @@ export async function queueThumbnailGeneration(
 		await existing;
 		return;
 	}
-	const repo = services.getJobRepository();
-	const queued = (
-		repo.requestMediaProcessing
-			? repo.requestMediaProcessing(mediaSourceId, mediaId, {
-					thumbnailOnly: true,
-					refresh: true,
-				})
-			: repo.createIfUnique({
-					type: "generate_thumbnail",
-					mediaSourceId,
-					payload: { mediaId, size },
-				})
-	)
+	const queued = import("./media-tasks")
+		.then(({ requestMediaProcessing }) =>
+			requestMediaProcessing(mediaSourceId, mediaId, {
+				thumbnailOnly: true,
+				refresh: true,
+			}),
+		)
 		.then(() => undefined)
 		.finally(() => thumbnailQueueInFlight.delete(key));
 	thumbnailQueueInFlight.set(key, queued);
 	await queued;
 }
 
-export async function processThumbnailGenerationJob(
-	job: Job,
-	output?: JobOutput,
-): Promise<void> {
-	const payload = generateThumbnailJobPayloadSchema.assert(job.payload);
-	if (!job.mediaSourceId) {
-		throw new Error("Thumbnail generation job is missing mediaSourceId");
-	}
-
-	try {
-		await generateThumbnailForMedia(
-			job.mediaSourceId,
-			payload.mediaId,
-			payload.size,
-			output ? job : undefined,
-		);
-		const source = job.mediaSourceId;
-		const notify = () =>
-			notifySource(source, "thumbnail-generated", {
-				mediaId: payload.mediaId,
-				size: payload.size,
-				timestamp: new Date().toISOString(),
-			});
-		notify();
-		if (output) {
-			if (job.parentId && !readImportBatch(job))
-				output.progress = { processed: 1, failed: 0 };
-		} else {
-			await updateThumbnailParentProgress(job, true);
-		}
-	} catch (error) {
-		if (!output) await updateThumbnailParentProgress(job, false);
-		throw error;
-	}
-}
-
-async function updateThumbnailParentProgress(
-	job: Job,
-	succeeded: boolean,
-): Promise<void> {
-	if (!job.parentId) {
-		return;
-	}
-	const jobRepo = services.getJobRepository();
-	const progress = await jobRepo.recordBatchChildOutcome(
-		job.parentId,
-		job.id,
-		job.attemptCount ?? 0,
-		succeeded ? 1 : 0,
-		succeeded ? 0 : 1,
-		job.claimToken,
-	);
-	if (!progress) {
-		return;
-	}
-	notifyJob("job-progress", {
-		jobId: job.parentId,
-		processed: progress.processed,
-		total: progress.total,
-	});
-	if (progress.processed + progress.failed < progress.total) {
-		return;
-	}
-	await finalizeThumbnailParent(job.parentId, progress);
-}
-
-async function finalizeThumbnailParent(
-	parentId: string,
-	progress: { processed: number; failed: number; total: number },
-): Promise<void> {
-	const jobRepo = services.getJobRepository();
-	const status = await jobRepo.finishBatch(parentId);
-	if (!status) return;
-	if (status === "failed") {
-		notifyJob("job-failed", {
-			jobId: parentId,
-			error: `${progress.failed} batch item(s) failed`,
-		});
-	} else if (status === "completed") {
-		notifyJob("job-completed", {
-			jobId: parentId,
-			message: "Batch completed",
-		});
-	}
-}
-
-// Render both sizes privately. Only the current revision may rename them under the media lock.
 export async function stageThumbnails(
 	input: string,
 	sourceId: string,

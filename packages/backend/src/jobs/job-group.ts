@@ -1,3 +1,4 @@
+import { executeAttempt } from "./attempt";
 import type {
 	Job,
 	JobAttemptOutcome,
@@ -45,9 +46,10 @@ type Handlers = {
 	notify: (job: Job, output: JobOutput, notifyParent: boolean) => Promise<void>;
 };
 
-// One inference at a time per pool slot. Bound buffered results independently
+// A slot runs one job or a group sharing a lease token. Only successful
+// multi-image groups can combine commits. Bound buffered output independently
 // from admission so a slow model publishes progress after each image.
-export async function executeAiGroup(
+export async function executeJobGroup(
 	group: Job[],
 	repo: RunWorker,
 	handlers: Handlers,
@@ -63,33 +65,29 @@ export async function executeAiGroup(
 			{ controller: new AbortController(), output: {} },
 		]),
 	);
-	let renewing: Promise<void> | undefined;
-	const timer = setInterval(() => {
-		if (renewing) return;
-		renewing = Promise.allSettled(
+	const heartbeat = async () => {
+		const results = await Promise.allSettled(
 			[...live].map(async ([job, { controller, output }]) => {
+				if (controller.signal.aborted) return;
 				if (
 					await repo.renewLease(job.id, job.attemptCount ?? 0, job.claimToken)
 				)
 					await output.media?.heartbeat();
-				else controller.abort(new Error("AI claim lost"));
+				else controller.abort(new Error("Job lease lost or cancelled"));
 			}),
-		)
-			.then((results) => {
-				for (const result of results)
-					if (result.status === "rejected")
-						logger.error({ err: result.reason }, "AI heartbeat failed");
-			})
-			.finally(() => {
-				renewing = undefined;
-			});
-	}, heartbeatMs);
+		);
+		for (const result of results)
+			if (result.status === "rejected")
+				logger.error({ err: result.reason }, "Job heartbeat failed");
+	};
 	const cleanup = async (job: Job) => {
 		const state = live.get(job);
 		live.delete(job);
 		await state?.output.media
 			?.cleanup()
-			.catch((err) => logger.warn({ err, jobId: job.id }, "AI cleanup failed"));
+			.catch((err) =>
+				logger.warn({ err, jobId: job.id }, "Job cleanup failed"),
+			);
 	};
 	const finished = async (job: Job) => {
 		const startedAt = live.get(job)?.startedAt;
@@ -126,41 +124,45 @@ export async function executeAiGroup(
 		}
 		lastCommit = performance.now();
 	};
-	try {
-		for (const job of group) {
-			const entry = live.get(job);
-			if (!entry) continue;
-			if (pending.some((item) => mediaKey(item.job) === mediaKey(job)))
-				await flush();
-			const { controller, output } = entry;
-			entry.startedAt = Date.now();
-			logger.info(
-				{
-					jobId: job.id,
-					type: job.type,
-					parentId: job.parentId,
-					isAiJob: true,
-				},
-				"Job started",
-			);
-			const outcome = await handlers.prepare(job, controller.signal, output);
-			if (outcome.status === "completed") {
-				pending.push({ job, output, result: outcome.result });
-				if (
-					pending.length >= MAX_COMMIT_ITEMS ||
-					performance.now() - lastCommit >= COMMIT_INTERVAL_MS
-				)
+	await executeAttempt({
+		heartbeat,
+		interval: heartbeatMs,
+		execute: async () => {
+			for (const job of group) {
+				const entry = live.get(job);
+				if (!entry) continue;
+				if (pending.some((item) => mediaKey(item.job) === mediaKey(job)))
 					await flush();
-			} else {
-				await flush();
-				await handlers.commit(job, outcome, output);
-				await finished(job);
+				const { controller, output } = entry;
+				entry.startedAt = Date.now();
+				logger.info(
+					{
+						jobId: job.id,
+						type: job.type,
+						parentId: job.parentId,
+						mediaSourceId: job.mediaSourceId,
+					},
+					"Job started",
+				);
+				const outcome = await handlers.prepare(job, controller.signal, output);
+				if (outcome.status === "completed") {
+					pending.push({ job, output, result: outcome.result });
+					if (
+						group.length === 1 ||
+						pending.length >= MAX_COMMIT_ITEMS ||
+						performance.now() - lastCommit >= COMMIT_INTERVAL_MS
+					)
+						await flush();
+				} else {
+					await flush();
+					await handlers.commit(job, outcome, output);
+					await finished(job);
+				}
 			}
-		}
-		await flush();
-	} finally {
-		clearInterval(timer);
-		await renewing;
-		for (const job of live.keys()) await cleanup(job);
-	}
+			await flush();
+		},
+		cleanup: async () => {
+			for (const job of live.keys()) await cleanup(job);
+		},
+	});
 }

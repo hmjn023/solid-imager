@@ -178,41 +178,7 @@ describe("Run services", () => {
 			leaseExpiresAt: null,
 		});
 	});
-
-	it("prevents duplicate batch progress when child result markers exist", async () => {
-		mockExecutor.execute.mockResolvedValueOnce({ rows: [] });
-
-		const progress = await repository.incrementProgress(
-			"11111111-1111-4111-8111-111111111110",
-			"11111111-1111-4111-8111-111111111111",
-			1,
-		);
-
-		expect(progress).toBeNull();
-		const query = extractSqlText(mockExecutor.execute.mock.calls[0]?.[0]);
-		expect(query).toContain("parentProcessed");
-		expect(query).toContain("parentFailed");
-	});
-
-	it("casts dynamic batch result marker keys to PostgreSQL text", async () => {
-		mockExecutor.execute.mockResolvedValueOnce({
-			rows: [{ payload: { processed: 25, failed: 0, total: 100 } }],
-		});
-
-		const progress = await repository.incrementProgress(
-			"11111111-1111-4111-8111-111111111110",
-			"11111111-1111-4111-8111-111111111111",
-			25,
-		);
-
-		expect(progress).toEqual({ processed: 25, failed: 0, total: 100 });
-		const query = extractSqlText(mockExecutor.execute.mock.calls[0]?.[0]);
-		expect(query).toContain("jsonb_build_object(");
-		expect(query).toContain("::text, true)");
-		expect(query).toContain("->>");
-	});
 });
-
 function extractSqlText(value: unknown, seen = new WeakSet<object>()): string {
 	if (typeof value === "string") {
 		return value;

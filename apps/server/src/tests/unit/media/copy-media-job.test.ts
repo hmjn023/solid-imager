@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateThumbnail } from "@solid-imager/backend/jobs/thumbnails";
+
 import { copyMediaRegions } from "@solid-imager/backend/services/region-transfer";
 import { MediaRepository } from "@solid-imager/backend/db/repositories";
 import { services } from "@solid-imager/backend/service-registry";
@@ -10,7 +10,7 @@ import {
 
 // Helper to capture jobs and processor
 let capturedJobs: any[] = [];
-const findCopy = vi.fn();
+
 let _capturedProcessor: ((job: any) => Promise<void>) | null = null;
 
 // Mock Job Manager
@@ -190,30 +190,6 @@ describe("Reproduction: Copy Media Job Type", () => {
 		services.registerConfigService(mockConfigService as any);
 
 		// Instantiate and Register MediaProcessingService
-		const { createMediaProcessingService } =
-			await import("@solid-imager/application/media-processing");
-		const mediaProcessingService = createMediaProcessingService({
-			transactionManager: { transaction: (work) => work(undefined) },
-			sourceRepo: mockSourceRepository as any,
-			mediaRepo: { ...MediaRepository, findById: findCopy },
-			tagRepo: mockTagRepo,
-			authorRepo: mockAuthorRepo,
-			characterRepo: mockCharRepo,
-			ipRepo: mockIpRepo,
-			projectRepo: mockProjectRepo,
-			jobRepo: mockJobRepo as any,
-			imageProcessor: mockImageProcessor as any,
-			mediaStorage: {} as any,
-			enableAutoTagging: false,
-			supportedExtensions: {
-				image: [".jpg", ".jpeg", ".png", ".webp"],
-				video: [".mp4", ".webm", ".mov"],
-				audio: [".mp3", ".wav"],
-			},
-			generateThumbnail: generateThumbnail as any,
-			publishSourceEvent: vi.fn() as any,
-		});
-		services.registerMediaProcessingService(mediaProcessingService);
 	});
 
 	afterEach(() => {
@@ -264,26 +240,10 @@ describe("Reproduction: Copy Media Job Type", () => {
 		expect(capturedJobs.length).toBeGreaterThan(0);
 		const job = capturedJobs[0];
 
-		// Check Job Type (This is what we are fixing, but assuming we want to test the EFFECT first)
-		// If the job type is wrong ("thumbnail"), the processor will skip it.
-
-		// 4. Manually trigger the processor
-		// The test invokes the processor directly instead of starting a worker.
-		// MediaService has already persisted the job through jobRepo.create.
-		// The test logic wants to verify that "If the job type is correct, generateThumbnail is called".
-		// So we can manually invoke MediaProcessingService.executeProcessMediaJob(job)
-
-		// But failing to see MediaProcessingService being used?
-		// MediaService.copyMedia calls jobRepo.create.
-		const { MediaProcessingService } =
-			await import("@solid-imager/backend/services/media-processing-service");
-		findCopy.mockResolvedValueOnce(result.media);
-		await MediaProcessingService.executeProcessMediaJob(job);
-		expect(findCopy).toHaveBeenCalledWith(result.media?.id);
-
-		// 5. Assert generateThumbnail was called
-		// If job type is "thumbnail", executeProcessMediaJob will return early and this will FAIL.
-		// If job type is "processMedia", it will call generateThumbnail.
-		expect(generateThumbnail).toHaveBeenCalled();
+		expect(job).toMatchObject({
+			type: "processMedia",
+			mediaSourceId: targetSourceId,
+			payload: { mediaId: result.media.id },
+		});
 	});
 });

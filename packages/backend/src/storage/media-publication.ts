@@ -1,4 +1,4 @@
-import fs from "node:fs/promises";
+import { fileIdentity, rememberPublication } from "./publication";
 import { and, eq, sql } from "drizzle-orm";
 import { publicationIntentSchema } from "@solid-imager/core/media";
 import type {
@@ -11,20 +11,6 @@ import { db } from "../db";
 import { getExecutor } from "../db/executor";
 import { logger } from "../logger";
 import { stageDeadline } from "./media-stage";
-
-// Hard-link and rename preserve these fields, but change ctime and the link count.
-export async function fileIdentity(file: string) {
-	const stat = await fs
-		.lstat(file, { bigint: true })
-		.catch((error: NodeJS.ErrnoException) => {
-			if (error.code !== "ENOENT") throw error;
-			return null;
-		});
-	if (!stat?.isFile() || stat.ino === 0n) return null;
-	return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.birthtimeNs].join(
-		":",
-	);
-}
 
 export async function publishWithJournal(
 	stageId: string | undefined,
@@ -71,6 +57,8 @@ export async function publishWithJournal(
 			await publishFile();
 			published = true;
 		});
+		if (published)
+			rememberPublication(recovery.sourceId, info.filePath, identity);
 	} catch (error) {
 		// A lost commit response leaves a recoverable row, never delete the destination.
 		if (!published)

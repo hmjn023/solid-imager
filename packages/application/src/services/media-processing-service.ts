@@ -8,7 +8,6 @@ import type {
 import type {
 	Transaction,
 	TransactionManager,
-	IImageProcessor,
 	IMediaStorage,
 } from "@solid-imager/core/ports";
 import type {
@@ -20,11 +19,8 @@ import type {
 import type { IAuthorRepository } from "@solid-imager/core/authors";
 import type { IIpRepository } from "@solid-imager/core/ips";
 import {
-	importWorkOwner,
 	type ImportWorkOwner,
 	type RunAdmission,
-	type Job,
-	type JobOutput,
 } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import {
@@ -33,7 +29,7 @@ import {
 } from "@solid-imager/core/sources";
 import type { TagRepository } from "@solid-imager/core/tags";
 import type { SourceEventPublisher } from "@solid-imager/core/events";
-import { isRecord } from "@solid-imager/core/utils";
+
 import type { IMediaProcessingService } from "../ports/media-processing-service";
 import type { ILogger } from "../ports/logger";
 
@@ -48,27 +44,17 @@ export type MediaProcessingServiceDeps = {
 	ipRepo: IIpRepository;
 	projectRepo: IProjectRepository;
 	jobRepo: RunAdmission;
-	imageProcessor: IImageProcessor;
 	mediaStorage: IMediaStorage;
 	logger?: ILogger;
-	enableAutoTagging: boolean;
-	enableAutoCcipExtraction?: boolean;
-	enableAutoEmbeddingExtraction?: boolean;
 	supportedExtensions: {
 		image: string[];
 		video: string[];
 		audio: string[];
 	};
-	generateThumbnail: (
-		media: { id: string; filePath: string },
-		sourcePath: string,
-		mediaSourceId: string,
-		job?: Job,
-	) => Promise<void>;
 	publishSourceEvent: SourceEventPublisher;
 };
 
-/** Registers media and processes jobs, including optional automatic tagging and CCIP extraction. */
+/** Registers media and requests processing. */
 class MediaProcessingServiceImpl implements IMediaProcessingService {
 	private readonly transactionManager: TransactionManager;
 	private readonly sourceRepo: SourceRepository;
@@ -79,13 +65,8 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 	private readonly ipRepo: IIpRepository;
 	private readonly projectRepo: IProjectRepository;
 	private readonly jobRepo: RunAdmission;
-	private readonly imageProcessor: IImageProcessor;
 	private readonly mediaStorage: IMediaStorage;
-	private enableAutoTagging: boolean;
-	private enableAutoCcipExtraction: boolean;
-	private enableAutoEmbeddingExtraction: boolean;
 	private readonly supportedExtensions: MediaProcessingServiceDeps["supportedExtensions"];
-	private readonly generateThumbnail: MediaProcessingServiceDeps["generateThumbnail"];
 	private readonly publishSourceEvent: SourceEventPublisher;
 	private readonly logger?: ILogger;
 
@@ -99,27 +80,10 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		this.ipRepo = deps.ipRepo;
 		this.projectRepo = deps.projectRepo;
 		this.jobRepo = deps.jobRepo;
-		this.imageProcessor = deps.imageProcessor;
 		this.mediaStorage = deps.mediaStorage;
-		this.enableAutoTagging = deps.enableAutoTagging;
-		this.enableAutoCcipExtraction = deps.enableAutoCcipExtraction ?? false;
-		this.enableAutoEmbeddingExtraction =
-			deps.enableAutoEmbeddingExtraction ?? false;
 		this.supportedExtensions = deps.supportedExtensions;
-		this.generateThumbnail = deps.generateThumbnail;
 		this.publishSourceEvent = deps.publishSourceEvent;
 		this.logger = deps.logger;
-	}
-
-	updateConfig(config: {
-		enableAutoTagging: boolean;
-		enableAutoCcipExtraction: boolean;
-		enableAutoEmbeddingExtraction?: boolean;
-	}): void {
-		this.enableAutoTagging = config.enableAutoTagging;
-		this.enableAutoCcipExtraction = config.enableAutoCcipExtraction;
-		this.enableAutoEmbeddingExtraction =
-			config.enableAutoEmbeddingExtraction ?? false;
 	}
 
 	async registerAndProcess(
@@ -192,175 +156,6 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		});
 
 		return media;
-	}
-
-	async executeProcessMediaJob(job: Job, output?: JobOutput): Promise<void> {
-		if (job.type !== "processMedia") {
-			return;
-		}
-
-		const payload = job.payload;
-		if (!isRecord(payload)) {
-			throw new Error(`Missing payload or invalid payload in job ${job.id}`);
-		}
-		const mediaId = payload.mediaId;
-		if (typeof mediaId !== "string") {
-			throw new Error(`Missing or invalid mediaId in job payload ${job.id}`);
-		}
-
-		const media = await this.mediaRepo.findById(mediaId);
-		if (!media) {
-			if (output || importWorkOwner(job))
-				throw new Error("Import target media no longer exists");
-			this.logger?.warn({ mediaId }, "Media not found for processMedia job");
-			return;
-		}
-
-		const sourcePath = payload.sourcePath;
-		if (typeof sourcePath !== "string") {
-			throw new Error(`Missing or invalid sourcePath in job payload ${job.id}`);
-		}
-		const mediaPath = path.join(sourcePath, media.filePath);
-
-		const mediaSourceId = job.mediaSourceId;
-		if (!mediaSourceId) {
-			throw new Error(`Missing mediaSourceId in job ${job.id}`);
-		}
-
-		if (media.mediaSourceId !== mediaSourceId)
-			throw new Error("Media not found in source");
-		let saveMetadata: ((tx?: Transaction) => Promise<void>) | undefined;
-		// Step 1: Metadata extraction
-		if (payload.skipMetadataExtraction !== true) {
-			try {
-				const metadata = await this.imageProcessor.extractMetadata(mediaPath);
-
-				saveMetadata = async (tx?: Transaction) => {
-					await this.mediaRepo.upsertGenerationInfo(
-						media.id,
-						typeof metadata.prompt === "object" && metadata.prompt !== null
-							? JSON.stringify(metadata.prompt)
-							: typeof metadata.prompt === "string"
-								? metadata.prompt
-								: null,
-						isRecord(metadata.workflow) ? metadata.workflow : null,
-						...(tx ? [tx] : []),
-					);
-
-					if (metadata.tags.length > 0) {
-						await this.tagRepo.addTagsToMedia(
-							media.id,
-							metadata.tags,
-							"comfyui_workflow",
-							...(tx ? [tx] : []),
-						);
-					}
-				};
-				if (!output) await saveMetadata();
-			} catch (e) {
-				this.logger?.warn(
-					{ err: e, mediaId },
-					"Metadata extraction failed, continuing...",
-				);
-			}
-		}
-
-		// Step 2: Thumbnail generation
-		try {
-			if (output)
-				await this.generateThumbnail(media, sourcePath, mediaSourceId, job);
-			else await this.generateThumbnail(media, sourcePath, mediaSourceId);
-			const notify = () =>
-				this.publishSourceEvent(mediaSourceId, "thumbnail-generated", {
-					mediaId: media.id,
-				});
-			if (output) output.afterCommit = notify;
-			else notify();
-		} catch (e) {
-			this.logger?.error({ err: e, mediaId }, "Thumbnail generation failed");
-			if (media.mediaType === "video") {
-				if (output || importWorkOwner(job)) throw e;
-				return;
-			}
-		}
-
-		// Step 3: AI tagging
-		const supportsVisualInference =
-			media.mediaType === "image" || media.mediaType === "video";
-		const owner = importWorkOwner(job);
-		if (output || owner) {
-			const enqueue = async (
-				queue: Pick<RunAdmission, "createIfUnique" | "create">,
-			) => {
-				if (!supportsVisualInference) return;
-				const types = [
-					...(this.enableAutoTagging && !payload.skipMetadataExtraction
-						? ["auto_tagging"]
-						: []),
-					...(this.enableAutoEmbeddingExtraction
-						? ["extract_embedding_vector"]
-						: []),
-					...(this.enableAutoCcipExtraction ? ["extract_ccip_vector"] : []),
-				];
-				for (const type of types) {
-					const work = { type, mediaSourceId, payload: { mediaId } };
-					if (!owner && type === "auto_tagging") await queue.create(work);
-					else await queue.createIfUnique(work, owner);
-				}
-			};
-			if (output)
-				output.write = async (tx, queue) => {
-					await saveMetadata?.(tx);
-					await enqueue(queue);
-				};
-			else await enqueue(this.jobRepo);
-			return;
-		}
-
-		if (
-			this.enableAutoTagging &&
-			!payload?.skipMetadataExtraction &&
-			supportsVisualInference
-		) {
-			try {
-				await this.jobRepo.create({
-					type: "auto_tagging",
-					mediaSourceId,
-					payload: {
-						mediaId: media.id,
-					},
-				});
-			} catch (e) {
-				this.logger?.warn(
-					{ err: e, mediaId },
-					"Failed to queue AI tagging job",
-				);
-			}
-		}
-
-		if (this.enableAutoEmbeddingExtraction && supportsVisualInference) {
-			await this.jobRepo.createIfUnique({
-				type: "extract_embedding_vector",
-				mediaSourceId,
-				payload: { mediaId: media.id },
-			});
-		}
-		if (this.enableAutoCcipExtraction && supportsVisualInference) {
-			try {
-				await this.jobRepo.createIfUnique({
-					type: "extract_ccip_vector",
-					mediaSourceId,
-					payload: {
-						mediaId: media.id,
-					},
-				});
-			} catch (e) {
-				this.logger?.warn(
-					{ err: e, mediaId },
-					"Failed to queue CCIP vector extraction job",
-				);
-			}
-		}
 	}
 
 	private async registerContextMetadata(

@@ -295,17 +295,7 @@ export const aiRouter = os.router({
 	startBatchEmbeddingExtraction: os.startBatchEmbeddingExtraction.handler(
 		async ({ input }) => {
 			const job = await queueEmbeddingBatch(input);
-			notifyJob("job-progress", {
-				jobId: job.id,
-				created: true,
-				processed: 0,
-				total: job.total,
-			});
-			if (!job.total)
-				notifyJob("job-completed", {
-					jobId: job.id,
-					message: "Batch completed",
-				});
+			notifyBatchQueued(job.id, job.total);
 			return {
 				success: true,
 				message: "EmbeddingGemma 2 indexing queued",
@@ -515,51 +505,25 @@ export const aiRouter = os.router({
 	),
 
 	startBatchTagging: os.startBatchTagging.handler(async ({ input }) => {
-		const { mediaSourceId, force, batchSize } = input;
-		const jobRepo = services.getJobRepository();
-
-		const parentJob =
-			(await queueFixedBatch(db, { kind: "tagging", mediaSourceId, force })) ??
-			(await jobRepo.createBatch(
-				{
-					type: "bulk_tagging_parent",
-					status: "in_progress",
-					mediaSourceId,
-					payload: {
-						total: 0,
-						processed: 0,
-						failed: 0,
-						mediaSourceId,
-						force,
-					},
-				},
-				{
-					type: "bulk_tagging_dispatch",
-					mediaSourceId,
-					payload: {
-						mediaSourceId,
-						force,
-						...(batchSize !== undefined ? { batchSize } : {}),
-					},
-				},
-			));
-		notifyBatchQueued(
-			parentJob.id,
-			"total" in parentJob ? parentJob.total : undefined,
-		);
-
+		const { mediaSourceId, force } = input;
+		const parentJob = await queueFixedBatch(db, {
+			kind: "tagging",
+			mediaSourceId,
+			force,
+		});
+		notifyBatchQueued(parentJob.id, parentJob.total);
 		logger.info(
 			{
 				jobId: parentJob.id,
 				mediaSourceId,
 				force: force ?? false,
 			},
-			"Batch tagging dispatch queued",
+			"Batch tagging queued",
 		);
 
 		return {
 			success: true,
-			message: "Batch tagging dispatch queued",
+			message: "Batch tagging queued",
 			jobId: parentJob.id,
 		};
 	}),
@@ -573,43 +537,23 @@ export const aiRouter = os.router({
 	startBatchCcipExtraction: os.startBatchCcipExtraction.handler(
 		async ({ input }) => {
 			const { mediaSourceId, force } = input;
-			const jobRepo = services.getJobRepository();
-			const parent =
-				(await queueFixedBatch(db, { kind: "ccip", mediaSourceId, force })) ??
-				(await jobRepo.createBatch(
-					{
-						type: "batch_ccip_parent",
-						status: "in_progress",
-						mediaSourceId,
-						payload: {
-							total: 0,
-							processed: 0,
-							failed: 0,
-							mediaSourceId,
-							force,
-						},
-					},
-					{
-						type: "batch_ccip_dispatch",
-						mediaSourceId,
-						payload: { mediaSourceId, force },
-					},
-				));
-			notifyBatchQueued(
-				parent.id,
-				"total" in parent ? parent.total : undefined,
-			);
+			const parent = await queueFixedBatch(db, {
+				kind: "ccip",
+				mediaSourceId,
+				force,
+			});
+			notifyBatchQueued(parent.id, parent.total);
 			logger.info(
 				{
 					jobId: parent.id,
 					mediaSourceId,
 					force: force ?? false,
 				},
-				"Batch CCIP dispatch queued",
+				"Batch CCIP queued",
 			);
 			return {
 				success: true,
-				message: "Batch CCIP dispatch queued",
+				message: "Batch CCIP queued",
 				jobId: parent.id,
 			};
 		},
