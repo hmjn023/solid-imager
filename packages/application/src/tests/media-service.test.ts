@@ -46,10 +46,10 @@ describe("MediaService Unit Tests", () => {
 		mockJobRepository = {
 			create: vi.fn(),
 			enqueueMany: vi.fn(),
-			createBatch: vi.fn(),
+
 			finishAttempt: vi.fn(),
 			retryFailedBatch: vi.fn(),
-			finishBatch: vi.fn(),
+
 			createIfUnique: vi.fn(),
 			findById: vi.fn(),
 			findPending: vi.fn(),
@@ -61,10 +61,6 @@ describe("MediaService Unit Tests", () => {
 			isCancellationRequested: vi.fn(),
 			setArtifact: vi.fn(),
 			update: vi.fn(),
-			setBatchTotal: vi.fn(),
-			recordBatchChildOutcome: vi.fn(),
-			incrementProgress: vi.fn(),
-			incrementFailedCount: vi.fn(),
 		};
 
 		// Create mocks for all dependencies

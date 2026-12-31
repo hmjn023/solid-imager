@@ -5,11 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
 	thumbnailPath: "",
-	generateThumbnailForMedia: vi.fn(),
+	ensureMediaOutput: vi.fn(),
+}));
+vi.mock("@solid-imager/backend/jobs/media-tasks", () => ({
+	ensureMediaOutput: mocks.ensureMediaOutput,
 }));
 vi.mock("@solid-imager/backend/jobs/thumbnails", () => ({
 	getThumbnailPath: () => mocks.thumbnailPath,
-	generateThumbnailForMedia: mocks.generateThumbnailForMedia,
+
 	THUMBNAIL_SIZE_LARGE: 512,
 }));
 import { resolveVideoThumbnail } from "@solid-imager/backend/services/video-thumbnail";
@@ -25,8 +28,8 @@ describe("resolveVideoThumbnail", () => {
 	beforeEach(async () => {
 		directory = await mkdtemp(path.join(tmpdir(), "video-thumbnail-test-"));
 		mocks.thumbnailPath = path.join(directory, "thumbnail.webp");
-		mocks.generateThumbnailForMedia.mockReset();
-		mocks.generateThumbnailForMedia.mockImplementation(async () => {
+		mocks.ensureMediaOutput.mockReset();
+		mocks.ensureMediaOutput.mockImplementation(async () => {
 			await writeFile(mocks.thumbnailPath, "generated still image");
 		});
 	});
@@ -38,7 +41,7 @@ describe("resolveVideoThumbnail", () => {
 		await writeFile(mocks.thumbnailPath, "cached still image");
 		await utimes(mocks.thumbnailPath, media.modifiedAt, media.modifiedAt);
 		expect(await resolveVideoThumbnail(media)).toBe(mocks.thumbnailPath);
-		expect(mocks.generateThumbnailForMedia).not.toHaveBeenCalled();
+		expect(mocks.ensureMediaOutput).not.toHaveBeenCalled();
 	});
 
 	it.each(["missing", "stale", "legacy", "empty"])(
@@ -58,17 +61,17 @@ describe("resolveVideoThumbnail", () => {
 				await utimes(mocks.thumbnailPath, timestamp, timestamp);
 			}
 			expect(await resolveVideoThumbnail(media)).toBe(mocks.thumbnailPath);
-			expect(mocks.generateThumbnailForMedia).toHaveBeenCalledExactlyOnceWith(
+			expect(mocks.ensureMediaOutput).toHaveBeenCalledExactlyOnceWith(
 				media.mediaSourceId,
 				media.id,
-				512,
+				"thumbnail",
 			);
 		},
 	);
 
 	it("shares an in-flight generation across concurrent tagging and vector jobs", async () => {
 		let finishGeneration: (() => void) | undefined;
-		mocks.generateThumbnailForMedia.mockImplementation(
+		mocks.ensureMediaOutput.mockImplementation(
 			() =>
 				new Promise<void>((resolve) => {
 					finishGeneration = resolve;
@@ -78,7 +81,7 @@ describe("resolveVideoThumbnail", () => {
 			resolveVideoThumbnail(media),
 		);
 		await vi.waitFor(() =>
-			expect(mocks.generateThumbnailForMedia).toHaveBeenCalledTimes(1),
+			expect(mocks.ensureMediaOutput).toHaveBeenCalledTimes(1),
 		);
 		finishGeneration?.();
 		expect(await Promise.all(pending)).toEqual(
@@ -87,12 +90,10 @@ describe("resolveVideoThumbnail", () => {
 	});
 
 	it("propagates generation failure and allows a later job to retry", async () => {
-		mocks.generateThumbnailForMedia.mockRejectedValueOnce(
-			new Error("FFmpeg failed"),
-		);
+		mocks.ensureMediaOutput.mockRejectedValueOnce(new Error("FFmpeg failed"));
 		await expect(resolveVideoThumbnail(media)).rejects.toThrow("FFmpeg failed");
 		expect(await resolveVideoThumbnail(media)).toBe(mocks.thumbnailPath);
-		expect(mocks.generateThumbnailForMedia).toHaveBeenCalledTimes(2);
+		expect(mocks.ensureMediaOutput).toHaveBeenCalledTimes(2);
 	});
 
 	it("propagates cache filesystem errors instead of treating them as a missing thumbnail", async () => {
@@ -102,6 +103,6 @@ describe("resolveVideoThumbnail", () => {
 		await expect(resolveVideoThumbnail(media)).rejects.toMatchObject({
 			code: "ENOTDIR",
 		});
-		expect(mocks.generateThumbnailForMedia).not.toHaveBeenCalled();
+		expect(mocks.ensureMediaOutput).not.toHaveBeenCalled();
 	});
 });

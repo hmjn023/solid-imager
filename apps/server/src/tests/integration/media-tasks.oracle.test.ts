@@ -1,3 +1,4 @@
+import { migrateSavedBatches } from "@solid-imager/backend/services/ai-batch-targets";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -290,7 +291,7 @@ it("keeps EmbeddingGemma separate and shares the caller transaction", async () =
 import { processMediaTicket as runTicket } from "@solid-imager/backend/jobs/media-tickets";
 import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 function processMediaTicket(job: Job, output: JobOutput) {
-	return processJob(job, undefined, output, runTicket).then((result) => {
+	return processJob(job, undefined, output).then((result) => {
 		expect(result).toBeUndefined();
 		return !!output.media;
 	});
@@ -355,6 +356,7 @@ oracleProperty({
 			parentId: parent.id,
 			payload: { mediaId: id, force: true },
 		});
+		await migrateSavedBatches(db);
 		const [job] = await JobRepository.claimPending(1);
 		const output: JobOutput = {};
 		if (action === "contended") {
@@ -772,7 +774,7 @@ it("rolls back metadata while the sibling thumbnail is busy and reacquires both 
 			},
 		]);
 		expect(await states.fail(standalone, "released", false)).toBe(true);
-		expect(await processing).toBe(true);
+		await processing;
 		const acquired = await states.list(id);
 		expect(acquired).toHaveLength(2);
 		for (const state of acquired) expect(state.claimToken).toBe(job.claimToken);
@@ -885,17 +887,27 @@ it("only publishes the successful CCIP members of a partially failed batch", asy
 		mediaSourceId: source,
 		payload: { mediaIds: [id, crypto.randomUUID()], force: true },
 	});
-	const [child] = await JobRepository.claimPending(1);
-	const result: JobOutput = {};
-	await expect(processMediaTicket(child, result)).rejects.toThrow();
-	expect(result.progress).toEqual({ processed: 1, failed: 1 });
-	await JobRepository.finishAttempt(
-		child.id,
-		child.attemptCount ?? 1,
-		{ status: "failed", error: "one missing" },
-		child.claimToken,
-		result,
-	);
+	await migrateSavedBatches(db);
+	const children = await JobRepository.claimPending(2);
+	expect(children).toHaveLength(2);
+	for (const child of children) {
+		const result: JobOutput = {};
+		let success = true;
+		try {
+			await processMediaTicket(child, result);
+		} catch {
+			success = false;
+		}
+		await JobRepository.finishAttempt(
+			child.id,
+			child.attemptCount ?? 1,
+			success
+				? { status: "completed", result: null }
+				: { status: "failed", error: "one missing" },
+			child.claimToken,
+			result,
+		);
+	}
 	expect((await states.list(id))[0].status).toBe("ready");
 	expect(await db.select().from(ccipEmbeddings)).toHaveLength(1);
 	expect((await JobRepository.findById(parent.id))?.payload).toMatchObject({

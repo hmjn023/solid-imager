@@ -1,4 +1,5 @@
 import {
+	inferenceStages,
 	importAiStages,
 	type ImportBatchContext,
 } from "@solid-imager/core/jobs";
@@ -177,7 +178,7 @@ export async function advanceImportProgress(
 	parentId: string,
 	key: "processed" | "failed" | "cancelled",
 	amount = 1,
-	parentType?: "batch_embedding_parent",
+	parentType?: (typeof inferenceStages)[number]["parent"],
 ) {
 	const payload = normalizedPayloadExpression();
 	const done = sql`coalesce(${payload}->>'collecting','false') <> 'true' AND (${payload}->>'processed')::int + (${payload}->>'failed')::int + coalesce((${payload}->>'cancelled')::int,0) + ${amount}::int >= (${payload}->>'total')::int`;
@@ -389,6 +390,19 @@ export async function reconcileStaleImportBatches(
 			if (!targets) return;
 			const { collecting, ...flags } = metadata;
 			const { lastFinished, ...counts } = targets;
+			if (isRecord(flags.checkpoint)) {
+				for (const field of ["processed", "failed"] as const) {
+					const count = flags.checkpoint[field];
+					if (
+						typeof count === "number" &&
+						Number.isSafeInteger(count) &&
+						count > 0
+					) {
+						counts[field] += count;
+						counts.total += count;
+					}
+				}
+			}
 			const interrupted = collecting === true;
 			const status = parent.cancelRequestedAt
 				? "cancelled"

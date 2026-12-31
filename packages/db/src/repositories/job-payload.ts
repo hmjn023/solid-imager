@@ -8,3 +8,9 @@ export function normalizedPayloadExpression(column = sql`payload`) {
 		'{}'::jsonb
 	)`;
 }
+
+// A saved standalone multi-image request must become a fixed batch before claim.
+export function savedCcipChunk() {
+	const payload = normalizedPayloadExpression(sql`active_runs.payload`);
+	return sql`(active_runs.type='extract_ccip_vector' and active_runs.parent_id is null and ${payload} ? 'mediaIds')`;
+}

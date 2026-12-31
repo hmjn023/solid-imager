@@ -28,7 +28,7 @@ async function category(page: Page, name: string) {
 function snapshot(id: string, values: Partial<JobDto> = {}): JobDto {
 	return {
 		id,
-		type: "extract_embedding_batch",
+		type: "batch_embedding_parent",
 		mediaSourceId: null,
 		status: "in_progress",
 		progress: { processed: 1, failed: 0, total: 4 },

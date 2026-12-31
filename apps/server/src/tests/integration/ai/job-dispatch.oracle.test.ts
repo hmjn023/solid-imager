@@ -6,23 +6,17 @@ import * as fc from "fast-check";
 import { beforeAll, it, expect, vi } from "vitest";
 import { db } from "@solid-imager/backend/db";
 import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
-import {
-	configureThumbnailJobHandlers,
-	processJob,
-} from "@solid-imager/backend/services/job-dispatch-service";
+import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
 const ccipHandler = vi.hoisted(() => vi.fn());
-vi.mock("@solid-imager/backend/jobs/ccip-jobs", async (importOriginal) => ({
-	...(await importOriginal<
-		typeof import("@solid-imager/backend/jobs/ccip-jobs")
-	>()),
-	processCcipExtractionJob: ccipHandler,
+vi.mock("@solid-imager/backend/jobs/media-tickets", () => ({
+	processMediaTicket: (job: { type: string }) =>
+		job.type === "generate_thumbnail" ? thumbnail() : ccipHandler(job),
 }));
 const repo = createRepositories(() => db, console).job;
 const worker = new JobWorker(repo, processJob);
 const SOURCE = "11111111-1111-4111-8111-111111111111";
 const thumbnail = vi.fn(async () => {});
 beforeAll(async () => {
-	configureThumbnailJobHandlers({ processThumbnailGenerationJob: thumbnail });
 	await db.insert(mediaSources).values({
 		id: SOURCE,
 		name: "fixture",
@@ -68,8 +62,8 @@ oracleProperty({
 	},
 	model: (history) => {
 		let failed = 0;
-		return history.map((key, i) => {
-			failed += key === "chunk" ? 2 : 1;
+		return history.map((_, i) => {
+			failed++;
 			return {
 				status: "failed",
 				failed,
@@ -88,7 +82,8 @@ oracleProperty({
 			type: "batch_ccip_parent",
 			status: "in_progress",
 			payload: {
-				total: history.length + history.filter((key) => key === "chunk").length,
+				total: history.length,
+				itemized: true,
 				failed: 0,
 				processed: 0,
 			},
@@ -99,7 +94,13 @@ oracleProperty({
 				(
 					await repo.create({
 						...INVALID[key],
-						parentId: parent.id,
+						parentId: (
+							await repo.create({
+								type: "import_batch_target",
+								parentId: parent.id,
+								status: "in_progress",
+							})
+						).id,
 						mediaSourceId: SOURCE,
 					})
 				).id,
@@ -210,41 +211,3 @@ it("does not abandon valid peers when a JSONB string is not serialized JSON", as
 	expect(await repo.findById(good.id)).toMatchObject({ status: "completed" });
 	expect(thumbnail).toHaveBeenCalledTimes(1);
 });
-
-it.each([1, 2])(
-	"keeps %i early failures while dispatch is still counting",
-	async (total) => {
-		await db.delete(jobs);
-		const parent = await repo.create({
-			type: total === 1 ? "bulk_tagging_parent" : "batch_ccip_parent",
-			status: "in_progress",
-			payload: { total: 0, processed: 0, failed: 0 },
-		});
-		await repo.create({
-			type: total === 1 ? "bulk_tagging_dispatch" : "batch_ccip_dispatch",
-			parentId: parent.id,
-			status: "in_progress",
-		});
-		await repo.create({
-			type: total === 1 ? "auto_tagging" : "extract_ccip_vector",
-			parentId: parent.id,
-			mediaSourceId: SOURCE,
-			payload:
-				total === 1
-					? { mediaId: SOURCE }
-					: { mediaIds: [SOURCE, crypto.randomUUID()] },
-		});
-		const [job] = await repo.claimPending(1);
-		await repo.finishAttempt(
-			job.id,
-			1,
-			{ status: "failed", error: "invalid input" },
-			job.claimToken,
-		);
-		expect(await repo.setBatchTotal(parent.id, total)).toMatchObject({
-			total,
-			processed: 0,
-			failed: total,
-		});
-	},
-);

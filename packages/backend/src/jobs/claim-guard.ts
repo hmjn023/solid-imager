@@ -1,22 +1,21 @@
 import { jobEffects } from "../db/job-effects";
 import { logger } from "../logger";
-import { withJobExecutor } from "../db/executor";
+import { getExecutor, withJobExecutor } from "../db/executor";
 import {
 	lockBatchAdmissions,
+	normalizedPayloadExpression,
+	bindJsonb,
 	activeClaim,
 	type DrizzleExecutor,
 } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
-import { type NewJob } from "@solid-imager/db/schema";
+
 import { readImportBatch, type Job } from "@solid-imager/core/jobs";
-import { and, eq, isNull } from "drizzle-orm";
+import { sql, and, eq, isNull } from "drizzle-orm";
 import { db } from "../db";
 
-export async function lockCurrentJob(
-	tx: Pick<DrizzleExecutor, "select">,
-	job: Job,
-) {
-	const target = and(
+function currentClaim(job: Job) {
+	return and(
 		eq(jobs.type, job.type),
 		eq(jobs.id, job.id),
 		eq(jobs.attemptCount, job.attemptCount ?? 0),
@@ -24,22 +23,28 @@ export async function lockCurrentJob(
 		isNull(jobs.cancelRequestedAt),
 		activeClaim(job.claimToken),
 	);
+}
+export async function checkpointJob(job: Job, patch: Record<string, unknown>) {
+	const [saved] = await getExecutor()
+		.update(jobs)
+		.set({
+			payload: sql`${normalizedPayloadExpression()} || ${bindJsonb(patch)}`,
+		})
+		.where(currentClaim(job))
+		.returning({ id: jobs.id });
+	if (!saved) throw new Error("Job claim lost");
+}
+export async function lockCurrentJob(
+	tx: Pick<DrizzleExecutor, "select">,
+	job: Job,
+) {
+	const target = currentClaim(job);
 	const [owner] = await tx
 		.select({ id: jobs.id })
 		.from(jobs)
 		.where(target)
 		.for("update");
 	if (!owner) throw new Error("Job claim lost");
-}
-
-/** A dispatched page is a resumable checkpoint. Reject a stale producer even
- * if the worker has not yet observed a rejected heartbeat. */
-export async function insertDispatchPage(job: Job, children: NewJob[]) {
-	await db.transaction(async (tx) => {
-		await lockCurrentJob(tx, job);
-		await tx.insert(jobs).values(children);
-		await lockCurrentJob(tx, job);
-	});
 }
 
 /** Keep remote fetches and conversion outside this short publication section. */

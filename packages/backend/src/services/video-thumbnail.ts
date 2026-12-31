@@ -1,10 +1,6 @@
 import { stat } from "node:fs/promises";
 import type { ResolveVideoThumbnail } from "@solid-imager/application/tagging";
-import {
-	generateThumbnailForMedia,
-	getThumbnailPath,
-	THUMBNAIL_SIZE_LARGE,
-} from "../jobs/thumbnails";
+import { getThumbnailPath, THUMBNAIL_SIZE_LARGE } from "../jobs/thumbnails";
 
 const inFlight = new Map<string, Promise<string>>();
 
@@ -37,11 +33,8 @@ export const resolveVideoThumbnail: ResolveVideoThumbnail = async (media) => {
 				throw error;
 			}
 		}
-		await generateThumbnailForMedia(
-			media.mediaSourceId,
-			media.id,
-			THUMBNAIL_SIZE_LARGE,
-		);
+		const { ensureMediaOutput } = await import("../jobs/media-tasks");
+		await ensureMediaOutput(media.mediaSourceId, media.id, "thumbnail");
 		return thumbnailPath;
 	};
 	const pending = resolve().finally(() => inFlight.delete(key));

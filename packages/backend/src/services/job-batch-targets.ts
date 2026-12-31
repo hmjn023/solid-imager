@@ -152,7 +152,7 @@ async function listImportStages(id: string) {
 	return types.flatMap((type) => stages.filter((stage) => stage.type === type));
 }
 
-/** Projects only safe labels and IDs. Legacy CCIP chunks expand to one row per medium. */
+/** Expose only the fixed targets and their current stage. */
 export async function listBatchTargets(input: {
 	id: string;
 	offset: number;
@@ -162,38 +162,20 @@ export async function listBatchTargets(input: {
 	const expanded = db
 		.select({
 			childId: jobs.id,
-			type: jobs.type,
 			mediaId: sql<
 				string | null
-			>`CASE WHEN pg_input_is_valid(ids.media_id,'uuid') THEN ids.media_id::uuid END`.as(
+			>`case when pg_input_is_valid(${payload}->>'mediaId','uuid') then (${payload}->>'mediaId')::uuid end`.as(
 				"target_id",
 			),
-			label: sql<
-				string | null
-			>`CASE WHEN ${jobs.type}='import_batch_target' THEN ${payload}->>'label' END`.as(
-				"target_label",
+			label: sql<string | null>`${payload}->>'label'`.as("target_label"),
+			skipped: sql<boolean>`coalesce(${payload}->>'skipped','false')='true'`.as(
+				"skipped",
 			),
-			skipped:
-				sql<boolean>`coalesce(${payload}->>'skipped','false') = 'true'`.as(
-					"skipped",
-				),
-			status: sql<
-				typeof jobs.$inferSelect.status | null
-			>`CASE WHEN ${jobs.status}='failed' AND jsonb_typeof(${payload}->'mediaIds')='array' THEN NULL ELSE ${jobs.status} END`.as(
-				"target_status",
-			),
+			status: jobs.status,
 		})
 		.from(jobs)
-		.leftJoin(
-			sql`LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${payload}->'mediaIds')='array' THEN ${payload}->'mediaIds'
-			ELSE jsonb_build_array(${payload}->>'mediaId') END) ids(media_id)`,
-			sql`true`,
-		)
 		.where(
-			and(
-				eq(jobs.parentId, input.id),
-				sql`(${jobs.type} = 'import_batch_target' OR ids.media_id IS NOT NULL)`,
-			),
+			and(eq(jobs.parentId, input.id), eq(jobs.type, "import_batch_target")),
 		)
 		.as("target");
 	// Paginate before looking up current work and media details.
@@ -219,16 +201,14 @@ export async function listBatchTargets(input: {
 				uploadReservationId: sql<
 					string | null
 				>`CASE WHEN step.type='import_upload' AND ((step.status='failed' AND EXISTS (SELECT 1 FROM active_runs root WHERE root.id=${input.id}::uuid AND root.status IN ('failed','cancelled'))) OR (step.status='pending' AND step.payload->>'awaitingFile'='true')) THEN step.id END`,
-				stage: sql<
-					string | null
-				>`CASE WHEN ${page.type}='import_batch_target' THEN step.type ELSE ${page.type} END`,
+				stage: sql<string | null>`step.type`,
 			})
 			.from(page)
 			.leftJoin(medias, sql`${medias.id}=${page.mediaId}`)
 			.leftJoin(
 				sql`LATERAL (
 			SELECT w.id,w.type,w.status,w.payload FROM active_runs w WHERE w.parent_id=${page.childId}
-			AND ${page.type}='import_batch_target' AND (w.status IN ('pending','in_progress') OR (w.status='failed' AND ${page.status}='failed'))
+			AND (w.status IN ('pending','in_progress') OR (w.status='failed' AND ${page.status}='failed'))
 			ORDER BY (w.status='in_progress') DESC, CASE w.type ${sql.join(ranks, sql` `)} ELSE 0 END,w.created_at,w.id LIMIT 1
 		) step`,
 				sql`true`,

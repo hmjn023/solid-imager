@@ -1,3 +1,4 @@
+import { startHeartbeat } from "../jobs/attempt";
 import {
 	type DrizzleExecutor,
 	claimSourceSync,
@@ -10,7 +11,6 @@ import { sourceChanges } from "@solid-imager/db/schema";
 import { and, eq, lte } from "drizzle-orm";
 import { db } from "../db";
 import { withJobExecutor } from "../db/executor";
-import { logger } from "../logger";
 
 export function markSourcePath(
 	sourceId: string,
@@ -69,14 +69,10 @@ export async function beginScan(sourceId: string) {
 	const claim = await claimSourceSync(db, sourceId);
 	if (!claim) return null;
 	const renew = () => renewSourceSync(db, claim);
-	const timer = setInterval(() => {
-		void renew().catch((err) =>
-			logger.warn({ err, sourceId }, "Directory sync heartbeat failed"),
-		);
-	}, 30000);
+	const stop = startHeartbeat(renew, 30000);
 	return {
 		claim,
-		stop: () => clearInterval(timer),
+		stop,
 		dirtyPaths: () =>
 			db
 				.select({

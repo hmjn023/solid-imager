@@ -8,7 +8,7 @@ import {
 	type Job,
 	type JobOutput,
 } from "@solid-imager/core/jobs";
-import { services } from "../service-registry";
+
 import { BackupService } from "./backup-service";
 import {
 	getArtifactMetadata,
@@ -20,19 +20,21 @@ import { asDumpStream, webReadableToNodeStream } from "../utils/stream-utils";
 
 export async function processSourceExportJob(
 	job: Job,
-	output?: JobOutput,
+	output: JobOutput,
+	signal?: AbortSignal,
 ): Promise<void> {
 	if (!job.mediaSourceId) {
 		throw new Error(`Job ${job.id} missing mediaSourceId`);
 	}
 
+	if (!job.claimToken) throw new Error("Export claim required");
 	const payload = sourceExportJobPayloadSchema.assert(job.payload);
 	const dump = await BackupService.createDump(job.mediaSourceId, payload.mode, {
 		includeImages: payload.includeImages,
 		jobId: job.id,
 	});
 	// A late attempt can clean up only its own staging file and artifact.
-	const key = job.claimToken ? `${job.id}.${job.claimToken}` : job.id;
+	const key = `${job.id}.${job.claimToken}`;
 	const artifact = getArtifactMetadata(key, job.mediaSourceId, payload.mode);
 	const partialPath = getArtifactPartialPath(key, payload.mode);
 	let artifactCommitted = false;
@@ -43,25 +45,22 @@ export async function processSourceExportJob(
 		await pipeline(
 			webReadableToNodeStream(asDumpStream(dump)),
 			createWriteStream(partialPath, { flags: "wx" }),
+			{ signal },
 		);
 		await fs.rename(partialPath, artifact.path);
 		artifactCommitted = true;
 
 		const stat = await fs.stat(artifact.path);
-		if (output)
-			output.write = async (_tx, queue) =>
-				queue.setArtifact(
-					job.id,
-					{ ...artifact, size: stat.size },
-					job.claimToken,
-				);
-		else
-			await services.getJobRepository().setArtifact(
+
+		output.afterSettlement = async (status) => {
+			// An unknown commit can already own the artifact. Orphan cleanup handles those files.
+			if (status && status !== "completed")
+				await removeJobTransferFile(artifact.path);
+		};
+		output.write = async (_tx, queue) =>
+			queue.setArtifact(
 				job.id,
-				{
-					...artifact,
-					size: stat.size,
-				},
+				{ ...artifact, size: stat.size },
 				job.claimToken,
 			);
 	} catch (error) {
@@ -74,7 +73,10 @@ export async function processSourceExportJob(
 	}
 }
 
-export async function processSourceRestoreJob(job: Job): Promise<unknown> {
+export async function processSourceRestoreJob(
+	job: Job,
+	output: JobOutput,
+): Promise<unknown> {
 	if (!job.mediaSourceId) {
 		throw new Error(`Job ${job.id} missing mediaSourceId`);
 	}
@@ -87,6 +89,9 @@ export async function processSourceRestoreJob(job: Job): Promise<unknown> {
 	// The input remains available across crash recovery. Only the worker that
 	// commits the completed outcome may remove it.
 	await fs.access(payload.inputPath);
+	output.afterSettlement = async (status) => {
+		if (status === "completed") await removeJobTransferFile(payload.inputPath);
+	};
 	return payload.mode === "ndjson"
 		? BackupService.importSourceNdjson(
 				job.mediaSourceId,

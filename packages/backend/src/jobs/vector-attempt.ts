@@ -3,8 +3,7 @@ import { isRecord } from "@solid-imager/core/utils";
 import { captureVectorStamps } from "@solid-imager/db";
 import { db } from "../db";
 
-// Single jobs already carry a model/version/stamp revision. For chunks, import
-// children and pre-upgrade jobs, snapshot every input before calling the model.
+// Capture the input stamp for work admitted without an explicit vector revision.
 export async function prepareVectorAttempt(
 	job: Job,
 	mediaSourceId: string,

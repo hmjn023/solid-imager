@@ -52,7 +52,6 @@ export async function runDesktop(directory: string, verify: boolean) {
 		HF_HOME: home,
 		ORT_DYLIB_PATH: join(libs, "onnxruntime/libonnxruntime.so.1.29.0"),
 		SOLID_IMAGER_JOB_TRANSFER_DIR: join(directory, "transfers"),
-		SOLID_IMAGER_DESKTOP_BATCHES: "1",
 		CHARACTER_CLUSTERING_DIR: join(directory, "character-clustering"),
 	});
 	if (verify) {

@@ -21,7 +21,7 @@ import { requestMediaProcessing } from "../jobs/media-tasks";
 import { logger } from "../logger";
 import { isRecord } from "@solid-imager/core/utils";
 import { collectStage, STAGE_DIRECTORY } from "../storage/media-stage";
-import { fileIdentity } from "../storage/media-publication";
+import { fileIdentity } from "../storage/publication";
 import {
 	resolveSafePath,
 	ServerMediaStorage,

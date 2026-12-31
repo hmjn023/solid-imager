@@ -29,7 +29,6 @@ export {
 	sourceRestoreJobPayloadSchema,
 } from "../domain/jobs/schemas";
 export type {
-	BatchProgress,
 	PreparedAiJob,
 	JobOutput,
 	RunAdmission,
@@ -49,6 +48,10 @@ export type {
 export {
 	importBatchContextSchema,
 	importAiStages,
+	inferenceStages,
+	automaticStages,
+	enqueueInference,
+	type InferenceSettings,
 	workerAiStages,
 	importWorkOwner,
 	type ImportWorkProgress,

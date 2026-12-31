@@ -92,7 +92,7 @@ export async function seed(db: DrizzleExecutor, root: string) {
 	await db.execute(sql`INSERT INTO jobs(id,type,status,payload) VALUES
  (${parentId},'bulk_tagging_parent','in_progress','{"processed":1,"total":2,"failed":0}')`);
 	await db.execute(sql`INSERT INTO jobs(parent_id,type,status,attempt_count,result,payload) VALUES
- (${parentId},'auto_tagging','completed',1,jsonb_build_object('mediaId',${mediaId}::text),null),
+ (${parentId},'auto_tagging','completed',1,jsonb_build_object('mediaId',gen_random_uuid()::text),null),
  (${parentId},'auto_tagging','pending',0,null,jsonb_build_object('mediaId',${mediaId}::text))`);
 	return link;
 }
