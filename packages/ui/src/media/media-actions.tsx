@@ -7,6 +7,9 @@ import type {
 	StartCcipExtractionResponse,
 } from "@solid-imager/core/tagging";
 import { getErrorMessage } from "@solid-imager/core/utils";
+
+import Bookmark from "@lucide/solid/icons/bookmark";
+import { GenerationMenuContext } from "./media-runtime-context";
 import Copy from "@lucide/solid/icons/copy";
 import ExternalLink from "@lucide/solid/icons/external-link";
 import {
@@ -14,6 +17,7 @@ import {
 	createEffect,
 	createSignal,
 	createUniqueId,
+	useContext,
 	untrack,
 } from "solid-js";
 import { Button } from "../primitives/button";
@@ -80,6 +84,7 @@ const CCIP_STATUS_REFRESH_INTERVAL_MS = 1_000;
 const CCIP_MISSING_STATUS_LIMIT = 5;
 
 export function MediaActions(props: MediaActionsProps) {
+	const openGeneration = useContext(GenerationMenuContext);
 	const regionWorkspace = useRegionWorkspace();
 	const copyMediaImage = useCopyMediaImage();
 	const openOriginalMedia = useOpenOriginalMedia();
@@ -351,17 +356,23 @@ export function MediaActions(props: MediaActionsProps) {
 			<div class="flex w-full flex-nowrap items-center gap-1.5 md:w-auto md:gap-2">
 				<ShowAction when={supportsVisualAnalysis() && props.aiTaggingModal}>
 					<Button
-						class="min-h-11 min-w-0 flex-1 md:h-9 md:min-h-9 md:flex-none"
+						class="min-h-11 min-w-0 flex-1 @max-[18rem]/detail:gap-1 @max-[18rem]/detail:px-1 md:h-9 md:min-h-9 md:flex-none"
 						onClick={() => setIsAiTaggingModalOpen(true)}
 						size="sm"
 					>
-						<Sparkles aria-hidden="true" size={15} />
-						<span class="truncate">{t("mediaActions.extractTags")}</span>
+						<Sparkles
+							aria-hidden="true"
+							class="@max-[14rem]/detail:hidden"
+							size={15}
+						/>
+						<span class="whitespace-normal text-balance">
+							{t("mediaActions.extractTags")}
+						</span>
 					</Button>
 				</ShowAction>
 				<ShowAction when={supportsVisualAnalysis() && props.onFindSimilar}>
 					<Button
-						class="min-h-11 min-w-0 flex-1 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-90 md:h-9 md:min-h-9 md:flex-none"
+						class="min-h-11 min-w-0 flex-1 @max-[18rem]/detail:gap-1 @max-[18rem]/detail:px-1 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-90 md:h-9 md:min-h-9 md:flex-none"
 						disabled={
 							props.getCcipVectorStatus !== undefined &&
 							ccipStatus() !== "ready"
@@ -375,8 +386,14 @@ export function MediaActions(props: MediaActionsProps) {
 						}
 						variant="outline"
 					>
-						<ScanSearch aria-hidden="true" size={15} />
-						<span class="truncate">{t("mediaActions.findSimilar")}</span>
+						<ScanSearch
+							aria-hidden="true"
+							class="@max-[14rem]/detail:hidden"
+							size={15}
+						/>
+						<span class="whitespace-normal text-balance">
+							{t("mediaActions.findSimilar")}
+						</span>
 					</Button>
 				</ShowAction>
 				<ShowAction when={hasAnalysisActions() || hasFileActions()}>
@@ -386,7 +403,7 @@ export function MediaActions(props: MediaActionsProps) {
 						placement="bottom-end"
 					>
 						<DropdownMenuTrigger
-							class="flex size-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-card p-0 font-medium text-foreground text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:px-3 md:h-9 md:min-h-9"
+							class="flex size-11 @max-[18rem]/detail:w-touch-target shrink-0 items-center justify-center gap-1.5 rounded-md border border-input bg-card p-0 font-medium text-foreground text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:w-auto sm:px-3 md:h-9 md:min-h-9"
 							title={t("mediaActions.moreActions")}
 						>
 							<Ellipsis aria-hidden="true" class="sm:hidden" size={16} />
@@ -399,7 +416,17 @@ export function MediaActions(props: MediaActionsProps) {
 								size={14}
 							/>
 						</DropdownMenuTrigger>
-						<DropdownMenuContent class="workspace-theme w-64 space-y-1 p-1.5 shadow-xl">
+						<DropdownMenuContent class="workspace-theme w-76 max-w-full space-y-1 p-1.5 shadow-xl">
+							<ShowAction when={openGeneration && isImage()}>
+								<DropdownMenuItem
+									class="min-h-11 md:min-h-9"
+									onSelect={() => openGeneration?.({ media: props.media })}
+								>
+									<Bookmark aria-hidden="true" size={14} />
+									{t("generation.registerPreset")}
+								</DropdownMenuItem>
+								<DropdownMenuSeparator />
+							</ShowAction>
 							<ShowAction
 								when={props.onFindSimilar && supportsVisualAnalysis()}
 							>

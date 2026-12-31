@@ -35,6 +35,11 @@ import {
 import { cn } from "../utils/cn";
 import { createDebouncedSignal } from "../utils/debounce";
 
+export type FilenameDraft = {
+	commit: () => void;
+	holdForApply: (event: PointerEvent) => void;
+};
+
 type SearchFiltersProps = {
 	state: SearchState;
 	setState: StoreSetter<SearchState>;
@@ -47,7 +52,7 @@ type SearchFiltersProps = {
 	className?: string;
 	usePopover?: boolean;
 	filenameResetRevision?: number;
-	registerFilenameCommit?: (commit: (() => void) | undefined) => void;
+	registerFilenameDraft?: (draft: FilenameDraft | undefined) => void;
 };
 
 function FilterSection<T>(props: {
@@ -177,14 +182,39 @@ export function SearchFilters(props: SearchFiltersProps) {
 		}
 	};
 
+	let pendingPress: AbortController | undefined;
 	const commitFilename = () => {
 		if (!isComposingFilename) flushFilenameQuery(filenameDraft());
 	};
-	const registerFilenameCommit = untrack(() => props.registerFilenameCommit);
-	registerFilenameCommit?.(commitFilename);
-	onCleanup(() => {
+	// Publishing on blur can move the filter trigger and its anchored Apply
+	// button between pointerdown and click. Keep the draft local during the press.
+	const holdForApply = (event: PointerEvent) => {
+		if (!event.isPrimary || event.button !== 0) return;
+		pendingPress?.abort();
+		const press = new AbortController();
+		pendingPress = press;
 		scheduleFilenameQuery.clear();
-		registerFilenameCommit?.(undefined);
+		const release = (end: PointerEvent) => {
+			if (end.pointerId !== event.pointerId) return;
+			press.abort();
+			pendingPress = undefined;
+			// A click commits synchronously and clears this timer. A cancelled
+			// press must still resume normal live filtering.
+			if (!isComposingFilename) scheduleFilenameQuery(filenameDraft());
+		};
+		for (const type of ["pointerup", "pointercancel"] as const) {
+			window.addEventListener(type, release, {
+				capture: true,
+				signal: press.signal,
+			});
+		}
+	};
+	const register = untrack(() => props.registerFilenameDraft);
+	register?.({ commit: commitFilename, holdForApply });
+	onCleanup(() => {
+		pendingPress?.abort();
+		scheduleFilenameQuery.clear();
+		register?.(undefined);
 	});
 
 	const addTag = (tagName: string) => {
@@ -223,7 +253,15 @@ export function SearchFilters(props: SearchFiltersProps) {
 				<TextField class="space-y-1.5 @[28rem]:col-span-2">
 					<TextFieldLabel>{t("searchFilters.filenameSearch")}</TextFieldLabel>
 					<TextFieldInput
-						onBlur={commitFilename}
+						onBlur={(event) => {
+							if (
+								pendingPress ||
+								(event.relatedTarget instanceof Element &&
+									event.relatedTarget.hasAttribute("data-apply-search"))
+							)
+								return;
+							commitFilename();
+						}}
 						onCompositionStart={() => {
 							isComposingFilename = true;
 							scheduleFilenameQuery.clear();
@@ -232,17 +270,23 @@ export function SearchFilters(props: SearchFiltersProps) {
 							isComposingFilename = false;
 							const next = e.currentTarget.value;
 							setFilenameDraft(next);
-							scheduleFilenameQuery(next);
+							if (!pendingPress) scheduleFilenameQuery(next);
 						}}
 						onInput={(e) => {
 							const next = e.currentTarget.value;
 							setFilenameDraft(next);
-							if (!isComposingFilename && !e.isComposing) {
+							if (!pendingPress && !isComposingFilename && !e.isComposing) {
 								scheduleFilenameQuery(next);
 							}
 						}}
 						onKeyDown={(e) => {
-							if (e.key === "Enter" && !isComposingFilename && !e.isComposing) {
+							if (
+								e.key === "Enter" &&
+								!isComposingFilename &&
+								!e.isComposing &&
+								// oxlint-disable-next-line typescript/no-deprecated -- Safari may send 229 after compositionend.
+								e.keyCode !== 229
+							) {
 								flushFilenameQuery(e.currentTarget.value);
 							}
 						}}

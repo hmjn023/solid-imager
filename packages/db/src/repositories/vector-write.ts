@@ -42,7 +42,6 @@ export async function lockVectorWrite(
 		model: string;
 		version: number;
 	}[],
-	allowPartial = false,
 ) {
 	const [job] = await tx
 		.select({
@@ -61,13 +60,10 @@ export async function lockVectorWrite(
 			),
 		)
 		.for("update");
-	const batch =
-		type === "extract_embedding_vector" &&
-		job?.type === "extract_embedding_batch";
 	if (
 		!job ||
-		(!batch && job.type !== type) ||
-		(job.source !== owner.mediaSourceId && !(batch && !job.source)) ||
+		job.type !== type ||
+		job.source !== owner.mediaSourceId ||
 		!isRecord(job.payload)
 	)
 		throw new Error("Vector job no longer current");
@@ -91,16 +87,9 @@ export async function lockVectorWrite(
 		.orderBy(medias.id)
 		.for("share");
 	const byId = new Map(rows.map((row) => [row.id, row]));
-	const stale = new Set<string>();
+
 	for (const record of records) {
-		if (
-			!batch &&
-			payload.mediaId !== record.mediaId &&
-			!(
-				Array.isArray(payload.mediaIds) &&
-				payload.mediaIds.includes(record.mediaId)
-			)
-		)
+		if (payload.mediaId !== record.mediaId)
 			throw new Error("Vector job no longer current");
 		const media = byId.get(record.mediaId);
 		if (
@@ -111,14 +100,7 @@ export async function lockVectorWrite(
 				: payload.vectorRevision !==
 					vectorRevision(record.model, record.version, media.stamp))
 		) {
-			if (
-				!allowPartial ||
-				type !== "extract_ccip_vector" ||
-				!Array.isArray(payload.mediaIds)
-			)
-				throw new Error("Vector job no longer current");
-			stale.add(record.mediaId);
+			throw new Error("Vector job no longer current");
 		}
 	}
-	return stale;
 }

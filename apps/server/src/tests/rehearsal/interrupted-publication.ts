@@ -1,6 +1,6 @@
 import type { JobOutput } from "@solid-imager/core/jobs";
 import { processJob } from "@solid-imager/backend/services/job-dispatch-service";
-import { processMediaTicket } from "@solid-imager/backend/jobs/media-tickets";
+
 import { services } from "@solid-imager/backend/service-registry";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -44,7 +44,7 @@ if (mode === "processing" || mode === "retry-processing") {
 	assert.equal(ticket.id, workId);
 	assert.equal(ticket.attemptCount, mode === "processing" ? 1 : 2);
 	const output: JobOutput = {};
-	await processJob(ticket, undefined, output, processMediaTicket);
+	await processJob(ticket, undefined, output);
 	const write = output.write;
 	assert.ok(write);
 	if (mode === "processing")
@@ -75,7 +75,7 @@ if (mode === "resume") {
 	});
 	assert.equal(job.id, workId);
 	assert.equal(job.attemptCount, 2);
-	const result = await replayImportSubmission(job);
+	const result = await replayImportSubmission(job, {});
 	assert.equal(
 		await JobRepository.finishAttempt(
 			workId,

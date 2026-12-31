@@ -3,84 +3,53 @@ import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { type } from "arktype";
 import {
-	generationSettings,
+	generationRecord,
 	generationHistory,
-	generationStatus,
-	preparedGeneration,
 } from "../generation-presets/generation";
-import { uuidSchema } from "../shared/primitives";
+import { uuidSchema, fileSchema } from "../shared/primitives";
 import { omitFromMcp } from "./publication";
 
 const tags = ["Generation"];
-const run = type({ id: uuidSchema });
 const command = oc.meta(omitFromMcp);
+const path = "/generation/media/{mediaId}";
 export const generationContract = {
-	importOutput: command
-		.meta(
-			openapi({
-				method: "POST",
-				path: "/generation/{id}/import",
-				tags,
-				summary: "生成した画像を取り込む",
-			}),
-		)
-		.input(
-			type({ id: uuidSchema, artifactId: "string >= 1", sourceId: uuidSchema }),
-		)
-		.output(generationHistory),
 	history: command
 		.meta(
 			openapi({
 				method: "GET",
-				path: "/generation/media/{mediaId}",
+				path,
 				tags,
 				summary: "画像に対応する生成条件を取得",
 			}),
 		)
 		.input(type({ mediaId: uuidSchema }))
 		.output(generationHistory.or("null")),
-	prepare: command
+	register: command
+		.meta(
+			openapi({
+				method: "PUT",
+				path,
+				tags,
+				summary: "登録済みの画像に外部の生成記録を関連付ける",
+				description:
+					"同じ生成記録の再送は許可し、別の記録での上書きは拒否します。",
+			}),
+		)
+		.input(generationRecord.merge({ mediaId: uuidSchema }))
+		.output(generationHistory),
+	importOutput: command
 		.meta(
 			openapi({
 				method: "POST",
-				path: "/generation/prepare",
+				path: "/generation/import",
 				tags,
-				summary: "生成条件を合成して検証",
+				summary: "外部で生成した画像と生成記録を一緒に保存",
+				description:
+					"multipart/form-data の file に画像、sourceId に保存先、record に PUT /generation/media/{mediaId} のリクエスト本文を JSON 文字列で指定します。",
 			}),
 		)
-		.input(generationSettings)
-		.output(preparedGeneration),
-	run: command
-		.meta(
-			openapi({
-				method: "POST",
-				path: "/generation/{id}/run",
-				tags,
-				summary: "検証済みの生成を開始",
-			}),
+		.input(
+			type({ sourceId: uuidSchema, file: fileSchema, record: "string.json" }),
 		)
-		.input(run)
-		.output(generationStatus),
-	status: command
-		.meta(
-			openapi({
-				method: "GET",
-				path: "/generation/{id}",
-				tags,
-				summary: "生成状況と出力を取得",
-			}),
-		)
-		.input(run)
-		.output(generationStatus),
-	cancel: command
-		.meta(
-			openapi({
-				method: "POST",
-				path: "/generation/{id}/cancel",
-				tags,
-				summary: "対象の生成を中止",
-			}),
-		)
-		.input(run)
-		.output(generationStatus),
+		.output(generationHistory),
 };

@@ -83,7 +83,7 @@ Database: PostgreSQL / PGlite
 ORM: Drizzle ORM
 Validation: ArkType
 AI/ML: dghs-imgutils-rs
-Testing: Vitest / Playwright
+Testing: Vitest / e2e
 Tooling: Vite / Oxlint / Oxfmt
 ```
 
@@ -249,7 +249,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 | `apps/server/drizzle.config.ts`    | DB接続、マイグレーション |
 | `.oxlintrc.json` / `.oxfmtrc.json` | Linter/Formatter         |
 | `vitest.config.ts`                 | Vitest projects          |
-| `apps/server/playwright.config.ts` | E2Eテスト                |
+| `apps/server/e2e.app.config.ts` | E2Eテスト                |
 | `compose.yml`                      | PostgreSQL (Docker)      |
 
 ## 詳細

@@ -52,7 +52,13 @@ export type JobOutput = {
 		) => Promise<void>;
 	};
 	write?: (tx: Transaction, queue: PublicationQueue) => Promise<void>;
-	progress?: { processed: number; failed: number };
+
+	/** Release a missing input back to its uploader without advancing progress. */
+	awaitingFile?: true;
+	/** File retention is determined only after the database confirms the outcome. */
+	afterSettlement?: (
+		status: JobTerminalStatus | "pending" | null,
+	) => Promise<void>;
 	afterCommit?: () => void;
 };
 
@@ -91,13 +97,6 @@ export type NewJob = {
 	artifactExpiresAt?: Date | null;
 };
 
-/** Progress counters for a parent batch job. */
-export type BatchProgress = {
-	processed: number;
-	failed: number;
-	total: number;
-};
-
 export type RunAdmission = {
 	/** Server admission for standalone media. Parent-owned work retains its cancellation and progress contract. */
 	requestMediaProcessing?: (
@@ -126,34 +125,11 @@ export type RunAdmission = {
 };
 
 export type BatchRuns = {
-	/** Creates the non-executable parent and its dispatch request in one transaction. */
-	createBatch(parent: NewJob, dispatch: Omit<NewJob, "parentId">): Promise<Job>;
-	/** Finalizes an open aggregate only after its known item count is accounted for. */
-	finishBatch(id: string): Promise<JobTerminalStatus | null>;
 	/** Reopens failed work and its existing targets in one transaction. */
 	retryFailedBatch(
 		id: string,
 		replacementUploadId?: string,
 	): Promise<Job | null>;
-	setBatchTotal(parentId: string, total: number): Promise<BatchProgress>;
-	recordBatchChildOutcome(
-		parentId: string,
-		childId: string,
-		attempt: number,
-		processed: number,
-		failed: number,
-		claimToken: Job["claimToken"],
-	): Promise<BatchProgress | null>;
-	incrementProgress(
-		id: string,
-		progressKey?: string,
-		amount?: number,
-	): Promise<BatchProgress | null>;
-	incrementFailedCount(
-		id: string,
-		progressKey?: string,
-		amount?: number,
-	): Promise<BatchProgress | null>;
 };
 
 export type RunControl = {
@@ -232,7 +208,6 @@ export type RunCompletion = {
 };
 
 export type PublicationQueue = Pick<RunAdmission, "create" | "createIfUnique"> &
-	Pick<BatchRuns, "setBatchTotal"> &
 	Pick<RunControl, "setArtifact"> & {
 		/** Register a write on the enclosing transaction, after validation and before final lease checks. */
 		beforeSettlement?: (write: (tx: Transaction) => Promise<void>) => void;

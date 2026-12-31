@@ -1,5 +1,5 @@
 import { OpenAPISerializer } from "@orpc/openapi";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext } from "../../../e2e/support/browser";
 import { expect, it, vi } from "vitest";
 import { apiRequest } from "../../../e2e/support/api";
 
@@ -20,10 +20,7 @@ it("retains nested and repeated values in OpenAPI fixture query strings", async 
 	).rejects.toBe(dispatched);
 
 	const [url, options] = fetch.mock.calls[0];
-	const requestUrl = new URL(
-		typeof url === "string" ? url : url.url(),
-		"http://localhost",
-	);
+	const requestUrl = new URL(url, "http://localhost");
 	expect(requestUrl.pathname).toBe("/api/jobs");
 	expect(new OpenAPISerializer().deserialize(requestUrl.searchParams)).toEqual({
 		params: { labels: params.labels, include: "true" },

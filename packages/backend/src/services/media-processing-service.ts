@@ -4,7 +4,7 @@
 
 import type { Transaction } from "@solid-imager/core/ports";
 import type { MediaMetadataContext } from "@solid-imager/core/media";
-import type { ImportWorkOwner, Job, JobOutput } from "@solid-imager/core/jobs";
+import type { ImportWorkOwner } from "@solid-imager/core/jobs";
 import { services } from "../service-registry";
 
 export const MediaProcessingService = {
@@ -19,12 +19,6 @@ export const MediaProcessingService = {
 			.registerAndProcess(mediaSourceId, relativePath, contextMetadata, owner);
 	},
 
-	executeProcessMediaJob: async (job: Job, output?: JobOutput) => {
-		return services
-			.getMediaProcessingService()
-			.executeProcessMediaJob(job, output);
-	},
-
 	addContextMetadataToExistingMedia: async (
 		mediaId: string,
 		context: Partial<MediaMetadataContext>,
@@ -33,13 +27,5 @@ export const MediaProcessingService = {
 		return services
 			.getMediaProcessingService()
 			.addContextMetadataToExistingMedia(mediaId, context, tx);
-	},
-
-	updateConfig: (config: {
-		enableAutoTagging: boolean;
-		enableAutoCcipExtraction: boolean;
-		enableAutoEmbeddingExtraction?: boolean;
-	}) => {
-		return services.getMediaProcessingService().updateConfig(config);
 	},
 };

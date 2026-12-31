@@ -3,9 +3,7 @@ import { workerJobSchema } from "@solid-imager/backend/jobs/job-payloads";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job } from "@solid-imager/core/jobs";
 
-const processBatchCcipDispatchJob = vi.fn();
-const processBulkTaggingDispatchJob = vi.fn();
-const processThumbnailGenerationJob = vi.fn();
+const processMediaTicket = vi.fn();
 const processCharacterClusteringJob = vi.fn();
 const clusteringRepository = {};
 vi.doMock(
@@ -18,27 +16,13 @@ vi.doMock("@solid-imager/backend/service-registry", () => ({
 	services: { getJobRepository: () => clusteringRepository },
 }));
 
-vi.doMock("@solid-imager/backend/jobs/ccip-jobs", () => ({
-	processBatchCcipDispatchJob,
+vi.doMock("@solid-imager/backend/jobs/media-tickets", () => ({
+	processMediaTicket,
 }));
-
-vi.doMock("@solid-imager/backend/jobs/tagging-jobs", () => ({
-	processBulkTaggingDispatchJob,
-	processAutoTaggingJob: vi.fn(),
-}));
-
-vi.doMock("@solid-imager/backend/jobs/thumbnails", () => ({
-	deleteThumbnail: vi.fn(),
-	processThumbnailGenerationJob,
-}));
-
-const { configureThumbnailJobHandlers, processJob } =
+const { processJob: dispatch } =
 	await import("@solid-imager/backend/services/job-dispatch-service");
 
-configureThumbnailJobHandlers({
-	processThumbnailGenerationJob,
-});
-
+const processJob = (job: Job) => dispatch(job, undefined, {});
 function createJob(
 	type: Job["type"],
 	mediaSourceId: string | null,
@@ -68,9 +52,7 @@ describe("processJob", () => {
 	});
 	beforeEach(() => {
 		processCharacterClusteringJob.mockReset();
-		processBatchCcipDispatchJob.mockReset();
-		processBulkTaggingDispatchJob.mockReset();
-		processThumbnailGenerationJob.mockReset();
+		processMediaTicket.mockReset();
 	});
 
 	it("dispatches global clustering jobs without a source and returns the handler result", async () => {
@@ -83,33 +65,17 @@ describe("processJob", () => {
 		);
 	});
 
-	it("allows batch_ccip_dispatch without mediaSourceId", async () => {
-		const job = createJob("batch_ccip_dispatch", null);
-		processBatchCcipDispatchJob.mockResolvedValueOnce(undefined);
-
-		const { signal } = new AbortController();
-		await expect(processJob(job, signal)).resolves.toBeUndefined();
-		expect(processBatchCcipDispatchJob).toHaveBeenCalledWith(
-			job,
-			signal,
-			undefined,
-		);
+	it.each([
+		"batch_ccip_dispatch",
+		"bulk_tagging_dispatch",
+		"extract_embedding_batch",
+	])("rejects retired %s", async (kind) => {
+		await expect(processJob(createJob(kind, null))).rejects.toThrow();
 	});
-
-	it("allows bulk_tagging_dispatch without mediaSourceId", async () => {
-		const job = createJob("bulk_tagging_dispatch", null);
-		processBulkTaggingDispatchJob.mockResolvedValueOnce(undefined);
-
-		await expect(processJob(job)).resolves.toBeUndefined();
-		expect(processBulkTaggingDispatchJob).toHaveBeenCalledWith(job, undefined);
-	});
-
 	it("rejects other job types without mediaSourceId", async () => {
 		const job = createJob("processMedia", null);
 
 		await expect(processJob(job)).rejects.toThrow("missing mediaSourceId");
-		expect(processBatchCcipDispatchJob).not.toHaveBeenCalled();
-		expect(processBulkTaggingDispatchJob).not.toHaveBeenCalled();
 	});
 
 	it("dispatches generate_thumbnail jobs", async () => {
@@ -118,10 +84,15 @@ describe("processJob", () => {
 			"22222222-2222-4222-8222-222222222222",
 		);
 		job.payload = { mediaId: job.id, size: 512 };
-		processThumbnailGenerationJob.mockResolvedValueOnce(undefined);
+		processMediaTicket.mockResolvedValueOnce(undefined);
 
 		await expect(processJob(job)).resolves.toBeUndefined();
-		expect(processThumbnailGenerationJob).toHaveBeenCalledWith(job);
+		expect(processMediaTicket).toHaveBeenCalledWith(
+			job,
+			{},
+			{ targets: [{ mediaId: job.id, kind: "thumbnail" }], force: true },
+			undefined,
+		);
 	});
 });
 
@@ -150,10 +121,7 @@ const EXAMPLES = {
 	region_tagging: { mediaId: MEDIA_ID, id: MEDIA_ID, revision: 1 },
 	auto_tagging: { mediaId: MEDIA_ID },
 	extract_embedding_vector: { mediaId: MEDIA_ID },
-	extract_embedding_batch: {},
-	extract_ccip_vector: { mediaIds: [MEDIA_ID] },
-	bulk_tagging_dispatch: {},
-	batch_ccip_dispatch: {},
+	extract_ccip_vector: { mediaId: MEDIA_ID },
 	generate_thumbnail: { mediaId: MEDIA_ID, size: 512 },
 	source_export: { mode: "tar", includeImages: true },
 	source_restore: { mode: "tar", inputPath: "/fixture/test.tar" },

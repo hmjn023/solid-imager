@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./browser";
 import { waitForAppHydration } from "./test";
 
 export async function selectManagerCategory(page: Page, label: string) {

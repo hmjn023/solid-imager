@@ -2,6 +2,11 @@
 
 @source "../**/*.{ts,tsx}";
 
+@theme {
+	/* Keep compact icon controls tappable independently of text scaling. */
+	--spacing-touch-target: 44px;
+}
+
 @layer base {
 	:root {
 		color-scheme: light;
@@ -344,4 +349,17 @@
 	from {
 		opacity: 0;
 	}
+}
+
+/* The popup's anchor may be behind the keyboard. Override SDK placement only
+   while the visible viewport is constrained, keeping the footer out of the scroll area. */
+[data-editor-viewport] {
+	position: fixed !important;
+	inset: var(--editor-top) 0 auto !important;
+	transform: none !important;
+	margin: 0 auto !important;
+	width: 100% !important;
+	height: var(--editor-height) !important;
+	max-height: none !important;
+	border-radius: 0;
 }

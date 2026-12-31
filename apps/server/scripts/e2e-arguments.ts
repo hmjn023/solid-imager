@@ -1,4 +1,4 @@
-// Playwright takes positional file filters as well as flags that select tests.
+// e2e takes positional file filters as well as flags that select tests.
 // Consume values of other flags so a reporter, worker count or trace mode
 // cannot accidentally turn a smoke run into a full dev run.
 const selectionOptions = new Set([
@@ -52,7 +52,7 @@ const optionsWithOptionalValue = new Set([
 	"-u",
 ]);
 
-export function readPlaywrightSelection(args: string[]) {
+export function readE2eSelection(args: string[]) {
 	const projects: string[] = [];
 	const projectArgs = new Set<number>();
 	const files: string[] = [];
@@ -60,7 +60,7 @@ export function readPlaywrightSelection(args: string[]) {
 	let listOnly = false;
 	for (let index = 0; index < args.length; index++) {
 		const arg = args[index];
-		// Playwright passes everything after this delimiter through to the tests.
+		// e2e passes everything after this delimiter through to the tests.
 		if (arg === "--") break;
 		if (!arg.startsWith("-")) {
 			files.push(arg);
@@ -102,14 +102,14 @@ export function readPlaywrightSelection(args: string[]) {
 }
 
 // Provision servers only when the selected tests can use parallel workers.
-// Playwright applies an explicit --workers/-j after these config defaults.
+// e2e applies an explicit --workers/-j after these config defaults.
 export function defaultAppWorkers(
 	mode: "dev" | "production",
 	args: string[],
 	cpus: number,
 ): number {
 	if (mode === "dev") return 1;
-	const { files, projects } = readPlaywrightSelection(args);
+	const { files, projects } = readE2eSelection(args);
 	const limit = Math.max(1, Math.min(3, Math.floor(cpus / 2)));
 	if (
 		files.length === 1 &&

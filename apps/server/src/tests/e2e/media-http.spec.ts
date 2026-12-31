@@ -112,7 +112,7 @@ test("a static collection thumbnail retries a transient empty response", async (
 });
 
 test("the oRPC media endpoint serves byte ranges and a bodyless HEAD @dev-smoke", async ({
-	request,
+	client: request,
 }) => {
 	const path = mediaContentPath(E2E_SOURCE_ID, E2E_PRIMARY_MEDIA_ID);
 	const original = await readFile(getFixtureMediaPath(E2E_PRIMARY_FILE_NAME));
@@ -150,7 +150,7 @@ test("the oRPC media endpoint serves byte ranges and a bodyless HEAD @dev-smoke"
 
 test("Chromium seeks a video served by the oRPC media endpoint", async ({
 	page,
-	request,
+	client: request,
 	browserHealth,
 }) => {
 	browserHealth.allowConsole(nativeMediaSandboxMessage);

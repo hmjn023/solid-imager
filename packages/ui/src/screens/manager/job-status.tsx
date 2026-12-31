@@ -123,9 +123,6 @@ const batchLabels: Record<string, string> = {
 	get batch_embedding_parent() {
 		return t("jobTypes.extract_embedding_vector");
 	},
-	get extract_embedding_batch() {
-		return t("jobTypes.extract_embedding_vector");
-	},
 	get thumbnail_generation_parent() {
 		return t("jobTypes.thumbnail_generation_parent");
 	},

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { apiPathPattern, apiRequestMatches, apiRoute } from "./support/api";
 import { E2E_SOURCE_ID, E2E_SOURCE_NAME } from "./support/fixture";
 import {

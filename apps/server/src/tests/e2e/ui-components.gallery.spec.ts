@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator } from "./support/browser";
 import { expect, test } from "./support/test";
 
 function getGalleryUrl(): string {
@@ -150,7 +150,6 @@ test("shared Solid UI gallery has no narrow viewport overflow", async ({
 			? "solid-ui-gallery-320-ubuntu.png"
 			: "solid-ui-gallery-320.png";
 	await expect(page).toHaveScreenshot(snapshot, {
-		animations: "disabled",
 		fullPage: true,
 	});
 });
@@ -438,10 +437,14 @@ test("virtual media grid preserves offset while fast scrolling starts a page fet
 });
 
 test.describe("high-density virtual media grid", () => {
-	test.use({ deviceScaleFactor: 2 });
-
 	test("selects the 512px WebP candidate at DPR 2", async ({ page }) => {
 		await page.setViewportSize({ width: 1_280, height: 720 });
+		await page.doc.session.send("Emulation.setDeviceMetricsOverride", {
+			width: 1280,
+			height: 720,
+			deviceScaleFactor: 2,
+			mobile: false,
+		});
 		await page.goto(`${getGalleryUrl()}/?virtual-grid=1`);
 		const scroller = page.getByTestId("virtual-grid-scroller");
 		await expect(scroller.locator("[data-media-id]").first()).toBeVisible();

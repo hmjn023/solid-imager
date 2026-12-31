@@ -1,5 +1,7 @@
 # #621 実行データの移行と復旧
 
+現在の新規受付と実行経路は [ジョブの登録と実行](../architecture/job-execution.md) を参照。
+
 初期運用はサーバー1台。DBを更新した直後は受付も実行も旧版が権限を持つ。自動昇格は行わない。移行先と旧版の照合、バックアップの復元確認、切替作業を環境ごとに記録する。
 
 ## 型別の移行先
@@ -12,9 +14,9 @@
 |downloadImage|download-jobs、import-queue-service|一般枠。受付IDから予約IDを導出、宛先ごとにURLを照合|download_runs|jobs、取り込み進捗|
 |import_upload、import_register|import-submission、import-submission-retry|予約時の所有者、再開時は一般枠。期限切れの入力は再指定|submission_runs|jobs、取り込み対象一覧|
 |import_batch_parent、batch_embedding_parent|import-batch、embedding-jobs|親は取得対象外。子から集計|batch_runs|jobs.targets、取り込み・検索管理|
-|bulk_tagging_parent、batch_ccip_parent、thumbnail_generation_parent|ai-router、thumbnails|切替後の新規分は対象固定。完了済み項目を再実行しない|batch_runs|jobs.activeBatches、管理画面|
+|bulk_tagging_parent、batch_ccip_parent、thumbnail_generation_parent|ai-router、thumbnails|切替前後とも新規分は対象固定。完了済み項目を再実行しない|batch_runs|jobs.activeBatches、管理画面|
 |import_batch_target|import-batch、embedding-jobs、ai-batch-targets|親と工程の中間行。対象IDと工程で重複防止|batch_items|jobs.targets、項目別の状態|
-|bulk_tagging_dispatch、batch_ccip_dispatch、extract_embedding_batch|旧ai-router、旧embedding-jobs|既存分の配布・カーソル再開。子や処理済み範囲を照合|batch_dispatch_runs|jobs、旧バッチの進捗|
+|bulk_tagging_dispatch、batch_ccip_dispatch、extract_embedding_batch|旧ai-router、旧embedding-jobs|未完了分は起動時に対象固定バッチへ変換。終了履歴は照合用に保持|batch_dispatch_runs|jobs、旧バッチの進捗|
 |processMedia、generate_thumbnail|media-processing-service、thumbnails、maintenance-service|一般・サムネイル枠。メディア・版・サイズで照合|media_runs と media_processing_states|jobs、ソース更新|
 |領域CCIP・Gemma2|region-vectors|AI枠。領域とモデル別に実行権を管理|region_processing_states|メディアの処理状況|
 |region_tagging（PixAI・旧複合ジョブ）|region-tagging|AI枠。領域ID、版、抽出モデルと取消状態を照合|region_runs|jobs、人物領域|
@@ -30,15 +32,22 @@
 
 通常の処理とテストは `@solid-imager/db` の `activeRuns` を使う。Drizzle Kit は [移行用の入口](../../apps/server/drizzle-schema.ts) から旧表の定義も読み込む。旧表を通常のスキーマから外しても、物理削除を生成する必要はない。移行用の入口を通常の処理で使うと `bun run lint:boundaries` が失敗する。
 
-メディア処理はペイロード検証時に対象・処理種別・強制実行・後続処理を決める。単独ジョブの再試行では失敗時の試行回数と対象の版を照合する。専用テーブルでは一意インデックスの名前が変わるため、同等の処理が実行中なら旧表と同じく API は CONFLICT を返す。
+メディア処理は検証済みの入力と設定に基づいて対象・処理種別・強制実行・後続処理を決める。単独ジョブの再試行では失敗時の試行回数と対象の版を照合する。専用テーブルでは一意インデックスの名前が変わるため、同等の処理が実行中なら旧表と同じく API は CONFLICT を返す。
 
-退避後の回帰テストには `retireTestJobs` を使う。旧配布処理、未分類の型、移行と復旧のテストは旧表がある状態から始める。PostgreSQL の並行再試行は `bun run --cwd apps/server test:postgres-recovery` で切替前と退避後の両方を確認する。
+退避後の回帰テストには `retireTestJobs` を使う。旧配布データの変換、未分類の型、移行と復旧のテストは旧表がある状態から始める。PostgreSQL の並行再試行は `bun run --cwd apps/server test:postgres-recovery` で切替前と退避後の両方を確認する。
 
-[実行操作の型](../../packages/core/src/domain/jobs/run-ports.ts) は登録、取得・リース、完了、取消・照会、バッチに分けている。サービス登録経由のハンドラーには RunOperations、ワーカーには RunWorker を渡す。成果物の保存処理は同一トランザクション内で PublicationQueue の4操作だけを呼び出せる。
+[実行操作の型](../../packages/core/src/domain/jobs/run-ports.ts) は登録、取得・リース、完了、取消・照会、バッチに分けている。サービス登録経由のハンドラーには RunOperations、ワーカーには RunWorker を渡す。成果物の保存処理は同一トランザクション内で PublicationQueue の3操作だけを呼び出せる。
 
 ## 対象固定バッチの照合
 
-EmbeddingGemma、タグ付け、CCIP、サムネイルは登録時に対象を確定する。EmbeddingGemma以外の3種類は専用テーブルへの切替後に新規登録した分が対象。再試行では失敗・取消済みの項目だけを再開する。旧形式のEmbeddingGemmaも対象行があれば再開できる。
+EmbeddingGemma、タグ付け、CCIP、サムネイルは登録時に対象を確定する。再試行では失敗・取消済みの対象だけを再開する。
+
+バックエンドは起動時とリース回収後に [migrateSavedBatches](../../packages/backend/src/services/ai-batch-targets.ts) を実行する。親ごとにロックし、実行中の子があれば次の回収まで待つ。旧形式の処理を実行するワーカーはない。終了済みのバッチは履歴として保持する。
+
+- Gemma は親 ID を保持し、カーソルより後だけを登録する。
+- タグ付けと CCIP は配布済みの画像を除き、未完の配布要求があれば残りの対象を確定する。親のない複数画像の CCIP 要求も同じ ID の親と画像別の工程に変換する。サムネイルは保存済みの対象だけを移す。
+- 画像別の結果が残っていない Gemma の処理済み範囲と CCIP の終了済みチャンクは、親の checkpoint に集計として残す。この分は個別再試行できない。
+- カーソルや入力を解釈できない場合は、その親の変換をロールバックし、元の入力を残して失敗として記録する。
 
 切替前に `inconsistentBatches` を確認する。対象固定バッチでは終了済みの親も含め、対象メディアの重複、各項目に対応する工程の件数・種類・ソース・入力ID・状態、親の集計値を照合する。件数が0以外なら切替を止め、復元先の `active_runs` で親から `parent_id` を2段たどって対象と工程を調査する。入力が配列になっている古い工程など、不整合のある履歴は自動修復しない。
 

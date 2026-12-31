@@ -8,10 +8,13 @@ import {
 	forgetStage,
 	STAGE_DIRECTORY,
 } from "../storage/media-stage";
-import { fileIdentity } from "../storage/media-publication";
-import { trackPublishedLink } from "../storage/publication";
+import {
+	fileIdentity,
+	rememberPublication,
+	trackPublishedLink,
+} from "../storage/publication";
 import type { MediaStorageResult } from "@solid-imager/core/ports";
-import { withClaimWrite } from "./claim-guard";
+import { checkpointJob, withClaimWrite } from "./claim-guard";
 /**
  * Download Jobs - Handles downloading media from URLs
  */
@@ -33,7 +36,11 @@ import {
 	getMediaTypeFromExtension,
 } from "@solid-imager/core/media/files";
 import { asyncPool, isRecord } from "@solid-imager/core/utils";
-import { importWorkOwner, type Job } from "@solid-imager/core/jobs";
+import {
+	importWorkOwner,
+	type Job,
+	type JobOutput,
+} from "@solid-imager/core/jobs";
 import { createImportBatch, lockActiveDownloadUrls } from "@solid-imager/db";
 import { DrizzleTransactionManager } from "../db/transaction-manager";
 import { reserveDownload } from "@solid-imager/db";
@@ -75,7 +82,8 @@ type DownloadRegistration = typeof savedDownloadRegistration.infer;
 type PostReference = NonNullable<ReturnType<typeof getTwitterPostReference>>;
 
 async function reserveVideoStage(job: Job, basePath: string, dir: string) {
-	if (!job.claimToken || !job.mediaSourceId) return;
+	if (!job.claimToken || !job.mediaSourceId)
+		throw new Error("Missing video claim");
 	return reserveStage(job.mediaSourceId, basePath, dir, {
 		jobId: job.id,
 		token: job.claimToken,
@@ -145,23 +153,18 @@ async function stageTwitterDownloads(
 		const targetPath = path.resolve(basePath, indexed);
 		const stream = response.body.body;
 		if (!stream) throw new Error("X media response body is empty");
-		const staging = job.claimToken
-			? await fs.mkdtemp(path.join(basePath, ".solid-imager-"))
-			: undefined;
+		const staging = await fs.mkdtemp(path.join(basePath, ".solid-imager-"));
 		const filePath = path.resolve(
-			staging ?? basePath,
+			staging,
 			`.${job.id}-vx-${job.attemptCount}-${index}${extension}`,
 		);
 		let stageId: string | undefined;
 		try {
-			if (staging) stageId = await reserveVideoStage(job, basePath, staging);
+			stageId = await reserveVideoStage(job, basePath, staging);
 			await fs.writeFile(filePath, stream.values(), { flag: "wx" });
 		} catch (error) {
-			if (staging) {
-				await fs.rm(staging, { recursive: true, force: true });
-				if (stageId) await forgetStage(stageId);
-			} else if (!isRecord(error) || error.code !== "EEXIST")
-				await fs.rm(filePath, { force: true });
+			await fs.rm(staging, { recursive: true, force: true });
+			if (stageId) await forgetStage(stageId);
 			throw error;
 		}
 		outputs.push({
@@ -219,9 +222,8 @@ async function handleVideoDownload(
 	basePath: string,
 	job: Job,
 ) {
-	const durable = !!(job.claimToken || importWorkOwner(job));
 	const payload = isRecord(job.payload) ? job.payload : {};
-	const checkpoint = videoCheckpointSchema.assert(durable ? payload : {});
+	const checkpoint = videoCheckpointSchema.assert(payload);
 	const outputs = checkpoint.downloadOutputs ?? [];
 	if (
 		checkpoint.nextOutput > outputs.length ||
@@ -230,28 +232,19 @@ async function handleVideoDownload(
 	)
 		throw new Error("Invalid video checkpoint");
 	const save = async (nextOutput: number) => {
-		if (!durable) return;
-		await JobRepository.update(
-			job.id,
-			{
-				payload: {
-					...payload,
-					...checkpoint,
-					downloadOutputs: outputs,
-					nextOutput,
-				},
-			},
-			job.attemptCount,
-			job.claimToken,
-		);
+		await checkpointJob(job, {
+			downloadOutputs: outputs,
+			nextOutput,
+			videoCount: checkpoint.videoCount,
+			videoSet: checkpoint.videoSet,
+		});
 	};
 	const persist = async (count: number, set?: string) => {
 		checkpoint.videoCount = count;
 		checkpoint.videoSet = set;
 		const output = outputs.at(-1);
 		if (!output) throw new Error("Missing staged video");
-		if (job.claimToken)
-			output.identity = await requireIdentity(output.filePath);
+		output.identity = await requireIdentity(output.filePath);
 		try {
 			await save(checkpoint.nextOutput);
 		} catch (error) {
@@ -289,7 +282,7 @@ async function handleVideoDownload(
 		const root = path.resolve(basePath);
 		if (!inSource(output, root) || path.dirname(output.targetPath) !== root)
 			throw new Error("Video checkpoint is outside the source");
-		if (durable && (await JobRepository.isCancellationRequested(job.id))) {
+		if (await JobRepository.isCancellationRequested(job.id)) {
 			for (const remaining of outputs.slice(i)) {
 				if (
 					inSource(remaining, root) &&
@@ -303,7 +296,7 @@ async function handleVideoDownload(
 			}
 			return;
 		}
-		if (job.claimToken && !output.identity) {
+		if (!output.identity) {
 			// Upgrade an old checkpoint while its private file can still prove ownership.
 			output.identity = await requireIdentity(output.filePath);
 			await save(i);
@@ -312,6 +305,8 @@ async function handleVideoDownload(
 		await removeVideoStage(output);
 		const { metadata, targetPath } = output;
 		const filePath = path.relative(root, targetPath);
+		if (output.publishedIdentity)
+			rememberPublication(mediaSourceId, filePath, output.publishedIdentity);
 		const registration = {
 			filePath,
 			description:
@@ -323,32 +318,22 @@ async function handleVideoDownload(
 				new Set([item.targetUrl ?? "", ...(item.sourceUrls ?? [])]),
 			),
 		};
-		try {
-			await registerMedia(
-				registration,
-				mediaSourceId,
-				item,
-				basePath,
-				job,
-				async () => {
-					if (
-						output.identity &&
-						(await fileIdentity(targetPath)) !==
-							(output.publishedIdentity ?? output.identity)
-					)
-						throw new Error("Published video changed before registration");
-					await save(i + 1);
-				},
-			);
-		} catch (error) {
-			if (
-				!durable &&
-				item.ugoira &&
-				!(await MediaRepository.findByPath(mediaSourceId, filePath))
-			)
-				await fs.unlink(targetPath);
-			throw error;
-		}
+		await registerMedia(
+			registration,
+			mediaSourceId,
+			item,
+			basePath,
+			job,
+			async () => {
+				if (
+					output.identity &&
+					(await fileIdentity(targetPath)) !==
+						(output.publishedIdentity ?? output.identity)
+				)
+					throw new Error("Published video changed before registration");
+				await save(i + 1);
+			},
+		);
 	}
 }
 
@@ -371,7 +356,7 @@ async function publishDownloadOutput(
 	if (filePath === output.targetPath)
 		throw new Error("Invalid video staging path");
 	for (;;) {
-		const published = await downloadWrite(job, async () => {
+		const published = await withClaimWrite(job, async () => {
 			if (identity) {
 				const staged = await fileIdentity(filePath);
 				const target = await fileIdentity(output.targetPath);
@@ -484,10 +469,6 @@ async function fetchMedia(
 	return { body, extension };
 }
 
-async function downloadWrite<T>(job: Job, work: () => Promise<T>) {
-	return job.claimToken ? withClaimWrite(job, work) : work();
-}
-
 /**
  * Handles direct image and video downloads (non-Twitter).
  */
@@ -551,6 +532,7 @@ async function handleDirectMediaDownload(
 		});
 		let checkpointed = false;
 		const token = job.claimToken;
+		if (!token) throw new Error("Download claim required");
 		const fileInfo = await ServerMediaStorage.saveFile(
 			basePath,
 			{ name: filename, arrayBuffer: async () => arrayBuffer },
@@ -558,30 +540,27 @@ async function handleDirectMediaDownload(
 				filename,
 				overwrite: false,
 				autoIncrement: true,
-				...(token && {
-					recovery: {
-						sourceId: mediaSourceId,
-						intent: (info: MediaStorageResult) => ({
-							kind: "downloadImage" as const,
-							workId: job.id,
-							attempt: job.attemptCount ?? 0,
-							claimToken: token,
-							savedDownload: savedDownloadRegistration.assert(
-								registration(info),
-							),
-						}),
-					},
-					publish: async (
-						info: MediaStorageResult,
-						commit: () => Promise<void>,
-					) => {
-						await downloadWrite(job, async () => {
-							await checkpointDownload(registration(info), job);
-							await commit();
-						});
-						checkpointed = true;
-					},
-				}),
+
+				recovery: {
+					sourceId: mediaSourceId,
+					intent: (info: MediaStorageResult) => ({
+						kind: "downloadImage" as const,
+						workId: job.id,
+						attempt: job.attemptCount ?? 0,
+						claimToken: token,
+						savedDownload: savedDownloadRegistration.assert(registration(info)),
+					}),
+				},
+				publish: async (
+					info: MediaStorageResult,
+					commit: () => Promise<void>,
+				) => {
+					await withClaimWrite(job, async () => {
+						await checkpointDownload(registration(info), job);
+						await commit();
+					});
+					checkpointed = true;
+				},
 			},
 		);
 		const newMedia = registration(fileInfo);
@@ -596,12 +575,6 @@ async function handleDirectMediaDownload(
 			{ err: error, url: item.targetUrl },
 			"[DownloadJob] Download failed",
 		);
-
-		// Notify frontend through the typed event bus.
-		RealtimeEventBus.publishSource(mediaSourceId, "download-error", {
-			url: item.targetUrl,
-			error: error instanceof Error ? error.message : String(error),
-		});
 
 		throw error;
 	}
@@ -631,7 +604,7 @@ async function stageUgoira(
 		);
 		const stats = await fs.stat(videoPath);
 		const filePath = path.resolve(
-			stageId ? staging : basePath,
+			staging,
 			`.${job.id}-ugoira-${crypto.randomUUID()}.mp4`,
 		);
 		const targetPath = path.resolve(
@@ -639,10 +612,8 @@ async function stageUgoira(
 			generateMediaFilename(item, ".mp4"),
 		);
 		await fs.rename(videoPath, filePath);
-		if (stageId) {
-			await fs.rm(archivePath, { force: true });
-			retained = true;
-		}
+		await fs.rm(archivePath, { force: true });
+		retained = true;
 		return {
 			stageId,
 			filePath,
@@ -675,45 +646,36 @@ async function resolvePixivTags(item: DownloadItem): Promise<DownloadItem> {
 	};
 }
 
-export async function processDownloadJob(job: Job): Promise<void> {
+export async function processDownloadJob(
+	job: Job,
+	output: JobOutput,
+): Promise<void> {
 	const mediaSourceId = job.mediaSourceId;
 	if (!mediaSourceId) {
-		logger.error({ jobId: job.id }, "Missing mediaSourceId in download job");
-		return;
+		throw new Error("Missing mediaSourceId in download job");
 	}
+	if (!job.claimToken) throw new Error("Download claim required");
 	const input = downloadItemSchema.assert(job.payload);
+	const { targetUrl } = input;
 
-	if (!input.targetUrl) {
+	if (!targetUrl) {
 		logger.error({ job }, "[DownloadJob] Job payload missing targetUrl");
 		throw new Error("Download job payload missing targetUrl");
 	}
 
-	logger.info({ url: input.targetUrl }, "[DownloadJob] Starting download job");
-
-	const sourceRepo = DrizzleSourceRepository;
-	const mediaSource = await sourceRepo.findById(mediaSourceId);
-	if (mediaSource?.type !== "local") {
-		const error = "Media source not found or not a local source";
-		logger.error({ mediaSourceId }, `[DownloadJob] ${error}`);
-		RealtimeEventBus.publishSource(mediaSourceId, "download-error", {
-			url: input.targetUrl,
-			error,
-		});
-		throw new Error(error);
-	}
-
-	const connectionInfo = mediaSource.connectionInfo as { path: string };
-	const basePath = connectionInfo.path;
-
-	const postReference = getTwitterPostReference(input.targetUrl);
+	logger.info({ url: targetUrl }, "[DownloadJob] Starting download job");
 
 	try {
-		if (
-			job.claimToken &&
-			isRecord(job.payload) &&
-			job.payload.downloadRegistered === true
-		)
+		if (isRecord(job.payload) && job.payload.downloadRegistered === true)
 			return;
+		const mediaSource = await DrizzleSourceRepository.findById(mediaSourceId);
+		if (mediaSource?.type !== "local")
+			throw new Error("Media source not found or not a local source");
+		const connectionInfo = mediaSource.connectionInfo as { path: string };
+		const basePath = connectionInfo.path;
+
+		const postReference = getTwitterPostReference(targetUrl);
+
 		const item = await resolvePixivTags(input);
 		if (isRecord(job.payload) && job.payload.savedDownload) {
 			const saved = savedDownloadRegistration.assert(job.payload.savedDownload);
@@ -733,14 +695,16 @@ export async function processDownloadJob(job: Job): Promise<void> {
 		}
 	} catch (error) {
 		logger.error(
-			{ err: error, url: input.targetUrl },
+			{ err: error, url: targetUrl },
 			"[DownloadJob] Job execution failed",
 		);
-		// Notify frontend through the typed event bus.
-		RealtimeEventBus.publishSource(mediaSourceId, "download-error", {
-			url: input.targetUrl,
-			error: error instanceof Error ? error.message : String(error),
-		});
+		output.afterSettlement = async (status) => {
+			if (status === "failed")
+				RealtimeEventBus.publishSource(mediaSourceId, "download-error", {
+					url: targetUrl,
+					error: error instanceof Error ? error.message : String(error),
+				});
+		};
 		throw error;
 	}
 }
@@ -786,22 +750,9 @@ async function updateExistingMediaWithMetadata(
 }
 
 async function checkpointDownload(newMedia: AddMediaRequest, job: Job) {
-	if (job.claimToken || importWorkOwner(job)) {
-		const producer = await JobRepository.findById(job.id);
-		if (!isRecord(producer?.payload) || producer.cancelRequestedAt)
-			throw new Error("Download no longer active");
-		await JobRepository.update(
-			job.id,
-			{
-				payload: {
-					...producer.payload,
-					savedDownload: savedDownloadRegistration.assert(newMedia),
-				},
-			},
-			job.attemptCount,
-			job.claimToken,
-		);
-	}
+	await checkpointJob(job, {
+		savedDownload: savedDownloadRegistration.assert(newMedia),
+	});
 }
 
 async function registerMedia(
@@ -815,18 +766,9 @@ async function registerMedia(
 	const owner = importWorkOwner(job);
 	const complete = async () => {
 		if (advance) return advance();
-		if (!job.claimToken) return;
-		const current = await JobRepository.findById(job.id);
-		if (!isRecord(current?.payload))
-			throw new Error("Download no longer active");
-		await JobRepository.update(
-			job.id,
-			{ payload: { ...current.payload, downloadRegistered: true } },
-			job.attemptCount,
-			job.claimToken,
-		);
+		await checkpointJob(job, { downloadRegistered: true });
 	};
-	await downloadWrite(job, async () => {
+	await withClaimWrite(job, async () => {
 		try {
 			// Use MediaProcessingService for unified registration and processing
 			const { MediaProcessingService } =

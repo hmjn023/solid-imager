@@ -9,7 +9,7 @@ import { expect, test, waitForAppHydration } from "./support/test";
 test("creates and edits a local source through the sidebar and restores it on reload", async ({
 	browserHealth,
 	page,
-	request,
+	client: request,
 }) => {
 	// The save and its sync event can both refresh the list, replacing an in-flight request.
 	browserHealth.allowRequestFailure(

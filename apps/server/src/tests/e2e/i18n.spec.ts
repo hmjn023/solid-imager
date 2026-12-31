@@ -32,8 +32,8 @@ test("unsaved server settings block language changes until discarded", async ({
 	await expect(language).toBeEnabled();
 	await language.click();
 	await page.getByRole("option", { name: "English", exact: true }).click();
-	await waitForAppHydration(page);
 	await expect(page.locator("html")).toHaveAttribute("lang", "en");
+	await waitForAppHydration(page);
 	await expect(
 		page.getByRole("link", { name: "Settings", exact: true }),
 	).toBeVisible();
@@ -51,7 +51,8 @@ test("unsaved server settings block language changes until discarded", async ({
 
 test("display language changes the whole workspace and survives direct navigation and reload", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	await page.goto("/config");
 	await waitForAppHydration(page);
 	await expect(page.locator("html")).toHaveAttribute("lang", "ja");
@@ -61,8 +62,8 @@ test("display language changes the whole workspace and survives direct navigatio
 	await page.getByRole("tab", { name: /画面表示/ }).click();
 	await page.getByLabel("表示言語", { exact: true }).click();
 	await page.getByRole("option", { name: "English", exact: true }).click();
-	await waitForAppHydration(page);
 	await expect(page.locator("html")).toHaveAttribute("lang", "en");
+	await waitForAppHydration(page);
 	await expect(
 		page.getByRole("link", { name: "Settings", exact: true }),
 	).toBeVisible();
@@ -120,6 +121,8 @@ test("English preferences render correctly on the first visit without hydration 
 			localStorage.setItem("solid-imager.locale", "en");
 	});
 	await page.goto("/search");
+	// Migrating the stored preference reloads the first document before hydration.
+	await expect(page.locator("html")).toHaveAttribute("lang", "en");
 	await waitForAppHydration(page);
 	await expect(
 		page.getByRole("link", { name: "Library", exact: true }),
@@ -127,15 +130,14 @@ test("English preferences render correctly on the first visit without hydration 
 	await expect(
 		page.getByRole("combobox", { name: "Search media", exact: true }),
 	).toBeVisible();
-	await expect(page.locator("html")).toHaveAttribute("lang", "en");
 	await page.getByRole("link", { name: "Settings", exact: true }).click();
 	await waitForAppHydration(page);
 	await page.getByRole("tab", { name: /Interface/ }).click();
 	await page.getByLabel("Display language", { exact: true }).click();
 	await page.getByRole("option", { name: "日本語", exact: true }).click();
+	await expect(page.locator("html")).toHaveAttribute("lang", "ja");
 	await waitForAppHydration(page);
 	await expect(
 		page.getByRole("link", { name: "設定", exact: true }),
 	).toBeVisible();
-	await expect(page.locator("html")).toHaveAttribute("lang", "ja");
 });

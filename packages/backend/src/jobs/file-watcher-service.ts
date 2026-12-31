@@ -1,3 +1,4 @@
+import { consumePublication } from "../storage/publication";
 import {
 	acknowledgeSourceChange,
 	applySourceChange,
@@ -73,6 +74,16 @@ async function handleFileUpsert(
 		const source = await sourceRepo.findById(mediaSourceId);
 		if (source?.type !== "local") return;
 		const basePath = localConnectionSchema.assert(source.connectionInfo).path;
+		if (
+			await consumePublication(
+				mediaSourceId,
+				relativePath,
+				path.join(basePath, relativePath),
+			)
+		) {
+			await acknowledgeSourceChange(change);
+			return;
+		}
 		await refreshChangedMedia(mediaSourceId, existing.id, basePath, change);
 	} catch (error) {
 		logger.error(

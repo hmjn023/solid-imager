@@ -227,7 +227,9 @@ export function PresetManager(props: PresetManagerProps) {
 	};
 
 	const renderControls = () => (
-		<div class={cn("flex w-full flex-col gap-2", props.class)}>
+		<div
+			class={cn("@container/presets flex w-full flex-col gap-2", props.class)}
+		>
 			<AlertDialog
 				onOpenChange={(open) => {
 					if (!isDeleting()) {
@@ -343,7 +345,7 @@ export function PresetManager(props: PresetManagerProps) {
 				</Show>
 			</div>
 
-			<div class="flex w-full items-center gap-2">
+			<div class="flex w-full flex-wrap items-center gap-2 @max-[15rem]/presets:[&>button]:basis-full">
 				<Button
 					class="min-h-11 flex-1 sm:min-h-9"
 					disabled={!selectedPresetId()}
@@ -369,10 +371,10 @@ export function PresetManager(props: PresetManagerProps) {
 					<DialogTrigger
 						data-save-preset=""
 						as={Button}
-						class="min-h-11 flex-1 sm:min-h-9"
-						variant="secondary"
+						class="h-auto min-h-11 flex-auto whitespace-normal sm:min-h-9"
+						variant="outline"
 					>
-						{t("actions.save")}
+						{t("presetManager.saveAsPreset")}
 					</DialogTrigger>
 					<DialogContent closeDisabled={isSaving()}>
 						<DialogHeader>

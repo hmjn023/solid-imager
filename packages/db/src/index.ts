@@ -111,3 +111,9 @@ export * from "./repositories/regions";
 export * from "./repositories/region-processing";
 
 export { createFixedMediaBatch } from "./repositories/batch-runs";
+
+export { savedCcipChunk } from "./repositories/job-payload";
+
+export { claimSubmissions } from "./repositories/run-claims";
+
+export { normalizedPayloadExpression } from "./repositories/job-payload";

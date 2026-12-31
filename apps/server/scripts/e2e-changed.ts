@@ -91,8 +91,7 @@ export function selectChangedTargets(
 		}
 		if (
 			file.startsWith(`${E2E_DIR}ui-gallery/`) ||
-			file.includes(".gallery.spec.ts-snapshots/") ||
-			file === "apps/server/playwright.components.config.ts"
+			file.includes(".gallery.spec.ts-snapshots/")
 		) {
 			allComponents = true;
 			continue;

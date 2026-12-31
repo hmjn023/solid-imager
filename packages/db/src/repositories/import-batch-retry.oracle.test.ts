@@ -624,16 +624,19 @@ oracleProperty({
 it("settles the parent once when dispatch fails before item progress", async () => {
 	const repo = createRunServices(() => fixture.database);
 	await fixture.database.delete(jobs);
-	const parent = await repo.createBatch(
-		{
-			type: "bulk_tagging_parent",
-			status: "in_progress",
-			payload: { total: 5, processed: 0, failed: 0 },
-		},
-		{ type: "bulk_tagging_dispatch", payload: {} },
-	);
+	const parent = await repo.create({
+		type: "bulk_tagging_parent",
+		status: "in_progress",
+		payload: { itemized: true, total: 1, processed: 0, failed: 0 },
+	});
+	const item = await repo.create({
+		type: "import_batch_target",
+		parentId: parent.id,
+		status: "in_progress",
+	});
+	await repo.create({ type: "auto_tagging", parentId: item.id, payload: {} });
 	const [dispatch] = await repo.claimPending(1);
-	expect(dispatch.parentId).toBe(parent.id);
+	expect(dispatch.parentId).toBe(item.id);
 	expect(
 		await repo.finishAttempt(
 			dispatch.id,
@@ -649,7 +652,7 @@ it("settles the parent once when dispatch fails before item progress", async () 
 	expect(failedParent).toMatchObject({
 		status: "failed",
 		finishedAt: expect.any(Date),
-		payload: { total: 5, processed: 0, failed: 5 },
+		payload: { total: 1, processed: 0, failed: 1 },
 	});
 	expect(
 		await repo.finishAttempt(

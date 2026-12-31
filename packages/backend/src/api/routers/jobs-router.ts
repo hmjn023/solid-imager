@@ -205,12 +205,12 @@ export const jobsRouter = os.router({
 			.from(activeRuns)
 			.where(
 				and(
-					inArray(activeRuns.type, [
-						...batchParentJobTypes.filter(
+					inArray(
+						activeRuns.type,
+						batchParentJobTypes.filter(
 							(type) => type !== "import_batch_parent",
 						),
-						"extract_embedding_batch",
-					]),
+					),
 					inArray(activeRuns.status, ["pending", "in_progress"]),
 				),
 			)

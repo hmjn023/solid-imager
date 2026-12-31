@@ -218,19 +218,10 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 								model: record.model,
 								version: record.embeddingVersion,
 							})),
-							!!owner.output?.progress,
 						)
-					: new Set<string>();
-			const stale = await verify();
-			if (stale.size && owner?.output?.progress) {
-				const progress = owner.output.progress;
-				progress.processed -= stale.size;
-				progress.failed += stale.size;
-			}
-			const fresh = [...regionsByMediaId.values()].filter(
-				(row) => !stale.has(row.mediaId),
-			);
-			if (!fresh.length) return;
+					: undefined;
+			await verify();
+			const fresh = [...regionsByMediaId.values()];
 			const regions = await transaction
 				.insert(mediaRegions)
 				.values(
@@ -266,7 +257,7 @@ export class PostgresCcipVectorStore implements ICcipVectorStore {
 				regions.map((region) => [region.mediaId, region.id]),
 			);
 			const embeddings = [...embeddingsByKey.values()]
-				.filter((row) => !stale.has(row.mediaId))
+
 				.map((record) => {
 					const regionId = regionIdByMediaId.get(record.mediaId);
 					if (!regionId) {

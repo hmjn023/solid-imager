@@ -194,7 +194,6 @@ test("repeated visits release previous search tiles and detail controls", async 
 			.toEqual([]);
 	} finally {
 		await refs.dispose();
-		await session.detach();
 	}
 });
 

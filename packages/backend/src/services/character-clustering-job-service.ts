@@ -58,10 +58,10 @@ export async function processCharacterClusteringJob(
 			await rename(staging, destination);
 			onJobRejection(() => rename(destination, staging));
 		};
-		if (job.claimToken) {
-			const { withClaimWrite } = await import("../jobs/claim-guard");
-			await withClaimWrite(job, publish);
-		} else await publish();
+
+		const { withClaimWrite } = await import("../jobs/claim-guard");
+		await withClaimWrite(job, publish);
+
 		return { success: true };
 	} finally {
 		await rm(staging, { recursive: true, force: true });

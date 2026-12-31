@@ -1,12 +1,15 @@
+import { savedCcipChunk } from "./job-payload";
 import { mediaProcessingStates as states } from "../schema";
 import {
 	activeClaim,
 	publicationSettled,
 	jobClock,
 	leaseDeadline,
+	newLease,
 	releaseLease,
 } from "./job-lease";
 import {
+	inferenceStages,
 	workerAiStages,
 	batchParentJobTypes,
 	readImportBatch,
@@ -47,7 +50,9 @@ function pendingWorkerJobs() {
 	// Match the partial pending-job indexes even with a generic query plan.
 	return sql`active_runs.status = 'pending' AND active_runs.type <> 'import_request'
  AND (active_runs.available_at IS NULL OR active_runs.available_at <= statement_timestamp())
-		AND active_runs.type <> 'import_batch_target'
+		AND NOT ${savedCcipChunk()} AND active_runs.type NOT IN ('import_batch_target','bulk_tagging_dispatch','batch_ccip_dispatch','extract_embedding_batch')
+ AND NOT EXISTS (SELECT 1 FROM active_runs saved WHERE saved.id=active_runs.parent_id
+ AND saved.type IN ('bulk_tagging_parent','batch_ccip_parent','thumbnail_generation_parent'))
 		AND active_runs.type NOT IN ${sqlTuple([...batchParentJobTypes])}
 		AND ${workerOwnedSubmission()}`;
 }
@@ -87,7 +92,22 @@ function buildAiClaimQuery(
 	const bound = grouped
 		? Math.min(limit * 25, maxAiClaimItems ?? limit * 25)
 		: limit;
-	const candidates = sql`
+	// Pool admission is serialized across workers. Exclude live owners here,
+	// then collapse equal inputs within the bounded candidate page too.
+	// Keep each parent ticket pending until it can read the committed result.
+	const singleTypes = sqlTuple(inferenceStages.map((stage) => stage.types[0]));
+	const sameBatch = sql.join(
+		inferenceStages.map(
+			(stage) => sql`(c.type=${stage.types[0]} AND root.type=${stage.parent})`,
+		),
+		sql` OR `,
+	);
+	const candidates = sql`SELECT DISTINCT ON (type, source_id, input_key) page.*
+	FROM (SELECT candidate.*,
+	 CASE WHEN candidate.type IN ${singleTypes}
+	 THEN coalesce(lower(candidate.payload->>'mediaId'),candidate.id::text)
+	 ELSE candidate.id::text END AS input_key
+	FROM (
   SELECT candidate.*
   FROM unnest(ARRAY[${sql.join(
 		types.map((type) => sql`${type}`),
@@ -95,12 +115,19 @@ function buildAiClaimQuery(
 	)}]::text[]) AS requested(kind)
   CROSS JOIN LATERAL (
    SELECT id, type, source_id, parent_id, created_at, payload FROM active_runs
-   WHERE active_runs.type=requested.kind AND ${sql.join(conditions, sql` AND `)}
+   WHERE active_runs.type=requested.kind
+   AND (active_runs.type NOT IN ${singleTypes}
+    OR NOT EXISTS (SELECT 1 FROM active_runs busy
+      WHERE busy.status='in_progress' AND busy.type=active_runs.type
+      AND busy.source_id=active_runs.source_id
+      AND lower(busy.payload->>'mediaId')=lower(active_runs.payload->>'mediaId')))
+   AND ${sql.join(conditions, sql` AND `)}
    ORDER BY (parent_id IS NULL) DESC, created_at, id
    LIMIT ${bound} FOR UPDATE SKIP LOCKED
   ) candidate
   ORDER BY (candidate.parent_id IS NULL) DESC, candidate.created_at, candidate.id
-  LIMIT ${bound}`;
+  LIMIT ${bound}) candidate) page
+	ORDER BY type, source_id, input_key, (parent_id IS NULL) DESC, created_at, id`;
 	if (!grouped)
 		return sql`WITH next_jobs AS (${candidates}) ${buildClaimUpdate()}`;
 	return sql`
@@ -108,14 +135,12 @@ function buildAiClaimQuery(
    SELECT c.id, c.type, c.source_id,
     row_number() OVER (ORDER BY (c.parent_id IS NULL) DESC, c.created_at, c.id) AS pos,
     CASE WHEN c.payload->>'mediaId' IS NOT NULL AND
-     ((c.type='auto_tagging' AND root.type='bulk_tagging_parent') OR
-      (c.type='extract_ccip_vector' AND root.type='batch_ccip_parent') OR
-      (c.type='extract_embedding_vector' AND root.type='batch_embedding_parent'))
+     (${sameBatch})
      THEN root.id ELSE c.id END AS scope
    FROM candidates c LEFT JOIN active_runs root ON root.id=CASE
     WHEN c.parent_id IS NULL THEN NULL
-    WHEN c.type='extract_embedding_vector' AND pg_input_is_valid(c.payload->>'importBatchId','uuid')
-     THEN (c.payload->>'importBatchId')::uuid ELSE c.parent_id END
+    WHEN pg_input_is_valid(c.payload->>'importBatchId','uuid')
+     THEN (c.payload->>'importBatchId')::uuid ELSE NULL END
   ), slots AS MATERIALIZED (
    SELECT array_agg(id) AS ids, gen_random_uuid() AS token FROM ordered
    -- Spread the image budget across slots even when it is below 25 per slot.
@@ -233,6 +258,34 @@ export async function lockWorkerPool(tx: DrizzleExecutor, first?: string) {
 	return { pool, busy: busy.count + standalone.count + regions };
 }
 
+export async function claimSubmissions(
+	db: DrizzleExecutor,
+	sourceId: string,
+	ids: string[],
+	type: "import_register" | "import_upload",
+) {
+	const rows = await db
+		.update(jobs)
+		.set({
+			status: "in_progress",
+			attemptCount: sql`attempt_count + 1`,
+			...newLease,
+			startedAt: jobClock,
+			updatedAt: jobClock,
+		})
+		.where(
+			and(
+				inArray(jobs.id, ids),
+				eq(jobs.type, type),
+				eq(jobs.mediaSourceId, sourceId),
+				eq(jobs.status, "pending"),
+				sql`(payload->>'retrySubmission' IS DISTINCT FROM 'true' OR payload->>'awaitingFile'='true')`,
+			),
+		)
+		.returning();
+	return rows.map(mapJob);
+}
+
 export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 	const service: RunClaims = {
 		async renewLease(id, attempt, claimToken) {
@@ -248,7 +301,22 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 						isNull(jobs.cancelRequestedAt),
 					),
 				)
-				.returning({ id: jobs.id });
+				.returning({
+					parentId: jobs.parentId,
+					payload: sql<unknown>`case when type in ('import_upload','import_register') then payload end`,
+				});
+			const context = renewed?.payload ? readImportBatch(renewed) : undefined;
+			if (context)
+				await db()
+					.update(jobs)
+					.set({ updatedAt: jobClock })
+					.where(
+						and(
+							eq(jobs.id, context.importBatchId),
+							eq(jobs.status, "in_progress"),
+							sql`updated_at < ${jobClock} - interval '1 minute'`,
+						),
+					);
 			return !!renewed;
 		},
 		async peekPendingTypes() {
@@ -327,8 +395,7 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 			}
 
 			const priorityTypes =
-				options?.preferStandalone &&
-				options.poolLimit !== undefined &&
+				options?.poolLimit !== undefined &&
 				options.includeTypes?.length &&
 				options.includeTypes.every((type) => aiTypes.has(type))
 					? [...new Set(options.includeTypes)]
@@ -468,29 +535,6 @@ export function createRunClaims(db: () => DrizzleExecutor): RunClaims {
 					const context = readImportBatch(child);
 					if (context) await settleImportTarget(tx, context);
 				}
-				const parentIds = new Set(
-					cancelledRows.flatMap((child) =>
-						child.parentId ? [child.parentId] : [],
-					),
-				);
-				for (const parentId of [...parentIds].sort()) {
-					await tx
-						.update(jobs)
-						.set({
-							status: "failed",
-							error: "A batch job was cancelled",
-							finishedAt: sql`NOW()`,
-							updatedAt: sql`NOW()`,
-						})
-						.where(
-							and(
-								eq(jobs.id, parentId),
-								eq(jobs.status, "in_progress"),
-								inArray(jobs.type, [...batchParentJobTypes]),
-							),
-						);
-				}
-
 				const rows = await tx
 					.update(jobs)
 					.set({

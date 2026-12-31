@@ -633,6 +633,7 @@ export async function changeRegion(
 export async function listRegionReviews(
 	db: DrizzleExecutor,
 	input: RegionReviewQuery,
+	pendingRevision?: (id: string) => Promise<string | undefined>,
 ) {
 	const pageSize = 24;
 	const currentReview = and(
@@ -726,6 +727,16 @@ export async function listRegionReviews(
 						ne(r.state, "excluded"),
 					),
 				);
+	// Pending images can still have manual boxes. Hide boxes from old originals.
+	const pendingRevisions = new Map<string, string | undefined>();
+	if (pendingRevision) {
+		for (const item of page)
+			if (
+				!item.sourceRevision &&
+				boxes.some((box) => box.mediaId === item.mediaId)
+			)
+				pendingRevisions.set(item.mediaId, await pendingRevision(item.mediaId));
+	}
 	return {
 		counts,
 		page: pageNumber,
@@ -736,8 +747,10 @@ export async function listRegionReviews(
 				.filter(
 					(box) =>
 						box.mediaId === item.mediaId &&
-						(item.sourceRevision === null ||
-							box.sourceRevision === item.sourceRevision),
+						(item.sourceRevision === null
+							? !pendingRevision ||
+								box.sourceRevision === pendingRevisions.get(item.mediaId)
+							: box.sourceRevision === item.sourceRevision),
 				)
 				.map(({ mediaId, sourceRevision, ...box }) =>
 					regionReviewBoxSchema.assert(box),

@@ -543,7 +543,7 @@ export const DirectorySyncService = {
 					error: PublicDirectorySyncFailureMessage,
 				});
 			} finally {
-				scan?.stop();
+				await scan?.stop();
 			}
 		})();
 

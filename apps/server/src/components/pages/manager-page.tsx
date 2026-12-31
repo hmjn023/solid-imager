@@ -1,3 +1,4 @@
+import { GenerationPresets } from "../media/generation-presets";
 import { downloadCompletedJobArtifact } from "@solid-imager/client";
 import {
 	createManagerPageActions,
@@ -85,6 +86,11 @@ function ReviewPage(props: { close: () => void }) {
 	);
 }
 function ManagerTools(props: { openReview: () => void }): JSX.Element {
+	const search = useSearch({ from: "/manager" });
+	const image = () => {
+		const { presetMediaId: mediaId, presetSourceId: sourceId } = search();
+		return mediaId && sourceId ? { sourceId, mediaId } : undefined;
+	};
 	const navigate = useNavigate({ from: "/manager" });
 	const initialActiveBatches = useLoaderData({ from: "/manager" });
 	const queryClient = useQueryClient();
@@ -115,6 +121,8 @@ function ManagerTools(props: { openReview: () => void }): JSX.Element {
 	return (
 		<ManagerScreen
 			openReview={props.openReview}
+			openPresets={!!image()}
+			renderPresets={() => <GenerationPresets image={image()} />}
 			manager={manager}
 			{...bindings}
 		/>

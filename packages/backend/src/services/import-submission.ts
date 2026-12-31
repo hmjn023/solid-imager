@@ -1,15 +1,13 @@
+import { JobExecution } from "../jobs/job-execution";
+import { claimSubmissions } from "@solid-imager/db";
+import { importWorkOwner } from "@solid-imager/core/jobs";
 import { notifyBatchState } from "../events/batch-state";
-import { logger } from "../logger";
+
 import path from "node:path";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
+import { createImportBatch, sealImportScan } from "@solid-imager/db";
 import {
-	jobClock,
-	newLease,
-	createImportBatch,
-	sealImportScan,
-} from "@solid-imager/db";
-import {
-	readImportBatch,
+	type JobOutput,
 	type ImportWorkOwner,
 	type Job,
 } from "@solid-imager/core/jobs";
@@ -55,39 +53,13 @@ export async function reserveImportFiles(
 	return { jobId: batch.id, reservations };
 }
 
-async function claimSubmissions(
-	sourceId: string,
-	ids: string[],
-	type: SubmissionType,
-) {
-	return db
-		.update(jobs)
-		.set({
-			status: "in_progress",
-			attemptCount: sql`attempt_count + 1`,
-			...newLease,
-			startedAt: jobClock,
-			updatedAt: jobClock,
-		})
-		.where(
-			and(
-				inArray(jobs.id, ids),
-				eq(jobs.type, type),
-				eq(jobs.mediaSourceId, sourceId),
-				eq(jobs.status, "pending"),
-				sql`(payload->>'retrySubmission' IS DISTINCT FROM 'true' OR payload->>'awaitingFile'='true')`,
-			),
-		)
-		.returning();
-}
-
 // Claim only the files that can start now. RETURNING order is unspecified;
 // each file still has an independent token and completion transaction.
 export async function claimDirectoryRegistrations(
 	sourceId: string,
 	ids: string[],
 ) {
-	const rows = await claimSubmissions(sourceId, ids, "import_register");
+	const rows = await claimSubmissions(db, sourceId, ids, "import_register");
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	return <T>(id: string, submit: (owner: ImportWorkOwner) => Promise<T>) => {
 		const reservation = byId.get(id);
@@ -100,90 +72,58 @@ export async function runImportSubmission<T>(
 	sourceId: string,
 	id: string,
 	type: SubmissionType,
-	submit: (owner: ImportWorkOwner, reservation: Job) => Promise<T>,
+	submit: (
+		owner: ImportWorkOwner,
+		reservation: Job,
+		output: JobOutput,
+	) => Promise<T>,
 ) {
-	const [reservation] = await claimSubmissions(sourceId, [id], type);
+	const [reservation] = await claimSubmissions(db, sourceId, [id], type);
 	return runClaimedSubmission(reservation, submit);
 }
 
 async function runClaimedSubmission<T>(
-	reservation: typeof jobs.$inferSelect | undefined,
-	submit: (owner: ImportWorkOwner, reservation: Job) => Promise<T>,
+	reservation: Job | undefined,
+	submit: (
+		owner: ImportWorkOwner,
+		reservation: Job,
+		output: JobOutput,
+	) => Promise<T>,
 ) {
 	if (!reservation) throw new Error("Import reservation unavailable");
-	const { id, type } = reservation;
-	const context = readImportBatch(reservation);
-	if (!context) throw new Error("Import reservation unavailable");
-	const owner = {
-		...context,
-		workId: id,
-		claimToken: reservation.claimToken,
-		attempt: reservation.attemptCount,
-	};
-	// A large upload may spend hours sending files from its reserved list.
-	// Renew the root while any client is still actively using its reservations.
-	const renew = async () => {
-		if (!(await JobRepository.renewLease(id, owner.attempt, owner.claimToken)))
-			throw new Error("Import reservation no longer active");
-		await db
-			.update(jobs)
-			.set({ updatedAt: jobClock })
-			.where(
-				and(
-					eq(jobs.id, context.importBatchId),
-					eq(jobs.status, "in_progress"),
-					sql`updated_at < ${jobClock} - interval '1 minute'`,
-				),
-			);
-	};
-	const heartbeat = setInterval(
-		() => {
-			void renew().catch((err) =>
-				logger.error({ err, jobId: id }, "Failed to renew import reservation"),
-			);
-		},
-		5 * 60 * 1000,
-	);
-	let result: T;
-	try {
-		// The atomic claim just issued a fresh lease. Directory scans check
-		// their parent between waves; uploads may resume an older batch.
-		if (type === "import_upload") await renew();
-		result = await submit(owner, reservation);
-	} catch (error) {
-		const status = await JobRepository.finishAttempt(
-			id,
-			owner.attempt,
-			{
-				status: "failed",
-				error: "Import submission failed",
-			},
-			owner.claimToken,
-		);
-		if (status) await notifyBatchState(JobRepository, context.importBatchId);
-		throw error;
-	} finally {
-		clearInterval(heartbeat);
-	}
-	const status = await JobRepository.finishAttempt(
-		id,
-		owner.attempt,
-		{
-			status: "completed",
-			result:
-				result &&
-				typeof result === "object" &&
-				"success" in result &&
-				result.success === false
+	const owner = importWorkOwner(reservation);
+	if (!owner) throw new Error("Import reservation unavailable");
+	let result: { value: T } | { error: unknown } | undefined;
+	let committed = false;
+	const execution = new JobExecution(
+		JobRepository,
+		async (job, signal, output) => {
+			try {
+				signal.throwIfAborted();
+				const value = await submit(owner, job, output);
+				result = { value };
+				return value &&
+					typeof value === "object" &&
+					"success" in value &&
+					value.success === false
 					? { skipped: true }
-					: null,
+					: null;
+			} catch (error) {
+				result = { error };
+				throw new Error("Import submission failed");
+			}
 		},
-		owner.claimToken,
+		{
+			settled(status) {
+				committed = status === "completed";
+			},
+		},
 	);
-	if (status) await notifyBatchState(JobRepository, context.importBatchId);
-	if (status !== "completed")
+	await execution.run([reservation]);
+	if (result && "error" in result) throw result.error;
+	if (!committed || !result)
 		throw new Error("Import reservation no longer active");
-	return result;
+	return result.value;
 }
 
 export async function finishDirectoryImport(id: string, interrupted = false) {

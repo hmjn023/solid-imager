@@ -40,7 +40,8 @@ test("save and edit a manual region, restore the list position and reload the sa
 	const drag = async (x: number, y: number, dx: number, dy: number) => {
 		await page.mouse.move(x, y);
 		await page.mouse.down();
-		await page.mouse.move(x + dx, y + dy, { steps: 4 });
+		for (let step = 1; step <= 4; step++)
+			await page.mouse.move(x + (dx * step) / 4, y + (dy * step) / 4);
 		await page.mouse.up();
 	};
 	await page.evaluate(() =>

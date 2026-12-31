@@ -1,6 +1,6 @@
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { apiPathPattern, apiRequest, routeApi } from "./support/api";
 import {
 	E2E_CORRECT_AUTHOR_ID,
@@ -146,7 +146,8 @@ test("large author lists debounce suggestions and preserve selections @desktop-o
 
 test("author correction preserves coauthors after direct navigation and F5", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	const correct = await callAuthorApi(page, "listMedia", {
 		authorId: E2E_CORRECT_AUTHOR_ID,
 	});
@@ -200,7 +201,7 @@ test("author correction preserves coauthors after direct navigation and F5", asy
 	await selection.press("Space");
 	if (E2E_RECORDING !== "off") {
 		await testInfo.attach("author-management", {
-			body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+			body: await page.screenshot({ fullPage: true }),
 			contentType: "image/png",
 		});
 	}
@@ -214,7 +215,7 @@ test("author correction preserves coauthors after direct navigation and F5", asy
 	await expect(dialog).toContainText("ほかの作者の関連付けは維持します");
 	if (E2E_RECORDING !== "off") {
 		await testInfo.attach("author-correction-confirmation", {
-			body: await page.screenshot({ fullPage: true, animations: "disabled" }),
+			body: await page.screenshot({ fullPage: true }),
 			contentType: "image/png",
 		});
 	}

@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web";
 import { t } from "@solid-imager/i18n";
 import { ServerBatchStatus } from "./manager/job-status";
 import { AuthorManagementPanel } from "./manager/authors";
@@ -64,6 +65,8 @@ export type {
 export function ManagerScreen(props: {
 	openReview: () => void;
 	manager: UseManagerPageResult;
+	renderPresets?: () => JSX.Element;
+	openPresets?: boolean;
 	transferActions?: ManagerTransferActions;
 	authorActions?: AuthorManagementActions;
 	clusteringActions?: CharacterClusteringReviewActions;
@@ -86,7 +89,9 @@ export function ManagerScreen(props: {
 	});
 	onSettled(() => {
 		const pending = consumePendingManagerCategory();
-		if (pending) {
+		if (props.openPresets) {
+			changeCategory("generationPresets");
+		} else if (pending) {
 			changeCategory(pending);
 		} else {
 			try {
@@ -148,6 +153,7 @@ export function ManagerScreen(props: {
 			/* Storage can be disabled. */
 		}
 		if (
+			value !== "generationPresets" &&
 			value !== "transfer" &&
 			value !== "authors" &&
 			value !== "clustering" &&
@@ -174,6 +180,7 @@ export function ManagerScreen(props: {
 			>
 				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @3xl/manager:hidden sm:px-4">
 					<ManagerCategoryNavigation
+						showPresets={!!props.renderPresets}
 						active={activeCategory()}
 						compact
 						counts={categoryCounts()}
@@ -184,6 +191,7 @@ export function ManagerScreen(props: {
 					class={`flex w-full min-w-0 flex-col gap-6 @3xl/manager:flex-row @5xl/manager:gap-8 ${MANAGEMENT_CONTENT_PADDING}`}
 				>
 					<ManagerCategoryNavigation
+						showPresets={!!props.renderPresets}
 						active={activeCategory()}
 						counts={categoryCounts()}
 						onChange={changeCategory}
@@ -208,6 +216,9 @@ export function ManagerScreen(props: {
 										),
 								)}
 						/>
+						<Show when={activeCategory() === "generationPresets"}>
+							{props.renderPresets?.()}
+						</Show>
 						<Show when={activeCategory() === "authors"}>
 							<Show
 								when={props.authorActions}
@@ -258,6 +269,7 @@ export function ManagerScreen(props: {
 						</Show>
 						<Show
 							when={
+								activeCategory() !== "generationPresets" &&
 								activeCategory() !== "authors" &&
 								activeCategory() !== "clustering" &&
 								activeCategory() !== "tagDictionary"

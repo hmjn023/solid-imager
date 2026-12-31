@@ -1,7 +1,10 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { call } from "@orpc/server";
+import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
+import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	activeRuns,
 	changeRegion,
 	recordDetections,
 	approveRegions,
@@ -127,12 +130,95 @@ it("shows saved manual boxes before detection without marking the image detected
 		reason: "manual",
 	});
 	const pending = (
-		await listRegionReviews(db, { status: "pending" })
+		await call(aiRouter.listRegionReviews, { status: "pending" })
 	).items.find((item) => item.mediaId === id);
 	expect(pending).toMatchObject({
 		sourceRevision: null,
 		boxes: [{ ...edited, state: "registered", id: created.id }],
 	});
+});
+
+it("reopens replaced originals even when size, dimensions and mtime match", async () => {
+	const path = join(root, fileName);
+	const stamp = new Date(1700000000000);
+	async function replace(red: number) {
+		const bytes = await sharp({
+			create: {
+				width: 8,
+				height: 8,
+				channels: 3,
+				background: { r: red, g: 0, b: 0 },
+			},
+		})
+			.png({ compressionLevel: 0 })
+			.toBuffer();
+		await writeFile(path, bytes);
+		await utimes(path, stamp, stamp);
+		return bytes.length;
+	}
+	const size = await replace(0);
+	const original = await regionSource(mediaId);
+	await recordDetections(
+		db,
+		original,
+		[{ label: "person", score: 0.9, bbox: { x1: 1, y1: 1, x2: 7, y2: 7 } }],
+		"test",
+		"1",
+	);
+	const ready = await call(aiRouter.listRegionReviews, { status: "ready" });
+	expect(
+		ready.items.find((item) => item.mediaId === mediaId)?.boxes,
+	).toHaveLength(1);
+	expect(await replace(255)).toBe(size);
+	expect(
+		(await call(aiRouter.listRegionReviews, { status: "ready" })).items.some(
+			(item) => item.mediaId === mediaId,
+		),
+	).toBe(false);
+	expect(
+		(await call(aiRouter.listRegionReviews, { status: "pending" })).items.find(
+			(item) => item.mediaId === mediaId,
+		),
+	).toMatchObject({ sourceRevision: null, boxes: [] });
+
+	async function reviewEmpty() {
+		const current = await regionSource(mediaId);
+		await recordDetections(db, current, [], "test", "1");
+		await approveRegions(db, current, {
+			mediaId,
+			sourceRevision: current.revision,
+			candidates: [],
+		});
+	}
+	await reviewEmpty();
+	const pending = await call(aiRouter.listRegionReviews, { status: "pending" });
+	expect(pending.items.some((item) => item.mediaId === mediaId)).toBe(false);
+	expect(
+		(await call(aiRouter.listRegionReviews, { status: "pending" })).counts,
+	).toEqual(pending.counts);
+	expect(await replace(128)).toBe(size);
+	expect(
+		(await call(aiRouter.listRegionReviews, { status: "pending" })).items.find(
+			(item) => item.mediaId === mediaId,
+		),
+	).toMatchObject({ sourceRevision: null, boxes: [] });
+
+	// Start detection directly, without first loading a page to invalidate it.
+	await reviewEmpty();
+	expect(await replace(64)).toBe(size);
+	const batch = await call(aiRouter.startRegionDetection, {});
+	const targets = await db
+		.select()
+		.from(activeRuns)
+		.where(eq(activeRuns.parentId, batch.jobId));
+	expect(targets).toContainEqual(
+		expect.objectContaining({ payload: expect.objectContaining({ mediaId }) }),
+	);
+	expect(
+		(await call(aiRouter.listRegionReviews, { status: "reviewed" })).items.some(
+			(item) => item.mediaId === mediaId,
+		),
+	).toBe(false);
 });
 
 it("locates bookmarked images and clamps the last page after a review", async () => {

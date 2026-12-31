@@ -292,13 +292,24 @@ it("does not let a different token mutate batch counts or register an artifact",
 	});
 	await repo.create({
 		type: "extract_ccip_vector",
-		parentId: parent.id,
+		parentId: (
+			await repo.create({
+				type: "import_batch_target",
+				status: "in_progress",
+				parentId: parent.id,
+			})
+		).id,
 		payload: { mediaIds: [] },
 	});
 	const [child] = await repo.claimPending(1);
 	const other = crypto.randomUUID();
 	expect(
-		await repo.recordBatchChildOutcome(parent.id, child.id, 1, 1, 0, other),
+		await repo.finishAttempt(
+			child.id,
+			1,
+			{ status: "completed", result: null },
+			other,
+		),
 	).toBeNull();
 	expect((await repo.findById(parent.id))?.payload).toEqual(parent.payload);
 	await expect(

@@ -1,3 +1,4 @@
+import { refreshRegionCheckpoints } from "../services/region-review";
 import { resolveRemoteAiUrl } from "@solid-imager/core/config";
 import { createClient } from "@solid-imager/client";
 import { appContract } from "@solid-imager/core/contract";
@@ -101,25 +102,33 @@ export async function remotePeople(
 	);
 }
 
-export function queueRegionDetection() {
+async function activeDetection(executor: Pick<typeof db, "select">) {
+	const [existing] = await executor
+		.select({
+			id: activeRuns.id,
+			total: sql<number>`(${activeRuns.payload}->>'total')::int`,
+		})
+		.from(activeRuns)
+		.where(
+			and(
+				eq(activeRuns.type, "region_detection_parent"),
+				inArray(activeRuns.status, ["pending", "in_progress"]),
+			),
+		)
+		.limit(1);
+	return existing;
+}
+
+export async function queueRegionDetection() {
+	const running = await activeDetection(db);
+	if (running) return running;
+	await refreshRegionCheckpoints("detect");
 	return db.transaction(async (tx) => {
 		// Multiple tabs must share the same active batch.
 		await tx.execute(
 			sql`select pg_advisory_xact_lock(hashtextextended('region_detection_parent',0))`,
 		);
-		const [existing] = await tx
-			.select({
-				id: activeRuns.id,
-				total: sql<number>`(${activeRuns.payload}->>'total')::int`,
-			})
-			.from(activeRuns)
-			.where(
-				and(
-					eq(activeRuns.type, "region_detection_parent"),
-					inArray(activeRuns.status, ["pending", "in_progress"]),
-				),
-			)
-			.limit(1);
+		const existing = await activeDetection(tx);
 		if (existing) return existing;
 		const targets = tx
 			.select({

@@ -170,7 +170,7 @@ oracleProperty({
 						db.transaction((tx) => withJobExecutor(tx, work)),
 					);
 				try {
-					await interrupt(() => processDownloadJob(job));
+					await interrupt(() => processDownloadJob(job, {}));
 					guard.mockRestore();
 					expect(
 						await JobRepository.finishAttempt(
@@ -216,7 +216,7 @@ oracleProperty({
 							.spyOn(AuthorRepository, "findOrCreateBulk")
 							.mockRejectedValueOnce(new Error("author unavailable"));
 						try {
-							await expect(processDownloadJob(next)).rejects.toThrow(
+							await expect(processDownloadJob(next, {})).rejects.toThrow(
 								"author unavailable",
 							);
 						} finally {
@@ -234,7 +234,7 @@ oracleProperty({
 							(await JobRepository.findById(job.id))?.payload,
 						).not.toHaveProperty("downloadRegistered");
 					}
-					await processDownloadJob(next);
+					await processDownloadJob(next, {});
 					expect(
 						(await JobRepository.findById(job.id))?.payload,
 					).toHaveProperty("downloadRegistered", true);

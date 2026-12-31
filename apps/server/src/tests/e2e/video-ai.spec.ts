@@ -35,7 +35,8 @@ test("indexes real video thumbnails for tags, character similarity and semantic 
 	baseURL,
 	page,
 	browserHealth,
-}, testInfo) => {
+	testInfo,
+}) => {
 	test.setTimeout(240_000);
 	browserHealth.allowRequestFailure(apiPathPattern("jobs/events"));
 	const callApi = async (

@@ -21,6 +21,7 @@ import * as schema from "@solid-imager/db/schema";
 import {
 	countCcipTargets,
 	countTaggingTargets,
+	migrateSavedBatches,
 } from "@solid-imager/backend/services/ai-batch-targets";
 
 const mocks = vi.hoisted(() => ({
@@ -51,8 +52,6 @@ vi.mock("@solid-imager/backend/events/realtime-event-bus", () => ({
 vi.mock("@solid-imager/backend/logger", () => ({
 	logger: { info: mocks.info, error: mocks.error },
 }));
-import { processBulkTaggingDispatchJob } from "@solid-imager/backend/jobs/tagging-jobs";
-import { processBatchCcipDispatchJob } from "@solid-imager/backend/jobs/ccip-jobs";
 
 describe("AI batch target counts", () => {
 	type TestDatabase = Awaited<ReturnType<typeof createTestDatabase>>;
@@ -247,19 +246,19 @@ describe("AI batch target counts", () => {
 				parentId: parent.id,
 				payload: { mediaSourceId: local, force, batchSize: 1 },
 			});
-			const [dispatch] = await repository.claimPending(1, {
-				includeTypes: ["bulk_tagging_dispatch"],
-			});
-			await processBulkTaggingDispatchJob(dispatch);
-			await processBulkTaggingDispatchJob(dispatch);
+			await migrateSavedBatches(database);
+			await migrateSavedBatches(database);
 			const children = await database
 				.select()
 				.from(activeRuns)
-				.where(eq(activeRuns.parentId, parent.id));
+				.where(sql`payload->>'importBatchId'=${parent.id}`);
 			const targets = children.filter((child) => child.type === "auto_tagging");
 			expect(
 				targets
-					.map((child) => child.payload)
+					.map(({ payload }) => ({
+						mediaId: (payload as { mediaId: string }).mediaId,
+						force: (payload as { force: boolean }).force,
+					}))
 					.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
 			).toEqual(expected.sort().map((mediaId) => ({ mediaId, force })));
 			expect(targets.every((child) => child.mediaSourceId === local)).toBe(
@@ -307,21 +306,21 @@ describe("AI batch target counts", () => {
 				parentId: parent.id,
 				payload: { mediaSourceId: local, force, batchSize: 1 },
 			});
-			const [dispatch] = await repository.claimPending(1, {
-				includeTypes: ["batch_ccip_dispatch"],
-			});
-			await processBatchCcipDispatchJob(dispatch);
-			await processBatchCcipDispatchJob(dispatch);
+			await migrateSavedBatches(database);
+			await migrateSavedBatches(database);
 			const children = await database
 				.select()
 				.from(activeRuns)
-				.where(eq(activeRuns.parentId, parent.id));
+				.where(sql`payload->>'importBatchId'=${parent.id}`);
 			const targets = children.filter(
 				(child) => child.type === "extract_ccip_vector",
 			);
 			expect(
 				targets
-					.map((child) => child.payload)
+					.map(({ payload }) => ({
+						mediaId: (payload as { mediaId: string }).mediaId,
+						force: (payload as { force: boolean }).force,
+					}))
 					.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
 			).toEqual(expected.sort().map((mediaId) => ({ mediaId, force })));
 			expect(targets.every((child) => child.mediaSourceId === local)).toBe(
@@ -352,65 +351,109 @@ describe("AI batch target counts", () => {
 			parentId: parent.id,
 			payload: { mediaSourceId: sourceId, force: true },
 		});
-		const [dispatch] = await repository.claimPending(1, {
-			includeTypes: ["batch_ccip_dispatch"],
-		});
-		await processBatchCcipDispatchJob(dispatch);
-		expect((await repository.findById(parent.id))?.payload).toMatchObject({
-			total: 3,
-		});
-		for (let i = 0; i < 2; i++) {
-			expect(
-				await repository.recordBatchChildOutcome(
-					parent.id,
-					child.id,
-					0,
-					2,
-					1,
-					child.claimToken,
-				),
-			).toMatchObject({ processed: 2, failed: 1, total: 3 });
-		}
+		await migrateSavedBatches(database);
+		expect((await repository.findById(child.id))?.parentId).toBe(parent.id);
 		await database
 			.update(activeRuns)
-			.set({ attemptCount: 1 })
+			.set({
+				status: "failed",
+				claimToken: null,
+				leaseExpiresAt: null,
+				payload: JSON.stringify({
+					mediaIds: ids,
+					batchOutcome: { processed: 2, failed: 1 },
+				}),
+			})
 			.where(eq(activeRuns.id, child.id));
-		expect(
-			await repository.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				0,
-				0,
-				3,
-				child.claimToken,
-			),
-		).toBeNull();
-		expect(
-			await repository.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				1,
-				3,
-				0,
-				child.claimToken,
-			),
-		).toMatchObject({ processed: 3, failed: 0, total: 3 });
-		// Retrying a child of a closed historical batch cannot add another item to it.
-		await repository.update(parent.id, { status: "completed" });
-		expect(
-			await repository.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				1,
-				1,
-				2,
-				child.claimToken,
-			),
-		).toBeNull();
-		expect((await repository.findById(parent.id))?.payload).toMatchObject({
-			processed: 3,
-			failed: 0,
-			total: 3,
+		await migrateSavedBatches(database);
+		await migrateSavedBatches(database);
+		expect(await repository.findById(parent.id)).toMatchObject({
+			status: "failed",
+			payload: { total: 3, processed: 2, failed: 1, itemized: true },
 		});
+		expect(await repository.claimPending(3)).toEqual([]);
+	});
+
+	it("keeps a committed image out of an overlapping pending page", async () => {
+		const local = await source();
+		const id = await media(local);
+		const parent = await repository.create({
+			type: "bulk_tagging_parent",
+			status: "in_progress",
+			payload: { total: 2, processed: 1, failed: 0 },
+		});
+		await repository.create({
+			type: "auto_tagging",
+			parentId: parent.id,
+			status: "pending",
+			payload: { mediaId: id },
+		});
+		await repository.create({
+			type: "auto_tagging",
+			parentId: parent.id,
+			status: "completed",
+			result: { mediaId: id },
+		});
+		await migrateSavedBatches(database);
+		expect(await repository.claimPending(1)).toEqual([]);
+		expect(await repository.findById(parent.id)).toMatchObject({
+			status: "completed",
+			payload: { total: 1, processed: 1, failed: 0 },
+		});
+	});
+	it("isolates malformed checkpoints and converts a thumbnail without rescheduling other files", async () => {
+		const local = await source();
+		const id = await media(local);
+		await media(local);
+		const invalid = await repository.create({
+			type: "extract_embedding_batch",
+			payload: { cursor: "invalid", force: true },
+		});
+		const parent = await repository.create({
+			type: "thumbnail_generation_parent",
+			mediaSourceId: local,
+			status: "in_progress",
+			payload: { total: 1, processed: 0, failed: 0, size: 256 },
+		});
+		const child = await repository.create({
+			type: "generate_thumbnail",
+			mediaSourceId: local,
+			parentId: parent.id,
+			payload: { mediaId: id, size: 256 },
+		});
+		expect(await repository.claimPending(2)).toEqual([]);
+		await migrateSavedBatches(database);
+		expect(await repository.findById(invalid.id)).toMatchObject({
+			status: "failed",
+			payload: { cursor: "invalid" },
+		});
+		expect(await repository.claimPending(2)).toMatchObject([
+			{
+				id: child.id,
+				payload: { importBatchId: parent.id, mediaId: id, size: 256 },
+			},
+		]);
+	});
+
+	it("does not replay a chunk committed before stale recovery", async () => {
+		const local = await source();
+		const mediaIds = [await media(local), await media(local)];
+		const job = await repository.create({
+			type: "extract_ccip_vector",
+			mediaSourceId: local,
+			attemptCount: 1,
+			payload: {
+				mediaIds,
+				batchOutcome: { attempt: 1, processed: 1, failed: 1 },
+			},
+		});
+		expect(await repository.claimPending(3)).toEqual([]);
+		await migrateSavedBatches(database);
+		expect(await repository.findById(job.id)).toMatchObject({
+			type: "batch_ccip_parent",
+			status: "failed",
+			payload: { processed: 1, failed: 1, total: 2 },
+		});
+		expect(await repository.claimPending(3)).toEqual([]);
 	});
 });

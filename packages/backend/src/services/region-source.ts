@@ -72,10 +72,7 @@ export async function originalDigest(path: string) {
 	return hash.digest("hex");
 }
 
-async function inspectOriginal(
-	media: Awaited<ReturnType<typeof lookupRegionMedia>>,
-) {
-	const { mediaId } = media;
+async function originalPath(media: { path: string; filePath: string }) {
 	const root = await realpath(media.path);
 	const fullPath = await realpath(path.resolve(root, media.filePath));
 	const relative = path.relative(root, fullPath);
@@ -85,6 +82,56 @@ async function inspectOriginal(
 		path.isAbsolute(relative)
 	)
 		throw new Error("Outside media source");
+	return { root, fullPath };
+}
+
+type Original = Pick<
+	Awaited<ReturnType<typeof lookupRegionMedia>>,
+	| "path"
+	| "filePath"
+	| "mediaId"
+	| "mediaSourceId"
+	| "modifiedAt"
+	| "exactModifiedAt"
+>;
+
+// Only list scans reuse digest verification. Approval, edits, and publication
+// always read the original. ctime changes even when a writer restores mtime.
+const verified = new Map<string, string>();
+export async function matchesRegionCheckpoint(
+	media: Original,
+	revision: string,
+	mode: "list" | "detect",
+) {
+	const paths = await originalPath(media);
+	const file = await stat(paths.fullPath, { bigint: true });
+	const key = JSON.stringify([
+		paths.fullPath,
+		media.exactModifiedAt,
+		revision,
+		String(file.dev),
+		String(file.ino),
+		String(file.ctimeNs),
+		String(file.mtimeNs),
+		String(file.size),
+	]);
+	if (mode === "list" && verified.get(media.mediaId) === key) return true;
+	const current = await inspectOriginal(media, paths);
+	if (current.revision !== revision) return false;
+	if (verified.size >= 50000) {
+		const oldest = verified.keys().next();
+		if (!oldest.done) verified.delete(oldest.value);
+	}
+	verified.set(media.mediaId, key);
+	return true;
+}
+
+async function inspectOriginal(
+	media: Original,
+	paths?: Awaited<ReturnType<typeof originalPath>>,
+) {
+	const { mediaId } = media;
+	const { root, fullPath } = paths ?? (await originalPath(media));
 	const file = await stat(fullPath);
 	// Match the browser's displayed axes for region coordinates, including mirrored EXIF orientations.
 	const {

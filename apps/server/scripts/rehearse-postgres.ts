@@ -246,10 +246,18 @@ async function compete() {
 		const { id } = claims[0];
 		const parentId = randomUUID();
 		await assert.rejects(
-			a.job.createBatch(
-				{ type: "bulk_tagging_parent", id: parentId, status: "in_progress" },
-				{ id, type: "auto_tagging" },
-			),
+			a.db.transaction(async (tx) => {
+				await tx
+					.insert(jobs)
+					.values({
+						type: "bulk_tagging_parent",
+						id: parentId,
+						status: "in_progress",
+					});
+				await tx
+					.insert(jobs)
+					.values({ id, type: "import_batch_target", parentId });
+			}),
 			(error: Error) =>
 				error.cause instanceof Error &&
 				"errno" in error.cause &&
@@ -1126,107 +1134,41 @@ async function ccipBatch() {
 			status: "in_progress",
 			payload: { total: 3, processed: 0, failed: 0 },
 		});
-		const request = {
-			type: "extract_ccip_vector",
-			parentId: parent.id,
-			mediaSourceId: source.id,
-		};
-		const target = randomUUID();
-		const mixed = await a.job.create({
-			...request,
-			payload: { mediaIds: [randomUUID(), target] },
-		});
-		const success = await b.job.create({
-			...request,
-			payload: { mediaIds: [randomUUID()] },
-		});
-		assert.equal(
-			(await findLatestCcipJob(b.db, source.id, target))?.id,
-			mixed.id,
-		);
-		const children = await a.job.claimPending(2);
-		assert.equal(children.length, 2);
-		const token = (id: string) =>
-			children.find((child) => child.id === id)?.claimToken;
-		await Promise.all([
-			a.job.recordBatchChildOutcome(
-				parent.id,
-				mixed.id,
-				1,
-				1,
-				1,
-				token(mixed.id),
-			),
-			b.job.recordBatchChildOutcome(
-				parent.id,
-				success.id,
-				1,
-				1,
-				0,
-				token(success.id),
-			),
-		]);
-		await a.job.recordBatchChildOutcome(
-			parent.id,
-			mixed.id,
-			1,
-			1,
-			1,
-			token(mixed.id),
-		);
-		await Promise.all([
-			a.job.finishAttempt(
-				mixed.id,
-				1,
-				{
-					status: "failed",
-					error: "partial failure",
+		for (let i = 0; i < 3; i++) {
+			const target = await a.job.create({
+				type: "import_batch_target",
+				parentId: parent.id,
+				status: "in_progress",
+			});
+			await a.job.create({
+				type: "extract_ccip_vector",
+				parentId: target.id,
+				mediaSourceId: source.id,
+				payload: {
+					mediaId: randomUUID(),
+					importBatchId: parent.id,
+					importTargetId: target.id,
 				},
-				token(mixed.id),
-			),
-			b.job.finishAttempt(
-				success.id,
-				1,
-				{ status: "completed", result: null },
-				token(success.id),
-			),
-		]);
-		const final = await b.job.findById(parent.id);
-		assert.equal(final?.status, "failed");
-		assert.deepEqual(final.payload, { total: 3, processed: 2, failed: 1 });
-		const broken = await a.job.create({
-			type: "batch_ccip_parent",
-			status: "in_progress",
-			payload: { total: 3, processed: 0, failed: 0 },
-		});
-		await a.job.create({
-			...request,
-			parentId: broken.id,
-			payload: { mediaIds: [target, "invalid"] },
-		});
-		await a.job.create({
-			type: "unknown_job",
-			parentId: broken.id,
-			payload: "{broken",
-		});
-		const peers = await b.job.claimPending(2);
-		assert.equal(peers.length, 2);
+			});
+		}
+		const peers = await b.job.claimPending(3);
+		assert.equal(peers.length, 3);
 		await Promise.all(
-			[a, b].map(({ job }, index) =>
-				job.finishAttempt(
-					peers[index].id,
+			peers.map((child, index) =>
+				(index === 0 ? a : b).job.finishAttempt(
+					child.id,
 					1,
-					{ status: "failed", error: "Rejected before dispatch" },
-					peers[index].claimToken,
+					index === 0
+						? { status: "failed", error: "invalid" }
+						: { status: "completed", result: null },
+					child.claimToken,
 				),
 			),
 		);
-		const rejected = await a.job.findById(broken.id);
-		assert.equal(rejected?.status, "failed");
-		assert.deepEqual(rejected.payload, { total: 3, processed: 0, failed: 3 });
-		console.log(
-			"CCIP member lookup, parallel outcomes and aggregate completion passed",
-		);
+		const final = await b.job.findById(parent.id);
+		assert.equal(final?.status, "failed");
+		assert.deepEqual(final.payload, { total: 3, processed: 2, failed: 1 });
+		console.log("Parallel CCIP item completion passed");
 	} finally {
 		await Promise.all([a.client.close(), b.client.close()]);
 	}

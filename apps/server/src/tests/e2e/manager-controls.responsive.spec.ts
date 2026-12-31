@@ -55,7 +55,7 @@ test("manager source selectors expose all sources only where supported", async (
 test("manager character form keeps selected IPs and recovers an Enter submission", async ({
 	browserHealth,
 	page,
-	request,
+	client: request,
 }) => {
 	const suffix = randomUUID().slice(0, 8);
 	const firstIpName = `Manager IP A ${suffix}`;

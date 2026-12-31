@@ -17,7 +17,7 @@ import path from "node:path";
 const IGNORED_PACKAGE_DIRS = new Set([
 	".cache",
 	"dist",
-	"playwright-report",
+	"e2e-report",
 	"test-results",
 ]);
 

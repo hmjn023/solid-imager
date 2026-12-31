@@ -1,26 +1,25 @@
 import "@solid-imager/core/ark-config";
-import { withClaimWrite } from "../jobs/claim-guard";
+import { checkpointJob, withClaimWrite } from "../jobs/claim-guard";
 import { retryPayload } from "../jobs/job-payloads";
-import { bindJsonb, activeClaim, jobClock } from "@solid-imager/db";
+
 import path from "node:path";
-import { and, eq, isNull, sql } from "drizzle-orm";
+
 import { type } from "arktype";
 import {
 	importWorkOwner,
 	readImportBatch,
+	type JobOutput,
 	type Job,
 } from "@solid-imager/core/jobs";
 import { type UploadMediaRequest } from "@solid-imager/core/media";
 import { localConnectionSchema } from "@solid-imager/core/sources";
-import { db } from "../db";
-import { activeRuns as jobs } from "@solid-imager/db";
 
 import {
 	DrizzleSourceRepository,
 	JobRepository,
 	MediaRepository,
 } from "../db/repositories";
-import { notifyBatchState } from "../events/batch-state";
+
 import { runImportSubmission } from "./import-submission";
 import {
 	getInputPath,
@@ -56,12 +55,11 @@ export async function submitBatchUpload(
 	file: File,
 	options: UploadMediaRequest,
 ) {
-	let storedPath: string | undefined;
-	const result = await runImportSubmission(
+	return runImportSubmission(
 		sourceId,
 		id,
 		"import_upload",
-		async (owner, reservation) => {
+		async (owner, reservation, output) => {
 			const previous = retryPayload.assert(reservation.payload).uploadInput;
 			const originalOptions = previous?.options ?? {
 				...options,
@@ -74,29 +72,13 @@ export async function submitBatchUpload(
 				mime: file.type,
 				options: originalOptions,
 			};
-			storedPath = await persistJobInput(
+			const storedPath = await persistJobInput(
 				inputKey(id, owner.attempt),
 				"upload",
 				file,
 			);
-			const [saved] = await db
-				.update(jobs)
-				.set({
-					payload: sql`payload || jsonb_build_object('uploadInput',${bindJsonb(input)})`,
-				})
-				.where(
-					and(
-						eq(jobs.id, id),
-						eq(jobs.attemptCount, owner.attempt),
-						activeClaim(owner.claimToken),
-						eq(jobs.status, "in_progress"),
-						isNull(jobs.cancelRequestedAt),
-					),
-				)
-				.returning({ id: jobs.id });
-			if (!saved) throw new Error("Upload lease lost or cancelled");
-			if (await JobRepository.isCancellationRequested(id))
-				throw new Error("Upload cancelled");
+			retainUpload(output, storedPath);
+			await checkpointJob(reservation, { uploadInput: input });
 			return MediaService.uploadMedia(
 				sourceId,
 				file,
@@ -106,11 +88,9 @@ export async function submitBatchUpload(
 			);
 		},
 	);
-	if (storedPath) await removeJobTransferFile(storedPath);
-	return result;
 }
 
-export async function replayImportSubmission(job: Job) {
+export async function replayImportSubmission(job: Job, output: JobOutput) {
 	const owner = importWorkOwner(job);
 	if (!owner || !job.mediaSourceId) throw new Error("Missing import target");
 	const sourceId = job.mediaSourceId;
@@ -158,34 +138,13 @@ export async function replayImportSubmission(job: Job) {
 	}
 	if (!payload.uploadInput) throw new Error("Upload input unavailable");
 	const input = payload.uploadInput;
-	const blob = Bun.file(
-		getInputPath(inputKey(job.id, input.attempt), "upload"),
-	);
+	const filePath = getInputPath(inputKey(job.id, input.attempt), "upload");
+	retainUpload(output, filePath);
+	const blob = Bun.file(filePath);
 	if (!(await blob.exists())) {
 		// Storage may have expired since the retry was queued. Hand this work back
 		// to the uploader without releasing the batch's preparation barrier.
-		const [released] = await db
-			.update(jobs)
-			.set({
-				status: "pending",
-				startedAt: null,
-				updatedAt: jobClock,
-				claimToken: null,
-				leaseExpiresAt: null,
-				payload: sql`payload || '{"awaitingFile":true}'::jsonb`,
-			})
-			.where(
-				and(
-					eq(jobs.id, job.id),
-					eq(jobs.status, "in_progress"),
-					eq(jobs.attemptCount, owner.attempt),
-					activeClaim(owner.claimToken),
-					isNull(jobs.cancelRequestedAt),
-				),
-			)
-			.returning({ id: jobs.id });
-		if (!released) throw new Error("Upload lease lost or cancelled");
-		await notifyBatchState(JobRepository, owner.importBatchId);
+		output.awaitingFile = true;
 		return;
 	}
 	const result = await MediaService.uploadMedia(
@@ -198,10 +157,9 @@ export async function replayImportSubmission(job: Job) {
 	return { skipped: !result.success };
 }
 
-export async function cleanupReplayedUpload(job: Job) {
-	const input = retryPayload(job.payload);
-	if (!(input instanceof type.errors) && input.uploadInput)
-		await removeJobTransferFile(
-			getInputPath(inputKey(job.id, input.uploadInput.attempt), "upload"),
-		);
+function retainUpload(output: JobOutput, path: string) {
+	output.afterSettlement = async (status) => {
+		if (status === "completed" || status === "cancelled")
+			await removeJobTransferFile(path);
+	};
 }

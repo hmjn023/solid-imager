@@ -1,6 +1,6 @@
 import "@solid-imager/core/ark-config";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
-import type { Locator, Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "./support/browser";
 import {
 	danbooruPostSchema,
 	danbooruSearchSchema,
@@ -170,7 +170,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 	const jobs = pendingImportJobSchema.array().assert(await pending.json());
 	const job = jobs.find((entry) => entry.item.targetUrl === videoPost.fileUrl);
 	expect(job).toBeDefined();
-	expect(job?.item.previewUrl).toBe(videoPost.previewUrl);
+	expect(job?.item.previewUrl).toEqual(videoPost.previewUrl);
 	expect(job?.item.sourceUrls).toEqual([
 		videoPost.fileUrl,
 		videoPost.source,
@@ -203,7 +203,7 @@ test("Danbooru video imports preserve the original and metadata after navigation
 		.assert(await list.json())
 		.filter((entry) => entry.item.targetUrl === videoPost.fileUrl);
 	expect(readdedJobs).toHaveLength(1);
-	expect(readdedJobs[0]?.id).not.toBe(job?.id);
+	expect(readdedJobs[0]?.id).not.toEqual(job?.id);
 	const cleanup = await apiRequest(page.request, "imports/cancel", {
 		jobIds: readdedJobs.map((entry) => entry.id),
 	});
@@ -267,7 +267,8 @@ test("Danbooru can re-add a receipt cancelled while the import event connection 
 test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobile-only", async ({
 	page,
 	browserHealth,
-}, testInfo) => {
+	testInfo,
+}) => {
 	// Import invalidation and the deliberate reload can cancel a pending source refresh.
 	browserHealth.allowRequestFailure(
 		apiPathPattern("sources/list"),
@@ -317,8 +318,7 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 		).toBeVisible();
 	}
 	await page
-		.getByRole("link", { name: "Danbooru", exact: true })
-		.filter({ visible: true })
+		.getByRole("link", { name: "Danbooru", exact: true, visible: true })
 		.click();
 	await expect(
 		page.getByRole("heading", { name: "Danbooru", exact: true }),
@@ -391,7 +391,6 @@ test("Danbooru sidebar, completion, scrolling, viewer, imports and reload @mobil
 	if (E2E_RECORDING !== "off") {
 		await page.screenshot({
 			path: testInfo.outputPath("danbooru-viewer.png"),
-			animations: "disabled",
 		});
 	}
 	expect(originalRequests).toBe(0);
@@ -569,47 +568,46 @@ test("the collection restores the second-page tile on Back and reload and can sc
 	expect(searches.map(({ page }) => page)).toEqual([1, 2, 2, 1]);
 });
 
-test(
-	"a long collection renders bounded rows, merges overlapping pages and restores a late tile",
-	{ tag: "@desktop-only" },
-	async ({ page, browserHealth }) => {
-		browserHealth.allowRequestFailure(
-			/\/viewer\/danbooru\/thumbnail\?/,
-			"net::ERR_ABORTED",
-		);
-		// Keep the first page taller than the preload margin at desktop widths.
-		await page.setViewportSize({ width: 1024, height: 520 });
-		const searches = await mockDanbooru(page, [40, 40, 40, 39], true);
-		await page.goto("/danbooru");
-		const grid = page.getByRole("region", {
-			name: "メディアグリッド",
-			exact: true,
-		});
-		const scroller = page.locator('[data-media-scroll="Danbooru"]');
-		const resultCount = (count: number) =>
-			page.locator("header").getByText(`${count}件を表示`, { exact: true });
-		await expect(resultCount(40)).toBeVisible();
-		await expect(scroller.getByText("40件を表示", { exact: true })).toHaveCount(
-			0,
-		);
-		for (const total of [79, 118, 156]) {
-			await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-			await expect(resultCount(total)).toBeVisible();
-		}
-		expect(searches.map(({ page }) => page)).toEqual([1, 2, 3, 4]);
-		await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight * 0.73));
-		const late = grid.getByRole("link", {
-			name: "Danbooru #410 を開く",
-			exact: true,
-		});
-		await expect(late).toHaveCount(1);
-		await expect(
-			grid.getByRole("link", { name: "Danbooru #101 を開く", exact: true }),
-		).toHaveCount(0);
-		expect(await grid.getByRole("link").count()).toBeLessThan(100);
-		await expectAnchorRestored(page, grid, scroller, 410, searches);
-	},
-);
+test("a long collection renders bounded rows, merges overlapping pages and restores a late tile @desktop-only", async ({
+	page,
+	browserHealth,
+}) => {
+	browserHealth.allowRequestFailure(
+		/\/viewer\/danbooru\/thumbnail\?/,
+		"net::ERR_ABORTED",
+	);
+	// Keep the first page taller than the preload margin at desktop widths.
+	await page.setViewportSize({ width: 1024, height: 520 });
+	const searches = await mockDanbooru(page, [40, 40, 40, 39], true);
+	await page.goto("/danbooru");
+	const grid = page.getByRole("region", {
+		name: "メディアグリッド",
+		exact: true,
+	});
+	const scroller = page.locator('[data-media-scroll="Danbooru"]');
+	const resultCount = (count: number) =>
+		page.locator("header").getByText(`${count}件を表示`, { exact: true });
+	await expect(resultCount(40)).toBeVisible();
+	await expect(scroller.getByText("40件を表示", { exact: true })).toHaveCount(
+		0,
+	);
+	for (const total of [79, 118, 156]) {
+		await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+		await expect(resultCount(total)).toBeVisible();
+	}
+	expect(searches.map(({ page }) => page)).toEqual([1, 2, 3, 4]);
+	await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight * 0.73));
+	const late = grid.getByRole("link", {
+		name: "Danbooru #410 を開く",
+		exact: true,
+	});
+	await expect(late).toHaveCount(1);
+	await expect(
+		grid.getByRole("link", { name: "Danbooru #101 を開く", exact: true }),
+	).toHaveCount(0);
+	expect(await grid.getByRole("link").count()).toBeLessThan(100);
+	await expectAnchorRestored(page, grid, scroller, 410, searches);
+});
 
 test("Danbooru recovers failed requests without losing search input", async ({
 	page,
