@@ -35,7 +35,11 @@ import { readQueryData } from "../shared/query-state";
 
 import { useMediaRuntime } from "./media-runtime-context";
 import {
-	addMediaRelations,
+	updateMediaRelations,
+	linkedTargets,
+	removalUpdates,
+	type LinkedTarget,
+	type RelationSelection,
 	type RelationTarget,
 	type RelationUpdate,
 } from "./bulk-relations";
@@ -43,21 +47,38 @@ import {
 const KINDS = ["characters", "ips", "projects"] as const;
 const label = (kind: RelationTarget["kind"]) => t(`labels.${kind}`);
 
+type Choice = RelationTarget | LinkedTarget;
 function TargetPicker(props: {
-	selected: RelationTarget[];
-	toggle: (target: RelationTarget) => void;
+	unlink: boolean;
+	ids: string[];
+	selected: Choice[];
+	toggle: (target: Choice) => void;
 }) {
-	const { queries } = useMediaRuntime();
+	const { queries, client } = useMediaRuntime();
 	const characters = useQuery(queries.allCharactersQueryOptions);
 	const ips = useQuery(queries.allIpsQueryOptions);
 	const projects = useQuery(queries.allProjectsQueryOptions);
 	const [kind, setKind] = createSignal<RelationTarget["kind"]>("characters");
 	const [filter, setFilter] = createSignal("");
-	const query = () => ({ characters, ips, projects })[kind()];
+	const linked = useQuery(() => {
+		const category = kind();
+		const ids = props.ids;
+		return {
+			queryKey: ["linked-media", category, ids],
+			enabled: props.unlink,
+			gcTime: 0,
+			retry: false,
+			refetchOnWindowFocus: false,
+			queryFn: ({ signal }) => linkedTargets(client, category, ids, signal),
+		};
+	});
+	const query = () =>
+		props.unlink ? linked : { characters, ips, projects }[kind()];
 	const items = createMemo(() => {
 		const text = filter().trim().toLocaleLowerCase();
-		const rows =
-			kind() === "characters"
+		const rows = props.unlink
+			? readQueryData(linked)
+			: kind() === "characters"
 				? readQueryData(characters)
 				: kind() === "ips"
 					? readQueryData(ips)
@@ -100,7 +121,9 @@ function TargetPicker(props: {
 				</Show>
 				<Show when={!query().isError && !items().length}>
 					<p class="p-3 text-sm text-muted-foreground">
-						{query().isPending ? t("status.loading") : t("relations.empty")}
+						{query().isPending
+							? t("status.loading")
+							: t(props.unlink ? "relations.noLinks" : "relations.empty")}
 					</p>
 				</Show>
 				<For each={items()}>
@@ -115,7 +138,11 @@ function TargetPicker(props: {
 								class="w-full justify-start"
 								aria-pressed={checked() ? "true" : "false"}
 								onClick={() =>
-									props.toggle({ kind: kind(), id: item.id, name: item.name })
+									props.toggle(
+										"mediaIds" in item
+											? item
+											: { kind: kind(), id: item.id, name: item.name },
+									)
 								}
 							>
 								<span class="truncate">{item.name}</span>
@@ -124,6 +151,13 @@ function TargetPicker(props: {
 										{"ips" in item && item.ips.map((ip) => ip.name).join(", ")}
 									</span>
 								</Show>
+								{"mediaIds" in item && (
+									<span class="ml-auto shrink-0 text-xs">
+										{t("relations.linkedCount", {
+											count: String(item.mediaIds.size),
+										})}
+									</span>
+								)}
 								<Show when={checked()}>
 									<Check class="ml-auto shrink-0" size={16} />
 								</Show>
@@ -157,33 +191,59 @@ function TargetPicker(props: {
 }
 
 function useRelationSave(
-	mediaIds: () => string[],
-	selected: () => RelationTarget[],
+	plan: () => RelationUpdate[],
+	unlink: () => boolean,
 	onSuccess: () => void,
-	searchRefetch: "active" | "none" = "active",
+	managerTarget?: () => RelationSelection,
 ) {
 	const runtime = useMediaRuntime();
 	const cache = useQueryClient();
-	let disposed = false;
+	const controller = new AbortController();
+	let affectedCount = 0;
 	onCleanup(() => {
-		disposed = true;
+		controller.abort();
 	});
 	const [progress, setProgress] = createSignal<number>();
 	const [failed, setFailed] = createSignal<RelationUpdate[]>([]);
 	const busy = () => progress() !== undefined;
 	const save = async () => {
 		if (busy()) return;
-		const targets = selected();
-		const ids = mediaIds();
-		const updates = failed().length
-			? failed()
-			: ids.map((mediaId) => ({ mediaId, targets }));
-		if (!updates.length || !targets.length) return;
+		const planned = plan();
+		let updates = failed().length ? failed() : planned;
+		if (!updates.length) return;
 		setProgress(0);
-		const pending = await addMediaRelations(
+		const target = managerTarget?.();
+		// Search filters use names and can also match regions. Only unlink direct ID matches.
+		if (target?.unlink && !failed().length) {
+			try {
+				const linked = await linkedTargets(
+					runtime.client,
+					target.kind,
+					planned.map((update) => update.mediaId),
+					controller.signal,
+				);
+				if (controller.signal.aborted) return;
+				const match = linked.find((item) => item.id === target.id);
+				updates = updates.filter((update) =>
+					match?.mediaIds.has(update.mediaId),
+				);
+				if (!updates.length) {
+					setProgress(undefined);
+					toast.error(t("relations.noLinks"));
+					return;
+				}
+			} catch {
+				setProgress(undefined);
+				if (!controller.signal.aborted) toast.error(t("relations.loadFailed"));
+				return;
+			}
+		}
+		if (!failed().length) affectedCount = updates.length;
+		const pending = await updateMediaRelations(
 			runtime.client,
 			updates,
 			setProgress,
+			unlink() ? "removeFromMedia" : "addToMedia",
 		);
 		setFailed(pending);
 		setProgress(undefined);
@@ -198,32 +258,40 @@ function useRelationSave(
 		// The manager flow leaves search on success. Refresh it on the next visit.
 		void cache.invalidateQueries({
 			queryKey: searchQueryKeys.all(),
-			refetchType: pending.length ? "active" : searchRefetch,
+			refetchType: target && !pending.length ? "none" : "active",
 		});
-		if (targets.some((t) => t.kind === "projects"))
-			for (const { mediaId } of updates)
+		for (const { mediaId, targets } of updates)
+			if (targets.some((t) => t.kind === "projects"))
 				void cache.invalidateQueries({
 					queryKey: projectsQueryKeys.forMedia(mediaId),
 				});
 		if (pending.length) return;
-		toast.success(t("relations.done", { count: String(ids.length) }));
-		if (!disposed) onSuccess();
+		toast.success(
+			t(unlink() ? "relations.unlinked" : "relations.done", {
+				count: String(affectedCount),
+			}),
+		);
+		if (!controller.signal.aborted) onSuccess();
 	};
 
 	const locked = () => busy() || failed().length > 0;
 	const error = () =>
 		failed().length && !busy()
-			? t("relations.failed", { count: String(failed().length) })
+			? t(unlink() ? "relations.unlinkFailed" : "relations.failed", {
+					count: String(failed().length),
+				})
 			: undefined;
 	const submit = () =>
 		busy()
-			? t("relations.saving", {
+			? t(unlink() ? "relations.unlinking" : "relations.saving", {
 					done: String(progress()),
-					total: String(failed().length || mediaIds().length),
+					total: String(failed().length || plan().length),
 				})
 			: failed().length
 				? t("actions.retry")
-				: t("relations.apply", { count: String(mediaIds().length) });
+				: t(unlink() ? "relations.unlinkApply" : "relations.apply", {
+						count: String(plan().length),
+					});
 	return { busy, locked, error, submit, save };
 }
 
@@ -232,16 +300,30 @@ export function BulkRelationDialog(props: {
 	onClose: () => void;
 	onSuccess?: () => void;
 }) {
-	const [targets, setTargets] = createSignal<RelationTarget[]>([]);
+	const [targets, setTargets] = createSignal<Choice[]>([]);
+	const [unlink, setUnlink] = createSignal(false);
+	const plan = createMemo(() =>
+		unlink()
+			? removalUpdates(
+					props.mediaIds,
+					targets().filter((item): item is LinkedTarget => "mediaIds" in item),
+				)
+			: props.mediaIds.map((mediaId) => ({ mediaId, targets: targets() })),
+	);
+	function changeMode(next: boolean) {
+		if (unlink() === next) return;
+		setTargets([]);
+		setUnlink(next);
+	}
 	const { busy, locked, error, submit, save } = useRelationSave(
-		() => props.mediaIds,
-		targets,
+		plan,
+		unlink,
 		() => {
 			props.onClose();
 			props.onSuccess?.();
 		},
 	);
-	const toggle = (target: RelationTarget) =>
+	const toggle = (target: Choice) =>
 		setTargets((previous) => {
 			const remaining = previous.filter(
 				(t) => t.kind !== target.kind || t.id !== target.id,
@@ -261,12 +343,39 @@ export function BulkRelationDialog(props: {
 			<DialogContent class="max-w-2xl gap-3 p-4 sm:p-6" closeDisabled={busy()}>
 				<DialogHeader>
 					<DialogTitle>
-						{t("relations.title", { count: String(props.mediaIds.length) })}
+						{t(unlink() ? "relations.unlinkTitle" : "relations.title", {
+							count: String(props.mediaIds.length),
+						})}
 					</DialogTitle>
-					<DialogDescription>{t("relations.hint")}</DialogDescription>
+					<DialogDescription>
+						{t(unlink() ? "relations.unlinkHint" : "relations.hint")}
+					</DialogDescription>
 				</DialogHeader>
 				<fieldset class="min-w-0 space-y-3" disabled={locked()}>
-					<TargetPicker selected={targets()} toggle={toggle} />
+					<div class="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+						<Button
+							size="sm"
+							variant={unlink() ? "ghost" : "outline"}
+							aria-pressed={!unlink()}
+							onClick={() => changeMode(false)}
+						>
+							{t("actions.add")}
+						</Button>
+						<Button
+							size="sm"
+							variant={unlink() ? "outline" : "ghost"}
+							aria-pressed={unlink()}
+							onClick={() => changeMode(true)}
+						>
+							{t("relations.unlink")}
+						</Button>
+					</div>
+					<TargetPicker
+						ids={props.mediaIds}
+						unlink={unlink()}
+						selected={targets()}
+						toggle={toggle}
+					/>
 				</fieldset>
 				<Show when={error()}>
 					<p role="alert" class="text-sm text-destructive">
@@ -282,7 +391,8 @@ export function BulkRelationDialog(props: {
 						{error() ? t("actions.close") : t("actions.cancel")}
 					</Button>
 					<Button
-						disabled={busy() || !props.mediaIds.length || !targets().length}
+						variant={unlink() ? "destructive" : "default"}
+						disabled={busy() || !plan().length || !targets().length}
 						onClick={() => void save()}
 					>
 						{submit()}
@@ -294,7 +404,7 @@ export function BulkRelationDialog(props: {
 }
 
 export function RelationSelectionBar(props: {
-	target: RelationTarget;
+	target: RelationSelection;
 	ids: ReadonlySet<string>;
 	visibleCount: number;
 	allSelected: boolean;
@@ -304,10 +414,12 @@ export function RelationSelectionBar(props: {
 	onLock: (locked: boolean) => void;
 }) {
 	const { busy, locked, error, submit, save } = useRelationSave(
-		() => [...props.ids],
-		() => [props.target],
+		createMemo(() =>
+			[...props.ids].map((mediaId) => ({ mediaId, targets: [props.target] })),
+		),
+		() => Boolean(props.target.unlink),
 		props.onReturn,
-		"none",
+		() => props.target,
 	);
 	createEffect(locked, props.onLock);
 	return (
@@ -369,10 +481,11 @@ export function RelationSelectionBar(props: {
 				</Button>
 				<Button
 					size="sm"
+					variant={props.target.unlink ? "destructive" : "default"}
 					disabled={busy() || !props.ids.size}
 					onClick={() => void save()}
 				>
-					{busy() || error()
+					{busy() || error() || props.target.unlink
 						? submit()
 						: t("relations.addSelected", { count: String(props.ids.size) })}
 				</Button>

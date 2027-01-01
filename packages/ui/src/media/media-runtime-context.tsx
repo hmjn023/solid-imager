@@ -103,6 +103,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<StartCcipExtractionResponse>;
 	};
 	characters: {
+		listForMedia: (
+			input: { mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<Character[]>;
 		create: (input: {
 			name: string;
 			description?: string;
@@ -118,6 +122,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<unknown>;
 	};
 	ips: {
+		listForMedia: (
+			input: { mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<Ip[]>;
 		create: (input: {
 			name: string;
 			description?: string;
@@ -142,6 +150,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<{ reservations: string[] }>;
 	};
 	projects: {
+		listForMedia: (
+			input: { mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<Project[]>;
 		create: (input: {
 			name: string;
 			description?: string;

@@ -19,7 +19,10 @@ import {
 } from "../primitives/async-state";
 import { Button } from "../primitives/button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
-import type { RelationTarget } from "../media/bulk-relations";
+import type {
+	RelationTarget,
+	RelationSelection,
+} from "../media/bulk-relations";
 import { RelationSelectionBar } from "../media/bulk-relation-dialog";
 import {
 	useMediaCollectionSelection,
@@ -149,7 +152,7 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 }
 
 export type SearchScreenProps = SearchWorkspaceProps & {
-	relationTarget?: RelationTarget;
+	relationTarget?: RelationSelection;
 	returnToManager?: (target: RelationTarget) => void;
 	sourceSelectController?: SearchSourceSelectController;
 	isBulkSelectMode?: () => boolean;

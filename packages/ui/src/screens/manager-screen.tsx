@@ -1,5 +1,11 @@
-import type { RelationTarget } from "../media/bulk-relations";
-export type { RelationTarget } from "../media/bulk-relations";
+import type {
+	RelationTarget,
+	RelationSelection,
+} from "../media/bulk-relations";
+export type {
+	RelationTarget,
+	RelationSelection,
+} from "../media/bulk-relations";
 import type { JSX } from "@solidjs/web";
 import { t } from "@solid-imager/i18n";
 import { ServerBatchStatus } from "./manager/job-status";
@@ -66,7 +72,7 @@ export type {
 /** Renders the selected management tool and shows active server batches, including runs started by other clients. */
 export function ManagerScreen(props: {
 	openReview: () => void;
-	onAddMedia: (target: RelationTarget) => void;
+	onSelectMedia: (target: RelationSelection) => void;
 	returnEntity?: RelationTarget;
 	returnToReview?: boolean;
 	manager: UseManagerPageResult;
@@ -369,7 +375,7 @@ export function ManagerScreen(props: {
 											}
 										>
 											<EntityTablePanel
-												onAddMedia={props.onAddMedia}
+												onSelectMedia={props.onSelectMedia}
 												reopen={
 													props.returnEntity?.id === selectedId() &&
 													props.returnEntity?.kind === activeCategory()
@@ -401,7 +407,7 @@ export function ManagerScreen(props: {
 												/>
 											</div>
 											<EntityTablePanel
-												onAddMedia={props.onAddMedia}
+												onSelectMedia={props.onSelectMedia}
 												reopen={
 													props.returnEntity?.id === selectedId() &&
 													props.returnEntity?.kind === activeCategory()

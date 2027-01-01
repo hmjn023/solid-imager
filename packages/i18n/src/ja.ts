@@ -1,5 +1,17 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"relations.unlink": "関連付けを外す",
+	"relations.unlinkTitle": "メディア{count}件の関連付けを解除",
+	"relations.unlinkHint":
+		"選んだ項目との関連付けだけを外します。メディアや項目は削除されません。",
+	"relations.linkedCount": "{count}件",
+	"relations.unlinkApply": "{count}件から解除",
+	"relations.unlinked": "メディア{count}件の関連付けを解除しました",
+	"relations.unlinkFailed":
+		"{count}件で解除できなかった関連付けがあります。失敗した分だけ再試行できます。",
+	"relations.unlinking": "解除中 {done} / {total}",
+	"relations.loadFailed": "関連付けを確認できませんでした。",
+	"relations.noLinks": "該当する関連付けがありません。",
 	"relations.addSelected": "{count}件を追加",
 	"relations.open": "関連付け",
 	"relations.addMedia": "メディアを追加",

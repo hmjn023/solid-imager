@@ -1,5 +1,17 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"relations.unlink": "Unlink",
+	"relations.unlinkTitle": "Unlink from {count} media items",
+	"relations.unlinkHint":
+		"Only the selected links will be removed. Media and linked items will be kept.",
+	"relations.linkedCount": "{count} linked",
+	"relations.unlinkApply": "Unlink from {count} items",
+	"relations.unlinked": "Unlinked from {count} media items",
+	"relations.unlinkFailed":
+		"Some links could not be removed from {count} media items. Retry only the failed links.",
+	"relations.unlinking": "Unlinking {done} of {total}",
+	"relations.loadFailed": "Could not load linked items.",
+	"relations.noLinks": "No matching links.",
 	"relations.addSelected": "Add {count} items",
 	"relations.open": "Link items",
 	"relations.addMedia": "Add media",

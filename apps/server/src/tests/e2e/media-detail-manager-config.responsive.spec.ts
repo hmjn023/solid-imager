@@ -779,6 +779,18 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 	await addSelected.click();
 	await expect(page).toHaveURL(/\/manager$/);
 
+	const unlink = page.getByRole("button", {
+		name: "関連付けを外す",
+		exact: true,
+	});
+	await unlink.click();
+	await expect(page).toHaveURL(/\/search\?search=/);
+	await expect(mediaTiles).toHaveCount(2);
+	await mediaTiles.first().click();
+	await mediaTiles.nth(1).click();
+	await page.getByRole("button", { name: "2件から解除", exact: true }).click();
+	await expect(page).toHaveURL(/\/manager$/);
+	await expect(unlink).toBeDisabled();
 	await editSelectedManagerItem(page, projectName);
 	const editDialog = page.getByRole("dialog", {
 		name: "プロジェクトを編集",

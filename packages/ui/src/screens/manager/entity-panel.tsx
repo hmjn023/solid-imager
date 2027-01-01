@@ -1,4 +1,4 @@
-import type { RelationTarget } from "../../media/bulk-relations";
+import type { RelationSelection } from "../../media/bulk-relations";
 import { createMediaQuery } from "@solid-primitives/media";
 import { t } from "@solid-imager/i18n";
 import Pencil from "@lucide/solid/icons/pencil";
@@ -74,7 +74,7 @@ function EntityInspectorBody(props: {
 	item: ManagerEntity;
 	manager: UseManagerPageResult;
 	onActionComplete?: () => void;
-	onAdd: (item: ManagerEntity) => void;
+	onPick: (item: ManagerEntity, unlink: boolean) => void;
 }) {
 	return (
 		<>
@@ -108,9 +108,20 @@ function EntityInspectorBody(props: {
 				</div>
 			</dl>
 			<div class="mt-4 grid grid-cols-2 gap-2">
-				<Button class="col-span-2" onClick={() => props.onAdd(props.item)}>
+				<Button
+					class="col-span-2"
+					onClick={() => props.onPick(props.item, false)}
+				>
 					<Plus size={14} aria-hidden="true" />
 					{t("relations.addMedia")}
+				</Button>
+				<Button
+					class="col-span-2"
+					variant="outline"
+					disabled={props.item.mediaCount === 0}
+					onClick={() => props.onPick(props.item, true)}
+				>
+					{t("relations.unlink")}
 				</Button>
 				<Button
 					aria-label={t("entityPanel.editValue", {
@@ -146,7 +157,7 @@ function EntityInspectorBody(props: {
 }
 
 function EntityInspector(props: {
-	onAdd: (item: ManagerEntity) => void;
+	onPick: (item: ManagerEntity, unlink: boolean) => void;
 	item: ManagerEntity;
 	manager: UseManagerPageResult;
 }) {
@@ -165,7 +176,7 @@ function EntityInspector(props: {
 				{props.item.name}
 			</h3>
 			<EntityInspectorBody
-				onAdd={props.onAdd}
+				onPick={props.onPick}
 				item={props.item}
 				manager={props.manager}
 			/>
@@ -179,16 +190,16 @@ export function EntityTablePanel(props: {
 	selectedId: string | null;
 	onQueryChange: (value: string) => void;
 	onSelect: (id: string) => void;
-	onAddMedia: (target: RelationTarget) => void;
+	onSelectMedia: (target: RelationSelection) => void;
 	reopen?: boolean;
 }) {
 	const active = () => props.manager.activeTab();
 	const [drawerOpen, setDrawerOpen] = createSignal(false);
-	const add = (item: ManagerEntity) => {
+	const pick = (item: ManagerEntity, unlink: boolean) => {
 		const kind = active();
 		if (kind !== "characters" && kind !== "ips" && kind !== "projects") return;
 		setDrawerOpen(false);
-		props.onAddMedia({ kind, id: item.id, name: item.name });
+		props.onSelectMedia({ kind, unlink, id: item.id, name: item.name });
 	};
 	const wide = createMediaQuery("(min-width: 80rem)");
 	createEffect(
@@ -416,7 +427,7 @@ export function EntityTablePanel(props: {
 				<Show when={selectedItem()}>
 					{(item) => (
 						<EntityInspector
-							onAdd={add}
+							onPick={pick}
 							item={item()}
 							manager={props.manager}
 						/>
@@ -445,7 +456,7 @@ export function EntityTablePanel(props: {
 								<EntityInspectorBody
 									item={item()}
 									manager={props.manager}
-									onAdd={add}
+									onPick={pick}
 									onActionComplete={() => setDrawerOpen(false)}
 								/>
 							</>

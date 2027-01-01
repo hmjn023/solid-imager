@@ -1,3 +1,6 @@
+import { defaultState } from "@solid-imager/core/search";
+import { t } from "@solid-imager/i18n";
+import { toast } from "@solid-imager/ui/toast";
 import { GenerationPresets } from "../media/generation-presets";
 import { downloadCompletedJobArtifact } from "@solid-imager/client";
 import {
@@ -8,6 +11,7 @@ import {
 import {
 	ManagerScreen,
 	type RelationTarget,
+	type RelationSelection,
 } from "@solid-imager/ui/screens/manager";
 import { useQueryClient } from "@tanstack/solid-query";
 import { Show, untrack } from "solid-js";
@@ -32,7 +36,7 @@ import {
 
 declare module "@tanstack/solid-router" {
 	interface HistoryState {
-		relationTarget?: RelationTarget;
+		relationTarget?: RelationSelection;
 		returnEntity?: RelationTarget;
 	}
 }
@@ -127,6 +131,32 @@ function ManagerTools(props: {
 		useBatchJobEvents,
 		onOpenJobs: openJobs,
 	});
+	const selectMedia = async (relationTarget: RelationSelection) => {
+		if (!relationTarget.unlink) {
+			void navigate({ to: "/search", state: { relationTarget } });
+			return;
+		}
+		const field = {
+			characters: "selectedCharacters",
+			ips: "selectedIps",
+			projects: "selectedProjects",
+		} as const;
+		try {
+			const { id } = await orpc.searchSnapshots.capture({
+				state: {
+					...defaultState,
+					[field[relationTarget.kind]]: [relationTarget.name],
+				},
+			});
+			void navigate({
+				to: "/search",
+				search: { search: id },
+				state: { relationTarget },
+			});
+		} catch {
+			toast.error(t("relations.loadFailed"));
+		}
+	};
 	const bindings = createManagerScreenBindings({
 		client: orpc,
 		queryClient,
@@ -143,9 +173,7 @@ function ManagerTools(props: {
 	return (
 		<ManagerScreen
 			returnEntity={location().state.returnEntity}
-			onAddMedia={(relationTarget) =>
-				void navigate({ to: "/search", state: { relationTarget } })
-			}
+			onSelectMedia={(target) => void selectMedia(target)}
 			returnToReview={props.returnToReview}
 			openReview={props.openReview}
 			openPresets={!!image()}
