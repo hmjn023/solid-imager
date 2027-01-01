@@ -1,10 +1,9 @@
 import { z } from "zod";
 import { apiPathPattern, apiRequest, routeApi } from "./support/api";
 import type { APIRequestContext } from "./support/browser";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { McpConfig, McpToolInfo } from "@solid-imager/core/config";
-import { mediaContentPath, mediaThumbnailPath } from "@solid-imager/core/http";
 import type { JobDto } from "@solid-imager/core/jobs";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -42,7 +41,7 @@ async function rpc(request: APIRequestContext, method: string, params: object) {
 	return message.result;
 }
 
-test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
+test("HTTP MCP and default WebMCP expose oRPC tools that edit the same media tags", async ({
 	page,
 	client: request,
 }) => {
@@ -55,80 +54,75 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 	expect(init.serverInfo.name).toBe("solid-imager");
 	const list = await rpc(request, "tools/list", {});
 	const names = [
-		"create_local_source",
-		"edit_media_tags",
-		"find_tags",
-		"get_media_details",
-		"list_sources",
-		"search_media",
+		"media_bulkTag",
+		"media_getDetails",
+		"media_search",
+		"sources_list",
+		"tags_list",
 	];
 	expect(list.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(
 		names,
 	);
-	// Discovery comes from the same oRPC schemas that validate tool calls.
 	expect(list.tools).toEqual(
 		expect.arrayContaining([
 			expect.objectContaining({
-				name: "search_media",
-				annotations: expect.objectContaining({
-					readOnlyHint: true,
-					openWorldHint: false,
-				}),
-				outputSchema: expect.objectContaining({ type: "object" }),
+				name: "sources_list",
+				annotations: expect.objectContaining({ readOnlyHint: true }),
 			}),
 			expect.objectContaining({
-				name: "create_local_source",
-				annotations: expect.objectContaining({
-					readOnlyHint: false,
-					idempotentHint: false,
-				}),
+				name: "tags_list",
+				annotations: expect.objectContaining({ readOnlyHint: true }),
 			}),
 			expect.objectContaining({
-				name: "edit_media_tags",
-				annotations: expect.objectContaining({
-					readOnlyHint: false,
-					idempotentHint: true,
-				}),
+				name: "media_getDetails",
+				annotations: expect.objectContaining({ readOnlyHint: true }),
+			}),
+			expect.objectContaining({
+				name: "media_bulkTag",
+				annotations: expect.objectContaining({ readOnlyHint: false }),
 			}),
 		]),
 	);
 	const call = (name: string, args: object) =>
 		rpc(request, "tools/call", { name, arguments: args });
-	const query = { query: E2E_PRIMARY_FILE_NAME };
-	const publicOrigin = "https://imager.example.test";
-	const thumbnailPath = mediaThumbnailPath(location.sourceId, location.mediaId);
-	const contentPath = mediaContentPath(location.sourceId, location.mediaId);
-	const thumbnailUrl = publicOrigin + thumbnailPath;
-	const contentUrl = publicOrigin + contentPath;
-	const search = await call("search_media", query);
-	expect(search.structuredContent).toEqual({
-		total: 1,
-		media: [
-			{
+	const sources = await call("sources_list", {});
+	expect(sources.structuredContent).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ id: E2E_SOURCE_ID, name: E2E_SOURCE_NAME }),
+		]),
+	);
+	const searchInput = {
+		sourceId: E2E_SOURCE_ID,
+		params: {
+			condition: {
+				type: "group",
+				operator: "and",
+				children: [
+					{
+						type: "criterion",
+						target: "fileName",
+						operator: "contains",
+						value: E2E_PRIMARY_FILE_NAME,
+					},
+				],
+			},
+			limit: 10,
+			offset: 0,
+		},
+	};
+	const search = await call("media_search", searchInput);
+	expect(search.structuredContent.media).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({
 				id: E2E_PRIMARY_MEDIA_ID,
 				mediaSourceId: E2E_SOURCE_ID,
 				fileName: E2E_PRIMARY_FILE_NAME,
-				mediaType: "image",
-				width: 256,
-				height: 256,
-				thumbnailUrl,
-			},
-		],
-	});
-	const restSearch = await apiRequest(request, "tools/search_media", query);
+			}),
+		]),
+	);
+	const restSearch = await apiRequest(request, "media/search", searchInput);
 	expect(restSearch.ok()).toBe(true);
 	expect(await restSearch.json()).toEqual(search.structuredContent);
-	// The harness serves files locally and advertises a separate public origin.
-	const thumbnail = await request.get(thumbnailPath);
-	expect(thumbnail.status()).toBe(200);
-	expect(thumbnail.headers()["content-type"]).toBe("image/webp");
-	const original = await request.get(contentPath);
-	expect(original.status()).toBe(200);
-	expect(original.headers()["content-type"]).toBe("image/png");
-	expect(
-		(await call("edit_media_tags", { ...location, action: "add", tagIds: [] }))
-			.isError,
-	).toBe(true);
 
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
@@ -138,7 +132,7 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 		)
 		.toEqual(
 			names
-				.filter((name) => name !== "get_media_details")
+				.filter((name) => name !== "media_getDetails")
 				.concat("get_current_view", "open_media")
 				.sort(),
 		);
@@ -146,39 +140,36 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 	const create = await apiRequest(request, "tags/create", { name: tagName });
 	expect(create.ok()).toBe(true);
 	const { id } = await create.json();
-	const edit = { ...location, tagIds: [id] };
 	try {
+		const tags = await page.webmcp.callTool("tags_list", {});
+		expect(tags).toEqual(
+			expect.arrayContaining([expect.objectContaining({ id, name: tagName })]),
+		);
 		expect(
-			await page.webmcp.callTool("find_tags", { query: tagName }),
-		).toMatchObject({ tags: [{ id, name: tagName }] });
-		expect(
-			await page.webmcp.callTool("edit_media_tags", { ...edit, action: "add" }),
+			await page.webmcp.callTool("media_bulkTag", {
+				mediaSourceId: E2E_SOURCE_ID,
+				mediaIds: [E2E_PRIMARY_MEDIA_ID],
+				tagsToAdd: [id],
+				tagsToRemove: [],
+			}),
 		).toEqual({ success: true });
-		expect(
-			(await call("edit_media_tags", { ...edit, action: "add" }))
-				.structuredContent,
-		).toEqual({ success: true });
-		await expect(
-			page.getByText(tagName, { exact: true }).first(),
-		).toBeVisible();
-		await expect(
-			page
-				.getByRole("region", { name: "通知", exact: true })
-				.getByText("AI: 画像のタグを編集しました", { exact: true }),
-		).toBeVisible();
-		const details = await call("get_media_details", location);
-		expect(details.structuredContent).toMatchObject({
-			thumbnailUrl,
-			contentUrl,
-		});
+		const details = await call("media_getDetails", location);
 		expect(
 			details.structuredContent.tags.filter(
 				(tag: { id: string }) => tag.id === id,
 			),
-		).toEqual([{ id, name: tagName, type: "positive" }]);
+		).toEqual([
+			expect.objectContaining({ id, name: tagName, type: "positive" }),
+		]);
 		expect(
-			(await call("edit_media_tags", { ...edit, action: "remove" }))
-				.structuredContent,
+			(
+				await call("media_bulkTag", {
+					mediaSourceId: E2E_SOURCE_ID,
+					mediaIds: [E2E_PRIMARY_MEDIA_ID],
+					tagsToAdd: [],
+					tagsToRemove: [id],
+				})
+			).structuredContent,
 		).toEqual({ success: true });
 		const updated = await page.webmcp.callTool("open_media", location);
 		const removed = z
@@ -191,151 +182,6 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 	} finally {
 		const cleanup = await apiRequest(request, "tags/delete", { id });
 		expect(cleanup.ok()).toBe(true);
-	}
-});
-
-test("sources created through HTTP MCP and WebMCP are persisted and discoverable", async ({
-	page,
-	client: request,
-	browserHealth,
-}) => {
-	// A source event can supersede the list refresh started by the creation tool.
-	browserHealth.allowRequestFailure(
-		apiPathPattern("sources/list"),
-		"net::ERR_ABORTED",
-	);
-	const directory = await mkdtemp(path.join(getE2eRuntimeDir(), "mcp-source-"));
-	const sourceIds: string[] = [];
-	const call = (name: string, args: object) =>
-		rpc(request, "tools/call", { name, arguments: args });
-	try {
-		const invalid = await call("create_local_source", {
-			name: "",
-			path: directory,
-		});
-		expect(invalid.isError).toBe(true);
-		const created = await call("create_local_source", {
-			name: "MCP HTTP source",
-			path: directory,
-		});
-		expect(created.isError).toBeUndefined();
-		const source = created.structuredContent.source;
-		sourceIds.push(source.id);
-		const sourceSummary = {
-			id: source.id,
-			name: "MCP HTTP source",
-			type: "local",
-		};
-		expect(created.structuredContent).toEqual({
-			source: sourceSummary,
-			scan: "scheduled",
-		});
-		const directoryLookup = await call("list_sources", {
-			path: `${directory}/`,
-		});
-		expect(directoryLookup.structuredContent).toEqual({
-			sources: [{ ...sourceSummary, directory }],
-			total: 1,
-			nextOffset: null,
-		});
-		const firstPage = await call("list_sources", { limit: 1 });
-		expect(firstPage.structuredContent).toMatchObject({
-			total: 2,
-			nextOffset: 1,
-		});
-		expect(firstPage.structuredContent.sources).toHaveLength(1);
-		const lastPage = await call("list_sources", { limit: 1, offset: 1 });
-		expect(lastPage.structuredContent).toMatchObject({
-			total: 2,
-			nextOffset: null,
-		});
-		expect(lastPage.structuredContent.sources).toHaveLength(1);
-		expect(lastPage.structuredContent.sources[0].id).not.toBe(
-			firstPage.structuredContent.sources[0].id,
-		);
-		const remoteResponse = await apiRequest(request, "sources/create", {
-			name: "MCP Remote source",
-			type: "sftp",
-			description: "Remote connection fixture",
-			connectionInfo: {
-				host: "files.example.test",
-				port: 22,
-				username: "tester",
-				remotePath: "/fixture",
-			},
-		});
-		expect(remoteResponse.ok()).toBe(true);
-		const remote = await remoteResponse.json();
-		sourceIds.push(remote.id);
-		const withRemote = await call("list_sources", {});
-		expect(
-			withRemote.structuredContent.sources.find(
-				({ id }: { id: string }) => id === remote.id,
-			),
-		).toEqual({
-			id: remote.id,
-			name: "MCP Remote source",
-			type: "sftp",
-		});
-		expect(
-			(await apiRequest(request, "sources/delete", { id: remote.id })).ok(),
-		).toBe(true);
-		sourceIds.pop();
-		await page.goto("/sources");
-		await waitForAppHydration(page);
-		await expect
-			.poll(async () =>
-				(await page.webmcp.tools()).some(
-					(tool) => tool.name === "list_sources",
-				),
-			)
-			.toBe(true);
-		expect(await page.webmcp.callTool("list_sources")).toMatchObject({
-			items: expect.arrayContaining([
-				expect.objectContaining({ id: source.id }),
-			]),
-		});
-		expect(
-			await page.webmcp.callTool("list_sources", { path: directory }),
-		).toMatchObject({
-			items: [{ ...sourceSummary, directory }],
-			total_count: 1,
-			next_offset: null,
-		});
-		await expect(
-			page.getByText("MCP HTTP source", { exact: true }),
-		).toBeVisible();
-		const webDirectory = await mkdtemp(path.join(directory, "web-"));
-		const web = z
-			.object({ source: z.object({ id: z.string() }), scan: z.string() })
-			.parse(
-				await page.webmcp.callTool("create_local_source", {
-					name: "MCP Web source",
-					path: webDirectory,
-				}),
-			);
-		sourceIds.push(web.source.id);
-		expect(web.scan).toBe("scheduled");
-		await expect(
-			page.getByText("MCP Web source", { exact: true }),
-		).toBeVisible();
-		const list = await call("list_sources", {});
-		expect(list.structuredContent.sources).toEqual(
-			expect.arrayContaining(
-				sourceIds.map((id) => expect.objectContaining({ id })),
-			),
-		);
-		await page.reload();
-		await waitForAppHydration(page);
-		await expect(
-			page.getByText("MCP Web source", { exact: true }),
-		).toBeVisible();
-	} finally {
-		for (const id of sourceIds.reverse()) {
-			const response = await apiRequest(request, "sources/delete", { id });
-			expect(response.ok()).toBe(true);
-		}
-		await rm(directory, { recursive: true, force: true });
 	}
 });
 
@@ -377,52 +223,30 @@ test("HTTP MCP serves per-request tool discovery without a legacy handshake", as
 	});
 	expect(response.status()).toBe(200);
 	expect((await response.json()).result.tools).toContainEqual(
-		expect.objectContaining({ name: "edit_media_tags" }),
+		expect.objectContaining({ name: "media_bulkTag" }),
 	);
 });
 
-test("WebMCP shows searches, opens images, and preserves visible history across reload", async ({
+test("WebMCP opens images, inspects the current view, and protects open dialogs", async ({
 	page,
 }) => {
-	await page.goto(mediaPath());
+	await page.goto("/search");
 	await waitForAppHydration(page);
-	// Recommendations start after the preview. Wait for the loaded controls
-	// on both visits, including when the second visit reuses cached results.
-	const recommendations = page.getByRole("button", {
-		name: "関連メディアを再取得",
-		exact: true,
-	});
-	await expect(recommendations).toBeEnabled();
+	await expect(
+		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
+	).toBeVisible();
 	await expect
 		.poll(async () =>
 			(await page.webmcp.tools()).some((tool) => tool.name === "open_media"),
 		)
 		.toBe(true);
 	const tools = await page.webmcp.tools();
-	for (const name of ["search_media", "open_media", "edit_media_tags"]) {
-		expect(
-			tools.find((tool) => tool.name === name)?.annotations?.readOnly,
-		).not.toBe(true);
-	}
-	const input = { sourceId: E2E_SOURCE_ID, query: E2E_PRIMARY_FILE_NAME };
-	const result = await page.webmcp.callTool("search_media", input);
-	expect(result).toMatchObject({
+	expect(
+		tools.find((tool) => tool.name === "open_media")?.annotations?.readOnly,
+	).not.toBe(true);
+	expect(await page.webmcp.callTool("get_current_view")).toMatchObject({
 		view: "search",
 		ready: true,
-		total_count: 1,
-		items: [{ id: E2E_PRIMARY_MEDIA_ID }],
-	});
-	expect(JSON.stringify(result).length).toBeLessThanOrEqual(1500);
-	const image = page.getByRole("link", {
-		name: new RegExp(E2E_PRIMARY_FILE_NAME),
-	});
-	await expect(image).toBeVisible();
-	await expect(page).toHaveURL(/\/search\?search=/);
-	const searchUrl = page.url();
-	await image.click({ modifiers: ["Control"] });
-	expect(await page.webmcp.callTool("get_current_view")).toMatchObject({
-		selected_count: 1,
-		items: [{ id: E2E_PRIMARY_MEDIA_ID, selected: true }],
 	});
 	// Leave the detail page after its job-event subscription has opened.
 	const [, opened] = await Promise.all([
@@ -442,31 +266,6 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 	await expect(
 		page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 	).toBeVisible();
-	await expect(recommendations).toBeEnabled();
-	await page.goBack();
-	await expect(page).toHaveURL(searchUrl);
-	await expect(image).toBeVisible();
-	await page.reload();
-	await waitForAppHydration(page);
-	await expect(image).toBeVisible();
-	await expect
-		.poll(async () =>
-			(await page.webmcp.tools()).some((tool) => tool.name === "search_media"),
-		)
-		.toBe(true);
-	const empty = await page.webmcp.callTool("search_media", {
-		query: "no-match-webmcp-visibility",
-	});
-	expect(empty).toMatchObject({ ready: true, total_count: 0, items: [] });
-	await expect(image).toHaveCount(0);
-	await page.reload();
-	await waitForAppHydration(page);
-	await expect(image).toHaveCount(0);
-	await expect
-		.poll(async () =>
-			(await page.webmcp.tools()).some((tool) => tool.name === "search_media"),
-		)
-		.toBe(true);
 	expect(
 		await page.webmcp.callTool("open_media", {
 			sourceId: "bad",
@@ -478,66 +277,13 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 			.getByRole("region", { name: "通知", exact: true })
 			.getByText("AI: 画像の詳細を表示できませんでした", { exact: true }),
 	).toBeVisible();
-});
-
-test("WebMCP waits for visible results and protects an open filter dialog", async ({
-	page,
-}) => {
 	await page.goto("/search");
 	await waitForAppHydration(page);
-	// Warm the unfiltered result before asking WebMCP to replace it. A detail
-	// page has no previous list and cannot expose placeholder-data races.
-	await expect(
-		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-	).toBeVisible();
 	await expect
 		.poll(async () =>
-			(await page.webmcp.tools()).some((tool) => tool.name === "search_media"),
+			(await page.webmcp.tools()).some((tool) => tool.name === "open_media"),
 		)
 		.toBe(true);
-	let release = () => {};
-	let reached = () => {};
-	const gate = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	const requested = new Promise<void>((resolve) => {
-		reached = resolve;
-	});
-	await routeApi(page, "media/search", async (route) => {
-		reached();
-		await gate;
-		await route.continue();
-	});
-	let settled = false;
-	const pending = page.webmcp
-		.callTool("search_media", { query: E2E_PRIMARY_FILE_NAME })
-		.finally(() => {
-			settled = true;
-		});
-	try {
-		await requested;
-		await expect(
-			page
-				.getByRole("region", { name: "通知", exact: true })
-				.getByText("AI: メディアを検索中…", { exact: true }),
-		).toBeVisible();
-		expect(settled).toBe(false);
-		expect(
-			await page.webmcp.callTool("search_media", { query: "another" }),
-		).toMatchObject({ code: "BUSY" });
-	} finally {
-		release();
-	}
-	expect(await pending).toMatchObject({
-		view: "search",
-		ready: true,
-		total_count: 1,
-		items: [{ id: E2E_PRIMARY_MEDIA_ID, fileName: E2E_PRIMARY_FILE_NAME }],
-	});
-	await page.unroute(apiPathPattern("media/search"));
-	await expect(
-		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-	).toBeVisible();
 	await page.getByRole("button", { name: /^検索フィルター/ }).click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog).toBeVisible();
@@ -550,58 +296,6 @@ test("WebMCP waits for visible results and protects an open filter dialog", asyn
 	).toMatchObject({ code: "VIEW_BUSY" });
 	await expect(page).toHaveURL(url);
 	await expect(dialog).toBeVisible();
-});
-
-test("WebMCP reports a failed visible search and can recover", async ({
-	page,
-	browserHealth,
-}) => {
-	await page.goto(mediaPath());
-	await waitForAppHydration(page);
-	// Recommendations start after hydration. Wait for loaded, idle data
-	// before search_media navigates away and disposes the detail query.
-	await expect(
-		page.getByRole("button", { name: "関連メディアを再取得", exact: true }),
-	).toBeEnabled();
-	await expect
-		.poll(async () =>
-			(await page.webmcp.tools()).some((tool) => tool.name === "search_media"),
-		)
-		.toBe(true);
-	browserHealth.allowResponseFailure(apiPathPattern("media/search"));
-	browserHealth.allowConsole(
-		"Failed to load resource: the server responded with a status of 503",
-	);
-	await routeApi(page, "media/search", (route) =>
-		route.fulfill({
-			status: 503,
-			contentType: "text/plain",
-			body: "Service Unavailable",
-		}),
-	);
-	expect(
-		await page.webmcp.callTool("search_media", {
-			query: E2E_PRIMARY_FILE_NAME,
-		}),
-	).toMatchObject({ code: "SEARCH_FAILED" });
-	await expect(
-		page
-			.getByRole("region", { name: "通知", exact: true })
-			.getByText("AI: メディアを検索できませんでした", { exact: true }),
-	).toBeVisible();
-	await expect(
-		page.getByText("検索結果を取得できませんでした", { exact: true }),
-	).toBeVisible();
-	await page.unroute(apiPathPattern("media/search"));
-	await page.getByRole("button", { name: "再試行", exact: true }).click();
-	await expect(
-		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-	).toBeVisible();
-	expect(await page.webmcp.callTool("get_current_view")).toMatchObject({
-		view: "search",
-		ready: true,
-		total_count: 1,
-	});
 });
 
 test("media_search returns the same dates and cursor over HTTP, MCP and WebMCP", async ({
@@ -913,66 +607,6 @@ test("an opted-in WebMCP tool selects a source in the open search filters", asyn
 	expect(await toolNames()).not.toContain(name);
 });
 
-test("an acknowledged tag edit never reopens the image after the user leaves", async ({
-	page,
-	client: request,
-	browserHealth,
-}) => {
-	// Leaving the detail screen deliberately cancels its pending refresh.
-	browserHealth.allowRequestFailure(
-		apiPathPattern("media/getDetails"),
-		"net::ERR_ABORTED",
-	);
-	const created = await apiRequest(request, "tags/create", {
-		name: "e2e-follow-edit-once",
-	});
-	expect(created.ok()).toBe(true);
-	const { id } = await created.json();
-	const saved = Promise.withResolvers<void>();
-	const release = Promise.withResolvers<void>();
-	let writes = 0;
-	try {
-		await page.goto(mediaPath());
-		await waitForAppHydration(page);
-		await expect
-			.poll(async () =>
-				(await page.webmcp.tools()).some(
-					(tool) => tool.name === "edit_media_tags",
-				),
-			)
-			.toBe(true);
-		await routeApi(page, "config/callWebTool", async (route) => {
-			writes++;
-			const response = await route.fetch();
-			saved.resolve();
-			await release.promise;
-			await route.fulfill({ response });
-		});
-		const edit = page.webmcp.callTool("edit_media_tags", {
-			sourceId: E2E_SOURCE_ID,
-			mediaId: E2E_PRIMARY_MEDIA_ID,
-			action: "add",
-			tagIds: [id],
-		});
-		await saved.promise;
-		await page
-			.getByRole("link", { name: /^ジョブ(?:（|$)/ })
-			.first()
-			.click();
-		await expect(page).toHaveURL(/\/jobs$/);
-		release.resolve();
-		expect(await edit).toMatchObject({
-			success: true,
-			presentation: "unconfirmed",
-		});
-		await expect(page).toHaveURL(/\/jobs$/);
-		expect(writes).toBe(1);
-	} finally {
-		release.resolve();
-		await apiRequest(request, "tags/delete", { id });
-	}
-});
-
 test("CCIP WebMCP follows the returned job only when requested", async ({
 	page,
 	client: request,
@@ -989,9 +623,24 @@ test("CCIP WebMCP follows the returned job only when requested", async ({
 	const publish = (web: string[]) =>
 		apiRequest(request, "config/update", { mcp: { web } });
 	// Leave the two unprocessed images used by the native CCIP flow untouched.
-	const found = await apiRequest(request, "tools/search_media", {
+	const found = await apiRequest(request, "media/search", {
 		sourceId: E2E_SOURCE_ID,
-		query: "e2e-scroll-0001.png",
+		params: {
+			condition: {
+				type: "group",
+				operator: "and",
+				children: [
+					{
+						type: "criterion",
+						target: "fileName",
+						operator: "contains",
+						value: "e2e-scroll-0001.png",
+					},
+				],
+			},
+			limit: 1,
+			offset: 0,
+		},
 	});
 	expect(found.ok()).toBe(true);
 	const [target] = (await found.json()).media;

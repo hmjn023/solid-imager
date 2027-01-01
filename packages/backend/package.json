@@ -21,7 +21,6 @@
     "./api/routers/imports-router": "./src/api/routers/imports-router.ts",
     "./api/routers/jobs-router": "./src/api/routers/jobs-router.ts",
     "./api/routers/media-router": "./src/api/routers/media-router.ts",
-    "./api/routers/media-tools-router": "./src/api/routers/media-tools-router.ts",
     "./api/routers/sources-router": "./src/api/routers/sources-router.ts",
     "./api/routers/tags-router": "./src/api/routers/tags-router.ts",
     "./api/routers/viewer-router": "./src/api/routers/viewer-router.ts",

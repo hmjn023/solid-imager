@@ -1367,11 +1367,6 @@ export const en = defineMessages({
 	"webMcp.inspectView": "inspect the current view",
 	"webMcp.openMedia": "open image details",
 	"webMcp.startCcipExtraction": "queue CCIP feature extraction",
-	"webMcp.searchMedia": "search media",
-	"webMcp.editMediaTags": "edit image tags",
-	"webMcp.findTags": "find tags",
-	"webMcp.listSources": "list sources",
-	"webMcp.addSource": "add a source",
 	"mediaActions.aIAnalyzesThisVideoSRepresentativeThumbnail":
 		"AI analyzes this video's representative thumbnail.",
 	"mediaActions.cCIPStatusValue": "CCIP status: {value0}",

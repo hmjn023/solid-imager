@@ -48,6 +48,7 @@ export {
 	mediaActivitySchema,
 	mediaDumpItemSchema,
 	mediaIdSchema,
+	mediaLocationSchema,
 	mediaSearchRequestSchema,
 	mediaSearchResponseSchema,
 	mediaSourceIdSchema,

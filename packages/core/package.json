@@ -25,7 +25,6 @@
     "./primitives": "./src/domain/shared/primitives.ts",
     "./processing": "./src/public/processing.ts",
     "./media": "./src/public/media.ts",
-    "./media-tools": "./src/public/media-tools.ts",
     "./media/files": "./src/public/media-files.ts",
     "./media/metadata": "./src/domain/media/utils/metadata-utils.ts",
     "./ports": "./src/public/ports.ts",

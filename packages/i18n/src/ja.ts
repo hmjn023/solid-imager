@@ -1359,11 +1359,6 @@ export const ja = defineLocale({
 	"webMcp.inspectView": "現在の画面を確認",
 	"webMcp.openMedia": "画像の詳細を表示",
 	"webMcp.startCcipExtraction": "CCIP特徴抽出を登録",
-	"webMcp.searchMedia": "メディアを検索",
-	"webMcp.editMediaTags": "画像のタグを編集",
-	"webMcp.findTags": "タグを検索",
-	"webMcp.listSources": "ソース一覧を確認",
-	"webMcp.addSource": "ソースを追加",
 	"mediaActions.aIAnalyzesThisVideoSRepresentativeThumbnail":
 		"AIは動画の代表サムネイルを解析します。",
 	"mediaActions.cCIPStatusValue": "CCIPの状態: {value0}",
