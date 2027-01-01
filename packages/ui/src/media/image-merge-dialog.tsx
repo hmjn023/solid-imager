@@ -11,16 +11,9 @@ import {
 	useMediaDestinationSources,
 } from "./media-destination-field";
 import type { Media } from "@solid-imager/core/media";
-import { mediaThumbnailPath } from "@solid-imager/core/http";
+import { mediaPreviewPath, mediaThumbnailPath } from "@solid-imager/core/http";
 import { t } from "@solid-imager/i18n";
-import {
-	createEffect,
-	createMemo,
-	createSignal,
-	For,
-	Show,
-	useContext,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { toast } from "../primitives/toast";
 import { Button } from "../primitives/button";
 import {
@@ -29,7 +22,6 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "../primitives/dialog";
-import { MediaContentAccessContext } from "./media-content-access";
 import {
 	drawMerge,
 	exceedsInputLimit,
@@ -52,7 +44,6 @@ export function ImageMergeDialog(props: {
 	onClose: () => void;
 	onSave: (sourceId: string, file: File) => Promise<void>;
 }) {
-	const access = useContext(MediaContentAccessContext);
 	const sources = useMediaDestinationSources(() => true, props.listSources);
 	const [destinationId, setDestinationId] = createSignal(
 		() => props.images[0].mediaSourceId,
@@ -355,7 +346,7 @@ export function ImageMergeDialog(props: {
 											draggable="false"
 											class="h-16 sm:h-20 w-full cursor-grab rounded-t-md object-contain"
 											alt={item.fileName}
-											src={access.getUrl(item.mediaSourceId, item.id)}
+											src={mediaPreviewPath(item)}
 											onLoad={(e) => {
 												const image = e.currentTarget;
 												setLoaded((prev) => new Map(prev).set(item.id, image));

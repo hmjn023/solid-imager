@@ -1,3 +1,4 @@
+import { redPsd } from "../../../fixtures/red-psd";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -53,16 +54,7 @@ describe("LocalImageProcessor image format fallback", () => {
 	it("reads an uncompressed RGB PSD and resizes its saved composite", async () => {
 		const input = path.join(tempDirectory, "image.PSD");
 		const output = path.join(tempDirectory, "thumb.webp");
-		// Version 1, three 8-bit RGB planes, empty resource and layer sections.
-		const psd = Buffer.alloc(40 + IMAGE_WIDTH * IMAGE_HEIGHT * 3);
-		psd.write("8BPS");
-		psd.writeUInt16BE(1, 4);
-		psd.writeUInt16BE(3, 12);
-		psd.writeUInt32BE(IMAGE_HEIGHT, 14);
-		psd.writeUInt32BE(IMAGE_WIDTH, 18);
-		psd.writeUInt16BE(8, 22);
-		psd.writeUInt16BE(3, 24);
-		psd.fill(255, 40, 40 + IMAGE_WIDTH * IMAGE_HEIGHT);
+		const psd = redPsd(IMAGE_WIDTH, IMAGE_HEIGHT);
 		await fs.writeFile(input, psd);
 		expect(await imageProcessor.getDimensions(input)).toEqual({
 			width: 12,
