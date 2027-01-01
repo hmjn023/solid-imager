@@ -302,7 +302,7 @@ function FileNameDialog(props: { title: string; sourceName?: string }) {
 					<span class="min-w-0">
 						<span
 							data-file-name=""
-							class="block truncate font-semibold text-sm text-foreground"
+							class="block truncate font-semibold text-sm text-foreground @max-[22rem]/detail:text-xs"
 						>
 							{props.title}
 						</span>

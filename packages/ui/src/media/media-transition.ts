@@ -22,6 +22,13 @@ export function thumbnailTransitionName(id: string) {
 	return `var(--media-${id}, none)`;
 }
 
+function handleSkippedTransition(transition: ViewTransition) {
+	void transition.ready.catch((error: unknown) => {
+		if (!(error instanceof DOMException && error.name === "AbortError"))
+			throw error;
+	});
+}
+
 export function mediaViewTransition() {
 	// Older routers/browsers would otherwise run the default fade on every route.
 	if (!supportsMediaMotion()) return false;
@@ -59,6 +66,13 @@ export function mediaViewTransition() {
 			} else if (!document.querySelector("[data-media-viewer] img"))
 				return false;
 
+			// The router awaits updateCallbackDone only. A quick Back can supersede
+			// the previous zoom before its ready promise settles.
+			if (
+				document.activeViewTransition &&
+				root.matches(":active-view-transition-type(media-zoom)")
+			)
+				handleSkippedTransition(document.activeViewTransition);
 			active = `--media-${id}`;
 			root.style.setProperty(active, "media-preview");
 			return ["media-zoom"];
@@ -111,10 +125,7 @@ export function createPresentedResults<T>(
 		});
 		// Superseding a filter or leaving the grid rejects ready even when
 		// the update itself succeeded. Keep other transition errors visible.
-		void transition.ready.catch((error: unknown) => {
-			if (!(error instanceof DOMException && error.name === "AbortError"))
-				throw error;
-		});
+		handleSkippedTransition(transition);
 		return () => {
 			cancelled = true;
 			transition.skipTransition();

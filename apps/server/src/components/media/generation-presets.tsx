@@ -10,7 +10,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@solid-imager/ui/dropdown-menu";
-import { createSignal, For, Show, onSettled } from "solid-js";
+import { createSignal, For, Show, onSettled, untrack } from "solid-js";
 import { Button } from "@solid-imager/ui/button";
 import { Input } from "@solid-imager/ui/input";
 import { t } from "@solid-imager/i18n";
@@ -309,20 +309,25 @@ function PresetForm(props: {
 	cancel: () => void;
 	save: (data: GenerationPresetData) => void;
 }) {
-	const [character, setCharacter] = createSignal(props.data.characterId);
-	const [refs, setRefs] = createSignal(props.data.references);
+	// The keyed draft owns these initial values until the sheet is closed.
+	const { data, image } = untrack(() => ({
+		data: props.data,
+		image: props.image,
+	}));
+	const [character, setCharacter] = createSignal(data.characterId);
+	const [refs, setRefs] = createSignal(data.references);
 	// Keep deselected images available until this edit is saved or discarded.
 	const images = Array.from(
 		new Map(
 			[
-				...(props.image ? [props.image] : []),
-				...(props.data.thumbnail ? [props.data.thumbnail] : []),
-				...props.data.references,
+				...(image ? [image] : []),
+				...(data.thumbnail ? [data.thumbnail] : []),
+				...data.references,
 			].map((image) => [image.mediaId, image]),
 		).values(),
 	);
-	const [thumbnail, setThumbnail] = createSignal(props.data.thumbnail);
-	const [loras, setLoras] = createSignal(props.data.loras);
+	const [thumbnail, setThumbnail] = createSignal(data.thumbnail);
+	const [loras, setLoras] = createSignal(data.loras);
 	function submit(form: HTMLFormElement) {
 		const values = new FormData(form);
 		const text = (value: FormDataEntryValue | null) =>

@@ -95,6 +95,38 @@ test("shares only the requested image on navigation and history back", async ({
 	await expect.element(link).toBeVisible();
 	await expect.poll(() => groups.length).toBe(reduced ? 0 : 2);
 });
+
+test.skipIf(reduced)(
+	"going back before the opening snapshot is ready handles the skipped zoom",
+	async ({ onTestFinished }) => {
+		const motion = mediaViewTransition();
+		if (!motion) throw new Error("Missing view transition support");
+		onTestFinished(
+			renderComponent(() => (
+				<div data-media-viewer>
+					<img src={pixel} alt="preview" />
+				</div>
+			)),
+		);
+		onTestFinished(() => {
+			document.documentElement.style.removeProperty("--media-one");
+		});
+		const opening = document.startViewTransition({
+			types: ["media-zoom"],
+			update: () => {},
+		});
+		await opening.updateCallbackDone;
+		const types = motion.types({
+			fromLocation: { pathname: "/sources/example/one" },
+			toLocation: { pathname: "/search" },
+		});
+		if (!types) throw new Error("Expected return transition");
+		const back = document.startViewTransition({ types, update: () => {} });
+		await Promise.all([opening.finished, back.finished]);
+		expect(document.activeViewTransition).toBeNull();
+	},
+);
+
 test("favorite feedback follows an added favorite", async ({
 	onTestFinished,
 }) => {
