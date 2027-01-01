@@ -258,6 +258,7 @@ mise Daemons で PostgreSQL・Bun・nginx を起動する場合は、[開発環�
 - **UI実装状況**: [REPORT.md](./REPORT.md)（Web / Electrobunの共有画面）
 - **DBスキーマ**: `packages/db/src/schema.ts`
 - **本番DB移行**: [PostgreSQL 18 / UUIDv7移行手順](./docs/operations/postgresql-18-uuidv7-migration.md)
+- **キャラ・作品（IP）再紐付けパッチ**: [`character_link` 解消・辞書再紐付け手順](./docs/operations/character-ip-reconciliation.md)
 - **開発ルール**: [AGENTS.md](./AGENTS.md)
 
 ### リバースプロキシ経由での API 公開
