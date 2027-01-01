@@ -27,6 +27,7 @@ import {
 	MediaGridSkeleton,
 	parseMediaGridDensity,
 } from "../primitives/skeleton";
+import { isSourceMediaViewMode } from "../media/source-media-grid/types";
 import {
 	SourceMediaGrid,
 	type SourceMediaViewMode,
@@ -120,7 +121,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 				localStorage,
 				UI_STORAGE_KEYS.sourceViewMode,
 			);
-			if (storedMode === "grid" || storedMode === "list") {
+			if (isSourceMediaViewMode(storedMode)) {
 				setViewMode(storedMode);
 			}
 			setGridDensity(

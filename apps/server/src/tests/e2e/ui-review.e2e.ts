@@ -90,9 +90,25 @@ test("capture comparable collection, detail and editing controls", async ({
 	const touch = await screen.evaluate(
 		() => matchMedia("(pointer: coarse)").matches,
 	);
+	const fit = screen.getByRole("button", "メイソンリー表示");
+	if (touch) await fit.tap();
+	else await fit.click();
+	await expect(fit).toHaveAttribute("aria-pressed", "true");
 	await tile.scrollIntoView();
 	if (!touch) await tile.hover();
 	await capture("tile");
+	const portrait = await screen
+		.locator(`[data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`)
+		.boundingBox();
+	if (!portrait) throw Error("Missing portrait tile");
+	expect(Math.abs(portrait.height - portrait.width * 1.5)).toBeLessThan(1);
+	const thumbnailStyle = await screen.evaluate((id) => {
+		const image = document.querySelector(`[data-media-id="${id}"] img`);
+		if (!image) throw Error("Missing grid thumbnail");
+		const { objectFit, scale } = getComputedStyle(image);
+		return { objectFit, scale };
+	}, E2E_PRIMARY_MEDIA_ID);
+	expect(thumbnailStyle).toEqual({ objectFit: "contain", scale: "none" });
 	await checkSecondaryActions();
 	const menu = await screen.evaluate((id) => {
 		const button = document.querySelector(
@@ -506,6 +522,7 @@ async function checkSearchActions(screen: WebScreen) {
 			/^検索フィルター、/,
 			/^並び替え、/,
 			"グリッド表示",
+			"メイソンリー表示",
 			"リスト表示",
 			"複数選択",
 		],
