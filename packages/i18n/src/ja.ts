@@ -1,5 +1,19 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"relations.open": "関連付け",
+	"relations.addMedia": "メディアを追加",
+	"relations.title": "メディア{count}件に関連付け",
+	"relations.addTo": "「{name}」にメディアを追加",
+	"relations.filter": "名前で絞り込み",
+	"relations.filename": "ファイル名で検索",
+	"relations.hint": "複数選択できます。既存の関連付けは残ります。",
+	"relations.empty": "該当する項目がありません",
+	"relations.remove": "「{name}」の選択を解除",
+	"relations.apply": "{count}件に追加",
+	"relations.done": "メディア{count}件に関連付けました",
+	"relations.failed":
+		"{count}件で追加できなかった関連付けがあります。再試行すると失敗した分だけ追加します。",
+	"relations.saving": "追加中 {done} / {total}",
 	"merge.title": "画像を結合",
 	"merge.pixels": "{value} px",
 	"merge.size": "{width} × {height} px",

@@ -109,6 +109,7 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 				onFindSimilar={props.controller.findSimilar}
 				isBulkSelectMode={actions.isBulkSelectMode}
 				isSelected={actions.selection.isSelected}
+				selectedIds={actions.selection.selectedIds}
 				selectedCount={() => actions.selection.selectedIds().size}
 				onBulkAction={() => actions.changeBulkActionOpen(true)}
 				onClearSelection={actions.clearSelection}
@@ -154,6 +155,7 @@ export type SearchScreenProps = SearchWorkspaceProps & {
 	onToggleSelect?: (mediaId: string) => void;
 	onVisibleMediaIdsChange?: (mediaIds: readonly string[]) => void;
 	renderMediaPreview?: (media: Media) => import("@solidjs/web").JSX.Element;
+	selectedIds?: () => ReadonlySet<string>;
 	selectedCount?: () => number;
 };
 
@@ -465,6 +467,7 @@ export function SearchScreen(props: SearchScreenProps) {
 				when={props.isBulkSelectMode?.() && page().searchResults().length > 0}
 			>
 				<CollectionBulkActions
+					selectedIds={props.selectedIds}
 					loadedCount={page().searchResults().length}
 					selectedCount={props.selectedCount?.() ?? 0}
 					onSelectAll={props.onSelectAll}

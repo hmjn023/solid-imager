@@ -368,6 +368,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 				when={props.isBulkSelectMode?.() && page().mediaResults().length > 0}
 			>
 				<CollectionBulkActions
+					selectedIds={props.selectedIds}
 					loadedCount={page().mediaResults().length}
 					selectedCount={props.selectedCount?.() ?? 0}
 					onSelectAll={props.onSelectAll}

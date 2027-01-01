@@ -209,6 +209,7 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 				isSelected={props.isSelected}
 				onBulkAction={props.onBulkAction}
 				onClearSelection={props.onClearSelection}
+				selectedIds={props.selectedIds}
 				selectedCount={props.selectedCount}
 				onEnterBulkSelectMode={props.onEnterBulkSelectMode}
 			/>

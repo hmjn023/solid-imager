@@ -1,16 +1,19 @@
 import { t } from "@solid-imager/i18n";
-import { Show } from "solid-js";
+import { BulkRelationDialog } from "../media/bulk-relation-dialog";
+import { createSignal, Show } from "solid-js";
 import { Button } from "../primitives/button";
 
 export function CollectionBulkActions(props: {
 	loadedCount: number;
 	selectedCount: number;
+	selectedIds?: () => ReadonlySet<string>;
 	testId: string;
 	onSelectAll?: () => void;
 	onMerge?: () => void;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
 }) {
+	const [selection, setSelection] = createSignal<string[]>();
 	return (
 		<div
 			class="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-border bg-card px-3 py-2 sm:gap-3 sm:px-4"
@@ -38,6 +41,25 @@ export function CollectionBulkActions(props: {
 				>
 					{t("searchScreen.selectAllLoadedItems")}
 				</Button>
+			</Show>
+			<Show when={props.selectedIds && props.selectedCount > 0}>
+				<Button
+					size="sm"
+					variant="outline"
+					class="min-h-11 sm:min-h-9"
+					onClick={() => setSelection([...(props.selectedIds?.() ?? [])])}
+				>
+					{t("relations.open")}
+				</Button>
+			</Show>
+			<Show when={selection()} keyed>
+				{(mediaIds) => (
+					<BulkRelationDialog
+						selection={{ mediaIds }}
+						onClose={() => setSelection(undefined)}
+						onSuccess={props.onClearSelection}
+					/>
+				)}
 			</Show>
 			<Show when={props.onMerge}>
 				<Button size="sm" variant="outline" onClick={() => props.onMerge?.()}>

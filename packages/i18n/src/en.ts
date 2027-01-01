@@ -1,5 +1,19 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"relations.open": "Link items",
+	"relations.addMedia": "Add media",
+	"relations.title": "Link to {count} media items",
+	"relations.addTo": "Add media to “{name}”",
+	"relations.filter": "Filter by name",
+	"relations.filename": "Search by filename",
+	"relations.hint": "Select one or more items. Existing links will be kept.",
+	"relations.empty": "No matching items",
+	"relations.remove": "Deselect “{name}”",
+	"relations.apply": "Link to {count} media items",
+	"relations.done": "Linked {count} media items",
+	"relations.failed":
+		"Some links failed for {count} media items. Retry to add only the failed links.",
+	"relations.saving": "Linking {done} of {total}",
 	"merge.title": "Merge images",
 	"merge.pixels": "{value} px",
 	"merge.size": "{width} × {height} px",
