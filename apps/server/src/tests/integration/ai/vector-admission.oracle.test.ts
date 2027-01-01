@@ -1,3 +1,4 @@
+import { migrateSavedBatches } from "@solid-imager/backend/services/ai-batch-targets";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { prepareVectorAttempt } from "@solid-imager/backend/jobs/vector-attempt";
 import type { JobOutput } from "@solid-imager/core/jobs";
@@ -18,7 +19,7 @@ import {
 	imageEmbeddings,
 } from "@solid-imager/db/schema";
 import { call } from "@orpc/server";
-import { createRepositories } from "@solid-imager/db";
+import { createFixedMediaBatch, createRepositories } from "@solid-imager/db";
 import { activeRuns as jobs } from "@solid-imager/db";
 import { medias, mediaSources } from "@solid-imager/db/schema";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
@@ -615,7 +616,7 @@ oracleProperty({
 	id: CHUNK_LAW,
 	law: {
 		statement:
-			"A changed input invalidates only that member; retained vectors and parent counts commit together.",
+			"A changed input invalidates only that member; retained vectors match successful request members.",
 		authority: "#956",
 		limits:
 			"Two successful inferences, optionally a third failed inference, using PGlite.",
@@ -660,56 +661,73 @@ oracleProperty({
 			.set({ modifiedAt: date(0) })
 			.where(eq(medias.id, mediaId));
 		const ids = [mediaId, extra];
-		const parent = await repo.create({
-			type: "batch_ccip_parent",
-			status: "in_progress",
-			payload: { processed: 0, failed: 0, total: 2 + Number(failed) },
-		});
-		await repo.create({
+		const root = await repo.create({
 			type: ccip,
-			parentId: parent.id,
 			mediaSourceId,
 			payload: { mediaIds: failed ? [...ids, crypto.randomUUID()] : ids },
 		});
-		const [child] = await repo.claimPending(1);
-		const output: JobOutput = {
-			progress: { processed: 2, failed: Number(failed) },
-		};
-		const owner = await prepareVectorAttempt(child, mediaSourceId, ids, output);
-		await new PostgresCcipVectorStore(db).upsertMany(
-			ids.map((id) => ({
-				mediaId: id,
+		await migrateSavedBatches(db);
+		const children = await repo.claimPending(3);
+		const store = new PostgresCcipVectorStore(db);
+		for (const child of children) {
+			const { mediaId: id } = child.payload as { mediaId: string };
+			if (!ids.includes(id)) {
+				await repo.finishAttempt(
+					child.id,
+					1,
+					{ status: "failed", error: "one inference failed" },
+					child.claimToken,
+				);
+				continue;
+			}
+			const output: JobOutput = {};
+			const owner = await prepareVectorAttempt(
+				child,
 				mediaSourceId,
-				mediaModifiedAt: date(0),
-				extractedAt: date(100),
-				model: CCIP_MODEL,
-				embeddingVersion: CCIP_EMBEDDING_VERSION,
-				vector: Array.from({ length: CCIP_VECTOR_DIMENSIONS }, (_, i) =>
-					i ? 0 : 1,
-				),
-			})),
-			owner,
-		);
-		for (const id of ids.slice(0, changed))
-			await db
-				.update(medias)
-				.set({ modifiedAt: date(1) })
-				.where(eq(medias.id, id));
-		const status = await repo.finishAttempt(
-			child.id,
-			1,
-			failed
-				? { status: "failed", error: "one inference failed" }
-				: { status: "completed", result: null },
-			child.claimToken,
-			output,
-		);
-		const progress = (await repo.findById(parent.id))?.payload as {
-			processed: number;
-			failed: number;
-		};
+				[id],
+				output,
+			);
+			await store.upsert(
+				{
+					mediaId: id,
+					mediaSourceId,
+					mediaModifiedAt: date(0),
+					extractedAt: date(100),
+					model: CCIP_MODEL,
+					embeddingVersion: CCIP_EMBEDDING_VERSION,
+					vector: Array.from({ length: CCIP_VECTOR_DIMENSIONS }, (_, i) =>
+						i ? 0 : 1,
+					),
+				},
+				owner,
+			);
+			if (ids.slice(0, changed).includes(id))
+				await db
+					.update(medias)
+					.set({ modifiedAt: date(1) })
+					.where(eq(medias.id, id));
+			try {
+				await repo.finishAttempt(
+					child.id,
+					1,
+					{ status: "completed", result: null },
+					child.claimToken,
+					output,
+				);
+			} catch (error) {
+				if (!(error instanceof JobOutputError)) throw error;
+				await repo.finishAttempt(
+					child.id,
+					1,
+					{ status: "failed", error: "stale" },
+					child.claimToken,
+				);
+			}
+		}
+		const parent = await repo.findById(root.id);
+		const progress = parent?.payload as { processed: number; failed: number };
 		observe("commit", {
-			status,
+			status: parent?.status,
 			saved: (await db.select().from(ccipEmbeddings)).length,
 			processed: progress.processed,
 			failed: progress.failed,
@@ -780,4 +798,139 @@ it("looks up canonical CCIP jobs using uppercase input", async () => {
 		status: "processing",
 		jobId: job.jobId,
 	});
+});
+
+// Each parent owns its progress. Only one worker may compute the same image
+// and model at once. Releasing one claim must leave the other parent runnable.
+const overlapLaw = "overlapping-media-batch-claims";
+oracleProperty({
+	id: overlapLaw,
+	law: {
+		statement:
+			"Two batches targeting one image share inference capacity for the same model. Cancellation or failure releases the slot and settles only its own parent.",
+		authority: "Shared job execution and independent batch progress",
+		limits:
+			"PGlite, fixed single-image batches and worker pool claims. Measures exclusive ownership, not model output.",
+	},
+	owns: ["packages/db/src/repositories/run-claims.ts#createRunClaims"],
+	histories: {
+		arbitrary: fc.record({
+			kind: fc.constantFrom(
+				"embedding" as const,
+				"ccip" as const,
+				"tagging" as const,
+			),
+			grouped: fc.boolean(),
+			outcome: fc.constantFrom(
+				"failed" as const,
+				"cancelled" as const,
+				"completed" as const,
+			),
+			slots: fc.integer({ min: 2, max: 5 }),
+		}),
+		fixedSeeds: [620],
+		runs: 10,
+		fixed: [
+			{
+				name: "cancel one",
+				history: {
+					kind: "embedding",
+					grouped: true,
+					outcome: "cancelled",
+					slots: 2,
+				},
+			},
+			{
+				name: "fail one",
+				history: { kind: "ccip", grouped: false, outcome: "failed", slots: 3 },
+			},
+		],
+	},
+	model: ({ outcome }) => ({
+		initial: 1,
+		whileBusy: 0,
+		remaining: 1,
+		first: outcome,
+		second: "completed",
+	}),
+	driver: async ({ kind, grouped, outcome, slots }, observe) => {
+		await db.delete(jobs);
+		const submit = () =>
+			db.transaction((tx) =>
+				createFixedMediaBatch(
+					tx,
+					{ kind },
+					tx
+						.select({
+							id: medias.id,
+							source: medias.mediaSourceId,
+							name: medias.fileName,
+						})
+						.from(medias)
+						.where(eq(medias.id, mediaId)),
+				),
+			);
+		const parents = [await submit(), await submit()];
+		const claim = () =>
+			repo.claimPending(slots, {
+				includeTypes: [{ embedding, ccip, tagging: "auto_tagging" }[kind]],
+				poolLimit: slots,
+				preferStandalone: true,
+				groupAi: grouped,
+			});
+		const initial = await claim();
+		const busy = await claim();
+		const first = initial[0];
+		const parent = parents.find(
+			(p) =>
+				p.id === (first.payload as { importBatchId: string }).importBatchId,
+		);
+		if (!parent) throw new Error("missing batch");
+		const other = parents.find((p) => p !== parent);
+		if (!other) throw new Error("missing second parent");
+		if (outcome === "cancelled") await repo.requestCancellation(parent.id);
+		await repo.finishAttempt(
+			first.id,
+			1,
+			outcome === "failed"
+				? { status: "failed", error: "fixture" }
+				: { status: "completed", result: null },
+			first.claimToken,
+		);
+		const remaining = await claim();
+		for (const child of remaining)
+			await repo.finishAttempt(
+				child.id,
+				1,
+				{ status: "completed", result: null },
+				child.claimToken,
+			);
+		observe("ownership", {
+			initial: initial.length,
+			whileBusy: busy.length,
+			remaining: remaining.length,
+			first: (await repo.findById(parent.id))?.status,
+			second: (await repo.findById(other.id))?.status,
+		});
+	},
+	check: (_, trace, expected) =>
+		differs("ownership", overlapLaw, trace[0]?.value, expected) ?? pass,
+	calibrations: [
+		{
+			name: "two concurrent owners",
+			law: overlapLaw,
+			history: { fixed: "cancel one" },
+			corrupt: (trace) =>
+				trace.map((entry) => ({
+					...entry,
+					value: {
+						initial: 2,
+						whileBusy: 0,
+						remaining: 1,
+						first: "cancelled",
+						second: "completed",
+					},
+				})),
+		},
+	],
 });

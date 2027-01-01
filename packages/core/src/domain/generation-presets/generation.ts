@@ -5,17 +5,14 @@ import { generationPresetData } from "./schemas";
 
 const image = type({ sourceId: uuidSchema, mediaId: uuidSchema });
 export const generationSettings = type({
-	presets: generationPresetData
-		.merge({ id: uuidSchema })
-		.array()
-		.atMostLength(5),
+	presets: generationPresetData.merge({ id: uuidSchema }).array(),
 	positive: "string",
 	negative: "string",
 	useLoras: "boolean",
 	useReferences: "boolean",
 	"excludePresetReferences?": "boolean",
 	references: image.array(),
-	seed: "number.integer & number.safe >= 0",
+	seed: type("number.integer & number.safe >= 0").or(/^\d+$/),
 	"revision?": "string",
 	"row?": "number.integer & number.safe >= 0",
 });
@@ -29,12 +26,8 @@ export const generationSnapshot = type({
 	loras: generationPresetData.get("loras"),
 	changes: "string[]",
 });
-export const preparedGeneration = type({
-	id: uuidSchema,
-	snapshot: generationSnapshot,
-});
 export const generationOutput = type({
-	artifactId: "string",
+	artifactId: "string >= 1",
 	node: "string",
 	row: "number | null",
 	batch: "number | null",
@@ -42,20 +35,12 @@ export const generationOutput = type({
 	negative: "string | null",
 	seed: "string | null",
 });
-export const generationStatus = type({
-	promptId: "string",
-	status: "string",
-	outputs: generationOutput.array(),
-	"error?": "string",
-});
-export type GenerationSettings = typeof generationSettings.infer;
-export type GenerationSnapshot = typeof generationSnapshot.infer;
-export type GenerationOutput = typeof generationOutput.infer;
-
-export const generationHistory = preparedGeneration.merge({
-	mediaId: uuidSchema,
-	sourceId: uuidSchema,
-	promptId: "string",
+export const generationRecord = type({
+	id: uuidSchema,
+	promptId: "string >= 1",
+	snapshot: generationSnapshot,
 	output: generationOutput,
 });
+export type GenerationRecord = typeof generationRecord.infer;
+export const generationHistory = generationRecord.merge(image);
 export type GenerationHistory = typeof generationHistory.infer;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { copyFile, link, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultAppConfig } from "@solid-imager/core/config";
-import { authorAccounts, authors, mediaAuthors, mediaUrls, mediaGenerationInfo, medias, mediaSources } from "@solid-imager/db/schema";
+import { generationArtifacts, generationPresets, generationRuns, authorAccounts, authors, mediaAuthors, mediaUrls, mediaGenerationInfo, medias, mediaSources } from "@solid-imager/db/schema";
 import { tagDictionaryAttributes, tagDictionarySnapshots, tagDictionaryTags, tagDictionaryWiki } from "@solid-imager/db/schema";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
@@ -17,6 +17,7 @@ import {
   E2E_SIMILAR_MEDIA_ID,
   E2E_SOURCE_ID,
   E2E_SOURCE_NAME,
+  longNameFixtures,
 } from "../src/tests/e2e/support/fixture";
 
 const appRoot = path.resolve(import.meta.dirname, "..");
@@ -87,6 +88,10 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
     id: randomUUID(),
     fileName: `e2e-scroll-${String(index + 1).padStart(4, "0")}.png`,
   }));
+  if (process.env.UI_REVIEW_FIXTURE === "1") {
+    // Keep the collection size and the first page unchanged.
+    paginatedMedia.splice(-longNameFixtures.length, longNameFixtures.length, ...longNameFixtures);
+  }
   const primaryThumbnailPath = path.join(
     thumbnailDir,
     `${E2E_PRIMARY_MEDIA_ID}.webp`,
@@ -118,7 +123,8 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
 
   const pgliteDir = path.join(runtimeDir, "pglite");
   const client = createPglite(pgliteDir);
-  const db = drizzle({ client });
+  const { recordDetections, relations } = await import("@solid-imager/db");
+  const db = drizzle({ client, relations });
 
   try {
     await migrate(db, { migrationsFolder: path.join(appRoot, "drizzle") });
@@ -180,7 +186,9 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
         width: 256,
         height: 256,
         fileSize: similarStats.size,
-        description: "Similarity candidate browser fixture media",
+        description: process.env.UI_REVIEW_FIXTURE === "1"
+          ? Array.from({ length: 24 }, (_, i) => `撮影メモ ${i + 1}　空の色と山の輪郭を比較するため、時間帯を変えて撮影。雲の流れや光の変化も記録した。`).join("\n")
+          : "Similarity candidate browser fixture media",
         createdAt: similarStats.birthtime,
         modifiedAt: similarStats.mtime,
         indexedAt: seededAt,
@@ -208,6 +216,14 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
         };
       }),
     ]);
+    // Seed real detection results so the review screen reads the same rows that registration updates.
+    const { regionSource } = await import("@solid-imager/backend/services/region-source");
+    for (const { id } of paginatedMedia.slice(0, 2)) {
+      const source = await regionSource(id, db);
+      await recordDetections(db, source, [0, 128].map(x => ({
+        label: "person", score: 0.95, bbox: { x1: x, y1: 0, x2: x + 128, y2: 256 },
+      })), "fixture", "1");
+    }
     await db.insert(authors).values([
       { id: E2E_WRONG_AUTHOR_ID, name: "E2E incorrect author" },
       { id: E2E_CORRECT_AUTHOR_ID, name: "E2E correct author" },
@@ -221,11 +237,25 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
       { mediaId: E2E_PRIMARY_MEDIA_ID, authorId: E2E_WRONG_AUTHOR_ID },
       { mediaId: E2E_PRIMARY_MEDIA_ID, authorId: E2E_COAUTHOR_ID },
     ]);
+    if (process.env.UI_REVIEW_FIXTURE === "1") {
+      const image = { sourceId: E2E_SOURCE_ID, mediaId: E2E_SIMILAR_MEDIA_ID };
+      const presets = ["character", "outfit", "style"].map((kind, index) => ({
+        id: crypto.randomUUID(), kind, name: ["Alice", "Blue coat", "Watercolor"][index],
+        positivePrompt: kind, negativePrompt: "", references: [image], thumbnail: image, models: [], loras: [],
+      }));
+      await db.insert(generationPresets).values(presets.map(({ id, name, kind, ...settings }) => ({ id, name, kind, settings })));
+      const runId = crypto.randomUUID();
+      const settings = { presets, positive: "sky", negative: "", useLoras: true, useReferences: true, references: [image], seed: 42 };
+      const snapshot = { settings, revision: "review", model: "Anima", positive: "character, outfit, style, sky", negative: "", references: [image], loras: [], changes: [] };
+      await db.insert(generationRuns).values({ id: runId, planId: "external", promptId: "review", snapshot });
+      await db.insert(generationArtifacts).values({ mediaId: E2E_PRIMARY_MEDIA_ID, runId, artifactId: "review", output: { artifactId: "review", node: "1", row: 0, batch: 0, positive: "sky", negative: "", seed: "123" } });
+    }
     await db.insert(mediaUrls).values({ mediaId: E2E_PRIMARY_MEDIA_ID, url: "https://x.com/actual_creator/status/1234567890123456789" });
     await db.insert(mediaGenerationInfo).values([
       {
         mediaId: E2E_PRIMARY_MEDIA_ID,
         metadata: { fixture: "e2e-primary" },
+        ...(process.env.UI_REVIEW_FIXTURE === "1" ? { prompt: "embedded sky", workflow: { model: "Anima" } } : {}),
       },
       {
         mediaId: E2E_SIMILAR_MEDIA_ID,

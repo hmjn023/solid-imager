@@ -47,7 +47,19 @@ export type RegionConfirmationOptions = {
 	clearDirty?: boolean;
 };
 
+function createRegionSelection(visible: Accessor<MediaRegion[]>) {
+	const [selectedMap, setSelectedMap] = createStore<Record<string, boolean>>(
+		{},
+	);
+	const selectable = createMemo(() => visible().filter((row) => !row.stale));
+	const checked = createMemo(() =>
+		selectable().filter((row) => selectedMap[row.id]),
+	);
+	return { selectedMap, setSelectedMap, selectable, checked };
+}
+
 export type RegionWorkspaceValue = {
+	selection: ReturnType<typeof createRegionSelection>;
 	media: Accessor<MediaDetails>;
 	runtime: MediaRuntimeValue;
 	activeTab: Accessor<DetailTab>;
@@ -104,6 +116,7 @@ export function RegionWorkspaceProvider(
 	props: ParentProps<{
 		media: Accessor<MediaDetails>;
 		runtime: MediaRuntimeValue;
+		embedded?: boolean;
 		onUpdate?: () => void;
 	}>,
 ) {
@@ -484,7 +497,7 @@ export function RegionWorkspaceProvider(
 		}
 		confirmSelection(() => {
 			supersedeSelection(props.media().id);
-			if (hash().replace(/^#/, "") === targetHash) {
+			if (props.embedded || hash().replace(/^#/, "") === targetHash) {
 				setActiveTab("regions");
 				if (row) {
 					setSelectedId(row.id);
@@ -514,7 +527,12 @@ export function RegionWorkspaceProvider(
 
 	let loadedMedia = "";
 	createEffect(
-		() => [mounted(), props.media().id, hash()] as const,
+		() =>
+			[
+				mounted(),
+				props.media().id,
+				props.embedded ? "regions" : hash(),
+			] as const,
 		([isMounted, id, fragment]) => {
 			if (!isMounted) return;
 			untrack(() => {
@@ -606,6 +624,7 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 			invalidateSearchCaches(sourceId);
+			setNotice(t("review.boxSaved"));
 			return next;
 		});
 
@@ -631,6 +650,7 @@ export function RegionWorkspaceProvider(
 				reason,
 			});
 			invalidateSearchCaches(sourceId);
+			setNotice(t("review.boxSaved"));
 			return next;
 		});
 	};
@@ -717,6 +737,7 @@ export function RegionWorkspaceProvider(
 		});
 
 	const value: RegionWorkspaceValue = {
+		selection: createRegionSelection(visibleRows),
 		media: props.media,
 		runtime: props.runtime,
 		activeTab,

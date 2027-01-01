@@ -1,0 +1,21 @@
+diff --git a/dist/context.js b/dist/context.js
+--- a/dist/context.js
++++ b/dist/context.js
+@@ -557,7 +557,7 @@
+ }
+ function createPreviewUserEvent(userEventBase, options) {
+ 	let userEvent = userEventBase.setup({
+-		advanceTimers: (delay) => vi.advanceTimersByTimeAsync(delay),
++		advanceTimers: (delay) => vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(delay) : Promise.resolve(),
+ 		...options
+ 	});
+ 	let clipboardData;
+@@ -570,7 +570,7 @@
+ 		},
+ 		async cleanup() {
+ 			userEvent = userEventBase.setup({
+-				advanceTimers: (delay) => vi.advanceTimersByTimeAsync(delay),
++				advanceTimers: (delay) => vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(delay) : Promise.resolve(),
+ 				...options
+ 			});
+ 		},

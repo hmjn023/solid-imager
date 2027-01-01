@@ -1,10 +1,11 @@
+import { migrateSavedBatches } from "./services/ai-batch-targets";
 import "@solid-imager/core/ark-config";
 import { pixivSessions } from "./services/pixiv-sessions";
 import { createLocalClient } from "./api/local-client";
-import { processMediaTicket } from "./jobs/media-tickets";
+
 import { requestMediaProcessing, mediaTasks } from "./jobs/media-tasks";
 import { RustAiClient } from "./ai/rust-ai-client";
-import { closeDatabase, ensurePgliteReady } from "./db";
+import { db, closeDatabase, ensurePgliteReady } from "./db";
 import { FileWatcherManager } from "./jobs/file-watcher-manager";
 import {
 	invalidateLibraryReads,
@@ -16,10 +17,7 @@ import { RealtimeEventBus } from "./events/realtime-event-bus";
 import { NodeFileSystem } from "./file-system/node-file-system";
 import { updateDownloadRateLimitConfig } from "./jobs/download-rate-limiter";
 import { JobWorker } from "./jobs/job-worker";
-import {
-	generateThumbnail,
-	processThumbnailGenerationJob,
-} from "./jobs/thumbnails";
+
 import { logger, updateLogLevel } from "./logger";
 import { ImageProcessor } from "./processing/image-processor";
 import {
@@ -35,10 +33,7 @@ import {
 import { services } from "./service-registry";
 import { configureCcipVectorService } from "./services/ccip-vector-service";
 import { createCharacterService } from "@solid-imager/application/characters";
-import {
-	configureThumbnailJobHandlers,
-	processJob,
-} from "./services/job-dispatch-service";
+import { processJob } from "./services/job-dispatch-service";
 import { MaintenanceService } from "./services/maintenance-service";
 import { createMediaProcessingService } from "@solid-imager/application/media-processing";
 import { ServerConfigService } from "./services/server-config-service";
@@ -77,14 +72,12 @@ function registerServices(configService: ServerConfigService) {
 		requestMediaProcessing,
 		async requeueStaleInProgress() {
 			await recoverMediaPublications();
-			return JobRepository.requeueStaleInProgress();
+			const count = await JobRepository.requeueStaleInProgress();
+			await migrateSavedBatches(db);
+			return count;
 		},
 	};
 	services.registerJobRepository(jobRepo);
-	configureThumbnailJobHandlers({
-		processThumbnailGenerationJob,
-	});
-
 	// Register Services
 	services.registerMediaStorage(ServerMediaStorage);
 	services.registerFileSystem(new NodeFileSystem());
@@ -99,8 +92,7 @@ function registerServices(configService: ServerConfigService) {
 
 	const jobWorker = new JobWorker(
 		jobRepo,
-		(job, signal, output) =>
-			processJob(job, signal, output, processMediaTicket),
+		processJob,
 		() => rustAiClient.offload(),
 		mediaTasks,
 	);
@@ -129,26 +121,15 @@ function registerServices(configService: ServerConfigService) {
 		ipRepo: services.getIpRepository(),
 		projectRepo: services.getProjectRepository(),
 		jobRepo,
-		imageProcessor: services.getImageProcessor(),
+
 		mediaStorage: services.getMediaStorage(),
 		logger,
-		enableAutoTagging: config.jobs.enableAutoTagging,
-		enableAutoCcipExtraction: config.jobs.enableAutoCcipExtraction,
-		enableAutoEmbeddingExtraction: config.jobs.enableAutoEmbeddingExtraction,
 		supportedExtensions: config.media.supportedExtensions,
-		generateThumbnail,
+
 		publishSourceEvent: (mediaSourceId, event, data) =>
 			RealtimeEventBus.publishSource(mediaSourceId, event, data),
 	});
 	services.registerMediaProcessingService(mediaProcessingService);
-	configService.onChange((newConfig) =>
-		mediaProcessingService.updateConfig({
-			enableAutoTagging: newConfig.jobs.enableAutoTagging,
-			enableAutoCcipExtraction: newConfig.jobs.enableAutoCcipExtraction,
-			enableAutoEmbeddingExtraction:
-				newConfig.jobs.enableAutoEmbeddingExtraction,
-		}),
-	);
 }
 
 /** The repositories still share a process-wide database. Never let two owners use it. */
@@ -267,6 +248,7 @@ export function createBackendRuntime() {
 					await ensurePgliteReady();
 					initialize();
 					await recoverMediaPublications();
+					await migrateSavedBatches(db);
 					controller ??= new AbortController();
 					prepared = true;
 				}

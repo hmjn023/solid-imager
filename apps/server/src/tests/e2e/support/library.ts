@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./browser";
 import { defaultState, encodeSearchSession } from "@solid-imager/core/search";
 import { apiRequestMatches } from "./api";
 import { E2E_PRIMARY_FILE_NAME } from "./fixture";

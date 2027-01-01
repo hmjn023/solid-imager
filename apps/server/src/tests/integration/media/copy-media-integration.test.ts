@@ -147,15 +147,12 @@ describe("MediaService - Copy Media Integration", () => {
 				ipRepo: services.getIpRepository(),
 				projectRepo: services.getProjectRepository(),
 				jobRepo: services.getJobRepository() as any,
-				imageProcessor: {} as any,
 				mediaStorage: {} as any,
-				enableAutoTagging: false,
 				supportedExtensions: {
 					image: [".jpg", ".jpeg", ".png", ".webp"],
 					video: [".mp4", ".webm", ".mov"],
 					audio: [".mp3", ".wav"],
 				},
-				generateThumbnail: vi.fn() as any,
 				publishSourceEvent: vi.fn() as any,
 			}),
 		);

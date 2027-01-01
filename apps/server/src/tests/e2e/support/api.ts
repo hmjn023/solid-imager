@@ -4,7 +4,7 @@ import type {
 	Request,
 	Response,
 	Route,
-} from "@playwright/test";
+} from "./browser";
 import { getProcedureContractOrThrow } from "@orpc/contract";
 import { getOpenAPIMeta, OpenAPISerializer } from "@orpc/openapi";
 import { OpenAPILinkCodec } from "@orpc/openapi/standard";

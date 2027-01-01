@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { expect, test } from "./support/test";
 
 async function openVideoPlayer(page: Page, playLabel = "再生") {
@@ -48,7 +48,8 @@ test("video control labels restore the application's English preference", async 
 
 test("video controls share one bar and support playback, keyboard, seek and fullscreen", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	const { player, video, loop } = await openVideoPlayer(page);
 	await expect(
 		player.locator("media-control-bar").getByRole("button", {
@@ -174,11 +175,17 @@ test("loop repeats the video, can stop at the end, and resets for another source
 });
 
 test.describe("narrow touch video controls", () => {
-	test.use({ hasTouch: true, viewport: { width: 320, height: 720 } });
+	test.beforeEach(async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 720 });
+		await page.doc.session.send("Emulation.setTouchEmulationEnabled", {
+			enabled: true,
+		});
+	});
 
 	test("remain usable without horizontal overflow", async ({
 		page,
-	}, testInfo) => {
+		testInfo,
+	}) => {
 		const { player, video, loop } = await openVideoPlayer(page);
 		const controls = [
 			player.locator("media-play-button"),

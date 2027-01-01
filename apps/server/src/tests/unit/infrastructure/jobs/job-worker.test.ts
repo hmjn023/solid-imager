@@ -1,4 +1,4 @@
-import { executeAiGroup } from "@solid-imager/backend/jobs/ai-batch";
+import { executeJobGroup } from "@solid-imager/backend/jobs/job-group";
 import type { AppConfig } from "@solid-imager/core/config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -55,9 +55,9 @@ describe("JobWorker", () => {
 		jobRepo = {
 			create: vi.fn(),
 			enqueueMany: vi.fn(),
-			createBatch: vi.fn(),
+
 			finishAttempt: vi.fn().mockResolvedValue("completed"),
-			finishBatch: vi.fn().mockResolvedValue("completed"),
+
 			createIfUnique: vi.fn(),
 			findById: vi.fn(),
 			findPending: vi.fn().mockResolvedValue([]),
@@ -70,10 +70,6 @@ describe("JobWorker", () => {
 			isCancellationRequested: vi.fn().mockResolvedValue(false),
 			setArtifact: vi.fn().mockResolvedValue(undefined),
 			update: vi.fn(),
-			incrementProgress: vi.fn(),
-			setBatchTotal: vi.fn(),
-			recordBatchChildOutcome: vi.fn(),
-			incrementFailedCount: vi.fn(),
 		};
 
 		processor = vi.fn().mockResolvedValue(undefined);
@@ -108,7 +104,7 @@ describe("JobWorker", () => {
 		);
 		const commit = vi.fn();
 		const notify = vi.fn();
-		await executeAiGroup(jobs, jobRepo, { prepare, commit, notify }, 100);
+		await executeJobGroup(jobs, jobRepo, { prepare, commit, notify }, 100);
 		expect(
 			finish.mock.calls.map(([items]) =>
 				items.map(({ job }: { job: Job }) => job.id),
@@ -147,11 +143,11 @@ describe("JobWorker", () => {
 			.mockResolvedValueOnce(false)
 			.mockRejectedValueOnce(new Error("unknown commit"));
 		jobRepo.finishAiBatch = finish;
-		await executeAiGroup(jobs, jobRepo, { prepare, commit, notify }, 100);
+		await executeJobGroup(jobs, jobRepo, { prepare, commit, notify }, 100);
 		expect(prepare).toHaveBeenCalledTimes(2);
 		expect(commit).toHaveBeenCalledTimes(2);
 		await expect(
-			executeAiGroup(jobs, jobRepo, { prepare, commit, notify }, 100),
+			executeJobGroup(jobs, jobRepo, { prepare, commit, notify }, 100),
 		).rejects.toThrow("unknown commit");
 		expect(commit).toHaveBeenCalledTimes(2);
 		expect(notify).not.toHaveBeenCalled();
@@ -481,8 +477,9 @@ describe("JobWorker", () => {
 				excludeTypes: [
 					"auto_tagging",
 					"region_tagging",
+					"region_detection",
 					"extract_embedding_vector",
-					"extract_embedding_batch",
+
 					"extract_ccip_vector",
 					"generate_thumbnail",
 					"source_export",
@@ -534,7 +531,7 @@ describe("JobWorker", () => {
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(
 			1,
 			expect.objectContaining({
-				includeTypes: ["auto_tagging", "region_tagging"],
+				includeTypes: ["auto_tagging", "region_tagging", "region_detection"],
 			}),
 		);
 		expect(processor).toHaveBeenCalledTimes(1);
@@ -781,7 +778,7 @@ describe("JobWorker", () => {
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(
 			1,
 			expect.objectContaining({
-				includeTypes: ["auto_tagging", "region_tagging"],
+				includeTypes: ["auto_tagging", "region_tagging", "region_detection"],
 			}),
 		);
 		expect(jobRepo.claimPending).toHaveBeenCalledWith(
@@ -790,8 +787,9 @@ describe("JobWorker", () => {
 				excludeTypes: [
 					"auto_tagging",
 					"region_tagging",
+					"region_detection",
 					"extract_embedding_vector",
-					"extract_embedding_batch",
+
 					"extract_ccip_vector",
 					"generate_thumbnail",
 					"source_export",

@@ -1,6 +1,6 @@
 import { apiPathPattern, apiResponse, routeApi } from "./support/api";
 import { randomUUID } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import type { JobDto } from "@solid-imager/core/jobs";
 import {
 	E2E_SOURCE_ID,
@@ -21,14 +21,13 @@ function gate() {
 }
 async function category(page: Page, name: string) {
 	await page
-		.getByRole("button", { name: new RegExp(`^${name}`) })
-		.filter({ visible: true })
+		.getByRole("button", { name: new RegExp(`^${name}`), visible: true })
 		.click();
 }
 function snapshot(id: string, values: Partial<JobDto> = {}): JobDto {
 	return {
 		id,
-		type: "extract_embedding_batch",
+		type: "batch_embedding_parent",
 		mediaSourceId: null,
 		status: "in_progress",
 		progress: { processed: 1, failed: 0, total: 4 },

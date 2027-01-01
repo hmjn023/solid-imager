@@ -76,7 +76,7 @@ test("copies the original image from grid, list, and detail menus", async ({
 
 test("copies the original image from JPEG as PNG", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const name = "clipboard-test.jpg";
 	const buffer = await sharp({

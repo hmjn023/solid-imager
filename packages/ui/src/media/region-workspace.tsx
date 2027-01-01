@@ -10,7 +10,6 @@ import {
 	createProjection,
 	createSignal,
 	createUniqueId,
-	createStore,
 	For,
 	Show,
 } from "solid-js";
@@ -44,7 +43,9 @@ function snapshotRegion(row: MediaRegion): MediaRegion {
 	};
 }
 
-export function RegionWorkspace() {
+export function RegionWorkspace(props: {
+	review?: { onBoxEditing: (editing: boolean) => void };
+}) {
 	const workspace = useRegionWorkspace();
 	if (!workspace) return null;
 	const navigate = useNavigate();
@@ -108,10 +109,15 @@ export function RegionWorkspace() {
 		}
 	};
 
-	const [selectedMap, setSelectedMap] = createStore<Record<string, boolean>>(
-		{},
-	);
+	const { selectedMap, setSelectedMap, selectable, checked } =
+		workspace.selection;
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
+	createEffect(
+		() => Boolean(editing()),
+		(value) => {
+			props.review?.onBoxEditing(value);
+		},
+	);
 	const [lightboxOpen, setLightboxOpen] = createSignal(false);
 	const [lightboxTarget, setLightboxTarget] = createSignal<{
 		src: string;
@@ -148,10 +154,6 @@ export function RegionWorkspace() {
 		});
 	};
 
-	const selectable = createMemo(() => visible().filter((row) => !row.stale));
-	const checked = createMemo(() =>
-		selectable().filter((row) => Boolean(selectedMap[row.id])),
-	);
 	const allSelected = createMemo(
 		() => checked().length > 0 && checked().length === selectable().length,
 	);
@@ -252,8 +254,9 @@ export function RegionWorkspace() {
 						<div class="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-2 lg:overflow-hidden">
 							<div class="flex min-h-0 min-w-0 flex-col gap-4 p-4 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-border scrollbar-stable">
 								<div class="grid place-items-center rounded-lg border border-border bg-surface-subtle p-2">
-									<div class="relative h-fit w-fit max-w-full">
+									<div class="relative h-fit w-fit max-w-full select-none">
 										<img
+											draggable="false"
 											class="region-image block w-auto max-w-full rounded object-contain"
 											src={imageUrl()}
 											alt={workspace.media().fileName}
@@ -738,6 +741,7 @@ export function RegionWorkspace() {
 									<div class="flex flex-wrap items-center gap-2">
 										<Button
 											size="sm"
+											class="max-w-full whitespace-normal py-1"
 											disabled={!checked().length}
 											onClick={() => {
 												const targets = checked();
@@ -746,10 +750,15 @@ export function RegionWorkspace() {
 												});
 											}}
 										>
-											{t("regions.register")}
+											{props.review && checked().length
+												? t("review.saveSelection", {
+														count: String(checked().length),
+													})
+												: t("regions.register")}
 										</Button>
 										<Button
 											size="sm"
+											class="max-w-full whitespace-normal py-1"
 											disabled={!checked().length}
 											variant="outline"
 											onClick={() => {

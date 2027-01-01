@@ -111,6 +111,9 @@ function BatchCounts(props: {
 }
 
 const batchLabels: Record<string, string> = {
+	get region_detection_parent() {
+		return t("jobTypes.region_detection_parent");
+	},
 	get batch_ccip_parent() {
 		return t("jobTypes.extract_ccip_vector");
 	},
@@ -118,9 +121,6 @@ const batchLabels: Record<string, string> = {
 		return t("jobTypes.bulk_tagging_parent");
 	},
 	get batch_embedding_parent() {
-		return t("jobTypes.extract_embedding_vector");
-	},
-	get extract_embedding_batch() {
 		return t("jobTypes.extract_embedding_vector");
 	},
 	get thumbnail_generation_parent() {

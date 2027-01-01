@@ -1660,3 +1660,13 @@ export const generationArtifacts = pgTable(
 	},
 	(t) => [unique("generation_artifact_identity").on(t.runId, t.artifactId)],
 );
+
+// One checkpoint per original, including successful runs without detections.
+export const regionReviews = pgTable("media_region_reviews", {
+	mediaId: uuid("media_id")
+		.primaryKey()
+		.references(() => medias.id, { onDelete: "cascade" }),
+	sourceModifiedAt: timestamp("source_modified_at").notNull(),
+	sourceRevision: text("source_revision").notNull(),
+	reviewed: boolean("reviewed").notNull().default(false),
+});

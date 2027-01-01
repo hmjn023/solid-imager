@@ -12,7 +12,7 @@ import { db } from "@solid-imager/backend/db";
 import { getExecutor } from "@solid-imager/backend/db/executor";
 import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
 import { requestMediaProcessing } from "@solid-imager/backend/jobs/media-tasks";
-import { ImageProcessor } from "@solid-imager/backend/processing/image-processor";
+
 import { ServerMediaStorage } from "@solid-imager/backend/storage/server-media-storage";
 
 export async function checkRegistration(
@@ -32,13 +32,8 @@ export async function checkRegistration(
 		ipRepo: repos.ip,
 		projectRepo: repos.project,
 		jobRepo: { ...repos.job, requestMediaProcessing },
-		imageProcessor: ImageProcessor,
 		mediaStorage: ServerMediaStorage,
-		enableAutoTagging: false,
 		supportedExtensions: { image: [".png"], video: [], audio: [] },
-		generateThumbnail: async () => {
-			throw new Error("Unexpected thumbnail execution");
-		},
 		publishSourceEvent: (_source, event) => notifications.push(event),
 	});
 	const filename = crypto.randomUUID() + ".png";

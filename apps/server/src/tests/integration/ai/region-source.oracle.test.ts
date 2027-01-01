@@ -97,7 +97,7 @@ oracleProperty({
 		const archive = (await exportRegions([mediaId])).get(mediaId);
 		observe("source", {
 			stale: row.stale,
-			unavailable: archive?.[0].originalDigest === null,
+			unavailable: archive?.regions?.[0].originalDigest === null,
 		});
 	},
 	check: (_history, trace, expected) =>

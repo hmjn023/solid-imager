@@ -1,4 +1,7 @@
-import { makeMediaQueryListener } from "@solid-primitives/media";
+import {
+	createMediaQuery,
+	makeMediaQueryListener,
+} from "@solid-primitives/media";
 import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import { t } from "@solid-imager/i18n";
 import {
@@ -15,12 +18,19 @@ import {
 import type { JSX } from "@solidjs/web";
 import { Button } from "../primitives/button";
 import { ClipboardCopy } from "../primitives/clipboard-copy";
+import {
+	Dialog,
+	DialogContent,
+	DialogTitle,
+	DialogTrigger,
+} from "../primitives/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../primitives/tooltip";
 import { useShortcutPreferences } from "../shortcuts/preferences-provider";
 import { cn } from "../utils/cn";
 import {
 	ArrowLeft,
+	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	FileText,
@@ -279,6 +289,54 @@ export function MediaDetailLayout(props: {
 	);
 }
 
+function FileNameDialog(props: { title: string; sourceName?: string }) {
+	return (
+		<Dialog>
+			<h1 aria-label={props.title}>
+				<DialogTrigger
+					aria-label={t("mediaDetailLayout.showFileName", {
+						name: props.title,
+					})}
+					class="flex min-h-11 w-full items-center gap-1 rounded-md text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				>
+					<span class="min-w-0">
+						<span
+							data-file-name=""
+							class="block truncate font-semibold text-sm text-foreground @max-[22rem]/detail:text-xs"
+						>
+							{props.title}
+						</span>
+						<Show when={props.sourceName}>
+							<span class="block truncate text-label-sm text-muted-foreground">
+								{props.sourceName}
+							</span>
+						</Show>
+					</span>
+					<ChevronDown
+						aria-hidden="true"
+						class="shrink-0 text-muted-foreground"
+						size={16}
+					/>
+				</DialogTrigger>
+			</h1>
+			<DialogContent class="max-w-sm gap-4 p-4 [&>button.absolute]:size-11">
+				<DialogTitle class="pr-10">
+					{t("mediaDetailLayout.fileName")}
+				</DialogTitle>
+				<p class="min-h-0 select-text overflow-y-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-sm leading-relaxed wrap-anywhere">
+					{props.title}
+				</p>
+				<ClipboardCopy
+					feedback="label"
+					class="min-h-11 sm:min-h-11 w-full shrink-0 gap-2 rounded-md bg-primary px-2 text-sm font-medium text-primary-foreground hover:bg-primary-hover"
+					label={t("mediaDetailLayout.copyFileName")}
+					text={props.title}
+				/>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
 export function MediaDetailToolbar(props: {
 	title: string;
 	sourceName?: string;
@@ -292,49 +350,63 @@ export function MediaDetailToolbar(props: {
 	status?: JSX.Element;
 	actions?: JSX.Element;
 }) {
+	const isTwoPane = useContext(MediaDetailTwoPaneContext);
+	const touch = createMediaQuery("(pointer: coarse)");
 	const showMetadata = useContext(MediaDetailNavigationContext) ?? undefined;
 	const contextStatus = useContext(MediaDetailStatusContext) ?? undefined;
 	const inlineStatus = () => props.status ?? contextStatus?.();
 	return (
-		<header class="z-10 shrink-0 border-border border-b bg-card px-2 py-1.5 sm:px-4 sm:py-2">
-			<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+		<header class="z-10 shrink-0 border-border border-b bg-card px-2 py-1.5 @max-[22rem]/detail:px-1 sm:px-4 sm:py-2">
+			<div class="flex min-w-0 flex-wrap items-center gap-1.5 @max-[22rem]/detail:gap-0.5 sm:gap-2">
 				<Button
 					aria-label={t("mediaDetailLayout.backToList")}
-					class="size-11 shrink-0 p-0 md:size-9"
+					class="size-11 shrink-0 p-0 md:size-9 @max-[18rem]/detail:max-w-touch-target"
 					onClick={() => props.onBack()}
 					size="icon"
 					variant="ghost"
 				>
 					<ArrowLeft aria-hidden="true" size={17} />
 				</Button>
-				<div class="min-w-0 grow shrink-0 basis-32">
-					<div class="flex min-w-0 items-center gap-1">
-						<Tooltip openDelay={350} placement="bottom-start">
-							<TooltipTrigger
-								as="h1"
-								class="min-w-0 truncate font-semibold text-sm text-foreground"
+				<div class="min-w-0 grow shrink-0 basis-32 @max-[22rem]/detail:basis-28 @max-[18rem]/detail:basis-0">
+					<Show
+						when={!props.showMetadataLink || (isTwoPane() && !touch())}
+						fallback={
+							<FileNameDialog
 								title={props.title}
-							>
-								{props.title}
-							</TooltipTrigger>
-							<TooltipContent class="max-w-md break-all px-2.5 py-1.5 text-xs">
-								{props.title}
-							</TooltipContent>
-						</Tooltip>
-						<ClipboardCopy
-							compact
-							class="shrink-0"
-							iconSize={13}
-							label={t("mediaDetailLayout.copyFileName")}
-							text={props.title}
-						/>
-					</div>
-					<Show when={props.sourceName}>
-						{(sourceName) => (
-							<p class="truncate text-label-sm text-muted-foreground">
-								{sourceName()}
-							</p>
-						)}
+								sourceName={props.sourceName}
+							/>
+						}
+					>
+						<div class="flex min-w-0 items-center gap-1">
+							<Tooltip openDelay={350} placement="bottom-start">
+								<TooltipTrigger
+									as="h1"
+									data-file-name=""
+									class="min-w-0 truncate font-semibold text-sm text-foreground"
+									title={props.title}
+								>
+									{props.title}
+								</TooltipTrigger>
+								<TooltipContent class="max-w-md break-all px-2.5 py-1.5 text-xs">
+									{props.title}
+								</TooltipContent>
+							</Tooltip>
+							<ClipboardCopy
+								compact
+								feedback="check"
+								class="shrink-0"
+								iconSize={13}
+								label={t("mediaDetailLayout.copyFileName")}
+								text={props.title}
+							/>
+						</div>
+						<Show when={props.sourceName}>
+							{(sourceName) => (
+								<p class="truncate text-label-sm text-muted-foreground">
+									{sourceName()}
+								</p>
+							)}
+						</Show>
 					</Show>
 				</div>
 				<Show when={inlineStatus()}>
@@ -342,7 +414,7 @@ export function MediaDetailToolbar(props: {
 				</Show>
 				<Show when={!props.hideNavigation}>
 					<div
-						class="flex shrink-0 items-center rounded-md border border-border bg-card p-0.5"
+						class="flex shrink-0 items-center rounded-md border border-border bg-card p-0.5 @max-[22rem]/detail:px-0"
 						title={
 							props.onPrevious || props.onNext
 								? t("mediaDetailLayout.navigateToPreviousOrNextMediaInTheList")
@@ -355,7 +427,7 @@ export function MediaDetailToolbar(props: {
 							aria-label={
 								props.previousLabel ?? t("mediaDetailLayout.previousMedia")
 							}
-							class="size-11 p-0 md:size-8"
+							class="size-11 p-0 md:size-8 @max-[18rem]/detail:max-w-touch-target"
 							disabled={!props.onPrevious}
 							onClick={() => props.onPrevious?.()}
 							size="icon"
@@ -370,7 +442,7 @@ export function MediaDetailToolbar(props: {
 						</Button>
 						<Button
 							aria-label={props.nextLabel ?? t("mediaDetailLayout.nextMedia")}
-							class="size-11 p-0 md:size-8"
+							class="size-11 p-0 md:size-8 @max-[18rem]/detail:max-w-touch-target"
 							disabled={!props.onNext}
 							onClick={() => props.onNext?.()}
 							size="icon"
@@ -388,7 +460,7 @@ export function MediaDetailToolbar(props: {
 				<Show when={props.showMetadataLink}>
 					<Button
 						aria-controls={MEDIA_DETAIL_METADATA_ID}
-						class="size-11 shrink-0 gap-1 p-0 sm:w-auto sm:px-2.5 @[50rem]/detail:hidden"
+						class="size-11 shrink-0 gap-1 p-0 @max-[18rem]/detail:max-w-touch-target sm:w-auto sm:px-2.5 @[50rem]/detail:hidden"
 						onClick={showMetadata}
 						size="sm"
 						title={t("mediaDetailLayout.editMetadata")}
@@ -441,7 +513,7 @@ export function MediaFileInformation(props: {
 	return (
 		<div class="space-y-2">
 			<h2 class="font-semibold text-sm">{props.title}</h2>
-			<dl class="grid grid-cols-label-field gap-x-4 gap-y-2 text-sm">
+			<dl class="grid grid-cols-metadata-field gap-x-4 gap-y-2 text-sm">
 				<For each={props.rows} keyed={false}>
 					{(row) => (
 						<>

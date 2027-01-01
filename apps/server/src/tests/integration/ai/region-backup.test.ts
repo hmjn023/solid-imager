@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { call } from "@orpc/server";
@@ -21,6 +21,12 @@ import { it, expect } from "vitest";
 import { initServices } from "~/infrastructure/bootstrap";
 import { aiRouter } from "@solid-imager/backend/api/routers/ai-router";
 import { db } from "@solid-imager/backend/db";
+import {
+	approveRegions,
+	listRegionReviews,
+	recordDetections,
+} from "@solid-imager/db";
+import { regionSource } from "@solid-imager/backend/services/region-source";
 import { BackupService } from "@solid-imager/backend/services/backup-service";
 
 it("replays region collections only for the original owner and remaps account-backed legacy authors", async () => {
@@ -267,3 +273,123 @@ it("skips backup items with malformed array dates without overwriting existing t
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+it.each(["ready", "reviewed"] as const)(
+	"restores %s checkpoints only for identical originals",
+	async (status) => {
+		initServices();
+		const root = await mkdtemp(join(tmpdir(), "review-roundtrip-"));
+		const fileName = "checkpoint.png";
+		const path = join(root, fileName);
+		const write = async (background: string) =>
+			sharp({ create: { width: 8, height: 8, channels: 3, background } })
+				.png()
+				.toFile(path);
+		try {
+			await write("white");
+			const [source] = await db
+				.insert(mediaSources)
+				.values({
+					name: "checkpoint",
+					type: "local",
+					connectionInfo: { path: root },
+				})
+				.returning();
+			const [media] = await db
+				.insert(medias)
+				.values({
+					mediaSourceId: source.id,
+					fileName,
+					filePath: fileName,
+					mediaType: "image",
+					width: 8,
+					height: 8,
+				})
+				.returning();
+			const original = await regionSource(media.id);
+			const reviewed = status === "reviewed";
+			await recordDetections(
+				db,
+				original,
+				reviewed
+					? []
+					: [
+							{
+								label: "person",
+								score: 0.9,
+								bbox: { x1: 1, y1: 1, x2: 7, y2: 7 },
+							},
+						],
+				"test",
+				"1",
+			);
+			if (reviewed)
+				await approveRegions(db, original, {
+					mediaId: media.id,
+					sourceRevision: original.revision,
+					candidates: [],
+				});
+			const read = async () =>
+				mediaDumpItemSchema.assert(
+					JSON.parse(
+						await new Response(
+							await BackupService.createDump(source.id),
+						).text(),
+					),
+				);
+			const archive = await read();
+			expect(archive.regionReview).toEqual({
+				originalDigest: original.digest,
+				reviewed,
+			});
+			if (reviewed) expect(archive.regions).toBeUndefined();
+			const clear = () =>
+				db.delete(medias).where(eq(medias.mediaSourceId, source.id));
+			await clear();
+			await utimes(path, 100, 100);
+			const restore = async () => {
+				expect(
+					await BackupService.restoreSource(source.id, [archive]),
+				).toMatchObject({ processed: 1, skipped: 0 });
+				const [row] = await db
+					.select({ id: medias.id })
+					.from(medias)
+					.where(eq(medias.mediaSourceId, source.id));
+				return row.id;
+			};
+			expect(
+				await call(importsRouter.bulkAdd, { items: [archive] }),
+			).toMatchObject({ restoredCount: 1, skippedCount: 0 });
+			const [imported] = await db
+				.select({ id: medias.id })
+				.from(medias)
+				.where(eq(medias.mediaSourceId, source.id));
+			const restoredId = imported.id;
+			expect(
+				(await listRegionReviews(db, { status })).items.some(
+					(row) => row.mediaId === restoredId,
+				),
+			).toBe(true);
+			expect(restoredId).not.toBe(media.id);
+			expect(await restore()).toBe(restoredId);
+			const restored = await regionSource(restoredId);
+			expect(restored.revision).not.toBe(original.revision);
+			const item = (await listRegionReviews(db, { status })).items.find(
+				(row) => row.mediaId === restoredId,
+			);
+			expect(item?.sourceRevision).toBe(restored.revision);
+			expect(item?.boxes).toHaveLength(reviewed ? 0 : 1);
+			await write("black");
+			expect((await read()).regionReview).toBeUndefined();
+			await clear();
+			const changedId = await restore();
+			expect(
+				(await listRegionReviews(db, { status: "pending" })).items.some(
+					(row) => row.mediaId === changedId,
+				),
+			).toBe(true);
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	},
+);

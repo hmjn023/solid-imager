@@ -1,3 +1,4 @@
+import { inferenceStages, workerAiStages } from "@solid-imager/core/jobs";
 import { activeRuns } from "@solid-imager/db";
 import {
 	mediaProcessingStates as media,
@@ -6,7 +7,7 @@ import {
 import { and, inArray } from "drizzle-orm";
 import { db } from "../db";
 
-// Individual jobs and processing tickets can outlive their batch dispatcher.
+// Include processing tickets even when the model queue has no pending work rows.
 export async function hasPendingModelWork() {
 	const live: ("pending" | "in_progress")[] = ["pending", "in_progress"];
 	const rows = await db
@@ -16,16 +17,9 @@ export async function hasPendingModelWork() {
 			and(
 				inArray(activeRuns.status, live),
 				inArray(activeRuns.type, [
-					"batch_ccip_parent",
-					"batch_ccip_dispatch",
-					"bulk_tagging_parent",
-					"bulk_tagging_dispatch",
-					"batch_embedding_parent",
-					"extract_embedding_batch",
-					"auto_tagging",
-					"extract_ccip_vector",
-					"extract_embedding_vector",
-					"region_tagging",
+					...inferenceStages.map((stage) => stage.parent),
+					...workerAiStages.flat(),
+					"region_detection_parent",
 				]),
 			),
 		)

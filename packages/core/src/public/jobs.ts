@@ -17,6 +17,7 @@ export {
 	canResumeCancelledItems,
 	canCancelJobType,
 	hasBatchTargetHistory,
+	legacyBatchTargetType,
 	jobProgressSchema,
 	isBatchParentJobType,
 	jobIdRequestSchema,
@@ -29,7 +30,6 @@ export {
 	sourceRestoreJobPayloadSchema,
 } from "../domain/jobs/schemas";
 export type {
-	BatchProgress,
 	PreparedAiJob,
 	JobOutput,
 	RunAdmission,
@@ -49,6 +49,10 @@ export type {
 export {
 	importBatchContextSchema,
 	importAiStages,
+	inferenceStages,
+	automaticStages,
+	enqueueInference,
+	type InferenceSettings,
 	workerAiStages,
 	importWorkOwner,
 	type ImportWorkProgress,

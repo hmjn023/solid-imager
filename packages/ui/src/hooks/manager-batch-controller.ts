@@ -442,6 +442,10 @@ export function createManagerBatchController(options: {
 		batchDisplayKind: () => batchDisplay()?.kind ?? null,
 		displayedJobId: () => batchDisplay()?.jobId ?? null,
 		trackBatchJob: (job: JobDto) => {
+			if (job.type === "region_detection_parent") {
+				onOpenJobs?.(job.id);
+				return;
+			}
 			const context = batchContext(
 				job.type === "bulk_tagging_parent"
 					? "tagging"
@@ -454,7 +458,6 @@ export function createManagerBatchController(options: {
 				jobId: job.id,
 				mediaSourceId: job.mediaSourceId ?? undefined,
 				vectorModel:
-					job.type === "extract_embedding_batch" ||
 					job.type === "batch_embedding_parent"
 						? ("embeddinggemma2" as const)
 						: ("ccip" as const),

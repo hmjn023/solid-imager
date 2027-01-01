@@ -1,8 +1,11 @@
 import { RetriedGets } from "./retried-gets";
 import { join } from "node:path";
-import { getE2eRuntimeDir } from "./fixture";
-import type { Page, Request } from "@playwright/test";
-import { test as base, expect } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
+import { test as base } from "@e2e-dev/web";
+import { Browser, BrowserContext, APIRequestContext } from "./browser";
+import { expect } from "./assert";
+import type { Page, Request } from "./browser";
 
 // Chromium injects a script into its own standalone media document.
 export const nativeMediaSandboxMessage =
@@ -133,34 +136,70 @@ async function collectPagePerformance(
 	});
 }
 
-export const test = base.extend<
-	{ browserHealth: BrowserHealth },
-	{ appServer: string | undefined }
->({
-	// Worker fixtures run before beforeAll, including specs writing files
-	// that the server must read from the same isolated runtime.
-	appServer: [
-		// oxlint-disable-next-line no-empty-pattern -- Playwright requires destructured fixture dependencies.
-		async ({}, use, worker) => {
-			const ports = process.env.E2E_WORKER_PORTS;
-			if (!ports) return use(undefined);
-
-			const port = ports.split(",")[worker.parallelIndex];
-			if (!port)
-				throw new Error(`Missing server for worker ${worker.parallelIndex}`);
-			if (port !== process.env.E2E_PORT) {
-				process.env.E2E_RUNTIME_DIR = join(
-					getE2eRuntimeDir(),
-					`worker-${worker.parallelIndex}`,
-				);
-			}
-			await use(`http://127.0.0.1:${port}`);
+function artifacts(name: string) {
+	const directory = join(
+		"test-results",
+		process.env.E2E_MODE ?? "app",
+		"attachments",
+		name,
+		crypto.randomUUID(),
+	);
+	mkdirSync(directory, { recursive: true });
+	return {
+		project: { name },
+		outputPath: (file: string) => join(directory, file),
+		async attach(
+			label: string,
+			{ body, contentType }: { body: string | Uint8Array; contentType: string },
+		) {
+			await writeFile(
+				join(
+					directory,
+					label +
+						(contentType === "image/png"
+							? ".png"
+							: contentType === "application/json"
+								? ".json"
+								: ".txt"),
+				),
+				body,
+			);
 		},
-		{ scope: "worker", auto: true },
+	};
+}
+const serverURL = () =>
+	`http://127.0.0.1:${process.env.E2E_GALLERY_PORT || process.env.E2E_PORT}`;
+export const test = base.extend<
+	{
+		page: Page;
+		browser: Browser;
+		session: BrowserContext;
+		testInfo: ReturnType<typeof artifacts>;
+		browserHealth: BrowserHealth;
+	},
+	{ client: APIRequestContext; baseURL: string }
+>({
+	baseURL: [
+		async ({ platform }, use) => {
+			if (!platform) throw Error("No platform");
+			await use(serverURL());
+		},
+		{ scope: "worker" },
 	],
-	baseURL: async ({ baseURL, appServer }, use) => use(appServer ?? baseURL),
+	client: [
+		async ({ baseURL }, use) => use(new APIRequestContext(baseURL)),
+		{ scope: "worker" },
+	],
+	browser: async ({ baseURL }, use) => use(new Browser(baseURL)),
+	session: async ({ context, baseURL }, use) =>
+		use(new BrowserContext(context, { baseURL })),
+	page: async ({ session }, use) => {
+		const page = await session.newPage();
+		await use(page);
+	},
+	testInfo: async ({ context }, use) => use(artifacts(context.target)),
 	browserHealth: [
-		async ({ context, page }, use, testInfo) => {
+		async ({ session: context, page, testInfo }, use) => {
 			const failures: string[] = [];
 			let retries: RetriedGets | undefined;
 			const allowedConsole: UrlMatcher[] = [];
@@ -387,4 +426,4 @@ export const test = base.extend<
 	],
 });
 
-export { expect } from "@playwright/test";
+export { expect };

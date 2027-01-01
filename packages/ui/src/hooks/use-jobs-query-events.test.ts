@@ -122,3 +122,44 @@ it.each([false, true])(
 		}
 	},
 );
+
+it.each([false, true])(
+	"coalesces progress during a target page read (cached: %s)",
+	async (cached) => {
+		const { client, receive, dispose } = setup();
+		const key = [...jobsQueryKeys.targets("batch"), 2];
+		if (cached) client.setQueryData(key, "pending");
+		const first = Promise.withResolvers<string>();
+		const next = Promise.withResolvers<string>();
+		const queryFn = vi
+			.fn()
+			.mockReturnValueOnce(first.promise)
+			.mockReturnValueOnce(next.promise)
+			.mockResolvedValue("completed");
+		const observer = new QueryObserver(client, { queryKey: key, queryFn });
+		const unsubscribe = observer.subscribe(() => {});
+		function progress(processed: number) {
+			receive({
+				event: "job-progress",
+				data: { jobId: "batch", total: 10, processed },
+			});
+		}
+		try {
+			progress(1);
+			progress(2);
+			first.resolve("pending");
+			await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+			progress(3);
+			progress(4);
+			next.resolve("in_progress");
+			await vi.waitFor(() =>
+				expect(client.getQueryData(key)).toBe("completed"),
+			);
+			expect(queryFn).toHaveBeenCalledTimes(3);
+		} finally {
+			unsubscribe();
+			dispose();
+			client.clear();
+		}
+	},
+);

@@ -6,7 +6,7 @@ import {
 	test,
 	waitForAppHydration,
 } from "./support/test";
-import type { Locator, Page, Route } from "@playwright/test";
+import type { Locator, Page, Route } from "./support/browser";
 import {
 	viewerRequestSchema,
 	pixivArtworkSchema,
@@ -28,7 +28,7 @@ import {
 // Each case owns its viewer routes and browser session. Only production
 // provisions a separate import queue per Web worker.
 if (process.env.E2E_MODE === "production") {
-	test.describe.configure({ mode: "parallel" });
+	test.describe.configure({ parallel: true });
 }
 
 const VIEWER_PROCEDURES = [
@@ -68,10 +68,7 @@ async function navigateTo(page: Page, name: string) {
 		exact: true,
 	});
 	if ((page.viewportSize()?.width ?? 1280) < 768) await menu.click();
-	await page
-		.getByRole("link", { name, exact: true })
-		.filter({ visible: true })
-		.click();
+	await page.getByRole("link", { name, exact: true, visible: true }).click();
 }
 
 function pixivActions(page: Page) {
@@ -369,9 +366,7 @@ test("keeps Pixiv browsing controls on one row and describes empty results by co
 		await expect(control).toBeVisible();
 	}
 	await expect(
-		page
-			.getByText("デイリーランキング", { exact: true })
-			.filter({ visible: true }),
+		page.getByText("デイリーランキング", { exact: true, visible: true }),
 	).toHaveCount(1);
 	const headingBounds = await heading.boundingBox();
 	const searchBounds = await search.boundingBox();
@@ -1143,6 +1138,7 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 		});
 	});
 	await page.goto("/about");
+	await waitForAppHydration(page);
 	await navigateTo(page, "pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
 	await selectRelatedMediaTab(page);
@@ -1160,10 +1156,18 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 	await expect(related.getByText("関連作品はありません")).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/pixiv\/123$/);
+	// History changes before the previous artwork's back handler is mounted.
+	await expect(
+		page.getByRole("heading", { name: artwork.title, exact: true }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
 	await expect(page).toHaveURL(/\/pixiv$/);
+	await expect(
+		page.getByRole("link", { name: "海の風景 を開く" }),
+	).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/about$/);
+	await expect(page.locator("#about-title")).toBeVisible();
 	await page.goForward();
 	await expect(page).toHaveURL(/\/pixiv$/);
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();

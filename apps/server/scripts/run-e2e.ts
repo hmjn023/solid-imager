@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findAvailablePort } from "./e2e-port";
-import { readPlaywrightSelection } from "./e2e-arguments";
+import { readE2eSelection } from "./e2e-arguments";
 import { changedFiles, selectChangedTargets } from "./e2e-changed";
 
 type E2eMode = "dev" | "production" | "components";
@@ -16,7 +16,7 @@ const appRoot = path.resolve(
 const runtimeRoot = path.join(tmpdir(), "solid-imager-e2e");
 const args = process.argv.slice(2);
 if (args.includes("--help") || args.includes("-h")) {
-	console.log(`bun run test:e2e [--mode=smoke|dev|production|components|full] [Playwright options or spec]
+	console.log(`bun run test:e2e [--mode=smoke|dev|production|components|full] [e2e options or spec]
 
 Default: dev smoke tests, then production with representative viewports. Explicit filters run in both.
   --mode=smoke        Tagged dev smoke cases only
@@ -25,7 +25,7 @@ Default: dev smoke tests, then production with representative viewports. Explici
   --mode=components   Component gallery only (no app server or DB)
   --mode=full         All matching app tests at all widths in dev and production
   --changed[=<ref>]   Affected production and component tests since ref (default HEAD)
-                      With a Playwright selector, prefer production if both are affected.
+                      With a e2e selector, prefer production if both are affected.
   --list              List the selected tests without starting servers
   --workers=1         Run production on a single server
   E2E_MATRIX=1        Run responsive tests on every applicable viewport and client
@@ -38,7 +38,7 @@ Example: bun run test:e2e --mode=dev route-reload.spec.ts`);
 
 let requestedMode: E2eMode | "full" | "smoke" | undefined;
 let changedSince: string | undefined;
-const playwrightArguments: string[] = [];
+const runnerArguments: string[] = [];
 for (let index = 0; index < args.length; index++) {
 	const argument = args[index];
 	if (argument === "--changed" || argument.startsWith("--changed=")) {
@@ -61,12 +61,12 @@ for (let index = 0; index < args.length; index++) {
 		if (requestedMode) throw new Error("Specify --mode once");
 		requestedMode = mode;
 	} else {
-		playwrightArguments.push(argument);
+		runnerArguments.push(argument);
 	}
 }
-// Accept the package-script separator before a spec or Playwright options.
-if (playwrightArguments[0] === "--") playwrightArguments.shift();
-const selection = readPlaywrightSelection(playwrightArguments);
+// Accept the package-script separator before a spec or e2e options.
+if (runnerArguments[0] === "--") runnerArguments.shift();
+const selection = readE2eSelection(runnerArguments);
 const { hasSelection, listOnly, files } = selection;
 if (changedSince && files.length) {
 	throw new Error("Use --changed[=<ref>] or explicit spec paths separately");
@@ -86,11 +86,11 @@ async function createEnvironment(
 	);
 	const portNames =
 		mode === "components" ? ["E2E_GALLERY_PORT"] : ["E2E_PORT", "E2E_HMR_PORT"];
-	// Playwright collects specs without launching webServer in list mode.
+	// e2e collects specs without launching webServer in list mode.
 	const ports = await Promise.all(
 		portNames.map(
 			async (name) =>
-				[name, listOnly ? "0" : await findAvailablePort()] as const,
+				[name, listOnly ? "3000" : await findAvailablePort()] as const,
 		),
 	);
 	return {
@@ -98,7 +98,7 @@ async function createEnvironment(
 		E2E_MODE: mode,
 		E2E_MATRIX:
 			requestedMode === "full" || inherited.E2E_MATRIX === "1" ? "1" : "0",
-		// Only the current Playwright setup may assign replicas to workers.
+		// Only the current e2e setup may assign replicas to workers.
 		E2E_WORKER_PORTS: "",
 		E2E_EMBEDDING_URL: "",
 		...Object.fromEntries(ports),
@@ -115,16 +115,7 @@ async function runMode(
 	const environment = await createEnvironment(mode, runtimeDir);
 	console.error(`E2E ${mode}${devSmoke ? " (@dev-smoke)" : ""}`, ...args);
 	const childProcess = Bun.spawn(
-		[
-			process.execPath,
-			"run",
-			"playwright",
-			"test",
-			...(mode === "components"
-				? ["--config=playwright.components.config.ts"]
-				: []),
-			...args,
-		],
+		[process.execPath, "run", "scripts/run-suite.ts", ...args],
 		{
 			cwd: appRoot,
 			env: { ...environment, E2E_DEV_SMOKE: devSmoke ? "1" : "0" },
@@ -136,9 +127,7 @@ async function runMode(
 	const exitCode = await childProcess.exited;
 	if (exitCode !== 0) {
 		if (mode === "components") {
-			console.error(
-				"Component tests failed. See test-results/components and playwright-report/components.",
-			);
+			console.error("Component tests failed. See test-results/components.");
 		} else {
 			console.error(`E2E ${mode} failed. Runtime data kept at ${runtimeDir}`);
 			console.error(`Server/build log: ${path.join(runtimeDir, "server.log")}`);
@@ -160,7 +149,7 @@ function selectedModes(): E2eMode[] {
 	if (requestedMode) return [requestedMode];
 	if (!targets) return ["dev", "production"];
 	// A project or grep filter for the app may not exist in the gallery's
-	// separate Playwright config. Use --mode=components to target it explicitly.
+	// separate e2e config. Use --mode=components to target it explicitly.
 	if (hasSelection && targets.app.length) return ["production"];
 	return ["components", "production"];
 }
@@ -171,8 +160,8 @@ for (const mode of selectedModes()) {
 	if (Array.isArray(target) && !target.length) continue;
 	const selected =
 		Array.isArray(target) && requestedMode !== "smoke"
-			? [...target, ...playwrightArguments]
-			: playwrightArguments;
+			? [...target, ...runnerArguments]
+			: runnerArguments;
 	ran = true;
 	await runMode(
 		mode,

@@ -1,3 +1,4 @@
+import { createMediaQuery } from "@solid-primitives/media";
 import { useRenderedSearchState } from "./search-initial-state";
 import { t } from "@solid-imager/i18n";
 import { getSearchExecutionKind } from "./search-execution";
@@ -29,7 +30,7 @@ import { EmbeddingSearchControls } from "./embedding-search-controls";
 import { Label } from "../primitives/label";
 import { PresetManager, type PresetManagerClient } from "./preset-manager";
 import { ProSearchDialog } from "./pro-search-dialog";
-import { SearchFilters } from "./search-filters";
+import { SearchFilters, type FilenameDraft } from "./search-filters";
 import {
 	Select,
 	SelectContent,
@@ -68,15 +69,18 @@ export type SearchControlPanelProps = {
 	setState?: StoreSetter<SearchState>;
 	/** Hide inline submit controls when an enclosing surface supplies Apply. */
 	showSearchButton?: boolean;
+	compactPresets?: boolean;
 	/** Hide sorting when the workspace toolbar provides it. */
 	showSortControls?: boolean;
 	class?: string;
 	usePopover?: boolean;
 	registerSemanticCommit?: (commit: () => boolean) => void;
-	registerFilenameCommit?: (commit: (() => void) | undefined) => void;
+	registerFilenameDraft?: (draft: FilenameDraft | undefined) => void;
 };
 
 export function SearchControlPanel(props: SearchControlPanelProps) {
+	const short = createMediaQuery("(max-height: 700px)");
+	const compact = () => props.compactPresets || short();
 	// The error fallback clears the live status when it is disposed on retry.
 	const [presetLoadFailed, setPresetLoadFailed] = createSignal(false, {
 		ownedWrite: true,
@@ -172,48 +176,61 @@ export function SearchControlPanel(props: SearchControlPanelProps) {
 			</Show>
 
 			<Show when={isOrdinarySearch()}>
-				<div class="mt-4 flex flex-wrap items-center gap-2">
-					<output
-						aria-live="polite"
-						class="text-sm text-muted-foreground empty:sr-only"
+				<details open={!compact()} class={compact() ? undefined : "mt-4"}>
+					<summary
+						class={
+							compact()
+								? "min-h-11 cursor-pointer rounded-md py-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring"
+								: "hidden"
+						}
 					>
-						{presetLoadFailed() ? t("presetManager.couldNotLoadPresets") : ""}
-					</output>
-					<Errored
-						fallback={(error, retry) => {
-							onSettled(() => {
-								setPresetLoadFailed(true);
-							});
-							onCleanup(() => setPresetLoadFailed(false));
-							return (
-								<Button
-									class="min-h-11 sm:min-h-9"
-									onClick={retry}
-									type="button"
-									variant="outline"
-								>
-									{t("actions.retry")}
-								</Button>
-							);
-						}}
-					>
-						<Loading fallback={<p>{t("status.loading")}</p>}>
-							<PresetManager
-								class="w-full flex-col items-stretch"
-								onAction={props.onSearch}
-								presetClient={props.presetClient}
-								setState={props.setState}
-								state={props.state}
-							/>
-						</Loading>
-					</Errored>
-				</div>
+						{t("presetManager.searchPresets")}
+					</summary>
+					<div class="flex flex-wrap items-center gap-2">
+						<output
+							aria-live="polite"
+							class="text-sm text-muted-foreground empty:sr-only"
+						>
+							{presetLoadFailed() ? t("presetManager.couldNotLoadPresets") : ""}
+						</output>
+						<Errored
+							fallback={(error, retry) => {
+								onSettled(() => {
+									setPresetLoadFailed(true);
+								});
+								onCleanup(() => setPresetLoadFailed(false));
+								return (
+									<Button
+										class="min-h-11 sm:min-h-9"
+										onClick={retry}
+										type="button"
+										variant="outline"
+									>
+										{t("actions.retry")}
+									</Button>
+								);
+							}}
+						>
+							<Loading fallback={<p>{t("status.loading")}</p>}>
+								<PresetManager
+									class="w-full flex-col items-stretch"
+									onAction={props.onSearch}
+									presetClient={props.presetClient}
+									setState={props.setState}
+									state={props.state}
+								/>
+							</Loading>
+						</Errored>
+					</div>
+				</details>
 			</Show>
 
 			<div
 				class={
 					currentState().mode === "simple" && isOrdinarySearch()
-						? "mt-4"
+						? compact()
+							? "mt-1"
+							: "mt-4"
 						: "hidden"
 				}
 			>
@@ -228,7 +245,7 @@ export function SearchControlPanel(props: SearchControlPanelProps) {
 						props.showSearchButton === false ? undefined : props.onSearch
 					}
 					projects={props.filterData.projects}
-					registerFilenameCommit={props.registerFilenameCommit}
+					registerFilenameDraft={props.registerFilenameDraft}
 					setState={updateState}
 					state={currentState()}
 					tags={props.filterData.tags}

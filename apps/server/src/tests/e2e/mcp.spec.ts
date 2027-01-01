@@ -1,5 +1,6 @@
+import { z } from "zod";
 import { apiPathPattern, apiRequest, routeApi } from "./support/api";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext } from "./support/browser";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import type { McpConfig, McpToolInfo } from "@solid-imager/core/config";
@@ -14,8 +15,6 @@ import {
 	getE2eRuntimeDir,
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
-
-test.use({ launchOptions: { args: ["--enable-features=WebMCP"] } });
 
 async function mcpResponse(
 	request: APIRequestContext,
@@ -45,7 +44,7 @@ async function rpc(request: APIRequestContext, method: string, params: object) {
 
 test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const location = { sourceId: E2E_SOURCE_ID, mediaId: E2E_PRIMARY_MEDIA_ID };
 	const init = await rpc(request, "initialize", {
@@ -182,12 +181,13 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 				.structuredContent,
 		).toEqual({ success: true });
 		const updated = await page.webmcp.callTool("open_media", location);
-		expect(updated).toMatchObject({
-			id: E2E_PRIMARY_MEDIA_ID,
-			tags: {
-				items: expect.not.arrayContaining([expect.objectContaining({ id })]),
-			},
-		});
+		const removed = z
+			.object({
+				id: z.literal(E2E_PRIMARY_MEDIA_ID),
+				tags: z.object({ items: z.array(z.object({ id: z.string() })) }),
+			})
+			.parse(updated);
+		expect(removed.tags.items.map((item) => item.id)).not.toContain(id);
 	} finally {
 		const cleanup = await apiRequest(request, "tags/delete", { id });
 		expect(cleanup.ok()).toBe(true);
@@ -196,7 +196,7 @@ test("HTTP MCP and visible WebMCP tools edit the same media tags", async ({
 
 test("sources created through HTTP MCP and WebMCP are persisted and discoverable", async ({
 	page,
-	request,
+	client: request,
 	browserHealth,
 }) => {
 	// A source event can supersede the list refresh started by the creation tool.
@@ -306,10 +306,14 @@ test("sources created through HTTP MCP and WebMCP are persisted and discoverable
 			page.getByText("MCP HTTP source", { exact: true }),
 		).toBeVisible();
 		const webDirectory = await mkdtemp(path.join(directory, "web-"));
-		const web = await page.webmcp.callTool("create_local_source", {
-			name: "MCP Web source",
-			path: webDirectory,
-		});
+		const web = z
+			.object({ source: z.object({ id: z.string() }), scan: z.string() })
+			.parse(
+				await page.webmcp.callTool("create_local_source", {
+					name: "MCP Web source",
+					path: webDirectory,
+				}),
+			);
 		sourceIds.push(web.source.id);
 		expect(web.scan).toBe("scheduled");
 		await expect(
@@ -335,7 +339,9 @@ test("sources created through HTTP MCP and WebMCP are persisted and discoverable
 	}
 });
 
-test("HTTP MCP rejects untrusted browser origins", async ({ request }) => {
+test("HTTP MCP rejects untrusted browser origins", async ({
+	client: request,
+}) => {
 	const response = await request.post("/api/mcp", {
 		headers: { Origin: "https://untrusted.example" },
 		data: {},
@@ -344,7 +350,7 @@ test("HTTP MCP rejects untrusted browser origins", async ({ request }) => {
 });
 
 test("HTTP MCP serves per-request tool discovery without a legacy handshake", async ({
-	request,
+	client: request,
 }) => {
 	const version = "2026-07-28";
 	const response = await request.post("/api/mcp", {
@@ -380,6 +386,13 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 }) => {
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
+	// Recommendations start after the preview. Wait for the loaded controls
+	// on both visits, including when the second visit reuses cached results.
+	const recommendations = page.getByRole("button", {
+		name: "関連メディアを再取得",
+		exact: true,
+	});
+	await expect(recommendations).toBeEnabled();
 	await expect
 		.poll(async () =>
 			(await page.webmcp.tools()).some((tool) => tool.name === "open_media"),
@@ -429,6 +442,7 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 	await expect(
 		page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 	).toBeVisible();
+	await expect(recommendations).toBeEnabled();
 	await page.goBack();
 	await expect(page).toHaveURL(searchUrl);
 	await expect(image).toBeVisible();
@@ -592,7 +606,7 @@ test("WebMCP reports a failed visible search and can recover", async ({
 
 test("media_search returns the same dates and cursor over HTTP, MCP and WebMCP", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const current = await apiRequest(request, "config/get", {});
 	const initial: McpConfig = (await current.json()).mcp;
@@ -650,7 +664,7 @@ test("media_search returns the same dates and cursor over HTTP, MCP and WebMCP",
 
 test("settings publish oRPC data tools independently and revoke cached calls", async ({
 	page,
-	request,
+	client: request,
 }) => {
 	const config = async (action: string, input?: Record<string, unknown>) => {
 		const response = await apiRequest(request, `config/${action}`, input);
@@ -800,7 +814,7 @@ test("settings publish oRPC data tools independently and revoke cached calls", a
 test("an opted-in WebMCP tool selects a source in the open search filters", async ({
 	browserHealth,
 	page,
-	request,
+	client: request,
 }) => {
 	// The existing workspace has disabled buttons with tooltips in development.
 	browserHealth.allowConsole(
@@ -853,7 +867,9 @@ test("an opted-in WebMCP tool selects a source in the open search filters", asyn
 			expect(published).not.toContain(generic);
 		}
 
-		await dialog.getByRole("button", { name: "保存", exact: true }).click();
+		await dialog
+			.getByRole("button", { name: "プリセットに保存", exact: true })
+			.click();
 		const preset = page.getByRole("dialog", { name: "現在の検索条件を保存" });
 		await expect(preset).toBeVisible();
 		expect(
@@ -899,7 +915,7 @@ test("an opted-in WebMCP tool selects a source in the open search filters", asyn
 
 test("an acknowledged tag edit never reopens the image after the user leaves", async ({
 	page,
-	request,
+	client: request,
 	browserHealth,
 }) => {
 	// Leaving the detail screen deliberately cancels its pending refresh.
@@ -959,7 +975,7 @@ test("an acknowledged tag edit never reopens the image after the user leaves", a
 
 test("CCIP WebMCP follows the returned job only when requested", async ({
 	page,
-	request,
+	client: request,
 	browserHealth,
 }) => {
 	browserHealth.allowRequestFailure(
@@ -1000,7 +1016,8 @@ test("CCIP WebMCP follows the returned job only when requested", async ({
 				"/api/config/mcp/web-tools/calls",
 			),
 		).toBe(0);
-		const dataOnly = await page.webmcp.callTool(tool, input);
+		const jobResult = z.looseObject({ jobId: z.string() });
+		const dataOnly = jobResult.parse(await page.webmcp.callTool(tool, input));
 		expect(dataOnly).toMatchObject({
 			success: true,
 			jobId: expect.any(String),
@@ -1022,10 +1039,12 @@ test("CCIP WebMCP follows the returned job only when requested", async ({
 		await expect(page).toHaveURL(/\/config$/);
 		await page.goto(mediaPath());
 		await waitForTool();
-		const result = await page.webmcp.callTool(tool, {
-			...input,
-			showJob: true,
-		});
+		const result = jobResult.parse(
+			await page.webmcp.callTool(tool, {
+				...input,
+				showJob: true,
+			}),
+		);
 		expect(result).toMatchObject({ success: true, jobId: expect.any(String) });
 		expect(result).not.toHaveProperty("presentation");
 		expect(result.jobId).not.toBe(dataOnly.jobId);

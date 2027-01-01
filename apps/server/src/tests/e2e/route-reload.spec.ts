@@ -1,4 +1,4 @@
-import type { Page, Response } from "@playwright/test";
+import type { Page, Response } from "./support/browser";
 import { apiPathPattern, apiRequest } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -70,7 +70,7 @@ async function expectTtfbWithinBudget(page: Page): Promise<void> {
 }
 
 type RouteCase = {
-	tag?: string;
+	smoke?: boolean;
 	name: string;
 	path: string;
 	heading: string;
@@ -134,7 +134,7 @@ const routeCases: readonly RouteCase[] = [
 	})),
 	{
 		name: "global search",
-		tag: "@dev-smoke",
+		smoke: true,
 		path: "/search",
 		heading: "すべてのメディア",
 		readyMediaLink: E2E_PRIMARY_FILE_NAME,
@@ -168,7 +168,7 @@ const routeCases: readonly RouteCase[] = [
 	},
 	{
 		name: "seeded media detail",
-		tag: "@dev-smoke",
+		smoke: true,
 		path: mediaPath(),
 		heading: E2E_PRIMARY_FILE_NAME,
 		serverEndpoints: [
@@ -237,302 +237,294 @@ test("workspace pages and selected data render with JavaScript disabled", async 
 
 test.describe("direct navigation and reload", () => {
 	for (const routeCase of routeCases) {
-		test(
-			`${routeCase.name} renders after direct navigation and reload`,
-			{ tag: routeCase.tag },
-			async ({ page, browserHealth, request }) => {
-				if (routeCase.name === "jobs") {
-					const reservation = await apiRequest(
-						request,
-						"media/reserveUploads",
-						{
-							sourceId: E2E_SOURCE_ID,
-							filenames: ["route-reload-reservation.png"],
-						},
-					);
-					expect(reservation.ok()).toBe(true);
-					const { jobId } = await reservation.json();
-					const cancelled = await apiRequest(request, "jobs/cancel", {
-						id: jobId,
-					});
-					expect(cancelled.ok()).toBe(true);
-					expect(await cancelled.json()).toMatchObject({ status: "cancelled" });
-				}
-				if (routeCase.seedSearchSession) {
-					await page.addInitScript((fileName) => {
-						sessionStorage.setItem(
-							"solid-imager:search-state:current-all",
-							JSON.stringify({
-								mode: "simple",
-								selectedSource: "",
-								value: {
-									type: "group",
-									operator: "and",
-									children: [
-										{
-											type: "criterion",
-											target: "keyword",
-											operator: "contains",
-											value: fileName,
-										},
-									],
-								},
-								sort: "date",
-								order: "desc",
-							}),
-						);
-					}, E2E_PRIMARY_FILE_NAME);
-				}
-
-				const directRequestCheckpoint = browserHealth.requestCheckpoint();
-				const directNavigationStartedAt = Date.now();
-				const response = await page.goto(routeCase.path, {
-					waitUntil: "domcontentloaded",
+		test(`${routeCase.name} renders after direct navigation and reload${routeCase.smoke ? " @dev-smoke" : ""}`, async ({
+			page,
+			browserHealth,
+			client: request,
+		}) => {
+			if (routeCase.name === "jobs") {
+				const reservation = await apiRequest(request, "media/reserveUploads", {
+					sourceId: E2E_SOURCE_ID,
+					filenames: ["route-reload-reservation.png"],
 				});
-				expect(response?.ok()).toBeTruthy();
-				if (!response) {
-					throw new Error(
-						`Direct navigation did not receive a response for ${routeCase.path}`,
-					);
-				}
-				await expectRouteReady(page, response, routeCase);
-				if (routeCase.seedSearchSession) {
-					await expect(page).toHaveURL(/\?search=[0-9a-f-]{36}$/);
-					await expect(
-						page.locator(
-							`#main-content [data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`,
-						),
-					).toHaveCount(0);
-				}
-				const directNavigationElapsedMs =
-					Date.now() - directNavigationStartedAt;
-				browserHealth.recordNavigation(
-					`${routeCase.name} direct navigation`,
-					directNavigationElapsedMs,
-					directRequestCheckpoint,
-				);
-				expect(directNavigationElapsedMs).toBeLessThan(
-					routeCase.directBudgetMs,
-				);
-				await expectTtfbWithinBudget(page);
-				for (const endpoint of routeCase.clientEndpoints ?? []) {
-					expect(
-						browserHealth.apiRequestCountPathSince(
-							directRequestCheckpoint,
-							endpoint,
-						),
-						`Direct navigation should request ${endpoint} once`,
-					).toBe(1);
-				}
-				for (const endpoint of routeCase.serverEndpoints ?? []) {
-					expect(
-						browserHealth.apiRequestCountPathSince(
-							directRequestCheckpoint,
-							endpoint,
-						),
-						`Direct navigation should reuse the server results for ${endpoint}`,
-					).toBe(0);
-				}
-				await expectRouteHealthy(page);
-
-				const reloadRequestCheckpoint = browserHealth.requestCheckpoint();
-				const reloadStartedAt = Date.now();
-				const reloadResponse = await page.reload({
-					waitUntil: "domcontentloaded",
+				expect(reservation.ok()).toBe(true);
+				const { jobId } = await reservation.json();
+				const cancelled = await apiRequest(request, "jobs/cancel", {
+					id: jobId,
 				});
-				expect(reloadResponse?.ok()).toBeTruthy();
-				if (!reloadResponse) {
-					throw new Error(
-						`Reload did not receive a response for ${routeCase.path}`,
+				expect(cancelled.ok()).toBe(true);
+				expect(await cancelled.json()).toMatchObject({ status: "cancelled" });
+			}
+			if (routeCase.seedSearchSession) {
+				await page.addInitScript((fileName) => {
+					sessionStorage.setItem(
+						"solid-imager:search-state:current-all",
+						JSON.stringify({
+							mode: "simple",
+							selectedSource: "",
+							value: {
+								type: "group",
+								operator: "and",
+								children: [
+									{
+										type: "criterion",
+										target: "keyword",
+										operator: "contains",
+										value: fileName,
+									},
+								],
+							},
+							sort: "date",
+							order: "desc",
+						}),
 					);
-				}
-				await expectRouteReady(page, reloadResponse, routeCase);
-				const reloadElapsedMs = Date.now() - reloadStartedAt;
-				browserHealth.recordNavigation(
-					`${routeCase.name} reload`,
-					reloadElapsedMs,
-					reloadRequestCheckpoint,
+				}, E2E_PRIMARY_FILE_NAME);
+			}
+
+			const directRequestCheckpoint = browserHealth.requestCheckpoint();
+			const directNavigationStartedAt = Date.now();
+			const response = await page.goto(routeCase.path, {
+				waitUntil: "domcontentloaded",
+			});
+			expect(response?.ok()).toBeTruthy();
+			if (!response) {
+				throw new Error(
+					`Direct navigation did not receive a response for ${routeCase.path}`,
 				);
-				expect(reloadElapsedMs).toBeLessThan(routeCase.reloadBudgetMs);
-				await expectTtfbWithinBudget(page);
-				for (const endpoint of routeCase.clientEndpoints ?? []) {
-					expect(
-						browserHealth.apiRequestCountPathSince(
-							reloadRequestCheckpoint,
-							endpoint,
-						),
-						`Reload should reuse the server results for ${endpoint}`,
-					).toBe(0);
-				}
-				for (const endpoint of routeCase.serverEndpoints ?? []) {
-					expect(
-						browserHealth.apiRequestCountPathSince(
-							reloadRequestCheckpoint,
-							endpoint,
-						),
-						`Reload should reuse the server results for ${endpoint}`,
-					).toBe(0);
-				}
-				await expectRouteHealthy(page);
-			},
-		);
+			}
+			await expectRouteReady(page, response, routeCase);
+			if (routeCase.seedSearchSession) {
+				await expect(page).toHaveURL(/\?search=[0-9a-f-]{36}$/);
+				await expect(
+					page.locator(
+						`#main-content [data-media-id="${E2E_SIMILAR_MEDIA_ID}"]`,
+					),
+				).toHaveCount(0);
+			}
+			const directNavigationElapsedMs = Date.now() - directNavigationStartedAt;
+			browserHealth.recordNavigation(
+				`${routeCase.name} direct navigation`,
+				directNavigationElapsedMs,
+				directRequestCheckpoint,
+			);
+			expect(directNavigationElapsedMs).toBeLessThan(routeCase.directBudgetMs);
+			await expectTtfbWithinBudget(page);
+			for (const endpoint of routeCase.clientEndpoints ?? []) {
+				expect(
+					browserHealth.apiRequestCountPathSince(
+						directRequestCheckpoint,
+						endpoint,
+					),
+					`Direct navigation should request ${endpoint} once`,
+				).toBe(1);
+			}
+			for (const endpoint of routeCase.serverEndpoints ?? []) {
+				expect(
+					browserHealth.apiRequestCountPathSince(
+						directRequestCheckpoint,
+						endpoint,
+					),
+					`Direct navigation should reuse the server results for ${endpoint}`,
+				).toBe(0);
+			}
+			await expectRouteHealthy(page);
+
+			const reloadRequestCheckpoint = browserHealth.requestCheckpoint();
+			const reloadStartedAt = Date.now();
+			const reloadResponse = await page.reload({
+				waitUntil: "domcontentloaded",
+			});
+			expect(reloadResponse?.ok()).toBeTruthy();
+			if (!reloadResponse) {
+				throw new Error(
+					`Reload did not receive a response for ${routeCase.path}`,
+				);
+			}
+			await expectRouteReady(page, reloadResponse, routeCase);
+			const reloadElapsedMs = Date.now() - reloadStartedAt;
+			browserHealth.recordNavigation(
+				`${routeCase.name} reload`,
+				reloadElapsedMs,
+				reloadRequestCheckpoint,
+			);
+			expect(reloadElapsedMs).toBeLessThan(routeCase.reloadBudgetMs);
+			await expectTtfbWithinBudget(page);
+			for (const endpoint of routeCase.clientEndpoints ?? []) {
+				expect(
+					browserHealth.apiRequestCountPathSince(
+						reloadRequestCheckpoint,
+						endpoint,
+					),
+					`Reload should reuse the server results for ${endpoint}`,
+				).toBe(0);
+			}
+			for (const endpoint of routeCase.serverEndpoints ?? []) {
+				expect(
+					browserHealth.apiRequestCountPathSince(
+						reloadRequestCheckpoint,
+						endpoint,
+					),
+					`Reload should reuse the server results for ${endpoint}`,
+				).toBe(0);
+			}
+			await expectRouteHealthy(page);
+		});
 	}
 });
 
-test(
-	"canonical navigation and cache revisit do not duplicate route queries",
-	{ tag: "@dev-smoke" },
-	async ({ page, browserHealth }) => {
-		browserHealth.allowRequestFailure(
-			apiPathPattern("media/getRelated"),
-			"net::ERR_ABORTED",
-		);
-		const searchPages: string[] = [];
-		page.on("request", (request) => {
-			if (
-				new URL(request.url()).pathname !== "/api/media/search" ||
-				request.method() !== "POST"
-			)
-				return;
-			searchPages.push(request.postData() ?? "");
-		});
-		const assertUniqueSearchPages = (checkpoint: number) => {
-			const pages = searchPages.slice(checkpoint);
-			expect(new Set(pages).size).toBe(pages.length);
-		};
+test("canonical navigation and cache revisit do not duplicate route queries @dev-smoke", async ({
+	page,
+	browserHealth,
+}) => {
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getRelated"),
+		"net::ERR_ABORTED",
+	);
+	const searchPages: string[] = [];
+	page.on("request", (request) => {
+		if (
+			new URL(request.url()).pathname !== "/api/media/search" ||
+			request.method() !== "POST"
+		)
+			return;
+		searchPages.push(request.postData() ?? "");
+	});
+	const assertUniqueSearchPages = (checkpoint: number) => {
+		const pages = searchPages.slice(checkpoint);
+		expect(new Set(pages).size).toBe(pages.length);
+	};
 
-		await page.goto("/");
-		await waitForAppHydration(page);
+	await page.goto("/");
+	await waitForAppHydration(page);
 
-		const searchCheckpoint = browserHealth.requestCheckpoint();
-		const firstSearchPage = searchPages.length;
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		const searchLink = page.getByRole("link", {
-			name: "ライブラリ",
-			exact: true,
-		});
-		await searchLink.hover();
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	const searchCheckpoint = browserHealth.requestCheckpoint();
+	const firstSearchPage = searchPages.length;
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	const searchLink = page.getByRole("link", {
+		name: "ライブラリ",
+		exact: true,
+	});
+	await searchLink.hover();
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	expect(
+		browserHealth.apiRequestCountPathSince(searchCheckpoint, "/api/tags"),
+	).toBeLessThanOrEqual(1);
+
+	const searchNavigationStartedAt = Date.now();
+	await searchLink.click();
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	await expect(
+		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
+	).toBeVisible();
+	await waitForAppHydration(page);
+	const searchNavigationElapsedMs = Date.now() - searchNavigationStartedAt;
+	browserHealth.recordNavigation(
+		"search SPA navigation",
+		searchNavigationElapsedMs,
+		searchCheckpoint,
+	);
+	expect(searchNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
+	for (const endpoint of searchFilterEndpoints) {
 		expect(
-			browserHealth.apiRequestCountPathSince(searchCheckpoint, "/api/tags"),
+			browserHealth.apiRequestCountPathSince(searchCheckpoint, endpoint),
+			`Search intent prefetch duplicated ${endpoint}`,
 		).toBeLessThanOrEqual(1);
+	}
+	assertUniqueSearchPages(firstSearchPage);
+	await expectRouteHealthy(page);
 
-		const searchNavigationStartedAt = Date.now();
-		await searchLink.click();
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		await expect(
-			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-		).toBeVisible();
-		await waitForAppHydration(page);
-		const searchNavigationElapsedMs = Date.now() - searchNavigationStartedAt;
-		browserHealth.recordNavigation(
-			"search SPA navigation",
-			searchNavigationElapsedMs,
-			searchCheckpoint,
-		);
-		expect(searchNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		for (const endpoint of searchFilterEndpoints) {
-			expect(
-				browserHealth.apiRequestCountPathSince(searchCheckpoint, endpoint),
-				`Search intent prefetch duplicated ${endpoint}`,
-			).toBeLessThanOrEqual(1);
-		}
-		assertUniqueSearchPages(firstSearchPage);
-		await expectRouteHealthy(page);
+	const sourceMediaCheckpoint = browserHealth.requestCheckpoint();
+	const firstSourcePage = searchPages.length;
+	const sourceMediaNavigationStartedAt = Date.now();
+	await page.getByRole("link", { name: new RegExp(E2E_SOURCE_NAME) }).click();
+	await expect(page).toHaveURL(new RegExp(`${sourcePath()}/?$`));
+	await expect(
+		page
+			.locator("#main-content")
+			.getByText(E2E_SOURCE_NAME, { exact: true })
+			.first(),
+	).toBeVisible();
+	await expect(
+		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
+	).toBeVisible();
+	await waitForAppHydration(page);
+	const sourceMediaNavigationElapsedMs =
+		Date.now() - sourceMediaNavigationStartedAt;
+	browserHealth.recordNavigation(
+		"source media SPA navigation",
+		sourceMediaNavigationElapsedMs,
+		sourceMediaCheckpoint,
+	);
+	expect(sourceMediaNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
+	assertUniqueSearchPages(firstSourcePage);
+	await expectRouteHealthy(page);
 
-		const sourceMediaCheckpoint = browserHealth.requestCheckpoint();
-		const firstSourcePage = searchPages.length;
-		const sourceMediaNavigationStartedAt = Date.now();
-		await page.getByRole("link", { name: new RegExp(E2E_SOURCE_NAME) }).click();
-		await expect(page).toHaveURL(new RegExp(`${sourcePath()}/?$`));
-		await expect(
-			page
-				.locator("#main-content")
-				.getByText(E2E_SOURCE_NAME, { exact: true })
-				.first(),
-		).toBeVisible();
-		await expect(
-			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-		).toBeVisible();
-		await waitForAppHydration(page);
-		const sourceMediaNavigationElapsedMs =
-			Date.now() - sourceMediaNavigationStartedAt;
-		browserHealth.recordNavigation(
-			"source media SPA navigation",
-			sourceMediaNavigationElapsedMs,
-			sourceMediaCheckpoint,
-		);
-		expect(sourceMediaNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		assertUniqueSearchPages(firstSourcePage);
-		await expectRouteHealthy(page);
+	// Intent loaders must not mutate the shared search store while the user is
+	// merely hovering a link from another search-backed route.
+	const sourceSearchInput = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await sourceSearchInput.fill(E2E_PRIMARY_FILE_NAME);
+	await page.getByRole("link", { name: "ライブラリ", exact: true }).hover();
+	await page.waitForTimeout(300);
+	await expect(sourceSearchInput).toHaveValue(E2E_PRIMARY_FILE_NAME);
+	await expect(
+		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
+	).toBeVisible();
 
-		// Intent loaders must not mutate the shared search store while the user is
-		// merely hovering a link from another search-backed route.
-		const sourceSearchInput = page.getByRole("combobox", {
-			name: "メディアを検索",
-			exact: true,
-		});
-		await sourceSearchInput.fill(E2E_PRIMARY_FILE_NAME);
-		await page.getByRole("link", { name: "ライブラリ", exact: true }).hover();
-		await page.waitForTimeout(300);
-		await expect(sourceSearchInput).toHaveValue(E2E_PRIMARY_FILE_NAME);
-		await expect(
-			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-		).toBeVisible();
-
-		const detailCheckpoint = browserHealth.requestCheckpoint();
-		const detailNavigationStartedAt = Date.now();
-		const primaryResult = page.getByRole("link", {
-			name: new RegExp(E2E_PRIMARY_FILE_NAME),
-		});
-		await primaryResult.click();
-		await expect(page).toHaveURL(new RegExp(`${mediaPath()}/?$`));
-		await expect(
-			page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
-		).toBeVisible();
-		await waitForAppHydration(page);
-		const detailNavigationElapsedMs = Date.now() - detailNavigationStartedAt;
-		browserHealth.recordNavigation(
-			"media detail SPA navigation",
-			detailNavigationElapsedMs,
-			detailCheckpoint,
-		);
-		expect(detailNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		for (const endpoint of mediaDetailHydratedEndpoints) {
-			expect(
-				browserHealth.apiRequestCountPathSince(detailCheckpoint, endpoint),
-				`Media detail intent prefetch duplicated ${endpoint}`,
-			).toBeLessThanOrEqual(1);
-		}
-		await expectRouteHealthy(page);
-
-		const revisitCheckpoint = browserHealth.requestCheckpoint();
-		const firstRevisitPage = searchPages.length;
-		const revisitStartedAt = Date.now();
-		await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
-		await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
-		await expect(
-			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
-		).toBeVisible();
-		await waitForAppHydration(page);
-		const revisitElapsedMs = Date.now() - revisitStartedAt;
-		browserHealth.recordNavigation(
-			"search cache revisit",
-			revisitElapsedMs,
-			revisitCheckpoint,
-		);
-		expect(revisitElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
-		assertUniqueSearchPages(firstRevisitPage);
-		const sourceEvents = apiPathPattern("sources/events");
-		const sourceEventRequestCount = browserHealth
-			.apiRequests()
-			.slice(searchCheckpoint)
-			.filter((url) => sourceEvents.test(url)).length;
-		expect(sourceEventRequestCount).toBeGreaterThan(0);
+	const detailCheckpoint = browserHealth.requestCheckpoint();
+	const detailNavigationStartedAt = Date.now();
+	const primaryResult = page.getByRole("link", {
+		name: new RegExp(E2E_PRIMARY_FILE_NAME),
+	});
+	await primaryResult.click();
+	await expect(page).toHaveURL(new RegExp(`${mediaPath()}/?$`));
+	await expect(
+		page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
+	).toBeVisible();
+	await waitForAppHydration(page);
+	const detailNavigationElapsedMs = Date.now() - detailNavigationStartedAt;
+	browserHealth.recordNavigation(
+		"media detail SPA navigation",
+		detailNavigationElapsedMs,
+		detailCheckpoint,
+	);
+	expect(detailNavigationElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
+	for (const endpoint of mediaDetailHydratedEndpoints) {
 		expect(
-			sourceEventRequestCount,
-			"Source event subscriptions must be shared across cached routes",
-		).toBeLessThanOrEqual(3);
-		await expectRouteHealthy(page);
-	},
-);
+			browserHealth.apiRequestCountPathSince(detailCheckpoint, endpoint),
+			`Media detail intent prefetch duplicated ${endpoint}`,
+		).toBeLessThanOrEqual(1);
+	}
+	await expectRouteHealthy(page);
+
+	const revisitCheckpoint = browserHealth.requestCheckpoint();
+	const firstRevisitPage = searchPages.length;
+	const revisitStartedAt = Date.now();
+	await page.getByRole("link", { name: "ライブラリ", exact: true }).click();
+	await expect(page).toHaveURL(/\/search(?:\?.*)?$/);
+	await expect(
+		page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
+	).toBeVisible();
+	await waitForAppHydration(page);
+	const revisitElapsedMs = Date.now() - revisitStartedAt;
+	browserHealth.recordNavigation(
+		"search cache revisit",
+		revisitElapsedMs,
+		revisitCheckpoint,
+	);
+	expect(revisitElapsedMs).toBeLessThan(SPA_CONTENT_BUDGET_MS);
+	assertUniqueSearchPages(firstRevisitPage);
+	const sourceEvents = apiPathPattern("sources/events");
+	const sourceEventRequestCount = browserHealth
+		.apiRequests()
+		.slice(searchCheckpoint)
+		.filter((url) => sourceEvents.test(url)).length;
+	expect(sourceEventRequestCount).toBeGreaterThan(0);
+	expect(
+		sourceEventRequestCount,
+		"Source event subscriptions must be shared across cached routes",
+	).toBeLessThanOrEqual(3);
+	await expectRouteHealthy(page);
+});

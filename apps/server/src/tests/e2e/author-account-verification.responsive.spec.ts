@@ -1,6 +1,6 @@
 import "@solid-imager/core/ark-config";
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import {
 	authorSchema,
 	authorAccountVerificationSchema,
@@ -23,7 +23,8 @@ for (const withAccount of [true, false]) {
 	test(`current username preview ${withAccount ? "updates legacy account" : "attaches missing account"} after confirmation${withAccount ? " and follows renames after F5" : ""}`, async ({
 		page,
 		browserHealth,
-	}, testInfo) => {
+		testInfo,
+	}) => {
 		const suffix = crypto.randomUUID().replaceAll("-", "").slice(0, 8);
 		const oldHandle = `old_${suffix}`;
 		const currentHandle = `now_${suffix}`;
@@ -106,7 +107,7 @@ for (const withAccount of [true, false]) {
 		).toBeNull();
 		if (E2E_RECORDING !== "off") {
 			await testInfo.attach("account-verification-preview", {
-				body: await page.screenshot({ animations: "disabled", fullPage: true }),
+				body: await page.screenshot({ fullPage: true }),
 				contentType: "image/png",
 			});
 		}

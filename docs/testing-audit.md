@@ -14,7 +14,7 @@
 
 ## 主要なブラウザー操作と対応するテスト
 
-共有UIの状態・入力・フォーカスは Vitest Browser Mode、画面寸法・タッチ・仮想化・メディア再生は Playwright のコンポーネントギャラリーを使う。ルーター・実API・DB・SSEを通す操作は隔離アプリE2Eで確認する。Electrobun の配布検証では一時ホームにインストールし、同梱 Web 版を開く。以下はテストが検証する操作の棚卸しで、実行結果は別に記録する。 [Browser Mode 設定](../packages/ui/vitest.browser.config.ts) · [ギャラリー設定](../apps/server/playwright.components.config.ts) · [アプリE2E設定](../apps/server/playwright.config.ts)
+共有UIの状態・入力・フォーカスは Vitest Browser Mode、画面寸法・タッチ・仮想化・メディア再生は e2e のコンポーネントギャラリーを使う。ルーター・実API・DB・SSEを通す操作は隔離アプリE2Eで確認する。Electrobun の配布検証では一時ホームにインストールし、同梱 Web 版を開く。以下はテストが検証する操作の棚卸しで、実行結果は別に記録する。 [Browser Mode 設定](../packages/ui/vitest.browser.config.ts) · [ギャラリー設定](../apps/server/playwright.components.config.ts) · [アプリE2E設定](../apps/server/playwright.config.ts)
 
 | 対象 | 検証する操作と観測点 | 対応するテスト |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ bun run test:e2e --mode=full                         # dev・productionとも全
 bun run test:e2e --list                              # 通常の実行対象を起動前に確認
 ```
 
-`bun run test:browser` は Chromium で `packages/ui/src` の `*.browser.test.tsx` を実行する。`packages/ui/` の変更をコミットすると、Husky の pre-commit でも実行する。初回は `bun run --cwd packages/ui playwright install chromium` でブラウザーを用意する。
+`bun run test:browser` は Chromium で `packages/ui/src` の `*.browser.test.tsx` を実行する。`packages/ui/` の変更をコミットすると、Husky の pre-commit でも実行する。初回は `bun run --cwd apps/server e2e-web install chromium --only-shell` でブラウザーを用意する。
 
 dev の代表ケースは `@dev-smoke` で指定し、検索・詳細の直接URLとF5、SPA内の遷移、実CCIP推論、SSE再接続を検証する。対象ファイルに別のケースを追加すると、productionと `--mode=dev` で検証できる。
 
@@ -198,7 +198,7 @@ spec・行番号・`--grep`・`--project` で絞り込める。モードを省�
 
 `E2E_MATRIX=1` または `--mode=full` で各画面幅のテストを網羅できる。特定の幅やクライアントで再現したい場合は `--project=responsive-320` などで指定する。いずれもWebでは `@desktop-only` と `@mobile-only` の制限を維持する。デスクトップでは動きを減らす設定を使い、スマートフォンとタブレットでは通常のアニメーションで確認する。
 
-結果は `apps/server/test-results/{dev,production,components}/results.json`、HTMLは `apps/server/playwright-report/{dev,production,components}/`。モード間で上書きしない。JSONの `stats.duration` と各test resultの `duration`、project名、statusで遅いケースを追える。各モードはそのモードの次回実行で上書きされるため、比較用レポートは実行前に別の場所へ保存する。
+結果は `apps/server/test-results/{dev,production,components}/report.json` に出力する。複数の本番サーバーを使った場合は `production/worker-<番号>/report.json` を参照する。
 
 ### 変更箇所からテストを選ぶ
 
@@ -218,13 +218,13 @@ spec・行番号・`--grep`・`--project` で絞り込める。モードを省�
 
 ### 並列実行と失敗時の調査
 
-production は利用可能な CPU 数の半分（切り捨て、最小1・最大3）を既定のワーカー数とする。隔離ディレクトリの作成後、初期データの投入、Web のビルド、必要な場合は Tauri のビルドを並行して進める。Web のビルドは1回だけ行い、同時に動くワーカーごとにサーバー、PGlite、設定、メディア、SSE の同期対象を分ける。各サーバーの初回同期が終わってからテストを始める。Tauri は接続先をビルド時に固定するため専用のサーバーで直列実行する。
+production の既定のワーカー数は利用可能な CPU 数の半分（切り捨て、最小1・最大3）。本番ビルドは共有し、ワーカーごとにサーバー、PGlite、設定、メディア、SSE の同期対象を分ける。各サーバーの初回同期後に e2e の `--shard` で対象を分け、各ワーカー内では直列に実行する。CI ではジョブごとにシャードを割り当てる。
 
-dev、Tauri 単独、単一のデスクトップ用 spec は既定で1ワーカー。メモリが少ない環境や並列時の挙動を比較したい場合は `bun run test:e2e --mode=production --workers=1` を使う。複数画面幅で走る spec はファイルを1つ指定しても並列実行できる。Pixiv の本番 Web テストは同じ画面幅の中でもケース単位で分担し、各ケースでブラウザーとモックを初期化する。
+dev とデスクトップ用 spec 単体は既定で1ワーカー。メモリの少ない環境や表示時間の調査には `bun run test:e2e --mode=production --workers=1` を使う。コンポーネントは DB を使わず、ギャラリーを共有する。
 
-ローカルは失敗時のスクリーンショット、ブラウザーの診断情報、HTML・JSON レポートを保存する。動画とトレースは成功時にも収録の負荷がかかるため、CI と `E2E_RECORD=1` を付けた実行で失敗時に保存する。成功時の診断用スクリーンショットもCIまたは `E2E_RECORD=1` で取得する。トレースだけなら `bun run test:e2e --mode=production --trace=retain-on-failure` で有効にできる。
+実行結果は `apps/server/test-results/<mode>/` の `report.json` と `results/` で確認する。本番の並列実行では `production/worker-<番号>/` に分かれる。CI と `E2E_RECORD=1` では失敗時に動画とトレースを保存する。トレースだけなら `bun run test:e2e --mode=production --trace=retain-on-failure` を使う。
 
-アプリE2E失敗時は `/tmp/solid-imager-e2e/<mode>-<uuid>/server.log` にビルドとメインサーバーのログが残る。追加サーバーのログは同じディレクトリの `worker-<parallelIndex>/server.log` にある。`parallelIndex` は JSON のテスト結果で確認できる。Tauri を起動しない場合、Web のワーカー0はメインサーバーを使う。成功した隔離環境は自動削除する。
+アプリE2E失敗時は `/tmp/solid-imager-e2e/<mode>-<uuid>/server.log` にビルドとメインサーバー（ワーカー0）のログが残る。追加サーバーのログは同じディレクトリの `worker-<番号>/server.log` にある。成功した隔離環境は自動削除する。
 
 ## TanStack Oracles
 

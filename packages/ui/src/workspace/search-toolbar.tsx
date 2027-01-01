@@ -1,3 +1,5 @@
+import type { FilenameDraft } from "../search/search-filters";
+import { useEditorViewport } from "../hooks/use-editor-viewport";
 import { debounce } from "@solid-primitives/scheduled";
 import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
@@ -350,9 +352,10 @@ export function SearchToolbar(props: SearchToolbarProps) {
 	>([]);
 	const [pendingRemovals, setPendingRemovals] = createSignal<SearchToken[]>([]);
 	const [filterOpen, setFilterOpen] = createSignal(false);
+	const viewport = useEditorViewport(filterOpen, { minHeightRem: 40 });
 	const [sortOpen, setSortOpen] = createSignal(false);
 	let filtersOnOpen: string | undefined;
-	let commitFilenameDraft: (() => void) | undefined;
+	let filenameDraft: FilenameDraft | undefined;
 	let commitSemanticDraft: (() => boolean) | undefined;
 	const applyAndCloseFilters = () => {
 		if (!filterOpen()) return;
@@ -361,7 +364,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 				state().mode === "simple" &&
 				getSearchExecutionKind(state()) === "ordinary"
 			) {
-				commitFilenameDraft?.();
+				filenameDraft?.commit();
 			}
 			commitSemanticDraft?.();
 		}
@@ -595,7 +598,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 				</p>
 			</Show>
 			<div
-				class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2"
+				class="@container/search flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2"
 				onFocusIn={() => props.filterData.requestFilters?.()}
 			>
 				<SearchComposer
@@ -636,12 +639,14 @@ export function SearchToolbar(props: SearchToolbarProps) {
 								value0: String(appliedFilterCount()),
 							})}
 							as={Button}
-							class="min-h-11 border-input bg-card px-2.5 shadow-none sm:min-h-9 sm:px-3"
+							class="min-h-11 min-w-11 gap-1 border-input bg-card px-2 shadow-none sm:min-h-9 sm:gap-2 sm:px-3"
 							size="sm"
 							variant="outline"
 						>
 							<Filter aria-hidden="true" size={15} />
-							{t("searchToolbar.filters")}
+							<span class="hidden @[20rem]/search:inline">
+								{t("searchToolbar.filters")}
+							</span>
 							<Show when={appliedFilterCount() > 0}>
 								<span class="flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-label-xs text-primary-foreground">
 									{appliedFilterCount()}
@@ -649,15 +654,20 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							</Show>
 						</PopoverTrigger>
 						<PopoverContent
+							data-editor-viewport={viewport() ? "" : undefined}
+							style={{
+								"--editor-top": viewport()?.top,
+								"--editor-height": viewport()?.height,
+							}}
 							aria-label={t("searchToolbar.searchFilters")}
 							class="workspace-theme relative flex min-h-0 max-h-popover-fit-available w-viewport-gutter! max-w-dialog-reading flex-col overflow-hidden bg-card p-0 text-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none lg:max-w-dialog-md"
 						>
-							<div class="flex shrink-0 items-start justify-between border-border border-b px-4 py-3">
+							<div class="flex shrink-0 items-center justify-between border-border border-b px-4 py-3 in-data-[editor-viewport]:py-1">
 								<div>
 									<h2 class="font-semibold text-sm">
 										{t("searchToolbar.searchFilters")}
 									</h2>
-									<p class="mt-0.5 text-label-sm text-muted-foreground">
+									<p class="mt-0.5 text-label-sm text-muted-foreground in-data-[editor-viewport]:hidden">
 										{t("searchToolbar.editTheSameConditionsAsTheSearchBar")}
 									</p>
 								</div>
@@ -676,10 +686,11 @@ export function SearchToolbar(props: SearchToolbarProps) {
 									{t("searchToolbar.clearAll")}
 								</Button>
 							</div>
-							<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+							<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [@media(max-height:700px)]:py-2">
 								<Show when={filterOpen()}>
 									<Loading>
 										<SearchControlPanel
+											compactPresets={!!viewport()}
 											context={props.context}
 											filterData={props.filterData}
 											onSearch={() => {
@@ -688,8 +699,8 @@ export function SearchToolbar(props: SearchToolbarProps) {
 											}}
 											onSelectSource={props.onSelectSource}
 											presetClient={props.presetClient}
-											registerFilenameCommit={(commit) => {
-												commitFilenameDraft = commit;
+											registerFilenameDraft={(draft) => {
+												filenameDraft = draft;
 											}}
 											registerSemanticCommit={(commit) => {
 												commitSemanticDraft = commit;
@@ -706,14 +717,15 @@ export function SearchToolbar(props: SearchToolbarProps) {
 									</Loading>
 								</Show>
 							</div>
-							<div class="flex shrink-0 justify-end gap-2 border-border border-t bg-card p-3">
+							<div class="flex shrink-0 justify-end gap-2 border-border border-t bg-card p-3 in-data-[editor-viewport]:py-2">
 								<Button
 									class="min-h-11 sm:min-h-9"
+									data-apply-search=""
+									onPointerDown={(event) => filenameDraft?.holdForApply(event)}
 									onClick={applyAndCloseFilters}
 									size="sm"
-									variant="outline"
 								>
-									{t("actions.close")}
+									{t("actions.apply")}
 								</Button>
 							</div>
 						</PopoverContent>
@@ -729,7 +741,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 								value0: String(sortLabel(state())),
 							})}
 							as={Button}
-							class="min-h-11 border-input bg-card px-2.5 shadow-none sm:min-h-9 sm:w-auto sm:min-w-40 sm:justify-between sm:px-3"
+							class="min-h-11 w-11 border-input bg-card p-0 shadow-none sm:min-h-9 sm:w-auto sm:min-w-40 sm:justify-between sm:px-3"
 							size="sm"
 							variant="outline"
 						>
@@ -737,7 +749,11 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							<span class="hidden min-w-0 flex-1 truncate text-left sm:inline">
 								{sortLabel(state())}
 							</span>
-							<ChevronDown aria-hidden="true" size={13} />
+							<ChevronDown
+								aria-hidden="true"
+								class="hidden sm:block"
+								size={13}
+							/>
 						</PopoverTrigger>
 						<PopoverContent class="workspace-theme w-64! overflow-x-hidden border-border bg-popover p-2 text-popover-foreground shadow-xl data-[closed]:hidden data-[open]:animate-none">
 							<PopoverTitle class="sr-only">
@@ -891,7 +907,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 			<Show when={hasActiveFiltersBar()}>
 				<section
 					aria-label={t("searchToolbar.activeFilters")}
-					class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5"
+					class="@container/filters mt-2 flex min-w-0 flex-wrap items-center gap-1.5"
 				>
 					<Show when={activeSourceChip()}>
 						{(source) => (
@@ -913,6 +929,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						{(token) => (
 							<SearchTokenChip
 								destructive={token.destructive}
+								filename={token.key === "searchQuery"}
 								label={`${token.prefix}:${token.value}`}
 								onRemove={() => removeSingleToken(token)}
 								removable={token.removable}

@@ -1,0 +1,81 @@
+diff --git a/dist/chromium/locate.js b/dist/chromium/locate.js
+--- a/dist/chromium/locate.js
++++ b/dist/chromium/locate.js
+@@ -1176,7 +1176,7 @@
+                 return rest;
+             const id = `n${registry.reserveIds(1)}`;
+             registry.storeLocated(id, unique === undefined ? home : { ...home, unique });
+-            return { ...rest, ref: { ...node.ref, id } };
++            return { ...rest, ref: { ...node.ref, id }, registryId: home.registryId };
+         });
+         if (filtered)
+             return { nodes };
+diff --git a/dist/chromium/network.js b/dist/chromium/network.js
+--- a/dist/chromium/network.js
++++ b/dist/chromium/network.js
+@@ -1042,7 +1042,7 @@
+                 ...(postData === undefined ? {} : { postData: Buffer.from(postData).toString('base64') }),
+             });
+         };
+-        const abort = async () => {
++        const abort = async (errorReason = 'Failed') => {
+             const id = networkId ?? requestId;
+             for (const listener of this.abortListeners) {
+                 try {
+@@ -1051,7 +1051,7 @@
+                 catch {
+                 }
+             }
+-            await session.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
++            await session.send('Fetch.failRequest', { requestId, errorReason });
+         };
+         const abortOnFailure = async (cause) => {
+             if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause) || this.sessions.get(session) !== state))
+@@ -1087,6 +1087,7 @@
+             };
+             const publicRoute = {
+                 request,
++                resourceType: event.resourceType,
+                 fetch: async (...args) => {
+                     requireNoArguments('route.fetch', args);
+                     return this.upstream(session, request, event.request, route.timeoutMs);
+@@ -1104,8 +1105,7 @@
+                     return Promise.resolve();
+                 }),
+                 abort: (...args) => decide('abort', () => {
+-                    requireNoArguments('route.abort', args);
+-                    return abort();
++                    return abort(args[0]);
+                 }),
+             };
+             try {
+diff --git a/dist/chromium/page.js b/dist/chromium/page.js
+--- a/dist/chromium/page.js
++++ b/dist/chromium/page.js
+@@ -71,7 +71,25 @@
+ }
+ const CALL_SELF = 'function (...args) { return this(...args); }';
+ const GESTURE_OPS = new Set(['focus', 'blur', 'fillValue', 'commitSetValue', 'selectOption', 'setFiles', 'fireInputEvents', 'clearFiles']);
+-const READ_SEMANTICS_SOURCE = readSemanticsFunction.toString();
++// The registry lives for the document lifetime. Its finalizer must not close
++// over the first read's DOM candidates and element arrays.
++const READ_SEMANTICS_SOURCE = `(() => {
++  const makeRegistry = () => {
++    const refs = new Map();
++    refs.collected = new FinalizationRegistry(id => {
++      if (refs.get(id)?.deref() === undefined) refs.delete(id);
++    });
++    return refs;
++  };
++  const read = ${readSemanticsFunction.toString()};
++  return (element, options) => {
++    if (options.registry !== undefined) {
++      const key = Symbol.for(options.registry);
++      if (!globalThis[key]) Object.defineProperty(globalThis, key, { value: makeRegistry() });
++    }
++    return read(element, options);
++  };
++})()`;
+ const QUERY_ALL_SOURCE = `(() => {
+   const querySelectorAllDeep = ${querySelectorAllDeep.toString()};
+   const queryXPath = ${queryXPath.toString()};

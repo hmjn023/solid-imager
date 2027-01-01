@@ -1,15 +1,71 @@
 import type { JobEvent } from "@solid-imager/core/events";
 import type { JobDto } from "@solid-imager/core/jobs";
 import { t } from "@solid-imager/i18n";
-import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	useQuery,
+} from "@tanstack/solid-query";
 import { createSignal, flush } from "solid-js";
 import { assert, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { useBatchJobEvents } from "../hooks/use-batch-job-events";
-import { BatchTargetList } from "../screens/jobs/batch-target-list";
+import { useJobsQueryEvents } from "../hooks/use-jobs-query-events";
+import { jobsQueryKeys } from "../query-options/jobs-query";
+import { readQueryData } from "../shared/query-state";
+import { JobsInspector } from "../screens/jobs/jobs-inspector";
 import { JobsScreen } from "../screens/jobs-screen";
 import { JobsTable } from "../screens/jobs/jobs-table";
 import { renderComponent } from "./render-component";
+
+test.for(["error", "close"])(
+	"refreshes job status, targets and badge after reconnect without replay (%s)",
+	async (reason, { onTestFinished }) => {
+		const client = new QueryClient();
+		const disconnect = Promise.withResolvers<JobEvent[]>();
+		const stop = Promise.withResolvers<void>();
+		let connections = 0;
+		async function* stream(): AsyncIterable<JobEvent> {
+			if (connections === 1) yield* await disconnect.promise;
+			else await stop.promise;
+		}
+		const keys = [
+			jobsQueryKeys.infinite({}),
+			jobsQueryKeys.detail("batch"),
+			[...jobsQueryKeys.targets("batch"), 1],
+			[...jobsQueryKeys.all(), "badge"],
+		];
+		const load = vi.fn(async () => (connections < 2 ? "running" : "done"));
+		function Status() {
+			useJobsQueryEvents(async (signal) => {
+				connections++;
+				signal.addEventListener("abort", () => stop.resolve());
+				return stream();
+			});
+			const queries = keys.map((queryKey) =>
+				useQuery(() => ({ queryKey, queryFn: load })),
+			);
+			return <output>{queries.map((q) => readQueryData(q)).join(" ")}</output>;
+		}
+		onTestFinished(() => client.clear());
+		onTestFinished(
+			renderComponent(() => (
+				<QueryClientProvider client={client}>
+					<Status />
+				</QueryClientProvider>
+			)),
+		);
+		await expect
+			.element(page.getByText("running running running running"))
+			.toBeVisible();
+		expect(load).toHaveBeenCalledTimes(4);
+		if (reason === "error") disconnect.reject(new Error("Stream interrupted"));
+		else disconnect.resolve([]);
+		await expect.element(page.getByText("done done done done")).toBeVisible();
+		expect(connections).toBe(2);
+		expect(load).toHaveBeenCalledTimes(8);
+	},
+);
 
 test("switches active jobs without reopening the event stream", async ({
 	onTestFinished,
@@ -359,7 +415,7 @@ test.for([390, 1440])(
 	},
 );
 
-test("opens only batch targets with a media and source ID", async ({
+test("inspects legacy cancelled CCIP targets and opens only existing media", async ({
 	onTestFinished,
 }) => {
 	const client = new QueryClient();
@@ -377,12 +433,15 @@ test("opens only batch targets with a media and source ID", async ({
 	onTestFinished(
 		renderComponent(() => (
 			<QueryClientProvider client={client}>
-				<BatchTargetList
-					active={false}
-					id={crypto.randomUUID()}
+				<JobsInspector
+					job={{ ...makeJob(), status: "cancelled" }}
+					onClose={vi.fn()}
+					onDownload={vi.fn()}
+					onCancel={vi.fn()}
+					onRetry={vi.fn()}
 					buildThumbnailUrl={() => ""}
 					onOpenMedia={open}
-					load={async () => ({
+					loadTargets={async () => ({
 						total: 2,
 						items: [target, { ...target, label: "missing.png", mediaId: null }],
 					})}
@@ -391,6 +450,7 @@ test("opens only batch targets with a media and source ID", async ({
 		)),
 	);
 	await page.getByRole("button", { name: /image.png/ }).click();
+	expect(document.querySelector('[data-job-action="retry"]')).toBeNull();
 	expect(open).toHaveBeenCalledWith(target.mediaSourceId, target.mediaId);
 	await expect.element(page.getByText("missing.png")).toBeVisible();
 	await expect

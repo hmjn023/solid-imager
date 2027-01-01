@@ -260,7 +260,7 @@ it("fences stale callbacks before and after scan acknowledgement and refreshes u
 			).toBe(false);
 			await scan.persist("idle", async () => {});
 		} finally {
-			scan.stop();
+			await scan.stop();
 		}
 		expect(
 			await states.complete(oldClaim, async () => {
@@ -326,7 +326,7 @@ it("reads registration progress without renewing a fresh scan and rejects a rele
 			"Directory sync lease lost",
 		);
 	} finally {
-		scan.stop();
+		await scan.stop();
 		await db.delete(mediaSources).where(eq(mediaSources.id, sourceId));
 	}
 });

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { expect, test } from "./support/test";
 
 async function openMediaAi(page: Page, mediaType = "video") {

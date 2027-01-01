@@ -1,3 +1,9 @@
+vi.mock("@solid-imager/backend/jobs/claim-guard", () => ({
+	withClaimWrite: (_job: unknown, work: () => Promise<unknown>) => work(),
+	checkpointJob: (job: { payload: object }, patch: object) => {
+		job.payload = { ...job.payload, ...patch };
+	},
+}));
 import {
 	mkdtemp,
 	mkdir,

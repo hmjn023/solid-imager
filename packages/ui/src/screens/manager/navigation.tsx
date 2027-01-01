@@ -1,22 +1,16 @@
 import { t } from "@solid-imager/i18n";
 import ArrowDownUp from "@lucide/solid/icons/arrow-down-up";
+import Bookmark from "@lucide/solid/icons/bookmark";
 import Bot from "@lucide/solid/icons/bot";
 import CopyCheck from "@lucide/solid/icons/copy-check";
 import Folder from "@lucide/solid/icons/folder";
 import Image from "@lucide/solid/icons/image";
 import Library from "@lucide/solid/icons/library";
+import Scan from "@lucide/solid/icons/scan";
 import ScanFace from "@lucide/solid/icons/scan-face";
 import Tags from "@lucide/solid/icons/tags";
 import UserRound from "@lucide/solid/icons/user-round";
-import {
-	createEffect,
-	createMemo,
-	createSignal,
-	For,
-	onSettled,
-	Show,
-	untrack,
-} from "solid-js";
+import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { Binary, Sparkles } from "../../workspace/icons";
 import { categoryButtonClass } from "../../workspace/management-layout";
 import { MANAGER_CATEGORIES, type ManagerCategoryValue } from "./types";
@@ -36,8 +30,12 @@ function ManagerCategoryIcon(props: { value: ManagerCategoryValue }) {
 			return <UserRound aria-hidden="true" size={16} />;
 		case "characters":
 			return <ScanFace aria-hidden="true" size={16} />;
+		case "regionReview":
+			return <Scan aria-hidden="true" size={16} />;
 		case "tagging":
 			return <Bot aria-hidden="true" size={16} />;
+		case "generationPresets":
+			return <Bookmark aria-hidden="true" size={16} />;
 		case "tagDictionary":
 			return <Tags aria-hidden="true" size={16} />;
 		case "vectors":
@@ -75,13 +73,16 @@ function CategoryCountBadge(props: { count: number; active: boolean }) {
 }
 
 function CompactManagerNavigation(props: {
+	showPresets?: boolean;
 	active: ManagerCategoryValue;
 	counts?: ManagerCategoryCounts;
-	onChange: (value: ManagerCategoryValue) => void;
+	onChange: (value: ManagerCategoryValue, preview?: boolean) => void;
 }) {
-	const [selectedGroup, setSelectedGroup] = createSignal<CategoryGroup>(
-		untrack(() => groupForCategory(props.active)),
-	);
+	const selectedGroup = () => groupForCategory(props.active);
+	const last: Record<CategoryGroup, ManagerCategoryValue> = {
+		Entities: "projects",
+		Tools: "regionReview",
+	};
 	let chipsEl: HTMLDivElement | undefined;
 	const scrollActiveChipIntoView = () => {
 		const activeChip = chipsEl?.querySelector<HTMLButtonElement>(
@@ -94,7 +95,7 @@ function CompactManagerNavigation(props: {
 	createEffect(
 		() => props.active,
 		(active) => {
-			setSelectedGroup(groupForCategory(active));
+			last[groupForCategory(active)] = active;
 			queueMicrotask(scrollActiveChipIntoView);
 		},
 	);
@@ -102,34 +103,41 @@ function CompactManagerNavigation(props: {
 		scrollActiveChipIntoView();
 	});
 	const visibleCategories = createMemo(() =>
-		MANAGER_CATEGORIES.filter((category) => category.group === selectedGroup()),
+		MANAGER_CATEGORIES.filter(
+			(category) =>
+				category.group === selectedGroup() &&
+				(props.showPresets || category.value !== "generationPresets"),
+		),
 	);
 	const groupCount = (group: CategoryGroup) =>
-		MANAGER_CATEGORIES.filter((category) => category.group === group).length;
+		MANAGER_CATEGORIES.filter(
+			(category) =>
+				category.group === group &&
+				(props.showPresets || category.value !== "generationPresets"),
+		).length;
 
 	return (
 		<nav aria-label={t("navigation.managerCategories")} class="space-y-2">
 			<div class="flex items-center gap-1.5">
 				<fieldset
 					aria-label={t("manager.categoryGroupsLabel")}
-					class="m-0 inline-flex rounded-md border border-border bg-muted/60 p-0.5"
+					class="m-0 inline-flex min-w-0 flex-wrap rounded-md border border-border bg-muted/60 p-0.5"
 				>
 					<For each={["Entities", "Tools"] as const}>
 						{(group) => {
 							const isSelected = () => selectedGroup() === group;
-							const containsActive = () =>
-								groupForCategory(props.active) === group;
+
 							return (
 								<button
 									aria-pressed={isSelected() ? "true" : "false"}
-									class={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-sm px-3 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
+									class={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
 										isSelected()
 											? "bg-card text-foreground shadow-sm"
-											: containsActive()
-												? "text-primary hover:text-foreground"
-												: "text-muted-foreground hover:text-foreground"
+											: "text-muted-foreground hover:text-foreground"
 									}`}
-									onClick={() => setSelectedGroup(group)}
+									onClick={() => {
+										if (!isSelected()) props.onChange(last[group], true);
+									}}
 									type="button"
 								>
 									<span>
@@ -186,14 +194,16 @@ function CompactManagerNavigation(props: {
 }
 
 export function ManagerCategoryNavigation(props: {
+	showPresets?: boolean;
 	active: ManagerCategoryValue;
 	compact?: boolean;
 	counts?: ManagerCategoryCounts;
-	onChange: (value: ManagerCategoryValue) => void;
+	onChange: (value: ManagerCategoryValue, preview?: boolean) => void;
 }) {
 	if (props.compact) {
 		return (
 			<CompactManagerNavigation
+				showPresets={props.showPresets}
 				active={props.active}
 				counts={props.counts}
 				onChange={props.onChange}
@@ -218,7 +228,10 @@ export function ManagerCategoryNavigation(props: {
 							<div class="space-y-0.5">
 								<For
 									each={MANAGER_CATEGORIES.filter(
-										(category) => category.group === group,
+										(category) =>
+											category.group === group &&
+											(props.showPresets ||
+												category.value !== "generationPresets"),
 									)}
 								>
 									{(category) => {

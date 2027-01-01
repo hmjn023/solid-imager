@@ -1,10 +1,11 @@
 import {
 	batchTargetsSchema,
+	legacyBatchTargetType,
 	importAiStages,
 	type ImportWorkProgress,
 	type JobStatus,
 } from "@solid-imager/core/jobs";
-import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "../db";
 import { activeRuns as jobs } from "@solid-imager/db";
@@ -152,47 +153,64 @@ async function listImportStages(id: string) {
 	return types.flatMap((type) => stages.filter((stage) => stage.type === type));
 }
 
-/** Projects only safe labels and IDs. Legacy CCIP chunks expand to one row per medium. */
+// Historical jobs can store a JSON string in a JSONB column.
+function decoded(value: SQL) {
+	return sql`(CASE WHEN jsonb_typeof(${value})='string' AND pg_input_is_valid(${value}#>>'{}','jsonb') THEN (${value}#>>'{}')::jsonb ELSE ${value} END)`;
+}
+
+/** Expose fixed targets and their current stage, or read-only historical work. */
 export async function listBatchTargets(input: {
 	id: string;
 	offset: number;
 	limit: number;
 }) {
-	const payload = sql`(CASE WHEN jsonb_typeof(${jobs.payload})='string' AND pg_input_is_valid(${jobs.payload}#>>'{}','jsonb') THEN (${jobs.payload}#>>'{}')::jsonb ELSE ${jobs.payload} END)`;
-	const expanded = db
+	const [parent] = await db
 		.select({
-			childId: jobs.id,
 			type: jobs.type,
-			mediaId: sql<
-				string | null
-			>`CASE WHEN pg_input_is_valid(ids.media_id,'uuid') THEN ids.media_id::uuid END`.as(
-				"target_id",
-			),
-			label: sql<
-				string | null
-			>`CASE WHEN ${jobs.type}='import_batch_target' THEN ${payload}->>'label' END`.as(
-				"target_label",
-			),
-			skipped:
-				sql<boolean>`coalesce(${payload}->>'skipped','false') = 'true'`.as(
-					"skipped",
-				),
-			status: sql<
-				typeof jobs.$inferSelect.status | null
-			>`CASE WHEN ${jobs.status}='failed' AND jsonb_typeof(${payload}->'mediaIds')='array' THEN NULL ELSE ${jobs.status} END`.as(
-				"target_status",
-			),
+			status: jobs.status,
+			payload: decoded(sql`${jobs.payload}`),
 		})
 		.from(jobs)
-		.leftJoin(
-			sql`LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(${payload}->'mediaIds')='array' THEN ${payload}->'mediaIds'
-			ELSE jsonb_build_array(${payload}->>'mediaId') END) ids(media_id)`,
-			sql`true`,
-		)
+		.where(eq(jobs.id, input.id));
+	const legacy =
+		parent && legacyBatchTargetType(parent.type, parent.status, parent.payload);
+	const payload = decoded(sql`${jobs.payload}`);
+	const work = decoded(sql`coalesce(${jobs.payload},${jobs.result})`);
+	const mediaId = legacy ? sql`ids.media_id` : sql`${payload}->>'mediaId'`;
+	const query = db
+		.select({
+			childId: jobs.id,
+			mediaId: sql<
+				string | null
+			>`case when pg_input_is_valid(${mediaId},'uuid') then (${mediaId})::uuid end`.as(
+				"target_id",
+			),
+			label: (legacy
+				? sql<string | null>`null::text`
+				: sql<string | null>`${payload}->>'label'`
+			).as("target_label"),
+			skipped: sql<boolean>`coalesce(${payload}->>'skipped','false')='true'`.as(
+				"skipped",
+			),
+			// A failed chunk has no per-image failure information.
+			status: (legacy
+				? sql<JobStatus | null>`case when ${jobs.status}='failed' and jsonb_typeof(${work}->'mediaIds')='array' then null else ${jobs.status} end`
+				: sql<JobStatus | null>`${jobs.status}`
+			).as("target_status"),
+		})
+		.from(jobs);
+	const expanded = (
+		legacy
+			? query.innerJoin(
+					sql`lateral jsonb_array_elements_text(case when jsonb_typeof(${work}->'mediaIds')='array' then ${work}->'mediaIds' else jsonb_build_array(${work}->>'mediaId') end) ids(media_id)`,
+					sql`pg_input_is_valid(ids.media_id,'uuid')`,
+				)
+			: query
+	)
 		.where(
 			and(
 				eq(jobs.parentId, input.id),
-				sql`(${jobs.type} = 'import_batch_target' OR ids.media_id IS NOT NULL)`,
+				eq(jobs.type, legacy ?? "import_batch_target"),
 			),
 		)
 		.as("target");
@@ -219,23 +237,21 @@ export async function listBatchTargets(input: {
 				uploadReservationId: sql<
 					string | null
 				>`CASE WHEN step.type='import_upload' AND ((step.status='failed' AND EXISTS (SELECT 1 FROM active_runs root WHERE root.id=${input.id}::uuid AND root.status IN ('failed','cancelled'))) OR (step.status='pending' AND step.payload->>'awaitingFile'='true')) THEN step.id END`,
-				stage: sql<
-					string | null
-				>`CASE WHEN ${page.type}='import_batch_target' THEN step.type ELSE ${page.type} END`,
+				stage: sql<string | null>`step.type`,
 			})
 			.from(page)
 			.leftJoin(medias, sql`${medias.id}=${page.mediaId}`)
 			.leftJoin(
 				sql`LATERAL (
 			SELECT w.id,w.type,w.status,w.payload FROM active_runs w WHERE w.parent_id=${page.childId}
-			AND ${page.type}='import_batch_target' AND (w.status IN ('pending','in_progress') OR (w.status='failed' AND ${page.status}='failed'))
+			AND (w.status IN ('pending','in_progress') OR (w.status='failed' AND ${page.status}='failed'))
 			ORDER BY (w.status='in_progress') DESC, CASE w.type ${sql.join(ranks, sql` `)} ELSE 0 END,w.created_at,w.id LIMIT 1
 		) step`,
-				sql`true`,
+				legacy ? sql`false` : sql`true`,
 			)
 			.orderBy(asc(page.childId), asc(page.mediaId)),
 		db.select({ total: sql<number>`count(*)::int` }).from(expanded),
-		listImportStages(input.id),
+		legacy ? [] : listImportStages(input.id),
 	]);
 	return batchTargetsSchema.assert({
 		items,

@@ -30,13 +30,7 @@ vi.mock("@solid-imager/backend/service-registry", () => ({
 		getJobRepository: () => ({ enqueueMany: mocks.createJob }),
 	},
 }));
-vi.mock("@solid-imager/backend/jobs/tagging-jobs", () => ({
-	processBulkTaggingDispatchJob: vi.fn(),
-	processAutoTaggingJob: vi.fn(),
-}));
-vi.mock("@solid-imager/backend/jobs/ccip-jobs", () => ({
-	processBatchCcipDispatchJob: vi.fn(),
-}));
+
 vi.mock("@solid-imager/backend/services/source-transfer-job-service", () => ({
 	processSourceExportJob: vi.fn(),
 	processSourceRestoreJob: vi.fn(),

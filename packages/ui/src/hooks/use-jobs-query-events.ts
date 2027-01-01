@@ -12,28 +12,40 @@ import { useJobEvents, type JobEventStreamFactory } from "./use-job-events";
 /** Applies progress events to cached jobs and coalesces other events into query refreshes. */
 export function useJobsQueryEvents(openStream: JobEventStreamFactory) {
 	const client = useQueryClient();
-	const key = { queryKey: jobsQueryKeys.all() };
 	let disposed = false;
-	let refreshing = false;
-	let requested = false;
+	// An undefined ID refreshes all jobs. Progress only refreshes that batch's pages.
+	const refreshing = new Map<string | undefined, { dirty: boolean }>();
 	onCleanup(() => {
 		disposed = true;
 	});
-	async function refresh() {
-		requested = true;
-		if (refreshing) return;
-		refreshing = true;
+	async function refresh(targetId?: string) {
+		const current = refreshing.get(targetId);
+		if (current) {
+			current.dirty = true;
+			return;
+		}
+		const state = { dirty: true };
+		refreshing.set(targetId, state);
+		const key = {
+			queryKey:
+				targetId === undefined
+					? jobsQueryKeys.all()
+					: jobsQueryKeys.targets(targetId),
+		};
 		try {
-			await client.refetchQueries(
-				{ ...key, type: "active", fetchStatus: "fetching" },
-				{ cancelRefetch: false },
-			);
-			while (requested && !disposed) {
-				requested = false;
+			// Join an existing read first. Invalidating it directly can reuse its stale response.
+			if (client.isFetching(key)) {
+				await client.refetchQueries(
+					{ ...key, type: "active", fetchStatus: "fetching" },
+					{ cancelRefetch: false },
+				);
+			}
+			while (state.dirty && !disposed) {
+				state.dirty = false;
 				await client.invalidateQueries(key, { cancelRefetch: false });
 			}
 		} finally {
-			refreshing = false;
+			refreshing.delete(targetId);
 		}
 	}
 	async function refreshDetail(jobId: string) {
@@ -46,18 +58,21 @@ export function useJobsQueryEvents(openStream: JobEventStreamFactory) {
 		if (!disposed)
 			await client.invalidateQueries(detail, { cancelRefetch: true });
 	}
-	useJobEvents(openStream, (event) => {
-		handleRegionJobEvent(event);
-		if ("importBatchId" in event.data && event.data.importBatchId) {
-			// Child jobs are hidden from the list. The parent publishes its own progress.
-			if (event.data.jobId) void refreshDetail(event.data.jobId);
-		} else if (event.event === "job-progress" && !event.data.created) {
-			updateCachedJobProgress(client, event.data);
-			if (event.data.jobId)
-				void client.invalidateQueries(
-					{ queryKey: jobsQueryKeys.targets(event.data.jobId) },
-					{ cancelRefetch: false },
-				);
-		} else void refresh();
-	});
+	useJobEvents(
+		openStream,
+		(event) => {
+			handleRegionJobEvent(event);
+			if ("importBatchId" in event.data && event.data.importBatchId) {
+				// Child jobs are hidden from the list. The parent publishes its own progress.
+				if (event.data.jobId) void refreshDetail(event.data.jobId);
+			} else if (event.event === "job-progress" && !event.data.created) {
+				updateCachedJobProgress(client, event.data);
+				if (event.data.jobId) void refresh(event.data.jobId);
+			} else void refresh();
+		},
+		() => {
+			// Replay is bounded by both age and count. Reconcile even after a silent reconnect.
+			void refresh();
+		},
+	);
 }

@@ -66,6 +66,7 @@
     "./external-viewer": "./src/external-viewer/route.tsx",
     "./screens/danbooru": "./src/screens/danbooru-screen.tsx",
     "./screens/design-lab": "./src/screens/design-concept-screen.tsx",
+    "./screens/region-review": "./src/screens/region-review.tsx",
     "./screens/jobs": "./src/screens/jobs-screen.tsx",
     "./screens/manager": "./src/screens/manager-screen.tsx",
     "./screens/media-detail": "./src/screens/media-detail-screen.tsx",
@@ -144,12 +145,13 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
+    "@e2e-dev/core": "0.27.0-beta.2",
+    "@e2e-dev/web": "0.18.0-beta.2",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/oracles": "0.0.7",
+    "@vitest/browser-preview": "5.1.2",
     "fast-check": "5.0.1",
-    "@vitest/browser-playwright": "5.1.2",
-    "playwright": "^1.66.1",
     "typescript": "7.1.2",
     "vite": "^8.4.4",
     "vitest": "^5.1.2"

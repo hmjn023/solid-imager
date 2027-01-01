@@ -10,6 +10,7 @@ type ClipboardCopyProps = {
 	class?: string;
 	iconSize?: number;
 	compact?: boolean;
+	feedback?: "toast" | "check" | "label";
 };
 
 const DEFAULT_ICON_SIZE = 14;
@@ -59,7 +60,15 @@ function CheckIcon(props: { size?: number; class?: string }) {
 export function ClipboardCopy(props: ClipboardCopyProps) {
 	const [copied, setCopied] = createSignal(false);
 	const local = props,
-		others = omit(props, "text", "label", "class", "iconSize", "compact");
+		others = omit(
+			props,
+			"text",
+			"label",
+			"class",
+			"iconSize",
+			"compact",
+			"feedback",
+		);
 
 	const reset = debounce(() => setCopied(false), RESET_TIMEOUT);
 	const handleCopy = async (e: MouseEvent) => {
@@ -79,7 +88,8 @@ export function ClipboardCopy(props: ClipboardCopyProps) {
 		try {
 			await navigator.clipboard.writeText(local.text);
 			setCopied(true);
-			toast.success(t("clipboardCopy.copiedToClipboard"));
+			if (!local.feedback || local.feedback === "toast")
+				toast.success(t("clipboardCopy.copiedToClipboard"));
 
 			reset();
 		} catch (_error) {
@@ -105,15 +115,27 @@ export function ClipboardCopy(props: ClipboardCopyProps) {
 			>
 				{copied() ? (
 					<CheckIcon
-						class="text-success-foreground"
+						class={
+							local.feedback === "label"
+								? "text-current"
+								: "text-success-foreground"
+						}
 						size={local.iconSize || DEFAULT_ICON_SIZE}
 					/>
 				) : (
 					<CopyIcon
-						class="text-muted-foreground hover:text-foreground"
+						class={
+							local.feedback === "label"
+								? "text-current"
+								: "text-muted-foreground hover:text-foreground"
+						}
 						size={local.iconSize || DEFAULT_ICON_SIZE}
 					/>
 				)}
+				{local.feedback === "label" &&
+					(copied()
+						? t("clipboardCopy.copiedToClipboard")
+						: local.label || t("clipboardCopy.copyToClipboard"))}
 			</button>
 			<span aria-live="polite" class="sr-only">
 				{copied() ? t("clipboardCopy.copiedToClipboard") : ""}

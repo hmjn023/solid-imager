@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import { readFile } from "node:fs/promises";
 import { mediaThumbnailPath } from "@solid-imager/core/http";
 import {
@@ -197,7 +197,7 @@ test("adds, replaces and drops dialog files before upload submission", async ({
 
 test("stops sending remaining files when another client cancels the upload batch", async ({
 	page,
-	request,
+	client: request,
 	browserHealth,
 }) => {
 	const upload = apiPathPattern("media/upload");

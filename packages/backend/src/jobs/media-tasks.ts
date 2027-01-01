@@ -1,4 +1,4 @@
-import { batchedWrite } from "@solid-imager/core/jobs";
+import { automaticStages, batchedWrite } from "@solid-imager/core/jobs";
 import type { CcipVectorRecord } from "@solid-imager/application/ccip";
 import type { TaggingResponse } from "@solid-imager/core/tagging";
 import { createHash } from "node:crypto";
@@ -24,9 +24,10 @@ import {
 	TagRepository,
 } from "../db/repositories";
 import { services } from "../service-registry";
+import { executeAttempt } from "./attempt";
 import { logger } from "../logger";
 import { notifySource } from "../events/state-notifications";
-import { MediaConfigurationChangedError, transient } from "./job-retry";
+import { MediaConfigurationChangedError } from "./job-retry";
 
 export function mediaTask(kind: MediaTaskKind, config: AppConfig): MediaTask {
 	const { storage, ai } = config;
@@ -91,17 +92,18 @@ export const requestMediaProcessing: NonNullable<
 			: await request("thumbnail");
 		if (options.repairOnly) return;
 		const type = (input ?? thumbnail)?.mediaType;
-		if (type !== "image" && type !== "video") return;
-		if (config.jobs.enableAutoTagging && input) await request("tagging");
-		if (config.jobs.enableAutoCcipExtraction) await request("ccip");
-		if (config.jobs.enableAutoEmbeddingExtraction)
-			await withJobExecutor(tx, () =>
-				JobRepository.createIfUnique({
-					type: "extract_embedding_vector",
-					mediaSourceId: sourceId,
-					payload: options.refresh ? { mediaId, force: true } : { mediaId },
-				}),
-			);
+		if (!type) return;
+		for (const stage of automaticStages(config.jobs, type, !input)) {
+			if (stage.task) await request(stage.task);
+			else
+				await withJobExecutor(tx, () =>
+					JobRepository.createIfUnique({
+						type: stage.types[0],
+						mediaSourceId: sourceId,
+						payload: options.refresh ? { mediaId, force: true } : { mediaId },
+					}),
+				);
+		}
 	};
 	if (transaction !== undefined)
 		await schedule(requireJobTransaction(transaction));
@@ -219,65 +221,48 @@ export async function runMediaTask(
 	onTags?: (response: TaggingResponse) => void,
 ) {
 	const { mediaId, task } = claim.input;
-	const heartbeat = setInterval(
-		() =>
-			void states
-				.heartbeat(claim)
-				.catch((err) =>
-					logger.error({ err, mediaId }, "Media heartbeat failed"),
-				),
-		300000,
-	);
 	const output: JobOutput = {};
-	let cleanup;
-	try {
-		const current = () =>
-			mediaTask(task.kind, services.getConfigService().getConfig());
-		const matches = () =>
-			isDeepStrictEqual(mediaTaskSchema.assert(current()), task);
-		if (matches()) cleanup = await prepare(claim, output, onTags);
-		if (!matches()) {
-			await states.replaceClaim(claim, current());
-			return;
-		}
-		const write = output.write;
-		if (!write) throw new Error("Media processing produced no output");
-		const committed = await states.complete(claim, async (tx) => {
-			if (!matches()) throw new ConfigChanged();
-			await write(tx, JobRepository);
-			if (!matches()) throw new ConfigChanged();
-		});
-		if (committed) {
-			try {
-				output.afterCommit?.();
-			} catch (err) {
-				logger.warn(
-					{ err, mediaId },
-					"Failed to notify committed media output",
-				);
+	let cleanup: (() => Promise<void>) | undefined;
+	await executeAttempt({
+		heartbeat: () => states.heartbeat(claim),
+		cleanup: () => cleanup?.(),
+		execute: async () => {
+			const current = () =>
+				mediaTask(task.kind, services.getConfigService().getConfig());
+			const matches = () =>
+				isDeepStrictEqual(mediaTaskSchema.assert(current()), task);
+			if (matches()) cleanup = await prepare(claim, output, onTags);
+			if (!matches()) {
+				await states.replaceClaim(claim, current());
+				return;
 			}
-		}
-	} catch (error) {
-		if (error instanceof ConfigChanged)
-			await states.replaceClaim(
-				claim,
-				mediaTask(task.kind, services.getConfigService().getConfig()),
-			);
-		else {
-			logger.warn(
-				{ err: error, mediaId, kind: task.kind },
-				"Media processing failed",
-			);
-			await states.fail(
-				claim,
-				error instanceof Error ? error.message : String(error),
-				transient(error),
-			);
-		}
-	} finally {
-		clearInterval(heartbeat);
-		await cleanup?.();
-	}
+			const write = output.write;
+			if (!write) throw new Error("Media processing produced no output");
+			const committed = await states.complete(claim, async (tx) => {
+				if (!matches()) throw new ConfigChanged();
+				await write(tx, JobRepository);
+				if (!matches()) throw new ConfigChanged();
+			});
+			if (committed) {
+				try {
+					output.afterCommit?.();
+				} catch (err) {
+					logger.warn(
+						{ err, mediaId },
+						"Failed to notify committed media output",
+					);
+				}
+			}
+		},
+		fail: async (message, retryable, error) => {
+			if (error instanceof ConfigChanged)
+				await states.replaceClaim(
+					claim,
+					mediaTask(task.kind, services.getConfigService().getConfig()),
+				);
+			else await states.fail(claim, message, retryable);
+		},
+	});
 }
 class ConfigChanged extends Error {}
 export const mediaTasks = {

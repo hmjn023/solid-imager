@@ -8,7 +8,7 @@ import {
 import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { mediaSourceInfoSchema } from "@solid-imager/core/sources";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "./support/browser";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	getE2eRuntimeDir,
@@ -140,7 +140,7 @@ test.describe("loading and recovery", () => {
 		await expect(
 			page.getByRole("link", { name: new RegExp(E2E_PRIMARY_FILE_NAME) }),
 		).toBeVisible();
-		// Virtualization can replace the initial tiles between Playwright calls.
+		// Virtualization can replace the initial tiles between e2e calls.
 		// Read the current row and its dimensions in the same layout pass.
 		await expect
 			.poll(async () => {
@@ -512,7 +512,7 @@ test.describe("loading and recovery", () => {
 
 	test("preserves existing content offline and completes the queued search after reconnecting", async ({
 		page,
-		context,
+		session: context,
 		browserHealth,
 	}) => {
 		await page.goto("/search");

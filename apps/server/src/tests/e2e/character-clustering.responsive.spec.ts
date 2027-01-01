@@ -1,5 +1,5 @@
 import { E2E_RECORDING } from "../../../scripts/e2e-recording";
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "./support/browser";
 import { apiPathPattern } from "./support/api";
 import {
 	E2E_PRIMARY_FILE_NAME,
@@ -151,7 +151,8 @@ async function loadThroughScroll(list: Locator, count: number) {
 
 test("virtual groups and images load on scroll, stay bounded and survive comparison and reload", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	await openReview(page);
 	await expect(page.getByText("600枚", { exact: true })).toBeVisible();
 	await expect(page.getByText("(50.0%)", { exact: true })).toBeVisible();
@@ -290,7 +291,7 @@ test("virtual groups and images load on scroll, stay bounded and survive compari
 
 test("group cards open a virtual modal and thumbnails navigate to media details", async ({
 	page,
-	context,
+	session: context,
 	browserHealth,
 }) => {
 	// Reload and Back can cancel secondary queries after the image is visible.
@@ -369,7 +370,7 @@ test("group cards open a virtual modal and thumbnails navigate to media details"
 
 test("initial loading, next-page failure and offline recovery preserve the current list and filter", async ({
 	page,
-	context,
+	session: context,
 	browserHealth,
 }) => {
 	let release: () => void = () => {};
@@ -457,7 +458,10 @@ test("initial loading, next-page failure and offline recovery preserve the curre
 		noise.getByRole("link", { name: "e2e-scroll-0299.pngを開く", exact: true }),
 	).toBeVisible();
 	browserHealth.allowConsole("ERR_INTERNET_DISCONNECTED");
-	browserHealth.allowRequestFailure(/\/api\/sources\/[^/]+\/thumbnail\//);
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_INTERNET_DISCONNECTED",
+	);
 	await context.setOffline(true);
 	await filter.fill("offline filter");
 	await page.getByRole("button", { name: "絞り込む", exact: true }).click();

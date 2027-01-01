@@ -1,4 +1,4 @@
-import type { Request } from "@playwright/test";
+import type { Request } from "./browser";
 
 type ReadRequest = Pick<Request, "method" | "url">;
 

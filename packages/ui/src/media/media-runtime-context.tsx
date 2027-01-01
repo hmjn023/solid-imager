@@ -162,6 +162,18 @@ export type MediaRuntimeClient = {
 };
 
 /** Identifies the row a delete call removed; the viewer may already show another media. */
+export const GenerationRecordContext = createContext<{
+	available: () => boolean;
+	render: () => JSX.Element;
+} | null>(null);
+export type GenerationMenuRequest = {
+	media: Pick<MediaDetails, "id" | "mediaSourceId">;
+};
+
+export const GenerationMenuContext = createContext<
+	((request: GenerationMenuRequest) => void) | null
+>(null);
+
 export type DeletedMediaIdentity = Pick<MediaDetails, "id" | "mediaSourceId">;
 
 export type MediaRuntimeValue = {

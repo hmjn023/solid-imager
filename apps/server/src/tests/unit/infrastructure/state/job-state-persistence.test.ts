@@ -51,6 +51,30 @@ let database: DrizzleExecutor;
 let repositories: ReturnType<typeof createRepositories>;
 const SOURCE_ID = "11111111-1111-4111-8111-111111111111";
 
+async function addItems(parentId: string, type: string, count: number) {
+	const items = Array.from({ length: count }, () => ({
+		id: randomUUID(),
+		mediaId: randomUUID(),
+	}));
+	await database.insert(jobs).values(
+		items.map(({ id, mediaId }) => ({
+			id,
+			parentId,
+			type: "import_batch_target",
+			status: "in_progress" as const,
+			mediaSourceId: SOURCE_ID,
+			payload: { mediaId },
+		})),
+	);
+	await database.insert(jobs).values(
+		items.map(({ id, mediaId }) => ({
+			type,
+			parentId: id,
+			mediaSourceId: SOURCE_ID,
+			payload: { mediaId, importBatchId: parentId, importTargetId: id },
+		})),
+	);
+}
 describe("persisted import, attempt and batch transitions", () => {
 	beforeAll(async () => {
 		const postgresUrl = process.env.STATE_TEST_POSTGRES_URL;
@@ -310,7 +334,7 @@ describe("persisted import, attempt and batch transitions", () => {
 			},
 			{ type: "auto_tagging", status: "pending", createdAt: date(10) },
 			{
-				type: "extract_embedding_batch",
+				type: "extract_embedding_vector",
 				status: "pending",
 				createdAt: date(1),
 			},
@@ -326,7 +350,7 @@ describe("persisted import, attempt and batch transitions", () => {
 		expect(list.items.slice(5).map((job) => [job.type, job.parentId])).toEqual([
 			["auto_tagging", null],
 			["auto_tagging", parents[2].id],
-			["extract_embedding_batch", null],
+			["extract_embedding_vector", null],
 		]);
 	});
 
@@ -811,17 +835,17 @@ describe("persisted import, attempt and batch transitions", () => {
 					createdAt: date(1),
 				},
 				{ type: "extract_embedding_vector", createdAt: date(4) },
-				{ type: "extract_embedding_batch", createdAt: date(3) },
+				{ type: "extract_embedding_vector", createdAt: date(3) },
 				{
 					type: "extract_embedding_vector",
 					createdAt: date(2),
 					payload: { importBatchId: parent.id },
 				},
-				{ type: "extract_embedding_batch", createdAt: date(6) },
+				{ type: "extract_embedding_vector", createdAt: date(6) },
 			])
 			.returning();
 		const options = {
-			includeTypes: ["extract_embedding_vector", "extract_embedding_batch"],
+			includeTypes: ["extract_embedding_vector"],
 			poolLimit: 3,
 			createdBefore: date(5),
 			preferStandalone: true,
@@ -855,14 +879,7 @@ describe("persisted import, attempt and batch transitions", () => {
 					payload: { total: 25, processed: 0, failed: 0 },
 				})
 				.returning();
-			await database.insert(jobs).values(
-				Array.from({ length: 25 }, () => ({
-					type: "extract_embedding_vector",
-					parentId: parent.id,
-					mediaSourceId: SOURCE_ID,
-					payload: { mediaId: randomUUID() },
-				})),
-			);
+			await addItems(parent.id, "extract_embedding_vector", 25);
 			const claimed = await repositories.job.claimPending(slots, {
 				includeTypes: ["extract_embedding_vector"],
 				poolLimit: slots,
@@ -892,14 +909,7 @@ describe("persisted import, attempt and batch transitions", () => {
 					payload: { total: 26, processed: 0, failed: 0 },
 				})
 				.returning();
-			await database.insert(jobs).values(
-				Array.from({ length: 26 }, () => ({
-					type,
-					parentId: parent.id,
-					mediaSourceId: SOURCE_ID,
-					payload: { mediaId: randomUUID() },
-				})),
-			);
+			await addItems(parent.id, type, 26);
 			const claim = () =>
 				repo.claimPending(1, {
 					poolLimit: 1,
@@ -914,7 +924,7 @@ describe("persisted import, attempt and batch transitions", () => {
 			const items = first.map((job) => ({
 				job,
 				result: { success: true },
-				output: { progress: { processed: 1, failed: 0 } },
+				output: {},
 			}));
 			// A late write failure must roll back previously published members.
 			const broken = items.map((item, index) => ({
@@ -974,14 +984,7 @@ describe("persisted import, attempt and batch transitions", () => {
 				payload: { total: 3, processed: 0, failed: 0 },
 			})
 			.returning();
-		await database.insert(jobs).values(
-			Array.from({ length: 3 }, () => ({
-				type: "auto_tagging",
-				parentId: parent.id,
-				mediaSourceId: SOURCE_ID,
-				payload: { mediaId: randomUUID() },
-			})),
-		);
+		await addItems(parent.id, "auto_tagging", 3);
 		const claimed = await repo.claimPending(1, {
 			includeTypes: ["auto_tagging"],
 			poolLimit: 1,
@@ -997,7 +1000,7 @@ describe("persisted import, attempt and batch transitions", () => {
 		const items = claimed.map((job) => ({
 			job,
 			result: {},
-			output: { write, progress: { processed: 1, failed: 0 } },
+			output: { write },
 		}));
 		expect(await repo.finishAiBatch?.(items)).toBe(false);
 		expect(write).not.toHaveBeenCalled();
@@ -1038,191 +1041,50 @@ describe("persisted import, attempt and batch transitions", () => {
 		});
 	});
 
-	it("rolls back a parent when dispatch insertion fails", async () => {
-		await expect(
-			repositories.job.createBatch(
-				{
-					type: "bulk_tagging_parent",
-					status: "in_progress",
-					payload: { total: 0, processed: 0, failed: 0 },
-				},
-				{
-					type: "bulk_tagging_dispatch",
-					mediaSourceId: randomUUID(),
-					payload: {},
-				},
-			),
-		).rejects.toThrow();
-		expect(await database.select().from(jobs)).toEqual([]);
-	});
-
-	it("keeps retry and duplicate child progress idempotent and a terminal batch immutable", async () => {
-		const parent = await repositories.job.createBatch(
-			{
-				type: "bulk_tagging_parent",
-				status: "in_progress",
-				payload: { total: 1, processed: 0, failed: 0 },
-			},
-			{ type: "bulk_tagging_dispatch", payload: {} },
-		);
-		const child = await repositories.job.create({
-			type: "auto_tagging",
-			parentId: parent.id,
-			status: "in_progress",
-			attemptCount: 1,
-		});
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				1,
-				0,
-				1,
-				child.claimToken,
-			),
-		).toMatchObject({ processed: 0, failed: 1 });
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				1,
-				0,
-				1,
-				child.claimToken,
-			),
-		).toMatchObject({ processed: 0, failed: 1 });
-		await database
-			.update(jobs)
-			.set({ attemptCount: 2 })
-			.where(eq(jobs.id, child.id));
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				1,
-				1,
-				0,
-				child.claimToken,
-			),
-		).toBeNull();
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				2,
-				1,
-				0,
-				child.claimToken,
-			),
-		).toMatchObject({ processed: 1, failed: 0 });
-		expect(await repositories.job.finishBatch(parent.id)).toBeNull();
-		await repositories.job.finishAttempt(
-			child.id,
-			2,
-			{
-				status: "completed",
-				result: {},
-			},
-			child.claimToken,
-		);
-		const [dispatch] = await repositories.job.claimPending(1);
-		await repositories.job.finishAttempt(
-			dispatch.id,
-			1,
-			{
-				status: "completed",
-				result: {},
-			},
-			dispatch.claimToken,
-		);
-		expect(await repositories.job.findById(parent.id)).toMatchObject({
-			status: "completed",
-		});
-		expect(await repositories.job.finishBatch(parent.id)).toBeNull();
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				2,
-				0,
-				1,
-				child.claimToken,
-			),
-		).toBeNull();
-		expect(await repositories.job.finishBatch(parent.id)).toBeNull();
-		expect(await repositories.job.findById(parent.id)).toMatchObject({
-			status: "completed",
-			payload: expect.objectContaining({ processed: 1, failed: 0 }),
-		});
-	});
-
-	it("preserves contributions recorded by the previous handler before an interrupted attempt", async () => {
-		const parent = await repositories.job.create({
-			type: "bulk_tagging_parent",
-			status: "in_progress",
-			payload: { total: 1, processed: 1, failed: 0 },
-		});
-		const child = await repositories.job.create({
-			type: "auto_tagging",
-			status: "in_progress",
-			parentId: parent.id,
-			attemptCount: 2,
-			result: { parentProcessed: true },
-		});
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				2,
-				1,
-				0,
-				child.claimToken,
-			),
-		).toMatchObject({ processed: 1, failed: 0 });
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				2,
-				0,
-				1,
-				child.claimToken,
-			),
-		).toMatchObject({ processed: 0, failed: 1 });
-	});
-
 	it("reconciles cancellation of a pending child without waiting for a worker", async () => {
 		const parent = await repositories.job.create({
 			type: "bulk_tagging_parent",
 			status: "in_progress",
-			payload: { total: 1, processed: 0, failed: 0 },
+			payload: { itemized: true, total: 1, processed: 0, failed: 0 },
+		});
+		const target = await repositories.job.create({
+			type: "import_batch_target",
+			parentId: parent.id,
+			status: "in_progress",
 		});
 		const child = await repositories.job.create({
 			type: "auto_tagging",
 			status: "pending",
-			parentId: parent.id,
+			parentId: target.id,
+			payload: { importBatchId: parent.id, importTargetId: target.id },
 		});
 		expect(await call(jobsRouter.cancel, { id: child.id })).toMatchObject({
 			status: "cancelled",
 		});
 		expect(await repositories.job.findById(parent.id)).toMatchObject({
-			status: "failed",
+			status: "cancelled",
 			finishedAt: expect.any(Date),
 		});
 	});
 
-	it.each(["auto_tagging", "dispatch_bulk_tagging"])(
+	it.each(["auto_tagging", "extract_ccip_vector"])(
 		"closes the parent when recovery cancels a stale %s after a worker crash",
 		async (type) => {
 			const parent = await repositories.job.create({
 				type: "bulk_tagging_parent",
 				status: "in_progress",
-				payload: { total: 1, processed: 0, failed: 0 },
+				payload: { itemized: true, total: 1, processed: 0, failed: 0 },
+			});
+			const target = await repositories.job.create({
+				type: "import_batch_target",
+				parentId: parent.id,
+				status: "in_progress",
 			});
 			const child = await repositories.job.create({
 				type,
 				status: "in_progress",
-				parentId: parent.id,
+				parentId: target.id,
+				payload: { importBatchId: parent.id, importTargetId: target.id },
 				attemptCount: 1,
 				artifactPath: "/tmp/stale-artifact",
 			});
@@ -1245,7 +1107,7 @@ describe("persisted import, attempt and batch transitions", () => {
 			});
 			const finishedParent = await recovered.job.findById(parent.id);
 			expect(finishedParent).toMatchObject({
-				status: "failed",
+				status: "cancelled",
 				finishedAt: expect.any(Date),
 			});
 			expect(await recovered.job.requeueStaleInProgress()).toBe(0);
@@ -1559,12 +1421,18 @@ describe("persisted import, attempt and batch transitions", () => {
 		const parent = await repositories.job.create({
 			type: "bulk_tagging_parent",
 			status: "in_progress",
-			payload: { total: 1, processed: 0, failed: 0 },
+			payload: { itemized: true, total: 1, processed: 0, failed: 0 },
+		});
+		const target = await repositories.job.create({
+			type: "import_batch_target",
+			parentId: parent.id,
+			status: "in_progress",
 		});
 		const child = await repositories.job.create({
 			type: "auto_tagging",
 			status: "in_progress",
-			parentId: parent.id,
+			parentId: target.id,
+			payload: { importBatchId: parent.id, importTargetId: target.id },
 			cancelRequestedAt: new Date(0),
 			updatedAt: new Date(0),
 		});
@@ -1573,7 +1441,7 @@ describe("persisted import, attempt and batch transitions", () => {
 			.set({ leaseExpiresAt: new Date(0) })
 			.where(eq(jobs.id, child.id));
 		await client.exec(
-			`CREATE FUNCTION reject_recovered_parent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type = 'bulk_tagging_parent' AND NEW.status = 'failed' THEN RAISE EXCEPTION 'injected parent failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_recovered_parent BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION reject_recovered_parent();`,
+			`CREATE FUNCTION reject_recovered_parent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type = 'bulk_tagging_parent' AND NEW.status = 'cancelled' THEN RAISE EXCEPTION 'injected parent failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_recovered_parent BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION reject_recovered_parent();`,
 		);
 		try {
 			await expect(repositories.job.requeueStaleInProgress()).rejects.toThrow();
@@ -1622,18 +1490,10 @@ describe("persisted import, attempt and batch transitions", () => {
 		const parent = await repositories.job.create({
 			type: "bulk_tagging_parent",
 			status: "in_progress",
-			payload: { total: 2, processed: 2, failed: 0 },
+			payload: { itemized: true, total: 2, processed: 0, failed: 0 },
 		});
-		const children = await Promise.all(
-			[1, 2].map(() =>
-				repositories.job.create({
-					type: "auto_tagging",
-					status: "in_progress",
-					parentId: parent.id,
-					attemptCount: 1,
-				}),
-			),
-		);
+		await addItems(parent.id, "auto_tagging", 2);
+		const children = await repositories.job.claimPending(2);
 		await Promise.all(
 			children.map((child) =>
 				repositories.job.finishAttempt(
@@ -1654,17 +1514,13 @@ describe("persisted import, attempt and batch transitions", () => {
 	});
 
 	it("rolls back child termination when final parent persistence fails", async () => {
-		const parent = await repositories.job.createBatch(
-			{
-				type: "bulk_tagging_parent",
-				status: "in_progress",
-				payload: { total: 0, processed: 0, failed: 0 },
-			},
-			{ type: "bulk_tagging_dispatch", status: "in_progress", attemptCount: 1 },
-		);
-		const dispatch = (
-			await database.select().from(jobs).where(eq(jobs.parentId, parent.id))
-		)[0];
+		const parent = await repositories.job.create({
+			type: "bulk_tagging_parent",
+			status: "in_progress",
+			payload: { itemized: true, total: 1, processed: 0, failed: 0 },
+		});
+		await addItems(parent.id, "auto_tagging", 1);
+		const [dispatch] = await repositories.job.claimPending(1);
 		await client.exec(
 			`CREATE FUNCTION reject_parent_confirmation() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.type = 'bulk_tagging_parent' AND NEW.status = 'completed' THEN RAISE EXCEPTION 'injected parent failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_parent_confirmation BEFORE UPDATE ON jobs FOR EACH ROW EXECUTE FUNCTION reject_parent_confirmation();`,
 		);
@@ -1691,37 +1547,6 @@ describe("persisted import, attempt and batch transitions", () => {
 				"DROP TRIGGER reject_parent_confirmation ON jobs; DROP FUNCTION reject_parent_confirmation();",
 			);
 		}
-	});
-
-	it("fails ambiguous legacy chunk accounting explicitly instead of inventing a one-item contribution", async () => {
-		const parent = await repositories.job.create({
-			type: "batch_ccip_parent",
-			status: "in_progress",
-			payload: { total: 25, processed: 25, failed: 0 },
-		});
-		const child = await repositories.job.create({
-			type: "extract_ccip_vector",
-			status: "in_progress",
-			parentId: parent.id,
-			attemptCount: 2,
-			payload: { mediaIds: Array.from({ length: 25 }, () => randomUUID()) },
-			result: { parentProcessed: true },
-		});
-		expect(
-			await repositories.job.recordBatchChildOutcome(
-				parent.id,
-				child.id,
-				2,
-				25,
-				0,
-				child.claimToken,
-			),
-		).toBeNull();
-		expect(await repositories.job.findById(parent.id)).toMatchObject({
-			status: "failed",
-			error: "Legacy chunk progress requires a new batch",
-			payload: expect.objectContaining({ processed: 25, failed: 0 }),
-		});
 	});
 
 	it("rejects generic retry of parents, children and receipts without changing them", async () => {
@@ -1777,41 +1602,5 @@ describe("persisted import, attempt and batch transitions", () => {
 		} finally {
 			publish.mockRestore();
 		}
-	});
-
-	it("fails the aggregate when dispatch or payload handling fails before recording progress", async () => {
-		const parent = await repositories.job.createBatch(
-			{
-				type: "bulk_tagging_parent",
-				status: "in_progress",
-				payload: { total: 0, processed: 0, failed: 0 },
-			},
-			{
-				type: "bulk_tagging_dispatch",
-				status: "in_progress",
-				attemptCount: 1,
-				payload: {},
-			},
-		);
-		const dispatch = (
-			await database.select().from(jobs).where(eq(jobs.parentId, parent.id))
-		).find((job) => job.type === "bulk_tagging_dispatch");
-		if (!dispatch) throw new Error("Expected batch dispatch");
-		expect(
-			await repositories.job.finishAttempt(
-				dispatch.id,
-				1,
-				{
-					status: "failed",
-					error: "bad payload",
-				},
-				dispatch.claimToken,
-			),
-		).toBe("failed");
-		expect(await repositories.job.findById(parent.id)).toMatchObject({
-			status: "failed",
-			finishedAt: expect.any(Date),
-		});
-		expect(await repositories.job.finishBatch(parent.id)).toBeNull();
 	});
 });

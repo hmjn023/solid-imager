@@ -1,3 +1,4 @@
+import { isRecord } from "@solid-imager/core/utils";
 import { DrizzleTransactionManager } from "@solid-imager/backend/db/transaction-manager";
 import { retireTestJobs } from "@solid-imager/db/testing";
 import { reserveImportFiles } from "@solid-imager/backend/services/import-submission";
@@ -110,14 +111,16 @@ async function collision(count: number) {
 			throw new Error("exit after unlink");
 		});
 	try {
-		await expect(processDownloadJob(job)).rejects.toThrow("exit after unlink");
+		await expect(processDownloadJob(job, {})).rejects.toThrow(
+			"exit after unlink",
+		);
 	} finally {
 		interrupt.mockRestore();
 	}
 	register.mockReset().mockResolvedValue({ id: crypto.randomUUID() });
 	const current = await repos.job.findById(job.id);
 	if (!current) throw new Error("lost job");
-	await processDownloadJob(current);
+	await processDownloadJob(current, {});
 	return [
 		await fs.readFile(path.join(dir, register.mock.calls[0][1]), "utf8"),
 		await fs.readFile(target, "utf8"),
@@ -169,12 +172,12 @@ async function replay(autoIncrement: boolean, failQueue: boolean) {
 		file: () => Object.assign(new Blob(["ok"]), { exists: async () => true }),
 	});
 	try {
-		await expect(replayImportSubmission(job)).rejects.toThrow(
+		await expect(replayImportSubmission(job, {})).rejects.toThrow(
 			"registration interrupted",
 		);
 		const current = await repos.job.findById(job.id);
 		if (!current) throw new Error("lost job");
-		await replayImportSubmission(current);
+		await replayImportSubmission(current, {});
 		return [saveFile.mock.calls.length, upsert.mock.calls.length];
 	} finally {
 		vi.unstubAllGlobals();
@@ -516,6 +519,96 @@ oracleProperty({
 			history: { fixed: "expired" },
 			corrupt: (trace) =>
 				trace.map((entry) => ({ ...entry, value: ["new", 0, false] })),
+		},
+	],
+});
+
+import { JobWorker } from "@solid-imager/backend/jobs/job-worker";
+import { runImportSubmission } from "@solid-imager/backend/services/import-submission";
+const handoff = "missing-upload-input-handoff";
+oracleProperty({
+	id: handoff,
+	law: {
+		statement:
+			"A missing upload releases its lease without completing the target. Only a new submission can resume the same reservation.",
+		authority: "Import progress and durable retry",
+		limits: "PGlite with simulated missing files and browser submissions.",
+	},
+	owns: [
+		"packages/backend/src/services/import-submission.ts#runImportSubmission",
+		"packages/db/src/repositories/run-completion.ts#finishAttempt",
+	],
+	histories: {
+		arbitrary: fc.boolean(),
+		runs: 3,
+		fixedSeeds: [621],
+		fixed: [
+			{ name: "resubmit", history: true },
+			{ name: "cancel", history: false },
+		],
+	},
+	model: (resume) => [
+		"pending",
+		null,
+		0,
+		resume ? "completed" : "cancelled",
+		resume ? 1 : 0,
+	],
+	driver: async (resume, observe) => {
+		const job = await work("import_upload", {
+			retrySubmission: true,
+			uploadInput: {
+				name: "missing.png",
+				mime: "image/png",
+				attempt: 1,
+				expiresAt: Date.now() + 60000,
+				options: { autoIncrement: true, overwrite: false },
+			},
+		});
+		const batch = readImportBatch(job);
+		if (!batch) throw new Error("Missing batch");
+		vi.stubGlobal("Bun", { file: () => ({ exists: async () => false }) });
+		try {
+			await new JobWorker(repos.job, (job, _signal, output) =>
+				replayImportSubmission(job, output),
+			)["processJob"](job);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		const waiting = await repos.job.findById(job.id);
+		const root = await repos.job.findById(batch.importBatchId);
+		let calls = 0;
+		if (resume)
+			await runImportSubmission(
+				mediaSourceId,
+				job.id,
+				"import_upload",
+				async () => {
+					calls++;
+					return { success: true };
+				},
+			);
+		else await repos.job.requestCancellation(batch.importBatchId);
+		observe("handoff", [
+			waiting?.status,
+			waiting?.claimToken,
+			isRecord(root?.payload) ? root.payload.processed : null,
+			(await repos.job.findById(job.id))?.status,
+			calls,
+		]);
+	},
+	check: (_history, trace, model) =>
+		differs("handoff", handoff, trace[0]?.value, model) ?? pass,
+	calibrations: [
+		{
+			name: "premature completion",
+			law: handoff,
+			history: { fixed: "resubmit" },
+			corrupt: (trace) =>
+				trace.map((t) => ({
+					...t,
+					value: ["completed", null, 1, "completed", 1],
+				})),
 		},
 	],
 });

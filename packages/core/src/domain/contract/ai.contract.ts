@@ -9,6 +9,9 @@ import {
 import { fileSchema, uuidSchema } from "../shared/primitives";
 import {
 	queueRegionsSchema,
+	regionReviewQuerySchema,
+	regionReviewPageSchema,
+	approveRegionsSchema,
 	regionChangeSchema,
 	regionKindSchema,
 	regionRefSchema,
@@ -160,6 +163,39 @@ export const aiContract = {
 		)
 		.input(regionChangeSchema)
 		.output(regionSchema.array()),
+	startRegionDetection: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/detect",
+				tags: ["AI"],
+				summary: "未検出のローカル画像を対象に人物領域の一括抽出を開始",
+			}),
+		)
+		.input(type({}))
+		.output(type({ jobId: uuidSchema, total: "number.integer >= 0" })),
+	listRegionReviews: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/reviews",
+				tags: ["AI"],
+				summary: "人物領域の確認対象を取得",
+			}),
+		)
+		.input(regionReviewQuerySchema)
+		.output(regionReviewPageSchema),
+	approveRegions: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/ai/regions/approve",
+				tags: ["AI"],
+				summary: "画像の候補を登録し確認済みにする",
+			}),
+		)
+		.input(approveRegionsSchema)
+		.output(type("boolean")),
 	listRegions: oc
 		.meta(
 			openapi({

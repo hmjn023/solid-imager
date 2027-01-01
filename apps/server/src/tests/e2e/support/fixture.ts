@@ -8,6 +8,21 @@ export const E2E_SOURCE_NAME = "E2E Local Media";
 export const E2E_PRIMARY_FILE_NAME = "e2e-primary.png";
 export const E2E_SIMILAR_FILE_NAME = "e2e-similar.png";
 
+export const longNameFixtures = [
+	{
+		locale: "ja",
+		id: "77777777-7777-4777-8777-777777777777",
+		fileName:
+			"春の京都旅行_早朝の嵐山と渡月橋_桜並木に朝日が差し込む瞬間を川沿いから撮影した写真（色調補正済み）_最終版_042.png",
+	},
+	{
+		locale: "en",
+		id: "88888888-8888-4888-8888-888888888888",
+		fileName:
+			"Spring in Kyoto - Arashiyama at sunrise - CherryBlossomsAlongTheRiverAndTogetsukyoBridge_ColorCorrected_Final_042.png",
+	},
+] as const;
+
 export function getE2eRuntimeDir(): string {
 	const runtimeDir = process.env.E2E_RUNTIME_DIR;
 	if (!runtimeDir) {

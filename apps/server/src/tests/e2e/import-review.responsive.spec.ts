@@ -19,7 +19,8 @@ import { expect, test, waitForAppHydration } from "./support/test";
 
 test("import inbox previews the full image and details without changing the selection", async ({
 	page,
-}, testInfo) => {
+	testInfo,
+}) => {
 	await page.goto("/about");
 	await waitForAppHydration(page);
 	const titlePrefix =
@@ -70,17 +71,12 @@ test("import inbox previews the full image and details without changing the sele
 		if (E2E_RECORDING !== "off") {
 			await page.screenshot({
 				path: testInfo.outputPath("import-inbox.png"),
-				animations: "disabled",
 			});
 		}
 		const second = items[1];
 		await inbox.getByText(second.description, { exact: true }).click();
 		await expect(inbox.getByText("2件中1件 選択中")).toBeVisible();
-		const openPreview = inbox.getByRole("button", {
-			name: "内容を見る",
-			exact: true,
-			description: second.description,
-		});
+		const openPreview = await previewButton(inbox, second.description);
 		await openPreview.click();
 		const preview = page.getByRole("dialog", { name: "取り込みプレビュー" });
 		await expect(preview).toBeVisible();
@@ -103,7 +99,6 @@ test("import inbox previews the full image and details without changing the sele
 		if (E2E_RECORDING !== "off") {
 			await page.screenshot({
 				path: testInfo.outputPath("import-preview.png"),
-				animations: "disabled",
 			});
 		}
 		await page.keyboard.press("Escape");
@@ -214,13 +209,7 @@ test("import inbox previews Pixiv originals and ugoira through the image proxy",
 		expect(lookups).toEqual([olderAnimation.id]);
 
 		for (const [index, item] of items.entries()) {
-			await inbox
-				.getByRole("button", {
-					name: "内容を見る",
-					exact: true,
-					description: item.description ?? undefined,
-				})
-				.click();
+			await (await previewButton(inbox, item.description ?? undefined)).click();
 			const preview = page.getByRole("dialog", { name: "取り込みプレビュー" });
 			const image = preview.getByRole("img", { name: "取り込みプレビュー" });
 			await expect
@@ -330,13 +319,7 @@ test("import inbox shows Danbooru video posters and plays the original on demand
 		expect(videoRequests).toEqual([]);
 
 		for (const item of items) {
-			await inbox
-				.getByRole("button", {
-					name: "内容を見る",
-					exact: true,
-					description: item.description,
-				})
-				.click();
+			await (await previewButton(inbox, item.description)).click();
 			const preview = page.getByRole("dialog", { name: "取り込みプレビュー" });
 			const video = preview.locator("video");
 			await expect(video).toHaveAttribute("src", item.targetUrl);
@@ -361,3 +344,18 @@ test("import inbox shows Danbooru video posters and plays the original on demand
 		expect(cancel.ok()).toBe(true);
 	}
 });
+
+async function previewButton(
+	inbox: import("./support/browser").Locator,
+	description?: string,
+) {
+	const id =
+		description &&
+		(await inbox.getByText(description, { exact: true }).getAttribute("id"));
+	if (!id) throw Error("Missing preview description");
+	const button = inbox.locator(
+		`button[aria-describedby=${JSON.stringify(id)}]`,
+	);
+	await expect(button).toHaveAccessibleName("内容を見る");
+	return button;
+}

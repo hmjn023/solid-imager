@@ -9,7 +9,7 @@ import { selectManagerCategory } from "./support/manager-navigation";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page } from "./support/browser";
 import type { JobDto } from "@solid-imager/core/jobs";
 import { startCcipExtractionResponseSchema } from "@solid-imager/core/tagging";
 import {
@@ -27,7 +27,7 @@ import {
 // Queueing publishes a real SSE event even when the source has no media.
 // Keep the shared library out of the dispatcher's inference queue.
 const test = base.extend<{ emptySourceId: string }>({
-	emptySourceId: async ({ request }, use) => {
+	emptySourceId: async ({ client: request }, use) => {
 		const id = randomUUID();
 		const directory = path.join(getE2eRuntimeDir(), id);
 		await mkdir(directory);
@@ -64,8 +64,7 @@ async function navigateWorkspace(page: Page, label: string, pathname: string) {
 		await expect(page.getByRole("dialog")).toBeHidden();
 	} else {
 		await page
-			.getByRole("link", { name: label, exact: true })
-			.filter({ visible: true })
+			.getByRole("link", { name: label, exact: true, visible: true })
 			.click();
 	}
 	await expect(page).toHaveURL((url) => url.pathname === pathname);
@@ -101,7 +100,8 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 	test(`restores ${kind} batch progress after reload`, async ({
 		page,
 		browserHealth,
-	}, testInfo) => {
+		testInfo,
+	}) => {
 		browserHealth.allowRequestFailure(apiPathPattern("jobs/events"));
 		const jobId = randomUUID();
 		let releaseReconnect: () => void = () => {};
@@ -125,7 +125,7 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 		const job = activeBatchJob(
 			jobId,
 			kind === "embedding"
-				? "extract_embedding_batch"
+				? "batch_embedding_parent"
 				: kind === "ccip"
 					? "batch_ccip_parent"
 					: kind === "tagging"
@@ -231,7 +231,6 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 		if (E2E_RECORDING !== "off") {
 			await page.screenshot({
 				path: testInfo.outputPath("restored-batch-progress.png"),
-				animations: "disabled",
 			});
 		}
 		job.status =
@@ -270,7 +269,7 @@ for (const kind of ["embedding", "ccip", "tagging", "thumbnails"] as const) {
 
 test("shows another client's batch on Manager and after reload", async ({
 	page,
-	request,
+	client: request,
 	emptySourceId,
 }) => {
 	const id = randomUUID();
