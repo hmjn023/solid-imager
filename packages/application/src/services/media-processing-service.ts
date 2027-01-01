@@ -27,9 +27,13 @@ import {
 	type SourceRepository,
 	localConnectionSchema,
 } from "@solid-imager/core/sources";
-import type { TagRepository } from "@solid-imager/core/tags";
+import type {
+	TagDictionaryRepository,
+	TagRepository,
+} from "@solid-imager/core/tags";
 import {
 	DEFAULT_PROVENANCE,
+	PROVENANCE,
 	normalizeProvenance,
 	shouldOverwriteProvenance,
 } from "@solid-imager/core/shared";
@@ -48,6 +52,7 @@ export type MediaProcessingServiceDeps = {
 	characterRepo: CharacterRepository;
 	ipRepo: IIpRepository;
 	projectRepo: IProjectRepository;
+	tagDictionaryRepo?: Pick<TagDictionaryRepository, "findCharacterIps">;
 	jobRepo: RunAdmission;
 	mediaStorage: IMediaStorage;
 	logger?: ILogger;
@@ -69,6 +74,10 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 	private readonly characterRepo: CharacterRepository;
 	private readonly ipRepo: IIpRepository;
 	private readonly projectRepo: IProjectRepository;
+	private readonly tagDictionaryRepo?: Pick<
+		TagDictionaryRepository,
+		"findCharacterIps"
+	>;
 	private readonly jobRepo: RunAdmission;
 	private readonly mediaStorage: IMediaStorage;
 	private readonly supportedExtensions: MediaProcessingServiceDeps["supportedExtensions"];
@@ -84,6 +93,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 		this.characterRepo = deps.characterRepo;
 		this.ipRepo = deps.ipRepo;
 		this.projectRepo = deps.projectRepo;
+		this.tagDictionaryRepo = deps.tagDictionaryRepo;
 		this.jobRepo = deps.jobRepo;
 		this.mediaStorage = deps.mediaStorage;
 		this.supportedExtensions = deps.supportedExtensions;
@@ -238,6 +248,7 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 					name: string;
 					confidence: number | null | undefined;
 					linkedIps: Set<string>;
+					hasExplicitLinkedIps: boolean;
 					source: string;
 				}
 			>();
@@ -245,15 +256,20 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 				const name = charData.name.trim();
 				if (!name) continue;
 				const source = normalizeProvenance(charData.source);
+				const hasExplicitLinkedIps = charData.linkedIps !== undefined;
 				const existing = normalizedCharsMap.get(name);
 				if (!existing) {
 					normalizedCharsMap.set(name, {
 						name,
 						confidence: charData.confidence,
 						linkedIps: new Set(charData.linkedIps ?? []),
+						hasExplicitLinkedIps,
 						source,
 					});
 					continue;
+				}
+				if (hasExplicitLinkedIps) {
+					existing.hasExplicitLinkedIps = true;
 				}
 				for (const ipName of charData.linkedIps ?? []) {
 					existing.linkedIps.add(ipName);
@@ -348,8 +364,59 @@ class MediaProcessingServiceImpl implements IMediaProcessingService {
 				await this.characterRepo.updateIpsBulk(group, source, tx);
 			}
 
-			// Step 6: Bulk add characters to media with per-character link provenance.
+			// Step 6: Link dictionary character -> IP mappings when linkedIps was not explicitly provided.
 			const allChars = [...existingChars, ...newChars];
+			const charNamesForDictionary = normalizedChars
+				.filter((c) => !c.hasExplicitLinkedIps)
+				.map((c) => c.name);
+			if (this.tagDictionaryRepo && charNamesForDictionary.length > 0) {
+				const dictionaryIpsByChar =
+					await this.tagDictionaryRepo.findCharacterIps(
+						charNamesForDictionary,
+						tx,
+					);
+				const dictIpNames = [
+					...new Set(
+						[...dictionaryIpsByChar.values()]
+							.flat()
+							.map((name) => name.trim())
+							.filter((name) => name.length > 0),
+					),
+				];
+				if (dictIpNames.length > 0) {
+					const dictIps = await this.ipRepo.findOrCreateBulk(
+						dictIpNames,
+						PROVENANCE.DICTIONARY,
+						tx,
+					);
+					const dictIpIdByName = new Map(dictIps.map((ip) => [ip.name, ip.id]));
+					const charIdByName = new Map(allChars.map((c) => [c.name, c.id]));
+					const dictUpdates: Array<{ id: string; ipIds: string[] }> = [];
+					for (const [charName, ipNames] of dictionaryIpsByChar) {
+						const charId = charIdByName.get(charName);
+						if (!charId) continue;
+						const ipIds = [
+							...new Set(
+								ipNames
+									.map((name) => dictIpIdByName.get(name.trim()))
+									.filter((id): id is string => id !== undefined),
+							),
+						];
+						if (ipIds.length > 0) {
+							dictUpdates.push({ id: charId, ipIds });
+						}
+					}
+					if (dictUpdates.length > 0) {
+						await this.characterRepo.updateIpsBulk(
+							dictUpdates,
+							PROVENANCE.DICTIONARY,
+							tx,
+						);
+					}
+				}
+			}
+
+			// Step 7: Bulk add characters to media with per-character link provenance.
 			const charsToAddMedia = allChars.map((char) => {
 				const entry = normalizedCharsMap.get(char.name);
 				return {

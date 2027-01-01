@@ -5,8 +5,11 @@ import { isSafeRecord } from "../shared/primitives";
 const defaultHttpTools = [
 	"sources_list",
 	"media_search",
+	"media_aggregate",
 	"media_getDetails",
+	"media_batchGetDetails",
 	"tags_list",
+	"tags_dictionaryResolve",
 	"media_bulkTag",
 ] as const;
 export const viewToolTitles = {

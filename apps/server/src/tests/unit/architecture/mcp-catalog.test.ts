@@ -15,10 +15,27 @@ it("builds the catalog from feature procedures without loading the settings rout
 
 	expect(toolCatalog.get("sources_list")?.procedure).toBe(sourcesRouter.list);
 	expect(toolCatalog.get("media_search")?.procedure).toBe(mediaRouter.search);
+	expect(toolCatalog.get("media_aggregate")?.procedure).toBe(
+		mediaRouter.aggregate,
+	);
 	expect(toolCatalog.get("media_getDetails")?.procedure).toBe(
 		mediaRouter.getDetails,
 	);
+	expect(toolCatalog.get("media_batchGetDetails")?.procedure).toBe(
+		mediaRouter.batchGetDetails,
+	);
+	expect(toolCatalog.get("media_searchSimilar")?.procedure).toBe(
+		mediaRouter.searchSimilar,
+	);
+	expect(toolCatalog.get("media_searchSimilar")?.info.readOnly).toBe(true);
+	expect(toolCatalog.get("media_searchSemantic")?.procedure).toBe(
+		mediaRouter.searchSemantic,
+	);
+	expect(toolCatalog.get("media_searchSemantic")?.info.readOnly).toBe(true);
 	expect(toolCatalog.get("tags_list")?.procedure).toBe(tagsRouter.list);
+	expect(toolCatalog.get("tags_dictionaryResolve")?.procedure).toBe(
+		tagsRouter.dictionaryResolve,
+	);
 	expect(toolCatalog.get("media_bulkTag")?.procedure).toBe(mediaRouter.bulkTag);
 	expect(
 		[...toolCatalog.values()].some(({ info }) => info.group === "config"),
@@ -54,14 +71,20 @@ it("defaults HTTP and WebMCP publication lists to valid catalog tools and ignore
 	expect(defaults.http).toEqual([
 		"sources_list",
 		"media_search",
+		"media_aggregate",
 		"media_getDetails",
+		"media_batchGetDetails",
 		"tags_list",
+		"tags_dictionaryResolve",
 		"media_bulkTag",
 	]);
 	expect(defaults.web).toEqual([
 		"sources_list",
 		"media_search",
+		"media_aggregate",
+		"media_batchGetDetails",
 		"tags_list",
+		"tags_dictionaryResolve",
 		"media_bulkTag",
 		"get_current_view",
 		"open_media",

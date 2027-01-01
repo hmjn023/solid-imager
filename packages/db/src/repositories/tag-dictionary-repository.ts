@@ -341,7 +341,7 @@ async function readDictionaryJob(db: DrizzleExecutor) {
 }
 
 export function createTagDictionaryRepository(
-	db: () => DrizzleExecutor,
+	db: (tx?: unknown) => DrizzleExecutor,
 ): TagDictionaryRepository {
 	return {
 		status: () =>
@@ -484,7 +484,7 @@ export function createTagDictionaryRepository(
 
 		resolveNames: (names) => resolveDictionaryNames(db(), names),
 
-		findCharacterIps: (names) => findDictionaryCharacterIps(db(), names),
+		findCharacterIps: (names, tx) => findDictionaryCharacterIps(db(tx), names),
 
 		async listLegacy({ query, offset }) {
 			const exec = db();

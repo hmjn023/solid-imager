@@ -130,7 +130,6 @@ export const mediaContract = {
 		.input(mediaLocationSchema.merge({ viewId: uuidSchema }))
 		.output(mediaActivitySchema),
 	searchSemantic: oc
-		.meta(omitFromMcp)
 		.meta(
 			openapi({
 				method: "POST",
@@ -189,7 +188,6 @@ export const mediaContract = {
 		.output(batchMediaDetailsResponseSchema),
 
 	searchSimilar: oc
-		.meta(omitFromMcp)
 		.meta(
 			openapi({
 				method: "POST",

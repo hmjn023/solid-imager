@@ -38,6 +38,9 @@ describe("provenance policy", () => {
 			getProvenanceRank(PROVENANCE.DANBOORU),
 		);
 		expect(getProvenanceRank(PROVENANCE.DANBOORU)).toBe(
+			getProvenanceRank(PROVENANCE.DICTIONARY),
+		);
+		expect(getProvenanceRank(PROVENANCE.DANBOORU)).toBe(
 			getProvenanceRank(PROVENANCE.PIXIV),
 		);
 		expect(getProvenanceRank(PROVENANCE.DANBOORU)).toBe(
@@ -63,6 +66,10 @@ describe("provenance policy", () => {
 		expect(shouldOverwriteProvenance("user_provided", "manual")).toBe(true);
 		expect(shouldOverwriteProvenance("manual", "user_provided")).toBe(true);
 		expect(shouldOverwriteProvenance("manual", "danbooru")).toBe(false);
+		expect(shouldOverwriteProvenance("manual", "dictionary")).toBe(false);
+		expect(shouldOverwriteProvenance("AI", "dictionary")).toBe(true);
+		expect(shouldOverwriteProvenance("dictionary", "manual")).toBe(true);
+		expect(shouldOverwriteProvenance("dictionary", "AI")).toBe(false);
 		expect(shouldOverwriteProvenance("user_provided", "danbooru")).toBe(false);
 		expect(shouldOverwriteProvenance("manual", "custom_external")).toBe(false);
 		expect(shouldOverwriteProvenance("danbooru", "AI")).toBe(false);

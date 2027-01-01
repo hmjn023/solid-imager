@@ -13,14 +13,17 @@ AI生成画像などのメディアを管理する包括的なメディア管理
 
 ### MCP からメディアを操作する
 
-Web とリモート接続中の Electrobun の **Settings → MCP** で、接続先サーバーの公開候補を検索し、HTTP MCP と WebMCP の公開先を個別に選んで **Save Changes** で保存します。HTTP MCP の初期設定は次の5件（いずれも oRPC 契約から自動生成）です。
+Web とリモート接続中の Electrobun の **Settings → MCP** で、接続先サーバーの公開候補を検索し、HTTP MCP と WebMCP の公開先を個別に選んで **Save Changes** で保存します。HTTP MCP の初期設定は次の8件（いずれも oRPC 契約から自動生成）です。
 
 | ツール | 操作 |
 | --- | --- |
 | `sources_list` | 登録されているメディアソースの一覧を返します。 |
 | `media_search` | メディアソースと検索条件を指定してメディアを検索します。 |
+| `media_aggregate` | 検索条件に一致するメディア全体からタグ・キャラクター・作品のファセット件数を集計します。 |
 | `media_getDetails` | 指定したメディアの基本情報に加え、タグ・カテゴリ・作品（IP）・キャラクターなどの関連情報を取得します。 |
+| `media_batchGetDetails` | 複数のメディア詳細（既定は軽量な `generationSummary`）をリクエスト順で一括取得します。 |
 | `tags_list` | 登録済みのタグ一覧を取得します。 |
+| `tags_dictionaryResolve` | 入力したタグ・キャラクター・作品名の配列をローカルの Danbooru タグ辞書で一括解決します。 |
 | `media_bulkTag` | 複数メディアにタグを追加し、指定されたタグを削除します。 |
 
 **HTTP MCP** — MCP クライアントの接続方式に Streamable HTTP を選び、起動中の Web サーバーの URL に `/api/mcp` を付けます。本番サーバーをローカルのポート 3000 で起動した場合は `http://localhost:3000/api/mcp` です。既定ではループバックのホスト名を許可します。リバースプロキシ経由で使う場合は、サーバーの環境変数 `MCP_ALLOWED_HOSTS` に公開ホスト名を設定し、Web UI と同じアクセス制御を適用してください。
@@ -33,7 +36,7 @@ Web とリモート接続中の Electrobun の **Settings → MCP** で、接続
 
 - `open_media`: HTTP の `media_getDetails` に相当する画面操作です。対象画像とメタデータを開きます。
 - `get_current_view`: 表示中の画像、検索結果、選択状態を確認します。`limit`（最大5件）と `offset` で取得し、`next_offset` があれば次のページを取得できます。
-- `sources_list`、`media_search`、`tags_list`、`media_bulkTag` などの oRPC ツールもタブを移動せずにそのまま呼び出せます。
+- `sources_list`、`media_search`、`media_aggregate`、`media_batchGetDetails`、`tags_list`、`tags_dictionaryResolve`、`media_bulkTag` などの oRPC ツールもタブを移動せずにそのまま呼び出せます。
 
 既存の画面随伴ツールは操作の開始・完了・失敗を通知します。ダイアログや Settings を開いている場合、画面を切り替える操作は編集を保護するため実行せず理由を返します。HTTP MCP は画面を遷移させません。
 

@@ -188,6 +188,7 @@ export type TagDictionaryRepository = {
 	) => Promise<TagDictionaryResolveResult>;
 	findCharacterIps: (
 		names: readonly string[],
+		tx?: unknown,
 	) => Promise<ReadonlyMap<string, string[]>>;
 	listLegacy: (
 		input: typeof tagDictionaryLegacySearchSchema.infer,

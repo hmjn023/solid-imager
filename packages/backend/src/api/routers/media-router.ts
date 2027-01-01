@@ -49,6 +49,8 @@ const os = implement({
 	...mediaContract,
 	aggregate: mediaContract.aggregate.meta(readOnlyIdempotent),
 	batchGetDetails: mediaContract.batchGetDetails.meta(readOnlyIdempotent),
+	searchSemantic: mediaContract.searchSemantic.meta(readOnlyIdempotent),
+	searchSimilar: mediaContract.searchSimilar.meta(readOnlyIdempotent),
 }).$context<ResponseHeadersHandlerPluginContext & { headers?: Headers }>();
 
 function requestHeaders(input?: Record<string, string | undefined>) {

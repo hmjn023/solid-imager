@@ -1,11 +1,17 @@
 import { DictionarySnapshotChangedError } from "../jobs/job-retry";
 import type { Job } from "@solid-imager/core/jobs";
+import { PROVENANCE } from "@solid-imager/core/shared";
 import {
 	canonicalTagName,
 	tagDictionaryJobPayloadSchema,
 	type TagDictionarySource,
 } from "@solid-imager/core/tags";
-import { JobRepository, TagDictionaryRepository } from "../db/repositories";
+import {
+	DrizzleCharacterRepository,
+	IpRepository,
+	JobRepository,
+	TagDictionaryRepository,
+} from "../db/repositories";
 import { notifyJob } from "../events/state-notifications";
 import { logger } from "../logger";
 import { services } from "../service-registry";
@@ -194,6 +200,8 @@ export async function processTagDictionaryRefresh(job: Job) {
 					attempt,
 				),
 			);
+			if (!(await isCurrentAttempt())) return;
+			await syncExistingCharacterIpsFromDictionary();
 		}))
 	)
 		return;
@@ -202,6 +210,55 @@ export async function processTagDictionaryRefresh(job: Job) {
 			causes,
 			`Tag dictionary refresh failed: ${failures.join(", ")}`,
 		);
+}
+
+/** Link existing library characters to dictionary IPs without overwriting manual links or touching media_ips. */
+export async function syncExistingCharacterIpsFromDictionary(): Promise<void> {
+	const existingCharacters = await DrizzleCharacterRepository.findAll();
+	if (existingCharacters.length === 0) return;
+
+	const charNames = existingCharacters.map((char) => char.name);
+	const dictionaryIpsByChar =
+		await TagDictionaryRepository.findCharacterIps(charNames);
+	if (dictionaryIpsByChar.size === 0) return;
+
+	const allIpNames = [
+		...new Set(
+			[...dictionaryIpsByChar.values()]
+				.flat()
+				.map((name) => name.trim())
+				.filter((name) => name.length > 0),
+		),
+	];
+	if (allIpNames.length === 0) return;
+
+	const allIps = await IpRepository.findOrCreateBulk(
+		allIpNames,
+		PROVENANCE.DICTIONARY,
+	);
+	const ipIdByName = new Map(allIps.map((ip) => [ip.name, ip.id]));
+
+	const updates: Array<{ id: string; ipIds: string[] }> = [];
+	for (const char of existingCharacters) {
+		const dictIpNames = dictionaryIpsByChar.get(char.name);
+		if (!dictIpNames?.length) continue;
+		const ipIds = [
+			...new Set(
+				dictIpNames
+					.map((name) => ipIdByName.get(name.trim()))
+					.filter((id): id is string => id !== undefined),
+			),
+		];
+		if (ipIds.length > 0) {
+			updates.push({ id: char.id, ipIds });
+		}
+	}
+	if (updates.length > 0) {
+		await DrizzleCharacterRepository.updateIpsBulk(
+			updates,
+			PROVENANCE.DICTIONARY,
+		);
+	}
 }
 
 export async function getTagDictionaryDetail(input: string) {

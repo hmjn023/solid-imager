@@ -54,10 +54,13 @@ test("HTTP MCP and default WebMCP expose oRPC tools that edit the same media tag
 	expect(init.serverInfo.name).toBe("solid-imager");
 	const list = await rpc(request, "tools/list", {});
 	const names = [
+		"media_aggregate",
+		"media_batchGetDetails",
 		"media_bulkTag",
 		"media_getDetails",
 		"media_search",
 		"sources_list",
+		"tags_dictionaryResolve",
 		"tags_list",
 	];
 	expect(list.tools.map((tool: { name: string }) => tool.name).sort()).toEqual(

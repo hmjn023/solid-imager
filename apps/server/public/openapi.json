@@ -2651,7 +2651,7 @@
       "post": {
         "operationId": "sources.enqueueExport",
         "summary": "メディアソースのエクスポート開始",
-        "description": "指定したメディアソースのデータをNDJSONまたはtar形式で出力するバックグラウンドジョブを開始します。tar形式では画像を含めることもできます。",
+        "description": "指定したメディアソースのデータをNDJSONまたはtar形式で出力するバックグラウンドジョブを開始します。includeImagesは既定でfalse（メタデータのみ）です。scopeを指定すると出力対象をメディアID配列（mediaIds、最大50000件、空配列は0件出力）または検索条件（search、指定ソース内のみ対象、0件一致は0件出力）に限定できます。provenanceを指定すると各メディアのtags/characters/ipsリンクを出自（source）で絞り込みます。",
         "tags": [
           "Media Sources"
         ],
@@ -2685,6 +2685,98 @@
                       "tar"
                     ],
                     "default": "ndjson"
+                  },
+                  "provenance": {
+                    "type": "object",
+                    "properties": {
+                      "characters": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "ips": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "sources": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "tags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "scope": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "condition": {
+                            "$ref": "#/components/schemas/searchGroup"
+                          },
+                          "type": {
+                            "type": "string",
+                            "const": "search"
+                          }
+                        },
+                        "required": [
+                          "condition",
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "mediaIds": {
+                            "type": "array",
+                            "maxItems": 50000,
+                            "items": {
+                              "type": "string",
+                              "description": "a UUID",
+                              "format": "uuid",
+                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                            }
+                          },
+                          "type": {
+                            "type": "string",
+                            "const": "mediaIds"
+                          }
+                        },
+                        "required": [
+                          "mediaIds",
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "const": "all"
+                          }
+                        },
+                        "required": [
+                          "type"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 }
               }
@@ -3740,6 +3832,180 @@
         }
       }
     },
+    "/tags/dictionary/resolve": {
+      "post": {
+        "operationId": "tags.dictionaryResolve",
+        "summary": "Danbooruタグ辞書の一括解決",
+        "description": "複数のタグ名をローカルのDanbooruタグ辞書だけで一括解決し、入力順・1対1対応で結果（matched / ambiguous / not_found）を返します。Wiki本文の取得やDanbooru HTTP APIへのフォールバックは行いません。1リクエストあたり最大500件まで指定できます。それ以上の件数は500件ごとに分割して呼び出してください。",
+        "tags": [
+          "Tags"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "names": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "names"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "input": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "const": "ambiguous"
+                              }
+                            },
+                            "required": [
+                              "candidates",
+                              "input",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "entry": {
+                                "type": "object",
+                                "properties": {
+                                  "attributes": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "category": {
+                                    "type": "number",
+                                    "enum": [
+                                      0,
+                                      1,
+                                      3,
+                                      4,
+                                      5
+                                    ]
+                                  },
+                                  "japanese": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "postCount": {
+                                    "type": "integer",
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "attributes",
+                                  "category",
+                                  "japanese",
+                                  "name",
+                                  "postCount"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "input": {
+                                "type": "string"
+                              },
+                              "matchKind": {
+                                "type": "string",
+                                "enum": [
+                                  "alias",
+                                  "exact",
+                                  "japanese",
+                                  "wiki"
+                                ]
+                              },
+                              "status": {
+                                "type": "string",
+                                "const": "matched"
+                              }
+                            },
+                            "required": [
+                              "entry",
+                              "input",
+                              "matchKind",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "input": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "const": "not_found"
+                              }
+                            },
+                            "required": [
+                              "input",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tags/dictionary/status": {
       "get": {
         "operationId": "tags.dictionaryStatus",
@@ -3822,6 +4088,7 @@
                             "type": "string",
                             "enum": [
                               "attributes",
+                              "character_ips",
                               "tags",
                               "wiki"
                             ]
@@ -4034,9 +4301,43 @@
       "get": {
         "operationId": "tags.list",
         "summary": "タグ一覧取得",
-        "description": "登録済みのタグを一覧で取得します。",
+        "description": "登録済みのタグを一覧で取得します。query（部分一致）、limit（1〜1000）、offsetを指定して絞り込みやページングが可能です。省略時は全件を返します。",
         "tags": [
           "Tags"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "type": "integer",
+              "maximum": 1000000,
+              "minimum": 0
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
         ],
         "responses": {
           "200": {
@@ -5837,6 +6138,1356 @@
                   "required": [
                     "media",
                     "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/aggregate": {
+      "post": {
+        "operationId": "media.aggregate",
+        "summary": "検索結果のファセット集計",
+        "description": "media.search と同じ sourceId / condition（SearchGroup）に一致するメディア集合全体を対象に、ページングに依存せずタグ・キャラクター・作品の件数を集計します。対象メディアの抽出規則は media.search に準拠し（criterion に sources を指定した場合はメディア直接リンクの source で絞り込みます）、各ファセットの件数は media.getDetails と同じメディア直接リンク（media_tags / media_characters / media_ips）を単一スナップショットで集計します。limit は各ファセットの上位件数上限（最大 200）で、totalDistinct / truncated / unassignedMediaCount / bySource を返します。",
+        "tags": [
+          "Media"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "condition": {
+                    "$ref": "#/components/schemas/searchGroup"
+                  },
+                  "include": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "characters",
+                        "ips",
+                        "tags"
+                      ]
+                    }
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "default": 50
+                  },
+                  "sourceId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "tagTypes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "negative",
+                        "positive"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "totalMedia": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    },
+                    "characters": {
+                      "type": "object",
+                      "properties": {
+                        "bySource": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "linkCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "mediaCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "source": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "linkCount",
+                              "mediaCount",
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bySource": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "linkCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "mediaCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "source": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "linkCount",
+                                    "mediaCount",
+                                    "source"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "id": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "linkCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "mediaCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "bySource",
+                              "id",
+                              "linkCount",
+                              "mediaCount",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "totalDistinct": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "totalLinks": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "unassignedMediaCount": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "bySource",
+                        "items",
+                        "totalDistinct",
+                        "totalLinks",
+                        "truncated",
+                        "unassignedMediaCount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "ips": {
+                      "type": "object",
+                      "properties": {
+                        "bySource": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "linkCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "mediaCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "source": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "linkCount",
+                              "mediaCount",
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bySource": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "linkCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "mediaCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "source": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "linkCount",
+                                    "mediaCount",
+                                    "source"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "id": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "linkCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "mediaCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "bySource",
+                              "id",
+                              "linkCount",
+                              "mediaCount",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "totalDistinct": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "totalLinks": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "unassignedMediaCount": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "bySource",
+                        "items",
+                        "totalDistinct",
+                        "totalLinks",
+                        "truncated",
+                        "unassignedMediaCount"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "tags": {
+                      "type": "object",
+                      "properties": {
+                        "bySource": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "linkCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "mediaCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "source": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "linkCount",
+                              "mediaCount",
+                              "source"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "bySource": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "linkCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "mediaCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "source": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "linkCount",
+                                    "mediaCount",
+                                    "source"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "byType": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "linkCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "mediaCount": {
+                                      "type": "integer",
+                                      "maximum": 9007199254740991,
+                                      "minimum": 0
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "negative",
+                                        "positive"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "linkCount",
+                                    "mediaCount",
+                                    "type"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "id": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "linkCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "mediaCount": {
+                                "type": "integer",
+                                "maximum": 9007199254740991,
+                                "minimum": 0
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "bySource",
+                              "byType",
+                              "id",
+                              "linkCount",
+                              "mediaCount",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "totalDistinct": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "totalLinks": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "unassignedMediaCount": {
+                          "type": "integer",
+                          "maximum": 9007199254740991,
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "bySource",
+                        "items",
+                        "totalDistinct",
+                        "totalLinks",
+                        "truncated",
+                        "unassignedMediaCount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "totalMedia"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/details/batch": {
+      "post": {
+        "operationId": "media.batchGetDetails",
+        "summary": "メディア詳細の一括取得",
+        "description": "最大 100 件の (sourceId, mediaId) ペアについて、リクエスト順と1対1対応で DB に保存済みの詳細情報を一括取得します。原本画像・サムネイルのバイナリは返さず、ファイルからの遅延メタデータ抽出（書き込み）も行いません。別のソースに属するメディアは source_mismatch として返し、データを漏らしません。既定では重い workflow / metadata を除いた generationSummary を返し、必要な場合のみ include に generationInfo を指定します。",
+        "tags": [
+          "Media"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "mediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "sourceId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "mediaId",
+                        "sourceId"
+                      ]
+                    }
+                  },
+                  "include": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "activity",
+                        "authors",
+                        "characters",
+                        "generationInfo",
+                        "generationSummary",
+                        "ips",
+                        "tags",
+                        "urls"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "items"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "media": {
+                                "type": "object",
+                                "properties": {
+                                  "createdAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "x-native-type": "date"
+                                  },
+                                  "description": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "fileName": {
+                                    "type": "string"
+                                  },
+                                  "filePath": {
+                                    "type": "string"
+                                  },
+                                  "fileSize": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "height": {
+                                    "type": "number"
+                                  },
+                                  "id": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  },
+                                  "indexedAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "x-native-type": "date"
+                                  },
+                                  "mediaSourceId": {
+                                    "type": "string",
+                                    "description": "a UUID",
+                                    "format": "uuid",
+                                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                  },
+                                  "mediaType": {
+                                    "type": "string",
+                                    "enum": [
+                                      "audio",
+                                      "image",
+                                      "video"
+                                    ]
+                                  },
+                                  "modifiedAt": {
+                                    "type": "string",
+                                    "format": "date-time",
+                                    "x-native-type": "date"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "active",
+                                      "archived",
+                                      "deleted"
+                                    ]
+                                  },
+                                  "width": {
+                                    "type": "number"
+                                  },
+                                  "activity": {
+                                    "type": "object",
+                                    "properties": {
+                                      "favorite": {
+                                        "type": "boolean"
+                                      },
+                                      "lastViewedAt": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "x-native-type": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "rating": {
+                                        "type": "integer",
+                                        "maximum": 5,
+                                        "minimum": 0
+                                      },
+                                      "viewCount": {
+                                        "type": "integer",
+                                        "maximum": 9007199254740991,
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "required": [
+                                      "favorite",
+                                      "lastViewedAt",
+                                      "rating",
+                                      "viewCount"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "authors": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "accountId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "createdAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "name": {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        "updatedAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "accounts": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "accountId": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "authorId": {
+                                                "type": "string",
+                                                "description": "a UUID",
+                                                "format": "uuid",
+                                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                              },
+                                              "createdAt": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "x-native-type": "date"
+                                              },
+                                              "displayName": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "id": {
+                                                "type": "string",
+                                                "description": "a UUID",
+                                                "format": "uuid",
+                                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                              },
+                                              "observedAt": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "x-native-type": "date"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "platform": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "danbooru",
+                                                      "pixiv",
+                                                      "pixiv-fanbox",
+                                                      "twitter"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "profileUrl": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "format": "uri"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "remoteId": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string"
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "updatedAt": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "x-native-type": "date"
+                                              }
+                                            },
+                                            "required": [
+                                              "accountId",
+                                              "authorId",
+                                              "createdAt",
+                                              "displayName",
+                                              "id",
+                                              "observedAt",
+                                              "platform",
+                                              "profileUrl",
+                                              "remoteId",
+                                              "updatedAt"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "accountId",
+                                        "createdAt",
+                                        "id",
+                                        "name",
+                                        "updatedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "characters": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "createdAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "source": {
+                                          "type": "string"
+                                        },
+                                        "updatedAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "aliases": {},
+                                        "confidence": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "linkSource": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "createdAt",
+                                        "description",
+                                        "id",
+                                        "name",
+                                        "source",
+                                        "updatedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "generationInfo": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "aiGenerated": {
+                                            "type": "boolean"
+                                          },
+                                          "cfgScale": {
+                                            "type": "number"
+                                          },
+                                          "embeddings": {},
+                                          "hypernetworks": {},
+                                          "loras": {},
+                                          "mediaId": {
+                                            "type": "string",
+                                            "description": "a UUID",
+                                            "format": "uuid",
+                                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                          },
+                                          "metadata": {},
+                                          "modelName": {
+                                            "type": "string"
+                                          },
+                                          "negativePrompt": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "prompt": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "seed": {
+                                            "type": "number"
+                                          },
+                                          "steps": {
+                                            "type": "number"
+                                          },
+                                          "vae": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "workflow": {}
+                                        },
+                                        "required": [
+                                          "aiGenerated",
+                                          "cfgScale",
+                                          "mediaId",
+                                          "modelName",
+                                          "negativePrompt",
+                                          "prompt",
+                                          "seed",
+                                          "steps",
+                                          "vae"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "generationSummary": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "aiGenerated": {
+                                            "type": "boolean"
+                                          },
+                                          "cfgScale": {
+                                            "type": "number"
+                                          },
+                                          "embeddings": {},
+                                          "hypernetworks": {},
+                                          "loras": {},
+                                          "mediaId": {
+                                            "type": "string",
+                                            "description": "a UUID",
+                                            "format": "uuid",
+                                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                          },
+                                          "modelName": {
+                                            "type": "string"
+                                          },
+                                          "negativePrompt": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "prompt": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "seed": {
+                                            "type": "number"
+                                          },
+                                          "steps": {
+                                            "type": "number"
+                                          },
+                                          "vae": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "aiGenerated",
+                                          "cfgScale",
+                                          "mediaId",
+                                          "modelName",
+                                          "negativePrompt",
+                                          "prompt",
+                                          "seed",
+                                          "steps",
+                                          "vae"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "ips": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "createdAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "source": {
+                                          "type": "string"
+                                        },
+                                        "updatedAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "confidence": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "linkSource": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "createdAt",
+                                        "description",
+                                        "id",
+                                        "name",
+                                        "source",
+                                        "updatedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "tags": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "attribute": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "color": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "createdAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "description": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "source": {
+                                          "type": "string"
+                                        },
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "negative",
+                                            "positive"
+                                          ]
+                                        },
+                                        "updatedAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "authorId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "description": "a UUID",
+                                              "format": "uuid",
+                                              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "confidence": {
+                                          "anyOf": [
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "attribute",
+                                        "color",
+                                        "createdAt",
+                                        "description",
+                                        "id",
+                                        "name",
+                                        "source",
+                                        "type",
+                                        "updatedAt"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "urls": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "createdAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "mediaId": {
+                                          "type": "string",
+                                          "description": "a UUID",
+                                          "format": "uuid",
+                                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                        },
+                                        "updatedAt": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "x-native-type": "date"
+                                        },
+                                        "url": {
+                                          "type": "string",
+                                          "format": "uri"
+                                        }
+                                      },
+                                      "required": [
+                                        "createdAt",
+                                        "id",
+                                        "mediaId",
+                                        "updatedAt",
+                                        "url"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "createdAt",
+                                  "description",
+                                  "fileName",
+                                  "filePath",
+                                  "fileSize",
+                                  "height",
+                                  "id",
+                                  "indexedAt",
+                                  "mediaSourceId",
+                                  "mediaType",
+                                  "modifiedAt",
+                                  "status",
+                                  "width"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "mediaId": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "sourceId": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "const": "found"
+                              }
+                            },
+                            "required": [
+                              "media",
+                              "mediaId",
+                              "sourceId",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "mediaId": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "sourceId": {
+                                "type": "string",
+                                "description": "a UUID",
+                                "format": "uuid",
+                                "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "not_found",
+                                  "source_mismatch"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "mediaId",
+                              "sourceId",
+                              "status"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "results"
                   ],
                   "additionalProperties": false
                 }
@@ -9643,1101 +11294,6 @@
                   },
                   "required": [
                     "items",
-                    "success"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/sources": {
-      "get": {
-        "operationId": "tools.list_sources",
-        "description": "List registered media sources and their IDs. Use path to check whether a local directory is already registered. Use nextOffset to fetch the next page.",
-        "tags": [
-          "Media Tools"
-        ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "schema": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "default": 0
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "in": "query",
-            "name": "path",
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "nextOffset": {
-                      "anyOf": [
-                        {
-                          "type": "integer",
-                          "maximum": 9007199254740991,
-                          "minimum": 0
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "sources": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "local",
-                              "s3",
-                              "sftp"
-                            ]
-                          },
-                          "directory": {
-                            "type": "string",
-                            "minLength": 1
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "type"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "total": {
-                      "type": "integer",
-                      "maximum": 9007199254740991,
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "nextOffset",
-                    "sources",
-                    "total"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/sources/local": {
-      "post": {
-        "operationId": "tools.create_local_source",
-        "description": "Register a local directory on the server as a media source and schedule file monitoring and the initial scan. Check the path with list_sources first to avoid duplicate registrations.",
-        "tags": [
-          "Media Tools"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string"
-                  },
-                  "path": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "description": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "default": null
-                  }
-                },
-                "required": [
-                  "name",
-                  "path"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "scan": {
-                      "type": "string",
-                      "const": "scheduled"
-                    },
-                    "source": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "description": "a UUID",
-                          "format": "uuid",
-                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                        },
-                        "name": {
-                          "type": "string"
-                        },
-                        "type": {
-                          "type": "string",
-                          "const": "local"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "name",
-                        "type"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "scan",
-                    "source"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/media/search": {
-      "post": {
-        "operationId": "tools.search_media",
-        "description": "Search the media library by keyword or tag. Omit the filters to browse the newest media. Each result includes a thumbnail URL. Pass mediaSourceId as sourceId and id as mediaId to get details or edit tags.",
-        "tags": [
-          "Media Tools"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "limit": {
-                    "type": "integer",
-                    "maximum": 100,
-                    "minimum": 1,
-                    "default": 20
-                  },
-                  "offset": {
-                    "type": "integer",
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "default": 0
-                  },
-                  "query": {
-                    "type": "string",
-                    "default": ""
-                  },
-                  "sourceId": {
-                    "type": "string",
-                    "description": "a UUID",
-                    "format": "uuid",
-                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                  },
-                  "tags": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "media": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "fileName": {
-                            "type": "string"
-                          },
-                          "height": {
-                            "type": "number"
-                          },
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "mediaSourceId": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "mediaType": {
-                            "type": "string",
-                            "enum": [
-                              "audio",
-                              "image",
-                              "video"
-                            ]
-                          },
-                          "thumbnailUrl": {
-                            "type": "string",
-                            "pattern": "^[Hh][Tt]{2}[Pp][Ss]?:\\/\\/[^\\x00- \\x7f]*$",
-                            "format": "uri"
-                          },
-                          "width": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "fileName",
-                          "height",
-                          "id",
-                          "mediaSourceId",
-                          "mediaType",
-                          "thumbnailUrl",
-                          "width"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "total": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "media",
-                    "total"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/media/search/similar": {
-      "post": {
-        "operationId": "tools.search_similar_media",
-        "description": "Find visually similar media using anchorMediaId. CCIP matches character identity; EmbeddingGemma 2 matches general visual similarity. Returns thumbnail URLs and cosine distances, with the closest matches first.",
-        "tags": [
-          "Media Tools"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "anchorMediaId": {
-                    "type": "string",
-                    "description": "a UUID",
-                    "format": "uuid",
-                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                  },
-                  "anchorRegionId": {
-                    "type": "string",
-                    "description": "a UUID",
-                    "format": "uuid",
-                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                  },
-                  "limit": {
-                    "type": "integer",
-                    "maximum": 200,
-                    "minimum": 1,
-                    "default": 20
-                  },
-                  "mediaSourceId": {
-                    "type": "string",
-                    "description": "a UUID",
-                    "format": "uuid",
-                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                  },
-                  "model": {
-                    "type": "string",
-                    "enum": [
-                      "ccip",
-                      "embeddinggemma2"
-                    ],
-                    "default": "ccip"
-                  },
-                  "offset": {
-                    "type": "integer",
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "default": 0
-                  },
-                  "scope": {
-                    "type": "string",
-                    "enum": [
-                      "all",
-                      "crop",
-                      "media"
-                    ]
-                  },
-                  "topK": {
-                    "type": "integer",
-                    "maximum": 9007199254740991,
-                    "minimum": 1,
-                    "default": 1000
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "media": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "cosineDistance": {
-                            "type": "number"
-                          },
-                          "fileName": {
-                            "type": "string"
-                          },
-                          "height": {
-                            "type": "number"
-                          },
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "mediaSourceId": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "mediaType": {
-                            "type": "string",
-                            "enum": [
-                              "audio",
-                              "image",
-                              "video"
-                            ]
-                          },
-                          "thumbnailUrl": {
-                            "type": "string",
-                            "pattern": "^[Hh][Tt]{2}[Pp][Ss]?:\\/\\/[^\\x00- \\x7f]*$",
-                            "format": "uri"
-                          },
-                          "width": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "cosineDistance",
-                          "fileName",
-                          "height",
-                          "id",
-                          "mediaSourceId",
-                          "mediaType",
-                          "thumbnailUrl",
-                          "width"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "total": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "media",
-                    "total"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/media/search/semantic": {
-      "post": {
-        "operationId": "tools.search_semantic_media",
-        "description": "Find indexed images and videos from a natural-language description using EmbeddingGemma 2. Returns thumbnail URLs and cosine distances, with the closest matches first.",
-        "tags": [
-          "Media Tools"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "text": {
-                    "type": "string"
-                  },
-                  "limit": {
-                    "type": "integer",
-                    "maximum": 200,
-                    "minimum": 1,
-                    "default": 20
-                  },
-                  "mediaSourceId": {
-                    "type": "string",
-                    "description": "a UUID",
-                    "format": "uuid",
-                    "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                  },
-                  "offset": {
-                    "type": "integer",
-                    "maximum": 9007199254740991,
-                    "minimum": 0,
-                    "default": 0
-                  },
-                  "topK": {
-                    "type": "integer",
-                    "maximum": 9007199254740991,
-                    "minimum": 1,
-                    "default": 1000
-                  }
-                },
-                "required": [
-                  "text"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "media": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "cosineDistance": {
-                            "type": "number"
-                          },
-                          "fileName": {
-                            "type": "string"
-                          },
-                          "height": {
-                            "type": "number"
-                          },
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "mediaSourceId": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "mediaType": {
-                            "type": "string",
-                            "enum": [
-                              "audio",
-                              "image",
-                              "video"
-                            ]
-                          },
-                          "thumbnailUrl": {
-                            "type": "string",
-                            "pattern": "^[Hh][Tt]{2}[Pp][Ss]?:\\/\\/[^\\x00- \\x7f]*$",
-                            "format": "uri"
-                          },
-                          "width": {
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "cosineDistance",
-                          "fileName",
-                          "height",
-                          "id",
-                          "mediaSourceId",
-                          "mediaType",
-                          "thumbnailUrl",
-                          "width"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "total": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "media",
-                    "total"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/sources/{sourceId}/media/{mediaId}/details": {
-      "get": {
-        "operationId": "tools.get_media_details",
-        "description": "Get a media item's thumbnail and original content URLs, metadata, generation parameters, authors, characters, IPs and assigned tags.",
-        "tags": [
-          "Media Tools"
-        ],
-        "parameters": [
-          {
-            "in": "path",
-            "required": true,
-            "name": "sourceId",
-            "schema": {
-              "type": "string",
-              "description": "a UUID",
-              "format": "uuid",
-              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-            }
-          },
-          {
-            "in": "path",
-            "required": true,
-            "name": "mediaId",
-            "schema": {
-              "type": "string",
-              "description": "a UUID",
-              "format": "uuid",
-              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "authors": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "name": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "characters": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "name": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "contentUrl": {
-                      "type": "string",
-                      "pattern": "^[Hh][Tt]{2}[Pp][Ss]?:\\/\\/[^\\x00- \\x7f]*$",
-                      "format": "uri"
-                    },
-                    "createdAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "x-native-type": "date"
-                    },
-                    "description": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "fileName": {
-                      "type": "string"
-                    },
-                    "fileSize": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "generationInfo": {
-                      "anyOf": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "aiGenerated": {
-                              "type": "boolean"
-                            },
-                            "cfgScale": {
-                              "type": "number"
-                            },
-                            "modelName": {
-                              "type": "string"
-                            },
-                            "negativePrompt": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "prompt": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "seed": {
-                              "type": "number"
-                            },
-                            "steps": {
-                              "type": "number"
-                            }
-                          },
-                          "required": [
-                            "aiGenerated",
-                            "cfgScale",
-                            "modelName",
-                            "negativePrompt",
-                            "prompt",
-                            "seed",
-                            "steps"
-                          ],
-                          "additionalProperties": false
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "height": {
-                      "type": "number"
-                    },
-                    "id": {
-                      "type": "string",
-                      "description": "a UUID",
-                      "format": "uuid",
-                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                    },
-                    "indexedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "x-native-type": "date"
-                    },
-                    "ips": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "name": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "mediaSourceId": {
-                      "type": "string",
-                      "description": "a UUID",
-                      "format": "uuid",
-                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                    },
-                    "mediaType": {
-                      "type": "string",
-                      "enum": [
-                        "audio",
-                        "image",
-                        "video"
-                      ]
-                    },
-                    "modifiedAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "x-native-type": "date"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "active",
-                        "archived",
-                        "deleted"
-                      ]
-                    },
-                    "tags": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "negative",
-                              "positive"
-                            ]
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "type"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "thumbnailUrl": {
-                      "type": "string",
-                      "pattern": "^[Hh][Tt]{2}[Pp][Ss]?:\\/\\/[^\\x00- \\x7f]*$",
-                      "format": "uri"
-                    },
-                    "width": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "authors",
-                    "characters",
-                    "contentUrl",
-                    "createdAt",
-                    "description",
-                    "fileName",
-                    "fileSize",
-                    "generationInfo",
-                    "height",
-                    "id",
-                    "indexedAt",
-                    "ips",
-                    "mediaSourceId",
-                    "mediaType",
-                    "modifiedAt",
-                    "status",
-                    "tags",
-                    "thumbnailUrl",
-                    "width"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/tags": {
-      "get": {
-        "operationId": "tools.find_tags",
-        "description": "Look up existing library tags by name to get their IDs for editing media.",
-        "tags": [
-          "Media Tools"
-        ],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 20
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "schema": {
-              "type": "integer",
-              "maximum": 9007199254740991,
-              "minimum": 0,
-              "default": 0
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          },
-          {
-            "in": "query",
-            "name": "query",
-            "schema": {
-              "type": "string",
-              "default": ""
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "tags": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "description": "a UUID",
-                            "format": "uuid",
-                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                          },
-                          "name": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "total": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "tags",
-                    "total"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/tools/sources/{sourceId}/media/{mediaId}/tags": {
-      "patch": {
-        "operationId": "tools.edit_media_tags",
-        "description": "Add existing tags to one media item as positive tags, or remove both positive and negative assignments for the specified tag IDs.",
-        "tags": [
-          "Media Tools"
-        ],
-        "parameters": [
-          {
-            "in": "path",
-            "required": true,
-            "name": "sourceId",
-            "schema": {
-              "type": "string",
-              "description": "a UUID",
-              "format": "uuid",
-              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-            }
-          },
-          {
-            "in": "path",
-            "required": true,
-            "name": "mediaId",
-            "schema": {
-              "type": "string",
-              "description": "a UUID",
-              "format": "uuid",
-              "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "action": {
-                    "type": "string",
-                    "enum": [
-                      "add",
-                      "remove"
-                    ]
-                  },
-                  "tagIds": {
-                    "type": "array",
-                    "maxItems": 100,
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "description": "a UUID",
-                      "format": "uuid",
-                      "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                    }
-                  }
-                },
-                "required": [
-                  "action",
-                  "tagIds"
-                ],
-                "additionalProperties": false
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "success": {
-                      "type": "boolean"
-                    }
-                  },
-                  "required": [
                     "success"
                   ],
                   "additionalProperties": false
@@ -29406,6 +29962,12 @@
                         "startsWith"
                       ],
                       "default": "equals"
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
@@ -29632,6 +30194,12 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
