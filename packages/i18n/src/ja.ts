@@ -1202,7 +1202,7 @@ export const ja = defineLocale({
 		"説明がないタグの詳細を開くか、メディア上のタグにカーソルを合わせたりフォーカスを移したりすると、サーバーがタグ名をDanbooruに送ってWikiの説明を取得します。",
 	"tagDictionary.navigationDescription": "Danbooruタグの検索と辞書データの更新",
 	"tagDictionary.importDescription":
-		"Danbooruのタグ一覧、日本語表記、Wikiの説明、タグ属性をサーバーの辞書に取り込みます。",
+		"Danbooruのタグ一覧、日本語表記、Wikiの説明、タグ属性、キャラクターと作品の対応をサーバーの辞書に取り込みます。",
 	"tagDictionary.schedule":
 		"初回取り込み後、サーバーが週に一度タグの更新を確認します。",
 	"tagDictionary.refresh": "更新を確認",
@@ -1216,6 +1216,7 @@ export const ja = defineLocale({
 	"tagDictionary.tagsSource": "タグ一覧と日本語表記 · GitHub",
 	"tagDictionary.wikiSource": "Wikiの説明 · Hugging Face",
 	"tagDictionary.attributesSource": "一般タグの属性 · StoryAura",
+	"tagDictionary.characterIpsSource": "キャラクターと作品 · StoryAura",
 	"tagDictionary.notInstalled": "未取り込み",
 	"tagDictionary.installed": "取り込み済み",
 	"tagDictionary.snapshotStatus": "{count}件 · {version}版 · 取り込み {date}",
@@ -1385,11 +1386,6 @@ export const ja = defineLocale({
 	"webMcp.inspectView": "現在の画面を確認",
 	"webMcp.openMedia": "画像の詳細を表示",
 	"webMcp.startCcipExtraction": "CCIP特徴抽出を登録",
-	"webMcp.searchMedia": "メディアを検索",
-	"webMcp.editMediaTags": "画像のタグを編集",
-	"webMcp.findTags": "タグを検索",
-	"webMcp.listSources": "ソース一覧を確認",
-	"webMcp.addSource": "ソースを追加",
 	"mediaActions.aIAnalyzesThisVideoSRepresentativeThumbnail":
 		"AIは動画の代表サムネイルを解析します。",
 	"mediaActions.cCIPStatusValue": "CCIPの状態: {value0}",

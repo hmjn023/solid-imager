@@ -46,7 +46,7 @@ test("shows the import job and individual dictionary sources on a narrow screen"
 	await selectManagerCategory(page, "タグ辞書");
 	const panel = page.getByRole("region", { name: "タグ辞書", exact: true });
 	const install = panel.getByRole("button", { name: "辞書を取り込む" });
-	await expect(panel.getByText("未取り込み", { exact: true })).toHaveCount(3);
+	await expect(panel.getByText("未取り込み", { exact: true })).toHaveCount(4);
 	await expect(
 		panel.getByRole("searchbox", { name: "ライブラリのタグ" }),
 	).toBeVisible();
@@ -81,7 +81,7 @@ test("shows the import job and individual dictionary sources on a narrow screen"
 	await waitForAppHydration(page);
 	await expect(panel.getByText("Wiki snapshot unavailable")).toBeVisible();
 	await expect(panel.getByText("取り込み済み", { exact: true })).toHaveCount(1);
-	await expect(panel.getByText("未取り込み", { exact: true })).toHaveCount(2);
+	await expect(panel.getByText("未取り込み", { exact: true })).toHaveCount(3);
 	await expect(panel.getByRole("button", { name: "更新を確認" })).toBeEnabled();
 	await expect(
 		panel.getByRole("searchbox", { name: "タグ名・別名" }),

@@ -26,6 +26,7 @@ const {
 	mockFindSource,
 	mockGetStream,
 	mockPut,
+	mockSearch,
 	mockTxDelete,
 } = vi.hoisted(() => {
 	const mkTxDelete = vi.fn(() => ({
@@ -43,6 +44,7 @@ const {
 		mockFindSource: vi.fn(),
 		mockGetStream: vi.fn(),
 		mockPut: vi.fn(),
+		mockSearch: vi.fn(),
 		mockTxDelete: mkTxDelete,
 	};
 });
@@ -105,6 +107,31 @@ vi.mock("@solid-imager/backend/storage/factory", () => ({
 vi.mock("@solid-imager/backend/db/backup-media-tags", () => ({
 	copyBackupMediaTags: vi.fn(),
 }));
+
+vi.mock("@solid-imager/backend/db/repositories", () => ({
+	MediaRepository: {
+		search: mockSearch,
+	},
+}));
+
+function listTarEntries(archive: Buffer): string[] {
+	const entries: string[] = [];
+	let offset = 0;
+	while (offset + 512 <= archive.length) {
+		const header = archive.subarray(offset, offset + 512);
+		const name = header.toString("utf8", 0, 100).replace(/\0.*$/, "");
+		if (!name) {
+			break;
+		}
+		entries.push(name);
+		const size = Number.parseInt(
+			header.toString("ascii", 124, 136).replace(/\0.*$/, "").trim(),
+			8,
+		);
+		offset = offset + 512 + Math.ceil(size / 512) * 512;
+	}
+	return entries;
+}
 
 function readTarEntry(archive: Buffer, entryName: string): string {
 	let offset = 0;
@@ -220,6 +247,156 @@ describe("BackupService", () => {
 		}
 	});
 
+	it("defaults TAR export to metadata-only (includeImages: false)", async () => {
+		mockFindSource.mockResolvedValue({ id: "source-1" });
+		mockFindMany.mockResolvedValueOnce([
+			{
+				id: "media-1",
+				filePath: "folder/image.jpg",
+				fileName: "image.jpg",
+				tags: [
+					{
+						tag: { name: "cat" },
+						tagType: "positive",
+						confidence: 0.9,
+						source: "danbooru",
+					},
+				],
+			},
+		]);
+
+		const dump = await BackupService.createDump("source-1", "tar");
+		if (!(dump instanceof ReadableStream)) {
+			throw new Error("Expected TAR stream");
+		}
+		const archive = Buffer.from(await new Response(dump).arrayBuffer());
+		expect(listTarEntries(archive)).toEqual(["dump.ndjson"]);
+		expect(mockGetStream).not.toHaveBeenCalled();
+		expect(
+			JSON.parse(readTarEntry(archive, "dump.ndjson").trim()),
+		).toMatchObject({
+			id: "media-1",
+			filePath: "folder/image.jpg",
+			tags: [{ name: "cat", source: "danbooru" }],
+		});
+	});
+
+	it("emits empty NDJSON and valid TAR for empty mediaIds scope", async () => {
+		mockFindSource.mockResolvedValue({ id: "source-1" });
+
+		const ndjsonDump = await BackupService.createDump("source-1", "ndjson", {
+			scope: { type: "mediaIds", mediaIds: [] },
+		});
+		expect(await new Response(ndjsonDump).text()).toBe("");
+		expect(mockFindMany).not.toHaveBeenCalled();
+
+		const tarNoImages = await BackupService.createDump("source-1", "tar", {
+			includeImages: false,
+			scope: { type: "mediaIds", mediaIds: [] },
+		});
+		const archiveNoImages = Buffer.from(
+			await new Response(tarNoImages).arrayBuffer(),
+		);
+		expect(listTarEntries(archiveNoImages)).toEqual(["dump.ndjson"]);
+		expect(readTarEntry(archiveNoImages, "dump.ndjson")).toBe("");
+
+		const tarWithImages = await BackupService.createDump("source-1", "tar", {
+			includeImages: true,
+			scope: { type: "mediaIds", mediaIds: [] },
+		});
+		const archiveWithImages = Buffer.from(
+			await new Response(tarWithImages).arrayBuffer(),
+		);
+		expect(listTarEntries(archiveWithImages)).toEqual([
+			"dump.ndjson",
+			"images/",
+		]);
+		expect(readTarEntry(archiveWithImages, "dump.ndjson")).toBe("");
+		expect(mockGetStream).not.toHaveBeenCalled();
+	});
+
+	it("paginates search scope across multiple pages and deduplicates IDs", async () => {
+		mockFindSource.mockResolvedValue({ id: "source-1" });
+		const condition = {
+			type: "group" as const,
+			operator: "and" as const,
+			children: [],
+		};
+		mockSearch
+			.mockResolvedValueOnce({
+				media: [{ id: "media-b" }, { id: "media-a" }],
+				total: 3,
+				nextCursor: {
+					id: "media-a",
+					value: "2026-01-01T00:00:00.000000",
+					total: 3,
+				},
+			})
+			.mockResolvedValueOnce({
+				media: [{ id: "media-a" }, { id: "media-c" }],
+				total: 3,
+				nextCursor: null,
+			});
+		mockFindMany.mockResolvedValueOnce([
+			{ id: "media-a", filePath: "a.png", fileName: "a.png" },
+			{ id: "media-b", filePath: "b.png", fileName: "b.png" },
+			{ id: "media-c", filePath: "c.png", fileName: "c.png" },
+		]);
+
+		const dump = await BackupService.createDump("source-1", "ndjson", {
+			scope: { type: "search", condition },
+		});
+		const lines = (await new Response(dump).text())
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line) as { id: string });
+
+		expect(mockSearch).toHaveBeenCalledTimes(2);
+		expect(mockFindMany).toHaveBeenCalledWith(
+			expect.objectContaining({
+				where: {
+					mediaSourceId: "source-1",
+					id: { in: ["media-a", "media-b", "media-c"] },
+				},
+			}),
+		);
+		expect(lines.map((row) => row.id)).toEqual([
+			"media-a",
+			"media-b",
+			"media-c",
+		]);
+	});
+
+	it("throws if search export cursor does not advance", async () => {
+		mockFindSource.mockResolvedValue({ id: "source-1" });
+		const stuckCursor = {
+			id: "media-a",
+			value: "2026-01-01T00:00:00.000000",
+			total: 2,
+		};
+		mockSearch
+			.mockResolvedValueOnce({
+				media: [{ id: "media-a" }],
+				total: 2,
+				nextCursor: stuckCursor,
+			})
+			.mockResolvedValueOnce({
+				media: [{ id: "media-a" }],
+				total: 2,
+				nextCursor: stuckCursor,
+			});
+
+		const dump = await BackupService.createDump("source-1", "ndjson", {
+			scope: {
+				type: "search",
+				condition: { type: "group", operator: "and", children: [] },
+			},
+		});
+		await expect(new Response(dump).text()).rejects.toThrow(
+			"Search export cursor did not advance",
+		);
+	});
+
 	describe("_transformMediaList", () => {
 		it("should include source and confidence in the exported dump", () => {
 			const mockMediaList = [
@@ -303,6 +480,90 @@ describe("BackupService", () => {
 				confidence: 0.7,
 				source: "AI",
 			});
+		});
+
+		it("filters tags, characters, and IPs by provenance while preserving source", () => {
+			const media = [
+				{
+					id: "media-1",
+					filePath: "path/to/media.jpg",
+					fileName: "media.jpg",
+					tags: [
+						{
+							tag: { name: "t-manual" },
+							tagType: "positive",
+							confidence: null,
+							source: "manual",
+						},
+						{
+							tag: { name: "t-danbooru" },
+							tagType: "positive",
+							confidence: 0.9,
+							source: "danbooru",
+						},
+						{
+							tag: { name: "t-ai" },
+							tagType: "positive",
+							confidence: 0.8,
+							source: "AI",
+						},
+					],
+					characters: [
+						{
+							character: { name: "c-manual", description: null, ips: [] },
+							confidence: null,
+							source: "manual",
+						},
+						{
+							character: { name: "c-danbooru", description: null, ips: [] },
+							confidence: 0.9,
+							source: "danbooru",
+						},
+					],
+					ips: [
+						{
+							ip: { name: "ip-manual", description: null },
+							confidence: null,
+							source: "manual",
+						},
+						{
+							ip: { name: "ip-ai", description: null },
+							confidence: 0.7,
+							source: "AI",
+						},
+					],
+					authors: [],
+					projects: [],
+					urls: [],
+					generationInfo: null,
+				},
+			];
+
+			const [unified] = BackupService._transformMediaList(media, {
+				sources: ["manual"],
+			});
+			expect(unified.tags?.map((t) => [t.name, t.source])).toEqual([
+				["t-manual", "manual"],
+			]);
+			expect(unified.characters?.map((c) => [c.name, c.source])).toEqual([
+				["c-manual", "manual"],
+			]);
+			expect(unified.ips?.map((i) => [i.name, i.source])).toEqual([
+				["ip-manual", "manual"],
+			]);
+
+			const [perFacet] = BackupService._transformMediaList(media, {
+				sources: ["manual"],
+				tags: ["danbooru"],
+				characters: [],
+			});
+			expect(perFacet.tags?.map((t) => [t.name, t.source])).toEqual([
+				["t-danbooru", "danbooru"],
+			]);
+			expect(perFacet.characters).toEqual([]);
+			expect(perFacet.ips?.map((i) => [i.name, i.source])).toEqual([
+				["ip-manual", "manual"],
+			]);
 		});
 	});
 
@@ -497,6 +758,56 @@ describe("BackupService", () => {
 					source: "restored", // Default
 				}),
 			);
+		});
+
+		it("does not synthesize media_ips rows from character linkedIps during restore", async () => {
+			await BackupService._restoreRelations({
+				validItems: [
+					{
+						filePath: "media1.jpg",
+						characters: [
+							{
+								name: "char1",
+								source: "danbooru",
+								linkedIps: ["linked-only-ip"],
+							},
+						],
+						ips: [{ name: "explicit-ip", source: "manual" }],
+					},
+				],
+				mediaPathToId: new Map([["media1.jpg", "media-uuid"]]),
+				tagMap: new Map(),
+				authorMap: new Map(),
+				projectMap: new Map(),
+				ipMap: new Map([
+					["explicit-ip", "explicit-ip-uuid"],
+					["linked-only-ip", "linked-only-ip-uuid"],
+				]),
+				charMap: new Map([["char1", "char-1-uuid"]]),
+			});
+
+			const getValuesForTable = (tableSchema: unknown) => {
+				const values: unknown[] = [];
+				(db.insert as ReturnType<typeof vi.fn>).mock.calls.forEach(
+					(insertArgs: unknown[], index: number) => {
+						if (insertArgs[0] === tableSchema) {
+							const valuesCall = mockValues.mock.calls[index] as unknown[];
+							if (Array.isArray(valuesCall?.[0])) {
+								values.push(...valuesCall[0]);
+							}
+						}
+					},
+				);
+				return values;
+			};
+
+			const ipsData = getValuesForTable(mediaIps);
+			expect(ipsData).toEqual([
+				expect.objectContaining({
+					ipId: "explicit-ip-uuid",
+					source: "manual",
+				}),
+			]);
 		});
 	});
 });

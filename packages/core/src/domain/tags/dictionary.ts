@@ -8,8 +8,11 @@ export {
 	tagDictionaryJobPayloadSchema,
 } from "./dictionary-job";
 export const TAG_DICTIONARY_PAGE_SIZE = 30;
+export const TAG_DICTIONARY_RESOLVE_MAX_BATCH = 500;
 export const tagDictionaryCategorySchema = type("0 | 1 | 3 | 4 | 5");
-export const tagDictionarySourceSchema = type("'tags' | 'wiki' | 'attributes'");
+export const tagDictionarySourceSchema = type(
+	"'tags' | 'wiki' | 'attributes' | 'character_ips'",
+);
 export type TagDictionarySource = typeof tagDictionarySourceSchema.infer;
 
 export const tagDictionaryEntrySchema = type({
@@ -111,10 +114,60 @@ export type TagDictionaryAttributesRow = Pick<
 	TagDictionaryEntry,
 	"name" | "attributes"
 >;
+export type TagDictionaryCharacterIpRow = {
+	characterName: string;
+	ipName: string;
+};
+export const tagDictionaryResolveMatchKindSchema = type(
+	"'exact' | 'alias' | 'japanese' | 'wiki'",
+);
+export const tagDictionaryResolvedEntrySchema = type({
+	name: "string",
+	category: tagDictionaryCategorySchema,
+	postCount: "0 <= number.integer <= 9007199254740991",
+	japanese: "string | null",
+	attributes: "string[]",
+});
+export const tagDictionaryResolveItemSchema = type({
+	input: "string",
+	status: "'matched'",
+	matchKind: tagDictionaryResolveMatchKindSchema,
+	entry: tagDictionaryResolvedEntrySchema,
+})
+	.or({
+		input: "string",
+		status: "'ambiguous'",
+		candidates: "string[]",
+	})
+	.or({
+		input: "string",
+		status: "'not_found'",
+	});
+export const tagDictionaryResolveInputSchema = type({
+	names: type("1 <= string[] <= 500"),
+});
+export const tagDictionaryResolveResultSchema = type({
+	results: tagDictionaryResolveItemSchema.array(),
+});
+export type TagDictionaryResolveMatchKind =
+	typeof tagDictionaryResolveMatchKindSchema.infer;
+export type TagDictionaryResolvedEntry =
+	typeof tagDictionaryResolvedEntrySchema.infer;
+export type TagDictionaryResolveItem =
+	typeof tagDictionaryResolveItemSchema.infer;
+export type TagDictionaryResolveInput =
+	typeof tagDictionaryResolveInputSchema.infer;
+export type TagDictionaryResolveResult =
+	typeof tagDictionaryResolveResultSchema.infer;
+
 export type TagDictionaryImport =
 	| { source: "tags"; rows: Iterable<TagDictionaryTagRow[]> }
 	| { source: "wiki"; rows: AsyncIterable<TagDictionaryWikiRow[]> }
-	| { source: "attributes"; rows: AsyncIterable<TagDictionaryAttributesRow[]> };
+	| { source: "attributes"; rows: AsyncIterable<TagDictionaryAttributesRow[]> }
+	| {
+			source: "character_ips";
+			rows: AsyncIterable<TagDictionaryCharacterIpRow[]>;
+	  };
 
 export type TagDictionaryRepository = {
 	status: () => Promise<TagDictionaryStatus>;
@@ -130,6 +183,13 @@ export type TagDictionaryRepository = {
 	matchNames: (
 		names: readonly string[],
 	) => Promise<ReadonlyMap<string, string>>;
+	resolveNames: (
+		names: readonly string[],
+	) => Promise<TagDictionaryResolveResult>;
+	findCharacterIps: (
+		names: readonly string[],
+		tx?: unknown,
+	) => Promise<ReadonlyMap<string, string[]>>;
 	listLegacy: (
 		input: typeof tagDictionaryLegacySearchSchema.infer,
 	) => Promise<TagDictionaryLegacyResult>;

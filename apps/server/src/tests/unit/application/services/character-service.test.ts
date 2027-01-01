@@ -45,7 +45,7 @@ describe("CharacterService", () => {
 		const charId = "char-1";
 		const ipId = "ip-1";
 
-		it("should add character to media and auto-assign linked IPs", async () => {
+		it("should add character to media without auto-assigning linked IPs", async () => {
 			mockCharacterRepo.findById.mockResolvedValue({
 				id: charId,
 				name: "Char Name",
@@ -65,12 +65,7 @@ describe("CharacterService", () => {
 				undefined,
 				"mock-tx",
 			);
-			expect(mockIpRepo.addMediaBulk).toHaveBeenCalledWith(
-				mediaId,
-				[{ id: ipId }],
-				"character_link",
-				"mock-tx",
-			);
+			expect(mockIpRepo.addMediaBulk).not.toHaveBeenCalled();
 		});
 
 		it("should throw error if character not found", async () => {

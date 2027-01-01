@@ -176,6 +176,11 @@ export const relations = defineRelations(schema, (r) => ({
 			from: r.characters.id.through(r.characterIps.characterId),
 			to: r.ips.id.through(r.characterIps.ipId),
 		}),
+		/** キャラクターとIPの中間テーブル (起源情報を含む) */
+		ipLinks: r.many.characterIps({
+			from: r.characters.id,
+			to: r.characterIps.characterId,
+		}),
 		/** キャラクターが含まれるメディア */
 		media: r.many.mediaCharacters({
 			from: r.characters.id,

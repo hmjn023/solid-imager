@@ -5,12 +5,7 @@ import {
 } from "@solid-imager/core/tagging";
 import type { WebToolInfo } from "@solid-imager/core/config";
 import { t, type StaticMessageKey } from "@solid-imager/i18n";
-import {
-	defaultState,
-	captureSearchSnapshotResponseSchema,
-	searchSnapshotStateSchema,
-} from "@solid-imager/core/search";
-import { sourcesQueryKeys } from "@solid-imager/ui/query";
+import { mediaLocationSchema } from "@solid-imager/core/media";
 import { searchState } from "@solid-imager/ui/search/state";
 import { toast } from "@solid-imager/ui/toast";
 import type { QueryClient } from "@tanstack/solid-query";
@@ -22,10 +17,6 @@ import {
 	createViewActions,
 	ViewActionError,
 } from "~/presentation/workspace-actions";
-import {
-	mediaToolInputs,
-	mediaToolOutputs,
-} from "@solid-imager/core/media-tools";
 import {
 	afterWebViewPaint,
 	readWorkspaceView,
@@ -175,37 +166,6 @@ export async function registerWebTools(
 			async ({ offset, limit }) => currentView(offset, limit),
 		),
 		defineTool(
-			"search_media",
-			"Search the library and show the results in this tab, replacing the current filters. Use when the user wants to find images together. Returns a brief result page; inspect more with get_current_view.",
-			false,
-			mediaToolInputs.search_media.omit("limit", "offset"),
-			async ({ query, tags = [], sourceId }, execution, origin) => {
-				views.beforeNavigation(execution, origin);
-				const state = searchSnapshotStateSchema.assert({
-					...defaultState,
-					searchQuery: query,
-					selectedTags: tags,
-					selectedSource: sourceId ?? "",
-				});
-				const snapshot = captureSearchSnapshotResponseSchema.assert(
-					await orpc.config.callWebTool(
-						{ name: "search_media_capture_snapshot", arguments: { state } },
-						{ signal: execution },
-					),
-				);
-				await views.show(
-					{
-						kind: "search",
-						snapshotId: snapshot.id,
-						searchKey: JSON.stringify(state),
-					},
-					execution,
-					origin,
-				);
-				return currentView();
-			},
-		),
-		defineTool(
 			"select_search_source",
 			"Change the source in the open search filters. Use to narrow the current search while preserving other filters. Leave the filters open for review.",
 			false,
@@ -245,7 +205,7 @@ export async function registerWebTools(
 						: view.sources?.find(({ id }) => id === sourceId);
 				if (!option)
 					throw new ViewActionError(
-						"Source is unavailable. Use list_sources to find a current ID.",
+						"Source is unavailable. Use sources_list to find a current ID.",
 						"SOURCE_NOT_FOUND",
 					);
 				select.setValue({ id: option.id, name: option.name });
@@ -262,34 +222,10 @@ export async function registerWebTools(
 			"open_media",
 			"Open an image and its metadata in this tab. Use when the user wants to inspect an image from the search results.",
 			false,
-			mediaToolInputs.get_media_details,
+			mediaLocationSchema.merge({ "+": "reject" }),
 			async (location, execution, origin) => {
 				await views.show({ kind: "media", ...location }, execution, origin);
 				return currentView();
-			},
-		),
-		defineTool(
-			"edit_media_tags",
-			"Open the target image, add or remove its tags, and show the updated tags. Use when the user asks to change an image's tags.",
-			false,
-			mediaToolInputs.edit_media_tags,
-			async (input, execution, origin) => {
-				const target = {
-					kind: "media",
-					sourceId: input.sourceId,
-					mediaId: input.mediaId,
-				} as const;
-				await views.show(target, execution, origin);
-				views.beforeNavigation(execution);
-				const result = mediaToolOutputs.edit_media_tags.assert(
-					await orpc.config.callWebTool(
-						{ name: "edit_media_tags", arguments: input },
-						{ signal: execution },
-					),
-				);
-				return afterCommit(result, () =>
-					views.reflectTags(target, input.action, input.tagIds, execution),
-				);
 			},
 		),
 		defineTool(
@@ -319,89 +255,6 @@ export async function registerWebTools(
 				);
 			},
 		),
-		defineTool(
-			"find_tags",
-			"Find existing tags by name. Use to choose tag IDs before editing an image.",
-			true,
-			mediaToolInputs.find_tags.merge({ "+": "reject", ...pageFields }),
-			async (input, execution) => {
-				const result = mediaToolOutputs.find_tags.assert(
-					await orpc.config.callWebTool(
-						{ name: "find_tags", arguments: input },
-						{ signal: execution },
-					),
-				);
-				return {
-					tags: result.tags.map(({ id, name }) => ({
-						id,
-						name: name.slice(0, 80),
-					})),
-					total_count: result.total,
-					page_size: result.tags.length,
-					next_offset:
-						input.offset + result.tags.length < result.total
-							? input.offset + result.tags.length
-							: null,
-				};
-			},
-		),
-		defineTool(
-			"list_sources",
-			"List registered sources to choose one for searching. Use path to check whether a local directory is already registered.",
-			true,
-			mediaToolInputs.list_sources
-				.pick("path")
-				.merge({ "+": "reject", ...pageFields }),
-			async (input, execution) => {
-				const result = mediaToolOutputs.list_sources.assert(
-					await orpc.config.callWebTool(
-						{ name: "list_sources", arguments: input },
-						{ signal: execution },
-					),
-				);
-				return formatPage(
-					result.sources.map(({ id, name, type, directory }) => ({
-						id,
-						name: name.slice(0, 80),
-						type,
-						...(directory !== undefined
-							? {
-									directory: directory.slice(0, 180),
-									directory_truncated: directory.length > 180,
-								}
-							: {}),
-					})),
-					input.offset,
-					result.total,
-				);
-			},
-		),
-		defineTool(
-			"create_local_source",
-			"Register a local directory on the server and show it in the sources list. Check list_sources first to avoid duplicates.",
-			false,
-			mediaToolInputs.create_local_source,
-			async (input, execution) => {
-				const { source, scan } = mediaToolOutputs.create_local_source.assert(
-					await orpc.config.callWebTool(
-						{ name: "create_local_source", arguments: input },
-						{ signal: execution },
-					),
-				);
-				await queryClient.invalidateQueries({
-					queryKey: sourcesQueryKeys.all(),
-				});
-				await afterWebViewPaint(execution);
-				return {
-					source: {
-						id: source.id,
-						name: source.name.slice(0, 120),
-						type: source.type,
-					},
-					scan,
-				};
-			},
-		),
 	];
 
 	const labels: Record<string, StaticMessageKey> = {
@@ -409,11 +262,6 @@ export async function registerWebTools(
 		open_media: "webMcp.openMedia",
 		select_search_source: "mcpPublicationSettings.selectSearchSource",
 		ai_startCcipExtraction: "webMcp.startCcipExtraction",
-		search_media: "webMcp.searchMedia",
-		edit_media_tags: "webMcp.editMediaTags",
-		find_tags: "webMcp.findTags",
-		list_sources: "webMcp.listSources",
-		create_local_source: "webMcp.addSource",
 	};
 	let running = false;
 	const results = await Promise.allSettled(
@@ -457,8 +305,7 @@ export async function registerWebTools(
 					}),
 					annotations: {
 						...(tool.readOnly ? { readOnlyHint: true } : {}),
-						...(tool.name !== "edit_media_tags" &&
-						tool.name !== "select_search_source"
+						...(tool.name !== "select_search_source"
 							? { untrustedContentHint: true }
 							: {}),
 					},

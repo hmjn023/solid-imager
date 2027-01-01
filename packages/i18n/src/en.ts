@@ -1210,7 +1210,7 @@ export const en = defineMessages({
 	"tagDictionary.navigationDescription":
 		"Browse Danbooru tags and update dictionary data",
 	"tagDictionary.importDescription":
-		"Import Danbooru tags, Japanese labels, Wiki descriptions, and tag attributes into the server’s dictionary.",
+		"Import Danbooru tags, Japanese labels, Wiki descriptions, tag attributes, and character series mappings into the server’s dictionary.",
 	"tagDictionary.schedule":
 		"After setup, the server checks for tag updates weekly.",
 	"tagDictionary.refresh": "Check for updates",
@@ -1224,6 +1224,7 @@ export const en = defineMessages({
 	"tagDictionary.tagsSource": "Tags and Japanese labels · GitHub",
 	"tagDictionary.wikiSource": "Wiki descriptions · Hugging Face",
 	"tagDictionary.attributesSource": "General tag attributes · StoryAura",
+	"tagDictionary.characterIpsSource": "Character series · StoryAura",
 	"tagDictionary.notInstalled": "Awaiting import",
 	"tagDictionary.installed": "Imported",
 	"tagDictionary.snapshotStatus":
@@ -1393,11 +1394,6 @@ export const en = defineMessages({
 	"webMcp.inspectView": "inspect the current view",
 	"webMcp.openMedia": "open image details",
 	"webMcp.startCcipExtraction": "queue CCIP feature extraction",
-	"webMcp.searchMedia": "search media",
-	"webMcp.editMediaTags": "edit image tags",
-	"webMcp.findTags": "find tags",
-	"webMcp.listSources": "list sources",
-	"webMcp.addSource": "add a source",
 	"mediaActions.aIAnalyzesThisVideoSRepresentativeThumbnail":
 		"AI analyzes this video's representative thumbnail.",
 	"mediaActions.cCIPStatusValue": "CCIP status: {value0}",

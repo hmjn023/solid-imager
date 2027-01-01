@@ -11,7 +11,6 @@ export { downloadsContract } from "./downloads.contract";
 export { importsContract } from "./imports.contract";
 export { ipsContract } from "./ips.contract";
 export { jobsContract } from "./jobs.contract";
-export { mediaToolsContract } from "./media-tools.contract";
 export { mediaContract } from "./media.contract";
 export { presetsContract } from "./presets.contract";
 export { generationPresetsContract } from "./generation-presets.contract";
@@ -38,7 +37,6 @@ import { healthContract } from "./health.contract";
 import { importsContract } from "./imports.contract";
 import { ipsContract } from "./ips.contract";
 import { jobsContract } from "./jobs.contract";
-import { mediaToolsContract } from "./media-tools.contract";
 import { mediaContract } from "./media.contract";
 import { presetsContract } from "./presets.contract";
 import { generationPresetsContract } from "./generation-presets.contract";
@@ -61,7 +59,6 @@ export const appContract = {
 	sources: sourcesContract,
 	tags: tagsContract,
 	media: mediaContract,
-	tools: mediaToolsContract,
 	categories: categoriesContract,
 	projects: projectsContract,
 	characters: charactersContract,

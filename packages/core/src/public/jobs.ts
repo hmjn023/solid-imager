@@ -6,11 +6,15 @@ export type {
 	JobStatus,
 	JobAttemptOutcome,
 	JobTerminalStatus,
+	SourceExportProvenanceFilter,
+	SourceExportScope,
+	SourceExportJobPayload,
 } from "../domain/jobs/schemas";
 export {
 	AUTO_RETRY_TYPES,
 	CONFIG_RETRY_TICKET_TYPES,
 	MAX_JOB_RETRIES,
+	MAX_SOURCE_EXPORT_MEDIA_IDS,
 	batchParentJobTypes,
 	canRetryJob,
 	canDeleteJob,
@@ -26,6 +30,8 @@ export {
 	jobListRequestSchema,
 	jobStatusSchema,
 	jobTerminalStatusSchema,
+	sourceExportProvenanceFilterSchema,
+	sourceExportScopeSchema,
 	sourceExportJobPayloadSchema,
 	sourceRestoreJobPayloadSchema,
 } from "../domain/jobs/schemas";

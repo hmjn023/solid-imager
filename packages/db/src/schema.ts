@@ -540,6 +540,18 @@ export const tagDictionaryAttributes = pgTable("tag_dictionary_attributes", {
 	attributes: jsonb("attributes").$type<string[]>().notNull(),
 });
 
+export const tagDictionaryCharacterIps = pgTable(
+	"tag_dictionary_character_ips",
+	{
+		characterName: text("character_name").notNull(),
+		ipName: text("ip_name").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.characterName, table.ipName] }),
+		index("idx_tag_dictionary_character_ips_ip_name").on(table.ipName),
+	],
+);
+
 export const tagDictionarySnapshots = pgTable("tag_dictionary_snapshots", {
 	source: text("source").$type<TagDictionarySource>().primaryKey(),
 	version: text("version").notNull(),
@@ -865,6 +877,19 @@ export const mediaProjects = pgTable(
 			table.mediaId,
 		),
 	],
+);
+
+// Intermediate copyright names for media whose Danbooru posts span multiple limited runs.
+export const characterIpReconciliationPosts = pgTable(
+	"character_ip_reconciliation_posts",
+	{
+		mediaId: uuid("media_id")
+			.notNull()
+			.references(() => medias.id, { onDelete: "cascade" }),
+		postId: bigint("post_id", { mode: "number" }).notNull(),
+		copyrights: text("copyrights").array().notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.mediaId, table.postId] })],
 );
 
 /**

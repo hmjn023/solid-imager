@@ -56,10 +56,7 @@ function buildCatalog() {
 		if (!(procedure instanceof Procedure)) return;
 		const meta = getOpenAPIMeta(contract);
 		const mcp = getMcpToolMeta(procedure);
-		const name =
-			mcp?.name ??
-			meta?.operationId ??
-			(group === "tools" ? path.slice(1) : path).join("_");
+		const name = mcp?.name ?? meta?.operationId ?? path.join("_");
 		if (tools.has(name) || Object.hasOwn(viewToolTitles, name))
 			throw new Error(`Duplicate MCP tool: ${name}`);
 		tools.set(name, {

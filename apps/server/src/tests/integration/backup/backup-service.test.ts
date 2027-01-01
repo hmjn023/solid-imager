@@ -1,5 +1,10 @@
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { text } from "node:stream/consumers";
+import { pipeline } from "node:stream/promises";
 import { and, eq } from "drizzle-orm";
+import { extract } from "tar-stream";
 import {
 	afterEach,
 	beforeAll,
@@ -710,5 +715,458 @@ describe("BackupService Integration", () => {
 		expect(character).toBeDefined();
 		expect(character?.ips).toHaveLength(1);
 		expect(character?.ips[0].name).toBe("Specific IP");
+	});
+
+	it("does not synthesize character_link rows in media_ips during restore", async () => {
+		await db
+			.update(mediaSources)
+			.set({ type: "s3" })
+			.where(eq(mediaSources.id, testSourceId));
+
+		const result = await BackupService.restoreSource(testSourceId, [
+			{
+				filePath: "no-char-link.png",
+				fileName: "no-char-link.png",
+				mediaType: "image",
+				width: 100,
+				height: 100,
+				fileSize: 100,
+				characters: [
+					{
+						name: "Hero",
+						source: "danbooru",
+						linkedIps: ["Character Linked IP"],
+					},
+				],
+				ips: [{ name: "Explicit IP", source: "manual" }],
+			},
+		]);
+
+		expect(result.processed).toBe(1);
+		const media = await db.query.medias.findFirst({
+			where: { filePath: "no-char-link.png" },
+			with: { ips: { with: { ip: true } } },
+		});
+		expect(media?.ips.map((entry) => [entry.ip.name, entry.source])).toEqual([
+			["Explicit IP", "manual"],
+		]);
+		const hero = await db.query.characters.findFirst({
+			where: { name: "Hero" },
+			with: { ips: true },
+		});
+		expect(hero?.ips.map((ip) => ip.name)).toEqual(["Character Linked IP"]);
+	});
+
+	it("exports scoped NDJSON subsets, excludes other sources, and handles empty results", async () => {
+		const otherSourceId = "e582784b-595a-4ed7-9aa1-d34345ada12c";
+		await db.insert(mediaSources).values({
+			id: otherSourceId,
+			name: "Other Source",
+			type: "local",
+			connectionInfo: { path: "/other" },
+		});
+
+		const [m1, m2, m3] = await db
+			.insert(medias)
+			.values([
+				{
+					mediaSourceId: testSourceId,
+					filePath: "m1.png",
+					fileName: "m1.png",
+					mediaType: "image",
+					width: 100,
+					height: 100,
+					fileSize: 100,
+				},
+				{
+					mediaSourceId: testSourceId,
+					filePath: "m2.png",
+					fileName: "m2.png",
+					mediaType: "image",
+					width: 100,
+					height: 100,
+					fileSize: 100,
+				},
+				{
+					mediaSourceId: testSourceId,
+					filePath: "m3.png",
+					fileName: "m3.png",
+					mediaType: "image",
+					width: 100,
+					height: 100,
+					fileSize: 100,
+				},
+			])
+			.returning();
+		const [otherMedia] = await db
+			.insert(medias)
+			.values({
+				mediaSourceId: otherSourceId,
+				filePath: "other.png",
+				fileName: "other.png",
+				mediaType: "image",
+				width: 100,
+				height: 100,
+				fileSize: 100,
+			})
+			.returning();
+
+		const [tagManual, tagDanbooru, tagAi] = await db
+			.insert(tags)
+			.values([
+				{ name: "scoped_manual" },
+				{ name: "scoped_danbooru" },
+				{ name: "scoped_ai" },
+			])
+			.returning();
+		const [charManual, charDanbooru] = await db
+			.insert(characters)
+			.values([{ name: "char_manual" }, { name: "char_danbooru" }])
+			.returning();
+		const [ipManual, ipAi] = await db
+			.insert(ips)
+			.values([{ name: "ip_manual" }, { name: "ip_ai" }])
+			.returning();
+
+		await db.insert(mediaTags).values([
+			{
+				mediaId: m1.id,
+				tagId: tagManual.id,
+				tagType: "positive",
+				source: "manual",
+			},
+			{
+				mediaId: m1.id,
+				tagId: tagDanbooru.id,
+				tagType: "positive",
+				source: "danbooru",
+			},
+			{ mediaId: m1.id, tagId: tagAi.id, tagType: "positive", source: "AI" },
+			{
+				mediaId: m2.id,
+				tagId: tagManual.id,
+				tagType: "positive",
+				source: "manual",
+			},
+			{
+				mediaId: otherMedia.id,
+				tagId: tagManual.id,
+				tagType: "positive",
+				source: "manual",
+			},
+		]);
+		await db.insert(mediaCharacters).values([
+			{ mediaId: m1.id, characterId: charManual.id, source: "manual" },
+			{ mediaId: m1.id, characterId: charDanbooru.id, source: "danbooru" },
+		]);
+		await db.insert(mediaIps).values([
+			{ mediaId: m1.id, ipId: ipManual.id, source: "manual" },
+			{ mediaId: m1.id, ipId: ipAi.id, source: "AI" },
+		]);
+
+		const readDump = async (
+			options?: Parameters<typeof BackupService.createDump>[2],
+		) => {
+			const stream = await BackupService.createDump(
+				testSourceId,
+				"ndjson",
+				options,
+			);
+			return (await new Response(stream).text())
+				.split("\n")
+				.filter(Boolean)
+				.map((line) => JSON.parse(line));
+		};
+
+		// Omitted scope and explicit all return every item in target source only.
+		const fullOmitted = await readDump();
+		const fullExplicit = await readDump({ scope: { type: "all" } });
+		const expectedAllIds = [m1.id, m2.id, m3.id].sort();
+		expect(fullOmitted.map((item) => item.id)).toEqual(expectedAllIds);
+		expect(fullExplicit.map((item) => item.id)).toEqual(expectedAllIds);
+
+		// mediaIds scope excludes other-source and nonexistent IDs, and deduplicates.
+		const subset = await readDump({
+			scope: {
+				type: "mediaIds",
+				mediaIds: [
+					m3.id,
+					m1.id,
+					m1.id,
+					otherMedia.id,
+					"00000000-0000-4000-8000-000000000000",
+				],
+			},
+		});
+		expect(subset.map((item) => item.id)).toEqual([m1.id, m3.id].sort());
+
+		// Empty mediaIds never falls back to full export.
+		expect(
+			await readDump({ scope: { type: "mediaIds", mediaIds: [] } }),
+		).toEqual([]);
+
+		// Search scope excludes other-source matches and returns 0 rows on 0 matches.
+		const searched = await readDump({
+			scope: {
+				type: "search",
+				condition: {
+					type: "group",
+					operator: "and",
+					children: [
+						{
+							type: "criterion",
+							target: "tag",
+							operator: "equals",
+							value: "scoped_manual",
+						},
+					],
+				},
+			},
+		});
+		expect(searched.map((item) => item.id)).toEqual([m1.id, m2.id].sort());
+
+		const noMatch = await readDump({
+			scope: {
+				type: "search",
+				condition: {
+					type: "group",
+					operator: "and",
+					children: [
+						{
+							type: "criterion",
+							target: "tag",
+							operator: "equals",
+							value: "nonexistent_tag_xyz",
+						},
+					],
+				},
+			},
+		});
+		expect(noMatch).toEqual([]);
+
+		// Provenance omitted preserves all links with source.
+		const [unfilteredM1] = await readDump({
+			scope: { type: "mediaIds", mediaIds: [m1.id] },
+		});
+		expect(
+			unfilteredM1.tags.map((t: { name: string; source: string }) => [
+				t.name,
+				t.source,
+			]),
+		).toEqual(
+			expect.arrayContaining([
+				["scoped_manual", "manual"],
+				["scoped_danbooru", "danbooru"],
+				["scoped_ai", "AI"],
+			]),
+		);
+		expect(unfilteredM1.tags).toHaveLength(3);
+
+		// Provenance filter restricts exported links cleanly while preserving source.
+		const [filteredM1] = await readDump({
+			scope: { type: "mediaIds", mediaIds: [m1.id] },
+			provenance: {
+				sources: ["manual"],
+				tags: ["danbooru"],
+				characters: [],
+			},
+		});
+		expect(filteredM1.tags).toEqual([
+			expect.objectContaining({ name: "scoped_danbooru", source: "danbooru" }),
+		]);
+		expect(filteredM1.characters).toEqual([]);
+		expect(filteredM1.ips).toEqual([
+			expect.objectContaining({ name: "ip_manual", source: "manual" }),
+		]);
+	});
+
+	it("exports all matching rows across multiple cursor pages for search scope", async () => {
+		const otherSourceId = "f682784b-595a-4ed7-9aa1-d34345ada12c";
+		await db.insert(mediaSources).values({
+			id: otherSourceId,
+			name: "Other Page Source",
+			type: "local",
+			connectionInfo: { path: "/other-page" },
+		});
+
+		const baseTime = new Date("2026-01-01T00:00:00.000Z").getTime();
+		const matchingCount = 1005;
+		const matchingRows = Array.from({ length: matchingCount }, (_, index) => ({
+			mediaSourceId: testSourceId,
+			filePath: `page/match-${index}.png`,
+			fileName: `match-${index}.png`,
+			description: "export-match",
+			mediaType: "image" as const,
+			width: 100,
+			height: 100,
+			fileSize: 100,
+			createdAt: new Date(baseTime + (index % 50) * 1000),
+		}));
+		const nonMatchingRows = Array.from({ length: 5 }, (_, index) => ({
+			mediaSourceId: testSourceId,
+			filePath: `page/other-${index}.png`,
+			fileName: `other-${index}.png`,
+			description: "export-skip",
+			mediaType: "image" as const,
+			width: 100,
+			height: 100,
+			fileSize: 100,
+			createdAt: new Date(baseTime),
+		}));
+		const inserted = await db
+			.insert(medias)
+			.values([...matchingRows, ...nonMatchingRows])
+			.returning({ id: medias.id, description: medias.description });
+		await db.insert(medias).values({
+			mediaSourceId: otherSourceId,
+			filePath: "page/other-source.png",
+			fileName: "other-source.png",
+			description: "export-match",
+			mediaType: "image",
+			width: 100,
+			height: 100,
+			fileSize: 100,
+			createdAt: new Date(baseTime),
+		});
+
+		const expectedIds = inserted
+			.filter((row) => row.description === "export-match")
+			.map((row) => row.id)
+			.sort();
+
+		const dumpStream = await BackupService.createDump(testSourceId, "ndjson", {
+			scope: {
+				type: "search",
+				condition: {
+					type: "group",
+					operator: "and",
+					children: [
+						{
+							type: "criterion",
+							target: "description",
+							operator: "equals",
+							value: "export-match",
+						},
+					],
+				},
+			},
+		});
+		const lines = (await new Response(dumpStream).text())
+			.split("\n")
+			.filter(Boolean)
+			.map((line) => JSON.parse(line) as { id: string });
+
+		expect(lines).toHaveLength(matchingCount);
+		expect(lines.map((row) => row.id)).toEqual(expectedIds);
+	});
+
+	it("exports TAR metadata-only by default and matches images/filePath when includeImages is true", async () => {
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), "scoped-tar-test-"));
+		try {
+			const nestedDir = path.join(root, "sub");
+			await fs.mkdir(nestedDir, { recursive: true });
+			const relPath = "sub/sample.png";
+			await fs.writeFile(path.join(root, relPath), "real-bytes");
+
+			await db
+				.update(mediaSources)
+				.set({ connectionInfo: { path: root } })
+				.where(eq(mediaSources.id, testSourceId));
+			const [media] = await db
+				.insert(medias)
+				.values({
+					mediaSourceId: testSourceId,
+					filePath: relPath,
+					fileName: "sample.png",
+					mediaType: "image",
+					width: 10,
+					height: 10,
+					fileSize: 10,
+				})
+				.returning();
+			const [tag] = await db
+				.insert(tags)
+				.values({ name: "tar_src" })
+				.returning();
+			await db.insert(mediaTags).values({
+				mediaId: media.id,
+				tagId: tag.id,
+				tagType: "positive",
+				source: "danbooru",
+			});
+
+			const driverModule =
+				await import("@solid-imager/backend/storage/factory");
+			const realFs = await import("node:fs");
+			const getDriverSpy = vi.mocked(driverModule.getDriver);
+			const getStreamMock = vi.fn(async (filePath: string) => ({
+				stream: realFs.createReadStream(path.join(root, filePath)),
+				stats: await fs.stat(path.join(root, filePath)),
+			}));
+			const driverStub = {
+				getStream: getStreamMock,
+				get: vi.fn(),
+				put: vi.fn(),
+				testConnection: vi.fn(),
+				list: vi.fn(),
+				createDirectory: vi.fn(),
+				delete: vi.fn(),
+				rename: vi.fn(),
+			};
+			getDriverSpy.mockReturnValueOnce(driverStub);
+
+			const extractEntries = async (stream: ReadableStream) => {
+				const entries = new Map<string, string>();
+				const archive = extract();
+				archive.on("entry", (header, entry, next) => {
+					void text(entry).then((body) => {
+						entries.set(header.name, body);
+						next();
+					}, next);
+				});
+				await pipeline(stream, archive);
+				return entries;
+			};
+
+			// Default: includeImages is false (metadata only)
+			const metadataOnly = await extractEntries(
+				await BackupService.createDump(testSourceId, "tar", {
+					scope: { type: "mediaIds", mediaIds: [media.id] },
+				}),
+			);
+			expect(getStreamMock).not.toHaveBeenCalled();
+			expect([...metadataOnly.keys()]).toEqual(["dump.ndjson"]);
+			const parsedMeta = JSON.parse(
+				(metadataOnly.get("dump.ndjson") ?? "").trim(),
+			);
+			expect(parsedMeta).toMatchObject({
+				id: media.id,
+				filePath: relPath,
+				tags: [{ name: "tar_src", source: "danbooru" }],
+			});
+
+			// Explicit includeImages: true
+			getDriverSpy.mockReturnValueOnce(driverStub);
+			const withImages = await extractEntries(
+				await BackupService.createDump(testSourceId, "tar", {
+					includeImages: true,
+					scope: { type: "mediaIds", mediaIds: [media.id] },
+				}),
+			);
+			expect(getStreamMock).toHaveBeenCalledExactlyOnceWith(relPath);
+			expect([...withImages.keys()].sort()).toEqual([
+				"dump.ndjson",
+				"images/",
+				`images/${relPath}`,
+			]);
+			expect(withImages.get(`images/${relPath}`)).toBe("real-bytes");
+			const parsedWithImg = JSON.parse(
+				(withImages.get("dump.ndjson") ?? "").trim(),
+			);
+			expect(parsedWithImg.filePath).toBe(relPath);
+			expect(parsedWithImg.id).toBe(media.id);
+		} finally {
+			await fs.rm(root, { recursive: true, force: true });
+		}
 	});
 });

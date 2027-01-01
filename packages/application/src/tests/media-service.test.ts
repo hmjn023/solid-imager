@@ -119,11 +119,13 @@ describe("MediaService Unit Tests", () => {
 
 		mockCharacterRepository = {
 			findByMediaId: vi.fn(),
+			getMediaCharacters: vi.fn(),
 			addToMedia: vi.fn(),
 		} as unknown as CharacterRepository;
 
 		mockIpRepository = {
 			findByMediaId: vi.fn(),
+			getMediaIps: vi.fn(),
 			addMedia: vi.fn(),
 		} as unknown as IIpRepository;
 

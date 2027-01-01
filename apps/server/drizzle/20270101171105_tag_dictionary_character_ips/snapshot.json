@@ -1,0 +1,130 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "549d350d-eab0-473a-a89b-94b79515de7e",
+  "prevIds": [
+    "ef0d1ee1-f437-4513-bd74-2d3df6fdae6b"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "tag_dictionary_character_ips"
+      ],
+      "writes": [
+        "s|tbl|public.tag_dictionary_character_ips",
+        "n|tbl|public.tag_dictionary_character_ips",
+        "e|tbl|public.tag_dictionary_character_ips",
+        "n|rel|public.tag_dictionary_character_ips",
+        "n|type|public.tag_dictionary_character_ips",
+        "n|rel|public.tag_dictionary_character_ips_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "tag_dictionary_character_ips",
+        "idx_tag_dictionary_character_ips_ip_name"
+      ],
+      "writes": [
+        "s|idx|public.idx_tag_dictionary_character_ips_ip_name",
+        "n|idx|public.idx_tag_dictionary_character_ips_ip_name",
+        "e|idx|public.idx_tag_dictionary_character_ips_ip_name",
+        "n|rel|public.idx_tag_dictionary_character_ips_ip_name"
+      ],
+      "reads": [
+        "n|tbl|public.tag_dictionary_character_ips",
+        "n|sch|public",
+        "n|col|public.tag_dictionary_character_ips.ip_name"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "tag_dictionary_character_ips",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_dictionary_character_ips",
+        "name": "character_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_dictionary_character_ips",
+        "name": "ip_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_dictionary_character_ips",
+        "name": "idx_tag_dictionary_character_ips_ip_name",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ip_name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tag_dictionary_character_ips",
+        "name": "tag_dictionary_character_ips_pkey",
+        "columns": [
+          "character_name",
+          "ip_name"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -377,7 +377,9 @@ oracleProperty({
 		const fixture = archiveFixture(history, root);
 		try {
 			const { originIds, initialTargetIds } = await fixture.seed();
-			const archive = await BackupService.createDump(fixture.origin.id, "tar");
+			const archive = await BackupService.createDump(fixture.origin.id, "tar", {
+				includeImages: true,
+			});
 			await pipeline(archive, createWriteStream(fixture.path));
 			// Interrupt after one real write, before the database import. File iteration order is immaterial.
 			const initial = await fixture.read();
@@ -474,7 +476,9 @@ it("rejects missing originals at export and before writing a partial legacy arch
 		const initial = await fixture.read();
 		const originalFiles = await allFileBytes(fixture.target.directory);
 		await rm(path.join(fixture.origin.directory, missing));
-		const archive = await BackupService.createDump(fixture.origin.id, "tar");
+		const archive = await BackupService.createDump(fixture.origin.id, "tar", {
+			includeImages: true,
+		});
 		await expect(
 			pipeline(archive, createWriteStream(fixture.path)),
 		).rejects.toThrow();
@@ -571,7 +575,9 @@ it("refuses stale TAR publication and stale metadata after the restore is reclai
 	const repo = createRepositories(() => db, console).job;
 	try {
 		await fixture.seed();
-		const archive = await BackupService.createDump(fixture.origin.id, "tar");
+		const archive = await BackupService.createDump(fixture.origin.id, "tar", {
+			includeImages: true,
+		});
 		await pipeline(archive, createWriteStream(fixture.path));
 		const dump = path.join(root, "dump.ndjson");
 		await pipeline(

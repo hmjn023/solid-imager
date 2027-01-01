@@ -22,6 +22,7 @@
     "db:check": "drizzle-kit check",
     "db:migrate": "bun scripts/migrate.ts",
     "db:reconcile-uuidv7-paths": "bun scripts/reconcile-uuidv7-paths.ts",
+    "db:reconcile-character-ips": "bun scripts/reconcile-character-ips.ts",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "validate:native": "bun scripts/validate-native-runtime.ts",
