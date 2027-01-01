@@ -1,5 +1,5 @@
 import { regionReviewPageSchema } from "@solid-imager/core/tagging";
-import { apiRequest, routeApi } from "./support/api";
+import { apiPathPattern, apiRequest, routeApi } from "./support/api";
 import {
 	E2E_PRIMARY_MEDIA_ID,
 	E2E_PRIMARY_FILE_NAME,
@@ -160,12 +160,12 @@ test("detect and review a page including an image without candidates", async ({
 	});
 	await page.goto("/manager?review=true");
 	await waitForAppHydration(page);
-	await page.getByRole("button", { name: "全画像の未検出分を処理" }).click();
+	await page.getByRole("button", { name: /未検出の\d+枚を一括検出/ }).click();
 	await expect(page.getByText("0 領域", { exact: true })).toBeVisible();
 	await page.getByText("表示分をすべて選択").click();
 	await page.locator("section button:has(img)").first().click();
 	await page.getByRole("button", { name: "一覧に戻る" }).click();
-	await page.getByRole("button", { name: "1 枚を確認済みにする" }).click();
+	await page.getByRole("button", { name: "確認済みにする" }).click();
 	await expect(
 		page.getByText("このページに対象の画像はありません"),
 	).toBeVisible();
@@ -173,14 +173,56 @@ test("detect and review a page including an image without candidates", async ({
 	await expect(page.getByText("0 領域", { exact: true })).toBeVisible();
 });
 
+test("running detection leaves an entire pending card reachable on short screens", async ({
+	page,
+}) => {
+	const jobId = crypto.randomUUID();
+	let started = false;
+	await routeApi(page, "jobs/activeBatches", (route) =>
+		route.fulfill({
+			json: started ? [{ id: jobId, type: "region_detection_parent" }] : [],
+		}),
+	);
+	await routeApi(page, "ai/startRegionDetection", (route) => {
+		started = true;
+		return route.fulfill({ json: { jobId, total: 600 } });
+	});
+	await page.setViewportSize({ width: 320, height: 568 });
+	await page.goto("/manager?review=true&reviewStatus=pending");
+	await waitForAppHydration(page);
+	const card = page.locator("[data-review-card]").first();
+	await expect(card).toBeVisible();
+	await page.getByRole("button", { name: /未検出の\d+枚を一括検出/ }).click();
+	await expect(
+		page.getByRole("button", { name: "ジョブで進捗を確認" }),
+	).toBeVisible();
+	await card.scrollIntoViewIfNeeded();
+	await expect(card).toBeInViewport({ ratio: 1 });
+	await card.getByRole("button").click();
+	await expect(page.getByRole("button", { name: "手動で追加" })).toBeVisible();
+});
+
 test("open region review from compact manager tools", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/manager");
 	await waitForAppHydration(page);
 	const navigation = page.getByRole("navigation", { name: "管理カテゴリ" });
-	await navigation.getByRole("button", { name: /ツール/ }).click();
+	const tools = navigation.getByRole("button", { name: /ツール/ });
+	await tools.click();
+	const open = page.getByRole("button", {
+		name: "領域一括レビューを開く",
+		exact: true,
+	});
+	await expect(open).toBeVisible();
 	await navigation.getByRole("button", { name: "領域一括レビュー" }).click();
 	await expect(page).toHaveURL(/review=true/);
+	await page.getByRole("button", { name: "管理のツールに戻る" }).click();
+	await expect(tools).toHaveAttribute("aria-pressed", "true");
+	await expect(open).toBeVisible();
+	await open.click();
+	await expect(page).toHaveURL(/review=true/);
+	await page.goBack();
+	await expect(open).toBeVisible();
 });
 
 test("navigate across pages, reload a bookmark, and return to the list with browser history", async ({
@@ -294,7 +336,7 @@ test("skip and finish zero-candidate images, then recover from an empty last pag
 	await expect(page).toHaveURL(/reviewPage=1/);
 });
 
-test("saving selected regions checks the image on return and keeps the other selections", async ({
+test("saving regions keeps only explicit image selections across navigation and approval", async ({
 	page,
 }) => {
 	const response = await apiRequest(page.request, "ai/listRegionReviews", {
@@ -318,31 +360,51 @@ test("saving selected regions checks the image on return and keeps the other sel
 		.getByRole("checkbox", { name: /候補/ })
 		.first()
 		.click();
-	await page.getByRole("button", { name: "選択した領域を保存" }).click();
+	const finishAll = page.getByRole("button", { name: "全2件を登録して一覧へ" });
+	await expect(finishAll).toBeDisabled();
+	let approvals = 0;
+	await page.route(apiPathPattern("ai/approveRegions"), async (route) => {
+		approvals++;
+		await route.continue();
+	});
+	await page.getByRole("heading", { name: second.fileName }).click();
+	await page.keyboard.press("Shift+Enter");
+	await page.getByRole("button", { name: "選択した1件を保存" }).click();
 	await expect(
 		page.getByText("領域を更新しました", { exact: true }),
 	).toBeVisible();
 	await page.getByRole("button", { name: "一覧に戻る" }).click();
-	await expect(saved).toBeChecked();
+	await expect(saved).not.toBeChecked();
 	await expect(selected).toBeChecked();
-	await expect(
-		page.getByRole("button", {
-			name: "残りの候補 3 件を登録し、2 枚を確認済みにする",
-		}),
-	).toBeVisible();
-	await page.getByRole("button", { name: "閉じる", exact: true }).click();
+	await expect(page.getByText("1枚選択中・未登録の候補 2件")).toBeVisible();
+	expect(approvals).toBe(0);
+	const refreshed = await apiRequest(page.request, "ai/listRegionReviews", {
+		status: "ready",
+	});
+	const item = regionReviewPageSchema
+		.assert(await refreshed.json())
+		.items.find((row) => row.mediaId === second.mediaId);
+	expect(item?.boxes.map((box) => box.state).sort()).toEqual([
+		"candidate",
+		"registered",
+	]);
+	await page
+		.getByRole("button", { name: "管理のツールに戻る", exact: true })
+		.click();
 	await page
 		.getByRole("navigation", { name: "管理カテゴリ" })
 		.getByRole("button", { name: /領域一括レビュー/ })
 		.click();
-	await expect(saved).toBeChecked();
+	await expect(saved).not.toBeChecked();
 	await expect(selected).toBeChecked();
 	await page.reload();
 	await waitForAppHydration(page);
-	await expect(saved).toBeChecked();
+	await expect(saved).not.toBeChecked();
 	await expect(selected).toBeChecked();
 	await page.getByRole("button", { name: "未検出", exact: true }).click();
 	await page.getByRole("button", { name: "確認待ち", exact: true }).click();
+	await expect(saved).not.toBeChecked();
+	await saved.click();
 	await expect(saved).toBeChecked();
 	await saved.click();
 	await expect(saved).not.toBeChecked();
@@ -350,4 +412,16 @@ test("saving selected regions checks the image on return and keeps the other sel
 	await waitForAppHydration(page);
 	await expect(saved).not.toBeChecked();
 	await expect(selected).toBeChecked();
+	await page.getByRole("button", { name: "登録して確認完了" }).click();
+	await expect(selected).toHaveCount(0);
+	await expect(saved).not.toBeChecked();
+	const after = await apiRequest(page.request, "ai/listRegionReviews", {
+		status: "ready",
+	});
+	const ready = regionReviewPageSchema.assert(await after.json()).items;
+	expect(ready.map((row) => row.mediaId)).toEqual([second.mediaId]);
+	expect(ready[0].boxes.map((box) => box.state).sort()).toEqual([
+		"candidate",
+		"registered",
+	]);
 });

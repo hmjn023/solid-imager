@@ -61,6 +61,15 @@ export const journeyScenes = [
 	"enNameReveal",
 	"enNameCopied",
 	"enNamePath",
+	"regionTools",
+	"regionEmpty",
+	"regionPending",
+	"regionList",
+	"regionBulk",
+	"regionPartial",
+	"regionSaved",
+	"regionEnglishBulk",
+	"regionEnglishEditor",
 ] as const;
 export const scenes = [
 	"collection",

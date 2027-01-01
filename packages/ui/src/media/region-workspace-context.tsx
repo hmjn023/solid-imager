@@ -47,7 +47,19 @@ export type RegionConfirmationOptions = {
 	clearDirty?: boolean;
 };
 
+function createRegionSelection(visible: Accessor<MediaRegion[]>) {
+	const [selectedMap, setSelectedMap] = createStore<Record<string, boolean>>(
+		{},
+	);
+	const selectable = createMemo(() => visible().filter((row) => !row.stale));
+	const checked = createMemo(() =>
+		selectable().filter((row) => selectedMap[row.id]),
+	);
+	return { selectedMap, setSelectedMap, selectable, checked };
+}
+
 export type RegionWorkspaceValue = {
+	selection: ReturnType<typeof createRegionSelection>;
 	media: Accessor<MediaDetails>;
 	runtime: MediaRuntimeValue;
 	activeTab: Accessor<DetailTab>;
@@ -105,7 +117,6 @@ export function RegionWorkspaceProvider(
 		media: Accessor<MediaDetails>;
 		runtime: MediaRuntimeValue;
 		embedded?: boolean;
-		onRegionsRegistered?: (mediaId: string) => void;
 		onUpdate?: () => void;
 	}>,
 ) {
@@ -652,7 +663,6 @@ export function RegionWorkspaceProvider(
 				register: true,
 				extraction: { ccip, gemma2, pixai },
 			});
-			props.onRegionsRegistered?.(mediaId);
 			invalidateSearchCaches(sourceId);
 			if (jobIds.length) {
 				trackRegionTags(mediaId, jobIds, props.runtime.client.jobs);
@@ -727,6 +737,7 @@ export function RegionWorkspaceProvider(
 		});
 
 	const value: RegionWorkspaceValue = {
+		selection: createRegionSelection(visibleRows),
 		media: props.media,
 		runtime: props.runtime,
 		activeTab,

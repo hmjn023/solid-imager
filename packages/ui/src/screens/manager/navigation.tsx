@@ -10,15 +10,7 @@ import Scan from "@lucide/solid/icons/scan";
 import ScanFace from "@lucide/solid/icons/scan-face";
 import Tags from "@lucide/solid/icons/tags";
 import UserRound from "@lucide/solid/icons/user-round";
-import {
-	createEffect,
-	createMemo,
-	createSignal,
-	For,
-	onSettled,
-	Show,
-	untrack,
-} from "solid-js";
+import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
 import { Binary, Sparkles } from "../../workspace/icons";
 import { categoryButtonClass } from "../../workspace/management-layout";
 import { MANAGER_CATEGORIES, type ManagerCategoryValue } from "./types";
@@ -84,11 +76,13 @@ function CompactManagerNavigation(props: {
 	showPresets?: boolean;
 	active: ManagerCategoryValue;
 	counts?: ManagerCategoryCounts;
-	onChange: (value: ManagerCategoryValue) => void;
+	onChange: (value: ManagerCategoryValue, preview?: boolean) => void;
 }) {
-	const [selectedGroup, setSelectedGroup] = createSignal<CategoryGroup>(
-		untrack(() => groupForCategory(props.active)),
-	);
+	const selectedGroup = () => groupForCategory(props.active);
+	const last: Record<CategoryGroup, ManagerCategoryValue> = {
+		Entities: "projects",
+		Tools: "regionReview",
+	};
 	let chipsEl: HTMLDivElement | undefined;
 	const scrollActiveChipIntoView = () => {
 		const activeChip = chipsEl?.querySelector<HTMLButtonElement>(
@@ -101,7 +95,7 @@ function CompactManagerNavigation(props: {
 	createEffect(
 		() => props.active,
 		(active) => {
-			setSelectedGroup(groupForCategory(active));
+			last[groupForCategory(active)] = active;
 			queueMicrotask(scrollActiveChipIntoView);
 		},
 	);
@@ -127,24 +121,23 @@ function CompactManagerNavigation(props: {
 			<div class="flex items-center gap-1.5">
 				<fieldset
 					aria-label={t("manager.categoryGroupsLabel")}
-					class="m-0 inline-flex rounded-md border border-border bg-muted/60 p-0.5"
+					class="m-0 inline-flex min-w-0 flex-wrap rounded-md border border-border bg-muted/60 p-0.5"
 				>
 					<For each={["Entities", "Tools"] as const}>
 						{(group) => {
 							const isSelected = () => selectedGroup() === group;
-							const containsActive = () =>
-								groupForCategory(props.active) === group;
+
 							return (
 								<button
 									aria-pressed={isSelected() ? "true" : "false"}
-									class={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-sm px-3 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
+									class={`inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 font-medium text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 ${
 										isSelected()
 											? "bg-card text-foreground shadow-sm"
-											: containsActive()
-												? "text-primary hover:text-foreground"
-												: "text-muted-foreground hover:text-foreground"
+											: "text-muted-foreground hover:text-foreground"
 									}`}
-									onClick={() => setSelectedGroup(group)}
+									onClick={() => {
+										if (!isSelected()) props.onChange(last[group], true);
+									}}
 									type="button"
 								>
 									<span>
@@ -205,7 +198,7 @@ export function ManagerCategoryNavigation(props: {
 	active: ManagerCategoryValue;
 	compact?: boolean;
 	counts?: ManagerCategoryCounts;
-	onChange: (value: ManagerCategoryValue) => void;
+	onChange: (value: ManagerCategoryValue, preview?: boolean) => void;
 }) {
 	if (props.compact) {
 		return (

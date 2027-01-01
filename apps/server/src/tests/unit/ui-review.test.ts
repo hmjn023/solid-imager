@@ -156,6 +156,15 @@ it.each([
 					"enNameReveal",
 					"enNameCopied",
 					"enNamePath",
+					"regionTools",
+					"regionEmpty",
+					"regionPending",
+					"regionList",
+					"regionBulk",
+					"regionPartial",
+					"regionSaved",
+					"regionEnglishBulk",
+					"regionEnglishEditor",
 				] as const) {
 					expect(scenes).toContain(scene);
 					expect(system).toContain(scene);
@@ -200,6 +209,15 @@ it.each([
 					"enNameReveal",
 					"enNameCopied",
 					"enNamePath",
+					"regionTools",
+					"regionEmpty",
+					"regionPending",
+					"regionList",
+					"regionBulk",
+					"regionPartial",
+					"regionSaved",
+					"regionEnglishBulk",
+					"regionEnglishEditor",
 				]);
 				expect(system).toContain(`${width}×${height} CSS px`);
 				const profile = profileFor(width);

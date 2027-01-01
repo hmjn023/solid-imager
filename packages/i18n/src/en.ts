@@ -386,15 +386,18 @@ export const en = defineMessages({
 	"review.keysApprove":
 		"← Previous　→ Skip　Shift + Enter Mark reviewed　Esc List",
 	"review.boxSaved": "Region saved",
-	"review.approveNext": "Register candidates and open next image",
-	"review.approveBack": "Register candidates and return to list",
+	"review.approveNext": "Register all ({count}) and continue",
+	"review.approveBack": "Register all ({count}) and return",
 	"review.pendingHint":
 		"Saved manual regions appear under Pending detection. Detecting people moves the image to Awaiting review.",
 	"review.readyHint":
-		"Saving selected regions also checks the image in the list. Finish the review to move it to Reviewed.",
+		"Saving regions keeps your list selection unchanged. Finish the review to move the image to Reviewed.",
 	"review.navigationDescription": "Review and correct detected person regions",
 	"review.title": "Region review",
-	"review.start": "Detect people in all pending images",
+	"review.start": "Detect people in all {count} pending images",
+	"review.backToTools": "Back to Manager tools",
+	"review.openStatus": "Open {status}",
+	"review.open": "Open region review",
 	"review.scope":
 		"Process pending local images in the background. Track or cancel in Jobs. Solid outlines indicate candidates, dashed outlines indicate registered regions.",
 	"review.jobs": "Track in Jobs",
@@ -404,9 +407,13 @@ export const en = defineMessages({
 	"review.pending": "Pending detection",
 	"review.ready": "Awaiting review",
 	"review.reviewed": "Reviewed",
-	"review.approve": "Mark {count} images reviewed",
-	"review.approveCandidates":
-		"Register {candidates} remaining candidates and mark {count} images reviewed",
+	"review.approve": "Mark reviewed",
+	"review.approveCandidates": "Register and finish",
+	"review.selection":
+		"Images selected: {count} · Candidates to register: {candidates}",
+	"review.saveSelection": "Save selected ({count})",
+	"review.partialHint":
+		"Partial selection. Use Save selected below the candidates to save only the checked regions.",
 	"review.empty": "No images on this page",
 	"review.count": "Regions: {count}",
 	"regions.title": "People regions",
