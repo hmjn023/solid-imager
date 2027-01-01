@@ -381,15 +381,18 @@ export const ja = defineLocale({
 	"review.keys": "← 前へ　→ 次へ　Esc 一覧",
 	"review.keysApprove": "← 前へ　→ スキップ　Shift + Enter 確認完了　Esc 一覧",
 	"review.boxSaved": "領域を保存しました",
-	"review.approveNext": "登録して次へ",
-	"review.approveBack": "登録して一覧へ",
+	"review.approveNext": "全{count}件を登録して次へ",
+	"review.approveBack": "全{count}件を登録して一覧へ",
 	"review.pendingHint":
 		"手動で保存した枠は「未検出」にも表示されます。人物を検出すると画像は「確認待ち」に移ります。",
 	"review.readyHint":
-		"「選択した領域を保存」で一覧の画像にもチェックが入ります。確認を完了すると「確認済み」に移ります。",
+		"領域の保存では一覧の選択は変わりません。確認を完了すると「確認済み」に移ります。",
 	"review.navigationDescription": "人物検出の結果を確認・修正",
 	"review.title": "領域一括レビュー",
-	"review.start": "全画像の未検出分を処理",
+	"review.start": "未検出の{count}枚を一括検出",
+	"review.backToTools": "管理のツールに戻る",
+	"review.openStatus": "「{status}」を開く",
+	"review.open": "領域一括レビューを開く",
 	"review.scope":
 		"全ローカルソースの未検出画像をバックグラウンドで処理します。進捗の確認と停止はジョブで行えます。実線は候補、破線は登録済みです。",
 	"review.jobs": "ジョブで進捗を確認",
@@ -399,9 +402,12 @@ export const ja = defineLocale({
 	"review.pending": "未検出",
 	"review.ready": "確認待ち",
 	"review.reviewed": "確認済み",
-	"review.approve": "{count} 枚を確認済みにする",
-	"review.approveCandidates":
-		"残りの候補 {candidates} 件を登録し、{count} 枚を確認済みにする",
+	"review.approve": "確認済みにする",
+	"review.approveCandidates": "登録して確認完了",
+	"review.selection": "{count}枚選択中・未登録の候補 {candidates}件",
+	"review.saveSelection": "選択した{count}件を保存",
+	"review.partialHint":
+		"一部を選択中です。候補一覧の下で、選択した領域だけを保存できます。",
 	"review.empty": "このページに対象の画像はありません",
 	"review.count": "{count} 領域",
 	"regions.title": "人物領域",

@@ -64,6 +64,7 @@ export type {
 /** Renders the selected management tool and shows active server batches, including runs started by other clients. */
 export function ManagerScreen(props: {
 	openReview: () => void;
+	returnToReview?: boolean;
 	manager: UseManagerPageResult;
 	renderPresets?: () => JSX.Element;
 	openPresets?: boolean;
@@ -93,6 +94,8 @@ export function ManagerScreen(props: {
 			changeCategory("generationPresets");
 		} else if (pending) {
 			changeCategory(pending);
+		} else if (props.returnToReview) {
+			setActiveCategory("regionReview");
 		} else {
 			try {
 				if (
@@ -133,8 +136,12 @@ export function ManagerScreen(props: {
 	const canRenderContent = () =>
 		activeQueryState().phase === "data" ||
 		(activeQueryState().phase === "empty" && !isCrudCategory(activeCategory()));
-	const changeCategory = (value: ManagerCategoryValue) => {
-		if (value === "regionReview") return props.openReview();
+	const changeCategory = (value: ManagerCategoryValue, preview = false) => {
+		if (value === "regionReview") {
+			if (preview) setActiveCategory(value);
+			else props.openReview();
+			return;
+		}
 		setQuery("");
 		setSelectedId(null);
 		setActiveCategory(value);
@@ -216,6 +223,20 @@ export function ManagerScreen(props: {
 										),
 								)}
 						/>
+						<Show when={activeCategory() === "regionReview"}>
+							<section class="space-y-3">
+								<h2 class="text-lg font-semibold">{t("review.title")}</h2>
+								<p class="text-sm text-muted-foreground">
+									{t("review.navigationDescription")}
+								</p>
+								<Button
+									class="max-w-full whitespace-normal"
+									onClick={props.openReview}
+								>
+									{t("review.open")}
+								</Button>
+							</section>
+						</Show>
 						<Show when={activeCategory() === "generationPresets"}>
 							{props.renderPresets?.()}
 						</Show>
@@ -269,6 +290,7 @@ export function ManagerScreen(props: {
 						</Show>
 						<Show
 							when={
+								activeCategory() !== "regionReview" &&
 								activeCategory() !== "generationPresets" &&
 								activeCategory() !== "authors" &&
 								activeCategory() !== "clustering" &&

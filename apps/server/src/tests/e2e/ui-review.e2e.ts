@@ -1409,3 +1409,126 @@ for (const { locale, id, fileName } of longNameFixtures) {
 		await capture(`${locale}NamePath`);
 	});
 }
+
+test("review a full card and distinguish selected regions from all candidates", async ({
+	screen,
+}) => {
+	await screen.navigate("/manager", { waitUntil: "load" });
+	const capture = captureFor(screen);
+	const touch = await screen.evaluate(
+		() => matchMedia("(pointer: coarse)").matches,
+	);
+	const press = (target: Locator) => (touch ? target.tap() : target.click());
+	const card = screen.locator("[data-review-card]").first();
+	const button = (name: string) =>
+		screen.getByRole("button", { name, exact: true });
+	const checkCard = async () => {
+		await card.scrollIntoView();
+		await expect(card).toBeInViewport({ ratio: 1 });
+		await expect(card.getByRole("checkbox")).toBeChecked();
+	};
+	await expect(screen.locator("html")).toHaveAttribute("data-hydrated", "true");
+	const nav = screen.getByRole("navigation", "管理カテゴリ");
+	const compact = await screen.evaluate(() =>
+		Array.from(document.querySelectorAll("nav fieldset")).some(
+			(el) => el.clientWidth > 0,
+		),
+	);
+	if (compact) await press(nav.getByRole("button", /ツール/));
+	const entry = nav.getByRole("button", /領域一括レビュー/);
+	await press(entry);
+	await expect(card).toBeVisible();
+	await press(button("管理のツールに戻る"));
+	await expect(button("領域一括レビューを開く")).toBeVisible();
+	await expect(entry).toHaveAttribute("aria-current", "page");
+	await capture("regionTools");
+	await press(button("領域一括レビューを開く"));
+	await expect(card).toBeVisible();
+	await press(button("確認済み"));
+	const resume = button("「確認待ち」を開く");
+	await expect(resume).toBeVisible();
+	await expect(button("未検出の600枚を一括検出")).toHaveCount(0);
+	await resume.scrollIntoView();
+	await expect(resume).toBeInViewport({ ratio: 1 });
+	await capture("regionEmpty");
+	await press(resume);
+	await expect(button("確認待ち")).toHaveAttribute("aria-pressed", "true");
+	await expect(card).toBeVisible();
+	await press(button("未検出"));
+	await expect(button("未検出の600枚を一括検出")).toBeEnabled();
+	await expect(button("未検出")).toHaveAttribute("aria-pressed", "true");
+	await button("未検出の600枚を一括検出").scrollIntoView();
+	await capture("regionPending");
+	await press(button("確認待ち"));
+	await expect(button("確認待ち")).toHaveAttribute("aria-pressed", "true");
+	await expect(card).toBeVisible();
+	await capture("regionList");
+	await press(screen.getByText("表示分をすべて選択"));
+	await checkCard();
+	await expect(button("登録して確認完了")).toBeInViewport({ ratio: 1 });
+	await capture("regionBulk");
+	await press(button("選択を解除"));
+	await expect(card.getByRole("checkbox")).not.toBeChecked();
+	await press(card.getByRole("button"));
+	await press(
+		screen
+			.getByRole("region", "領域とプレビュー")
+			.getByRole("checkbox", /候補/)
+			.first(),
+	);
+	await expect(button("全2件を登録して次へ")).toBeDisabled();
+	await expect(button("選択した1件を保存")).toBeEnabled();
+	await button("全2件を登録して次へ").scrollIntoView();
+	await capture("regionPartial");
+	await press(button("選択した1件を保存"));
+	await expect(screen.getByText("領域を更新しました")).toBeVisible();
+	await press(button("一覧に戻る"));
+	await expect(card).toBeVisible();
+	await expect(
+		screen.locator("[data-review-card] [aria-checked=true]"),
+	).toHaveCount(0);
+	await expect(button("登録して確認完了")).toHaveCount(0);
+	await card.scrollIntoView();
+	await capture("regionSaved");
+	await switchToEnglish(screen);
+	await expect(screen.locator("html")).toHaveAttribute("lang", "en");
+	await expect(screen.locator("html")).toHaveAttribute("data-hydrated", "true");
+	const detect = "Detect people in all 600 pending images";
+	await expect(button(detect)).toBeEnabled();
+	await checkButtonLayout(screen, "section header button", [detect]);
+	await press(screen.getByText("Select all loaded items"));
+	await checkCard();
+	await checkButtonLayout(screen, "section footer button", [
+		"Clear selection",
+		"Register and finish",
+	]);
+	await expect(button("Register and finish")).toBeInViewport({ ratio: 1 });
+	const numbers = await screen.evaluate(() =>
+		Array.from(document.querySelectorAll("[data-review-suffix]")).map((el) =>
+			el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1
+				? el.textContent
+				: null,
+		),
+	);
+	expect(numbers.sort((a, b) => (a ?? "").localeCompare(b ?? ""))).toEqual([
+		"0001",
+		"0002",
+	]);
+	await capture("regionEnglishBulk");
+	await press(card.getByRole("button"));
+	const finish = screen.getByRole(
+		"button",
+		/^Register all \([12]\) and continue$/,
+	);
+	await expect(finish).toBeEnabled();
+	await finish.scrollIntoView();
+	await checkButtonLayout(screen, "section header button", [
+		await screen.evaluate(
+			() =>
+				document
+					.querySelector('button[aria-keyshortcuts="Shift+Enter"]')
+					?.textContent?.trim() ?? "",
+		),
+	]);
+	await capture("regionEnglishEditor");
+});

@@ -14,6 +14,7 @@ import { createHotkey } from "@tanstack/solid-hotkeys";
 import { useShortcutPreferences } from "../shortcuts/preferences-provider";
 import {
 	createEffect,
+	createMemo,
 	untrack,
 	createSignal,
 	For,
@@ -62,16 +63,16 @@ function locationKey(location: RegionReviewLocation) {
 	return [location.status, location.page ?? 1, location.image].join("/");
 }
 
-// A manual override belongs to this tab and this revision of the original image.
+// An explicit selection belongs to this tab and this revision of the original image.
 function createReviewSelection() {
-	const overrides = new Map<string, boolean>();
+	const choices = new Map<string, boolean>();
 	function key(mediaId: string, revision: string) {
 		return `solid-imager:review:selection:${mediaId}:${revision}`;
 	}
 	function remember(mediaId: string, revision: string, value?: boolean) {
 		const id = key(mediaId, revision);
-		if (value === undefined) overrides.delete(id);
-		else overrides.set(id, value);
+		if (value === undefined) choices.delete(id);
+		else choices.set(id, value);
 		try {
 			if (value === undefined) sessionStorage.removeItem(id);
 			else sessionStorage.setItem(id, String(value));
@@ -82,18 +83,16 @@ function createReviewSelection() {
 	function checked(item: RegionReviewItem) {
 		if (!item.sourceRevision) return false;
 		const id = key(item.mediaId, item.sourceRevision);
-		if (!overrides.has(id)) {
+		if (!choices.has(id)) {
 			try {
 				const saved = sessionStorage.getItem(id);
 				if (saved === "true" || saved === "false")
-					overrides.set(id, saved === "true");
+					choices.set(id, saved === "true");
 			} catch {
-				/* Use the persisted registration state. */
+				/* No explicit selection in memory. */
 			}
 		}
-		return (
-			overrides.get(id) ?? item.boxes.some((box) => box.state === "registered")
-		);
+		return choices.get(id) === true;
 	}
 	return { remember, checked };
 }
@@ -109,6 +108,10 @@ export function RegionReview(props: ReviewProps) {
 		pageSize: 24,
 		counts: { pending: 0, ready: 0, reviewed: 0 },
 	});
+	const nextStatus = () =>
+		(["ready", "pending", "reviewed"] as const).find(
+			(filter) => filter !== status() && page().counts[filter] > 0,
+		);
 	const selection = createReviewSelection();
 	const [selected, setSelected] = createSignal<string[]>([]);
 	function updateSelection(items: RegionReviewItem[], checked: boolean) {
@@ -304,23 +307,14 @@ export function RegionReview(props: ReviewProps) {
 			refetchType: "none",
 		});
 	}
-	function selectRegisteredImage(mediaId: string) {
-		const item = page().items.find((row) => row.mediaId === mediaId);
-		if (item?.sourceRevision) selection.remember(mediaId, item.sourceRevision);
-	}
 	const selectedItems = () =>
 		page().items.filter((item) => selected().includes(item.mediaId));
-	const approvalLabel = () => {
-		const candidates = selectedItems().reduce(
+	const remaining = () =>
+		selectedItems().reduce(
 			(sum, item) =>
 				sum + item.boxes.filter((box) => box.state === "candidate").length,
 			0,
 		);
-		const count = String(selected().length);
-		return candidates
-			? t("review.approveCandidates", { count, candidates: String(candidates) })
-			: t("review.approve", { count });
-	};
 	function approve() {
 		const targets = selectedItems();
 		void perform(async () => {
@@ -375,7 +369,7 @@ export function RegionReview(props: ReviewProps) {
 		});
 	}
 	return (
-		<section class="flex h-full min-h-0 flex-col overflow-y-auto bg-background text-foreground">
+		<section class="flex h-full min-h-0 flex-col overflow-y-auto bg-background text-foreground [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:wrap-anywhere">
 			<Show when={error()}>
 				<p
 					role="alert"
@@ -389,122 +383,6 @@ export function RegionReview(props: ReviewProps) {
 				keyed
 				fallback={
 					<>
-						<header class="flex flex-wrap items-center gap-2 border-b border-border bg-card px-4 py-3">
-							<h1 class="mr-auto text-xl font-semibold">{t("review.title")}</h1>
-							<Button
-								size="sm"
-								disabled={busy() || Boolean(batch())}
-								onClick={start}
-							>
-								{t("review.start")}
-							</Button>
-							<Show when={batch()}>
-								{(job) => (
-									<>
-										<output class="text-sm">
-											{job().total === undefined
-												? t("review.running")
-												: t("review.queued", { count: String(job().total) })}
-										</output>
-										<Button
-											variant="outline"
-											size="sm"
-											onClick={() => runtime.openJobs(job().jobId)}
-										>
-											{t("review.jobs")}
-										</Button>
-									</>
-								)}
-							</Show>
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={busy()}
-								onClick={props.close}
-							>
-								{t("actions.close")}
-							</Button>
-							<div class="flex w-full flex-wrap items-center gap-x-4 gap-y-1">
-								<output class="text-sm font-medium tabular-nums">
-									{progress()}
-								</output>
-								<p class="text-xs text-muted-foreground">{t("review.scope")}</p>
-							</div>
-						</header>
-						<div class="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
-							<For each={["ready", "pending", "reviewed"] as const}>
-								{(filter) => (
-									<Button
-										size="sm"
-										variant={status() === filter ? "secondary" : "ghost"}
-										aria-pressed={status() === filter}
-										disabled={busy()}
-										onClick={() => void perform(() => load(filter, 1))}
-									>
-										<span>{t(`review.${filter}`)}</span>
-										<span aria-hidden="true" class="tabular-nums">
-											{page().counts[filter]}
-										</span>
-									</Button>
-								)}
-							</For>
-							<Button
-								size="sm"
-								variant="ghost"
-								disabled={busy()}
-								onClick={() => void perform(() => load())}
-							>
-								{t("actions.refresh")}
-							</Button>
-							<Show when={status() === "ready" && page().items.length}>
-								<Checkbox
-									disabled={busy()}
-									checked={selected().length === page().items.length}
-									onChange={(value) => updateSelection(page().items, value)}
-									class="flex items-center gap-2 text-sm"
-								>
-									<CheckboxControl />
-									<CheckboxLabel>
-										{t("searchScreen.selectAllLoadedItems")}
-									</CheckboxLabel>
-								</Checkbox>
-								<Show when={selected().length > 0}>
-									<Button size="sm" disabled={busy()} onClick={approve}>
-										{approvalLabel()}
-									</Button>
-								</Show>
-							</Show>
-							<div class="ml-auto flex items-center gap-2">
-								<span class="text-xs tabular-nums text-muted-foreground">
-									{t("review.page", {
-										page: String(page().page),
-										pages: String(
-											Math.max(1, Math.ceil(total() / page().pageSize)),
-										),
-									})}
-								</span>
-								<Button
-									variant="outline"
-									size="sm"
-									disabled={busy() || page().page === 1}
-									onClick={() =>
-										void perform(() => load(status(), page().page - 1))
-									}
-								>
-									{t("actions.previous")}
-								</Button>
-								<Button
-									variant="outline"
-									size="sm"
-									disabled={busy() || !page().hasMore}
-									onClick={() =>
-										void perform(() => load(status(), page().page + 1))
-									}
-								>
-									{t("actions.next")}
-								</Button>
-							</div>
-						</div>
 						<div
 							ref={(element) => {
 								listElement = element;
@@ -518,71 +396,241 @@ export function RegionReview(props: ReviewProps) {
 									current?.scrollIntoView({ block: "nearest" });
 								});
 							}}
-							class="min-h-0 flex-1 overflow-y-auto p-4"
+							class="min-h-0 flex-1 overflow-y-auto"
 							aria-busy={busy() ? "true" : "false"}
 						>
-							<Show
-								when={page().items.length}
-								fallback={
-									<output class="py-8 text-center text-sm text-muted-foreground">
-										{busy() ? t("status.loading") : t("review.empty")}
+							<header class="flex flex-wrap items-center gap-2 border-b border-border bg-card px-3 py-2 sm:px-4 sm:py-3">
+								<h1 class="mr-auto text-xl font-semibold">
+									{t("review.title")}
+								</h1>
+								<Show
+									when={status() !== "reviewed" && page().counts.pending > 0}
+								>
+									<Button
+										size="sm"
+										variant={status() === "pending" ? "default" : "outline"}
+										disabled={busy() || Boolean(batch())}
+										onClick={start}
+									>
+										{t("review.start", {
+											count: String(page().counts.pending),
+										})}
+									</Button>
+								</Show>
+								<Show when={batch()}>
+									{(job) => (
+										<>
+											<output class="text-sm">
+												{job().total === undefined
+													? t("review.running")
+													: t("review.queued", { count: String(job().total) })}
+											</output>
+											<Button
+												variant="outline"
+												size="sm"
+												onClick={() => runtime.openJobs(job().jobId)}
+											>
+												{t("review.jobs")}
+											</Button>
+										</>
+									)}
+								</Show>
+								<Button
+									size="sm"
+									variant="outline"
+									disabled={busy()}
+									onClick={props.close}
+								>
+									{t("review.backToTools")}
+								</Button>
+								<div class="flex w-full flex-wrap items-center gap-x-4 gap-y-1">
+									<output class="text-sm font-medium tabular-nums">
+										{progress()}
 									</output>
-								}
-							>
-								<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-									<For each={page().items}>
-										{(item) => (
-											<div class="min-w-0">
-												<ReviewImage
-													item={item}
-													current={item.mediaId === lastImage()}
-													busy={busy()}
-													edit={() => edit(item)}
-												/>
-												<div class="mt-2 flex items-center gap-2 text-sm">
-													<Show
-														when={status() === "ready"}
-														fallback={
-															<span class="truncate">{item.fileName}</span>
+									<Show when={status() !== "reviewed"}>
+										<p class="text-xs text-muted-foreground">
+											{t("review.scope")}
+										</p>
+									</Show>
+								</div>
+							</header>
+							<div class="flex flex-wrap items-center gap-1 border-b border-border px-3 py-1 sm:gap-2 sm:px-4 sm:py-2">
+								<For each={["ready", "pending", "reviewed"] as const}>
+									{(filter) => (
+										<Button
+											size="sm"
+											variant={status() === filter ? "secondary" : "ghost"}
+											aria-pressed={status() === filter}
+											disabled={busy()}
+											onClick={() => void perform(() => load(filter, 1))}
+										>
+											<span>{t(`review.${filter}`)}</span>
+											<span aria-hidden="true" class="tabular-nums">
+												{page().counts[filter]}
+											</span>
+										</Button>
+									)}
+								</For>
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={busy()}
+									onClick={() => void perform(() => load())}
+								>
+									{t("actions.refresh")}
+								</Button>
+								<Show when={status() === "ready" && page().items.length}>
+									<Checkbox
+										disabled={busy()}
+										checked={selected().length === page().items.length}
+										onChange={(value) => updateSelection(page().items, value)}
+										class="flex min-h-11 items-center gap-2 text-sm sm:min-h-9"
+									>
+										<CheckboxControl />
+										<CheckboxLabel>
+											{t("searchScreen.selectAllLoadedItems")}
+										</CheckboxLabel>
+									</Checkbox>
+								</Show>
+								<Show when={page().items.length > 0}>
+									<div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+										<span class="text-xs tabular-nums text-muted-foreground">
+											{t("review.page", {
+												page: String(page().page),
+												pages: String(
+													Math.max(1, Math.ceil(total() / page().pageSize)),
+												),
+											})}
+										</span>
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={busy() || page().page === 1}
+											onClick={() =>
+												void perform(() => load(status(), page().page - 1))
+											}
+										>
+											{t("actions.previous")}
+										</Button>
+										<Button
+											variant="outline"
+											size="sm"
+											disabled={busy() || !page().hasMore}
+											onClick={() =>
+												void perform(() => load(status(), page().page + 1))
+											}
+										>
+											{t("actions.next")}
+										</Button>
+									</div>
+								</Show>
+							</div>
+							<div class="p-3 sm:p-4">
+								<Show
+									when={page().items.length}
+									fallback={
+										<div class="flex flex-col items-center gap-3 py-3 text-center sm:py-8">
+											<output class="text-sm text-muted-foreground">
+												{busy() ? t("status.loading") : t("review.empty")}
+											</output>
+											<Show when={!busy() && nextStatus()}>
+												{(target) => (
+													<Button
+														variant="outline"
+														size="sm"
+														onClick={() =>
+															void perform(() => load(target(), 1))
 														}
 													>
-														<Checkbox
-															class="flex min-w-0 items-center gap-2"
-															disabled={busy()}
-															checked={selected().includes(item.mediaId)}
-															onChange={(value) =>
-																updateSelection([item], value)
+														{t("review.openStatus", {
+															status: t(`review.${target()}`),
+														})}
+													</Button>
+												)}
+											</Show>
+										</div>
+									}
+								>
+									<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4 2xl:grid-cols-5">
+										<For each={page().items}>
+											{(item) => (
+												<div class="min-w-0" data-review-card={item.mediaId}>
+													<ReviewImage
+														item={item}
+														current={item.mediaId === lastImage()}
+														busy={busy()}
+														edit={() => edit(item)}
+													/>
+													<div class="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+														<Show
+															when={status() === "ready"}
+															fallback={<ReviewFileName name={item.fileName} />}
+														>
+															<Checkbox
+																class="flex min-h-11 min-w-0 flex-1 basis-20 items-center gap-2 sm:min-h-9"
+																disabled={busy()}
+																checked={selected().includes(item.mediaId)}
+																onChange={(value) =>
+																	updateSelection([item], value)
+																}
+															>
+																<CheckboxControl />
+																<CheckboxLabel class="min-w-0">
+																	<ReviewFileName name={item.fileName} />
+																</CheckboxLabel>
+															</Checkbox>
+														</Show>
+														<Show
+															when={
+																item.sourceRevision || item.boxes.length > 0
 															}
 														>
-															<CheckboxControl />
-															<CheckboxLabel class="truncate">
-																{item.fileName}
-															</CheckboxLabel>
-														</Checkbox>
-													</Show>
-													<Show
-														when={item.sourceRevision || item.boxes.length > 0}
-													>
-														<span class="ml-auto shrink-0 text-xs text-muted-foreground">
-															{t("review.count", {
-																count: String(item.boxes.length),
-															})}
-														</span>
-													</Show>
+															<span class="ml-auto text-xs text-muted-foreground">
+																{t("review.count", {
+																	count: String(item.boxes.length),
+																})}
+															</span>
+														</Show>
+													</div>
 												</div>
-											</div>
-										)}
-									</For>
-								</div>
-							</Show>
+											)}
+										</For>
+									</div>
+								</Show>
+							</div>
 						</div>
+						<Show when={status() === "ready" && selected().length}>
+							<footer class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-border bg-card p-2 text-sm">
+								<output class="text-center text-xs tabular-nums">
+									{t("review.selection", {
+										count: String(selected().length),
+										candidates: String(remaining()),
+									})}
+								</output>
+								<div class="flex max-w-full flex-wrap items-center justify-center gap-2">
+									<Button
+										size="sm"
+										variant="outline"
+										disabled={busy()}
+										onClick={() => updateSelection(page().items, false)}
+									>
+										{t("actions.clearSelection")}
+									</Button>
+									<Button size="sm" disabled={busy()} onClick={approve}>
+										{remaining()
+											? t("review.approveCandidates")
+											: t("review.approve")}
+									</Button>
+								</div>
+							</footer>
+						</Show>
 					</>
 				}
 			>
 				{(media) => (
 					<RegionWorkspaceProvider
 						embedded
-						onRegionsRegistered={selectRegisteredImage}
+
 						media={() => media}
 						runtime={runtime}
 					>
@@ -631,8 +679,11 @@ function ReviewEditor(props: {
 			.rows()
 			.filter((row) => row.state === "candidate" && !row.stale)
 			.map(({ id, revision }) => ({ id, revision }));
+	const partial = () =>
+		workspace.selection.checked().length > 0 &&
+		candidates().some((row) => !workspace.selection.selectedMap[row.id]);
 	const canFinish = () =>
-		Boolean(props.approve) && !disabled() && !workspace.error();
+		Boolean(props.approve) && !partial() && !disabled() && !workspace.error();
 	const finish = () => {
 		if (canFinish()) props.approve?.(candidates());
 	};
@@ -726,38 +777,83 @@ function ReviewEditor(props: {
 					<Show when={props.approve}>
 						<Button
 							size="sm"
+							variant={partial() ? "outline" : "default"}
 							aria-keyshortcuts="Shift+Enter"
 							disabled={!canFinish()}
 							onClick={finish}
 						>
 							{candidates().length
 								? props.next
-									? t("review.approveNext")
-									: t("review.approveBack")
+									? t("review.approveNext", {
+											count: String(candidates().length),
+										})
+									: t("review.approveBack", {
+											count: String(candidates().length),
+										})
 								: props.next
 									? t("review.finishNext")
 									: t("review.finishBack")}
 						</Button>
 					</Show>
 					<span class="ml-auto hidden text-xs text-muted-foreground lg:inline">
-						{props.approve ? t("review.keysApprove") : t("review.keys")}
+						{props.approve && !partial()
+							? t("review.keysApprove")
+							: t("review.keys")}
 					</span>
 				</div>
 				<Show when={props.status !== "reviewed"}>
 					<p class="text-xs text-muted-foreground">
 						{props.status === "pending"
 							? t("review.pendingHint")
-							: t("review.readyHint")}
+							: partial()
+								? t("review.partialHint")
+								: t("review.readyHint")}
 					</p>
 				</Show>
 			</header>
-			<div class="min-h-0 flex-1 overflow-y-auto">
-				<RegionWorkspace onBoxEditing={setEditing} />
+			<div class="shrink-0 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+				<RegionWorkspace review={{ onBoxEditing: setEditing }} />
 			</div>
 		</>
 	);
 }
 
+function ReviewFileName(props: { name: string }) {
+	const parts = createMemo(() => {
+		const dot = props.name.lastIndexOf(".");
+		const stem = dot > 0 ? props.name.slice(0, dot) : props.name;
+		const suffix = Array.from(stem).slice(-4).join("");
+		return {
+			prefix: stem.slice(0, stem.length - suffix.length),
+			suffix,
+			extension: props.name.slice(stem.length),
+		};
+	});
+	return (
+		<span
+			class="flex min-w-0 max-w-full items-baseline whitespace-nowrap"
+			title={props.name}
+		>
+			<span class="sr-only">{props.name}</span>
+			<span aria-hidden="true" class="truncate">
+				{parts().prefix}
+			</span>
+			<span
+				aria-hidden="true"
+				class="max-w-full truncate shrink-0"
+				data-review-suffix
+			>
+				{parts().suffix}
+			</span>
+			<span
+				aria-hidden="true"
+				class="hidden max-w-12 shrink-0 truncate sm:inline"
+			>
+				{parts().extension}
+			</span>
+		</span>
+	);
+}
 function ReviewImage(props: {
 	item: RegionReviewItem;
 	current: boolean;

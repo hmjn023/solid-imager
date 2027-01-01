@@ -10,7 +10,6 @@ import {
 	createProjection,
 	createSignal,
 	createUniqueId,
-	createStore,
 	For,
 	Show,
 } from "solid-js";
@@ -45,7 +44,7 @@ function snapshotRegion(row: MediaRegion): MediaRegion {
 }
 
 export function RegionWorkspace(props: {
-	onBoxEditing?: (editing: boolean) => void;
+	review?: { onBoxEditing: (editing: boolean) => void };
 }) {
 	const workspace = useRegionWorkspace();
 	if (!workspace) return null;
@@ -110,14 +109,13 @@ export function RegionWorkspace(props: {
 		}
 	};
 
-	const [selectedMap, setSelectedMap] = createStore<Record<string, boolean>>(
-		{},
-	);
+	const { selectedMap, setSelectedMap, selectable, checked } =
+		workspace.selection;
 	const [editing, setEditing] = createSignal<MediaRegion | "new" | null>(null);
 	createEffect(
 		() => Boolean(editing()),
 		(value) => {
-			props.onBoxEditing?.(value);
+			props.review?.onBoxEditing(value);
 		},
 	);
 	const [lightboxOpen, setLightboxOpen] = createSignal(false);
@@ -156,10 +154,6 @@ export function RegionWorkspace(props: {
 		});
 	};
 
-	const selectable = createMemo(() => visible().filter((row) => !row.stale));
-	const checked = createMemo(() =>
-		selectable().filter((row) => Boolean(selectedMap[row.id])),
-	);
 	const allSelected = createMemo(
 		() => checked().length > 0 && checked().length === selectable().length,
 	);
@@ -747,6 +741,7 @@ export function RegionWorkspace(props: {
 									<div class="flex flex-wrap items-center gap-2">
 										<Button
 											size="sm"
+											class="max-w-full whitespace-normal py-1"
 											disabled={!checked().length}
 											onClick={() => {
 												const targets = checked();
@@ -755,10 +750,15 @@ export function RegionWorkspace(props: {
 												});
 											}}
 										>
-											{t("regions.register")}
+											{props.review && checked().length
+												? t("review.saveSelection", {
+														count: String(checked().length),
+													})
+												: t("regions.register")}
 										</Button>
 										<Button
 											size="sm"
+											class="max-w-full whitespace-normal py-1"
 											disabled={!checked().length}
 											variant="outline"
 											onClick={() => {

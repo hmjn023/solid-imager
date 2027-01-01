@@ -7,7 +7,7 @@ import {
 } from "@solid-imager/ui/manager";
 import { ManagerScreen } from "@solid-imager/ui/screens/manager";
 import { useQueryClient } from "@tanstack/solid-query";
-import { Show } from "solid-js";
+import { Show, untrack } from "solid-js";
 import { RegionReview } from "@solid-imager/ui/screens/region-review";
 import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
 import {
@@ -37,11 +37,18 @@ const managerActions = createManagerPageActions(orpc);
 
 export function ManagerPage(): JSX.Element {
 	const workspace = useWorkspaceNavigation();
+	let returnToReview = untrack(workspace.regionReview);
 	return (
 		<Show
 			when={workspace.regionReview()}
 			fallback={
-				<ManagerTools openReview={() => workspace.setRegionReview(true)} />
+				<ManagerTools
+					returnToReview={returnToReview}
+					openReview={() => {
+						returnToReview = true;
+						workspace.setRegionReview(true);
+					}}
+				/>
 			}
 		>
 			<ClientOnly>
@@ -85,7 +92,10 @@ function ReviewPage(props: { close: () => void }) {
 		/>
 	);
 }
-function ManagerTools(props: { openReview: () => void }): JSX.Element {
+function ManagerTools(props: {
+	returnToReview: boolean;
+	openReview: () => void;
+}): JSX.Element {
 	const search = useSearch({ from: "/manager" });
 	const image = () => {
 		const { presetMediaId: mediaId, presetSourceId: sourceId } = search();
@@ -120,6 +130,7 @@ function ManagerTools(props: { openReview: () => void }): JSX.Element {
 
 	return (
 		<ManagerScreen
+			returnToReview={props.returnToReview}
 			openReview={props.openReview}
 			openPresets={!!image()}
 			renderPresets={() => <GenerationPresets image={image()} />}
