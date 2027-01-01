@@ -9,7 +9,9 @@ import { cn } from "../utils/cn";
 export const WebKitGridScrollContext = createContext(false);
 
 /** Set by SourceMediaGrid when it renders its own interactive top-left selection button. */
-export const MediaGridSelectionControlContext = createContext(false);
+export const MediaGridSelectionControlContext = createContext<() => boolean>(
+	() => false,
+);
 
 export const MEDIA_GRID_IMAGE_SIZES =
 	"(min-width: 1536px) 12vw, (min-width: 1120px) 14vw, (min-width: 960px) 17vw, (min-width: 640px) 25vw, 50vw";
@@ -173,7 +175,7 @@ export function MediaGridTile(
 		>
 			<Show
 				when={
-					!hasExternalSelectionControl &&
+					!hasExternalSelectionControl() &&
 					(props.isBulkSelectMode || Boolean(props.isSelected))
 				}
 			>

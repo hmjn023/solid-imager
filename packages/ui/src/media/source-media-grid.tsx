@@ -121,7 +121,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 	const mediaAspectRatio = (media: Media) =>
 		media.width && media.height ? media.width / media.height : 4 / 3;
 	const GridContent = () => (
-		<MediaGridSelectionControlContext value={hasQuickSelect()}>
+		<MediaGridSelectionControlContext value={hasQuickSelect}>
 			<MediaTileGrid
 				delegateTileLinks
 				masonryAspectRatio={viewMode() === "fit" ? mediaAspectRatio : undefined}

@@ -89,7 +89,7 @@ test("HTTP MCP and default WebMCP expose oRPC tools that edit the same media tag
 	const call = (name: string, args: object) =>
 		rpc(request, "tools/call", { name, arguments: args });
 	const sources = await call("sources_list", {});
-	expect(sources.structuredContent).toEqual(
+	expect(sources.structuredContent.result).toEqual(
 		expect.arrayContaining([
 			expect.objectContaining({ id: E2E_SOURCE_ID, name: E2E_SOURCE_NAME }),
 		]),

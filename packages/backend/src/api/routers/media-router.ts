@@ -47,6 +47,9 @@ const readOnlyIdempotent = mcp.tool({
 });
 const os = implement({
 	...mediaContract,
+	bulkTag: mediaContract.bulkTag.meta(
+		mcp.tool({ annotations: { readOnlyHint: false } }),
+	),
 	aggregate: mediaContract.aggregate.meta(readOnlyIdempotent),
 	batchGetDetails: mediaContract.batchGetDetails.meta(readOnlyIdempotent),
 	searchSemantic: mediaContract.searchSemantic.meta(readOnlyIdempotent),

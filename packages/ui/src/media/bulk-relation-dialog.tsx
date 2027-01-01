@@ -482,7 +482,9 @@ export function RelationSelectionBar(props: {
 		props.onReturn,
 		() => props.target,
 	);
-	createEffect(locked, props.onLock);
+	createEffect(locked, (value) => {
+		props.onLock(value);
+	});
 	return (
 		<section
 			aria-label={t("relations.open")}
