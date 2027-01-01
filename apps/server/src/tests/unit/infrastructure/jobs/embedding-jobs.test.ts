@@ -4,7 +4,12 @@ import {
 	EMBEDDING_GEMMA_MODEL,
 	EMBEDDING_GEMMA_VERSION,
 } from "@solid-imager/core/search";
-import { importWorkOwner, type RunServices } from "@solid-imager/core/jobs";
+import {
+	canRetryJob,
+	legacyBatchTargetType,
+	importWorkOwner,
+	type RunServices,
+} from "@solid-imager/core/jobs";
 import { listBatchTargets } from "@solid-imager/backend/services/job-batch-targets";
 import { runImportSubmission } from "@solid-imager/backend/services/import-submission";
 import {
@@ -136,6 +141,76 @@ describe("EmbeddingGemma 2 pgvector indexing and jobs", () => {
 		);
 	});
 
+	it.each([
+		["bulk_tagging_parent", "auto_tagging", "failed"],
+		["thumbnail_generation_parent", "generate_thumbnail", "cancelled"],
+		["batch_ccip_parent", "extract_ccip_vector", "completed"],
+	] as const)(
+		"keeps terminal %s targets inspectable without enabling retry",
+		async (type, worker, status) => {
+			const [parent] = await database
+				.insert(activeRuns)
+				.values({ type, status, payload: { total: 1, processed: 1 } })
+				.returning();
+			await database.insert(activeRuns).values({
+				parentId: parent.id,
+				type: worker,
+				status,
+				result: { mediaId: ids[0], label: "private" },
+			});
+			expect(legacyBatchTargetType(type, status, null)).toBe(worker);
+			expect(legacyBatchTargetType(type, "in_progress", null)).toBeUndefined();
+			expect(
+				legacyBatchTargetType(type, status, { itemized: true }),
+			).toBeUndefined();
+			expect(canRetryJob({ type, status })).toBe(false);
+			expect(
+				await listBatchTargets({ id: parent.id, offset: 0, limit: 5 }),
+			).toMatchObject({
+				total: 1,
+				items: [
+					{
+						mediaId: ids[0],
+						label: ids[0] + ".png",
+						status,
+						stage: null,
+						uploadReservationId: null,
+					},
+				],
+			});
+		},
+	);
+	it("pages individual legacy CCIP targets without attributing a chunk failure to each image", async () => {
+		const [parent] = await database
+			.insert(activeRuns)
+			.values({
+				type: "batch_ccip_parent",
+				status: "failed",
+				payload: JSON.stringify({ total: 2, failed: 1 }),
+			})
+			.returning();
+		await database.insert(activeRuns).values([
+			{
+				parentId: parent.id,
+				type: "extract_ccip_vector",
+				status: "failed",
+				payload: JSON.stringify({ mediaIds: [ids[0], ids[1], "invalid"] }),
+			},
+			{
+				parentId: parent.id,
+				type: "batch_ccip_dispatch",
+				payload: { mediaId: ids[2] },
+			},
+		]);
+		for (const [offset, mediaId] of ids
+			.slice(0, 2)
+			.sort((a, b) => a.localeCompare(b))
+			.entries()) {
+			expect(
+				await listBatchTargets({ id: parent.id, offset, limit: 1 }),
+			).toMatchObject({ total: 2, items: [{ mediaId, status: null }] });
+		}
+	});
 	it("snapshots new embedding batches and lists individual targets", async () => {
 		const batch = await queueEmbeddingBatch({
 			mediaSourceId: sourceId,

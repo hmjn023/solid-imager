@@ -62,7 +62,12 @@ vi.mock("@solid-imager/backend/db", () => ({
 			values: mockValues,
 		})),
 		delete: mockDelete,
-		select: vi.fn(() => ({ from: () => ({ where: async () => [] }) })),
+		select: vi.fn(() => ({
+			from: () => ({
+				innerJoin: vi.fn().mockReturnThis(),
+				where: async () => [],
+			}),
+		})),
 		transaction: vi.fn(async (cb: any) =>
 			cb({
 				query: {

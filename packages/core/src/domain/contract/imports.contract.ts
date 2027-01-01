@@ -6,6 +6,7 @@ import {
 	downloadItemSchema,
 	mediaDumpAuthorsSchema,
 	mediaDumpRegionsSchema,
+	mediaDumpRegionReviewSchema,
 	pendingImportCountSchema,
 	pendingImportJobSchema,
 } from "../media/schemas";
@@ -15,6 +16,7 @@ import { importEventSchema } from "../sources/events";
 const bulkAddItemSchema = downloadItemSchema.merge({
 	"authors?": mediaDumpAuthorsSchema,
 	"regions?": mediaDumpRegionsSchema,
+	"regionReview?": mediaDumpRegionReviewSchema,
 });
 
 const createdImportRequestSchema = type({

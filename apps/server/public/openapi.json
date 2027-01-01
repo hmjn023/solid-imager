@@ -20506,6 +20506,22 @@
                             ]
                           }
                         },
+                        "regionReview": {
+                          "type": "object",
+                          "properties": {
+                            "originalDigest": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            },
+                            "reviewed": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "originalDigest",
+                            "reviewed"
+                          ]
+                        },
                         "regions": {
                           "type": "array",
                           "items": {

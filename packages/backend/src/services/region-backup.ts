@@ -1,3 +1,4 @@
+import type { MediaDumpItem } from "@solid-imager/core/media";
 import { or, and, eq, inArray, ne, sql } from "drizzle-orm";
 import {
 	archivedRegionKinds,
@@ -17,6 +18,8 @@ import {
 	collections,
 	users,
 	mediaRegions as regions,
+	regionReviews,
+	medias,
 	regionLinks as links,
 } from "@solid-imager/db/schema";
 import { db } from "../db";
@@ -30,9 +33,44 @@ export function originalBox(key: string | null) {
 	const parsed: unknown = JSON.parse(key);
 	return Array.isArray(parsed) ? regionBoxSchema.assert(parsed[4]) : null;
 }
+type RegionArchive = Pick<MediaDumpItem, "regions" | "regionReview">;
 export async function exportRegions(mediaIds: string[]) {
-	const result = new Map<string, ArchivedRegion[]>();
+	const result = new Map<string, RegionArchive>();
 	if (!mediaIds.length) return result;
+	const reviews = await db
+		.select({
+			mediaId: regionReviews.mediaId,
+			sourceRevision: regionReviews.sourceRevision,
+			reviewed: regionReviews.reviewed,
+		})
+		.from(regionReviews)
+		.innerJoin(
+			medias,
+			and(
+				eq(regionReviews.mediaId, medias.id),
+				eq(regionReviews.sourceModifiedAt, medias.modifiedAt),
+			),
+		)
+		.where(inArray(regionReviews.mediaId, mediaIds));
+	const sources = new Map<
+		string,
+		Awaited<ReturnType<typeof regionBackupSource>>
+	>();
+	async function original(mediaId: string) {
+		if (!sources.has(mediaId))
+			sources.set(mediaId, await regionBackupSource(mediaId));
+		return sources.get(mediaId);
+	}
+	for (const review of reviews) {
+		const source = await original(review.mediaId);
+		if (source?.revision === review.sourceRevision)
+			result.set(review.mediaId, {
+				regionReview: {
+					originalDigest: source.digest,
+					reviewed: review.reviewed,
+				},
+			});
+	}
 	const rows = await db
 		.select()
 		.from(regions)
@@ -91,21 +129,10 @@ export async function exportRegions(mediaIds: string[]) {
 			targets.set(regionId, list);
 		}
 	}
-	const sources = new Map<
-		string,
-		{ revision: string | null; digest: string | null }
-	>();
 	for (const row of rows) {
-		let source = sources.get(row.mediaId);
-		if (!source) {
-			const s = await regionBackupSource(row.mediaId);
-			source = {
-				revision: s?.revision ?? null,
-				digest: s?.digest ?? null,
-			};
-			sources.set(row.mediaId, source);
-		}
-		const list = result.get(row.mediaId) ?? [];
+		const source = await original(row.mediaId);
+		const archive = result.get(row.mediaId) ?? {};
+		const list = archive.regions ?? [];
 		list.push(
 			archivedRegionSchema.assert({
 				...row,
@@ -116,12 +143,12 @@ export async function exportRegions(mediaIds: string[]) {
 				box: { x: row.x, y: row.y, width: row.width, height: row.height },
 				originalBox: originalBox(row.detectionKey),
 				originalDigest:
-					source.revision === row.sourceRevision ? source.digest : null,
+					source?.revision === row.sourceRevision ? source.digest : null,
 				viewedAt: row.viewedAt?.toISOString() ?? null,
 				links: targets.get(row.id) ?? [],
 			}),
 		);
-		result.set(row.mediaId, list);
+		result.set(row.mediaId, { ...archive, regions: list });
 	}
 	return result;
 }
@@ -175,14 +202,25 @@ async function targetId(
 export async function restoreRegions(
 	tx: Executor,
 	mediaId: string,
-	items: ArchivedRegion[],
+	{ regions: items = [], regionReview }: RegionArchive,
 	tagMap: ReadonlyMap<string, string>,
 	authorIds: ReadonlyMap<string, string>,
 	warnings: Set<string>,
 ) {
-	if (!items.length) return;
+	if (!items.length && !regionReview) return;
 	const source = await regionSource(mediaId, tx);
 	const checksum = source.digest;
+	if (regionReview?.originalDigest === checksum) {
+		const checkpoint = {
+			sourceRevision: source.revision,
+			sourceModifiedAt: sql`${source.exactModifiedAt}::timestamp`,
+			reviewed: regionReview.reviewed,
+		};
+		await tx
+			.insert(regionReviews)
+			.values({ mediaId, ...checkpoint })
+			.onConflictDoUpdate({ target: regionReviews.mediaId, set: checkpoint });
+	}
 	for (const item of items) {
 		const current =
 			item.originalDigest === checksum &&

@@ -17,6 +17,7 @@ export {
 	canResumeCancelledItems,
 	canCancelJobType,
 	hasBatchTargetHistory,
+	legacyBatchTargetType,
 	jobProgressSchema,
 	isBatchParentJobType,
 	jobIdRequestSchema,

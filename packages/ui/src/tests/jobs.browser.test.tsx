@@ -6,7 +6,7 @@ import { createSignal, flush } from "solid-js";
 import { assert, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { useBatchJobEvents } from "../hooks/use-batch-job-events";
-import { BatchTargetList } from "../screens/jobs/batch-target-list";
+import { JobsInspector } from "../screens/jobs/jobs-inspector";
 import { JobsScreen } from "../screens/jobs-screen";
 import { JobsTable } from "../screens/jobs/jobs-table";
 import { renderComponent } from "./render-component";
@@ -359,7 +359,7 @@ test.for([390, 1440])(
 	},
 );
 
-test("opens only batch targets with a media and source ID", async ({
+test("inspects legacy cancelled CCIP targets and opens only existing media", async ({
 	onTestFinished,
 }) => {
 	const client = new QueryClient();
@@ -377,12 +377,15 @@ test("opens only batch targets with a media and source ID", async ({
 	onTestFinished(
 		renderComponent(() => (
 			<QueryClientProvider client={client}>
-				<BatchTargetList
-					active={false}
-					id={crypto.randomUUID()}
+				<JobsInspector
+					job={{ ...makeJob(), status: "cancelled" }}
+					onClose={vi.fn()}
+					onDownload={vi.fn()}
+					onCancel={vi.fn()}
+					onRetry={vi.fn()}
 					buildThumbnailUrl={() => ""}
 					onOpenMedia={open}
-					load={async () => ({
+					loadTargets={async () => ({
 						total: 2,
 						items: [target, { ...target, label: "missing.png", mediaId: null }],
 					})}
@@ -391,6 +394,7 @@ test("opens only batch targets with a media and source ID", async ({
 		)),
 	);
 	await page.getByRole("button", { name: /image.png/ }).click();
+	expect(document.querySelector('[data-job-action="retry"]')).toBeNull();
 	expect(open).toHaveBeenCalledWith(target.mediaSourceId, target.mediaId);
 	await expect.element(page.getByText("missing.png")).toBeVisible();
 	await expect

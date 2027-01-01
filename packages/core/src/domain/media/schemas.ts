@@ -555,6 +555,13 @@ export const mediaDumpAuthorsSchema = importedAuthorSchema.array();
 /** Archived region list stored alongside a backup media item. */
 export const mediaDumpRegionsSchema = archivedRegionSchema.array();
 
+// A review may exist without any boxes. Revisions include local timestamps,
+// so only the original content digest can travel between libraries.
+export const mediaDumpRegionReviewSchema = type({
+	originalDigest: "/^[0-9a-f]{64}$/",
+	reviewed: "boolean",
+});
+
 /**
  * Schema representing a single item in the backup dump.
  * Extends MediaMetadataContext with file-specific information.
@@ -563,6 +570,7 @@ export const mediaDumpItemSchema = mediaMetadataContextSchema.merge({
 	// Archive-only IDs keep name-only authors linked across media and region records.
 	"authors?": mediaDumpAuthorsSchema,
 	"regions?": mediaDumpRegionsSchema,
+	"regionReview?": mediaDumpRegionReviewSchema,
 	// Basic file info (ignored/generated on import for most fields)
 	"id?": "string",
 	"filePath?": "string",

@@ -10,6 +10,7 @@ import {
 	canRetryJob,
 	canResumeCancelledItems,
 	hasBatchTargetHistory,
+	legacyBatchTargetType,
 	type JobDto,
 } from "@solid-imager/core/jobs";
 import { t } from "@solid-imager/i18n";
@@ -261,7 +262,13 @@ export function JobsInspector(props: {
 
 							<Show
 								when={
-									hasBatchTargetHistory(job().type, job().progress) && job().id
+									(hasBatchTargetHistory(job().type, job().progress) ||
+										legacyBatchTargetType(
+											job().type,
+											job().status,
+											job().progress,
+										)) &&
+									job().id
 								}
 								keyed
 							>

@@ -235,8 +235,8 @@ async function* iterateMediaDumpItems(
 		if (mediaList.length > 0) {
 			const archived = await exportRegions(mediaList.map((item) => item.id));
 			for (const item of transform(mediaList)) {
-				const regions = item.id ? archived.get(item.id) : undefined;
-				yield regions ? { ...item, regions } : item;
+				const archive = item.id ? archived.get(item.id) : undefined;
+				yield archive ? { ...item, ...archive } : item;
 			}
 		}
 	}
@@ -490,11 +490,11 @@ export const BackupService = {
 			);
 			for (const item of validItems) {
 				const mediaId = mediaPathToId.get(item.filePath ?? "");
-				if (mediaId && item.regions?.length)
+				if (mediaId && (item.regions?.length || item.regionReview))
 					await restoreRegions(
 						tx,
 						mediaId,
-						item.regions,
+						item,
 						tagMap,
 						regionAuthorIds,
 						warnings,

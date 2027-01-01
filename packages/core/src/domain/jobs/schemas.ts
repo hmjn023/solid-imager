@@ -81,6 +81,27 @@ export function hasBatchTargetHistory(type: string, progress?: unknown) {
 	);
 }
 
+/** Older terminal batches kept their targets in direct worker jobs. Read only. */
+export function legacyBatchTargetType(
+	type: string,
+	status: JobStatus,
+	progress: unknown,
+) {
+	if (
+		hasBatchTargetHistory(type, progress) ||
+		(status !== "completed" && status !== "failed" && status !== "cancelled")
+	)
+		return;
+	switch (type) {
+		case "bulk_tagging_parent":
+			return "auto_tagging";
+		case "batch_ccip_parent":
+			return "extract_ccip_vector";
+		case "thumbnail_generation_parent":
+			return "generate_thumbnail";
+	}
+}
+
 export function canCancelJobType(type: string, progress?: unknown) {
 	return (
 		hasBatchTargetHistory(type, progress) ||
