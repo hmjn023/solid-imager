@@ -1,3 +1,5 @@
+import { readMediaAggregate } from "./media-aggregate";
+import { readBatchMediaDetails } from "./media-batch-details";
 import { readLibraryStatistics } from "./media-statistics";
 import {
 	readRelatedAnchor,
@@ -549,7 +551,7 @@ function tagBitmapSearch(
 	return { blocks, contains, totals };
 }
 
-// Only flat, positive tag groups can use this set operation directly.
+// Only flat, positive tag groups without provenance filters can use this set operation directly.
 function exactTagNames(group: SearchGroup) {
 	if (group.negate || !group.children.length) return;
 	const names = new Set<string>();
@@ -559,7 +561,8 @@ function exactTagNames(group: SearchGroup) {
 			node.negate ||
 			node.target !== "tag" ||
 			node.operator !== "equals" ||
-			typeof node.value !== "string"
+			typeof node.value !== "string" ||
+			node.sources !== undefined
 		)
 			return;
 		names.add(node.value);
@@ -666,6 +669,15 @@ function exactTagMatches(
 	};
 }
 
+function buildLinkSourceCondition(
+	column: AnyColumn,
+	sources: string[] | undefined,
+): SQL | undefined {
+	if (sources === undefined) return undefined;
+	if (sources.length === 0) return sql`false`;
+	return inArray(column, sources);
+}
+
 function makeBuildRelationQuery(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
 ) {
@@ -674,6 +686,7 @@ function makeBuildRelationQuery(
 		operator: SearchCriterion["operator"],
 		value: CriterionValue,
 		negate: boolean,
+		sources?: string[],
 	): SQL | undefined => {
 		let subquery: SQL | undefined;
 
@@ -708,12 +721,22 @@ function makeBuildRelationQuery(
 						operator === "notIn" && renamed
 							? and(match, not(renamed))
 							: or(match, renamed);
+					const sourceFilter = buildLinkSourceCondition(
+						mediaTags.source,
+						sources,
+					);
 					const mediaMatch = exists(
 						getExecutor()
 							.select({ id: mediaTags.mediaId })
 							.from(mediaTags)
 							.innerJoin(tags, eq(mediaTags.tagId, tags.id))
-							.where(and(eq(mediaTags.mediaId, medias.id), tagPredicate)),
+							.where(
+								and(
+									eq(mediaTags.mediaId, medias.id),
+									tagPredicate,
+									sourceFilter,
+								),
+							),
 					);
 					const regionMatch = exists(
 						getExecutor()
@@ -723,7 +746,9 @@ function makeBuildRelationQuery(
 							.innerJoin(tags, eq(regionLinks.tagId, tags.id))
 							.where(and(registeredRegionLink(), tagPredicate)),
 					);
-					subquery = or(mediaMatch, regionMatch);
+					// Region links do not carry media-level `source` provenance.
+					subquery =
+						sources !== undefined ? mediaMatch : or(mediaMatch, regionMatch);
 				}
 				break;
 			case "project": {
@@ -748,12 +773,15 @@ function makeBuildRelationQuery(
 			}
 			case "ip": {
 				const valueMatch = buildValueCondition(ips.name, operator, value);
+				const sourceFilter = buildLinkSourceCondition(mediaIps.source, sources);
 				const mediaMatch = exists(
 					getExecutor()
 						.select({ id: mediaIps.mediaId })
 						.from(mediaIps)
 						.innerJoin(ips, eq(mediaIps.ipId, ips.id))
-						.where(and(eq(mediaIps.mediaId, medias.id), valueMatch)),
+						.where(
+							and(eq(mediaIps.mediaId, medias.id), valueMatch, sourceFilter),
+						),
 				);
 				const regionMatch = exists(
 					getExecutor()
@@ -763,7 +791,8 @@ function makeBuildRelationQuery(
 						.innerJoin(ips, eq(regionLinks.ipId, ips.id))
 						.where(and(registeredRegionLink(), valueMatch)),
 				);
-				subquery = or(mediaMatch, regionMatch);
+				subquery =
+					sources !== undefined ? mediaMatch : or(mediaMatch, regionMatch);
 				break;
 			}
 			case "character": {
@@ -771,6 +800,10 @@ function makeBuildRelationQuery(
 					characters.name,
 					operator,
 					value,
+				);
+				const sourceFilter = buildLinkSourceCondition(
+					mediaCharacters.source,
+					sources,
 				);
 				const mediaMatch = exists(
 					getExecutor()
@@ -780,7 +813,13 @@ function makeBuildRelationQuery(
 							characters,
 							eq(mediaCharacters.characterId, characters.id),
 						)
-						.where(and(eq(mediaCharacters.mediaId, medias.id), valueMatch)),
+						.where(
+							and(
+								eq(mediaCharacters.mediaId, medias.id),
+								valueMatch,
+								sourceFilter,
+							),
+						),
 				);
 				const regionMatch = exists(
 					getExecutor()
@@ -790,7 +829,8 @@ function makeBuildRelationQuery(
 						.innerJoin(characters, eq(regionLinks.characterId, characters.id))
 						.where(and(registeredRegionLink(), valueMatch)),
 				);
-				subquery = or(mediaMatch, regionMatch);
+				subquery =
+					sources !== undefined ? mediaMatch : or(mediaMatch, regionMatch);
 				break;
 			}
 			case "author": {
@@ -907,6 +947,7 @@ function makeBuildCriterionQuery(
 				node.operator,
 				node.value,
 				node.negate ?? false,
+				node.sources,
 			);
 		}
 
@@ -1002,6 +1043,24 @@ function makeBuildSearchQuery(getExecutor: (tx?: unknown) => DrizzleExecutor) {
 	};
 
 	return buildSearchQueryInner;
+}
+
+/**
+ * Builds the SQL WHERE predicate used by `media.search` so aggregation (#1054)
+ * and scoped exports (#1057) match the exact same media set.
+ */
+export function buildMediaSearchWhere(
+	client: DrizzleExecutor,
+	options: {
+		mediaSourceId?: string | null;
+		condition?: SearchGroup;
+	},
+): SQL | undefined {
+	const source = options.mediaSourceId
+		? eq(medias.mediaSourceId, options.mediaSourceId)
+		: undefined;
+	const buildSearchQuery = makeBuildSearchQuery(() => client);
+	return and(source, options.condition && buildSearchQuery(options.condition));
 }
 
 function getSearchSortColumn(sort: MediaSort | undefined): SQLWrapper {
@@ -1225,13 +1284,10 @@ function makeExecuteSearch(
 				media ? [{ media, cursorValue }] : [],
 			);
 		} else {
-			const buildSearchQuery = makeBuildSearchQuery((innerTx) =>
-				getExecutor(innerTx ?? tx),
-			);
-			const where = and(
-				source,
-				params.condition && buildSearchQuery(params.condition),
-			);
+			const where = buildMediaSearchWhere(client, {
+				mediaSourceId,
+				condition: params.condition,
+			});
 			if (countKeywordMatches) {
 				const matches = await readPage(where);
 				rows = matches;
@@ -1331,6 +1387,16 @@ export function createMediaRepository(
 
 	return {
 		getStatistics: (input) => readLibraryStatistics(getExecutor(), input),
+		aggregateMedia(input, tx) {
+			const client = getExecutor(tx);
+			const where = buildMediaSearchWhere(client, {
+				mediaSourceId: input.sourceId,
+				condition: input.condition,
+			});
+			return readMediaAggregate(client, input, where);
+		},
+		getBatchDetails: (input, tx) =>
+			readBatchMediaDetails(getExecutor(tx), input),
 		findRelatedAnchor: (mediaId) => readRelatedAnchor(getExecutor(), mediaId),
 		async findRelatedByRelation(mediaId, relation, limit, seed) {
 			const rows = await readRelatedMedia(
@@ -1721,7 +1787,7 @@ export function createMediaRepository(
 				description: r.tags.description,
 				attribute: r.tags.attribute,
 				color: r.tags.color,
-				source: r.tags.source,
+				source: r.media_tags.source,
 				authorId: r.tags.authorId,
 				createdAt: r.tags.createdAt,
 				updatedAt: r.tags.updatedAt,

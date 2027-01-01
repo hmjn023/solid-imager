@@ -42,6 +42,7 @@ export {
 	lockTagNames,
 	resolveTagNameRedirects,
 } from "./repositories/tag-migration";
+export { buildMediaSearchWhere } from "./repositories/media-repository";
 export { createTransactionManager } from "./transaction-manager";
 
 /** Wire the repositories together once, preserving transaction-aware executor lookup. */
