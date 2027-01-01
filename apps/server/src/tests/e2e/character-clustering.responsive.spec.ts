@@ -458,7 +458,10 @@ test("initial loading, next-page failure and offline recovery preserve the curre
 		noise.getByRole("link", { name: "e2e-scroll-0299.pngを開く", exact: true }),
 	).toBeVisible();
 	browserHealth.allowConsole("ERR_INTERNET_DISCONNECTED");
-	browserHealth.allowRequestFailure(/\/api\/sources\/[^/]+\/thumbnail\//);
+	browserHealth.allowRequestFailure(
+		apiPathPattern("media/getThumbnail"),
+		"net::ERR_INTERNET_DISCONNECTED",
+	);
 	await context.setOffline(true);
 	await filter.fill("offline filter");
 	await page.getByRole("button", { name: "絞り込む", exact: true }).click();
