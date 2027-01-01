@@ -105,7 +105,11 @@ export function ManagerScreen(props: {
 		} else if (pending) {
 			changeCategory(pending);
 		} else if (props.returnEntity) {
-			changeCategory(props.returnEntity.kind);
+			changeCategory(
+				props.returnEntity.kind === "tags"
+					? "tagDictionary"
+					: props.returnEntity.kind,
+			);
 			setSelectedId(props.returnEntity.id);
 		} else if (props.returnToReview) {
 			setActiveCategory("regionReview");
@@ -299,7 +303,17 @@ export function ManagerScreen(props: {
 								props.tagDictionaryActions
 							}
 						>
-							{(actions) => <TagDictionaryPanel actions={actions} />}
+							{(actions) => (
+								<TagDictionaryPanel
+									actions={actions}
+									onSelectMedia={props.onSelectMedia}
+									selectedTag={
+										props.returnEntity?.kind === "tags"
+											? props.returnEntity
+											: undefined
+									}
+								/>
+							)}
 						</Show>
 						<Show
 							when={

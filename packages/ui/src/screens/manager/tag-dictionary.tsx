@@ -1,3 +1,9 @@
+import type {
+	RelationSelection,
+	RelationTarget,
+} from "../../media/bulk-relations";
+import { useMediaRuntime } from "../../media/media-runtime-context";
+import { Input } from "../../primitives/input";
 import { cn } from "../../utils/cn";
 import { readQueryData } from "../../shared/query-state";
 import type {
@@ -7,7 +13,14 @@ import type {
 import { getLocale, t, type StaticMessageKey } from "@solid-imager/i18n";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
 import { Link } from "@tanstack/solid-router";
-import { createUniqueId, For, Show } from "solid-js";
+import {
+	createMemo,
+	createSignal,
+	untrack,
+	createUniqueId,
+	For,
+	Show,
+} from "solid-js";
 import { isServer } from "@solidjs/web";
 import { ErrorState } from "../../primitives/async-state";
 import { Button } from "../../primitives/button";
@@ -73,7 +86,105 @@ const SOURCES = [
 	url: string;
 }[];
 
-export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
+type TagMediaProps = {
+	selectedTag?: RelationTarget;
+	onSelectMedia: (target: RelationSelection) => void;
+};
+function LibraryTags(props: TagMediaProps) {
+	const { queries } = useMediaRuntime();
+	const tags = useQuery(queries.tagsQueryOptions);
+	const [query, setQuery] = createSignal(
+		untrack(() => props.selectedTag?.name ?? ""),
+	);
+	const [selectedId, setSelectedId] = createSignal(
+		untrack(() => props.selectedTag?.id),
+	);
+	const [limit, setLimit] = createSignal(40);
+	const matches = createMemo(() => {
+		const text = query().trim().toLocaleLowerCase();
+		return (readQueryData(tags) ?? []).filter((tag) =>
+			tag.name.toLocaleLowerCase().includes(text),
+		);
+	});
+	const selected = createMemo(() =>
+		matches().find((tag) => tag.id === selectedId()),
+	);
+	return (
+		<Card class="space-y-3 p-4">
+			<h3 class="text-base font-semibold">{t("relations.libraryTags")}</h3>
+			<Input
+				type="search"
+				aria-label={t("relations.libraryTags")}
+				placeholder={t("relations.filter")}
+				value={query()}
+				onInput={(event) => {
+					setQuery(event.currentTarget.value);
+					setSelectedId(undefined);
+					setLimit(40);
+				}}
+			/>
+			<div class="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+				<Show when={tags.isError}>
+					<Button variant="outline" onClick={() => void tags.refetch()}>
+						{t("actions.retry")}
+					</Button>
+				</Show>
+				<Show when={!tags.isError && !matches().length}>
+					<p class="text-sm text-muted-foreground">
+						{tags.isPending ? t("status.loading") : t("relations.empty")}
+					</p>
+				</Show>
+				<For each={matches().slice(0, limit())}>
+					{(tag) => (
+						<Button
+							class="max-w-full"
+							size="sm"
+							variant={selectedId() === tag.id ? "default" : "outline"}
+							aria-pressed={selectedId() === tag.id}
+							onClick={() => setSelectedId(tag.id)}
+						>
+							<span class="truncate">{tag.name}</span>
+						</Button>
+					)}
+				</For>
+				<Show when={matches().length > limit()}>
+					<Button
+						size="sm"
+						variant="ghost"
+						onClick={() => setLimit((n) => n + 40)}
+					>
+						{t("actions.loadMore")}
+					</Button>
+				</Show>
+			</div>
+			<Show when={selected()}>
+				{(tag) => {
+					const select = (unlink: boolean) =>
+						props.onSelectMedia({
+							kind: "tags",
+							id: tag().id,
+							name: tag().name,
+							unlink,
+						});
+					return (
+						<div class="flex flex-wrap items-center gap-2">
+							<strong class="min-w-0 truncate text-sm">{tag().name}</strong>
+							<Button size="sm" onClick={() => select(false)}>
+								{t("relations.addMedia")}
+							</Button>
+							<Button size="sm" variant="outline" onClick={() => select(true)}>
+								{t("relations.unlink")}
+							</Button>
+						</div>
+					);
+				}}
+			</Show>
+		</Card>
+	);
+}
+export function TagDictionaryPanel(
+	props: TagMediaProps & { actions: TagDictionaryActions },
+) {
 	const titleId = createUniqueId();
 	const searchTitleId = createUniqueId();
 	const client = useQueryClient();
@@ -176,6 +287,10 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 				description={t("tagDictionary.importDescription")}
 				title={t("tagDictionary.title")}
 				titleId={titleId}
+			/>
+			<LibraryTags
+				selectedTag={props.selectedTag}
+				onSelectMedia={props.onSelectMedia}
 			/>
 
 			<Card class="@container min-w-0 overflow-hidden rounded-md border border-border bg-card shadow-none">

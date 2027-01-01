@@ -1,5 +1,6 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"relations.libraryTags": "Library tags",
 	"relations.unlink": "Unlink",
 	"relations.unlinkTitle": "Unlink from {count} media items",
 	"relations.unlinkHint":

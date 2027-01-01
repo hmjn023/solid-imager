@@ -184,6 +184,18 @@ export function SearchScreen(props: SearchScreenProps) {
 	const page = () => props.page;
 	const [locked, setLocked] = createSignal(false);
 	const picking = () => Boolean(props.relationTarget);
+	// A tag edit needs the source even when a new filter hides selected media.
+	const pickedSources = new Map<string, string>();
+	function rememberSources() {
+		if (props.relationTarget?.kind !== "tags") return;
+		for (const item of page().searchResults())
+			pickedSources.set(item.id, item.mediaSourceId);
+	}
+	function selectMedia(id: string, mode: MediaCollectionSelectionMode) {
+		if (locked()) return;
+		rememberSources();
+		picked.select(id, mode);
+	}
 	const picked = useMediaCollectionSelection(
 		() =>
 			picking()
@@ -196,6 +208,7 @@ export function SearchScreen(props: SearchScreenProps) {
 	createEffect(
 		createMemo(() => props.relationTarget?.id),
 		() => {
+			pickedSources.clear();
 			picked.clear();
 			setLocked(false);
 		},
@@ -468,18 +481,10 @@ export function SearchScreen(props: SearchScreenProps) {
 							onRetry={async () => {
 								await page().searchResultQuery().refetch();
 							}}
-							onSelectMedia={
-								picking()
-									? (id, mode) => {
-											if (!locked()) picked.select(id, mode);
-										}
-									: props.onSelectMedia
-							}
+							onSelectMedia={picking() ? selectMedia : props.onSelectMedia}
 							onToggleSelect={
 								picking()
-									? (id) => {
-											if (!locked()) picked.select(id, "toggle");
-										}
+									? (id) => selectMedia(id, "toggle")
 									: props.onToggleSelect
 							}
 							selectedCount={
@@ -526,6 +531,7 @@ export function SearchScreen(props: SearchScreenProps) {
 				}
 			>
 				<CollectionBulkActions
+					media={page().searchResults}
 					selectedIds={props.selectedIds}
 					loadedCount={page().searchResults().length}
 					selectedCount={props.selectedCount?.() ?? 0}
@@ -539,13 +545,17 @@ export function SearchScreen(props: SearchScreenProps) {
 			<Show when={props.relationTarget}>
 				{(target) => (
 					<RelationSelectionBar
+						sources={pickedSources}
 						target={target()}
 						ids={picked.selectedIds()}
 						visibleCount={page().searchResults().length}
 						allSelected={page()
 							.searchResults()
 							.every((item) => picked.isSelected(item.id))}
-						onSelectAll={picked.selectAll}
+						onSelectAll={() => {
+							rememberSources();
+							picked.selectAll();
+						}}
 						onClear={picked.clear}
 						onReturn={() => props.returnToManager?.(target())}
 						onLock={setLocked}

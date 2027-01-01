@@ -24,6 +24,7 @@ import {
 import { Input } from "../primitives/input";
 import { toast } from "../primitives/toast";
 import {
+	tagsQueryKeys,
 	charactersQueryKeys,
 	ipsQueryKeys,
 	projectsQueryKeys,
@@ -38,17 +39,20 @@ import {
 	updateMediaRelations,
 	linkedTargets,
 	removalUpdates,
+	type MediaSources,
 	type LinkedTarget,
 	type RelationSelection,
 	type RelationTarget,
 	type RelationUpdate,
 } from "./bulk-relations";
 
-const KINDS = ["characters", "ips", "projects"] as const;
-const label = (kind: RelationTarget["kind"]) => t(`labels.${kind}`);
+const KINDS = ["characters", "ips", "projects", "tags"] as const;
+const label = (kind: RelationTarget["kind"]) =>
+	kind === "tags" ? t("pixivArtworkDetail.tags") : t(`labels.${kind}`);
 
 type Choice = RelationTarget | LinkedTarget;
 function TargetPicker(props: {
+	sources: MediaSources;
 	unlink: boolean;
 	ids: string[];
 	selected: Choice[];
@@ -60,6 +64,11 @@ function TargetPicker(props: {
 	const projects = useQuery(queries.allProjectsQueryOptions);
 	const [kind, setKind] = createSignal<RelationTarget["kind"]>("characters");
 	const [filter, setFilter] = createSignal("");
+	const [limit, setLimit] = createSignal(100);
+	const tags = useQuery(() => ({
+		...queries.tagsQueryOptions(),
+		enabled: kind() === "tags" && !props.unlink,
+	}));
 	const linked = useQuery(() => {
 		const category = kind();
 		const ids = props.ids;
@@ -69,24 +78,33 @@ function TargetPicker(props: {
 			gcTime: 0,
 			retry: false,
 			refetchOnWindowFocus: false,
-			queryFn: ({ signal }) => linkedTargets(client, category, ids, signal),
+			queryFn: ({ signal }) =>
+				linkedTargets(client, category, ids, signal, props.sources),
 		};
 	});
 	const query = () =>
-		props.unlink ? linked : { characters, ips, projects }[kind()];
+		props.unlink ? linked : { characters, ips, projects, tags }[kind()];
 	const items = createMemo(() => {
 		const text = filter().trim().toLocaleLowerCase();
 		const rows = props.unlink
 			? readQueryData(linked)
-			: kind() === "characters"
-				? readQueryData(characters)
-				: kind() === "ips"
-					? readQueryData(ips)
-					: readQueryData(projects);
+			: kind() === "tags"
+				? readQueryData(tags)
+				: kind() === "characters"
+					? readQueryData(characters)
+					: kind() === "ips"
+						? readQueryData(ips)
+						: readQueryData(projects);
 		return (rows ?? []).filter((item) =>
 			item.name.toLocaleLowerCase().includes(text),
 		);
 	});
+	const canCreateTag = () =>
+		kind() === "tags" &&
+		!props.unlink &&
+		tags.isSuccess &&
+		filter().trim().length > 0 &&
+		!items().some((item) => item.name === filter().trim());
 	return (
 		<>
 			<div class="flex flex-wrap gap-1">
@@ -99,6 +117,7 @@ function TargetPicker(props: {
 							onClick={() => {
 								setKind(key);
 								setFilter("");
+								setLimit(100);
 							}}
 						>
 							{label(key)}
@@ -111,7 +130,10 @@ function TargetPicker(props: {
 				aria-label={t("relations.filter")}
 				placeholder={t("relations.filter")}
 				value={filter()}
-				onInput={(e) => setFilter(e.currentTarget.value)}
+				onInput={(e) => {
+					setFilter(e.currentTarget.value);
+					setLimit(100);
+				}}
 			/>
 			<div class="h-56 overflow-y-auto rounded-md border p-1">
 				<Show when={query().isError}>
@@ -119,14 +141,34 @@ function TargetPicker(props: {
 						{t("actions.retry")}
 					</Button>
 				</Show>
-				<Show when={!query().isError && !items().length}>
+				<Show when={canCreateTag()}>
+					<Button
+						variant="ghost"
+						class="w-full justify-start"
+						onClick={() => {
+							const name = filter().trim();
+							if (
+								!props.selected.some(
+									(target) => target.kind === "tags" && target.name === name,
+								)
+							)
+								props.toggle({ kind: "tags", id: "new:" + name, name });
+							setFilter("");
+						}}
+					>
+						<span class="truncate">
+							{t("mediaTagEditor.createTag", { name: filter().trim() })}
+						</span>
+					</Button>
+				</Show>
+				<Show when={!query().isError && !items().length && !canCreateTag()}>
 					<p class="p-3 text-sm text-muted-foreground">
 						{query().isPending
 							? t("status.loading")
 							: t(props.unlink ? "relations.noLinks" : "relations.empty")}
 					</p>
 				</Show>
-				<For each={items()}>
+				<For each={items().slice(0, limit())}>
 					{(item) => {
 						const checked = () =>
 							props.selected.some(
@@ -165,6 +207,15 @@ function TargetPicker(props: {
 						);
 					}}
 				</For>
+				<Show when={items().length > limit()}>
+					<Button
+						variant="ghost"
+						class="w-full"
+						onClick={() => setLimit((n) => n + 100)}
+					>
+						{t("actions.loadMore")}
+					</Button>
+				</Show>
 			</div>
 			<Show when={props.selected.length}>
 				<div class="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
@@ -192,6 +243,7 @@ function TargetPicker(props: {
 
 function useRelationSave(
 	plan: () => RelationUpdate[],
+	sources: () => MediaSources,
 	unlink: () => boolean,
 	onSuccess: () => void,
 	managerTarget?: () => RelationSelection,
@@ -221,6 +273,7 @@ function useRelationSave(
 					target.kind,
 					planned.map((update) => update.mediaId),
 					controller.signal,
+					sources(),
 				);
 				if (controller.signal.aborted) return;
 				const match = linked.find((item) => item.id === target.id);
@@ -244,9 +297,12 @@ function useRelationSave(
 			updates,
 			setProgress,
 			unlink() ? "removeFromMedia" : "addToMedia",
+			sources(),
 		);
 		setFailed(pending);
 		setProgress(undefined);
+		if (updates.some((update) => update.targets.some((t) => t.kind === "tags")))
+			void cache.invalidateQueries({ queryKey: tagsQueryKeys.all() });
 		for (const queryKey of [
 			charactersQueryKeys.all(),
 			ipsQueryKeys.all(),
@@ -297,6 +353,7 @@ function useRelationSave(
 
 export function BulkRelationDialog(props: {
 	mediaIds: string[];
+	sources: MediaSources;
 	onClose: () => void;
 	onSuccess?: () => void;
 }) {
@@ -317,6 +374,7 @@ export function BulkRelationDialog(props: {
 	}
 	const { busy, locked, error, submit, save } = useRelationSave(
 		plan,
+		() => props.sources,
 		unlink,
 		() => {
 			props.onClose();
@@ -371,6 +429,7 @@ export function BulkRelationDialog(props: {
 						</Button>
 					</div>
 					<TargetPicker
+						sources={props.sources}
 						ids={props.mediaIds}
 						unlink={unlink()}
 						selected={targets()}
@@ -405,6 +464,7 @@ export function BulkRelationDialog(props: {
 
 export function RelationSelectionBar(props: {
 	target: RelationSelection;
+	sources: MediaSources;
 	ids: ReadonlySet<string>;
 	visibleCount: number;
 	allSelected: boolean;
@@ -417,6 +477,7 @@ export function RelationSelectionBar(props: {
 		createMemo(() =>
 			[...props.ids].map((mediaId) => ({ mediaId, targets: [props.target] })),
 		),
+		() => props.sources,
 		() => Boolean(props.target.unlink),
 		props.onReturn,
 		() => props.target,

@@ -1,8 +1,9 @@
+import { t } from "@solid-imager/i18n";
 import type { ManagerCrudEntityType } from "../hooks/manager-page.types";
 import type { MediaRuntimeClient } from "./media-runtime-context";
 
 export type RelationTarget = {
-	kind: ManagerCrudEntityType;
+	kind: ManagerCrudEntityType | "tags";
 	id: string;
 	name: string;
 };
@@ -14,18 +15,70 @@ export type RelationUpdate = {
 export type RelationSelection = RelationTarget & { unlink?: boolean };
 export type LinkedTarget = RelationTarget & { mediaIds: Set<string> };
 
+export type MediaSources = ReadonlyMap<string, string>;
+type TagClient = Pick<
+	MediaRuntimeClient["media"],
+	"getTags" | "updatePositiveTags"
+>;
+async function positiveTags(
+	client: TagClient,
+	mediaId: string,
+	sources: MediaSources,
+	signal?: AbortSignal,
+) {
+	const sourceId = sources.get(mediaId);
+	if (!sourceId) throw new Error(t("searchQuery.mediaSourceIDIsRequired"));
+	const tags = await client.getTags({ sourceId, mediaId }, { signal });
+	return {
+		sourceId,
+		expected: tags
+			.filter((tag) => tag.type === "positive")
+			.map(({ id, name }) => ({ id, name })),
+	};
+}
+
+// Apply all selected tags in one guarded edit, preserving unrelated and negative tags.
+async function editTags(
+	client: TagClient,
+	mediaId: string,
+	sources: MediaSources,
+	targets: RelationTarget[],
+	unlink: boolean,
+) {
+	const { sourceId, expected } = await positiveTags(client, mediaId, sources);
+	const names = new Set(expected.map((tag) => tag.name));
+	if (unlink) {
+		const removed = new Set(targets.map((tag) => tag.id));
+		for (const tag of expected) if (removed.has(tag.id)) names.delete(tag.name);
+	} else {
+		for (const tag of targets) names.add(tag.name);
+	}
+	if (names.size === expected.length) return;
+	await client.updatePositiveTags({
+		mediaId,
+		mediaSourceId: sourceId,
+		expected,
+		entries: [...names].map((name) => ({ name, fromDictionary: false })),
+	});
+}
+
 export async function linkedTargets(
-	client: Pick<MediaRuntimeClient, ManagerCrudEntityType>,
-	kind: ManagerCrudEntityType,
+	client: Pick<MediaRuntimeClient, ManagerCrudEntityType | "media">,
+	kind: RelationTarget["kind"],
 	ids: string[],
 	signal: AbortSignal,
+	sources: MediaSources,
 ) {
 	const byId = new Map<string, LinkedTarget>();
 	const queue = ids.values();
 	async function worker() {
 		for (const mediaId of queue) {
 			signal.throwIfAborted();
-			const items = await client[kind].listForMedia({ mediaId }, { signal });
+			const items =
+				kind === "tags"
+					? (await positiveTags(client.media, mediaId, sources, signal))
+							.expected
+					: await client[kind].listForMedia({ mediaId }, { signal });
 			for (const { id, name } of items) {
 				const target = byId.get(id) ?? {
 					id,
@@ -54,7 +107,7 @@ export function removalUpdates(
 		.filter((update) => update.targets.length > 0);
 }
 
-type RelationClient = {
+type RelationClient = { media: TagClient } & {
 	[K in ManagerCrudEntityType]: Pick<
 		MediaRuntimeClient[K],
 		"addToMedia" | "removeFromMedia"
@@ -68,6 +121,7 @@ export async function updateMediaRelations(
 	updates: RelationUpdate[],
 	progress: (completed: number) => void,
 	method: "addToMedia" | "removeFromMedia",
+	sources: MediaSources,
 ) {
 	const failed: RelationUpdate[] = [];
 	let completed = 0;
@@ -75,6 +129,20 @@ export async function updateMediaRelations(
 	async function worker() {
 		for (const { mediaId, targets } of queue) {
 			const pending: RelationTarget[] = [];
+			const tags = targets.filter((t) => t.kind === "tags");
+			if (tags.length) {
+				try {
+					await editTags(
+						client.media,
+						mediaId,
+						sources,
+						tags,
+						method === "removeFromMedia",
+					);
+				} catch {
+					pending.push(...tags);
+				}
+			}
 			for (const target of targets) {
 				try {
 					switch (target.kind) {

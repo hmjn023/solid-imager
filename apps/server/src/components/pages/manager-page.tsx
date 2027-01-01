@@ -140,6 +140,7 @@ function ManagerTools(props: {
 			characters: "selectedCharacters",
 			ips: "selectedIps",
 			projects: "selectedProjects",
+			tags: "selectedTags",
 		} as const;
 		try {
 			const { id } = await orpc.searchSnapshots.capture({

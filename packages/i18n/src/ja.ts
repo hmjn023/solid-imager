@@ -1,5 +1,6 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"relations.libraryTags": "ライブラリのタグ",
 	"relations.unlink": "関連付けを外す",
 	"relations.unlinkTitle": "メディア{count}件の関連付けを解除",
 	"relations.unlinkHint":
