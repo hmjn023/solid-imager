@@ -387,6 +387,7 @@ export default defineConfig({
 			"@solid-primitives/set",
 			"@tanstack/solid-hotkeys",
 			"@tanstack/virtual-core",
+			"ag-psd",
 			"class-variance-authority",
 			"clsx",
 			"tailwind-merge",
