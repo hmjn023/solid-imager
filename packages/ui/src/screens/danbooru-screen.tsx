@@ -1,3 +1,13 @@
+import {
+	createBulkSelection,
+	BulkToolbar,
+} from "../external-viewer/bulk-toolbar";
+import type { ViewerBulkOperations } from "../external-viewer/bulk-import-dialog";
+import {
+	createDanbooruBatch,
+	type DanbooruBatchSearch,
+} from "../danbooru/bulk-import";
+import { getDanbooruMediaType } from "@solid-imager/core/danbooru";
 import { t } from "@solid-imager/i18n";
 import type {
 	DanbooruPost,
@@ -10,7 +20,7 @@ import type {
 import { useObservedQuery } from "../utils/observe-query";
 import { createSignal, onSettled, untrack } from "solid-js";
 import { DanbooruPostDetail } from "../external-viewer/danbooru-post-detail";
-import type { createViewerImports } from "../external-viewer/viewer-imports";
+
 import {
 	danbooruRatingLabel,
 	danbooruThumbnailHref,
@@ -22,13 +32,14 @@ import {
 	type ViewerNavigation,
 } from "../external-viewer/workspace";
 
-export type DanbooruScreenProps = ViewerNavigation & {
-	apiBase: () => string;
-	search: (input: ExternalSearch) => Promise<DanbooruSearchResult>;
-	getPost: (id: number) => Promise<DanbooruPost>;
-	suggestTags: (query: string) => Promise<ViewerTag[]>;
-	imports: ReturnType<typeof createViewerImports>;
-};
+export type DanbooruScreenProps = ViewerNavigation &
+	ViewerBulkOperations & {
+		searchBatch: DanbooruBatchSearch;
+		apiBase: () => string;
+		search: (input: ExternalSearch) => Promise<DanbooruSearchResult>;
+		getPost: (id: number) => Promise<DanbooruPost>;
+		suggestTags: (query: string) => Promise<ViewerTag[]>;
+	};
 
 export function DanbooruScreen(props: DanbooruScreenProps) {
 	const [mounted, setMounted] = createSignal(false);
@@ -41,6 +52,17 @@ export function DanbooruScreen(props: DanbooruScreenProps) {
 		undefined,
 		() => props.selectedPostId,
 	);
+	const posts = () => browse.state().data?.posts ?? [];
+	function unavailable(post: DanbooruPost) {
+		if (!post.fileUrl || !getDanbooruMediaType(post.fileExt))
+			return t("viewerBulk.unsupported");
+		const state = props.imports.state(post.fileUrl);
+		if (state)
+			return state === "queued"
+				? t("detail.alreadyInImportInbox")
+				: t("detail.adding");
+	}
+	const bulk = createBulkSelection(posts, browse.committedTags, unavailable);
 	const detail = useObservedQuery(() => {
 		const id = props.selectedPostId;
 		return {
@@ -58,11 +80,28 @@ export function DanbooruScreen(props: DanbooruScreenProps) {
 		<ViewerWorkspace
 			{...props}
 			providerName="Danbooru"
+			toolbarContent={
+				<BulkToolbar
+					bulk={bulk}
+					projects={props.projects}
+					imports={props.imports}
+					provider="Danbooru"
+					query={browse.committedTags() || t("viewerBulk.noTags")}
+					prepare={(selected) => {
+						const enqueue = createDanbooruBatch(
+							selected ? { posts: selected } : { tags: browse.committedTags() },
+						);
+						return (options) =>
+							enqueue({ ...options, search: props.searchBatch });
+					}}
+				/>
+			}
 			siteUrl="https://danbooru.donmai.us"
 			browse={browse}
 			errorTitle={t("danbooruScreen.couldNotLoadDanbooru")}
 			emptyTitle={t("danbooruScreen.noMatchingPosts")}
 			describePost={(post) => ({
+				selection: bulk.selection(post),
 				title: t("danbooruScreen.danbooruValue", { value0: String(post.id) }),
 				thumbnail: post.previewUrl
 					? {

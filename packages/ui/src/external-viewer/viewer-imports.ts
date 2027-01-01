@@ -1,3 +1,4 @@
+import type { PixivCard } from "@solid-imager/core/external-viewer";
 import { t } from "@solid-imager/i18n";
 import type { AppContractClient } from "@solid-imager/core/contract";
 import type { DownloadItem } from "@solid-imager/core/media";
@@ -16,8 +17,9 @@ export function createViewerImports(
 ) {
 	type ImportTarget =
 		| { state: "pending" }
-		| { state: "queued"; requestId?: string };
+		| { state: "queued"; requestId?: string; artwork?: string };
 	// Reserve URLs synchronously so overlapping submissions cannot enqueue them twice.
+	const queuedPages = new Map<string, number>();
 	const targets = new Map<string, ImportTarget>();
 	const [targetsVersion, setTargetsVersion] = createSignal(0);
 	let additionsInFlight = 0;
@@ -25,14 +27,14 @@ export function createViewerImports(
 	// A different tab can cancel a committed request before its enqueue response arrives.
 	const recentlyCancelled = new Set<string>();
 
-	async function add(items: DownloadItem[]) {
+	async function addBatch(items: DownloadItem[]) {
 		const batch = new Map<string, DownloadItem>();
 		for (const item of items) {
 			if (item.targetUrl && !targets.has(item.targetUrl)) {
 				batch.set(item.targetUrl, item);
 			}
 		}
-		if (!batch.size) return;
+		if (!batch.size) return 0;
 
 		function setBatchTargets(
 			targetFor: (url: string) => ImportTarget | undefined,
@@ -57,32 +59,46 @@ export function createViewerImports(
 						request.id,
 					]),
 				);
-			let didQueue = false;
+			let count = 0;
 			setBatchTargets((url) => {
 				const requestId = requestIds?.get(url);
 				if (requestIds && (!requestId || recentlyCancelled.has(requestId)))
 					return;
-				didQueue = true;
-				return { state: "queued", requestId };
+				count++;
+				const artwork = batch
+					.get(url)
+					?.sourceUrls?.find((source) =>
+						source.startsWith("https://www.pixiv.net/artworks/"),
+					);
+				if (artwork)
+					queuedPages.set(artwork, (queuedPages.get(artwork) ?? 0) + 1);
+				return { state: "queued", requestId, artwork };
 			});
-			if (didQueue) {
+			if (count && revision !== connectionRevision)
+				void reconcile().catch(() => undefined);
+			return count;
+		} catch (error) {
+			setBatchTargets(() => undefined);
+			throw error;
+		} finally {
+			additionsInFlight--;
+			if (!additionsInFlight) recentlyCancelled.clear();
+		}
+	}
+	async function add(items: DownloadItem[]) {
+		try {
+			if (await addBatch(items)) {
 				toast.success(t("detail.addedToImportInbox"), {
 					description: t(
 						"detail.chooseADestinationFromTheSidebarImportInboxTo",
 					),
 				});
-				if (revision !== connectionRevision)
-					void reconcile().catch(() => undefined);
 			}
 		} catch (error) {
-			setBatchTargets(() => undefined);
 			toast.error(t("detail.couldNotAddToImportInbox"), {
 				description:
 					error instanceof Error ? error.message : t("detail.pleaseRetry"),
 			});
-		} finally {
-			additionsInFlight--;
-			if (!additionsInFlight) recentlyCancelled.clear();
 		}
 	}
 	function clearCancelled(jobIds: string[]) {
@@ -95,8 +111,14 @@ export function createViewerImports(
 				target.state === "queued" &&
 				target.requestId &&
 				cancelled.has(target.requestId)
-			)
+			) {
 				targets.delete(url);
+				if (target.artwork) {
+					const remaining = (queuedPages.get(target.artwork) ?? 1) - 1;
+					if (remaining) queuedPages.set(target.artwork, remaining);
+					else queuedPages.delete(target.artwork);
+				}
+			}
 		}
 		if (targets.size !== previousSize)
 			setTargetsVersion((version) => version + 1);
@@ -106,8 +128,13 @@ export function createViewerImports(
 		const jobIds = Array.from(targets.values()).flatMap((target) =>
 			target.state === "queued" && target.requestId ? [target.requestId] : [],
 		);
-		if (!jobIds.length) return;
-		const existing = new Set(await findExisting(jobIds));
+		// A full search can exceed the database parameter limit in a single lookup.
+		const existing = new Set<string>();
+		const batchSize = 1000;
+		for (let index = 0; index < jobIds.length; index += batchSize) {
+			const found = await findExisting(jobIds.slice(index, index + batchSize));
+			for (const id of found) existing.add(id);
+		}
 		clearCancelled(jobIds.filter((id) => !existing.has(id)));
 	}
 	async function onConnected() {
@@ -115,11 +142,19 @@ export function createViewerImports(
 		await reconcile();
 	}
 	return {
+		pixivQueued: (post: PixivCard) => {
+			targetsVersion();
+			return (
+				(queuedPages.get("https://www.pixiv.net/artworks/" + post.id) ?? 0) >=
+				post.pageCount
+			);
+		},
 		state: (url?: string) => {
 			targetsVersion();
 			return url ? targets.get(url)?.state : undefined;
 		},
 		add,
+		addBatch,
 		clearCancelled,
 		onConnected,
 	};

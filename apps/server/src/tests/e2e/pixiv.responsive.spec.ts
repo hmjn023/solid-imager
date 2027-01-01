@@ -1,4 +1,6 @@
 import "@solid-imager/core/ark-config";
+import { uuidSchema } from "@solid-imager/core/primitives";
+import { type } from "arktype";
 import { selectRelatedMediaTab } from "./support/related-media-fixture";
 import {
 	dismissNotification,
@@ -689,6 +691,11 @@ test("browses private Pixiv bookmarks by tag, opens a work and restores the sele
 	await expect(
 		page.getByRole("link", { name: "公開保存 を開く" }),
 	).toBeVisible();
+	await page.getByRole("button", { name: "複数選択", exact: true }).click();
+	await page.getByRole("button", { name: "公開保存", exact: true }).click();
+	await expect(
+		page.getByRole("button", { name: "選択した 1 件を取り込む" }),
+	).toBeEnabled();
 	await page.getByText("非公開", { exact: true }).click();
 	await expect(
 		page.getByRole("link", { name: "非公開保存 を開く" }),
@@ -705,6 +712,10 @@ test("browses private Pixiv bookmarks by tag, opens a work and restores the sele
 	await expect(first).toBeVisible();
 	const second = page.getByRole("link", { name: "夜の保存2 を開く" });
 	await expect(second).toBeVisible();
+	await page.getByRole("button", { name: "検索結果をすべて取り込む" }).click();
+	const plan = page.getByRole("dialog", { name: "pixiv の一括取り込み" });
+	await expect(plan).toContainText("ブックマーク（非公開・夜 景）");
+	await plan.getByRole("button", { name: "キャンセル", exact: true }).click();
 	await first.click();
 	await expect(
 		page.getByRole("heading", { name: artwork.title, exact: true }),
@@ -2069,4 +2080,126 @@ test("a late 401 from a closed pixiv viewer preserves its replacement session", 
 	await expect(
 		page.getByRole("menuitem", { name: "pixiv ID 123" }),
 	).toBeVisible();
+});
+
+test("pixiv bulk imports every selected page and all search pages with a project @390", async ({
+	page,
+}) => {
+	await mockPixivImage(page);
+	const zip =
+		"https://i.pximg.net/img-zip-ugoira/img/2026/01/01/00/00/00/124_ugoira1920x1080.zip";
+	const frames = [{ file: "000000.jpg", delay: 100 }];
+	const works = [
+		artwork,
+		{
+			...artwork,
+			id: 124,
+			title: "動画",
+			pageCount: 1,
+			isAnimation: true,
+			animation: { zip, metadata: { frames } },
+			pages: [{ ...artwork.pages[0], original: null }],
+		},
+		{
+			...artwork,
+			id: 125,
+			title: "山",
+			pageCount: 1,
+			pages: [
+				{
+					...artwork.pages[0],
+					original: base.replace("123_p", "125_p") + "0.png",
+				},
+			],
+		},
+	];
+	const requests: number[] = [];
+	await routeApi(page, "viewer/suggestTags", (route) =>
+		route.fulfill({
+			json: [{ name: "landscape", category: 0, postCount: 20 }],
+		}),
+	);
+	await routeApi(page, "viewer/search", (route) => {
+		const input = viewerRequestSchema.assert(route.request().postDataJSON());
+		if (input.tags === "landscape") requests.push(input.page);
+		return route.fulfill({
+			json: {
+				provider: "pixiv",
+				mappings: [],
+				word: input.tags ? "風景" : "",
+				posts: input.page === 1 ? works.slice(0, 2) : works.slice(2),
+				hasNextPage: input.page === 1,
+			},
+		});
+	});
+	await routeApi(page, "viewer/pixivArtwork", (route) =>
+		route.fulfill({
+			json: works.find(
+				(work) =>
+					work.id ===
+					Number(apiRequestInput(route.request(), "viewer/pixivArtwork").id),
+			),
+		}),
+	);
+	await page.goto("/pixiv");
+	await page.getByRole("combobox", { name: "pixiv を検索" }).fill("land");
+	await page.getByRole("option", { name: /landscape/ }).click();
+	await expect(page.getByText("pixiv 検索語 · 風景")).toBeVisible();
+	await page.getByRole("button", { name: "複数選択", exact: true }).click();
+	for (const name of ["海の風景", "動画"])
+		await page.getByRole("button", { name, exact: true }).click();
+	await page.getByRole("button", { name: "選択した 2 件を取り込む" }).click();
+	const dialog = page.getByRole("dialog", { name: "pixiv の一括取り込み" });
+	const project = dialog.getByRole("combobox", { name: /プロジェクト/ });
+	const name = "pixiv " + Date.now();
+	await project.click();
+	await page.getByRole("option", { name: "新規プロジェクトを作成" }).click();
+	await dialog
+		.getByRole("textbox", { name: "新しいプロジェクト名" })
+		.fill(name);
+	const created = page.waitForResponse(apiResponse("projects/create"));
+	await dialog
+		.getByRole("button", { name: "作成して取り込み待ちに追加" })
+		.click();
+	const { id } = type({ id: uuidSchema }).assert(await (await created).json());
+	const pending = async () =>
+		(await pendingImports(page)).filter((job) =>
+			job.item.projects?.some((p) => p.name === name),
+		);
+	try {
+		await expect(dialog).toContainText("3 件追加・0 件スキップ");
+		await page.keyboard.press("Escape");
+		await page.getByRole("button", { name: "複数選択", exact: true }).click();
+		await expect(
+			page.getByRole("button", { name: "海の風景", exact: true }),
+		).toBeDisabled();
+		await page.getByRole("button", { name: "キャンセル", exact: true }).click();
+		await page
+			.getByRole("button", { name: "検索結果をすべて取り込む" })
+			.click();
+		await expect(dialog).toContainText("風景");
+		await project.click();
+		await page.getByRole("option", { name, exact: true }).click();
+		requests.length = 0;
+		await dialog
+			.getByRole("button", { name: "取り込み待ちに追加", exact: true })
+			.click();
+		await expect(dialog).toContainText("1 件追加・3 件スキップ");
+		expect(requests).toEqual([1, 2]);
+		const jobs = await pending();
+		expect(jobs).toHaveLength(4);
+		expect(
+			jobs.find((job) => job.item.targetUrl === zip)?.item.ugoira?.frames,
+		).toEqual(frames);
+		expect(jobs.map((job) => job.item.targetUrl)).toContain(
+			artwork.pages[1].original,
+		);
+	} finally {
+		const jobs = await pending();
+		if (jobs.length)
+			await apiRequest(page.request, "imports/cancel", {
+				jobIds: jobs.map((j) => j.id),
+			});
+		await apiRequest(page.request, "projects/delete", { id });
+	}
 });

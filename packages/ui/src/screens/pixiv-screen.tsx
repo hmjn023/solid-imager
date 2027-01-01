@@ -1,4 +1,9 @@
 import {
+	BulkToolbar,
+	createBulkSelection,
+} from "../external-viewer/bulk-toolbar";
+import { createPixivBatch } from "../external-viewer/pixiv-bulk-import";
+import {
 	clearPixivRelatedSnapshots,
 	type PixivRelatedSnapshot,
 } from "../external-viewer/pixiv-related-history";
@@ -63,7 +68,7 @@ import {
 type PixivToolbarDialog = "viewingHistory" | "searchHistory" | "account";
 
 type PixivProps = ViewerNavigation & {
-	client: Pick<AppContractClient, "viewer">;
+	client: Pick<AppContractClient, "viewer" | "projects">;
 	imports: ReturnType<typeof createViewerImports>;
 	apiBase: () => string;
 	connection?: ViewerConnection;
@@ -172,17 +177,23 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 	const searchHistory = createPixivSearchHistory(historyScope);
 	const browse = createViewerSearch<PixivSearchResult>(
 		"pixiv",
-		async (input, choices, literalPixivTag, pixivUserId, bookmark) => {
+		async (input, choices, literalPixivTag, pixivUserId, bookmark, signal) => {
 			const viewer = untrack(account.transport).viewer;
 			if (bookmark)
-				return viewer.pixivBookmarks({ ...bookmark, page: input.page });
-			const result = await viewer.search({
-				...input,
-				provider: "pixiv",
-				literalPixivTag,
-				pixivUserId,
-				choices,
-			});
+				return viewer.pixivBookmarks(
+					{ ...bookmark, page: input.page },
+					{ signal },
+				);
+			const result = await viewer.search(
+				{
+					...input,
+					provider: "pixiv",
+					literalPixivTag,
+					pixivUserId,
+					choices,
+				},
+				{ signal },
+			);
 			if (result.provider !== "pixiv")
 				throw new Error(t("pixivScreen.searchDestinationDoesNotMatch"));
 			return result;
@@ -191,6 +202,34 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 		() => props.selectedPostId,
 		(entry) => searchHistory.record(entry),
 	);
+	const bulk = createBulkSelection(
+		() => browse.state().data?.posts ?? [],
+		() => JSON.stringify(browse.searchSnapshot().key),
+		(post) =>
+			props.imports.pixivQueued(post)
+				? t("detail.alreadyInImportInbox")
+				: undefined,
+	);
+	const bulkQuery = () => {
+		const author = browse.author();
+		if (author) return t("pixivScreen.authorWorks", { name: author.name });
+		if (browse.committedTags())
+			return browse.state().data?.word || browse.committedTags();
+		if (browse.showingBookmarks()) {
+			const filter = browse.bookmarkFilter();
+			return t("viewerBulk.bookmarks", {
+				visibility:
+					filter.visibility === "private"
+						? t("pixivBookmarks.private")
+						: t("pixivBookmarks.public"),
+				tag: filter.tag || t("pixivBookmarks.allTags"),
+			});
+		}
+		return (
+			feedOptions().find((option) => option.value === browse.pixivFeed())
+				?.label ?? t("viewerBulk.noTags")
+		);
+	};
 	const relatedHistory = new Map<string, PixivRelatedSnapshot>();
 	createEffect(
 		() => (account.ready() ? JSON.stringify(account.scope()) : undefined),
@@ -375,6 +414,23 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 							onChange={browse.selectBookmarkFilter}
 						/>
 					</Show>
+					<BulkToolbar
+						bulk={bulk}
+						provider="pixiv"
+						query={bulkQuery()}
+						imports={props.imports}
+						projects={props.client.projects}
+						prepare={(selected) => {
+							const { viewer } = account.transport();
+							return createPixivBatch({
+								selected,
+								search: browse.searchSnapshot().load,
+								queued: props.imports.pixivQueued,
+								artwork: (id, signal) =>
+									viewer.pixivArtwork({ id }, { signal }),
+							});
+						}}
+					/>
 					<Dialog
 						open={toolbarDialog() === "viewingHistory"}
 						onOpenChange={closeToolbarDialog}
@@ -421,7 +477,10 @@ function PixivScreenForServer(props: PixivProps & { base: string }) {
 					)}
 				</Show>
 			)}
-			describePost={describePost}
+			describePost={(post) => ({
+				...describePost(post),
+				selection: bulk.selection(post),
+			})}
 			renderDetail={(navigation, openNewCollection) => (
 				<PixivArtworkDetail
 					{...navigation}
