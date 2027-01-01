@@ -2502,6 +2502,7 @@ export const ja = defineLocale({
 	"collectionBulkActions.selectHint":
 		"選択するメディアをクリック（Shift+クリックで範囲選択）",
 	"searchToolbar.activeFilters": "適用中の条件",
+	"searchToolbar.fitGrid": "メイソンリー表示",
 	"searchToolbar.gridDensity": "サムネイルサイズ",
 	"searchToolbar.gridDensityCompact": "小",
 	"searchToolbar.gridDensityCompactLabel": "小（高密度）",

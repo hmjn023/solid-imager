@@ -2,6 +2,7 @@ type ThumbnailRange = { startIndex: number; endIndex: number };
 
 type Thumbnail = {
 	row: number;
+	span?: () => { first: number; last: number };
 	column: number;
 	setEnabled: (enabled: boolean) => void;
 	enabled: boolean;
@@ -24,8 +25,16 @@ export function createScrollThumbnailQueue(maxPending?: number) {
 		column: number,
 		enabled: boolean,
 		setEnabled: Thumbnail["setEnabled"],
+		span?: Thumbnail["span"],
 	) => {
-		const thumbnail = { row, column, setEnabled, enabled, settled: false };
+		const thumbnail = {
+			row,
+			span,
+			column,
+			setEnabled,
+			enabled,
+			settled: false,
+		};
 		thumbnails.add(thumbnail);
 		return {
 			settle: () => {
@@ -63,9 +72,11 @@ export function createScrollThumbnailQueue(maxPending?: number) {
 
 		for (const thumbnail of thumbnails) {
 			if (thumbnail.settled) continue;
-			const visible =
-				thumbnail.row >= range.startIndex && thumbnail.row <= range.endIndex;
-			const ahead = thumbnail.row === nextRow;
+			const span = thumbnail.span?.();
+			const first = span?.first ?? thumbnail.row;
+			const last = span?.last ?? thumbnail.row;
+			const visible = last >= range.startIndex && first <= range.endIndex;
+			const ahead = first <= nextRow && last >= nextRow;
 			if (!visible && !ahead && motion !== "idle" && thumbnail.enabled) {
 				thumbnail.enabled = false;
 				thumbnail.setEnabled(false);

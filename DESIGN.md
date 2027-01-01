@@ -277,9 +277,10 @@ to reveal content hidden inside another scroll container.
 
 ### Collection and loading behavior
 
-The media grid uses the same responsive rule for content and loading placeholders:
-between 2 and 8 columns according to the grid container, not a fixed three-column
-cap. When the result count is known, render the matching number of placeholders.
+The media grid and its loading placeholders use the same container breakpoints.
+Compact thumbnails use 3–12 columns, standard thumbnails use 2–8, and large
+thumbnails use 2–5. Compact mode expands to 10 columns at 96rem and 12 at 128rem.
+When the result count is known, render the matching number of placeholders.
 When it is not known, fill the visible grid area rather than showing a hard-coded
 four-item skeleton. Loading and loaded states must not visibly change column count.
 

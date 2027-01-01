@@ -2501,6 +2501,7 @@ export const en = defineMessages({
 	"collectionBulkActions.selectHint":
 		"Click media to select (Shift+click for range)",
 	"searchToolbar.activeFilters": "Active filters",
+	"searchToolbar.fitGrid": "Masonry view",
 	"searchToolbar.gridDensity": "Thumbnail size",
 	"searchToolbar.gridDensityCompact": "S",
 	"searchToolbar.gridDensityCompactLabel": "Small (compact)",
