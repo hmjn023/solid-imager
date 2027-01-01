@@ -12,18 +12,18 @@ import { expect, test } from "./support/test";
 async function listSourcesFromScalar(page: Page, apiPrefix: string) {
 	// Scalar renders operations lazily; open the requested group and operation first.
 	await page
-		.getByRole("button", { name: "Open Group - Media Tools", exact: true })
+		.getByRole("button", { name: "Open Group - Media Sources", exact: true })
 		.click();
 	await page
 		.getByRole("complementary")
-		.locator('a[href$="/GET/tools/sources"]')
+		.locator('a[href$="/GET/sources"]')
 		.click();
 	await page
-		.getByRole("button", { name: /Test Request.*GET \/tools\/sources/i })
+		.getByRole("button", { name: /^Test Request \(GET \/sources\)$/i })
 		.click();
 	const result = page.waitForResponse(
 		(response) =>
-			new URL(response.url()).pathname === apiPrefix + "/tools/sources" &&
+			new URL(response.url()).pathname === apiPrefix + "/sources" &&
 			response.request().method() === "GET",
 	);
 	await page
@@ -32,11 +32,11 @@ async function listSourcesFromScalar(page: Page, apiPrefix: string) {
 		.click();
 	const response = await result;
 	expect(response.ok()).toBe(true);
-	expect(await response.json()).toMatchObject({
-		sources: expect.arrayContaining([
+	expect(await response.json()).toEqual(
+		expect.arrayContaining([
 			expect.objectContaining({ id: E2E_SOURCE_ID, name: E2E_SOURCE_NAME }),
 		]),
-	});
+	);
 	await expect(
 		page.getByText(E2E_SOURCE_NAME, { exact: false }).first(),
 	).toBeVisible();
@@ -151,7 +151,7 @@ test("the API reference lists operations with JavaScript disabled", async ({
 		await page.mouse.click(point.x, point.y);
 		expect(
 			await page.evaluate(() => document.body.innerText.split("\n")),
-		).toContain("GET /tools/sources");
+		).toContain("GET /sources");
 	} finally {
 		await context.close();
 	}

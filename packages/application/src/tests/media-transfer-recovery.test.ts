@@ -91,8 +91,10 @@ function setup() {
 		storage,
 		{} as IAuthorRepository,
 		{ findByMediaId: vi.fn(async () => []) } as unknown as IProjectRepository,
-		{ findByMediaId: vi.fn(async () => []) } as unknown as CharacterRepository,
-		{ findByMediaId: vi.fn(async () => []) } as unknown as IIpRepository,
+		{
+			getMediaCharacters: vi.fn(async () => []),
+		} as unknown as CharacterRepository,
+		{ getMediaIps: vi.fn(async () => []) } as unknown as IIpRepository,
 		{ transaction: async (callback) => callback({}) },
 		{} as RunServices,
 		{ publishSource: vi.fn(), notifyMediaCopied: vi.fn() },

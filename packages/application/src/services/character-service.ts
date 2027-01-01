@@ -11,16 +11,13 @@ import type { ICharacterService } from "../ports/character-service";
 
 class CharacterServiceImpl implements ICharacterService {
 	readonly characterRepo: CharacterRepository;
-	private readonly ipRepo: IIpRepository;
 	private readonly transactionManager: TransactionManager;
 
 	constructor(
 		characterRepo: CharacterRepository,
-		ipRepo: IIpRepository,
 		transactionManager: TransactionManager,
 	) {
 		this.characterRepo = characterRepo;
-		this.ipRepo = ipRepo;
 		this.transactionManager = transactionManager;
 	}
 
@@ -72,25 +69,8 @@ class CharacterServiceImpl implements ICharacterService {
 					undefined,
 					tx,
 				);
-
-				await this.linkCharacterIps(mediaId, character, tx);
 			},
 		);
-	}
-
-	async linkCharacterIps(
-		mediaId: string,
-		character: Character,
-		tx?: Transaction,
-	): Promise<void> {
-		if (character.ips && character.ips.length > 0) {
-			await this.ipRepo.addMediaBulk(
-				mediaId,
-				character.ips.map((ip) => ({ id: ip.id })),
-				"character_link",
-				tx,
-			);
-		}
 	}
 
 	async removeCharacterFromMedia(
@@ -106,5 +86,5 @@ export function createCharacterService(
 	ipRepo: IIpRepository,
 	transactionManager: TransactionManager,
 ): ICharacterService {
-	return new CharacterServiceImpl(characterRepo, ipRepo, transactionManager);
+	return new CharacterServiceImpl(characterRepo, transactionManager);
 }

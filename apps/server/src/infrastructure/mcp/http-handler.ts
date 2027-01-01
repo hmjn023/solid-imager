@@ -31,14 +31,17 @@ function makeRegistrar(names: string[]) {
 	});
 }
 let cached:
-	| { names: string[]; registrar: ReturnType<typeof makeRegistrar> }
+	| { key: string; registrar: ReturnType<typeof makeRegistrar> }
 	| undefined;
+const cacheKey = (names: readonly string[]) =>
+	JSON.stringify([...new Set(names)].toSorted());
 const httpTools = () => services.getConfigService().getConfig().mcp.http;
 const jobEvents = createJobEvents(() => httpTools().includes("jobs_list"));
 
 const handler = createMcpHandler(async ({ requestInfo }) => {
 	if (!requestInfo) throw new Error("HTTP MCP requires request information");
 	const names = httpTools();
+	const key = cacheKey(names);
 	const server = new McpServer(
 		{ name: "solid-imager", version: "0.0.0" },
 		{
@@ -46,8 +49,7 @@ const handler = createMcpHandler(async ({ requestInfo }) => {
 			extensions: names.includes("jobs_list") ? [jobEvents] : [],
 		},
 	);
-	if (cached?.names !== names)
-		cached = { names, registrar: makeRegistrar(names) };
+	if (cached?.key !== key) cached = { key, registrar: makeRegistrar(names) };
 	await cached.registrar.register(server, {
 		context: {
 			headers: requestInfo.headers,

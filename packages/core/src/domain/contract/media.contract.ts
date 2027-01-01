@@ -39,6 +39,14 @@ import {
 	statisticsRequestSchema,
 	statisticsResponseSchema,
 } from "../media/statistics";
+import {
+	BATCH_MEDIA_DETAILS_MAX_ITEMS,
+	MEDIA_AGGREGATE_MAX_LIMIT,
+	batchMediaDetailsRequestSchema,
+	batchMediaDetailsResponseSchema,
+	mediaAggregateRequestSchema,
+	mediaAggregateResponseSchema,
+} from "../media/query";
 
 const mediaContentRequestHeadersSchema = type({
 	"range?": "string",
@@ -122,7 +130,6 @@ export const mediaContract = {
 		.input(mediaLocationSchema.merge({ viewId: uuidSchema }))
 		.output(mediaActivitySchema),
 	searchSemantic: oc
-		.meta(omitFromMcp)
 		.meta(
 			openapi({
 				method: "POST",
@@ -154,8 +161,33 @@ export const mediaContract = {
 		)
 		.output(mediaSearchResponseSchema),
 
+	aggregate: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/media/aggregate",
+				tags: ["Media"],
+				summary: "検索結果のファセット集計",
+				description: `media.search と同じ sourceId / condition（SearchGroup）に一致するメディア集合全体を対象に、ページングに依存せずタグ・キャラクター・作品の件数を集計します。対象メディアの抽出規則は media.search に準拠し（criterion に sources を指定した場合はメディア直接リンクの source で絞り込みます）、各ファセットの件数は media.getDetails と同じメディア直接リンク（media_tags / media_characters / media_ips）を単一スナップショットで集計します。limit は各ファセットの上位件数上限（最大 ${MEDIA_AGGREGATE_MAX_LIMIT}）で、totalDistinct / truncated / unassignedMediaCount / bySource を返します。`,
+			}),
+		)
+		.input(mediaAggregateRequestSchema)
+		.output(mediaAggregateResponseSchema),
+
+	batchGetDetails: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/media/details/batch",
+				tags: ["Media"],
+				summary: "メディア詳細の一括取得",
+				description: `最大 ${BATCH_MEDIA_DETAILS_MAX_ITEMS} 件の (sourceId, mediaId) ペアについて、リクエスト順と1対1対応で DB に保存済みの詳細情報を一括取得します。原本画像・サムネイルのバイナリは返さず、ファイルからの遅延メタデータ抽出（書き込み）も行いません。別のソースに属するメディアは source_mismatch として返し、データを漏らしません。既定では重い workflow / metadata を除いた generationSummary を返し、必要な場合のみ include に generationInfo を指定します。`,
+			}),
+		)
+		.input(batchMediaDetailsRequestSchema)
+		.output(batchMediaDetailsResponseSchema),
+
 	searchSimilar: oc
-		.meta(omitFromMcp)
 		.meta(
 			openapi({
 				method: "POST",

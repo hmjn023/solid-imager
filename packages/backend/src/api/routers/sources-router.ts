@@ -235,6 +235,10 @@ export const sourcesRouter = os.router({
 			payload: {
 				mode: input.mode,
 				includeImages: input.includeImages,
+				...(input.scope !== undefined ? { scope: input.scope } : {}),
+				...(input.provenance !== undefined
+					? { provenance: input.provenance }
+					: {}),
 			},
 		});
 		jobBadgeCache.clear();

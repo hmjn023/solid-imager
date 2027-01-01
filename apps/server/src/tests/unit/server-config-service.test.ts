@@ -199,6 +199,19 @@ describe("ConfigService", () => {
 		);
 	});
 
+	it("accepts legacy config.json containing removed simplified MCP tool names without failing startup", () => {
+		const legacyTools = {
+			http: ["list_sources", "search_media", "get_media_details"],
+			web: ["list_sources", "edit_media_tags", "get_current_view"],
+		};
+		vi.mocked(fs.existsSync).mockReturnValue(true);
+		vi.mocked(fs.readFileSync).mockReturnValue(
+			JSON.stringify({ mcp: legacyTools }),
+		);
+		expect(() => service.load()).not.toThrow();
+		expect(service.getConfig().mcp).toEqual(legacyTools);
+	});
+
 	it("should override config with environment variables", () => {
 		vi.mocked(fs.existsSync).mockReturnValue(false);
 		vi.stubEnv("CONFIG_JOBS_CONCURRENCY", "50");

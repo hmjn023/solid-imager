@@ -44,7 +44,7 @@ export type CharacterRepository = {
 	): Promise<void>;
 	addToMediaBulk(
 		mediaId: string,
-		characters: { id: string; confidence?: number }[],
+		characters: { id: string; confidence?: number; source?: string }[],
 		source?: string,
 		tx?: Transaction,
 	): Promise<void>;
@@ -55,17 +55,17 @@ export type CharacterRepository = {
 	 * (existing + newly created) with their current IPs.
 	 */
 	findOrCreateBulk(
-		characters: Array<{ name: string; ipIds?: string[] }>,
+		characters: Array<{ name: string; ipIds?: string[]; source?: string }>,
 		source?: string,
 		tx?: Transaction,
 	): Promise<Character[]>;
 
 	/**
-	 * Bulk update IP associations for multiple characters.
-	 * Replaces all existing IP links for each character with the provided ipIds.
+	 * Bulk merge IP associations for multiple characters.
+	 * Preserves existing links and updates source only when provenance rank allows.
 	 */
 	updateIpsBulk(
-		updates: Array<{ id: string; ipIds: string[] }>,
+		updates: Array<{ id: string; ipIds: string[]; source?: string }>,
 		source?: string,
 		tx?: Transaction,
 	): Promise<void>;

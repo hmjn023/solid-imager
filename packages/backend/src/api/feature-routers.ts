@@ -9,7 +9,6 @@ import { danbooruRouter } from "./routers/danbooru-router";
 import { importsRouter } from "./routers/imports-router";
 import { ipsRouter } from "./routers/ips-router";
 import { jobsRouter } from "./routers/jobs-router";
-import { mediaToolsRouter } from "./routers/media-tools-router";
 import { mediaRouter } from "./routers/media-router";
 import { presetsRouter } from "./routers/presets-router";
 import { generationPresetsRouter } from "./routers/generation-presets-router";
@@ -28,7 +27,6 @@ export const featureRouters = {
 	sources: sourcesRouter,
 	tags: tagsRouter,
 	media: mediaRouter,
-	tools: mediaToolsRouter,
 	categories: categoriesRouter,
 	projects: projectsRouter,
 	characters: charactersRouter,

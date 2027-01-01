@@ -27,6 +27,7 @@ import {
 	MediaGridSkeleton,
 	parseMediaGridDensity,
 } from "../primitives/skeleton";
+import { isSourceMediaViewMode } from "../media/source-media-grid/types";
 import {
 	SourceMediaGrid,
 	type SourceMediaViewMode,
@@ -120,7 +121,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 				localStorage,
 				UI_STORAGE_KEYS.sourceViewMode,
 			);
-			if (storedMode === "grid" || storedMode === "list") {
+			if (isSourceMediaViewMode(storedMode)) {
 				setViewMode(storedMode);
 			}
 			setGridDensity(
@@ -364,19 +365,18 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					)}
 				</Show>
 			</div>
-			<Show
-				when={props.isBulkSelectMode?.() && page().mediaResults().length > 0}
-			>
-				<CollectionBulkActions
-					loadedCount={page().mediaResults().length}
-					selectedCount={props.selectedCount?.() ?? 0}
-					onSelectAll={props.onSelectAll}
-					onMerge={props.onMerge}
-					onBulkAction={props.onBulkAction}
-					onClearSelection={props.onClearSelection}
-					testId="bulk-actions-bar"
-				/>
-			</Show>
+			<CollectionBulkActions
+				active={Boolean(props.isBulkSelectMode?.())}
+				media={page().mediaResults}
+				selectedIds={props.selectedIds}
+				loadedCount={page().mediaResults().length}
+				selectedCount={props.selectedCount?.() ?? 0}
+				onSelectAll={props.onSelectAll}
+				onMerge={props.onMerge}
+				onBulkAction={props.onBulkAction}
+				onClearSelection={props.onClearSelection}
+				testId="bulk-actions-bar"
+			/>
 
 			<FileInput
 				accept="image/*,video/*,audio/*,.psd,.json"

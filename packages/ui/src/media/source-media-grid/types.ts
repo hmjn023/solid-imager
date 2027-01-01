@@ -7,7 +7,13 @@ import type { MediaGridImageLoadPolicy } from "../media-grid-item";
 import type { MediaGridDensity } from "../../primitives/skeleton";
 import type { QueryUiState } from "../../shared/query-state";
 
-export type SourceMediaViewMode = "grid" | "list";
+export type SourceMediaViewMode = "grid" | "fit" | "list";
+
+export function isSourceMediaViewMode(
+	value: string | null | undefined,
+): value is SourceMediaViewMode {
+	return value === "grid" || value === "fit" || value === "list";
+}
 
 export type SourceMediaGridProps = {
 	detailBasePath?: string;

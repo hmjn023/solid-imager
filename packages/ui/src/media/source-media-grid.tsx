@@ -110,7 +110,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 		!props.isFetchingNextPage &&
 		!props.isFetchNextPageError &&
 		props.state().fetchState === "idle" &&
-		viewMode() === "grid"
+		viewMode() !== "list"
 			? props.onLoadMore
 			: undefined,
 	);
@@ -118,10 +118,13 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 	const hasQuickSelect = () =>
 		Boolean(props.onToggleSelect || props.onSelectMedia);
 
+	const mediaAspectRatio = (media: Media) =>
+		media.width && media.height ? media.width / media.height : 4 / 3;
 	const GridContent = () => (
-		<MediaGridSelectionControlContext value={hasQuickSelect()}>
+		<MediaGridSelectionControlContext value={hasQuickSelect}>
 			<MediaTileGrid
 				delegateTileLinks
+				masonryAspectRatio={viewMode() === "fit" ? mediaAspectRatio : undefined}
 				density={props.density?.()}
 				placeholderLabel={(media) => media.fileName}
 				hasThumbnail={(media) => media.mediaType !== "audio"}
@@ -179,7 +182,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 							style={{
 								"--thumbnail-transition": thumbnailTransitionName(media.id),
 							}}
-							class="group/tile relative min-w-0"
+							class="group/tile relative min-w-0 in-data-[masonry]:h-full"
 						>
 							{tile}
 							<Show when={hasQuickSelect()}>
@@ -273,6 +276,7 @@ export function SourceMediaGrid(props: SourceMediaGridProps) {
 	return (
 		<div
 			class="min-h-0 min-w-0 space-y-4"
+			data-media-view={viewMode()}
 			ref={setCollectionRoot}
 			tabindex={disableContextMenu() ? undefined : -1}
 		>

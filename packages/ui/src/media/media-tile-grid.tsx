@@ -30,6 +30,7 @@ import {
 	isFastThumbnailScroll,
 } from "./scroll-thumbnail-queue";
 import { bindGridWheel, createScrollBurst } from "./scroll-burst";
+import { createMasonryLayout } from "./masonry-layout";
 import { MediaGridLinkScope } from "./media-grid-item-link";
 import {
 	getMediaGridClassName,
@@ -86,6 +87,7 @@ type TileGridProps<T extends { id: string | number }> = {
 	items: readonly T[];
 	density?: MediaGridDensity;
 	itemAspectRatio?: number;
+	masonryAspectRatio?: (item: T) => number;
 	scrollMode?: "element" | "window";
 	enableVirtualization?: boolean;
 	delegateTileLinks?: boolean;
@@ -155,7 +157,23 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		return width / (props.itemAspectRatio ?? 3 / 4);
 	});
 
+	// Use fixed-height bands for scroll tracking. A masonry tile can intersect
+	// multiple bands, so the visible tiles are resolved separately by column.
+	const rowStride = () => mediaItemHeight() + gridGapPx();
+	const masonry = createMemo(() => {
+		const ratio = props.masonryAspectRatio;
+		if (!ratio || !mediaItemWidth()) return;
+		return createMasonryLayout(
+			props.items,
+			columnCount(),
+			mediaItemWidth(),
+			gridGapPx(),
+			ratio,
+		);
+	});
 	const rowCount = createMemo(() => {
+		const layout = masonry();
+		if (layout) return Math.ceil(layout.height / rowStride());
 		const columns = columnCount();
 		return columns > 0 ? Math.ceil(props.items.length / columns) : 0;
 	});
@@ -290,8 +308,8 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			(!firstFrame() ||
 				(props.items.length > VIRTUALIZATION_THRESHOLD && !shouldVirtualize())),
 	);
-	const rowStride = () => mediaItemHeight() + gridGapPx();
-	const totalVirtualHeight = () => rowCount() * rowStride() - gridGapPx();
+	const totalVirtualHeight = () =>
+		masonry()?.height ?? rowCount() * rowStride() - gridGapPx();
 
 	// While the virtualizer attaches to a new scroll container, display the
 	// estimated viewport at its real scroll position instead of blanking it.
@@ -350,12 +368,23 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			start: scrollMargin() + (start + i) * rowStride(),
 		}));
 	});
+	const visibleMasonryTiles = createMemo(() => {
+		const layout = masonry();
+		if (!layout) return [];
+		if (!shouldVirtualize()) return layout.tiles;
+		const rows = visibleRows();
+		return layout.intersecting(
+			(rows[0]?.index ?? 0) * rowStride(),
+			((rows.at(-1)?.index ?? 0) + 1) * rowStride(),
+		);
+	});
 	const initialPriorityMediaCount = createMemo(() =>
 		Math.max(columnCount() * INITIAL_PRIORITY_ROWS, 1),
 	);
 	const createElementImageLoadPolicy = (
 		rowIndex: number,
 		column: number,
+		span?: () => { first: number; last: number },
 	): MediaGridImageLoadPolicy => {
 		const virtualizer = elementRowVirtualizer;
 		const range = virtualizer?.range;
@@ -363,13 +392,15 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			(!webKitGrid || !range) &&
 				!virtualizer?.isScrolling &&
 				(!range ||
-					(rowIndex >= range.startIndex && rowIndex <= range.endIndex)),
+					((span?.().last ?? rowIndex) >= range.startIndex &&
+						rowIndex <= range.endIndex)),
 		);
 		const item = thumbnailQueue.register(
 			rowIndex,
 			column,
 			untrack(enabled),
 			setEnabled,
+			span,
 		);
 		onCleanup(item.remove);
 		scheduleThumbnails();
@@ -544,6 +575,7 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		);
 
 	const rowOffset = (index: number) =>
+		masonry()?.tiles[index]?.top ??
 		Math.floor(index / columnCount()) * rowStride();
 
 	function getAnchor(): MediaGridAnchor<T["id"]> | undefined {
@@ -555,6 +587,14 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		const gridTop =
 			mediaGridRef.getBoundingClientRect().top -
 			area.getBoundingClientRect().top;
+		const layout = masonry();
+		if (layout) {
+			const tile = layout.intersecting(
+				-gridTop,
+				-gridTop + area.clientHeight,
+			)[0];
+			return tile && { id: tile.item.id, offset: gridTop + tile.top };
+		}
 		let row = Math.max(0, Math.floor(-gridTop / rowStride()));
 		if (-gridTop - row * rowStride() >= mediaItemHeight()) row++;
 		const index = Math.min(row, rowCount() - 1) * columnCount();
@@ -617,7 +657,9 @@ export function MediaTileGrid<T extends { id: string | number }>(
 			}
 			if (shouldVirtualize()) {
 				if (measuredVirtualRows().length) {
-					const row = Math.floor(index / columnCount());
+					const row = masonry()
+						? Math.floor(rowOffset(index) / rowStride())
+						: Math.floor(index / columnCount());
 					// Scroll once per target. Solid may mount the tile after the
 					// virtualizer settles, so allow paints without restarting it.
 					if (row !== settledRow) {
@@ -677,13 +719,15 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		}
 		if (!isCollectionNavigationKey(event.key)) return;
 		const viewportHeight = scrollElement()?.clientHeight ?? window.innerHeight;
-		const next = getCollectionNavigationIndex({
-			columnCount: columnCount(),
-			currentIndex: current,
-			itemCount: props.items.length,
-			key: event.key,
-			pageRowCount: Math.floor(viewportHeight / rowStride()),
-		});
+		const next =
+			masonry()?.navigate(current, event.key, viewportHeight) ??
+			getCollectionNavigationIndex({
+				columnCount: columnCount(),
+				currentIndex: current,
+				itemCount: props.items.length,
+				key: event.key,
+				pageRowCount: Math.floor(viewportHeight / rowStride()),
+			});
 		if (next === null) return;
 		event.preventDefault();
 		props.onNavigate?.(props.items[next]);
@@ -735,14 +779,53 @@ export function MediaTileGrid<T extends { id: string | number }>(
 		);
 	};
 
+	const masonryTiles = () => (
+		<For each={visibleMasonryTiles()} keyed={(tile) => tile.item}>
+			{(tile) => {
+				const span = () => ({
+					first: Math.floor(tile().top / rowStride()),
+					last: Math.ceil((tile().top + tile().height) / rowStride()) - 1,
+				});
+				const content = untrack(() => {
+					const { item, column, index } = tile();
+					const policy =
+						shouldVirtualize() &&
+						props.scrollMode === "element" &&
+						(props.hasThumbnail?.(item) ?? true)
+							? createElementImageLoadPolicy(span().first, column, span)
+							: undefined;
+					return props.renderItem(
+						item,
+						policy,
+						index < initialPriorityMediaCount(),
+					);
+				});
+				return (
+					<div
+						class="absolute left-(--tile-x) top-(--tile-y) w-(--tile-width) h-(--tile-height)"
+						style={{
+							"--tile-x": `${tile().left}px`,
+							"--tile-y": `${tile().top}px`,
+							"--tile-width": `${mediaItemWidth()}px`,
+							"--tile-height": `${tile().height}px`,
+						}}
+					>
+						{content}
+					</div>
+				);
+			}}
+		</For>
+	);
+
 	const grid = () => (
 		// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegated navigation for the focused tile links/buttons.
 		<section
 			class={cn("@container relative min-w-0 w-full", {
-				"virtualized-media-grid": shouldVirtualize(),
+				"virtualized-media-grid": shouldVirtualize() || Boolean(masonry()),
 			})}
 			aria-label={props.ariaLabel ?? t("mediaTileGrid.mediaGrid")}
 			data-media-grid
+			data-masonry={masonry() ? "" : undefined}
 			onKeyDown={navigate}
 			ref={(element) => {
 				mediaGridRef = element;
@@ -750,68 +833,72 @@ export function MediaTileGrid<T extends { id: string | number }>(
 				scheduleMediaGridMetrics();
 			}}
 			style={{
-				"--media-grid-height": shouldVirtualize()
-					? `${totalVirtualHeight()}px`
-					: undefined,
+				"--media-grid-height":
+					shouldVirtualize() || masonry()
+						? `${totalVirtualHeight()}px`
+						: undefined,
 			}}
 		>
-			<Show
-				when={shouldVirtualize()}
-				fallback={
-					<div class={gridClassName()}>
-						<For
-							each={
-								virtualizationPending()
-									? props.items.slice(0, INITIAL_GRID_ITEMS)
-									: props.items
-							}
-						>
-							{(item, index) =>
-								untrack(() => {
-									const eager = () =>
-										index() < (props.eagerCount ?? initialPriorityMediaCount());
-									const policy: MediaGridImageLoadPolicy | undefined =
-										props.scrollMode === "element"
-											? {
-													enabled: true,
-													get fetchpriority() {
-														return index() < HIGH_PRIORITY_THUMBNAILS
-															? "high"
-															: undefined;
-													},
-													get loading() {
-														return eager() ? "eager" : "lazy";
-													},
-												}
-											: undefined;
-									return props.renderItem(
-										item,
-										policy,
-										policy ? eager() : undefined,
-									);
-								})
-							}
-						</For>
-					</div>
-				}
-			>
-				<For each={visibleRows()} keyed={(row) => row.index}>
-					{(row) => {
-						const rowIndex = untrack(row).index;
-						return (
-							<div
-								class={`absolute top-0 left-0 w-full ${gridClassName()} virtualized-media-row`}
-								style={{
-									"--media-grid-columns": columnCount(),
-									"--media-grid-row-height": `${row().size}px`,
-									"--media-grid-row-offset": `${row().start - scrollMargin()}px`,
-								}}
+			<Show when={!masonry()} fallback={masonryTiles()}>
+				<Show
+					when={shouldVirtualize()}
+					fallback={
+						<div class={gridClassName()}>
+							<For
+								each={
+									virtualizationPending()
+										? props.items.slice(0, INITIAL_GRID_ITEMS)
+										: props.items
+								}
 							>
-								{renderRow(rowIndex)}
-							</div>
-						);
-					}}
-				</For>
+								{(item, index) =>
+									untrack(() => {
+										const eager = () =>
+											index() <
+											(props.eagerCount ?? initialPriorityMediaCount());
+										const policy: MediaGridImageLoadPolicy | undefined =
+											props.scrollMode === "element"
+												? {
+														enabled: true,
+														get fetchpriority() {
+															return index() < HIGH_PRIORITY_THUMBNAILS
+																? "high"
+																: undefined;
+														},
+														get loading() {
+															return eager() ? "eager" : "lazy";
+														},
+													}
+												: undefined;
+										return props.renderItem(
+											item,
+											policy,
+											policy ? eager() : undefined,
+										);
+									})
+								}
+							</For>
+						</div>
+					}
+				>
+					<For each={visibleRows()} keyed={(row) => row.index}>
+						{(row) => {
+							const rowIndex = untrack(row).index;
+							return (
+								<div
+									class={`absolute top-0 left-0 w-full ${gridClassName()} virtualized-media-row`}
+									style={{
+										"--media-grid-columns": columnCount(),
+										"--media-grid-row-height": `${row().size}px`,
+										"--media-grid-row-offset": `${row().start - scrollMargin()}px`,
+									}}
+								>
+									{renderRow(rowIndex)}
+								</div>
+							);
+						}}
+					</For>
+				</Show>
 			</Show>
 		</section>
 	);

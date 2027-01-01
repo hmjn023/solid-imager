@@ -66,10 +66,14 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
   await mkdir(smallThumbnailDir, { recursive: true });
 
   const primaryPath = path.join(mediaDir, E2E_PRIMARY_FILE_NAME);
+  const review = process.env.UI_REVIEW_FIXTURE === "1";
+  const similarHeight = review ? 384 : 256;
   const similarPath = path.join(mediaDir, E2E_SIMILAR_FILE_NAME);
   await Promise.all([
     sharp(createImageSvg("#4f46e5", "#e0e7ff")).png().toFile(primaryPath),
-    sharp(createImageSvg("#6366f1", "#eef2ff")).png().toFile(similarPath),
+    sharp(createImageSvg("#6366f1", "#eef2ff"))
+      .resize(256, similarHeight, { fit: "contain", background: "#eef2ff" })
+      .png().toFile(similarPath),
   ]);
 
   await Promise.all([
@@ -88,7 +92,7 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
     id: randomUUID(),
     fileName: `e2e-scroll-${String(index + 1).padStart(4, "0")}.png`,
   }));
-  if (process.env.UI_REVIEW_FIXTURE === "1") {
+  if (review) {
     // Keep the collection size and the first page unchanged.
     paginatedMedia.splice(-longNameFixtures.length, longNameFixtures.length, ...longNameFixtures);
   }
@@ -184,7 +188,7 @@ export async function seedMediaFixtures(runtimeDir: string): Promise<void> {
         fileName: E2E_SIMILAR_FILE_NAME,
         mediaType: "image",
         width: 256,
-        height: 256,
+        height: similarHeight,
         fileSize: similarStats.size,
         description: process.env.UI_REVIEW_FIXTURE === "1"
           ? Array.from({ length: 24 }, (_, i) => `撮影メモ ${i + 1}　空の色と山の輪郭を比較するため、時間帯を変えて撮影。雲の流れや光の変化も記録した。`).join("\n")

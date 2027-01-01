@@ -32,6 +32,10 @@ export async function processSourceExportJob(
 	const dump = await BackupService.createDump(job.mediaSourceId, payload.mode, {
 		includeImages: payload.includeImages,
 		jobId: job.id,
+		...(payload.scope !== undefined ? { scope: payload.scope } : {}),
+		...(payload.provenance !== undefined
+			? { provenance: payload.provenance }
+			: {}),
 	});
 	// A late attempt can clean up only its own staging file and artifact.
 	const key = `${job.id}.${job.claimToken}`;

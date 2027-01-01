@@ -188,3 +188,10 @@ export type TagResponse = typeof tagResponseSchema.infer;
  */
 export const tagListResponseSchema = tagResponseSchema.array();
 export type TagListResponse = typeof tagListResponseSchema.infer;
+
+export const tagListInputSchema = type({
+	"query?": "string <= 200",
+	"limit?": "1 <= number.integer <= 1000",
+	"offset?": "0 <= number.integer <= 1000000",
+}).or("undefined");
+export type TagListInput = typeof tagListInputSchema.infer;

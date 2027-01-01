@@ -26,6 +26,10 @@ import type { IIpRepository } from "@solid-imager/core/ips";
 import type { RunAdmission } from "@solid-imager/core/jobs";
 import type { IProjectRepository } from "@solid-imager/core/projects";
 import {
+	DEFAULT_PROVENANCE,
+	normalizeProvenance,
+} from "@solid-imager/core/shared";
+import {
 	type SourceRepository,
 	localConnectionSchema,
 } from "@solid-imager/core/sources";
@@ -489,25 +493,33 @@ export class MediaTransferService {
 			);
 		}
 
-		const sourceCharacters = await this.characterRepository.findByMediaId(
+		const sourceCharacters = await this.characterRepository.getMediaCharacters(
 			sourceMediaId,
 			tx,
 		);
 		if (sourceCharacters.length > 0) {
 			await this.characterRepository.addToMediaBulk(
 				newMediaId,
-				sourceCharacters.map((c: { id: string }) => ({ id: c.id })),
-				"manual",
+				sourceCharacters.map((c) => ({
+					id: c.id,
+					confidence: c.confidence ?? undefined,
+					source: normalizeProvenance(c.associationSource),
+				})),
+				DEFAULT_PROVENANCE,
 				tx,
 			);
 		}
 
-		const sourceIps = await this.ipRepository.findByMediaId(sourceMediaId, tx);
+		const sourceIps = await this.ipRepository.getMediaIps(sourceMediaId, tx);
 		if (sourceIps.length > 0) {
 			await this.ipRepository.addMediaBulk(
 				newMediaId,
-				sourceIps.map((i: { id: string }) => ({ id: i.id })),
-				"manual",
+				sourceIps.map((i) => ({
+					id: i.id,
+					confidence: i.confidence ?? undefined,
+					source: normalizeProvenance(i.associationSource),
+				})),
+				DEFAULT_PROVENANCE,
 				tx,
 			);
 		}

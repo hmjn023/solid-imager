@@ -10,6 +10,7 @@ import {
 	normalizeTagDictionaryQuery,
 	tagDictionaryCategorySchema,
 	type TagDictionaryAttributesRow,
+	type TagDictionaryCharacterIpRow,
 	type TagDictionaryTagRow,
 	type TagDictionaryWikiRow,
 } from "@solid-imager/core/tags";
@@ -25,8 +26,14 @@ const WIKI_URL =
 	"https://huggingface.co/datasets/patvessel/danbooru-wiki-2606/resolve/f106167/danbooru-wiki-2606.jsonl";
 const ATTRIBUTES_URL =
 	"https://huggingface.co/datasets/StoryAura/Danbooru-Dataset-csv/resolve/main/danbooru_dataset_general_260820.csv";
+const CHARACTER_IPS_URL =
+	"https://huggingface.co/datasets/StoryAura/Danbooru-Dataset-csv/resolve/main/danbooru_character_tags_corrected.csv";
 export const WIKI_VERSION = "2026-06-01";
 export const ATTRIBUTES_VERSION = "2026-08-20";
+export const CHARACTER_IPS_VERSION = "2026-10-29";
+const CHARACTER_IPS_HEADER =
+	"character_tag,other_names,copyright,parent_tag,post_count,base_character";
+const CHARACTER_IPS_ROW_COUNT = 329_747;
 const BATCH_SIZE = 1000;
 
 const tagsMetadataSchema = type({
@@ -162,7 +169,7 @@ export async function* readDictionaryWiki(
 	}
 }
 
-function readAttributeColumns(line: string): string[] {
+function readCsvColumns(line: string, errorMessage: string): string[] {
 	const columns: string[] = [];
 	let end = 0;
 	for (const match of line.matchAll(
@@ -171,7 +178,7 @@ function readAttributeColumns(line: string): string[] {
 		end = match.index + match[0].length;
 		columns.push(match[1]?.replaceAll('""', '"') ?? match[2]);
 	}
-	if (end !== line.length) throw new Error("Invalid attribute snapshot row");
+	if (end !== line.length) throw new Error(errorMessage);
 	return columns;
 }
 
@@ -195,7 +202,7 @@ export async function* readDictionaryAttributes(
 ): AsyncGenerator<TagDictionaryAttributesRow[]> {
 	let batch: TagDictionaryAttributesRow[] = [];
 	for (const line of lines) {
-		const columns = readAttributeColumns(line);
+		const columns = readCsvColumns(line, "Invalid attribute snapshot row");
 		if (columns.length !== 10 || !columns[0])
 			throw new Error("Invalid attribute snapshot row");
 		const values = [...new Set([columns[7], columns[8]].filter(Boolean))];
@@ -207,4 +214,68 @@ export async function* readDictionaryAttributes(
 		}
 	}
 	if (batch.length) yield batch;
+}
+
+export async function withCharacterIpsSnapshot<T>(
+	consume: (filename: string) => Promise<T>,
+): Promise<T> {
+	const directory = await mkdtemp(join(tmpdir(), "solid-imager-char-ips-"));
+	try {
+		const filename = join(directory, "character-tags.csv");
+		const response = await download(CHARACTER_IPS_URL, 120_000);
+		if (!response.body) throw new Error("Missing character IP download");
+		await pipeline(response.body, createWriteStream(filename));
+		return await consume(filename);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+}
+
+export async function* readDictionaryCharacterIps(
+	filename: string,
+	expectedRowCount = CHARACTER_IPS_ROW_COUNT,
+): AsyncGenerator<TagDictionaryCharacterIpRow[]> {
+	const input = createReadStream(filename, { encoding: "utf8" });
+	const lines = createInterface({ input, crlfDelay: Infinity });
+	let headerChecked = false;
+	let rowCount = 0;
+	let batch = new Map<string, TagDictionaryCharacterIpRow>();
+	try {
+		for await (const rawLine of lines) {
+			if (!headerChecked) {
+				const header = rawLine.replace(/^\uFEFF/u, "");
+				if (header !== CHARACTER_IPS_HEADER) {
+					throw new Error("Unexpected character IP snapshot format");
+				}
+				headerChecked = true;
+				continue;
+			}
+			if (!rawLine) continue;
+			const columns = readCsvColumns(
+				rawLine,
+				"Invalid character IP snapshot row",
+			);
+			if (columns.length !== 6 || !columns[0]) {
+				throw new Error("Invalid character IP snapshot row");
+			}
+			rowCount++;
+			const rawCopyright = columns[2].trim();
+			if (!rawCopyright) continue;
+			const characterName = canonicalTagName(columns[0]);
+			const ipName = canonicalTagName(rawCopyright);
+			if (!characterName || !ipName) continue;
+			batch.set(`${characterName}\0${ipName}`, { characterName, ipName });
+			if (batch.size >= BATCH_SIZE) {
+				yield [...batch.values()];
+				batch = new Map();
+			}
+		}
+		if (!headerChecked || rowCount !== expectedRowCount) {
+			throw new Error("Incomplete character IP snapshot");
+		}
+		if (batch.size) yield [...batch.values()];
+	} finally {
+		lines.close();
+		input.destroy();
+	}
 }

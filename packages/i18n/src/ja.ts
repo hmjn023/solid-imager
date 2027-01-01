@@ -1,5 +1,31 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"relations.libraryTags": "ライブラリのタグ",
+	"relations.unlink": "関連付けを外す",
+	"relations.unlinkTitle": "メディア{count}件の関連付けを解除",
+	"relations.unlinkHint":
+		"選んだ項目との関連付けだけを外します。メディアや項目は削除されません。",
+	"relations.linkedCount": "{count}件",
+	"relations.unlinkApply": "{count}件から解除",
+	"relations.unlinked": "メディア{count}件の関連付けを解除しました",
+	"relations.unlinkFailed":
+		"{count}件で解除できなかった関連付けがあります。失敗した分だけ再試行できます。",
+	"relations.unlinking": "解除中 {done} / {total}",
+	"relations.loadFailed": "関連付けを確認できませんでした。",
+	"relations.noLinks": "該当する関連付けがありません。",
+	"relations.addSelected": "{count}件を追加",
+	"relations.open": "関連付け",
+	"relations.addMedia": "メディアを追加",
+	"relations.title": "メディア{count}件に関連付け",
+	"relations.filter": "名前で絞り込み",
+	"relations.hint": "複数選択できます。既存の関連付けは残ります。",
+	"relations.empty": "該当する項目がありません",
+	"relations.remove": "「{name}」の選択を解除",
+	"relations.apply": "{count}件に追加",
+	"relations.done": "メディア{count}件に関連付けました",
+	"relations.failed":
+		"{count}件で追加できなかった関連付けがあります。再試行すると失敗した分だけ追加します。",
+	"relations.saving": "追加中 {done} / {total}",
 	"merge.title": "画像を結合",
 	"merge.pixels": "{value} px",
 	"merge.size": "{width} × {height} px",
@@ -1176,7 +1202,7 @@ export const ja = defineLocale({
 		"説明がないタグの詳細を開くか、メディア上のタグにカーソルを合わせたりフォーカスを移したりすると、サーバーがタグ名をDanbooruに送ってWikiの説明を取得します。",
 	"tagDictionary.navigationDescription": "Danbooruタグの検索と辞書データの更新",
 	"tagDictionary.importDescription":
-		"Danbooruのタグ一覧、日本語表記、Wikiの説明、タグ属性をサーバーの辞書に取り込みます。",
+		"Danbooruのタグ一覧、日本語表記、Wikiの説明、タグ属性、キャラクターと作品の対応をサーバーの辞書に取り込みます。",
 	"tagDictionary.schedule":
 		"初回取り込み後、サーバーが週に一度タグの更新を確認します。",
 	"tagDictionary.refresh": "更新を確認",
@@ -1190,6 +1216,7 @@ export const ja = defineLocale({
 	"tagDictionary.tagsSource": "タグ一覧と日本語表記 · GitHub",
 	"tagDictionary.wikiSource": "Wikiの説明 · Hugging Face",
 	"tagDictionary.attributesSource": "一般タグの属性 · StoryAura",
+	"tagDictionary.characterIpsSource": "キャラクターと作品 · StoryAura",
 	"tagDictionary.notInstalled": "未取り込み",
 	"tagDictionary.installed": "取り込み済み",
 	"tagDictionary.snapshotStatus": "{count}件 · {version}版 · 取り込み {date}",
@@ -1359,11 +1386,6 @@ export const ja = defineLocale({
 	"webMcp.inspectView": "現在の画面を確認",
 	"webMcp.openMedia": "画像の詳細を表示",
 	"webMcp.startCcipExtraction": "CCIP特徴抽出を登録",
-	"webMcp.searchMedia": "メディアを検索",
-	"webMcp.editMediaTags": "画像のタグを編集",
-	"webMcp.findTags": "タグを検索",
-	"webMcp.listSources": "ソース一覧を確認",
-	"webMcp.addSource": "ソースを追加",
 	"mediaActions.aIAnalyzesThisVideoSRepresentativeThumbnail":
 		"AIは動画の代表サムネイルを解析します。",
 	"mediaActions.cCIPStatusValue": "CCIPの状態: {value0}",
@@ -2502,6 +2524,7 @@ export const ja = defineLocale({
 	"collectionBulkActions.selectHint":
 		"選択するメディアをクリック（Shift+クリックで範囲選択）",
 	"searchToolbar.activeFilters": "適用中の条件",
+	"searchToolbar.fitGrid": "メイソンリー表示",
 	"searchToolbar.gridDensity": "サムネイルサイズ",
 	"searchToolbar.gridDensityCompact": "小",
 	"searchToolbar.gridDensityCompactLabel": "小（高密度）",

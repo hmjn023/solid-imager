@@ -9,7 +9,9 @@ import { cn } from "../utils/cn";
 export const WebKitGridScrollContext = createContext(false);
 
 /** Set by SourceMediaGrid when it renders its own interactive top-left selection button. */
-export const MediaGridSelectionControlContext = createContext(false);
+export const MediaGridSelectionControlContext = createContext<() => boolean>(
+	() => false,
+);
 
 export const MEDIA_GRID_IMAGE_SIZES =
 	"(min-width: 1536px) 12vw, (min-width: 1120px) 14vw, (min-width: 960px) 17vw, (min-width: 640px) 25vw, 50vw";
@@ -157,7 +159,7 @@ export function MediaGridTile(
 	return (
 		<LinkComponent
 			class={tileClass(
-				"group relative block aspect-landscape w-full overflow-hidden rounded-md bg-muted text-start outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring" +
+				"group relative block aspect-landscape w-full in-data-[masonry]:h-full overflow-hidden rounded-md bg-muted text-start outline-none ring-offset-2 ring-offset-background focus-visible:ring-2 focus-visible:ring-ring" +
 					(props.isSelected
 						? " ring-2 ring-primary"
 						: props.isPreviewSelected
@@ -173,7 +175,7 @@ export function MediaGridTile(
 		>
 			<Show
 				when={
-					!hasExternalSelectionControl &&
+					!hasExternalSelectionControl() &&
 					(props.isBulkSelectMode || Boolean(props.isSelected))
 				}
 			>
@@ -208,7 +210,7 @@ export function MediaGridTile(
 				{props.renderThumbnail({
 					alt: props.title,
 					class: tileClass(
-						"h-full w-full object-cover transition-transform duration-200 motion-safe:group-hover:scale-105 motion-reduce:transition-none",
+						"h-full w-full object-cover in-data-[media-view=fit]:object-contain transition-transform duration-200 motion-safe:group-hover:scale-105 in-data-[media-view=fit]:scale-none! motion-reduce:transition-none",
 						props.thumbnailClass,
 					),
 					height: props.height,

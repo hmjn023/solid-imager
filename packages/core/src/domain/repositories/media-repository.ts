@@ -20,6 +20,12 @@ import type {
 import type { Author } from "../authors/schemas";
 
 import type { LibraryStatistics, StatisticsRequest } from "../media/statistics";
+import type {
+	BatchMediaDetailsRequest,
+	BatchMediaDetailsResponse,
+	MediaAggregateRequest,
+	MediaAggregateResponse,
+} from "../media/query";
 
 export type MediaReader = {
 	findById(id: string, tx?: Transaction): Promise<Media | null>;
@@ -115,6 +121,14 @@ export type MediaDetailsReader = {
 	getAuthors(mediaId: string, tx?: Transaction): Promise<Author[]>;
 	getUrls(mediaId: string, tx?: Transaction): Promise<MediaUrl[]>;
 	getStatistics(input: StatisticsRequest): Promise<LibraryStatistics>;
+	aggregateMedia(
+		input: MediaAggregateRequest,
+		tx?: Transaction,
+	): Promise<MediaAggregateResponse>;
+	getBatchDetails(
+		input: BatchMediaDetailsRequest,
+		tx?: Transaction,
+	): Promise<BatchMediaDetailsResponse>;
 };
 
 type RelatedMediaAnchor = Pick<

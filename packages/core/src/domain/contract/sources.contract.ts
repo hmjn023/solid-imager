@@ -2,7 +2,11 @@ import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { asyncIteratorObject, oc } from "@orpc/contract";
 import { type } from "arktype";
-import { jobDtoSchema } from "../jobs/schemas";
+import {
+	jobDtoSchema,
+	sourceExportProvenanceFilterSchema,
+	sourceExportScopeSchema,
+} from "../jobs/schemas";
 import { fileSchema, uuidSchema } from "../shared/primitives";
 import { sourceEventSchema } from "../sources/events";
 import {
@@ -115,7 +119,7 @@ export const sourcesContract = {
 				tags: ["Media Sources"],
 				summary: "メディアソースのエクスポート開始",
 				description:
-					"指定したメディアソースのデータをNDJSONまたはtar形式で出力するバックグラウンドジョブを開始します。tar形式では画像を含めることもできます。",
+					"指定したメディアソースのデータをNDJSONまたはtar形式で出力するバックグラウンドジョブを開始します。includeImagesは既定でfalse（メタデータのみ）です。scopeを指定すると出力対象をメディアID配列（mediaIds、最大50000件、空配列は0件出力）または検索条件（search、指定ソース内のみ対象、0件一致は0件出力）に限定できます。provenanceを指定すると各メディアのtags/characters/ipsリンクを出自（source）で絞り込みます。",
 			}),
 		)
 		.input(
@@ -123,6 +127,8 @@ export const sourcesContract = {
 				id: uuidSchema,
 				mode: "'ndjson' | 'tar' = 'ndjson'",
 				includeImages: "boolean = false",
+				"scope?": sourceExportScopeSchema,
+				"provenance?": sourceExportProvenanceFilterSchema,
 			}),
 		)
 		.output(jobDtoSchema),

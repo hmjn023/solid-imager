@@ -42,7 +42,12 @@ export {
 	lockTagNames,
 	resolveTagNameRedirects,
 } from "./repositories/tag-migration";
+export { buildMediaSearchWhere } from "./repositories/media-repository";
 export { createTransactionManager } from "./transaction-manager";
+export {
+	provenanceOverwriteSql,
+	provenanceRankSql,
+} from "./repositories/provenance";
 
 /** Wire the repositories together once, preserving transaction-aware executor lookup. */
 export function createRepositories(

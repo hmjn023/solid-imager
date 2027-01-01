@@ -59,6 +59,8 @@ afterEach(() => {
 });
 
 describe("media grid density helpers", () => {
+	const limits = { compact: [3, 12], default: [2, 8], large: [2, 5] } as const;
+
 	it("parses density values and falls back to default", () => {
 		expect(parseMediaGridDensity("compact")).toBe("compact");
 		expect(parseMediaGridDensity("large")).toBe("large");
@@ -68,7 +70,7 @@ describe("media grid density helpers", () => {
 		expect(parseMediaGridDensity(undefined)).toBe("default");
 	});
 
-	it("keeps column counts within DESIGN.md's 2..8 range for every density, width, and root font size", () => {
+	it("keeps each density within its column limits across widths and root font sizes", () => {
 		const rootFontSizes = [12, 16, 20, 24];
 		const widths = [
 			0, 240, 320, 360, 480, 640, 768, 960, 1024, 1280, 1536, 1920, 3840,
@@ -78,8 +80,8 @@ describe("media grid density helpers", () => {
 			for (const rootFontSize of rootFontSizes) {
 				for (const width of widths) {
 					const columns = getMediaGridColumnCount(width, density, rootFontSize);
-					expect(columns).toBeGreaterThanOrEqual(2);
-					expect(columns).toBeLessThanOrEqual(8);
+					expect(columns).toBeGreaterThanOrEqual(limits[density][0]);
+					expect(columns).toBeLessThanOrEqual(limits[density][1]);
 				}
 			}
 		}
@@ -90,8 +92,8 @@ describe("media grid density helpers", () => {
 
 		for (const density of MEDIA_GRID_DENSITY_VALUES) {
 			const parsed = parseGridClassBreakpoints(getMediaGridClassName(density));
-			expect(parsed.baseColumns).toBeGreaterThanOrEqual(2);
-			expect(parsed.baseColumns).toBeLessThanOrEqual(8);
+			expect(parsed.baseColumns).toBeGreaterThanOrEqual(limits[density][0]);
+			expect(parsed.baseColumns).toBeLessThanOrEqual(limits[density][1]);
 
 			for (const rootFontSize of rootFontSizes) {
 				expect(getMediaGridColumnCount(0, density, rootFontSize)).toBe(
@@ -99,8 +101,8 @@ describe("media grid density helpers", () => {
 				);
 				for (let index = 0; index < parsed.rules.length; index++) {
 					const rule = parsed.rules[index];
-					expect(rule.columns).toBeGreaterThanOrEqual(2);
-					expect(rule.columns).toBeLessThanOrEqual(8);
+					expect(rule.columns).toBeGreaterThanOrEqual(limits[density][0]);
+					expect(rule.columns).toBeLessThanOrEqual(limits[density][1]);
 					const thresholdPx = rule.minWidthRem * rootFontSize;
 					const expectedBelow =
 						index === 0 ? parsed.baseColumns : parsed.rules[index - 1].columns;
@@ -115,7 +117,7 @@ describe("media grid density helpers", () => {
 		}
 	});
 
-	it("preserves monotonic density ordering (compact >= default >= large)", () => {
+	it("preserves monotonic density ordering (compact > default >= large)", () => {
 		const densities: readonly MediaGridDensity[] = [
 			"compact",
 			"default",
@@ -123,14 +125,27 @@ describe("media grid density helpers", () => {
 		];
 		expect(densities).toEqual(MEDIA_GRID_DENSITY_VALUES);
 
-		for (let width = 0; width <= 2560; width += 32) {
+		for (let width = 0; width <= 3840; width += 32) {
 			const compact = getMediaGridColumnCount(width, "compact", 16);
 			const defaultCols = getMediaGridColumnCount(width, "default", 16);
 			const large = getMediaGridColumnCount(width, "large", 16);
-			expect(compact).toBeGreaterThanOrEqual(defaultCols);
+			expect(compact).toBeGreaterThan(defaultCols);
 			expect(defaultCols).toBeGreaterThanOrEqual(large);
 		}
 	});
+
+	it.each([
+		[1535, 8],
+		[1536, 10],
+		[2047, 10],
+		[2048, 12],
+		[3600, 12],
+	])(
+		"uses distinct compact columns at %ipx of grid width",
+		(width, columns) => {
+			expect(getMediaGridColumnCount(width, "compact", 16)).toBe(columns);
+		},
+	);
 
 	it("shifts breakpoints proportionally when root font size is 20px vs 16px", () => {
 		// 48rem is 768px at 16px root, 960px at 20px root.

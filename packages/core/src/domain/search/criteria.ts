@@ -15,6 +15,7 @@ const criteriaScope = scope({
 		operator: "filterOperator = 'equals'",
 		value: "string | number | boolean | string[] | number[] | null",
 		negate: "boolean = false", // NOT条件
+		"sources?": "string[]", // 関連付け起源 (tag / character / ip の link source)
 	},
 	// 条件グループノード (AND/OR)
 	searchGroup: {
@@ -43,6 +44,7 @@ export type SearchCriterion = {
 	operator: FilterOperator;
 	value: string | number | boolean | string[] | number[] | null;
 	negate?: boolean;
+	sources?: string[];
 };
 
 type SearchCriterionInput = {
@@ -51,6 +53,7 @@ type SearchCriterionInput = {
 	operator?: FilterOperator;
 	value: string | number | boolean | string[] | number[] | null;
 	negate?: boolean;
+	sources?: string[];
 };
 
 /** Recursive AND/OR search expression; negate inverts the group when set. */

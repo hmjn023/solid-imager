@@ -6,6 +6,7 @@ import {
 	submitBatchUpload,
 } from "../../services/import-submission-retry";
 import { implement, ORPCError } from "@orpc/server";
+import { mcp } from "@orpc/mcp";
 import { mediaContract } from "@solid-imager/core/contract";
 import type { ResponseHeadersHandlerPluginContext } from "@orpc/server/plugins";
 import type { MediaPreferencesPatch } from "@solid-imager/core/media";
@@ -41,9 +42,19 @@ import {
 /**
  * Media Router Implementation
  */
-const os = implement(mediaContract).$context<
-	ResponseHeadersHandlerPluginContext & { headers?: Headers }
->();
+const readOnlyIdempotent = mcp.tool({
+	annotations: { readOnlyHint: true, idempotentHint: true },
+});
+const os = implement({
+	...mediaContract,
+	bulkTag: mediaContract.bulkTag.meta(
+		mcp.tool({ annotations: { readOnlyHint: false } }),
+	),
+	aggregate: mediaContract.aggregate.meta(readOnlyIdempotent),
+	batchGetDetails: mediaContract.batchGetDetails.meta(readOnlyIdempotent),
+	searchSemantic: mediaContract.searchSemantic.meta(readOnlyIdempotent),
+	searchSimilar: mediaContract.searchSimilar.meta(readOnlyIdempotent),
+}).$context<ResponseHeadersHandlerPluginContext & { headers?: Headers }>();
 
 function requestHeaders(input?: Record<string, string | undefined>) {
 	const headers = new Headers();
@@ -184,6 +195,14 @@ export const mediaRouter = os.router({
 		readMediaSearch(input.sourceId, input.params, () =>
 			MediaService.searchValidatedMedia(input.sourceId, input.params),
 		),
+	),
+
+	aggregate: os.aggregate.handler(({ input }) =>
+		services.getMediaRepository().aggregateMedia(input),
+	),
+
+	batchGetDetails: os.batchGetDetails.handler(({ input }) =>
+		services.getMediaRepository().getBatchDetails(input),
 	),
 
 	searchSimilar: os.searchSimilar.handler(async ({ input }) => {

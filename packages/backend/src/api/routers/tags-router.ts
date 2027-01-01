@@ -12,8 +12,12 @@ import { TagService } from "../../services/tag-service";
  * Tags Router Implementation
  */
 const readOnly = mcp.tool({ annotations: { readOnlyHint: true } });
+const readOnlyIdempotent = mcp.tool({
+	annotations: { readOnlyHint: true, idempotentHint: true },
+});
 const os = implement({
 	...tagsContract,
+	dictionaryResolve: tagsContract.dictionaryResolve.meta(readOnlyIdempotent),
 	list: tagsContract.list.meta(readOnly),
 	get: tagsContract.get.meta(readOnly),
 });
@@ -24,6 +28,9 @@ export const tagsRouter = os.router({
 	),
 	dictionaryDetail: os.dictionaryDetail.handler(({ input }) =>
 		getTagDictionaryDetail(input.name),
+	),
+	dictionaryResolve: os.dictionaryResolve.handler(({ input }) =>
+		TagDictionaryRepository.resolveNames(input.names),
 	),
 	dictionaryStatus: os.dictionaryStatus.handler(() =>
 		TagDictionaryRepository.status(),
@@ -43,7 +50,7 @@ export const tagsRouter = os.router({
 		return { success: true };
 	}),
 
-	list: os.list.handler(async () => await TagService.getAllTags()),
+	list: os.list.handler(async ({ input }) => await TagService.listTags(input)),
 
 	get: os.get.handler(async ({ input }) => {
 		const tag = await TagService.getTagById(input.id);

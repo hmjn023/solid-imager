@@ -3,12 +3,14 @@ import { type } from "arktype";
 import { isSafeRecord } from "../shared/primitives";
 
 const defaultHttpTools = [
-	"list_sources",
-	"create_local_source",
-	"search_media",
-	"get_media_details",
-	"find_tags",
-	"edit_media_tags",
+	"sources_list",
+	"media_search",
+	"media_aggregate",
+	"media_getDetails",
+	"media_batchGetDetails",
+	"tags_list",
+	"tags_dictionaryResolve",
+	"media_bulkTag",
 ] as const;
 export const viewToolTitles = {
 	get_current_view: "現在の画面を確認",
@@ -16,7 +18,7 @@ export const viewToolTitles = {
 	select_search_source: "Select a search source",
 };
 const defaultWebTools = [
-	...defaultHttpTools.filter((name) => name !== "get_media_details"),
+	...defaultHttpTools.filter((name) => name !== "media_getDetails"),
 	"get_current_view",
 	"open_media",
 ];

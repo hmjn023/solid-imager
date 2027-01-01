@@ -28,6 +28,7 @@ import {
 	MediaRepository,
 	ProjectRepository,
 	DrizzleSourceRepository as ActualSourceRepo,
+	TagDictionaryRepository,
 	TagRepository,
 } from "./db/repositories";
 import { services } from "./service-registry";
@@ -120,6 +121,7 @@ function registerServices(configService: ServerConfigService) {
 		characterRepo: services.getCharacterRepository(),
 		ipRepo: services.getIpRepository(),
 		projectRepo: services.getProjectRepository(),
+		tagDictionaryRepo: TagDictionaryRepository,
 		jobRepo,
 
 		mediaStorage: services.getMediaStorage(),

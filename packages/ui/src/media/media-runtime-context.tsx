@@ -1,3 +1,4 @@
+import type { TagResponse } from "@solid-imager/core/tags";
 import type {
 	RegionChange,
 	SimilarRegionsInput,
@@ -12,6 +13,7 @@ import type {
 import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type {
+	MediaTag,
 	MediaDetails,
 	MediaSafe,
 	UpdatePositiveMediaTags,
@@ -103,6 +105,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<StartCcipExtractionResponse>;
 	};
 	characters: {
+		listForMedia: (
+			input: { mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<Character[]>;
 		create: (input: {
 			name: string;
 			description?: string;
@@ -118,6 +124,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<unknown>;
 	};
 	ips: {
+		listForMedia: (
+			input: { mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<Ip[]>;
 		create: (input: {
 			name: string;
 			description?: string;
@@ -129,6 +139,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<unknown>;
 	};
 	media: MediaActivityApi & {
+		getTags: (
+			input: { sourceId: string; mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<MediaTag[]>;
 		updatePositiveTags: (data: UpdatePositiveMediaTags) => Promise<unknown>;
 		update: (input: {
 			sourceId: string;
@@ -142,6 +156,10 @@ export type MediaRuntimeClient = {
 		}) => Promise<{ reservations: string[] }>;
 	};
 	projects: {
+		listForMedia: (
+			input: { mediaId: string },
+			options?: { signal?: AbortSignal },
+		) => Promise<Project[]>;
 		create: (input: {
 			name: string;
 			description?: string;
@@ -191,6 +209,7 @@ export type MediaRuntimeValue = {
 		options?: { subscribeImmediately?: boolean },
 	) => void;
 	queries: {
+		tagsQueryOptions: () => QueryOptions<TagResponse[]>;
 		allCharactersQueryOptions: () => QueryOptions<Character[]>;
 		allIpsQueryOptions: () => QueryOptions<Ip[]>;
 		allProjectsQueryOptions: () => QueryOptions<Project[]>;

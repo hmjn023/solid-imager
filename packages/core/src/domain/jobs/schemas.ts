@@ -3,7 +3,9 @@ import { type } from "arktype";
 import {
 	coercedDateSchema,
 	nullableCoercedDateSchema,
+	uuidSchema,
 } from "../shared/primitives";
+import { searchGroupSchema } from "../search/criteria";
 import { TAG_DICTIONARY_JOB } from "../tags/dictionary-job";
 import { importWorkProgressSchema } from "./import-batch";
 
@@ -219,10 +221,52 @@ export const retryJobRequestSchema = jobIdRequestSchema.merge({
 });
 export type JobIdRequest = typeof jobIdRequestSchema.infer;
 
-/** Export format and whether image files should be included. */
+/** Maximum media IDs accepted in a single scoped source export request. */
+export const MAX_SOURCE_EXPORT_MEDIA_IDS = 50_000;
+
+/**
+ * Target selection for a source export job.
+ * - `all`: export every media item in the source.
+ * - `mediaIds`: export only matching IDs belonging to the target source (empty array exports 0 items).
+ * - `search`: export all pages matching the search condition within the target source (0 matches exports 0 items).
+ */
+export const sourceExportScopeSchema = type({
+	"+": "reject",
+	type: "'all'",
+})
+	.or({
+		"+": "reject",
+		type: "'mediaIds'",
+		mediaIds: uuidSchema.array().atMostLength(MAX_SOURCE_EXPORT_MEDIA_IDS),
+	})
+	.or({
+		"+": "reject",
+		type: "'search'",
+		condition: searchGroupSchema,
+	});
+export type SourceExportScope = typeof sourceExportScopeSchema.infer;
+
+/**
+ * Optional provenance (`source`) filter for exported tags, characters, and IPs.
+ * When a facet list is provided it overrides `sources` for that facet; an empty array matches no links.
+ * When omitted, all links are exported with their `source` preserved.
+ */
+export const sourceExportProvenanceFilterSchema = type({
+	"+": "reject",
+	"sources?": type("string >= 1").array(),
+	"tags?": type("string >= 1").array(),
+	"characters?": type("string >= 1").array(),
+	"ips?": type("string >= 1").array(),
+});
+export type SourceExportProvenanceFilter =
+	typeof sourceExportProvenanceFilterSchema.infer;
+
+/** Export format, image inclusion flag, optional target scope, and optional provenance filter. */
 export const sourceExportJobPayloadSchema = type({
 	mode: "'ndjson' | 'tar'",
 	includeImages: "boolean",
+	"scope?": sourceExportScopeSchema,
+	"provenance?": sourceExportProvenanceFilterSchema,
 });
 export type SourceExportJobPayload = typeof sourceExportJobPayloadSchema.infer;
 

@@ -151,7 +151,9 @@ describe("BackupService ZIP Integration", () => {
 		});
 
 		// 2. Create TAR Dump
-		const tarStream = await BackupService.createDump(sourceId1, "tar");
+		const tarStream = await BackupService.createDump(sourceId1, "tar", {
+			includeImages: true,
+		});
 		const tarFilePath = path.join(tempDir, "backup.tar");
 		const writeStream = createWriteStream(tarFilePath);
 
