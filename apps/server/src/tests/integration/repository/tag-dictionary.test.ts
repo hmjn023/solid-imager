@@ -15,6 +15,7 @@ import { services } from "@solid-imager/backend/service-registry";
 import { startTagDictionarySchedule } from "@solid-imager/backend/services/tag-dictionary-service";
 import {
 	ATTRIBUTES_VERSION,
+	CHARACTER_IPS_VERSION,
 	WIKI_VERSION,
 } from "@solid-imager/backend/services/tag-dictionary-sources";
 
@@ -40,10 +41,309 @@ afterEach(async () => {
 	await db.delete(schema.tagDictionaryTags);
 	await db.delete(schema.tagDictionaryWiki);
 	await db.delete(schema.tagDictionaryAttributes);
+	await db.delete(schema.tagDictionaryCharacterIps);
 	await db.delete(schema.tagDictionarySnapshots);
 });
 
 describe("tag dictionary repository", () => {
+	it("imports character IP mappings filtered to category 3 copyrights and looks them up in bulk", async () => {
+		const { job, tagDictionary } = createRepositories(() => db, {
+			info() {},
+			error() {},
+		});
+		const queued = await job.createIfUnique({
+			type: TAG_DICTIONARY_JOB,
+			payload: { trigger: "manual" },
+		});
+		const [running] = await job.claimPending(1, {
+			includeTypes: [TAG_DICTIONARY_JOB],
+		});
+		expect(running.id).toBe(queued?.id);
+		const attempt = {
+			id: running.id,
+			number: running.attemptCount ?? 0,
+			claimToken: running.claimToken,
+		};
+
+		await expect(
+			tagDictionary.replace(
+				{
+					source: "character_ips",
+					rows: batch([{ characterName: "hakurei_reimu", ipName: "touhou" }]),
+				},
+				"char-v1",
+				attempt,
+			),
+		).rejects.toThrow("before copyright tags are loaded");
+
+		await tagDictionary.replace(
+			{
+				source: "tags",
+				rows: [
+					[
+						{
+							name: "touhou",
+							category: 3,
+							postCount: 500,
+							japanese: "東方",
+							aliases: [],
+							searchText: "touhou",
+						},
+						{
+							name: "genshin_impact",
+							category: 3,
+							postCount: 400,
+							japanese: "原神",
+							aliases: [],
+							searchText: "genshin impact",
+						},
+						{
+							name: "wavy_hair",
+							category: 0,
+							postCount: 100,
+							japanese: null,
+							aliases: [],
+							searchText: "wavy hair",
+						},
+					],
+				],
+			},
+			"tag-v1",
+			attempt,
+		);
+
+		const count = await tagDictionary.replace(
+			{
+				source: "character_ips",
+				rows: batch([
+					{ characterName: "hakurei_reimu", ipName: "touhou" },
+					{ characterName: "crossover_char", ipName: "genshin_impact" },
+					{ characterName: "crossover_char", ipName: "touhou" },
+					{
+						characterName: "0-chan_(keigozoo)",
+						ipName: "original_(zoo_(keigozoo))",
+					},
+					{ characterName: "invalid_cat_char", ipName: "wavy_hair" },
+					{ characterName: "unknown_ip_char", ipName: "missing_series" },
+				]),
+			},
+			"char-v1",
+			attempt,
+		);
+		expect(count).toBe(3);
+
+		const found = await tagDictionary.findCharacterIps([
+			" Hakurei Reimu ",
+			"hakurei_reimu",
+			"crossover_char",
+			"0-chan_(keigozoo)",
+			"invalid_cat_char",
+			"unknown_ip_char",
+			"   ",
+		]);
+		expect(found).toEqual(
+			new Map([
+				[" Hakurei Reimu ", ["touhou"]],
+				["hakurei_reimu", ["touhou"]],
+				["crossover_char", ["genshin_impact", "touhou"]],
+			]),
+		);
+	});
+
+	it("resolves batches locally preserving order, duplicates, match kinds, ambiguity, and limits", async () => {
+		const fetchSpy = vi.fn(() => {
+			throw new Error("dictionaryResolve must never call HTTP");
+		});
+		vi.stubGlobal("fetch", fetchSpy);
+		try {
+			await db.insert(schema.tagDictionaryTags).values([
+				{
+					name: "wavy_hair",
+					category: 0,
+					postCount: 100,
+					japanese: "ウェーブヘア",
+					aliases: ["waved_hair"],
+					searchText: "wavy hair\nwaved hair",
+				},
+				{
+					name: "curly_hair",
+					category: 0,
+					postCount: 80,
+					japanese: "髪型",
+					aliases: ["wavy_hair"],
+					searchText: "curly hair",
+				},
+				{
+					name: "touhou",
+					category: 3,
+					postCount: 500,
+					japanese: null,
+					aliases: [],
+					searchText: "touhou",
+				},
+			]);
+			await db.insert(schema.tagDictionaryWiki).values([
+				{
+					name: "wavy_hair",
+					body: "Should not be returned by batch resolve.",
+					otherNames: ["波状の髪", "髪型"],
+					updatedAt: "2026-06-01T00:00:00.000Z",
+				},
+			]);
+			await db.insert(schema.tagDictionaryAttributes).values([
+				{
+					name: "wavy_hair",
+					attributes: ["头发", "发型"],
+				},
+			]);
+
+			const response = await call(tagsRouter.dictionaryResolve, {
+				names: [
+					" wavy hair ",
+					"ＷＡＶＥＤ＿ＨＡＩＲ",
+					"ウェーブヘア",
+					"波状の髪",
+					"髪型",
+					"touhou",
+					"unregistered_tag",
+					"   ",
+					" wavy hair ",
+				],
+			});
+
+			expect(response.results).toEqual([
+				{
+					input: " wavy hair ",
+					status: "matched",
+					matchKind: "exact",
+					entry: {
+						name: "wavy_hair",
+						category: 0,
+						postCount: 100,
+						japanese: "ウェーブヘア",
+						attributes: ["头发", "发型"],
+					},
+				},
+				{
+					input: "ＷＡＶＥＤ＿ＨＡＩＲ",
+					status: "matched",
+					matchKind: "alias",
+					entry: {
+						name: "wavy_hair",
+						category: 0,
+						postCount: 100,
+						japanese: "ウェーブヘア",
+						attributes: ["头发", "发型"],
+					},
+				},
+				{
+					input: "ウェーブヘア",
+					status: "matched",
+					matchKind: "japanese",
+					entry: {
+						name: "wavy_hair",
+						category: 0,
+						postCount: 100,
+						japanese: "ウェーブヘア",
+						attributes: ["头发", "发型"],
+					},
+				},
+				{
+					input: "波状の髪",
+					status: "matched",
+					matchKind: "wiki",
+					entry: {
+						name: "wavy_hair",
+						category: 0,
+						postCount: 100,
+						japanese: "ウェーブヘア",
+						attributes: ["头发", "发型"],
+					},
+				},
+				{
+					input: "髪型",
+					status: "ambiguous",
+					candidates: ["curly_hair", "wavy_hair"],
+				},
+				{
+					input: "touhou",
+					status: "matched",
+					matchKind: "exact",
+					entry: {
+						name: "touhou",
+						category: 3,
+						postCount: 500,
+						japanese: null,
+						attributes: [],
+					},
+				},
+				{
+					input: "unregistered_tag",
+					status: "not_found",
+				},
+				{
+					input: "   ",
+					status: "not_found",
+				},
+				{
+					input: " wavy hair ",
+					status: "matched",
+					matchKind: "exact",
+					entry: {
+						name: "wavy_hair",
+						category: 0,
+						postCount: 100,
+						japanese: "ウェーブヘア",
+						attributes: ["头发", "发型"],
+					},
+				},
+			]);
+
+			const maxBatch = Array.from({ length: 500 }, (_, i) =>
+				i === 0 ? "touhou" : `missing_${i}`,
+			);
+			expect(
+				(await call(tagsRouter.dictionaryResolve, { names: maxBatch })).results,
+			).toHaveLength(500);
+			await expect(
+				call(tagsRouter.dictionaryResolve, { names: [] }),
+			).rejects.toThrow();
+			await expect(
+				call(tagsRouter.dictionaryResolve, {
+					names: Array.from({ length: 501 }, () => "touhou"),
+				}),
+			).rejects.toThrow();
+			expect(fetchSpy).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("supports optional query, limit, and offset filtering on tags.list", async () => {
+		await db
+			.insert(schema.tags)
+			.values([
+				{ name: "blue_hair" },
+				{ name: "Blue_Eyes" },
+				{ name: "red_hair" },
+				{ name: "green_eyes" },
+			]);
+
+		expect(await call(tagsRouter.list, undefined)).toHaveLength(4);
+		expect(await call(tagsRouter.list, {})).toHaveLength(4);
+		expect(
+			(await call(tagsRouter.list, { query: "BLUE" })).map((t) => t.name),
+		).toEqual(["Blue_Eyes", "blue_hair"]);
+		expect(
+			(await call(tagsRouter.list, { query: "hair", limit: 1, offset: 1 })).map(
+				(t) => t.name,
+			),
+		).toEqual(["red_hair"]);
+		expect(
+			(await call(tagsRouter.list, { limit: 2, offset: 1 })).map((t) => t.name),
+		).toEqual(["blue_hair", "green_eyes"]);
+	});
+
 	it("matches exact dictionary spellings to a single canonical tag", async () => {
 		const { tagDictionary } = createRepositories(() => db, {
 			info() {},
@@ -618,6 +918,7 @@ it("reports real update-job outcomes and retries an overdue failure with the wor
 	await db.insert(schema.tagDictionarySnapshots).values([
 		{ source: "wiki", version: WIKI_VERSION, count: 1 },
 		{ source: "attributes", version: ATTRIBUTES_VERSION, count: 1 },
+		{ source: "character_ips", version: CHARACTER_IPS_VERSION, count: 1 },
 	]);
 	let generatedAt = "2026-11-16T11:00:00Z";
 	let tagName = "wavy hair";

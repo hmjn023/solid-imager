@@ -4,16 +4,20 @@ import { oc } from "@orpc/contract";
 import { type } from "arktype";
 import { uuidSchema } from "../shared/primitives";
 import {
+	TAG_DICTIONARY_RESOLVE_MAX_BATCH,
 	tagDictionaryDetailSchema,
 	tagDictionaryLegacyResultSchema,
 	tagDictionaryLegacySearchSchema,
 	tagDictionaryMigrationSchema,
+	tagDictionaryResolveInputSchema,
+	tagDictionaryResolveResultSchema,
 	tagDictionarySearchResultSchema,
 	tagDictionarySearchSchema,
 	tagDictionaryStatusSchema,
 } from "../tags/dictionary";
 import {
 	newTagSchema,
+	tagListInputSchema,
 	tagResponseSchema,
 	updateTagSchema,
 } from "../tags/schemas";
@@ -42,6 +46,19 @@ export const tagsContract = {
 		)
 		.input(type({ name: type("string.trim").to("1 <= string <= 200") }))
 		.output(tagDictionaryDetailSchema.or("null")),
+
+	dictionaryResolve: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/tags/dictionary/resolve",
+				tags: ["Tags"],
+				summary: "Danbooruタグ辞書の一括解決",
+				description: `複数のタグ名をローカルのDanbooruタグ辞書だけで一括解決し、入力順・1対1対応で結果（matched / ambiguous / not_found）を返します。Wiki本文の取得やDanbooru HTTP APIへのフォールバックは行いません。1リクエストあたり最大${TAG_DICTIONARY_RESOLVE_MAX_BATCH}件まで指定できます。それ以上の件数は${TAG_DICTIONARY_RESOLVE_MAX_BATCH}件ごとに分割して呼び出してください。`,
+			}),
+		)
+		.input(tagDictionaryResolveInputSchema)
+		.output(tagDictionaryResolveResultSchema),
 
 	dictionaryStatus: oc
 		.meta(
@@ -96,9 +113,11 @@ export const tagsContract = {
 				path: "/tags",
 				tags: ["Tags"],
 				summary: "タグ一覧取得",
-				description: "登録済みのタグを一覧で取得します。",
+				description:
+					"登録済みのタグを一覧で取得します。query（部分一致）、limit（1〜1000）、offsetを指定して絞り込みやページングが可能です。省略時は全件を返します。",
 			}),
 		)
+		.input(tagListInputSchema)
 		.output(tagResponseSchema.array()),
 
 	get: oc

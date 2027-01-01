@@ -67,6 +67,11 @@ const SOURCES = [
 		labelKey: "tagDictionary.attributesSource",
 		url: "https://huggingface.co/datasets/StoryAura/Danbooru-Dataset-csv",
 	},
+	{
+		id: "character_ips",
+		labelKey: "tagDictionary.characterIpsSource",
+		url: "https://huggingface.co/datasets/StoryAura/Danbooru-Dataset-csv",
+	},
 ] as const satisfies readonly {
 	id: TagDictionarySource;
 	labelKey: StaticMessageKey;
@@ -241,7 +246,7 @@ export function TagDictionaryPanel(props: { actions: TagDictionaryActions }) {
 				</div>
 
 				<Show when={readQueryData(status)}>
-					<dl class="grid divide-y @3xl:grid-cols-3 @3xl:divide-x @3xl:divide-y-0">
+					<dl class="grid divide-y @3xl:grid-cols-4 @3xl:divide-x @3xl:divide-y-0">
 						<For each={SOURCES}>
 							{(source) => (
 								<div class="min-w-0 space-y-1 p-4">

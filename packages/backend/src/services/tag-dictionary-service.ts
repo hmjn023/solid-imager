@@ -12,17 +12,21 @@ import { services } from "../service-registry";
 import { danbooruService } from "./danbooru-service";
 import {
 	ATTRIBUTES_VERSION,
+	CHARACTER_IPS_VERSION,
 	fetchDictionaryAttributes,
 	fetchDictionaryTags,
 	fetchTagDictionaryVersion,
 	readDictionaryAttributes,
+	readDictionaryCharacterIps,
 	readDictionaryWiki,
 	WIKI_VERSION,
+	withCharacterIpsSnapshot,
 	withWikiSnapshot,
 } from "./tag-dictionary-sources";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const DICTIONARY_SOURCE_COUNT = 4;
 
 export async function queueTagDictionaryRefresh(
 	trigger: "manual" | "automatic",
@@ -42,7 +46,7 @@ export async function queueTagDictionaryRefresh(
 			jobId,
 			created: true,
 			processed: 0,
-			total: 3,
+			total: DICTIONARY_SOURCE_COUNT,
 		});
 	}
 	return { jobId };
@@ -72,7 +76,11 @@ export function startTagDictionarySchedule() {
 
 export async function processTagDictionaryRefresh(job: Job) {
 	tagDictionaryJobPayloadSchema.assert(job.payload);
-	notifyJob("job-progress", { jobId: job.id, processed: 0, total: 3 });
+	notifyJob("job-progress", {
+		jobId: job.id,
+		processed: 0,
+		total: DICTIONARY_SOURCE_COUNT,
+	});
 	const { snapshots } = await TagDictionaryRepository.status();
 	const attempt = {
 		id: job.id,
@@ -114,7 +122,7 @@ export async function processTagDictionaryRefresh(job: Job) {
 		notifyJob("job-progress", {
 			jobId: job.id,
 			processed,
-			total: 3,
+			total: DICTIONARY_SOURCE_COUNT,
 			failed: failures.length,
 		});
 		return true;
@@ -169,6 +177,22 @@ export async function processTagDictionaryRefresh(job: Job) {
 				},
 				ATTRIBUTES_VERSION,
 				attempt,
+			);
+		}))
+	)
+		return;
+	if (
+		!(await sync("character_ips", async () => {
+			if (installed.get("character_ips") === CHARACTER_IPS_VERSION) return;
+			await withCharacterIpsSnapshot((filename) =>
+				TagDictionaryRepository.replace(
+					{
+						source: "character_ips",
+						rows: readDictionaryCharacterIps(filename),
+					},
+					CHARACTER_IPS_VERSION,
+					attempt,
+				),
 			);
 		}))
 	)

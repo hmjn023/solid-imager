@@ -540,6 +540,18 @@ export const tagDictionaryAttributes = pgTable("tag_dictionary_attributes", {
 	attributes: jsonb("attributes").$type<string[]>().notNull(),
 });
 
+export const tagDictionaryCharacterIps = pgTable(
+	"tag_dictionary_character_ips",
+	{
+		characterName: text("character_name").notNull(),
+		ipName: text("ip_name").notNull(),
+	},
+	(table) => [
+		primaryKey({ columns: [table.characterName, table.ipName] }),
+		index("idx_tag_dictionary_character_ips_ip_name").on(table.ipName),
+	],
+);
+
 export const tagDictionarySnapshots = pgTable("tag_dictionary_snapshots", {
 	source: text("source").$type<TagDictionarySource>().primaryKey(),
 	version: text("version").notNull(),

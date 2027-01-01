@@ -7,12 +7,17 @@ import {
 	TAG_DICTIONARY_PAGE_SIZE,
 	tagDictionaryStatusSchema,
 	type TagDictionaryRepository,
+	type TagDictionaryResolvedEntry,
+	type TagDictionaryResolveItem,
+	type TagDictionaryResolveMatchKind,
+	type TagDictionaryResolveResult,
 } from "@solid-imager/core/tags";
 import {
 	and,
 	count as countRows,
 	desc,
 	eq,
+	inArray,
 	isNull,
 	notExists,
 	sql,
@@ -20,6 +25,7 @@ import {
 import { activeRuns as jobs } from "../run-storage";
 import {
 	tagDictionaryAttributes as attributes,
+	tagDictionaryCharacterIps as characterIps,
 	tagDictionarySnapshots as snapshots,
 	tagDictionaryTags as tags,
 	tagDictionaryWiki as wiki,
@@ -39,14 +45,29 @@ const summaryFields = {
 };
 const LEGACY_MIGRATION_BATCH_SIZE = 30;
 
-async function matchDictionaryNames(
+const MATCH_KIND_PRIORITY: Record<
+	Exclude<TagDictionaryResolveMatchKind, "exact">,
+	number
+> = {
+	alias: 0,
+	japanese: 1,
+	wiki: 2,
+};
+
+async function lookupDictionaryCandidates(
 	db: DrizzleExecutor,
 	names: readonly string[],
-): Promise<ReadonlyMap<string, string>> {
+) {
 	const inputs = [...new Set(names)].map((name) => {
 		const trimmed = name.trim();
 		const normalized = trimmed.normalize("NFKC");
-		const canonical = [canonicalTagName(trimmed), canonicalTagName(normalized)];
+		const canonical = [
+			...new Set(
+				[canonicalTagName(trimmed), canonicalTagName(normalized)].filter(
+					Boolean,
+				),
+			),
+		];
 		const spellings = new Set([
 			trimmed,
 			normalized,
@@ -59,40 +80,62 @@ async function matchDictionaryNames(
 	const spellings = [
 		...new Set(inputs.flatMap((input) => [...input.spellings])),
 	];
-	const results = new Map<string, string>();
-	if (!spellings.length) return results;
+	const canonicalNames = new Set<string>();
+	const alternatives = new Map<
+		string,
+		Map<string, Exclude<TagDictionaryResolveMatchKind, "exact">>
+	>();
+	if (!spellings.length) {
+		return { inputs, canonicalNames, alternatives };
+	}
 
 	const keys = sql`array(select jsonb_array_elements_text(${bindJsonb(spellings)}))`;
 	// Filter each dictionary field separately so its index can serve the lookup.
 	const candidates = await db.select({
 		name: sql<string>`name`,
 		spelling: sql<string>`spelling`,
-		canonical: sql<boolean>`canonical`,
+		source: sql<TagDictionaryResolveMatchKind>`source`,
 	}).from(sql`(
-		select name, name as spelling, true as canonical
+		select name, name as spelling, 'exact' as source
 		from ${tags} where name = any(${keys})
 		union all
-		select name, japanese, false
+		select name, japanese, 'japanese' as source
 		from ${tags} where japanese = any(${keys})
 		union all
-		select name, jsonb_array_elements_text(aliases), false
+		select name, jsonb_array_elements_text(aliases), 'alias' as source
 		from ${tags} where aliases ?| ${keys}
 		union all
-		select entry.name, jsonb_array_elements_text(page.other_names), false
+		select entry.name, jsonb_array_elements_text(page.other_names), 'wiki' as source
 		from ${wiki} page join ${tags} entry on entry.name = page.name
 		where page.other_names ?| ${keys}
 	) candidates`);
-	const canonicalNames = new Set<string>();
-	const alternatives = new Map<string, Set<string>>();
 	for (const candidate of candidates) {
-		if (candidate.canonical) {
+		if (candidate.source === "exact") {
 			canonicalNames.add(candidate.name);
 		} else {
-			const matches = alternatives.get(candidate.spelling) ?? new Set<string>();
-			matches.add(candidate.name);
+			const matches =
+				alternatives.get(candidate.spelling) ??
+				new Map<string, Exclude<TagDictionaryResolveMatchKind, "exact">>();
+			const previous = matches.get(candidate.name);
+			if (
+				!previous ||
+				MATCH_KIND_PRIORITY[candidate.source] < MATCH_KIND_PRIORITY[previous]
+			) {
+				matches.set(candidate.name, candidate.source);
+			}
 			alternatives.set(candidate.spelling, matches);
 		}
 	}
+	return { inputs, canonicalNames, alternatives };
+}
+
+async function matchDictionaryNames(
+	db: DrizzleExecutor,
+	names: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+	const { inputs, canonicalNames, alternatives } =
+		await lookupDictionaryCandidates(db, names);
+	const results = new Map<string, string>();
 	for (const input of inputs) {
 		const canonical = input.canonical.find((name) => canonicalNames.has(name));
 		if (canonical) {
@@ -101,12 +144,153 @@ async function matchDictionaryNames(
 		}
 		const matches = new Set(
 			[...input.spellings].flatMap((spelling) => [
-				...(alternatives.get(spelling) ?? []),
+				...(alternatives.get(spelling)?.keys() ?? []),
 			]),
 		);
 		if (matches.size === 1) {
 			const [name] = matches;
 			results.set(input.name, name);
+		}
+	}
+	return results;
+}
+
+async function resolveDictionaryNames(
+	db: DrizzleExecutor,
+	names: readonly string[],
+): Promise<TagDictionaryResolveResult> {
+	const { inputs, canonicalNames, alternatives } =
+		await lookupDictionaryCandidates(db, names);
+	type PendingResult =
+		| {
+				kind: "matched";
+				name: string;
+				matchKind: TagDictionaryResolveMatchKind;
+		  }
+		| { kind: "ambiguous"; candidates: string[] }
+		| { kind: "not_found" };
+	const resolvedByInput = new Map<string, PendingResult>();
+	const matchedCanonical = new Set<string>();
+
+	for (const input of inputs) {
+		const canonical = input.canonical.find((name) => canonicalNames.has(name));
+		if (canonical) {
+			resolvedByInput.set(input.name, {
+				kind: "matched",
+				name: canonical,
+				matchKind: "exact",
+			});
+			matchedCanonical.add(canonical);
+			continue;
+		}
+		const candidates = new Map<
+			string,
+			Exclude<TagDictionaryResolveMatchKind, "exact">
+		>();
+		for (const spelling of input.spellings) {
+			const hits = alternatives.get(spelling);
+			if (!hits) continue;
+			for (const [name, source] of hits) {
+				const previous = candidates.get(name);
+				if (
+					!previous ||
+					MATCH_KIND_PRIORITY[source] < MATCH_KIND_PRIORITY[previous]
+				) {
+					candidates.set(name, source);
+				}
+			}
+		}
+		if (candidates.size === 0) {
+			resolvedByInput.set(input.name, { kind: "not_found" });
+		} else if (candidates.size === 1) {
+			const [[name, matchKind]] = candidates;
+			resolvedByInput.set(input.name, { kind: "matched", name, matchKind });
+			matchedCanonical.add(name);
+		} else {
+			resolvedByInput.set(input.name, {
+				kind: "ambiguous",
+				candidates: [...candidates.keys()].sort(),
+			});
+		}
+	}
+
+	const entries = new Map<string, TagDictionaryResolvedEntry>();
+	if (matchedCanonical.size > 0) {
+		const rows = await db
+			.select({
+				name: tags.name,
+				category: tags.category,
+				postCount: tags.postCount,
+				japanese: tags.japanese,
+				attributes: attributes.attributes,
+			})
+			.from(tags)
+			.leftJoin(attributes, eq(attributes.name, tags.name))
+			.where(inArray(tags.name, [...matchedCanonical]));
+		for (const row of rows) {
+			entries.set(row.name, {
+				name: row.name,
+				category: row.category,
+				postCount: row.postCount,
+				japanese: row.japanese,
+				attributes: row.attributes ?? [],
+			});
+		}
+	}
+
+	const results: TagDictionaryResolveItem[] = names.map((input) => {
+		const resolved = resolvedByInput.get(input);
+		if (!resolved || resolved.kind === "not_found") {
+			return { input, status: "not_found" };
+		}
+		if (resolved.kind === "ambiguous") {
+			return { input, status: "ambiguous", candidates: resolved.candidates };
+		}
+		const entry = entries.get(resolved.name);
+		if (!entry) {
+			return { input, status: "not_found" };
+		}
+		return {
+			input,
+			status: "matched",
+			matchKind: resolved.matchKind,
+			entry,
+		};
+	});
+	return { results };
+}
+
+async function findDictionaryCharacterIps(
+	db: DrizzleExecutor,
+	names: readonly string[],
+): Promise<ReadonlyMap<string, string[]>> {
+	const inputPairs = [...new Set(names)]
+		.map((input) => ({ input, canonical: canonicalTagName(input) }))
+		.filter((pair) => pair.canonical.length > 0);
+	const canonicalNames = [...new Set(inputPairs.map((pair) => pair.canonical))];
+	const results = new Map<string, string[]>();
+	if (!canonicalNames.length) return results;
+
+	const keys = sql`array(select jsonb_array_elements_text(${bindJsonb(canonicalNames)}))`;
+	const rows = await db
+		.select({
+			characterName: characterIps.characterName,
+			ipName: characterIps.ipName,
+		})
+		.from(characterIps)
+		.where(sql`${characterIps.characterName} = any(${keys})`)
+		.orderBy(characterIps.characterName, characterIps.ipName);
+
+	const byCharacter = new Map<string, string[]>();
+	for (const row of rows) {
+		const list = byCharacter.get(row.characterName) ?? [];
+		list.push(row.ipName);
+		byCharacter.set(row.characterName, list);
+	}
+	for (const { input, canonical } of inputPairs) {
+		const ips = byCharacter.get(canonical);
+		if (ips?.length) {
+			results.set(input, [...ips]);
 		}
 	}
 	return results;
@@ -298,6 +482,10 @@ export function createTagDictionaryRepository(
 
 		matchNames: (names) => matchDictionaryNames(db(), names),
 
+		resolveNames: (names) => resolveDictionaryNames(db(), names),
+
+		findCharacterIps: (names) => findDictionaryCharacterIps(db(), names),
+
 		async listLegacy({ query, offset }) {
 			const exec = db();
 			const rows = await exec
@@ -432,6 +620,35 @@ export function createTagDictionaryRepository(
 							count += rows.length;
 						}
 						break;
+					case "character_ips": {
+						const validCopyrightRows = await tx
+							.select({ name: tags.name })
+							.from(tags)
+							.where(eq(tags.category, 3));
+						if (!validCopyrightRows.length) {
+							throw new Error(
+								"Cannot import character IP mappings before copyright tags are loaded",
+							);
+						}
+						const validCopyrights = new Set(
+							validCopyrightRows.map((row) => row.name),
+						);
+						await tx.delete(characterIps);
+						for await (const rows of data.rows) {
+							const filtered = rows.filter((row) =>
+								validCopyrights.has(row.ipName),
+							);
+							if (!filtered.length) continue;
+							await tx
+								.insert(characterIps)
+								.values(filtered)
+								.onConflictDoNothing();
+						}
+						count = (
+							await tx.select({ count: countRows() }).from(characterIps)
+						)[0].count;
+						break;
+					}
 				}
 				if (!count) throw new Error("Empty tag dictionary snapshot");
 				await assertRefreshAttempt(tx, attempt);
