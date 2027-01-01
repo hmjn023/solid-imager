@@ -1,3 +1,6 @@
+import { defaultState } from "@solid-imager/core/search";
+import { t } from "@solid-imager/i18n";
+import { toast } from "@solid-imager/ui/toast";
 import { GenerationPresets } from "../media/generation-presets";
 import { downloadCompletedJobArtifact } from "@solid-imager/client";
 import {
@@ -5,7 +8,11 @@ import {
 	createManagerScreenBindings,
 	useManagerPage,
 } from "@solid-imager/ui/manager";
-import { ManagerScreen } from "@solid-imager/ui/screens/manager";
+import {
+	ManagerScreen,
+	type RelationTarget,
+	type RelationSelection,
+} from "@solid-imager/ui/screens/manager";
 import { useQueryClient } from "@tanstack/solid-query";
 import { Show, untrack } from "solid-js";
 import { RegionReview } from "@solid-imager/ui/screens/region-review";
@@ -13,6 +20,7 @@ import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
 import {
 	ClientOnly,
 	useLoaderData,
+	useLocation,
 	useNavigate,
 	useSearch,
 } from "@tanstack/solid-router";
@@ -25,6 +33,13 @@ import {
 	allProjectsQueryOptions,
 	mediaSourcesQueryOptions,
 } from "~/infrastructure/api-clients/queries";
+
+declare module "@tanstack/solid-router" {
+	interface HistoryState {
+		relationTarget?: RelationSelection;
+		returnEntity?: RelationTarget;
+	}
+}
 
 const managerQueryOptions = {
 	projects: allProjectsQueryOptions,
@@ -102,6 +117,7 @@ function ManagerTools(props: {
 		return mediaId && sourceId ? { sourceId, mediaId } : undefined;
 	};
 	const navigate = useNavigate({ from: "/manager" });
+	const location = useLocation();
 	const initialActiveBatches = useLoaderData({ from: "/manager" });
 	const queryClient = useQueryClient();
 	const openJobs = (jobId?: string) => {
@@ -115,6 +131,33 @@ function ManagerTools(props: {
 		useBatchJobEvents,
 		onOpenJobs: openJobs,
 	});
+	const selectMedia = async (relationTarget: RelationSelection) => {
+		if (!relationTarget.unlink) {
+			void navigate({ to: "/search", state: { relationTarget } });
+			return;
+		}
+		const field = {
+			characters: "selectedCharacters",
+			ips: "selectedIps",
+			projects: "selectedProjects",
+			tags: "selectedTags",
+		} as const;
+		try {
+			const { id } = await orpc.searchSnapshots.capture({
+				state: {
+					...defaultState,
+					[field[relationTarget.kind]]: [relationTarget.name],
+				},
+			});
+			void navigate({
+				to: "/search",
+				search: { search: id },
+				state: { relationTarget },
+			});
+		} catch {
+			toast.error(t("relations.loadFailed"));
+		}
+	};
 	const bindings = createManagerScreenBindings({
 		client: orpc,
 		queryClient,
@@ -130,6 +173,8 @@ function ManagerTools(props: {
 
 	return (
 		<ManagerScreen
+			returnEntity={location().state.returnEntity}
+			onSelectMedia={(target) => void selectMedia(target)}
 			returnToReview={props.returnToReview}
 			openReview={props.openReview}
 			openPresets={!!image()}

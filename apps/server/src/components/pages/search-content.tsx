@@ -10,7 +10,7 @@ import { useSearchWorkspace } from "@solid-imager/ui/search";
 import { createSearchHistoryClient } from "@solid-imager/ui/search/history";
 import { searchState } from "@solid-imager/ui/search/state";
 import { toast } from "@solid-imager/ui/toast";
-import { useLocation } from "@tanstack/solid-router";
+import { useLocation, useNavigate } from "@tanstack/solid-router";
 import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
 import { ThumbnailImage } from "~/components/media/thumbnail-image";
 import { useMediaSourceEvents } from "~/hooks/use-media-source-events";
@@ -47,6 +47,7 @@ const historyClient = createSearchHistoryClient(rawSearchHistoryClient);
 
 export default function SearchContent() {
 	const location = useLocation();
+	const navigate = useNavigate();
 	const workspace = useWorkspaceNavigation();
 	const controller = useSearchWorkspace({
 		searchMedia,
@@ -90,6 +91,14 @@ export default function SearchContent() {
 	return (
 		<GenerationMenuProvider>
 			<SearchWorkspace
+				relationTarget={location().state.relationTarget}
+				returnToManager={(returnEntity) =>
+					void navigate({
+						to: "/manager",
+						replace: true,
+						state: { returnEntity },
+					})
+				}
 				controller={controller}
 				mergeOperations={{ uploadMedia, searchMedia }}
 				sourceSelectController={sourceSelect}

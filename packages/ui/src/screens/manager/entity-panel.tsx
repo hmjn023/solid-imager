@@ -1,3 +1,4 @@
+import type { RelationSelection } from "../../media/bulk-relations";
 import { createMediaQuery } from "@solid-primitives/media";
 import { t } from "@solid-imager/i18n";
 import Pencil from "@lucide/solid/icons/pencil";
@@ -73,6 +74,7 @@ function EntityInspectorBody(props: {
 	item: ManagerEntity;
 	manager: UseManagerPageResult;
 	onActionComplete?: () => void;
+	onPick: (item: ManagerEntity, unlink: boolean) => void;
 }) {
 	return (
 		<>
@@ -107,6 +109,21 @@ function EntityInspectorBody(props: {
 			</dl>
 			<div class="mt-4 grid grid-cols-2 gap-2">
 				<Button
+					class="col-span-2"
+					onClick={() => props.onPick(props.item, false)}
+				>
+					<Plus size={14} aria-hidden="true" />
+					{t("relations.addMedia")}
+				</Button>
+				<Button
+					class="col-span-2"
+					variant="outline"
+					disabled={props.item.mediaCount === 0}
+					onClick={() => props.onPick(props.item, true)}
+				>
+					{t("relations.unlink")}
+				</Button>
+				<Button
 					aria-label={t("entityPanel.editValue", {
 						value0: String(props.item.name),
 					})}
@@ -140,6 +157,7 @@ function EntityInspectorBody(props: {
 }
 
 function EntityInspector(props: {
+	onPick: (item: ManagerEntity, unlink: boolean) => void;
 	item: ManagerEntity;
 	manager: UseManagerPageResult;
 }) {
@@ -157,7 +175,11 @@ function EntityInspector(props: {
 			<h3 class="mt-1 break-words font-semibold text-base text-foreground">
 				{props.item.name}
 			</h3>
-			<EntityInspectorBody item={props.item} manager={props.manager} />
+			<EntityInspectorBody
+				onPick={props.onPick}
+				item={props.item}
+				manager={props.manager}
+			/>
 		</aside>
 	);
 }
@@ -168,10 +190,24 @@ export function EntityTablePanel(props: {
 	selectedId: string | null;
 	onQueryChange: (value: string) => void;
 	onSelect: (id: string) => void;
+	onSelectMedia: (target: RelationSelection) => void;
+	reopen?: boolean;
 }) {
 	const active = () => props.manager.activeTab();
 	const [drawerOpen, setDrawerOpen] = createSignal(false);
+	const pick = (item: ManagerEntity, unlink: boolean) => {
+		const kind = active();
+		if (kind !== "characters" && kind !== "ips" && kind !== "projects") return;
+		setDrawerOpen(false);
+		props.onSelectMedia({ kind, unlink, id: item.id, name: item.name });
+	};
 	const wide = createMediaQuery("(min-width: 80rem)");
+	createEffect(
+		createMemo(() => props.reopen),
+		(reopen) => {
+			if (reopen && !wide()) setDrawerOpen(true);
+		},
+	);
 	createEffect(wide, (matches) => {
 		if (matches) setDrawerOpen(false);
 	});
@@ -389,7 +425,13 @@ export function EntityTablePanel(props: {
 				</div>
 
 				<Show when={selectedItem()}>
-					{(item) => <EntityInspector item={item()} manager={props.manager} />}
+					{(item) => (
+						<EntityInspector
+							onPick={pick}
+							item={item()}
+							manager={props.manager}
+						/>
+					)}
 				</Show>
 			</div>
 
@@ -414,6 +456,7 @@ export function EntityTablePanel(props: {
 								<EntityInspectorBody
 									item={item()}
 									manager={props.manager}
+									onPick={pick}
 									onActionComplete={() => setDrawerOpen(false)}
 								/>
 							</>

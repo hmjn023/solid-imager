@@ -364,19 +364,18 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					)}
 				</Show>
 			</div>
-			<Show
-				when={props.isBulkSelectMode?.() && page().mediaResults().length > 0}
-			>
-				<CollectionBulkActions
-					loadedCount={page().mediaResults().length}
-					selectedCount={props.selectedCount?.() ?? 0}
-					onSelectAll={props.onSelectAll}
-					onMerge={props.onMerge}
-					onBulkAction={props.onBulkAction}
-					onClearSelection={props.onClearSelection}
-					testId="bulk-actions-bar"
-				/>
-			</Show>
+			<CollectionBulkActions
+				active={Boolean(props.isBulkSelectMode?.())}
+				media={page().mediaResults}
+				selectedIds={props.selectedIds}
+				loadedCount={page().mediaResults().length}
+				selectedCount={props.selectedCount?.() ?? 0}
+				onSelectAll={props.onSelectAll}
+				onMerge={props.onMerge}
+				onBulkAction={props.onBulkAction}
+				onClearSelection={props.onClearSelection}
+				testId="bulk-actions-bar"
+			/>
 
 			<FileInput
 				accept="image/*,video/*,audio/*,.psd,.json"

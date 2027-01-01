@@ -14,6 +14,7 @@ import {
 import { fetchFromUrl } from "~/infrastructure/api-clients/fetch-url-api";
 import { orpc } from "~/infrastructure/api-clients/orpc-client";
 import {
+	tagsQueryOptions,
 	allCharactersQueryOptions,
 	allIpsQueryOptions,
 	allProjectsQueryOptions,
@@ -146,6 +147,7 @@ export function AppLayout(props: { jobsReplaySince?: number }) {
 		},
 		useBatchJobEvents,
 		queries: {
+			tagsQueryOptions,
 			allCharactersQueryOptions,
 			allIpsQueryOptions,
 			allProjectsQueryOptions,
