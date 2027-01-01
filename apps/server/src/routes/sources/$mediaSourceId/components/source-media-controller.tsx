@@ -26,6 +26,7 @@ import type { JSX } from "@solidjs/web";
 import { BulkActionDialog } from "~/components/media/bulk-action-dialog";
 import { createServerTransport } from "~/hooks/use-media-source-events";
 import { PresetClient as rawPresetClient } from "~/infrastructure/api/clients/preset-client";
+import { fetchMediaSources } from "~/infrastructure/api-clients/sources-api";
 import { startDownloadJobs } from "~/infrastructure/api-clients/downloads-api";
 import {
 	copyMedia,
@@ -172,6 +173,8 @@ export function SourceMediaPageController(
 				ipsQueryOptions={allIpsQueryOptions}
 				charactersQueryOptions={allCharactersQueryOptions}
 				authorsQueryOptions={allAuthorsQueryOptions}
+				listSources={fetchMediaSources}
+				selectedIds={selection.selectedIds}
 				onToggleSelect={handleToggleSelect}
 				onSelectMedia={handleSelectionGesture}
 				onVisibleMediaIdsChange={setVisibleMediaIds}

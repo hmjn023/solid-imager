@@ -30,6 +30,7 @@ export type SourceMediaGridProps = {
 	onToggleSelect?: (mediaId: string) => void;
 	isBulkSelectMode?: () => boolean;
 	isSelected?: (mediaId: string) => boolean;
+	onMerge?: () => void;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
 	selectedCount?: () => number;
