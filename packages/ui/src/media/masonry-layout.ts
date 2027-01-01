@@ -85,7 +85,12 @@ export function createMasonryLayout<T>(
 			tile.height / 2 +
 			(horizontal ? 0 : key === "PageUp" ? -viewport : viewport);
 		const position = firstIntersecting(target, y);
-		return target[Math.min(position, target.length - 1)].index;
+		const destination = target[Math.min(position, target.length - 1)];
+		// A page from the center of a tall tile may still be inside it.
+		if (!horizontal && destination === tile) {
+			return column[position + (key === "PageUp" ? -1 : 1)]?.index ?? index;
+		}
+		return destination.index;
 	}
 
 	return {

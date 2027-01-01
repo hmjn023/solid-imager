@@ -29,6 +29,20 @@ describe("masonry layout", () => {
 		]);
 	});
 
+	it("pages past oversized tiles in either direction without skipping column boundaries", () => {
+		const tall = createMasonryLayout(
+			[0.1, 0.1, 0.1, 1],
+			2,
+			200,
+			0,
+			(ratio) => ratio,
+		);
+		expect(tall.navigate(0, "PageDown", 600)).toBe(2);
+		expect(tall.navigate(2, "PageUp", 600)).toBe(0);
+		expect(tall.navigate(0, "PageUp", 600)).toBe(0);
+		expect(tall.navigate(2, "PageDown", 600)).toBe(2);
+	});
+
 	it("navigates by actual column and height", () => {
 		expect(layout.navigate(0, "ArrowDown", 100)).toBe(4);
 		expect(layout.navigate(0, "ArrowRight", 100)).toBe(2);
