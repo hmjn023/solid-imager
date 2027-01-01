@@ -7,7 +7,6 @@ export const PROVENANCE = {
 	COMFYUI_WORKFLOW: "comfyui_workflow",
 	RESTORED: "restored",
 	AI: "AI",
-	CHARACTER_LINK: "character_link",
 } as const;
 
 export type ProvenanceSource = (typeof PROVENANCE)[keyof typeof PROVENANCE];
@@ -16,10 +15,9 @@ export const DEFAULT_PROVENANCE = PROVENANCE.MANUAL;
 
 /**
  * Precedence order across media_tags, media_characters, media_ips, and character_ips:
- * manual (and legacy user_provided) > external imports > AI > character_link.
+ * manual (and legacy user_provided) > external imports > AI.
  */
 export const PROVENANCE_RANK: Readonly<Record<ProvenanceSource, number>> = {
-	[PROVENANCE.CHARACTER_LINK]: 10,
 	[PROVENANCE.AI]: 20,
 	[PROVENANCE.DANBOORU]: 30,
 	[PROVENANCE.DICTIONARY]: 30,

@@ -146,7 +146,7 @@ describe("MediaProcessingService", () => {
 			);
 		});
 
-		it("should register characters without emitting character_link IP rows", async () => {
+		it("should register characters without emitting derived media_ips rows", async () => {
 			const charId = "char-1";
 			const ipId = "ip-1";
 			const testConfidence = 0.9;

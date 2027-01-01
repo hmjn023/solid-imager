@@ -760,7 +760,7 @@ describe("BackupService", () => {
 			);
 		});
 
-		it("does not synthesize character_link rows in media_ips during restore", async () => {
+		it("does not synthesize media_ips rows from character linkedIps during restore", async () => {
 			await BackupService._restoreRelations({
 				validItems: [
 					{

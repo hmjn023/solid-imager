@@ -315,26 +315,13 @@ describe("repository provenance precedence", () => {
 		});
 	});
 
-	it("applies rank precedence on media_ips including character_link never overwriting direct links", async () => {
+	it("applies rank precedence on media_ips across AI, external imports, and manual", async () => {
 		const [ip] = await ipRepo.findOrCreateBulk(["series_x"], "danbooru");
 		await ipRepo.findOrCreateBulk(["series_x"], "pixiv");
 		expect((await ipRepo.findByName("series_x"))?.source).toBe("danbooru");
 
-		// character_link -> AI -> danbooru -> manual
-		await ipRepo.addMedia(mediaA, ip.id, undefined, "character_link");
-		expect(await getMediaIpRow(mediaA, ip.id)).toMatchObject({
-			source: "character_link",
-			confidence: null,
-		});
-
+		// AI -> danbooru -> manual
 		await ipRepo.addMedia(mediaA, ip.id, 0.5, "AI");
-		expect(await getMediaIpRow(mediaA, ip.id)).toMatchObject({
-			source: "AI",
-			confidence: expect.closeTo(0.5, 5),
-		});
-
-		// character_link does NOT overwrite AI
-		await ipRepo.addMedia(mediaA, ip.id, 0.9, "character_link");
 		expect(await getMediaIpRow(mediaA, ip.id)).toMatchObject({
 			source: "AI",
 			confidence: expect.closeTo(0.5, 5),
@@ -348,15 +335,14 @@ describe("repository provenance precedence", () => {
 			confidence: expect.closeTo(0.8, 5),
 		});
 
-		// AI and character_link do NOT overwrite danbooru
+		// AI does NOT overwrite danbooru
 		await ipRepo.addMedia(mediaA, ip.id, 0.99, "AI");
-		await ipRepo.addMedia(mediaA, ip.id, 0.99, "character_link");
 		expect(await getMediaIpRow(mediaA, ip.id)).toMatchObject({
 			source: "danbooru",
 			confidence: expect.closeTo(0.8, 5),
 		});
 
-		// manual overrides danbooru and is preserved on re-import
+		// manual overrides danbooru and is preserved on re-import or unknown sources
 		await ipRepo.addMedia(mediaA, ip.id, 1, "manual");
 		expect(await getMediaIpRow(mediaA, ip.id)).toMatchObject({
 			source: "manual",
@@ -365,6 +351,7 @@ describe("repository provenance precedence", () => {
 		await ipRepo.addMediaBulk(mediaA, [
 			{ id: ip.id, confidence: 0.2, source: "danbooru" },
 		]);
+		await ipRepo.addMedia(mediaA, ip.id, 0.9, "custom_external");
 		expect(await getMediaIpRow(mediaA, ip.id)).toMatchObject({
 			source: "manual",
 			confidence: 1,

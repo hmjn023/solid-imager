@@ -27,10 +27,10 @@ describe("provenance policy", () => {
 		expect(isManualProvenance("user_provided")).toBe(true);
 		expect(isManualProvenance("danbooru")).toBe(false);
 		expect(isManualProvenance("AI")).toBe(false);
-		expect(isManualProvenance("character_link")).toBe(false);
+		expect(isManualProvenance("dictionary")).toBe(false);
 	});
 
-	it("orders ranks as manual (and legacy user_provided) > external imports > AI > character_link", () => {
+	it("orders ranks as manual (and legacy user_provided) > external imports > AI", () => {
 		expect(getProvenanceRank(PROVENANCE.MANUAL)).toBe(
 			getProvenanceRank(PROVENANCE.LEGACY_USER_PROVIDED),
 		);
@@ -53,13 +53,15 @@ describe("provenance policy", () => {
 		expect(getProvenanceRank(PROVENANCE.DANBOORU)).toBeGreaterThan(
 			getProvenanceRank(PROVENANCE.AI),
 		);
-		expect(getProvenanceRank(PROVENANCE.AI)).toBeGreaterThan(
-			getProvenanceRank(PROVENANCE.CHARACTER_LINK),
+		expect(getProvenanceRank("unknown_legacy_source")).toBe(
+			EXTERNAL_PROVENANCE_RANK,
+		);
+		expect(getProvenanceRank(PROVENANCE.MANUAL)).toBeGreaterThan(
+			getProvenanceRank("unknown_legacy_source"),
 		);
 	});
 
 	it("enforces overwrite precedence correctly", () => {
-		expect(shouldOverwriteProvenance("character_link", "AI")).toBe(true);
 		expect(shouldOverwriteProvenance("AI", "danbooru")).toBe(true);
 		expect(shouldOverwriteProvenance("danbooru", "pixiv")).toBe(true);
 		expect(shouldOverwriteProvenance("danbooru", "manual")).toBe(true);
@@ -73,7 +75,6 @@ describe("provenance policy", () => {
 		expect(shouldOverwriteProvenance("user_provided", "danbooru")).toBe(false);
 		expect(shouldOverwriteProvenance("manual", "custom_external")).toBe(false);
 		expect(shouldOverwriteProvenance("danbooru", "AI")).toBe(false);
-		expect(shouldOverwriteProvenance("AI", "character_link")).toBe(false);
 		expect(shouldOverwriteProvenance("manual", "AI")).toBe(false);
 	});
 
