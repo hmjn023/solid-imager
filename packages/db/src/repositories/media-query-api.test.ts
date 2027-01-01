@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
 	authorAccounts,
 	authors,
+	characterIps,
 	characters,
 	ips,
 	mediaAuthors,
@@ -78,6 +79,7 @@ describe("media query APIs (SearchCriterion.sources, #1054, #1055, getTags fix)"
 		await database.delete(tagNameRedirects);
 		await database.delete(mediaTags);
 		await database.delete(mediaCharacters);
+		await database.delete(characterIps);
 		await database.delete(mediaIps);
 		await database.delete(mediaAuthors);
 		await database.delete(authorAccounts);
@@ -186,6 +188,14 @@ describe("media query APIs (SearchCriterion.sources, #1054, #1055, getTags fix)"
 		await database.insert(ips).values([
 			{ id: IP_SAGA, name: "Saga", source: "master_ip" },
 			{ id: IP_NOVA, name: "Nova", source: "master_ip" },
+		]);
+
+		// Alice is linked via character_ips to Saga (dictionary) and Nova (manual).
+		// Bob has no character_ips links. MEDIA_2 has direct media_ips only for Saga (AI),
+		// so Nova must NEVER leak into MEDIA_2.ips.
+		await database.insert(characterIps).values([
+			{ characterId: CHAR_ALICE, ipId: IP_SAGA, source: "dictionary" },
+			{ characterId: CHAR_ALICE, ipId: IP_NOVA, source: "manual" },
 		]);
 
 		await database
@@ -869,15 +879,50 @@ describe("media query APIs (SearchCriterion.sources, #1054, #1055, getTags fix)"
 					new Map(first.media.characters?.map((c) => [c.id, c.linkSource])),
 				).toEqual(new Map(single.characters.map((c) => [c.id, c.linkSource])));
 				expect(
+					new Map(first.media.characters?.map((c) => [c.id, c.ips])),
+				).toEqual(new Map(single.characters.map((c) => [c.id, c.ips])));
+				expect(
 					new Map(first.media.ips?.map((ip) => [ip.id, ip.linkSource])),
 				).toEqual(new Map(single.ips.map((ip) => [ip.id, ip.linkSource])));
 			}
 
-			// Missing generationInfo returns null without writing or reading disk.
+			// Verify character_ips are returned under characters[].ips (sorted name asc, id asc)
+			// while media.ips remains strictly direct media_ips only.
 			const second = batch.results[3];
-			if (second?.status === "found") {
+			const singleSecond = await repo.getDetails(MEDIA_2);
+			expect(second?.status).toBe("found");
+			expect(singleSecond).not.toBeNull();
+			if (second?.status === "found" && singleSecond) {
 				expect(second.media.generationSummary).toBeNull();
 				expect(second.media.activity?.lastViewedAt).toBeNull();
+
+				const expectedAliceIps = [
+					{ id: IP_NOVA, name: "Nova", linkSource: "manual" },
+					{ id: IP_SAGA, name: "Saga", linkSource: "dictionary" },
+				];
+				expect(singleSecond.ips.map((ip) => [ip.id, ip.linkSource])).toEqual([
+					[IP_SAGA, "AI"],
+				]);
+				expect(second.media.ips?.map((ip) => [ip.id, ip.linkSource])).toEqual([
+					[IP_SAGA, "AI"],
+				]);
+
+				const singleAlice = singleSecond.characters.find(
+					(c) => c.id === CHAR_ALICE,
+				);
+				const batchAlice = second.media.characters?.find(
+					(c) => c.id === CHAR_ALICE,
+				);
+				const singleBob = singleSecond.characters.find(
+					(c) => c.id === CHAR_BOB,
+				);
+				const batchBob = second.media.characters?.find(
+					(c) => c.id === CHAR_BOB,
+				);
+				expect(singleAlice?.ips).toEqual(expectedAliceIps);
+				expect(batchAlice?.ips).toEqual(expectedAliceIps);
+				expect(singleBob?.ips).toEqual([]);
+				expect(batchBob?.ips).toEqual([]);
 			}
 		});
 
@@ -942,6 +987,50 @@ describe("media query APIs (SearchCriterion.sources, #1054, #1055, getTags fix)"
 					});
 					expect(withInfo.results[0].media.tags).toBeUndefined();
 				}
+
+				// Skipping characters skips both mediaCharacters and characterIps queries.
+				queryCount = 0;
+				const ipsOnly = await repo.getBatchDetails({
+					items: [
+						{ sourceId: SOURCE_A, mediaId: MEDIA_1 },
+						{ sourceId: SOURCE_A, mediaId: MEDIA_2 },
+					],
+					include: ["ips"],
+				});
+				expect(queryCount).toBe(2);
+				if (ipsOnly.results[0]?.status === "found") {
+					expect(ipsOnly.results[0].media.characters).toBeUndefined();
+				}
+
+				// Media with 0 characters skips the characterIps query (medias + mediaCharacters = 2).
+				queryCount = 0;
+				const zeroChars = await repo.getBatchDetails({
+					items: [{ sourceId: SOURCE_A, mediaId: MEDIA_3 }],
+					include: ["characters"],
+				});
+				expect(queryCount).toBe(2);
+				if (zeroChars.results[0]?.status === "found") {
+					expect(zeroChars.results[0].media.characters).toEqual([]);
+				}
+
+				// Batching characterIps executes exactly 1 query regardless of media/character count.
+				queryCount = 0;
+				await repo.getBatchDetails({
+					items: [{ sourceId: SOURCE_A, mediaId: MEDIA_1 }],
+					include: ["characters"],
+				});
+				const oneCharMediaQueries = queryCount;
+				expect(oneCharMediaQueries).toBe(3);
+
+				queryCount = 0;
+				await repo.getBatchDetails({
+					items: [
+						{ sourceId: SOURCE_A, mediaId: MEDIA_1 },
+						{ sourceId: SOURCE_A, mediaId: MEDIA_2 },
+					],
+					include: ["characters"],
+				});
+				expect(queryCount).toBe(oneCharMediaQueries);
 
 				// Full default query count is independent of batch size (bulk inArray, not N+1).
 				queryCount = 0;

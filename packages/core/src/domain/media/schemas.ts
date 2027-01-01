@@ -328,6 +328,13 @@ export const tagSchema = type({
 });
 export type MediaTag = typeof tagSchema.infer;
 
+export const mediaCharacterIpSchema = type({
+	id: "string.uuid",
+	name: "string",
+	"linkSource?": "string", // from characterIps source
+});
+export type MediaCharacterIp = typeof mediaCharacterIpSchema.infer;
+
 export const characterSchema = type({
 	id: "string.uuid",
 	name: "string",
@@ -338,6 +345,7 @@ export const characterSchema = type({
 	updatedAt: coercedDateSchema,
 	"confidence?": "number | null", // from mediaCharacters
 	"linkSource?": "string", // from mediaCharacters source
+	ips: mediaCharacterIpSchema.array(), // from characterIps
 });
 export type MediaCharacter = typeof characterSchema.infer;
 

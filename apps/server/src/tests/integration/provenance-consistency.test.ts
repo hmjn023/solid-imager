@@ -362,6 +362,47 @@ describe("Issue #1050 end-to-end consistency (provenance, dictionary, query APIs
 			}),
 		]);
 
+		const expectedHeroineIps = [
+			{
+				id: dictFranchise.id,
+				name: "dict_franchise",
+				linkSource: "dictionary",
+			},
+		];
+
+		const danbooruDetails = await MediaRepository.getDetails(danbooruMedia.id);
+		const mixedDetails = await MediaRepository.getDetails(mixedMedia.id);
+		expect(danbooruDetails).toMatchObject({
+			id: danbooruMedia.id,
+			tags: [expect.objectContaining({ name: "sky", source: "danbooru" })],
+			characters: [
+				expect.objectContaining({
+					name: "dict_heroine",
+					linkSource: "danbooru",
+					ips: expectedHeroineIps,
+				}),
+			],
+			ips: [
+				expect.objectContaining({
+					id: directIp.id,
+					name: "direct_ip",
+					linkSource: "danbooru",
+				}),
+			],
+		});
+		expect(mixedDetails).toMatchObject({
+			id: mixedMedia.id,
+			tags: [expect.objectContaining({ name: "sky", source: "manual" })],
+			characters: [
+				expect.objectContaining({
+					name: "dict_heroine",
+					linkSource: "AI",
+					ips: expectedHeroineIps,
+				}),
+			],
+			ips: [],
+		});
+
 		const batch = await MediaRepository.getBatchDetails(
 			batchMediaDetailsRequestSchema.assert({
 				items: [
@@ -375,8 +416,20 @@ describe("Issue #1050 end-to-end consistency (provenance, dictionary, query APIs
 			media: {
 				id: danbooruMedia.id,
 				tags: [{ name: "sky", source: "danbooru" }],
-				characters: [{ name: "dict_heroine", linkSource: "danbooru" }],
-				ips: [{ name: "direct_ip", linkSource: "danbooru" }],
+				characters: [
+					{
+						name: "dict_heroine",
+						linkSource: "danbooru",
+						ips: expectedHeroineIps,
+					},
+				],
+				ips: [
+					{
+						id: directIp.id,
+						name: "direct_ip",
+						linkSource: "danbooru",
+					},
+				],
 			},
 		});
 		expect(batch.results[1]).toMatchObject({
@@ -384,7 +437,13 @@ describe("Issue #1050 end-to-end consistency (provenance, dictionary, query APIs
 			media: {
 				id: mixedMedia.id,
 				tags: [{ name: "sky", source: "manual" }],
-				characters: [{ name: "dict_heroine", linkSource: "AI" }],
+				characters: [
+					{
+						name: "dict_heroine",
+						linkSource: "AI",
+						ips: expectedHeroineIps,
+					},
+				],
 				ips: [],
 			},
 		});

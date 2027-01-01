@@ -1,5 +1,8 @@
 import { readMediaAggregate } from "./media-aggregate";
-import { readBatchMediaDetails } from "./media-batch-details";
+import {
+	compareMediaCharacterIps,
+	readBatchMediaDetails,
+} from "./media-batch-details";
 import { readLibraryStatistics } from "./media-statistics";
 import {
 	readRelatedAnchor,
@@ -68,6 +71,7 @@ import {
 } from "drizzle-orm";
 import {
 	authors,
+	characterIps,
 	characters,
 	ips,
 	mediaAuthors,
@@ -110,7 +114,11 @@ type MediaWithRelations = InferSelectModel<typeof medias> & {
 	})[];
 	urls: InferSelectModel<typeof mediaUrls>[];
 	characters: (InferSelectModel<typeof mediaCharacters> & {
-		character: InferSelectModel<typeof characters>;
+		character: InferSelectModel<typeof characters> & {
+			ipLinks: (InferSelectModel<typeof characterIps> & {
+				ip: InferSelectModel<typeof ips>;
+			})[];
+		};
 	})[];
 	ips: (InferSelectModel<typeof mediaIps> & {
 		ip: InferSelectModel<typeof ips>;
@@ -186,11 +194,20 @@ function mapToMediaDetails(row: MediaWithRelations): MediaDetails {
 			: null,
 		authors: row.authors.map((author) => mapAuthor(author, author.accounts)),
 		urls: row.urls.map(mapToMediaUrl),
-		characters: row.characters.map((mc) => ({
-			...mc.character,
-			confidence: mc.confidence,
-			linkSource: mc.source,
-		})),
+		characters: row.characters.map(
+			({ character: { ipLinks, ...character }, confidence, source }) => ({
+				...character,
+				confidence,
+				linkSource: source,
+				ips: ipLinks
+					.map((link) => ({
+						id: link.ip.id,
+						name: link.ip.name,
+						linkSource: link.source,
+					}))
+					.sort(compareMediaCharacterIps),
+			}),
+		),
 		ips: row.ips.map((mi) => ({
 			...mi.ip,
 			confidence: mi.confidence,
@@ -1349,7 +1366,15 @@ function prepareMediaDetails(client: DrizzleExecutor) {
 				urls: true,
 				characters: {
 					with: {
-						character: true,
+						character: {
+							with: {
+								ipLinks: {
+									with: {
+										ip: true,
+									},
+								},
+							},
+						},
 					},
 				},
 				ips: {

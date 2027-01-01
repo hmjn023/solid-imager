@@ -8,6 +8,7 @@ import {
 	type Media,
 	type MediaActivity,
 	type MediaCharacter,
+	type MediaCharacterIp,
 	type MediaGenerationInfo,
 	type MediaGenerationSummary,
 	type MediaIp,
@@ -19,6 +20,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import {
 	authorAccounts,
 	authors,
+	characterIps,
 	characters,
 	ips,
 	mediaAuthors,
@@ -101,6 +103,13 @@ function normalizeGenerationSummary(row: {
 		cfgScale: row.cfgScale ?? 0,
 		steps: row.steps ?? 0,
 	};
+}
+
+export function compareMediaCharacterIps(
+	a: MediaCharacterIp,
+	b: MediaCharacterIp,
+): number {
+	return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 }
 
 /**
@@ -187,23 +196,56 @@ export async function readBatchMediaDetails(
 
 		if (sections.has("characters")) {
 			tasks.push(
-				db
-					.select({ mc: mediaCharacters, character: characters })
-					.from(mediaCharacters)
-					.innerJoin(characters, eq(mediaCharacters.characterId, characters.id))
-					.where(inArray(mediaCharacters.mediaId, matchedIds))
-					.orderBy(asc(characters.name), asc(characters.id))
-					.then((rows) => {
-						for (const { mc, character } of rows) {
-							const list = charactersByMedia.get(mc.mediaId) ?? [];
+				(async () => {
+					const rows = await db
+						.select({ mc: mediaCharacters, character: characters })
+						.from(mediaCharacters)
+						.innerJoin(
+							characters,
+							eq(mediaCharacters.characterId, characters.id),
+						)
+						.where(inArray(mediaCharacters.mediaId, matchedIds))
+						.orderBy(asc(characters.name), asc(characters.id));
+					const uniqueCharIds = [
+						...new Set(rows.map((row) => row.character.id)),
+					];
+					const ipsByCharacter = new Map<string, MediaCharacterIp[]>();
+					if (uniqueCharIds.length > 0) {
+						const linkRows = await db
+							.select({
+								characterId: characterIps.characterId,
+								linkSource: characterIps.source,
+								ipId: ips.id,
+								ipName: ips.name,
+							})
+							.from(characterIps)
+							.innerJoin(ips, eq(characterIps.ipId, ips.id))
+							.where(inArray(characterIps.characterId, uniqueCharIds))
+							.orderBy(asc(ips.name), asc(ips.id));
+						for (const link of linkRows) {
+							const list = ipsByCharacter.get(link.characterId) ?? [];
 							list.push({
-								...character,
-								confidence: mc.confidence,
-								linkSource: mc.source,
+								id: link.ipId,
+								name: link.ipName,
+								linkSource: link.linkSource,
 							});
-							charactersByMedia.set(mc.mediaId, list);
+							ipsByCharacter.set(link.characterId, list);
 						}
-					}),
+						for (const list of ipsByCharacter.values()) {
+							list.sort(compareMediaCharacterIps);
+						}
+					}
+					for (const { mc, character } of rows) {
+						const list = charactersByMedia.get(mc.mediaId) ?? [];
+						list.push({
+							...character,
+							confidence: mc.confidence,
+							linkSource: mc.source,
+							ips: ipsByCharacter.get(character.id) ?? [],
+						});
+						charactersByMedia.set(mc.mediaId, list);
+					}
+				})(),
 			);
 		}
 
