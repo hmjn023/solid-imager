@@ -1,0 +1,146 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3b936b7b-5e46-4bf7-80a8-398d71ff3d5b",
+  "prevIds": [
+    "549d350d-eab0-473a-a89b-94b79515de7e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "character_ip_reconciliation_posts"
+      ],
+      "writes": [
+        "s|tbl|public.character_ip_reconciliation_posts",
+        "n|tbl|public.character_ip_reconciliation_posts",
+        "e|tbl|public.character_ip_reconciliation_posts",
+        "n|rel|public.character_ip_reconciliation_posts",
+        "n|type|public.character_ip_reconciliation_posts",
+        "n|rel|public.character_ip_reconciliation_posts_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "character_ip_reconciliation_posts"
+      ],
+      "writes": [
+        "s|fk|public.character_ip_reconciliation_posts.character_ip_reconciliation_posts_media_id_media_id_fkey",
+        "n|fk|public.character_ip_reconciliation_posts.character_ip_reconciliation_posts_media_id_media_id_fkey",
+        "e|fk|public.character_ip_reconciliation_posts.character_ip_reconciliation_posts_media_id_media_id_fkey",
+        "n|con|public.character_ip_reconciliation_posts.character_ip_reconciliation_posts_media_id_media_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.character_ip_reconciliation_posts",
+        "n|sch|public",
+        "n|tbl|public.media",
+        "n|sch|public",
+        "n|col|public.character_ip_reconciliation_posts.media_id",
+        "n|col|public.media.id",
+        "e|uniqueness|public.media.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "character_ip_reconciliation_posts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "character_ip_reconciliation_posts",
+        "name": "media_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "character_ip_reconciliation_posts",
+        "name": "post_id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "character_ip_reconciliation_posts",
+        "name": "copyrights",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "character_ip_reconciliation_posts",
+        "name": "character_ip_reconciliation_posts_media_id_media_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "media_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "character_ip_reconciliation_posts",
+        "name": "character_ip_reconciliation_posts_pkey",
+        "columns": [
+          "media_id",
+          "post_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

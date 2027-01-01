@@ -1,5 +1,31 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"relations.libraryTags": "Library tags",
+	"relations.unlink": "Unlink",
+	"relations.unlinkTitle": "Unlink from {count} media items",
+	"relations.unlinkHint":
+		"Only the selected links will be removed. Media and linked items will be kept.",
+	"relations.linkedCount": "{count} linked",
+	"relations.unlinkApply": "Unlink from {count} items",
+	"relations.unlinked": "Unlinked from {count} media items",
+	"relations.unlinkFailed":
+		"Some links could not be removed from {count} media items. Retry only the failed links.",
+	"relations.unlinking": "Unlinking {done} of {total}",
+	"relations.loadFailed": "Could not load linked items.",
+	"relations.noLinks": "No matching links.",
+	"relations.addSelected": "Add {count} items",
+	"relations.open": "Link items",
+	"relations.addMedia": "Add media",
+	"relations.title": "Link to {count} media items",
+	"relations.filter": "Filter by name",
+	"relations.hint": "Select one or more items. Existing links will be kept.",
+	"relations.empty": "No matching items",
+	"relations.remove": "Deselect “{name}”",
+	"relations.apply": "Link to {count} media items",
+	"relations.done": "Linked {count} media items",
+	"relations.failed":
+		"Some links failed for {count} media items. Retry to add only the failed links.",
+	"relations.saving": "Linking {done} of {total}",
 	"merge.title": "Merge images",
 	"merge.pixels": "{value} px",
 	"merge.size": "{width} × {height} px",
@@ -2497,6 +2523,7 @@ export const en = defineMessages({
 	"collectionBulkActions.selectHint":
 		"Click media to select (Shift+click for range)",
 	"searchToolbar.activeFilters": "Active filters",
+	"searchToolbar.fitGrid": "Masonry view",
 	"searchToolbar.gridDensity": "Thumbnail size",
 	"searchToolbar.gridDensityCompact": "S",
 	"searchToolbar.gridDensityCompactLabel": "Small (compact)",

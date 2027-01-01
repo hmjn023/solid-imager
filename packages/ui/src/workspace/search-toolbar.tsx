@@ -17,6 +17,7 @@ import ChevronDown from "@lucide/solid/icons/chevron-down";
 import Filter from "@lucide/solid/icons/funnel";
 import Grid3X3 from "@lucide/solid/icons/grid-3x3";
 import List from "@lucide/solid/icons/list";
+import LayoutDashboard from "@lucide/solid/icons/layout-dashboard";
 import SquareCheck from "@lucide/solid/icons/square-check";
 import type { JSX } from "@solidjs/web";
 import {
@@ -48,7 +49,10 @@ import type { PresetManagerClient } from "../search/search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { getSortLabel } from "../search/sort-options";
 import { SortControls } from "../search/sort-controls";
-import type { SourceMediaViewMode } from "../media/source-media-grid";
+import {
+	isSourceMediaViewMode,
+	type SourceMediaViewMode,
+} from "../media/source-media-grid/types";
 import {
 	clearPresetFilters,
 	getSearchFiltersRevision,
@@ -618,7 +622,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 					tokens={tokens()}
 				/>
 
-				<div class="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+				<div class="flex min-w-0 flex-wrap items-center gap-1 sm:gap-2">
 					<Popover
 						onOpenChange={(open) => {
 							if (open) {
@@ -644,7 +648,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							variant="outline"
 						>
 							<Filter aria-hidden="true" size={15} />
-							<span class="hidden @[20rem]/search:inline">
+							<span class="hidden @[22.5rem]/search:inline">
 								{t("searchToolbar.filters")}
 							</span>
 							<Show when={appliedFilterCount() > 0}>
@@ -790,7 +794,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 						aria-label={t("shortcuts.group.view")}
 						class="gap-0 rounded-md border border-input bg-card p-0.5"
 						onChange={(next) => {
-							if (next === "grid" || next === "list") {
+							if (isSourceMediaViewMode(next)) {
 								props.onViewModeChange?.(next);
 							}
 						}}
@@ -804,6 +808,14 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							<Grid3X3 aria-hidden="true" size={15} />
 						</ToggleGroupItem>
 						<ToggleGroupItem
+							aria-label={t("searchToolbar.fitGrid")}
+							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
+							title={t("searchToolbar.fitGrid")}
+							value="fit"
+						>
+							<LayoutDashboard aria-hidden="true" size={15} />
+						</ToggleGroupItem>
+						<ToggleGroupItem
 							aria-label={t("actions.listView")}
 							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
 							value="list"
@@ -811,11 +823,7 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							<List aria-hidden="true" size={15} />
 						</ToggleGroupItem>
 					</ToggleGroup>
-					<Show
-						when={
-							(props.viewMode ?? "grid") === "grid" && props.onGridDensityChange
-						}
-					>
+					<Show when={props.viewMode !== "list" && props.onGridDensityChange}>
 						<ToggleGroup
 							aria-label={t("searchToolbar.gridDensity")}
 							class="hidden gap-0 rounded-md border border-input bg-card p-0.5 sm:inline-flex"

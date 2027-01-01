@@ -63,7 +63,7 @@ bun run --cwd apps/server db:reconcile-character-ips -- --apply --refetch-danboo
 
 ### 大量件数を分割して適用・再開する場合（`--limit`）
 
-`--limit <n>` を指定すると、1 回の実行で取得する Danbooru 投稿数を上限 `<n>` 件に制限します。上限を超えた未取得投稿に紐づく `character_link` 行はそのまま残るため、同じコマンドを繰り返し実行して安全に再開できます。
+`--limit <n>` を指定すると、1 回の実行で取得する Danbooru 投稿数を上限 `<n>` 件に制限します。1 件のメディアに複数の投稿がある場合、取得済みの投稿 ID と作品名を DB に一時保存し、次回は未取得分から再開します。メディアの処理が完了すると一時データを削除します。上限を超えた未取得投稿に紐づく `character_link` 行はそのまま残るため、同じコマンドを繰り返し実行して安全に再開できます。
 
 ```sh
 bun run --cwd apps/server db:reconcile-character-ips -- --apply --refetch-danbooru --limit 200

@@ -280,6 +280,33 @@ describe("processTagDictionaryRefresh character_ips sync retry", () => {
 		);
 	});
 
+	it("bounds dictionary writes by link count even for a single character", async () => {
+		const heroine = await DrizzleCharacterRepository.create({
+			name: "many_ips",
+			description: "",
+			source: "manual",
+		});
+		await db.insert(schema.tagDictionaryCharacterIps).values(
+			Array.from({ length: 2001 }, (_, i) => ({
+				characterName: "many_ips",
+				ipName: "series_" + i,
+			})),
+		);
+		const update = vi.spyOn(DrizzleCharacterRepository, "updateIpsBulk");
+		await syncExistingCharacterIpsFromDictionary();
+		expect(
+			update.mock.calls.map(
+				([rows]) => rows.flatMap((row) => row.ipIds).length,
+			),
+		).toEqual([2000, 1]);
+		expect(
+			await db
+				.select()
+				.from(schema.characterIps)
+				.where(eq(schema.characterIps.characterId, heroine.id)),
+		).toHaveLength(2001);
+	});
+
 	it("aborts syncExistingCharacterIpsFromDictionary before mutating DB when the claim guard returns false", async () => {
 		await db
 			.insert(schema.tagDictionaryCharacterIps)

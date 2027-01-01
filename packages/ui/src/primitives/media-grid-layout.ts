@@ -29,10 +29,12 @@ const MEDIA_GRID_BREAKPOINTS: Record<
 	compact: {
 		baseColumns: 3,
 		className:
-			"grid grid-cols-3 gap-2 @[30rem]:grid-cols-4 @[40rem]:grid-cols-5 @[48rem]:grid-cols-6 @[64rem]:grid-cols-8",
+			"grid grid-cols-3 gap-2 @[30rem]:grid-cols-4 @[40rem]:grid-cols-5 @[48rem]:grid-cols-6 @[64rem]:grid-cols-8 @[96rem]:grid-cols-10 @[128rem]:grid-cols-12",
 		gapRem: 0.5,
 		// Ordered descending to match the largest active container query.
 		rules: [
+			[128, 12],
+			[96, 10],
 			[64, 8],
 			[48, 6],
 			[40, 5],

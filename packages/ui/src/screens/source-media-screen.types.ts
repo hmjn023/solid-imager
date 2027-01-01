@@ -55,6 +55,7 @@ export type SourceMediaScreenProps = {
 			| null;
 	}) => JSX.Element;
 	renderMediaPreview?: (media: Media) => JSX.Element;
+	selectedIds?: () => ReadonlySet<string>;
 	selectedCount?: () => number;
 	showOpenInNewTab?: boolean;
 	uploadModalComponent: Component<{

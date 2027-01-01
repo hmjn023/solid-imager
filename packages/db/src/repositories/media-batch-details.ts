@@ -127,7 +127,9 @@ export async function readBatchMediaDetails(
 	const sections = new Set<BatchMediaDetailsSection>(
 		input.include ?? DEFAULT_BATCH_MEDIA_DETAILS_SECTIONS,
 	);
-	const requestedIds = [...new Set(input.items.map((item) => item.mediaId))];
+	const requestedIds = [
+		...new Set(input.items.map((item) => item.mediaId.toLowerCase())),
+	];
 
 	const mediaRows = await db
 		.select()
@@ -138,9 +140,9 @@ export async function readBatchMediaDetails(
 	// Only hydrate relations for IDs whose requested sourceId matches the DB row.
 	const matchedIdSet = new Set<string>();
 	for (const item of input.items) {
-		const row = mediaById.get(item.mediaId);
-		if (row && row.mediaSourceId === item.sourceId) {
-			matchedIdSet.add(item.mediaId);
+		const row = mediaById.get(item.mediaId.toLowerCase());
+		if (row && row.mediaSourceId === item.sourceId.toLowerCase()) {
+			matchedIdSet.add(row.id);
 		}
 	}
 	const matchedIds = [...matchedIdSet];
@@ -381,7 +383,7 @@ export async function readBatchMediaDetails(
 
 	const results: BatchMediaDetailsResponse["results"] = input.items.map(
 		(item) => {
-			const row = mediaById.get(item.mediaId);
+			const row = mediaById.get(item.mediaId.toLowerCase());
 			if (!row) {
 				return {
 					sourceId: item.sourceId,
@@ -389,7 +391,7 @@ export async function readBatchMediaDetails(
 					status: "not_found" as const,
 				};
 			}
-			if (row.mediaSourceId !== item.sourceId) {
+			if (row.mediaSourceId !== item.sourceId.toLowerCase()) {
 				return {
 					sourceId: item.sourceId,
 					mediaId: item.mediaId,

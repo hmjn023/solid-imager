@@ -39,7 +39,7 @@ import {
 	tags,
 } from "@solid-imager/db/schema";
 
-const SOURCE_ID = "88888888-8888-4888-8888-000000000001";
+const SOURCE_ID = "abcdefab-8888-4888-8888-000000000001";
 
 async function readNdjsonDump(
 	stream: ReadableStream<Uint8Array>,
@@ -406,7 +406,10 @@ describe("Issue #1050 end-to-end consistency (provenance, dictionary, query APIs
 		const batch = await MediaRepository.getBatchDetails(
 			batchMediaDetailsRequestSchema.assert({
 				items: [
-					{ sourceId: SOURCE_ID, mediaId: danbooruMedia.id },
+					{
+						sourceId: SOURCE_ID.toUpperCase(),
+						mediaId: danbooruMedia.id.toUpperCase(),
+					},
 					{ sourceId: SOURCE_ID, mediaId: mixedMedia.id },
 				],
 			}),

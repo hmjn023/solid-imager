@@ -1,5 +1,31 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"relations.libraryTags": "ライブラリのタグ",
+	"relations.unlink": "関連付けを外す",
+	"relations.unlinkTitle": "メディア{count}件の関連付けを解除",
+	"relations.unlinkHint":
+		"選んだ項目との関連付けだけを外します。メディアや項目は削除されません。",
+	"relations.linkedCount": "{count}件",
+	"relations.unlinkApply": "{count}件から解除",
+	"relations.unlinked": "メディア{count}件の関連付けを解除しました",
+	"relations.unlinkFailed":
+		"{count}件で解除できなかった関連付けがあります。失敗した分だけ再試行できます。",
+	"relations.unlinking": "解除中 {done} / {total}",
+	"relations.loadFailed": "関連付けを確認できませんでした。",
+	"relations.noLinks": "該当する関連付けがありません。",
+	"relations.addSelected": "{count}件を追加",
+	"relations.open": "関連付け",
+	"relations.addMedia": "メディアを追加",
+	"relations.title": "メディア{count}件に関連付け",
+	"relations.filter": "名前で絞り込み",
+	"relations.hint": "複数選択できます。既存の関連付けは残ります。",
+	"relations.empty": "該当する項目がありません",
+	"relations.remove": "「{name}」の選択を解除",
+	"relations.apply": "{count}件に追加",
+	"relations.done": "メディア{count}件に関連付けました",
+	"relations.failed":
+		"{count}件で追加できなかった関連付けがあります。再試行すると失敗した分だけ追加します。",
+	"relations.saving": "追加中 {done} / {total}",
 	"merge.title": "画像を結合",
 	"merge.pixels": "{value} px",
 	"merge.size": "{width} × {height} px",
@@ -2498,6 +2524,7 @@ export const ja = defineLocale({
 	"collectionBulkActions.selectHint":
 		"選択するメディアをクリック（Shift+クリックで範囲選択）",
 	"searchToolbar.activeFilters": "適用中の条件",
+	"searchToolbar.fitGrid": "メイソンリー表示",
 	"searchToolbar.gridDensity": "サムネイルサイズ",
 	"searchToolbar.gridDensityCompact": "小",
 	"searchToolbar.gridDensityCompactLabel": "小（高密度）",

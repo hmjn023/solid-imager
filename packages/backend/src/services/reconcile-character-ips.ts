@@ -6,6 +6,7 @@ import {
 } from "@solid-imager/core/shared";
 import { provenanceOverwriteSql, type DrizzleExecutor } from "@solid-imager/db";
 import {
+	characterIpReconciliationPosts as checkpoints,
 	characterIps,
 	characters,
 	ips,
@@ -463,26 +464,41 @@ export async function reconcileCharacterIps(
 	}
 
 	if (!refetchDanbooru) {
-		const deleted = await db
-			.delete(mediaIps)
-			.where(eq(mediaIps.source, LEGACY_CHARACTER_LINK_SOURCE))
-			.returning({ mediaId: mediaIps.mediaId, ipId: mediaIps.ipId });
-		report.characterLinkRowsDeleted = deleted.length;
+		report.characterLinkRowsDeleted = await db.transaction(async (tx) => {
+			const deleted = await tx
+				.delete(mediaIps)
+				.where(eq(mediaIps.source, LEGACY_CHARACTER_LINK_SOURCE))
+				.returning({ mediaId: mediaIps.mediaId });
+			await tx.delete(checkpoints);
+			return deleted.length;
+		});
 		return report;
 	}
 
 	const getPost =
 		options.getPost ?? ((postId: number) => danbooruService.getPost(postId));
-	const postIdsToFetch =
-		limit !== undefined
-			? sortedCandidatePostIds.slice(0, limit)
-			: sortedCandidatePostIds;
-	const skippedPostIds = new Set(
-		limit !== undefined ? sortedCandidatePostIds.slice(limit) : [],
+	// A single media item may reference more posts than the entire run budget.
+	// Resume only from posts still linked to media with pending legacy rows.
+	const copyrightsByPost = new Map<number, string[]>();
+	const savedMedia = new Set<string>();
+	for (const chunk of chunkItems(mediaIdsWithLegacy)) {
+		const rows = await db
+			.select()
+			.from(checkpoints)
+			.where(inArray(checkpoints.mediaId, chunk));
+		for (const row of rows) {
+			savedMedia.add(row.mediaId);
+			if (postIdsByMediaId.get(row.mediaId)?.includes(row.postId))
+				copyrightsByPost.set(row.postId, row.copyrights);
+		}
+	}
+	const missing = sortedCandidatePostIds.filter(
+		(id) => !copyrightsByPost.has(id),
 	);
+	const postIdsToFetch = missing.slice(0, limit);
+	const skippedPostIds = new Set(missing.slice(postIdsToFetch.length));
 	report.danbooruPostsSkippedByLimit = skippedPostIds.size;
 
-	const fetchedPosts = new Map<number, DanbooruPost>();
 	const failedPostErrors = new Map<number, string>();
 	const failureMediaIdsByPost = new Map<number, string[]>();
 
@@ -490,7 +506,7 @@ export async function reconcileCharacterIps(
 		const postId = postIdsToFetch[index];
 		try {
 			const post = await getPost(postId);
-			fetchedPosts.set(postId, post);
+			copyrightsByPost.set(postId, normalizeCopyrights(post));
 			report.danbooruPostsFetched++;
 			options.onProgress?.({
 				phase: "danbooru-fetch",
@@ -519,6 +535,8 @@ export async function reconcileCharacterIps(
 		const postIds = postIdsByMediaId.get(mediaId);
 
 		if (!postIds || postIds.length === 0) {
+			if (savedMedia.has(mediaId))
+				await db.delete(checkpoints).where(eq(checkpoints.mediaId, mediaId));
 			const deleted = await db
 				.delete(mediaIps)
 				.where(
@@ -532,11 +550,19 @@ export async function reconcileCharacterIps(
 			continue;
 		}
 
-		if (postIds.some((id) => skippedPostIds.has(id))) {
-			continue;
-		}
-
 		const failedIds = postIds.filter((id) => failedPostErrors.has(id));
+		const skipped = postIds.some((id) => skippedPostIds.has(id));
+		if (limit !== undefined && (skipped || failedIds.length)) {
+			const completed = postIds.flatMap((postId) => {
+				const copyrights = copyrightsByPost.get(postId);
+				return copyrights ? [{ mediaId, postId, copyrights }] : [];
+			});
+			for (const chunk of chunkItems(completed)) {
+				await db.insert(checkpoints).values(chunk).onConflictDoNothing();
+			}
+		}
+		if (skipped && !failedIds.length) continue;
+
 		if (failedIds.length > 0) {
 			report.characterLinkRowsRetainedOnError += rowCount;
 			for (const postId of failedIds) {
@@ -551,16 +577,13 @@ export async function reconcileCharacterIps(
 		}
 
 		const copyrightNames = [
-			...new Set(
-				postIds.flatMap((id) => {
-					const post = fetchedPosts.get(id);
-					return post ? normalizeCopyrights(post) : [];
-				}),
-			),
+			...new Set(postIds.flatMap((id) => copyrightsByPost.get(id) ?? [])),
 		];
 
 		try {
 			const result = await db.transaction(async (tx) => {
+				if (savedMedia.has(mediaId))
+					await tx.delete(checkpoints).where(eq(checkpoints.mediaId, mediaId));
 				const existingRows = await tx
 					.select({
 						ipId: mediaIps.ipId,

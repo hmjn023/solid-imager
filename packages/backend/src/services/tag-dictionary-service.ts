@@ -33,6 +33,7 @@ import {
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 const DICTIONARY_SOURCE_COUNT = 4;
+const DICTIONARY_BATCH_SIZE = 2000;
 
 export async function queueTagDictionaryRefresh(
 	trigger: "manual" | "automatic",
@@ -235,35 +236,51 @@ export async function syncExistingCharacterIpsFromDictionary(
 	];
 	if (allIpNames.length === 0) return;
 
-	if (!(await assertCurrentAttempt())) return;
-	const allIps = await IpRepository.findOrCreateBulk(
-		allIpNames,
-		PROVENANCE.DICTIONARY,
-	);
-	const ipIdByName = new Map(allIps.map((ip) => [ip.name, ip.id]));
-
-	const updates: Array<{ id: string; ipIds: string[] }> = [];
-	for (const char of existingCharacters) {
-		const dictIpNames = dictionaryIpsByChar.get(char.name);
-		if (!dictIpNames?.length) continue;
-		const ipIds = [
-			...new Set(
-				dictIpNames
-					.map((name) => ipIdByName.get(name.trim()))
-					.filter((id): id is string => id !== undefined),
-			),
-		];
-		if (ipIds.length > 0) {
-			updates.push({ id: char.id, ipIds });
-		}
-	}
-	if (updates.length > 0) {
+	const ipIdByName = new Map<string, string>();
+	for (
+		let start = 0;
+		start < allIpNames.length;
+		start += DICTIONARY_BATCH_SIZE
+	) {
 		if (!(await assertCurrentAttempt())) return;
-		await DrizzleCharacterRepository.updateIpsBulk(
-			updates,
+		const ips = await IpRepository.findOrCreateBulk(
+			allIpNames.slice(start, start + DICTIONARY_BATCH_SIZE),
 			PROVENANCE.DICTIONARY,
 		);
+		for (const ip of ips) ipIdByName.set(ip.name, ip.id);
 	}
+
+	// Count links, not characters: one character can exhaust a statement's parameter budget.
+	const updates: Array<{ id: string; ipIds: string[] }> = [];
+	let links = 0;
+	async function flush() {
+		if (!(await assertCurrentAttempt())) return false;
+		await DrizzleCharacterRepository.updateIpsBulk(
+			updates.splice(0),
+			PROVENANCE.DICTIONARY,
+		);
+		links = 0;
+		return true;
+	}
+	for (const char of existingCharacters) {
+		const names = dictionaryIpsByChar.get(char.name);
+		if (!names?.length) continue;
+		const ipIds = [
+			...new Set(
+				names
+					.map((name) => ipIdByName.get(name.trim()))
+					.filter((id) => id !== undefined),
+			),
+		];
+		for (let start = 0; start < ipIds.length;) {
+			const batch = ipIds.slice(start, start + DICTIONARY_BATCH_SIZE - links);
+			updates.push({ id: char.id, ipIds: batch });
+			links += batch.length;
+			start += batch.length;
+			if (links === DICTIONARY_BATCH_SIZE && !(await flush())) return;
+		}
+	}
+	if (links) await flush();
 }
 
 export async function getTagDictionaryDetail(input: string) {

@@ -879,6 +879,19 @@ export const mediaProjects = pgTable(
 	],
 );
 
+// Intermediate copyright names for media whose Danbooru posts span multiple limited runs.
+export const characterIpReconciliationPosts = pgTable(
+	"character_ip_reconciliation_posts",
+	{
+		mediaId: uuid("media_id")
+			.notNull()
+			.references(() => medias.id, { onDelete: "cascade" }),
+		postId: bigint("post_id", { mode: "number" }).notNull(),
+		copyrights: text("copyrights").array().notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.mediaId, table.postId] })],
+);
+
 /**
  * Schema for the media_ips join table.
  * Represents the many-to-many relationship between media items and Intellectual Properties (IPs).

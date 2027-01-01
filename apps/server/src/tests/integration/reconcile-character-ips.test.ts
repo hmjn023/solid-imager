@@ -6,6 +6,7 @@ import {
 	reconcileCharacterIps,
 } from "@solid-imager/backend/services/reconcile-character-ips";
 import {
+	characterIpReconciliationPosts,
 	characterIps,
 	characters,
 	ips,
@@ -527,6 +528,51 @@ describe("reconcileCharacterIps", () => {
 			.from(mediaIps)
 			.where(eq(mediaIps.mediaId, localOnlyMedia.id));
 		expect(localOnlyIps).toEqual([]);
+	});
+
+	it("resumes a single media item across runs when its post count exceeds the limit", async () => {
+		const [media] = await seedSourceAndMedia(["multi.png"]);
+		await db.insert(mediaUrls).values(
+			[101, 102].map((id) => ({
+				mediaId: media.id,
+				url: "https://danbooru.donmai.us/posts/" + id,
+			})),
+		);
+		const [ip] = await db
+			.insert(ips)
+			.values({ name: "old", source: "danbooru" })
+			.returning();
+		await db.insert(mediaIps).values({
+			mediaId: media.id,
+			ipId: ip.id,
+			source: LEGACY_CHARACTER_LINK_SOURCE,
+		});
+		const getPost = vi.fn(async (id: number) =>
+			makeDanbooruPost(id, ["series_" + id]),
+		);
+		const options = {
+			apply: true,
+			skipCharacterIps: true,
+			refetchDanbooru: true,
+			limit: 1,
+			getPost,
+		};
+		expect(await reconcileCharacterIps(db, options)).toMatchObject({
+			danbooruPostsFetched: 1,
+			danbooruPostsSkippedByLimit: 1,
+			characterLinkRowsDeleted: 0,
+		});
+		expect(await db.select().from(characterIpReconciliationPosts)).toHaveLength(
+			1,
+		);
+		expect(await reconcileCharacterIps(db, options)).toMatchObject({
+			danbooruPostsFetched: 1,
+			danbooruPostsSkippedByLimit: 0,
+			danbooruIpsRestored: 2,
+			characterLinkRowsDeleted: 1,
+		});
+		expect(getPost.mock.calls).toEqual([[101], [102]]);
+		expect(await db.select().from(characterIpReconciliationPosts)).toEqual([]);
 	});
 
 	it("caps fetched Danbooru posts with --limit and resumes cleanly on subsequent runs", async () => {
