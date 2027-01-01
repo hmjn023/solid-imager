@@ -10,6 +10,7 @@ import {
 	createSignal,
 	onSettled,
 	Show,
+	untrack,
 	useContext,
 } from "solid-js";
 import {
@@ -210,7 +211,8 @@ export function SearchScreen(props: SearchScreenProps) {
 		createMemo(() => props.relationTarget?.id),
 		() => {
 			pickedSources.clear();
-			picked.clear();
+			// Reset only when the target changes, independent of the current selection.
+			untrack(picked.clear);
 			setLocked(false);
 		},
 		{ defer: true },
