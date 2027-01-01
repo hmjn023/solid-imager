@@ -189,19 +189,20 @@ export async function processTagDictionaryRefresh(job: Job) {
 		return;
 	if (
 		!(await sync("character_ips", async () => {
-			if (installed.get("character_ips") === CHARACTER_IPS_VERSION) return;
-			await withCharacterIpsSnapshot((filename) =>
-				TagDictionaryRepository.replace(
-					{
-						source: "character_ips",
-						rows: readDictionaryCharacterIps(filename),
-					},
-					CHARACTER_IPS_VERSION,
-					attempt,
-				),
-			);
+			if (installed.get("character_ips") !== CHARACTER_IPS_VERSION) {
+				await withCharacterIpsSnapshot((filename) =>
+					TagDictionaryRepository.replace(
+						{
+							source: "character_ips",
+							rows: readDictionaryCharacterIps(filename),
+						},
+						CHARACTER_IPS_VERSION,
+						attempt,
+					),
+				);
+			}
 			if (!(await isCurrentAttempt())) return;
-			await syncExistingCharacterIpsFromDictionary();
+			await syncExistingCharacterIpsFromDictionary(isCurrentAttempt);
 		}))
 	)
 		return;
@@ -213,7 +214,9 @@ export async function processTagDictionaryRefresh(job: Job) {
 }
 
 /** Link existing library characters to dictionary IPs without overwriting manual links or touching media_ips. */
-export async function syncExistingCharacterIpsFromDictionary(): Promise<void> {
+export async function syncExistingCharacterIpsFromDictionary(
+	assertCurrentAttempt: () => Promise<boolean> = () => Promise.resolve(true),
+): Promise<void> {
 	const existingCharacters = await DrizzleCharacterRepository.findAll();
 	if (existingCharacters.length === 0) return;
 
@@ -232,6 +235,7 @@ export async function syncExistingCharacterIpsFromDictionary(): Promise<void> {
 	];
 	if (allIpNames.length === 0) return;
 
+	if (!(await assertCurrentAttempt())) return;
 	const allIps = await IpRepository.findOrCreateBulk(
 		allIpNames,
 		PROVENANCE.DICTIONARY,
@@ -254,6 +258,7 @@ export async function syncExistingCharacterIpsFromDictionary(): Promise<void> {
 		}
 	}
 	if (updates.length > 0) {
+		if (!(await assertCurrentAttempt())) return;
 		await DrizzleCharacterRepository.updateIpsBulk(
 			updates,
 			PROVENANCE.DICTIONARY,
