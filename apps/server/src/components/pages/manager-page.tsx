@@ -5,7 +5,10 @@ import {
 	createManagerScreenBindings,
 	useManagerPage,
 } from "@solid-imager/ui/manager";
-import { ManagerScreen } from "@solid-imager/ui/screens/manager";
+import {
+	ManagerScreen,
+	type RelationTarget,
+} from "@solid-imager/ui/screens/manager";
 import { useQueryClient } from "@tanstack/solid-query";
 import { Show, untrack } from "solid-js";
 import { RegionReview } from "@solid-imager/ui/screens/region-review";
@@ -13,6 +16,7 @@ import { useWorkspaceNavigation } from "~/presentation/workspace-navigation";
 import {
 	ClientOnly,
 	useLoaderData,
+	useLocation,
 	useNavigate,
 	useSearch,
 } from "@tanstack/solid-router";
@@ -25,6 +29,13 @@ import {
 	allProjectsQueryOptions,
 	mediaSourcesQueryOptions,
 } from "~/infrastructure/api-clients/queries";
+
+declare module "@tanstack/solid-router" {
+	interface HistoryState {
+		relationTarget?: RelationTarget;
+		returnEntity?: RelationTarget;
+	}
+}
 
 const managerQueryOptions = {
 	projects: allProjectsQueryOptions,
@@ -102,6 +113,7 @@ function ManagerTools(props: {
 		return mediaId && sourceId ? { sourceId, mediaId } : undefined;
 	};
 	const navigate = useNavigate({ from: "/manager" });
+	const location = useLocation();
 	const initialActiveBatches = useLoaderData({ from: "/manager" });
 	const queryClient = useQueryClient();
 	const openJobs = (jobId?: string) => {
@@ -130,6 +142,10 @@ function ManagerTools(props: {
 
 	return (
 		<ManagerScreen
+			returnEntity={location().state.returnEntity}
+			onAddMedia={(relationTarget) =>
+				void navigate({ to: "/search", state: { relationTarget } })
+			}
 			returnToReview={props.returnToReview}
 			openReview={props.openReview}
 			openPresets={!!image()}

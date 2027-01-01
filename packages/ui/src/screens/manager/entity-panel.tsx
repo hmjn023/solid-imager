@@ -1,4 +1,3 @@
-import { BulkRelationDialog } from "../../media/bulk-relation-dialog";
 import type { RelationTarget } from "../../media/bulk-relations";
 import { createMediaQuery } from "@solid-primitives/media";
 import { t } from "@solid-imager/i18n";
@@ -180,17 +179,24 @@ export function EntityTablePanel(props: {
 	selectedId: string | null;
 	onQueryChange: (value: string) => void;
 	onSelect: (id: string) => void;
+	onAddMedia: (target: RelationTarget) => void;
+	reopen?: boolean;
 }) {
 	const active = () => props.manager.activeTab();
 	const [drawerOpen, setDrawerOpen] = createSignal(false);
-	const [target, setTarget] = createSignal<RelationTarget>();
 	const add = (item: ManagerEntity) => {
 		const kind = active();
 		if (kind !== "characters" && kind !== "ips" && kind !== "projects") return;
 		setDrawerOpen(false);
-		setTarget({ kind, id: item.id, name: item.name });
+		props.onAddMedia({ kind, id: item.id, name: item.name });
 	};
 	const wide = createMediaQuery("(min-width: 80rem)");
+	createEffect(
+		createMemo(() => props.reopen),
+		(reopen) => {
+			if (reopen && !wide()) setDrawerOpen(true);
+		},
+	);
 	createEffect(wide, (matches) => {
 		if (matches) setDrawerOpen(false);
 	});
@@ -418,14 +424,6 @@ export function EntityTablePanel(props: {
 				</Show>
 			</div>
 
-			<Show when={target()} keyed>
-				{(value) => (
-					<BulkRelationDialog
-						selection={{ target: value, sources: props.manager.sources() }}
-						onClose={() => setTarget(undefined)}
-					/>
-				)}
-			</Show>
 			<Sheet
 				open={drawerOpen() && Boolean(selectedItem())}
 				onOpenChange={(open) => {

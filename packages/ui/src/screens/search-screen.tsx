@@ -3,6 +3,7 @@ import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
 import {
+	createEffect,
 	createMemo,
 	lazy,
 	Loading,
@@ -18,7 +19,12 @@ import {
 } from "../primitives/async-state";
 import { Button } from "../primitives/button";
 import type { SearchWorkspaceController } from "../hooks/use-search-workspace";
-import type { MediaCollectionSelectionMode } from "../hooks/use-media-collection-selection";
+import type { RelationTarget } from "../media/bulk-relations";
+import { RelationSelectionBar } from "../media/bulk-relation-dialog";
+import {
+	useMediaCollectionSelection,
+	type MediaCollectionSelectionMode,
+} from "../hooks/use-media-collection-selection";
 import type { SearchSourceSelectController } from "../search/search-source-select";
 import {
 	ListSkeleton,
@@ -58,6 +64,8 @@ export {
 
 type SearchWorkspaceComponentProps = Pick<
 	SearchScreenProps,
+	| "relationTarget"
+	| "returnToManager"
 	| "detailBasePath"
 	| "onOpenMediaDetail"
 	| "onPrepareMediaDetail"
@@ -97,6 +105,8 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 		<>
 			{merge.dialog()}
 			<SearchScreen
+				relationTarget={props.relationTarget}
+				returnToManager={props.returnToManager}
 				onMerge={merge.action()}
 				enableVirtualization
 				ssrGuard
@@ -139,6 +149,8 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 }
 
 export type SearchScreenProps = SearchWorkspaceProps & {
+	relationTarget?: RelationTarget;
+	returnToManager?: (target: RelationTarget) => void;
 	sourceSelectController?: SearchSourceSelectController;
 	isBulkSelectMode?: () => boolean;
 	isSelected?: (mediaId: string) => boolean;
@@ -167,8 +179,27 @@ export function SearchScreen(props: SearchScreenProps) {
 	const [gridDensity, setGridDensity] =
 		createSignal<MediaGridDensity>("default");
 	const page = () => props.page;
+	const [locked, setLocked] = createSignal(false);
+	const picking = () => Boolean(props.relationTarget);
+	const picked = useMediaCollectionSelection(
+		() =>
+			picking()
+				? page()
+						.searchResults()
+						.map((item) => item.id)
+				: [],
+		{ hiddenSelectionPolicy: "preserve" },
+	);
+	createEffect(
+		createMemo(() => props.relationTarget?.id),
+		() => {
+			picked.clear();
+			setLocked(false);
+		},
+		{ defer: true },
+	);
 	const inspector = createCollectionInspector({
-		enabled: () => Boolean(props.renderMediaPreview),
+		enabled: () => !picking() && Boolean(props.renderMediaPreview),
 		media: () => page().searchResults(),
 		phase: () => page().contentState().phase,
 	});
@@ -276,7 +307,9 @@ export function SearchScreen(props: SearchScreenProps) {
 		<section class="flex h-full min-h-0 min-w-0 flex-col bg-background">
 			<SearchToolbar
 				bulkSelection={
-					props.onEnterBulkSelectMode && page().searchResults().length > 0
+					!picking() &&
+					props.onEnterBulkSelectMode &&
+					page().searchResults().length > 0
 						? {
 								active: props.isBulkSelectMode?.() ?? false,
 								onEnter: props.onEnterBulkSelectMode,
@@ -401,8 +434,11 @@ export function SearchScreen(props: SearchScreenProps) {
 								page().searchResultQuery().isFetchNextPageError
 							}
 							itemAspectRatio={4 / 3}
-							isBulkSelectMode={props.isBulkSelectMode}
-							isSelected={props.isSelected}
+							disableContextMenu={picking()}
+							isBulkSelectMode={() =>
+								picking() || Boolean(props.isBulkSelectMode?.())
+							}
+							isSelected={picking() ? picked.isSelected : props.isSelected}
 							mediaResults={page().searchResults}
 							mediaSourceId={() => undefined}
 							onMerge={props.onMerge}
@@ -414,7 +450,7 @@ export function SearchScreen(props: SearchScreenProps) {
 									: undefined
 							}
 							onCopyMove={props.onCopyMove}
-							onDelete={props.onDelete}
+							onDelete={picking() ? undefined : props.onDelete}
 							onFindSimilar={props.onFindSimilar}
 							getDetailHash={matchedRegionHash}
 							onOpenMediaDetail={
@@ -429,9 +465,25 @@ export function SearchScreen(props: SearchScreenProps) {
 							onRetry={async () => {
 								await page().searchResultQuery().refetch();
 							}}
-							onSelectMedia={props.onSelectMedia}
-							onToggleSelect={props.onToggleSelect}
-							selectedCount={props.selectedCount}
+							onSelectMedia={
+								picking()
+									? (id, mode) => {
+											if (!locked()) picked.select(id, mode);
+										}
+									: props.onSelectMedia
+							}
+							onToggleSelect={
+								picking()
+									? (id) => {
+											if (!locked()) picked.select(id, "toggle");
+										}
+									: props.onToggleSelect
+							}
+							selectedCount={
+								picking()
+									? () => picked.selectedIds().size
+									: props.selectedCount
+							}
 							onPreviewSelect={inspector.previewSelection()}
 							previewSelectedMediaId={inspector.previewId}
 							renderItem={(media, options) =>
@@ -464,7 +516,11 @@ export function SearchScreen(props: SearchScreenProps) {
 				</Show>
 			</div>
 			<Show
-				when={props.isBulkSelectMode?.() && page().searchResults().length > 0}
+				when={
+					!picking() &&
+					props.isBulkSelectMode?.() &&
+					page().searchResults().length > 0
+				}
 			>
 				<CollectionBulkActions
 					selectedIds={props.selectedIds}
@@ -477,8 +533,22 @@ export function SearchScreen(props: SearchScreenProps) {
 					testId="search-bulk-actions-bar"
 				/>
 			</Show>
+			<Show when={props.relationTarget}>
+				{(target) => (
+					<RelationSelectionBar
+						target={target()}
+						ids={picked.selectedIds()}
+						visibleCount={page().searchResults().length}
+						allSelected={page()
+							.searchResults()
+							.every((item) => picked.isSelected(item.id))}
+						onSelectAll={picked.selectAll}
+						onClear={picked.clear}
+						onReturn={() => props.returnToManager?.(target())}
+						onLock={setLocked}
+					/>
+				)}
+			</Show>
 		</section>
 	);
 }
-
-import { createEffect } from "solid-js";

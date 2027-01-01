@@ -1,11 +1,10 @@
 import { defineLocale } from "./schema";
 export const ja = defineLocale({
+	"relations.addSelected": "{count}件を追加",
 	"relations.open": "関連付け",
 	"relations.addMedia": "メディアを追加",
 	"relations.title": "メディア{count}件に関連付け",
-	"relations.addTo": "「{name}」にメディアを追加",
 	"relations.filter": "名前で絞り込み",
-	"relations.filename": "ファイル名で検索",
 	"relations.hint": "複数選択できます。既存の関連付けは残ります。",
 	"relations.empty": "該当する項目がありません",
 	"relations.remove": "「{name}」の選択を解除",

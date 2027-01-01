@@ -756,6 +756,29 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 	await expect(projectRow).toBeVisible();
 	await projectRow.click();
 
+	await page
+		.getByRole("button", { name: "メディアを追加", exact: true })
+		.click();
+	await expect(page).toHaveURL(/\/search(?:\?|$)/);
+	const mediaTiles = page.locator("[data-media-id]");
+	await mediaTiles.first().click();
+	await mediaTiles.nth(1).click();
+	const addSelected = page.getByRole("button", {
+		name: "2件を追加",
+		exact: true,
+	});
+	await expect(addSelected).toBeInViewport();
+	await expectNoHorizontalOverflow(page);
+	const filter = page.getByRole("combobox", {
+		name: "メディアを検索",
+		exact: true,
+	});
+	await filter.fill("no-match-for-bulk-selection");
+	await filter.press("Enter");
+	await expect(mediaTiles.first()).toBeHidden();
+	await addSelected.click();
+	await expect(page).toHaveURL(/\/manager$/);
+
 	await editSelectedManagerItem(page, projectName);
 	const editDialog = page.getByRole("dialog", {
 		name: "プロジェクトを編集",

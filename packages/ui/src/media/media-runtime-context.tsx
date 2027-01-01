@@ -13,8 +13,6 @@ import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type {
 	MediaDetails,
-	MediaSearchRequest,
-	MediaSearchResponse,
 	MediaSafe,
 	UpdatePositiveMediaTags,
 } from "@solid-imager/core/media";
@@ -131,10 +129,6 @@ export type MediaRuntimeClient = {
 		}) => Promise<unknown>;
 	};
 	media: MediaActivityApi & {
-		search: (
-			input: { sourceId?: string; params: MediaSearchRequest },
-			options: { signal: AbortSignal },
-		) => Promise<MediaSearchResponse>;
 		updatePositiveTags: (data: UpdatePositiveMediaTags) => Promise<unknown>;
 		update: (input: {
 			sourceId: string;

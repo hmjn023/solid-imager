@@ -55,7 +55,7 @@ export function CollectionBulkActions(props: {
 			<Show when={selection()} keyed>
 				{(mediaIds) => (
 					<BulkRelationDialog
-						selection={{ mediaIds }}
+						mediaIds={mediaIds}
 						onClose={() => setSelection(undefined)}
 						onSuccess={props.onClearSelection}
 					/>

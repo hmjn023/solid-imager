@@ -1,11 +1,10 @@
 import { defineMessages } from "./schema";
 export const en = defineMessages({
+	"relations.addSelected": "Add {count} items",
 	"relations.open": "Link items",
 	"relations.addMedia": "Add media",
 	"relations.title": "Link to {count} media items",
-	"relations.addTo": "Add media to “{name}”",
 	"relations.filter": "Filter by name",
-	"relations.filename": "Search by filename",
 	"relations.hint": "Select one or more items. Existing links will be kept.",
 	"relations.empty": "No matching items",
 	"relations.remove": "Deselect “{name}”",

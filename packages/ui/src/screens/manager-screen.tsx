@@ -1,3 +1,5 @@
+import type { RelationTarget } from "../media/bulk-relations";
+export type { RelationTarget } from "../media/bulk-relations";
 import type { JSX } from "@solidjs/web";
 import { t } from "@solid-imager/i18n";
 import { ServerBatchStatus } from "./manager/job-status";
@@ -64,6 +66,8 @@ export type {
 /** Renders the selected management tool and shows active server batches, including runs started by other clients. */
 export function ManagerScreen(props: {
 	openReview: () => void;
+	onAddMedia: (target: RelationTarget) => void;
+	returnEntity?: RelationTarget;
 	returnToReview?: boolean;
 	manager: UseManagerPageResult;
 	renderPresets?: () => JSX.Element;
@@ -94,6 +98,9 @@ export function ManagerScreen(props: {
 			changeCategory("generationPresets");
 		} else if (pending) {
 			changeCategory(pending);
+		} else if (props.returnEntity) {
+			changeCategory(props.returnEntity.kind);
+			setSelectedId(props.returnEntity.id);
 		} else if (props.returnToReview) {
 			setActiveCategory("regionReview");
 		} else {
@@ -362,6 +369,11 @@ export function ManagerScreen(props: {
 											}
 										>
 											<EntityTablePanel
+												onAddMedia={props.onAddMedia}
+												reopen={
+													props.returnEntity?.id === selectedId() &&
+													props.returnEntity?.kind === activeCategory()
+												}
 												manager={props.manager}
 												onQueryChange={setQuery}
 												onSelect={setSelectedId}
@@ -389,6 +401,11 @@ export function ManagerScreen(props: {
 												/>
 											</div>
 											<EntityTablePanel
+												onAddMedia={props.onAddMedia}
+												reopen={
+													props.returnEntity?.id === selectedId() &&
+													props.returnEntity?.kind === activeCategory()
+												}
 												manager={props.manager}
 												onQueryChange={setQuery}
 												onSelect={setSelectedId}

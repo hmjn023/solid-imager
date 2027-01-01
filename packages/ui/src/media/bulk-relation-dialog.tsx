@@ -1,9 +1,17 @@
-import type { MediaSearchRequest } from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
+import ListChecks from "@lucide/solid/icons/list-checks";
+import ListX from "@lucide/solid/icons/list-x";
 import Check from "@lucide/solid/icons/check";
 import X from "@lucide/solid/icons/x";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	Show,
+	onCleanup,
+} from "solid-js";
 import { Button } from "../primitives/button";
 import {
 	Dialog,
@@ -24,7 +32,7 @@ import {
 	mediaDetailsQueryKeys,
 } from "../query-options";
 import { readQueryData } from "../shared/query-state";
-import { SourceSelect } from "../screens/manager/source-select";
+
 import { useMediaRuntime } from "./media-runtime-context";
 import {
 	addMediaRelations,
@@ -34,7 +42,6 @@ import {
 
 const KINDS = ["characters", "ips", "projects"] as const;
 const label = (kind: RelationTarget["kind"]) => t(`labels.${kind}`);
-const PAGE_SIZE = 24;
 
 function TargetPicker(props: {
 	selected: RelationTarget[];
@@ -149,192 +156,29 @@ function TargetPicker(props: {
 	);
 }
 
-type Sources = { id?: string; name: string }[];
-function MediaPicker(props: {
-	sources: Sources;
-	selected: ReadonlySet<string>;
-	toggle: (id: string) => void;
-}) {
-	const runtime = useMediaRuntime();
-	const [source, setSource] = createSignal<string>();
-	const [draft, setDraft] = createSignal("");
-	const [term, setTerm] = createSignal("");
-	const [offset, setOffset] = createSignal(0);
-	const results = useQuery(() => {
-		const sourceId = source();
-		const value = term();
-		const params: MediaSearchRequest = {
-			limit: PAGE_SIZE,
-			offset: offset(),
-			order: "desc",
-			condition: value
-				? {
-						type: "group",
-						operator: "and",
-						children: [
-							{
-								type: "criterion",
-								target: "fileName",
-								operator: "contains",
-								value,
-							},
-						],
-					}
-				: undefined,
-		};
-		return {
-			queryKey: ["relationMedia", sourceId, params],
-			queryFn: ({ signal }) =>
-				runtime.client.media.search({ sourceId, params }, { signal }),
-			staleTime: 0,
-		};
-	});
-	const data = () => readQueryData(results);
-	return (
-		<>
-			<Show when={props.sources.length > 1}>
-				<SourceSelect
-					sources={props.sources}
-					allowAll
-					value={source()}
-					onChange={(id) => {
-						setSource(id);
-						setOffset(0);
-					}}
-				/>
-			</Show>
-			<form
-				class="flex gap-2"
-				onSubmit={(event) => {
-					event.preventDefault();
-					setTerm(draft().trim());
-					setOffset(0);
-				}}
-			>
-				<Input
-					type="search"
-					aria-label={t("relations.filename")}
-					placeholder={t("relations.filename")}
-					value={draft()}
-					onInput={(e) => setDraft(e.currentTarget.value)}
-				/>
-				<Button type="submit" variant="outline">
-					{t("actions.search")}
-				</Button>
-			</form>
-			<Show when={results.isError}>
-				<Button variant="outline" onClick={() => void results.refetch()}>
-					{t("actions.retry")}
-				</Button>
-			</Show>
-			<Show when={!results.isError && !data()?.media.length}>
-				<p class="text-sm text-muted-foreground">
-					{results.isPending ? t("status.loading") : t("relations.empty")}
-				</p>
-			</Show>
-			<div class="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto p-1 sm:grid-cols-4">
-				<For each={data()?.media}>
-					{(media) => {
-						const checked = () => props.selected.has(media.id);
-						return (
-							<button
-								type="button"
-								class="relative min-w-0 rounded-md border p-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:ring-1 aria-pressed:ring-primary"
-								aria-pressed={checked() ? "true" : "false"}
-								onClick={() => props.toggle(media.id)}
-								title={media.fileName}
-							>
-								<span class="flex aspect-landscape items-center justify-center overflow-hidden rounded bg-muted">
-									<Show
-										when={media.mediaType !== "audio"}
-										fallback={t("configScreen.media")}
-									>
-										{runtime.renderThumbnail({
-											media,
-											alt: "",
-											class: "size-full object-contain",
-											sizes: "160px",
-											loading: "lazy",
-										})}
-									</Show>
-								</span>
-								<span class="block truncate text-xs">{media.fileName}</span>
-								<Show when={checked()}>
-									<Check
-										size={20}
-										class="absolute right-1 top-1 rounded-full bg-primary p-0.5 text-primary-foreground"
-									/>
-								</Show>
-							</button>
-						);
-					}}
-				</For>
-			</div>
-			<div class="flex items-center justify-between gap-2">
-				<Button
-					size="sm"
-					variant="outline"
-					disabled={!offset()}
-					onClick={() => setOffset((n) => n - PAGE_SIZE)}
-				>
-					{t("actions.previous")}
-				</Button>
-				<output class="text-sm">
-					{t("searchScreen.valueSelected", {
-						value0: String(props.selected.size),
-					})}
-				</output>
-				<Button
-					size="sm"
-					variant="outline"
-					disabled={offset() + PAGE_SIZE >= (data()?.total ?? 0)}
-					onClick={() => setOffset((n) => n + PAGE_SIZE)}
-				>
-					{t("actions.next")}
-				</Button>
-			</div>
-		</>
-	);
-}
-
-type Selection =
-	| { target: RelationTarget; sources: Sources }
-	| { mediaIds: string[] };
-export function BulkRelationDialog(props: {
-	selection: Selection;
-	onClose: () => void;
-	onSuccess?: () => void;
-}) {
+function useRelationSave(
+	mediaIds: () => string[],
+	selected: () => RelationTarget[],
+	onSuccess: () => void,
+	searchRefetch: "active" | "none" = "active",
+) {
 	const runtime = useMediaRuntime();
 	const cache = useQueryClient();
-	const [targets, setTargets] = createSignal<RelationTarget[]>([]);
-	const [ids, setIds] = createSignal(new Set<string>());
+	let disposed = false;
+	onCleanup(() => {
+		disposed = true;
+	});
 	const [progress, setProgress] = createSignal<number>();
 	const [failed, setFailed] = createSignal<RelationUpdate[]>([]);
 	const busy = () => progress() !== undefined;
-	const fixed = () =>
-		"target" in props.selection ? props.selection : undefined;
-	const mediaIds = () =>
-		"mediaIds" in props.selection ? props.selection.mediaIds : [...ids()];
-	const selected = () => {
-		const item = fixed();
-		return item ? [item.target] : targets();
-	};
-	const toggle = (target: RelationTarget) =>
-		setTargets((previous) => {
-			const remaining = previous.filter(
-				(t) => t.kind !== target.kind || t.id !== target.id,
-			);
-			return remaining.length === previous.length
-				? [...previous, target]
-				: remaining;
-		});
 	const save = async () => {
 		if (busy()) return;
+		const targets = selected();
+		const ids = mediaIds();
 		const updates = failed().length
 			? failed()
-			: mediaIds().map((mediaId) => ({ mediaId, targets: selected() }));
-		if (!updates.length || !selected().length) return;
+			: ids.map((mediaId) => ({ mediaId, targets }));
+		if (!updates.length || !targets.length) return;
 		setProgress(0);
 		const pending = await addMediaRelations(
 			runtime.client,
@@ -348,20 +192,65 @@ export function BulkRelationDialog(props: {
 			ipsQueryKeys.all(),
 			projectsQueryKeys.all(),
 			mediaDetailsQueryKeys.all(),
-			searchQueryKeys.all(),
 			sourceMediaQueryKeys.all(),
 		])
 			void cache.invalidateQueries({ queryKey });
-		if (selected().some((t) => t.kind === "projects"))
+		// The manager flow leaves search on success. Refresh it on the next visit.
+		void cache.invalidateQueries({
+			queryKey: searchQueryKeys.all(),
+			refetchType: pending.length ? "active" : searchRefetch,
+		});
+		if (targets.some((t) => t.kind === "projects"))
 			for (const { mediaId } of updates)
 				void cache.invalidateQueries({
 					queryKey: projectsQueryKeys.forMedia(mediaId),
 				});
 		if (pending.length) return;
-		toast.success(t("relations.done", { count: String(mediaIds().length) }));
-		props.onClose();
-		props.onSuccess?.();
+		toast.success(t("relations.done", { count: String(ids.length) }));
+		if (!disposed) onSuccess();
 	};
+
+	const locked = () => busy() || failed().length > 0;
+	const error = () =>
+		failed().length && !busy()
+			? t("relations.failed", { count: String(failed().length) })
+			: undefined;
+	const submit = () =>
+		busy()
+			? t("relations.saving", {
+					done: String(progress()),
+					total: String(failed().length || mediaIds().length),
+				})
+			: failed().length
+				? t("actions.retry")
+				: t("relations.apply", { count: String(mediaIds().length) });
+	return { busy, locked, error, submit, save };
+}
+
+export function BulkRelationDialog(props: {
+	mediaIds: string[];
+	onClose: () => void;
+	onSuccess?: () => void;
+}) {
+	const [targets, setTargets] = createSignal<RelationTarget[]>([]);
+	const { busy, locked, error, submit, save } = useRelationSave(
+		() => props.mediaIds,
+		targets,
+		() => {
+			props.onClose();
+			props.onSuccess?.();
+		},
+	);
+	const toggle = (target: RelationTarget) =>
+		setTargets((previous) => {
+			const remaining = previous.filter(
+				(t) => t.kind !== target.kind || t.id !== target.id,
+			);
+			return remaining.length === previous.length
+				? [...previous, target]
+				: remaining;
+		});
+
 	return (
 		<Dialog
 			open
@@ -371,39 +260,17 @@ export function BulkRelationDialog(props: {
 		>
 			<DialogContent class="max-w-2xl gap-3 p-4 sm:p-6" closeDisabled={busy()}>
 				<DialogHeader>
-					<DialogTitle class="break-words">
-						{fixed()
-							? t("relations.addTo", { name: fixed()?.target.name ?? "" })
-							: t("relations.title", { count: String(mediaIds().length) })}
+					<DialogTitle>
+						{t("relations.title", { count: String(props.mediaIds.length) })}
 					</DialogTitle>
 					<DialogDescription>{t("relations.hint")}</DialogDescription>
 				</DialogHeader>
-				<fieldset
-					class="min-w-0 space-y-3"
-					disabled={busy() || failed().length > 0}
-				>
-					<Show
-						when={fixed()}
-						fallback={<TargetPicker selected={targets()} toggle={toggle} />}
-					>
-						{(item) => (
-							<MediaPicker
-								sources={item().sources}
-								selected={ids()}
-								toggle={(id) =>
-									setIds((previous) => {
-										const next = new Set(previous);
-										if (!next.delete(id)) next.add(id);
-										return next;
-									})
-								}
-							/>
-						)}
-					</Show>
+				<fieldset class="min-w-0 space-y-3" disabled={locked()}>
+					<TargetPicker selected={targets()} toggle={toggle} />
 				</fieldset>
-				<Show when={failed().length && !busy()}>
+				<Show when={error()}>
 					<p role="alert" class="text-sm text-destructive">
-						{t("relations.failed", { count: String(failed().length) })}
+						{error()}
 					</p>
 				</Show>
 				<DialogFooter>
@@ -412,23 +279,104 @@ export function BulkRelationDialog(props: {
 						disabled={busy()}
 						onClick={() => props.onClose()}
 					>
-						{failed().length ? t("actions.close") : t("actions.cancel")}
+						{error() ? t("actions.close") : t("actions.cancel")}
 					</Button>
 					<Button
-						disabled={busy() || !mediaIds().length || !selected().length}
+						disabled={busy() || !props.mediaIds.length || !targets().length}
 						onClick={() => void save()}
 					>
-						{busy()
-							? t("relations.saving", {
-									done: String(progress()),
-									total: String(failed().length || mediaIds().length),
-								})
-							: failed().length
-								? t("actions.retry")
-								: t("relations.apply", { count: String(mediaIds().length) })}
+						{submit()}
 					</Button>
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+export function RelationSelectionBar(props: {
+	target: RelationTarget;
+	ids: ReadonlySet<string>;
+	visibleCount: number;
+	allSelected: boolean;
+	onSelectAll: () => void;
+	onClear: () => void;
+	onReturn: () => void;
+	onLock: (locked: boolean) => void;
+}) {
+	const { busy, locked, error, submit, save } = useRelationSave(
+		() => [...props.ids],
+		() => [props.target],
+		props.onReturn,
+		"none",
+	);
+	createEffect(locked, props.onLock);
+	return (
+		<section
+			aria-label={t("relations.open")}
+			class="shrink-0 border-t bg-card px-3 py-2"
+		>
+			<Show when={error()}>
+				<p role="alert" class="mb-2 text-sm text-destructive">
+					{error()}
+				</p>
+			</Show>
+			<div class="flex min-w-0 flex-wrap items-center gap-2">
+				<div class="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:flex-1">
+					<span class="shrink-0 rounded bg-muted px-2 py-1 text-xs">
+						{label(props.target.kind)}
+					</span>
+					<strong class="truncate text-sm" title={props.target.name}>
+						{props.target.name}
+					</strong>
+					<output class="ml-auto shrink-0 text-sm">
+						{t("searchScreen.valueSelected", {
+							value0: String(props.ids.size),
+						})}
+					</output>
+				</div>
+				<Button
+					size="sm"
+					variant="outline"
+					disabled={locked() || !props.visibleCount || props.allSelected}
+					title={t("searchScreen.selectAllLoadedItems")}
+					onClick={props.onSelectAll}
+				>
+					<ListChecks class="size-4 sm:hidden" aria-hidden="true" />
+					<span class="sr-only sm:not-sr-only">
+						{t("searchScreen.selectAllLoadedItems")}
+					</span>
+				</Button>
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={locked() || !props.ids.size}
+					title={t("actions.clearSelection")}
+					onClick={props.onClear}
+				>
+					<ListX class="size-4 sm:hidden" aria-hidden="true" />
+					<span class="sr-only sm:not-sr-only">
+						{t("actions.clearSelection")}
+					</span>
+				</Button>
+				<Button
+					size="sm"
+					variant="outline"
+					class="ml-auto sm:ml-0"
+					disabled={busy()}
+					onClick={props.onReturn}
+				>
+					{error() ? t("actions.close") : t("actions.cancel")}
+				</Button>
+				<Button
+					size="sm"
+					disabled={busy() || !props.ids.size}
+					onClick={() => void save()}
+				>
+					{busy() || error()
+						? submit()
+						: t("relations.addSelected", { count: String(props.ids.size) })}
+				</Button>
+			</div>
+		</section>
 	);
 }
