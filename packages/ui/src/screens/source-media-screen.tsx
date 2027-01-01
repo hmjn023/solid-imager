@@ -311,6 +311,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 								props.onOpenMediaDetail ? openMediaDetail : undefined
 							}
 							onPrepareMediaDetail={prepareMediaDetail}
+							onMerge={props.onMerge}
 							onBulkAction={props.onBulkAction}
 							onClearSelection={props.onClearSelection}
 							onClearSearch={
@@ -370,6 +371,7 @@ export function SourceMediaScreen(props: SourceMediaScreenProps) {
 					loadedCount={page().mediaResults().length}
 					selectedCount={props.selectedCount?.() ?? 0}
 					onSelectAll={props.onSelectAll}
+					onMerge={props.onMerge}
 					onBulkAction={props.onBulkAction}
 					onClearSelection={props.onClearSelection}
 					testId="bulk-actions-bar"

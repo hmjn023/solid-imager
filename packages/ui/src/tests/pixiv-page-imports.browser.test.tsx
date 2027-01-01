@@ -33,6 +33,8 @@ test("submits only the Pixiv pages still selected after toggling", async ({
 				imports={{
 					state: () => undefined,
 					add,
+					addBatch: vi.fn(),
+					pixivQueued: () => false,
 					clearCancelled: vi.fn(),
 					onConnected: async () => {},
 				}}

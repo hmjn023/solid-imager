@@ -1,7 +1,7 @@
 import { ReactiveSet } from "@solid-primitives/set";
 import { cn } from "../utils/cn";
 import { createRequest } from "../utils/create-request";
-import { t } from "@solid-imager/i18n";
+import { getLocale, t } from "@solid-imager/i18n";
 import { danbooruMediaUrlSchema } from "@solid-imager/core/danbooru";
 import { pixivImageUrlSchema } from "@solid-imager/core/external-viewer";
 import { getErrorMessage } from "@solid-imager/core/utils";
@@ -197,6 +197,12 @@ function ImportReviewCard(props: {
 		props.item.targetUrl ||
 		t("importReviewModal.untitledImport");
 	const author = () => getPendingImportPrimaryAuthor(props.item);
+	const projects = createMemo(() => {
+		const names = props.item.projects?.map((project) => project.name);
+		return names?.length
+			? new Intl.ListFormat(getLocale()).format(names)
+			: undefined;
+	});
 	const original = createMemo(() => parsePixivImageUrl(props.item.targetUrl));
 	const preview = createMemo(() => parsePixivImageUrl(props.item.previewUrl));
 	const animationId = createMemo(() => pixivAnimationId(props.item));
@@ -281,6 +287,16 @@ function ImportReviewCard(props: {
 						{title()}
 					</p>
 					<p class="truncate text-muted-foreground text-xs">{author()}</p>
+					<Show when={projects()}>
+						{(names) => (
+							<dl class="mt-1 flex min-w-0 gap-1 text-xs">
+								<dt class="shrink-0 text-muted-foreground">
+									{t("labels.projects")}
+								</dt>
+								<dd class="truncate">{names()}</dd>
+							</dl>
+						)}
+					</Show>
 				</CheckboxLabel>
 			</Checkbox>
 			<Dialog>
@@ -316,6 +332,16 @@ function ImportReviewCard(props: {
 									<p class="wrap-anywhere text-muted-foreground text-sm">
 										{name()}
 									</p>
+								)}
+							</Show>
+							<Show when={projects()}>
+								{(names) => (
+									<dl class="text-sm">
+										<dt class="text-muted-foreground">
+											{t("labels.projects")}
+										</dt>
+										<dd class="wrap-anywhere">{names()}</dd>
+									</dl>
 								)}
 							</Show>
 						</div>

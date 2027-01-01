@@ -1,3 +1,4 @@
+import { useImageMerge, type MergeOperations } from "../media/use-image-merge";
 import { useRenderedSearchState } from "../search/search-initial-state";
 import { t } from "@solid-imager/i18n";
 import type { Media } from "@solid-imager/core/media";
@@ -67,11 +68,23 @@ type SearchWorkspaceComponentProps = Pick<
 > & {
 	controller: SearchWorkspaceController;
 	operations: SearchBulkOperations;
+	mergeOperations: MergeOperations;
 };
 
 /** Connects the shared controller to the collection screen and its dialogs. */
 export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 	const { page, actions } = props.controller;
+	const merge = useImageMerge({
+		media: page.searchResults,
+		selected: actions.selection.selectedIds,
+		operations: props.mergeOperations,
+		listSources: props.operations.listSources,
+		onSaved: () => {
+			actions.clearSelection();
+			page.refreshSearchResults();
+		},
+		onOpen: props.onOpenMediaDetail,
+	});
 	// Keep dialogs mounted after the first use for close animations and focus restoration.
 	const dialogsRequested = createMemo(
 		(previous?: boolean) =>
@@ -82,7 +95,9 @@ export function SearchWorkspace(props: SearchWorkspaceComponentProps) {
 	);
 	return (
 		<>
+			{merge.dialog()}
 			<SearchScreen
+				onMerge={merge.action()}
 				enableVirtualization
 				ssrGuard
 				page={page}
@@ -126,6 +141,7 @@ export type SearchScreenProps = SearchWorkspaceProps & {
 	sourceSelectController?: SearchSourceSelectController;
 	isBulkSelectMode?: () => boolean;
 	isSelected?: (mediaId: string) => boolean;
+	onMerge?: () => void;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
 	onCopyMove?: (mediaId: string, mode: "copy" | "move") => void;
@@ -387,6 +403,7 @@ export function SearchScreen(props: SearchScreenProps) {
 							isSelected={props.isSelected}
 							mediaResults={page().searchResults}
 							mediaSourceId={() => undefined}
+							onMerge={props.onMerge}
 							onBulkAction={props.onBulkAction}
 							onClearSelection={props.onClearSelection}
 							onClearSearch={
@@ -451,6 +468,7 @@ export function SearchScreen(props: SearchScreenProps) {
 					loadedCount={page().searchResults().length}
 					selectedCount={props.selectedCount?.() ?? 0}
 					onSelectAll={props.onSelectAll}
+					onMerge={props.onMerge}
 					onBulkAction={props.onBulkAction}
 					onClearSelection={props.onClearSelection}
 					testId="search-bulk-actions-bar"
