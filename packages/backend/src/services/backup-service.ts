@@ -1,6 +1,10 @@
 import "@solid-imager/core/ark-config";
 import { exportRegions, restoreRegions } from "./region-backup";
-import type { Job } from "@solid-imager/core/jobs";
+import type {
+	Job,
+	SourceExportProvenanceFilter,
+	SourceExportScope,
+} from "@solid-imager/core/jobs";
 import { lockCurrentJob } from "../jobs/claim-guard";
 import {
 	invalidateLibraryReads,
@@ -16,8 +20,10 @@ import type { Readable, Writable } from "node:stream";
 import { finished, pipeline } from "node:stream/promises";
 import {
 	type MediaDumpItem,
+	type MediaSearchCursor,
 	mediaDumpItemSchema,
 } from "@solid-imager/core/media";
+import type { SearchGroup } from "@solid-imager/core/search";
 import { localConnectionSchema } from "@solid-imager/core/sources";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { lockTagNames, resolveTagNameRedirects } from "@solid-imager/db";
@@ -31,6 +37,7 @@ import {
 	type BackupMediaTagRow,
 } from "../db/backup-media-tags";
 import { getExecutor } from "../db/executor";
+import { MediaRepository } from "../db/repositories";
 import {
 	authors,
 	characterIps,
@@ -194,52 +201,169 @@ async function writeWithBackpressure(
 	});
 }
 
+const DUMP_BATCH_SIZE = 1000;
+
+function matchesProvenance(
+	source: string,
+	allowed: ReadonlySet<string> | undefined,
+): boolean {
+	return allowed === undefined || allowed.has(source);
+}
+
+function buildProvenanceSets(filter?: SourceExportProvenanceFilter): {
+	tags?: ReadonlySet<string>;
+	characters?: ReadonlySet<string>;
+	ips?: ReadonlySet<string>;
+} {
+	if (!filter) {
+		return {};
+	}
+	const fallback = filter.sources ? new Set(filter.sources) : undefined;
+	return {
+		tags: filter.tags ? new Set(filter.tags) : fallback,
+		characters: filter.characters ? new Set(filter.characters) : fallback,
+		ips: filter.ips ? new Set(filter.ips) : fallback,
+	};
+}
+
+async function findMediaDumpBatch(
+	where: {
+		mediaSourceId: string;
+		id?: { gt: string } | { in: string[] };
+	},
+	limit?: number,
+): Promise<MediaListQueryItem[]> {
+	return db.query.medias.findMany({
+		where,
+		...(limit !== undefined ? { limit } : {}),
+		with: {
+			generationInfo: true,
+			urls: true,
+			tags: { with: { tag: true } },
+			authors: {
+				with: { accounts: { orderBy: { createdAt: "asc", id: "asc" } } },
+			},
+			characters: {
+				with: {
+					character: { with: { ips: { columns: { name: true } } } },
+				},
+			},
+			ips: { with: { ip: true } },
+			projects: { with: { project: true } },
+		},
+		orderBy: { id: "asc" },
+	});
+}
+
+async function collectSearchMediaIds(
+	mediaSourceId: string,
+	condition: SearchGroup,
+): Promise<string[]> {
+	const matchedIds = new Set<string>();
+	let cursor: MediaSearchCursor | undefined;
+	const seenCursors = new Set<string>();
+
+	while (true) {
+		const page = await MediaRepository.search(mediaSourceId, {
+			condition,
+			sort: "date",
+			order: "asc",
+			pagination: "cursor",
+			limit: DUMP_BATCH_SIZE,
+			offset: 0,
+			...(cursor ? { cursor } : {}),
+		});
+		for (const item of page.media) {
+			matchedIds.add(item.id);
+		}
+		if (!page.nextCursor || page.media.length === 0) {
+			break;
+		}
+		const cursorKey = `${page.nextCursor.value ?? "null"}\0${page.nextCursor.id}`;
+		if (seenCursors.has(cursorKey)) {
+			throw new Error("Search export cursor did not advance");
+		}
+		seenCursors.add(cursorKey);
+		cursor = page.nextCursor;
+	}
+
+	return Array.from(matchedIds).sort();
+}
+
+async function* iterateMediaDumpBatchItems(
+	mediaList: MediaListQueryItem[],
+	transform: (mediaList: Partial<MediaListQueryItem>[]) => MediaDumpItem[],
+): AsyncGenerator<MediaDumpItem> {
+	if (mediaList.length === 0) {
+		return;
+	}
+	const archived = await exportRegions(mediaList.map((item) => item.id));
+	for (const item of transform(mediaList)) {
+		const archive = item.id ? archived.get(item.id) : undefined;
+		yield archive ? { ...item, ...archive } : item;
+	}
+}
+
+async function* iterateMediaDumpItemsByIds(
+	mediaSourceId: string,
+	mediaIds: string[],
+	transform: (mediaList: Partial<MediaListQueryItem>[]) => MediaDumpItem[],
+): AsyncGenerator<MediaDumpItem> {
+	const uniqueSortedIds = Array.from(new Set(mediaIds)).sort();
+	for (let i = 0; i < uniqueSortedIds.length; i += DUMP_BATCH_SIZE) {
+		const chunk = uniqueSortedIds.slice(i, i + DUMP_BATCH_SIZE);
+		const mediaList = await findMediaDumpBatch({
+			mediaSourceId,
+			id: { in: chunk },
+		});
+		yield* iterateMediaDumpBatchItems(mediaList, transform);
+	}
+}
+
 async function* iterateMediaDumpItems(
 	mediaSourceId: string,
 	transform: (mediaList: Partial<MediaListQueryItem>[]) => MediaDumpItem[],
+	scope?: SourceExportScope,
 ): AsyncGenerator<MediaDumpItem> {
-	const limit = 1000;
-	let lastId: string | null = null;
-	let hasMore = true;
+	if (!scope || scope.type === "all") {
+		let lastId: string | null = null;
+		let hasMore = true;
 
-	while (hasMore) {
-		const mediaList: MediaListQueryItem[] = await db.query.medias.findMany({
-			where: {
-				mediaSourceId,
-				...(lastId ? { id: { gt: lastId } } : {}),
-			},
-			limit,
-			with: {
-				generationInfo: true,
-				urls: true,
-				tags: { with: { tag: true } },
-				authors: {
-					with: { accounts: { orderBy: { createdAt: "asc", id: "asc" } } },
+		while (hasMore) {
+			const mediaList = await findMediaDumpBatch(
+				{
+					mediaSourceId,
+					...(lastId ? { id: { gt: lastId } } : {}),
 				},
-				characters: {
-					with: {
-						character: { with: { ips: { columns: { name: true } } } },
-					},
-				},
-				ips: { with: { ip: true } },
-				projects: { with: { project: true } },
-			},
-			orderBy: { id: "asc" },
-		});
+				DUMP_BATCH_SIZE,
+			);
 
-		if (mediaList.length < limit) {
-			hasMore = false;
-		}
-		lastId = mediaList.at(-1)?.id ?? lastId;
-
-		if (mediaList.length > 0) {
-			const archived = await exportRegions(mediaList.map((item) => item.id));
-			for (const item of transform(mediaList)) {
-				const archive = item.id ? archived.get(item.id) : undefined;
-				yield archive ? { ...item, ...archive } : item;
+			if (mediaList.length < DUMP_BATCH_SIZE) {
+				hasMore = false;
 			}
+			lastId = mediaList.at(-1)?.id ?? lastId;
+
+			yield* iterateMediaDumpBatchItems(mediaList, transform);
 		}
+		return;
 	}
+
+	if (scope.type === "mediaIds") {
+		yield* iterateMediaDumpItemsByIds(mediaSourceId, scope.mediaIds, transform);
+		return;
+	}
+
+	if (scope.type === "search") {
+		const matchedIds = await collectSearchMediaIds(
+			mediaSourceId,
+			scope.condition,
+		);
+		yield* iterateMediaDumpItemsByIds(mediaSourceId, matchedIds, transform);
+		return;
+	}
+
+	const exhaustive: never = scope;
+	throw new Error(`Unsupported export scope: ${String(exhaustive)}`);
 }
 
 async function writeNdjsonDump(
@@ -247,6 +371,7 @@ async function writeNdjsonDump(
 	outputPath: string,
 	imagePathsPath: string,
 	transform: (mediaList: Partial<MediaListQueryItem>[]) => MediaDumpItem[],
+	scope?: SourceExportScope,
 ): Promise<void> {
 	const output = createWriteStream(outputPath);
 	const imagePaths = createWriteStream(imagePathsPath);
@@ -257,7 +382,11 @@ async function writeNdjsonDump(
 	output.on("error", onOutputError);
 	imagePaths.on("error", onOutputError);
 	try {
-		for await (const item of iterateMediaDumpItems(mediaSourceId, transform)) {
+		for await (const item of iterateMediaDumpItems(
+			mediaSourceId,
+			transform,
+			scope,
+		)) {
 			if (streamError) {
 				throw streamError;
 			}
@@ -945,18 +1074,6 @@ export const BackupService = {
 									ipId,
 									source: "restored",
 								});
-
-								// Also ensure this IP is linked to the media (prevent duplicates)
-								const key = `${mediaId}:${ipId}`;
-								if (!seenMediaIps.has(key)) {
-									mediaIpsData.push({
-										mediaId,
-										ipId,
-										confidence: c.confidence ?? null, // Use character's confidence as fallback
-										source: "character_link",
-									});
-									seenMediaIps.add(key);
-								}
 							}
 						}
 					}
@@ -1221,7 +1338,12 @@ export const BackupService = {
 	async createDump(
 		mediaSourceId: string,
 		mode: "ndjson" | "tar" = "ndjson",
-		options?: { includeImages: boolean; jobId?: string },
+		options?: {
+			includeImages?: boolean;
+			jobId?: string;
+			scope?: SourceExportScope;
+			provenance?: SourceExportProvenanceFilter;
+		},
 	) {
 		// 1. Fetch Media Source Info (needed for Driver)
 		const mediaSource = await db.query.mediaSources.findFirst({
@@ -1232,6 +1354,9 @@ export const BackupService = {
 			throw new Error("Media Source not found");
 		}
 
+		const transform = (list: Partial<MediaListQueryItem>[]) =>
+			this._transformMediaList(list, options?.provenance);
+
 		if (mode === "ndjson") {
 			const { PassThrough } = await import("node:stream");
 			const passThrough = new PassThrough();
@@ -1240,7 +1365,8 @@ export const BackupService = {
 				try {
 					for await (const item of iterateMediaDumpItems(
 						mediaSourceId,
-						(item) => this._transformMediaList(item),
+						transform,
+						options?.scope,
 					)) {
 						await writeWithBackpressure(
 							passThrough,
@@ -1284,7 +1410,8 @@ export const BackupService = {
 						mediaSourceId,
 						ndjsonPath,
 						imagePathsPath,
-						(item) => this._transformMediaList(item),
+						transform,
+						options?.scope,
 					);
 
 					const ndjsonStats = await fs.stat(ndjsonPath);
@@ -1295,7 +1422,7 @@ export const BackupService = {
 						ndjsonStats,
 					);
 
-					const includeImages = options?.includeImages ?? true;
+					const includeImages = options?.includeImages ?? false;
 					if (includeImages) {
 						// Keep the mode explicit even for an empty source.
 						archive.entry({ name: "images/", type: "directory" });
@@ -1333,20 +1460,24 @@ export const BackupService = {
 	// Helper to transform media list to dump format
 	_transformMediaList(
 		mediaList: Partial<MediaListQueryItem>[],
+		provenanceFilter?: SourceExportProvenanceFilter,
 	): MediaDumpItem[] {
+		const allowed = buildProvenanceSets(provenanceFilter);
 		return mediaList.map((media) => {
 			// Extract tags
-			const simpleTags = (media.tags || []).map((mt) => ({
-				name: mt.tag?.name || "",
-				type:
-					mt.tagType === "positive"
-						? ("positive" as const)
-						: mt.tagType === "negative"
-							? ("negative" as const)
-							: undefined,
-				confidence: mt.confidence ?? null,
-				source: mt.source || "",
-			}));
+			const simpleTags = (media.tags || [])
+				.filter((mt) => matchesProvenance(mt.source || "", allowed.tags))
+				.map((mt) => ({
+					name: mt.tag?.name || "",
+					type:
+						mt.tagType === "positive"
+							? ("positive" as const)
+							: mt.tagType === "negative"
+								? ("negative" as const)
+								: undefined,
+					confidence: mt.confidence ?? null,
+					source: mt.source || "",
+				}));
 
 			// Extract authors
 			const simpleAuthors = (media.authors || []).map((author) => {
@@ -1372,22 +1503,26 @@ export const BackupService = {
 			});
 
 			// Extract characters
-			const simpleCharacters = (media.characters || []).map((mc) => ({
-				name: mc.character?.name || "",
-				description: mc.character?.description ?? null,
-				confidence: mc.confidence ?? null,
-				linkedIps:
-					mc.character?.ips?.map((ip) => ip.name).filter(Boolean) ?? [],
-				source: mc.source || "",
-			}));
+			const simpleCharacters = (media.characters || [])
+				.filter((mc) => matchesProvenance(mc.source || "", allowed.characters))
+				.map((mc) => ({
+					name: mc.character?.name || "",
+					description: mc.character?.description ?? null,
+					confidence: mc.confidence ?? null,
+					linkedIps:
+						mc.character?.ips?.map((ip) => ip.name).filter(Boolean) ?? [],
+					source: mc.source || "",
+				}));
 
 			// Extract IPs
-			const simpleIps = (media.ips || []).map((mi) => ({
-				name: mi.ip?.name || "",
-				description: mi.ip?.description ?? null,
-				confidence: mi.confidence ?? null,
-				source: mi.source || "",
-			}));
+			const simpleIps = (media.ips || [])
+				.filter((mi) => matchesProvenance(mi.source || "", allowed.ips))
+				.map((mi) => ({
+					name: mi.ip?.name || "",
+					description: mi.ip?.description ?? null,
+					confidence: mi.confidence ?? null,
+					source: mi.source || "",
+				}));
 
 			// Extract Projects
 			const simpleProjects = (media.projects || []).map((mp) => ({
