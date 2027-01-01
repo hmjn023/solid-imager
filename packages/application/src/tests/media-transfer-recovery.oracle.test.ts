@@ -316,11 +316,11 @@ function fixture(sourcePath: string, targetPath: string, collision: boolean) {
 	const projects: Pick<IProjectRepository, "findByMediaId"> = {
 		findByMediaId: async () => [],
 	};
-	const characters: Pick<CharacterRepository, "findByMediaId"> = {
-		findByMediaId: async () => [],
+	const characters: Pick<CharacterRepository, "getMediaCharacters"> = {
+		getMediaCharacters: async () => [],
 	};
-	const ips: Pick<IIpRepository, "findByMediaId"> = {
-		findByMediaId: async () => [],
+	const ips: Pick<IIpRepository, "getMediaIps"> = {
+		getMediaIps: async () => [],
 	};
 	const transfer = new MediaTransferService(
 		repository,

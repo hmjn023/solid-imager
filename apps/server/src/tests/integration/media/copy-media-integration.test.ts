@@ -221,14 +221,22 @@ describe("MediaService - Copy Media Integration", () => {
 			.insert(characterIps)
 			.values({ characterId: character.id, ipId: ip.id, source: "manual" });
 
-		// Link Metadata to Source Media
+		// Link Metadata to Source Media with explicit provenance and confidence
 		await db
 			.insert(mediaProjects)
 			.values({ mediaId: sourceMedia.id, projectId: project.id });
-		await db.insert(mediaIps).values({ mediaId: sourceMedia.id, ipId: ip.id });
-		await db
-			.insert(mediaCharacters)
-			.values({ mediaId: sourceMedia.id, characterId: character.id });
+		await db.insert(mediaIps).values({
+			mediaId: sourceMedia.id,
+			ipId: ip.id,
+			source: "danbooru",
+			confidence: 0.75,
+		});
+		await db.insert(mediaCharacters).values({
+			mediaId: sourceMedia.id,
+			characterId: character.id,
+			source: "AI",
+			confidence: 0.6,
+		});
 
 		// 2. Execute Copy
 		const result = await MediaService.copyMedia(sourceMedia.id, targetSourceId);
@@ -246,21 +254,25 @@ describe("MediaService - Copy Media Integration", () => {
 		expect(linkedProjects).toHaveLength(1);
 		expect(linkedProjects[0].projectId).toBe(project.id);
 
-		// Check IPs
+		// Check IPs preserve source and confidence
 		const linkedIps = await db
 			.select()
 			.from(mediaIps)
 			.where(eq(mediaIps.mediaId, newMediaId));
 		expect(linkedIps).toHaveLength(1);
 		expect(linkedIps[0].ipId).toBe(ip.id);
+		expect(linkedIps[0].source).toBe("danbooru");
+		expect(linkedIps[0].confidence).toBeCloseTo(0.75, 5);
 
-		// Check Characters
+		// Check Characters preserve source and confidence
 		const linkedCharacters = await db
 			.select()
 			.from(mediaCharacters)
 			.where(eq(mediaCharacters.mediaId, newMediaId));
 		expect(linkedCharacters).toHaveLength(1);
 		expect(linkedCharacters[0].characterId).toBe(character.id);
+		expect(linkedCharacters[0].source).toBe("AI");
+		expect(linkedCharacters[0].confidence).toBeCloseTo(0.6, 5);
 	});
 
 	it.each(["copyMedia", "moveMedia"] as const)(

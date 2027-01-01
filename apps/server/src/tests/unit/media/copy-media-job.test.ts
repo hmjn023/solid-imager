@@ -96,10 +96,12 @@ describe("Reproduction: Copy Media Job Type", () => {
 		} as any;
 		const mockCharRepo = {
 			findByMediaId: vi.fn().mockResolvedValue([]),
+			getMediaCharacters: vi.fn().mockResolvedValue([]),
 			addToMediaBulk: vi.fn(),
 		} as any;
 		const mockIpRepo = {
 			findByMediaId: vi.fn().mockResolvedValue([]),
+			getMediaIps: vi.fn().mockResolvedValue([]),
 			addMediaBulk: vi.fn(),
 		} as any;
 

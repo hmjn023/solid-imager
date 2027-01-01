@@ -9,9 +9,16 @@ import {
 	ResourceNotFoundError,
 	UnexpectedError,
 } from "@solid-imager/core/errors";
+import {
+	DEFAULT_PROVENANCE,
+	dedupeByProvenance,
+	normalizeProvenance,
+	shouldOverwriteProvenance,
+} from "@solid-imager/core/shared";
 import { and, eq, type InferSelectModel, inArray, sql } from "drizzle-orm";
 import { characterIps, characters, ips, mediaCharacters } from "../schema";
 import type { DrizzleExecutor } from "../types";
+import { provenanceOverwriteSql } from "./provenance";
 
 export function createCharacterRepository(
 	getExecutor: (tx?: unknown) => DrizzleExecutor,
@@ -98,13 +105,14 @@ export function createCharacterRepository(
 					.returning();
 
 				if (ipIds && ipIds.length > 0) {
+					const normalizedSource = normalizeProvenance(character.source);
 					await client
 						.insert(characterIps)
 						.values(
 							ipIds.map((ipId) => ({
 								characterId: insertedChar.id,
 								ipId,
-								source: character.source || "manual",
+								source: normalizedSource,
 							})),
 						)
 						.onConflictDoNothing();
@@ -216,7 +224,7 @@ export function createCharacterRepository(
 		},
 
 		async updateIpsBulk(
-			updates: Array<{ id: string; ipIds: string[] }>,
+			updates: Array<{ id: string; ipIds: string[]; source?: string }>,
 			source?: string,
 			tx?: unknown,
 		): Promise<void> {
@@ -225,34 +233,43 @@ export function createCharacterRepository(
 			}
 			try {
 				const client = getExecutor(tx);
-				const characterIds = updates.map((u) => u.id);
+				const defaultSource = normalizeProvenance(source);
 
-				// Delete all existing IP links for these characters
-				await client
-					.delete(characterIps)
-					.where(inArray(characterIps.characterId, characterIds));
-
-				// Build and insert all new IP links in bulk
-				const allIpLinks: Array<{
+				const rawIpLinks: Array<{
 					characterId: string;
 					ipId: string;
 					source: string;
 				}> = [];
-				for (const { id, ipIds } of updates) {
+				for (const { id, ipIds, source: itemSource } of updates) {
+					const resolvedSource = normalizeProvenance(
+						itemSource ?? defaultSource,
+					);
 					for (const ipId of ipIds) {
-						allIpLinks.push({
+						rawIpLinks.push({
 							characterId: id,
 							ipId,
-							source: source || "manual",
+							source: resolvedSource,
 						});
 					}
 				}
+
+				const allIpLinks = dedupeByProvenance(
+					rawIpLinks,
+					(link) => `${link.characterId}\0${link.ipId}`,
+					(link) => link.source,
+				);
 
 				if (allIpLinks.length > 0) {
 					await client
 						.insert(characterIps)
 						.values(allIpLinks)
-						.onConflictDoNothing();
+						.onConflictDoUpdate({
+							target: [characterIps.characterId, characterIps.ipId],
+							set: {
+								source: sql`excluded.source`,
+							},
+							setWhere: provenanceOverwriteSql(characterIps.source),
+						});
 				}
 			} catch (error) {
 				throw new UnexpectedError("Failed to bulk update character IPs", error);
@@ -341,24 +358,12 @@ export function createCharacterRepository(
 			mediaId: string,
 			characterId: string,
 			confidence?: number,
-			source = "manual",
+			source = DEFAULT_PROVENANCE,
 			tx?: unknown,
 		): Promise<void> {
 			try {
 				const client = getExecutor(tx);
-
-				let sourceUpdateSql = sql`excluded.source`;
-				let confidenceUpdateSql = sql`excluded.confidence`;
-
-				if (source === "AI") {
-					// Only update if current is 'AI'
-					sourceUpdateSql = sql`CASE WHEN media_characters.source = 'AI' THEN excluded.source ELSE media_characters.source END`;
-					confidenceUpdateSql = sql`CASE WHEN media_characters.source = 'AI' THEN excluded.confidence ELSE media_characters.confidence END`;
-				} else if (source === "manual") {
-					// Update if current is 'AI' or 'manual'.
-					sourceUpdateSql = sql`CASE WHEN media_characters.source IN ('AI', 'manual') THEN excluded.source ELSE media_characters.source END`;
-					confidenceUpdateSql = sql`CASE WHEN media_characters.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_characters.confidence END`;
-				}
+				const normalizedSource = normalizeProvenance(source);
 
 				await client
 					.insert(mediaCharacters)
@@ -366,14 +371,15 @@ export function createCharacterRepository(
 						mediaId,
 						characterId,
 						confidence: confidence ?? null,
-						source,
+						source: normalizedSource,
 					})
 					.onConflictDoUpdate({
 						target: [mediaCharacters.mediaId, mediaCharacters.characterId],
 						set: {
-							confidence: confidenceUpdateSql,
-							source: sourceUpdateSql,
+							confidence: sql`excluded.confidence`,
+							source: sql`excluded.source`,
 						},
+						setWhere: provenanceOverwriteSql(mediaCharacters.source),
 					});
 			} catch (error: unknown) {
 				throw new UnexpectedError(
@@ -408,8 +414,8 @@ export function createCharacterRepository(
 
 		async addToMediaBulk(
 			mediaId: string,
-			charactersData: { id: string; confidence?: number }[],
-			source = "manual",
+			charactersData: { id: string; confidence?: number; source?: string }[],
+			source = DEFAULT_PROVENANCE,
 			tx?: unknown,
 		): Promise<void> {
 			const client = getExecutor(tx);
@@ -417,34 +423,29 @@ export function createCharacterRepository(
 				return;
 			}
 
-			let sourceUpdateSql = sql`excluded.source`;
-			let confidenceUpdateSql = sql`excluded.confidence`;
-
-			if (source === "AI") {
-				sourceUpdateSql = sql`CASE WHEN media_characters.source = 'AI' THEN excluded.source ELSE media_characters.source END`;
-				confidenceUpdateSql = sql`CASE WHEN media_characters.source = 'AI' THEN excluded.confidence ELSE media_characters.confidence END`;
-			} else if (source === "manual") {
-				sourceUpdateSql = sql`CASE WHEN media_characters.source IN ('AI', 'manual') THEN excluded.source ELSE media_characters.source END`;
-				confidenceUpdateSql = sql`CASE WHEN media_characters.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_characters.confidence END`;
-			}
+			const defaultSource = normalizeProvenance(source);
+			const rows = dedupeByProvenance(
+				charactersData.map((char) => ({
+					mediaId,
+					characterId: char.id,
+					confidence: char.confidence ?? null,
+					source: normalizeProvenance(char.source ?? defaultSource),
+				})),
+				(row) => row.characterId,
+				(row) => row.source,
+			);
 
 			try {
 				await client
 					.insert(mediaCharacters)
-					.values(
-						charactersData.map((char) => ({
-							mediaId,
-							characterId: char.id,
-							confidence: char.confidence ?? null,
-							source,
-						})),
-					)
+					.values(rows)
 					.onConflictDoUpdate({
 						target: [mediaCharacters.mediaId, mediaCharacters.characterId],
 						set: {
-							confidence: confidenceUpdateSql,
-							source: sourceUpdateSql,
+							confidence: sql`excluded.confidence`,
+							source: sql`excluded.source`,
 						},
+						setWhere: provenanceOverwriteSql(mediaCharacters.source),
 					});
 			} catch (error) {
 				throw new UnexpectedError(
@@ -455,7 +456,11 @@ export function createCharacterRepository(
 		},
 
 		async findOrCreateBulk(
-			charactersData: Array<{ name: string; ipIds?: string[] }>,
+			charactersData: Array<{
+				name: string;
+				ipIds?: string[];
+				source?: string;
+			}>,
 			source?: string,
 			tx?: unknown,
 		): Promise<Character[]> {
@@ -463,20 +468,37 @@ export function createCharacterRepository(
 				return [];
 			}
 			const client = getExecutor(tx);
-			const names = [
-				...new Set(
-					charactersData.map((c) => c.name.trim()).filter((n) => n.length > 0),
-				),
-			];
+			const defaultSource = normalizeProvenance(source);
 
-			// Insert/update characters — ON CONFLICT DO UPDATE ensures RETURNING
-			// gets both new and existing records in one query.
+			const initialSources = new Map<string, string>();
+			for (const charData of charactersData) {
+				const trimmedName = charData.name.trim();
+				if (trimmedName.length === 0) continue;
+				const charSource = normalizeProvenance(
+					charData.source ?? defaultSource,
+				);
+				const existingSource = initialSources.get(trimmedName);
+				if (
+					!existingSource ||
+					shouldOverwriteProvenance(existingSource, charSource)
+				) {
+					initialSources.set(trimmedName, charSource);
+				}
+			}
+
+			const names = [...initialSources.keys()];
+			if (names.length === 0) {
+				return [];
+			}
+
+			// ON CONFLICT DO UPDATE with name=excluded.name returns both new and existing
+			// records in one query without clobbering existing master characters.source.
 			const insertedRows = await client
 				.insert(characters)
 				.values(
 					names.map((name) => ({
 						name,
-						source: source || "manual",
+						source: initialSources.get(name) ?? defaultSource,
 						description: "",
 					})),
 				)
@@ -487,42 +509,58 @@ export function createCharacterRepository(
 				.returning();
 
 			const characterIds = insertedRows.map((r) => r.id);
+			const idByName = new Map(insertedRows.map((r) => [r.name, r.id]));
 
-			// Fetch all characters with their IPs using the returned IDs
-			const results = await client.query.characters.findMany({
-				where: { id: { in: characterIds } },
-				with: {
-					ips: true,
-				},
-			});
-
-			// Build IP link insertions in bulk
-			const ipLinks: Array<{
+			// Build and upsert IP links before re-fetching characters so returned ips are up to date.
+			const rawIpLinks: Array<{
 				characterId: string;
 				ipId: string;
 				source: string;
 			}> = [];
-			const resultsByName = new Map(results.map((c) => [c.name, c]));
 			for (const charData of charactersData) {
+				const trimmedName = charData.name.trim();
 				if (charData.ipIds && charData.ipIds.length > 0) {
-					const char = resultsByName.get(charData.name);
-					if (char) {
+					const charId = idByName.get(trimmedName);
+					if (charId) {
+						const linkSource = normalizeProvenance(
+							charData.source ?? defaultSource,
+						);
 						for (const ipId of charData.ipIds) {
-							ipLinks.push({
-								characterId: char.id,
+							rawIpLinks.push({
+								characterId: charId,
 								ipId,
-								source: source || "manual",
+								source: linkSource,
 							});
 						}
 					}
 				}
 			}
 
+			const ipLinks = dedupeByProvenance(
+				rawIpLinks,
+				(link) => `${link.characterId}\0${link.ipId}`,
+				(link) => link.source,
+			);
+
 			if (ipLinks.length > 0) {
-				await client.insert(characterIps).values(ipLinks).onConflictDoNothing();
+				await client
+					.insert(characterIps)
+					.values(ipLinks)
+					.onConflictDoUpdate({
+						target: [characterIps.characterId, characterIps.ipId],
+						set: {
+							source: sql`excluded.source`,
+						},
+						setWhere: provenanceOverwriteSql(characterIps.source),
+					});
 			}
 
-			return results;
+			return await client.query.characters.findMany({
+				where: { id: { in: characterIds } },
+				with: {
+					ips: true,
+				},
+			});
 		},
 	};
 }

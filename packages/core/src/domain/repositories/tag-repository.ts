@@ -32,6 +32,7 @@ export type TagRepository = {
 			type: "positive" | "negative";
 			confidence?: number;
 			attribute?: string;
+			source?: string;
 		}[],
 		source?: string,
 		tx?: Transaction,

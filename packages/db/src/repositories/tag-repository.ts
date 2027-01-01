@@ -10,9 +10,17 @@ import type {
 	TagRepository as TagRepositoryDef,
 	UpdateTag,
 } from "@solid-imager/core/tags";
+import {
+	DEFAULT_PROVENANCE,
+	dedupeByProvenance,
+	getProvenanceRank,
+	normalizeProvenance,
+	shouldOverwriteProvenance,
+} from "@solid-imager/core/shared";
 import { eq, type InferSelectModel, inArray, sql } from "drizzle-orm";
 import { mediaTags, tagNameRedirects, tags } from "../schema";
 import type { DrizzleExecutor } from "../types";
+import { provenanceOverwriteSql } from "./provenance";
 import { lockTagNames, resolveTagNameRedirects } from "./tag-migration";
 
 type DbTag = InferSelectModel<typeof tags>;
@@ -90,29 +98,64 @@ async function resolveAssignments(
 ) {
 	const all = lists.flat();
 	if (!all.length) return lists.map(() => []);
+	const defaultSource = normalizeProvenance(source);
 	await lockTagNames(exec, true);
 	const redirects = await resolveTagNameRedirects(
 		exec,
 		all.map((t) => t.name),
 	);
 	const resolved = lists.map((tagsToInsert) => {
-		const assignments = new Map<string, (typeof tagsToInsert)[number]>();
+		const assignments = new Map<
+			string,
+			{
+				item: (typeof tagsToInsert)[number] & { source: string };
+				exact: boolean;
+			}
+		>();
 		for (const tag of tagsToInsert) {
 			const name = redirects.get(tag.name)?.name ?? tag.name;
+			const exact = name === tag.name;
+			const itemSource = normalizeProvenance(tag.source ?? defaultSource);
 			const key = `${tag.type}:${name}`;
-			if (name === tag.name || !assignments.has(key)) {
-				assignments.set(key, { ...tag, name });
+			const existing = assignments.get(key);
+			if (!existing) {
+				assignments.set(key, {
+					item: { ...tag, name, source: itemSource },
+					exact,
+				});
+				continue;
+			}
+			const existingRank = getProvenanceRank(existing.item.source);
+			const incomingRank = getProvenanceRank(itemSource);
+			if (
+				incomingRank > existingRank ||
+				(incomingRank === existingRank && (exact || !existing.exact))
+			) {
+				assignments.set(key, {
+					item: { ...tag, name, source: itemSource },
+					exact,
+				});
 			}
 		}
-		return [...assignments.values()];
+		return [...assignments.values()].map((entry) => entry.item);
 	});
 	const tagAttributes = new Map<string, string | null>();
+	const tagInitialSources = new Map<string, string>();
 	for (const list of resolved) {
 		// Within an image the last attribute wins. Across images retain the first non-null value, as sequential upserts do.
 		for (const [name, attribute] of new Map(
 			list.map((tag) => [tag.name, tag.attribute ?? null]),
 		))
 			tagAttributes.set(name, tagAttributes.get(name) ?? attribute);
+		for (const tag of list) {
+			const existingSource = tagInitialSources.get(tag.name);
+			if (
+				!existingSource ||
+				shouldOverwriteProvenance(existingSource, tag.source)
+			) {
+				tagInitialSources.set(tag.name, tag.source);
+			}
+		}
 	}
 	const uniqueTagNames = [...tagAttributes.keys()].sort(compareTagNames);
 
@@ -121,7 +164,7 @@ async function resolveAssignments(
 		.values(
 			uniqueTagNames.map((name) => ({
 				name,
-				source,
+				source: tagInitialSources.get(name) ?? defaultSource,
 				attribute: tagAttributes.get(name) ?? null,
 			})),
 		)
@@ -147,6 +190,7 @@ async function resolveAssignments(
 				tagId: foundTag.id,
 				tagType: tagToInsert.type,
 				confidence: tagToInsert.confidence ?? null,
+				source: tagToInsert.source,
 			};
 		}),
 	);
@@ -162,36 +206,29 @@ async function insertMediaTags(
 		items.map((item) => item.tags),
 		source,
 	);
-	const mediaTagsToInsert = assignments
-		.flatMap((list, index) =>
-			list.map((item) => ({ ...item, mediaId: items[index].mediaId, source })),
-		)
-		.sort(
-			(a, b) =>
-				compareTagNames(a.tagId, b.tagId) ||
-				compareTagNames(a.mediaId, b.mediaId),
-		);
+	const mediaTagsToInsert = dedupeByProvenance(
+		assignments.flatMap((list, index) =>
+			list.map((item) => ({ ...item, mediaId: items[index].mediaId })),
+		),
+		(item) => `${item.mediaId}\0${item.tagId}\0${item.tagType}`,
+		(item) => item.source,
+	).sort(
+		(a, b) =>
+			compareTagNames(a.tagId, b.tagId) ||
+			compareTagNames(a.mediaId, b.mediaId) ||
+			compareTagNames(a.tagType, b.tagType),
+	);
 	if (mediaTagsToInsert.length > 0) {
-		let sourceUpdateSql = sql`excluded.source`;
-		let confidenceUpdateSql = sql`excluded.confidence`;
-
-		if (source === "AI") {
-			sourceUpdateSql = sql`CASE WHEN media_tags.source = 'AI' THEN excluded.source ELSE media_tags.source END`;
-			confidenceUpdateSql = sql`CASE WHEN media_tags.source = 'AI' THEN excluded.confidence ELSE media_tags.confidence END`;
-		} else if (source === "manual") {
-			sourceUpdateSql = sql`CASE WHEN media_tags.source IN ('AI', 'manual') THEN excluded.source ELSE media_tags.source END`;
-			confidenceUpdateSql = sql`CASE WHEN media_tags.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_tags.confidence END`;
-		}
-
 		await exec
 			.insert(mediaTags)
 			.values(mediaTagsToInsert)
 			.onConflictDoUpdate({
 				target: [mediaTags.mediaId, mediaTags.tagId, mediaTags.tagType],
 				set: {
-					confidence: confidenceUpdateSql,
-					source: sourceUpdateSql,
+					confidence: sql`excluded.confidence`,
+					source: sql`excluded.source`,
 				},
+				setWhere: provenanceOverwriteSql(mediaTags.source),
 			});
 	}
 }
@@ -362,8 +399,9 @@ export function createTagRepository(
 				type: "positive" | "negative";
 				confidence?: number;
 				attribute?: string;
+				source?: string;
 			}[],
-			source = "manual",
+			source = DEFAULT_PROVENANCE,
 			tx?: unknown,
 		): Promise<void> {
 			try {
@@ -372,7 +410,7 @@ export function createTagRepository(
 					await insertMediaTags(
 						exec,
 						[{ mediaId, tags: tagsToInsert }],
-						source,
+						normalizeProvenance(source),
 					);
 				};
 

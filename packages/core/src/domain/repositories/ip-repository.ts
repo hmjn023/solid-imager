@@ -26,7 +26,7 @@ export type IIpRepository = {
 	removeMedia(mediaId: string, ipId: string, tx?: Transaction): Promise<void>;
 	addMediaBulk(
 		mediaId: string,
-		ipsData: { id: string; confidence?: number }[],
+		ipsData: { id: string; confidence?: number; source?: string }[],
 		source?: string,
 		tx?: Transaction,
 	): Promise<void>;

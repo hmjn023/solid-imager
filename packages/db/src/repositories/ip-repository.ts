@@ -9,9 +9,15 @@ import type {
 	UpdateIp,
 	IIpRepository,
 } from "@solid-imager/core/ips";
+import {
+	DEFAULT_PROVENANCE,
+	dedupeByProvenance,
+	normalizeProvenance,
+} from "@solid-imager/core/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { ips, mediaIps } from "../schema";
 import type { DrizzleExecutor } from "../types";
+import { provenanceOverwriteSql } from "./provenance";
 
 const mapIp = (dbIp: typeof ips.$inferSelect): Ip => ({
 	id: dbIp.id,
@@ -66,13 +72,14 @@ export function createIpRepository(
 			const uniqueNames = [...new Set(names)].filter((n) => n.length > 0);
 			const client = getExecutor(tx);
 
+			const normalizedSource = normalizeProvenance(source);
 			// Insert missing IPs (ON CONFLICT DO NOTHING skips existing ones via unique constraint)
 			await client
 				.insert(ips)
 				.values(
 					uniqueNames.map((name) => ({
 						name,
-						source: source || "manual",
+						source: normalizedSource,
 						description: "",
 					})),
 				)
@@ -197,21 +204,11 @@ export function createIpRepository(
 			mediaId: string,
 			ipId: string,
 			confidence?: number,
-			source = "manual",
+			source = DEFAULT_PROVENANCE,
 			tx?: unknown,
 		): Promise<void> {
 			const client = getExecutor(tx);
-
-			let sourceUpdateSql = sql`excluded.source`;
-			let confidenceUpdateSql = sql`excluded.confidence`;
-
-			if (source === "AI") {
-				sourceUpdateSql = sql`CASE WHEN media_ips.source = 'AI' THEN excluded.source ELSE media_ips.source END`;
-				confidenceUpdateSql = sql`CASE WHEN media_ips.source = 'AI' THEN excluded.confidence ELSE media_ips.confidence END`;
-			} else if (source === "manual") {
-				sourceUpdateSql = sql`CASE WHEN media_ips.source IN ('AI', 'manual') THEN excluded.source ELSE media_ips.source END`;
-				confidenceUpdateSql = sql`CASE WHEN media_ips.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_ips.confidence END`;
-			}
+			const normalizedSource = normalizeProvenance(source);
 
 			await client
 				.insert(mediaIps)
@@ -219,14 +216,15 @@ export function createIpRepository(
 					mediaId,
 					ipId,
 					confidence: confidence ?? null,
-					source,
+					source: normalizedSource,
 				})
 				.onConflictDoUpdate({
 					target: [mediaIps.mediaId, mediaIps.ipId],
 					set: {
-						confidence: confidenceUpdateSql,
-						source: sourceUpdateSql,
+						confidence: sql`excluded.confidence`,
+						source: sql`excluded.source`,
 					},
+					setWhere: provenanceOverwriteSql(mediaIps.source),
 				});
 		},
 
@@ -248,8 +246,8 @@ export function createIpRepository(
 
 		async addMediaBulk(
 			mediaId: string,
-			ipsData: { id: string; confidence?: number }[],
-			source = "manual",
+			ipsData: { id: string; confidence?: number; source?: string }[],
+			source = DEFAULT_PROVENANCE,
 			tx?: unknown,
 		): Promise<void> {
 			const client = getExecutor(tx);
@@ -257,33 +255,28 @@ export function createIpRepository(
 				return;
 			}
 
-			let sourceUpdateSql = sql`excluded.source`;
-			let confidenceUpdateSql = sql`excluded.confidence`;
-
-			if (source === "AI") {
-				sourceUpdateSql = sql`CASE WHEN media_ips.source = 'AI' THEN excluded.source ELSE media_ips.source END`;
-				confidenceUpdateSql = sql`CASE WHEN media_ips.source = 'AI' THEN excluded.confidence ELSE media_ips.confidence END`;
-			} else if (source === "manual") {
-				sourceUpdateSql = sql`CASE WHEN media_ips.source IN ('AI', 'manual') THEN excluded.source ELSE media_ips.source END`;
-				confidenceUpdateSql = sql`CASE WHEN media_ips.source IN ('AI', 'manual') THEN excluded.confidence ELSE media_ips.confidence END`;
-			}
+			const defaultSource = normalizeProvenance(source);
+			const rows = dedupeByProvenance(
+				ipsData.map((data) => ({
+					mediaId,
+					ipId: data.id,
+					confidence: data.confidence ?? null,
+					source: normalizeProvenance(data.source ?? defaultSource),
+				})),
+				(row) => row.ipId,
+				(row) => row.source,
+			);
 
 			await client
 				.insert(mediaIps)
-				.values(
-					ipsData.map((data) => ({
-						mediaId,
-						ipId: data.id,
-						confidence: data.confidence ?? null,
-						source,
-					})),
-				)
+				.values(rows)
 				.onConflictDoUpdate({
 					target: [mediaIps.mediaId, mediaIps.ipId],
 					set: {
-						confidence: confidenceUpdateSql,
-						source: sourceUpdateSql,
+						confidence: sql`excluded.confidence`,
+						source: sql`excluded.source`,
 					},
+					setWhere: provenanceOverwriteSql(mediaIps.source),
 				});
 		},
 	};
