@@ -4,6 +4,7 @@ import {
 	isManualProvenance,
 	PROVENANCE,
 } from "@solid-imager/core/shared";
+import { canonicalTagName } from "@solid-imager/core/tags";
 import { provenanceOverwriteSql, type DrizzleExecutor } from "@solid-imager/db";
 import {
 	characterIpReconciliationPosts as checkpoints,
@@ -149,9 +150,13 @@ async function planCharacterIpsReconciliation(
 		};
 	}
 
-	const allCharacters = await db
+	const characterRows = await db
 		.select({ id: characters.id, name: characters.name })
 		.from(characters);
+	const allCharacters = characterRows.map(({ id, name }) => ({
+		id,
+		canonicalName: canonicalTagName(name),
+	}));
 
 	if (allCharacters.length === 0) {
 		return {
@@ -165,7 +170,9 @@ async function planCharacterIpsReconciliation(
 	}
 
 	const dictionaryIpsByChar = new Map<string, Set<string>>();
-	const characterNames = [...new Set(allCharacters.map((c) => c.name))];
+	const characterNames = [
+		...new Set(allCharacters.map((c) => c.canonicalName)),
+	];
 	for (const chunk of chunkItems(characterNames)) {
 		const dictRows = await db
 			.select({
@@ -192,7 +199,7 @@ async function planCharacterIpsReconciliation(
 		Array<{ ipId: string; ipName: string; source: string }>
 	>();
 	const matchedCharacterIds = allCharacters
-		.filter((c) => dictionaryIpsByChar.has(c.name))
+		.filter((c) => dictionaryIpsByChar.has(c.canonicalName))
 		.map((c) => c.id);
 
 	for (const chunk of chunkItems(matchedCharacterIds)) {
@@ -224,7 +231,7 @@ async function planCharacterIpsReconciliation(
 	const plans: CharacterIpPlan[] = [];
 
 	for (const character of allCharacters) {
-		const canonicalIps = dictionaryIpsByChar.get(character.name);
+		const canonicalIps = dictionaryIpsByChar.get(character.canonicalName);
 		if (!canonicalIps || canonicalIps.size === 0) {
 			charactersUntouched++;
 			continue;

@@ -169,6 +169,48 @@ describe("reconcileCharacterIps", () => {
 		expect(await db.select().from(characterIps)).toHaveLength(1);
 	});
 
+	it("repairs every character ID sharing a canonical dictionary name", async () => {
+		await db.insert(tagDictionaryCharacterIps).values({
+			characterName: "hakurei_reimu",
+			ipName: "touhou",
+		});
+		const variants = await db
+			.insert(characters)
+			.values([
+				{ name: "Hakurei Reimu", source: "manual" },
+				{ name: "hakurei_reimu", source: "danbooru" },
+			])
+			.returning();
+		const [wrong] = await db
+			.insert(ips)
+			.values({
+				name: "polluted_ip",
+				source: "danbooru",
+			})
+			.returning();
+		await db.insert(characterIps).values(
+			variants.map(({ id }) => ({
+				characterId: id,
+				ipId: wrong.id,
+				source: "danbooru",
+			})),
+		);
+
+		const report = await reconcileCharacterIps(db, { apply: true });
+		expect(report).toMatchObject({
+			charactersMatched: 2,
+			characterIpsRemoved: 2,
+			characterIpsAdded: 2,
+		});
+		const links = await db
+			.select({ id: characterIps.characterId, name: ips.name })
+			.from(characterIps)
+			.innerJoin(ips, eq(ips.id, characterIps.ipId));
+		expect(links).toHaveLength(2);
+		for (const { id } of variants)
+			expect(links).toContainEqual({ id, name: "touhou" });
+	});
+
 	it("performs zero DB mutations and zero Danbooru calls in dry-run mode", async () => {
 		const [mediaWithPost, mediaWithoutPost] = await seedSourceAndMedia([
 			"with-post.png",
