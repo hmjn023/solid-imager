@@ -5,7 +5,14 @@ import Pencil from "@lucide/solid/icons/pencil";
 import Plus from "@lucide/solid/icons/plus";
 import Search from "@lucide/solid/icons/search";
 import Trash2 from "@lucide/solid/icons/trash";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	Show,
+	untrack,
+} from "solid-js";
 import { EmptyState } from "../../primitives/async-state";
 import { Button } from "../../primitives/button";
 import type {
@@ -205,7 +212,7 @@ export function EntityTablePanel(props: {
 	createEffect(
 		createMemo(() => props.reopen),
 		(reopen) => {
-			if (reopen && !wide()) setDrawerOpen(true);
+			if (reopen && !untrack(wide)) setDrawerOpen(true);
 		},
 	);
 	createEffect(wide, (matches) => {
