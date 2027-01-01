@@ -6,6 +6,7 @@ import {
 	apiResponse,
 	apiRequest,
 	apiRequestInput,
+	apiRequestMatches,
 } from "./support/api";
 import type { Page } from "./support/browser";
 import {
@@ -342,7 +343,14 @@ test("media detail follows the second thumbnail after returning to the list", as
 	await page.goto(sourcePath());
 	await waitForAppHydration(page);
 
-	await openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, sourcePath());
+	// The preview can render before the sidebar has loaded the first image's projects.
+	await Promise.all([
+		page.waitForEvent(
+			"requestfinished",
+			apiRequestMatches("projects/listForMedia"),
+		),
+		openMediaDetail(page, E2E_PRIMARY_MEDIA_ID, sourcePath()),
+	]);
 	await expect(
 		page.getByRole("img", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 	).toBeVisible();

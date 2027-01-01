@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Page, Response } from "./support/browser";
 import { apiPathPattern, apiRequest } from "./support/api";
 import { expectDomPreserved } from "./support/dom";
+import { seedPrimarySearch } from "./support/library";
 import {
 	E2E_PRIMARY_FILE_NAME,
 	getE2eMediaDir,
@@ -114,6 +115,9 @@ test("preserves the source row and action menu focus when a sync refreshes the l
 		// Don't drop the initial scan's completion event when we deliberately
 		// break the stream. The second sync exercises the reconnected client.
 		await waitForSourceSync(baseURL, sourceId);
+		// Subscribe to all sources, but keep the temporary image out of the
+		// grid so its thumbnail cannot race source deletion during cleanup.
+		await seedPrimarySearch(page);
 		await openWithSourceEventsReconnect(page, "/search");
 
 		const sourceLink = page.locator(`a[href="/sources/${sourceId}"]`);

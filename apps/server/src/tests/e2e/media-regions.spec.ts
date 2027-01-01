@@ -1,4 +1,4 @@
-import { apiPathPattern, apiRequest } from "./support/api";
+import { apiPathPattern, apiRequest, apiRequestMatches } from "./support/api";
 import { E2E_PRIMARY_MEDIA_ID, mediaPath } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
 
@@ -227,8 +227,14 @@ test("keeps committed revisions after a failed batch item", async ({
 }) => {
 	browserHealth.allowResponseFailure(/changeRegion$/);
 	browserHealth.allowConsole(/status of 409 \(Conflict\)/);
+	// Let the initial related media request finish before switching tabs.
+	const relatedLoaded = page.waitForEvent(
+		"requestfinished",
+		apiRequestMatches("media/getRelated"),
+	);
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
+	await relatedLoaded;
 	await page
 		.getByRole("button", { name: "その他の操作", exact: true })
 		.first()
@@ -279,7 +285,8 @@ test("keeps committed revisions after a failed batch item", async ({
 	await expect(page.getByText(/選択中 1 件/)).toBeVisible();
 	await page.getByText("除外を表示").click();
 	await page.getByRole("button", { name: "候補に戻す" }).first().click();
-	await expect(list.getByText("候補", { exact: true }).first()).toBeVisible();
+	await expect(list.getByRole("checkbox", { name: /候補/ })).toHaveCount(1);
+	await expect(list.getByRole("checkbox", { name: /登録済み/ })).toHaveCount(1);
 });
 
 test("a delayed job refreshes both the open modal and the inspector without another detection", async ({
