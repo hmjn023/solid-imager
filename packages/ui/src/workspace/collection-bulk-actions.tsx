@@ -7,6 +7,7 @@ export function CollectionBulkActions(props: {
 	selectedCount: number;
 	testId: string;
 	onSelectAll?: () => void;
+	onMerge?: () => void;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
 }) {
@@ -36,6 +37,11 @@ export function CollectionBulkActions(props: {
 					variant="outline"
 				>
 					{t("searchScreen.selectAllLoadedItems")}
+				</Button>
+			</Show>
+			<Show when={props.onMerge}>
+				<Button size="sm" variant="outline" onClick={() => props.onMerge?.()}>
+					{t("merge.title")}
 				</Button>
 			</Show>
 			<Show when={props.onBulkAction}>

@@ -1,3 +1,4 @@
+import Images from "@lucide/solid/icons/images";
 import Bookmark from "@lucide/solid/icons/bookmark";
 import { GenerationMenuContext } from "../media-runtime-context";
 import Copy from "@lucide/solid/icons/copy";
@@ -218,6 +219,12 @@ export function MediaActionMenuItems(props: {
 					(props.gridProps.onBulkAction || props.gridProps.onClearSelection)
 				}
 			>
+				<Show when={props.gridProps.onMerge}>
+					<Item onSelect={() => props.gridProps.onMerge?.()}>
+						<Images aria-hidden="true" class="mr-2 shrink-0" size={14} />
+						{t("merge.title")}
+					</Item>
+				</Show>
 				<Show when={props.gridProps.onBulkAction}>
 					<Item onSelect={() => props.gridProps.onBulkAction?.()}>
 						<ListChecks aria-hidden="true" class="mr-2 shrink-0" size={14} />

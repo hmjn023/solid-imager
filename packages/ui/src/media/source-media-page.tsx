@@ -1,3 +1,6 @@
+import type { SafeMediaSource } from "@solid-imager/core/sources";
+import { sourceMediaQueryKeys } from "../query-options";
+import { useImageMerge } from "./use-image-merge";
 import type { Character } from "@solid-imager/core/characters";
 import type { Ip } from "@solid-imager/core/ips";
 import type { Author } from "@solid-imager/core/authors";
@@ -68,6 +71,8 @@ export type SourceMediaPageProps = {
 	onVisibleMediaIdsChange?: (mediaIds: readonly string[]) => void;
 	isBulkSelectMode?: () => boolean;
 	isSelected?: (mediaId: string) => boolean;
+	selectedIds?: Accessor<ReadonlySet<string>>;
+	listSources: () => Promise<SafeMediaSource[]>;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
 	selectedCount?: () => number;
@@ -158,39 +163,56 @@ export function SourceMediaPage(props: SourceMediaPageProps): JSX.Element {
 		},
 	);
 
+	const merge = useImageMerge({
+		media: page.mediaResults,
+		selected: () => props.selectedIds?.(),
+		operations: props.actions,
+		listSources: props.listSources,
+		onSaved: (sourceId) => {
+			props.onClearSelection?.();
+			void queryClient.invalidateQueries({
+				queryKey: sourceMediaQueryKeys.forSource(sourceId),
+			});
+		},
+		onOpen: props.onOpenMediaDetail,
+	});
 	return (
-		<SourceMediaScreen
-			detailBasePath={props.detailBasePath}
-			enableVirtualization={props.enableVirtualization}
-			mediaSourceName={props.mediaSourceName}
-			onRetryFilters={async () => {
-				await Promise.all([
-					tagsRequested() && tags.refetch(),
-					allProjects.refetch(),
-					allIps.refetch(),
-					allCharacters.refetch(),
-					allAuthors.refetch(),
-				]);
-			}}
-			page={page}
-			renderItem={props.renderItem}
-			onOpenMediaDetail={props.onOpenMediaDetail}
-			onPrepareMediaDetail={props.onPrepareMediaDetail}
-			onFindSimilar={props.onFindSimilar}
-			renderMediaPreview={props.renderMediaPreview}
-			moveCopyDialogComponent={props.moveCopyDialogComponent}
-			uploadModalComponent={props.uploadModalComponent}
-			showOpenInNewTab={props.showOpenInNewTab}
-			onToggleSelect={props.onToggleSelect}
-			onSelectAll={props.onSelectAll}
-			onSelectMedia={props.onSelectMedia}
-			isBulkSelectMode={props.isBulkSelectMode}
-			isSelected={props.isSelected}
-			onBulkAction={props.onBulkAction}
-			onClearSelection={props.onClearSelection}
-			selectedCount={props.selectedCount}
-			onEnterBulkSelectMode={props.onEnterBulkSelectMode}
-		/>
+		<>
+			{merge.dialog()}
+			<SourceMediaScreen
+				onMerge={merge.action()}
+				detailBasePath={props.detailBasePath}
+				enableVirtualization={props.enableVirtualization}
+				mediaSourceName={props.mediaSourceName}
+				onRetryFilters={async () => {
+					await Promise.all([
+						tagsRequested() && tags.refetch(),
+						allProjects.refetch(),
+						allIps.refetch(),
+						allCharacters.refetch(),
+						allAuthors.refetch(),
+					]);
+				}}
+				page={page}
+				renderItem={props.renderItem}
+				onOpenMediaDetail={props.onOpenMediaDetail}
+				onPrepareMediaDetail={props.onPrepareMediaDetail}
+				onFindSimilar={props.onFindSimilar}
+				renderMediaPreview={props.renderMediaPreview}
+				moveCopyDialogComponent={props.moveCopyDialogComponent}
+				uploadModalComponent={props.uploadModalComponent}
+				showOpenInNewTab={props.showOpenInNewTab}
+				onToggleSelect={props.onToggleSelect}
+				onSelectAll={props.onSelectAll}
+				onSelectMedia={props.onSelectMedia}
+				isBulkSelectMode={props.isBulkSelectMode}
+				isSelected={props.isSelected}
+				onBulkAction={props.onBulkAction}
+				onClearSelection={props.onClearSelection}
+				selectedCount={props.selectedCount}
+				onEnterBulkSelectMode={props.onEnterBulkSelectMode}
+			/>
+		</>
 	);
 }
 

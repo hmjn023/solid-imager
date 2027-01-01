@@ -20,6 +20,7 @@ export type SourceMediaScreenProps = {
 	moveCopyDialogComponent: Component<
 		Omit<MoveCopyMediaDialogProps, "listSources">
 	>;
+	onMerge?: () => void;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
 	onEnterBulkSelectMode?: () => void;

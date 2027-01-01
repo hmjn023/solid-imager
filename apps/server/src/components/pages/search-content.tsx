@@ -25,6 +25,7 @@ import {
 	copyMedia,
 	deleteMedia,
 	moveMedia,
+	uploadMedia,
 } from "~/infrastructure/api-clients/media-api";
 import { fetchMediaSources } from "~/infrastructure/api-clients/sources-api";
 import {
@@ -90,6 +91,7 @@ export default function SearchContent() {
 		<GenerationMenuProvider>
 			<SearchWorkspace
 				controller={controller}
+				mergeOperations={{ uploadMedia, searchMedia }}
 				sourceSelectController={sourceSelect}
 				presetClient={presetClient}
 				operations={{
