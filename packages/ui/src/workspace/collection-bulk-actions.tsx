@@ -4,7 +4,8 @@ import { BulkRelationDialog } from "../media/bulk-relation-dialog";
 import { createSignal, Show } from "solid-js";
 import { Button } from "../primitives/button";
 
-export function CollectionBulkActions(props: {
+type BulkActionProps = {
+	active: boolean;
 	media: () => ReadonlyArray<Pick<Media, "id" | "mediaSourceId">>;
 	loadedCount: number;
 	selectedCount: number;
@@ -14,7 +15,8 @@ export function CollectionBulkActions(props: {
 	onMerge?: () => void;
 	onBulkAction?: () => void;
 	onClearSelection?: () => void;
-}) {
+};
+export function CollectionBulkActions(props: BulkActionProps) {
 	const [selection, setSelection] = createSignal<{
 		ids: string[];
 		sources: Map<string, string>;
@@ -27,6 +29,26 @@ export function CollectionBulkActions(props: {
 			if (selected.has(item.id)) sources.set(item.id, item.mediaSourceId);
 		setSelection({ ids: [...selected], sources });
 	}
+	// A successful edit may empty the filtered list while another edit needs a retry.
+	return (
+		<>
+			<Show when={props.active && props.loadedCount > 0}>
+				<BulkActionBar {...props} openRelations={openRelations} />
+			</Show>
+			<Show when={selection()} keyed>
+				{(selection) => (
+					<BulkRelationDialog
+						mediaIds={selection.ids}
+						sources={selection.sources}
+						onClose={() => setSelection(undefined)}
+						onSuccess={props.onClearSelection}
+					/>
+				)}
+			</Show>
+		</>
+	);
+}
+function BulkActionBar(props: BulkActionProps & { openRelations: () => void }) {
 	return (
 		<div
 			class="flex shrink-0 flex-wrap items-center justify-center gap-2 border-t border-border bg-card px-3 py-2 sm:gap-3 sm:px-4"
@@ -60,20 +82,10 @@ export function CollectionBulkActions(props: {
 					size="sm"
 					variant="outline"
 					class="min-h-11 sm:min-h-9"
-					onClick={openRelations}
+					onClick={props.openRelations}
 				>
 					{t("relations.open")}
 				</Button>
-			</Show>
-			<Show when={selection()} keyed>
-				{(selection) => (
-					<BulkRelationDialog
-						mediaIds={selection.ids}
-						sources={selection.sources}
-						onClose={() => setSelection(undefined)}
-						onSuccess={props.onClearSelection}
-					/>
-				)}
 			</Show>
 			<Show when={props.onMerge}>
 				<Button size="sm" variant="outline" onClick={() => props.onMerge?.()}>

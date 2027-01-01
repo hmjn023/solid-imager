@@ -523,25 +523,18 @@ export function SearchScreen(props: SearchScreenProps) {
 					)}
 				</Show>
 			</div>
-			<Show
-				when={
-					!picking() &&
-					props.isBulkSelectMode?.() &&
-					page().searchResults().length > 0
-				}
-			>
-				<CollectionBulkActions
-					media={page().searchResults}
-					selectedIds={props.selectedIds}
-					loadedCount={page().searchResults().length}
-					selectedCount={props.selectedCount?.() ?? 0}
-					onSelectAll={props.onSelectAll}
-					onMerge={props.onMerge}
-					onBulkAction={props.onBulkAction}
-					onClearSelection={props.onClearSelection}
-					testId="search-bulk-actions-bar"
-				/>
-			</Show>
+			<CollectionBulkActions
+				active={!picking() && Boolean(props.isBulkSelectMode?.())}
+				media={page().searchResults}
+				selectedIds={props.selectedIds}
+				loadedCount={page().searchResults().length}
+				selectedCount={props.selectedCount?.() ?? 0}
+				onSelectAll={props.onSelectAll}
+				onMerge={props.onMerge}
+				onBulkAction={props.onBulkAction}
+				onClearSelection={props.onClearSelection}
+				testId="search-bulk-actions-bar"
+			/>
 			<Show when={props.relationTarget}>
 				{(target) => (
 					<RelationSelectionBar
