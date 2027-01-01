@@ -59,6 +59,7 @@ export type ViewerGridItemDescription = {
 	width?: number;
 	height?: number;
 	badge?: string;
+	selection?: { checked: boolean; unavailable?: string; toggle: () => void };
 };
 
 export type ViewerGridAnchor = MediaGridAnchor<number>;
@@ -121,6 +122,8 @@ export function ViewerResultsGrid<T extends { id: number }>(
 					<div class="relative w-full">
 						<MediaGridTile
 							id={String(post.id)}
+							isBulkSelectMode={!!item().selection}
+							isSelected={item().selection?.checked}
 							title={item().title}
 							info={item().info}
 							width={item().width}
@@ -130,29 +133,43 @@ export function ViewerResultsGrid<T extends { id: number }>(
 							imageLoadPolicy={imageLoadPolicy}
 							fallbackLabel={t("importReviewModal.noPreview")}
 							linkComponent={(link) => (
-								<a
-									class={link.class}
-									data-media-id={link["data-media-id"]}
-									href={link.href}
-									aria-label={item().title + t("resultsGrid.open")}
-									onClick={(event) => {
-										if (!isPlainPrimaryClick(event)) return;
-										event.preventDefault();
-										props.onOpenPost(post.id);
-									}}
+								<Show
+									when={!!item().selection}
+									fallback={
+										<a
+											class={link.class}
+											data-media-id={link["data-media-id"]}
+											href={link.href}
+											aria-label={item().title + t("resultsGrid.open")}
+											onClick={(event) => {
+												if (!isPlainPrimaryClick(event)) return;
+												event.preventDefault();
+												props.onOpenPost(post.id);
+											}}
+										>
+											{link.children}
+										</a>
+									}
 								>
-									<Show when={item().badge}>
-										{(badge) => (
-											<span
-												aria-hidden="true"
-												class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-foreground/75 px-1.5 py-0.5 font-medium text-background text-label-sm leading-none tabular-nums"
-											>
-												{badge()}
-											</span>
-										)}
-									</Show>
-									{link.children}
-								</a>
+									<button
+										type="button"
+										class={link.class}
+										data-media-id={link["data-media-id"]}
+										aria-label={item().title}
+										aria-pressed={item().selection?.checked ? "true" : "false"}
+										disabled={!!item().selection?.unavailable}
+										onClick={() => item().selection?.toggle()}
+									>
+										{link.children}
+										<Show when={item().selection?.unavailable}>
+											{(reason) => (
+												<span class="absolute inset-0 z-10 flex items-center justify-center bg-background/80 p-2 text-center text-xs text-foreground">
+													{reason()}
+												</span>
+											)}
+										</Show>
+									</button>
+								</Show>
 							)}
 							renderThumbnail={(thumbnail) => (
 								<ThumbnailImage
@@ -170,10 +187,24 @@ export function ViewerResultsGrid<T extends { id: number }>(
 								/>
 							)}
 						/>
+						<Show
+							when={
+								!item().selection?.unavailable && !canRetry() && item().badge
+							}
+						>
+							{(badge) => (
+								<span
+									aria-hidden="true"
+									class="pointer-events-none absolute top-2 right-2 z-10 rounded-full bg-foreground/75 px-1.5 py-0.5 font-medium text-background text-label-sm leading-none tabular-nums"
+								>
+									{badge()}
+								</span>
+							)}
+						</Show>
 						<Show when={canRetry()}>
 							<Button
 								aria-label={t("resultsGrid.retryThumbnail")}
-								class="absolute top-2 left-2 z-20 h-7 gap-1 rounded-md border border-border bg-background/90 px-2 text-foreground text-label-sm shadow-sm backdrop-blur-sm hover:bg-background"
+								class={`absolute top-2 ${item().selection ? "right-2" : "left-2"} z-20 h-7 gap-1 rounded-md border border-border bg-background/90 px-2 text-foreground text-label-sm shadow-sm backdrop-blur-sm hover:bg-background`}
 								onClick={handleRetry}
 								size="sm"
 								title={t("resultsGrid.retryThumbnail")}

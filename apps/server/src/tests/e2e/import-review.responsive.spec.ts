@@ -36,6 +36,7 @@ test("import inbox previews the full image and details without changing the sele
 		description: `${titlePrefix}・${kind}`,
 		fileName: `設定資料-${kind}.png`,
 		authors: [{ name: author }],
+		projects: [{ name: kind + "資料" }],
 	}));
 	const response = await apiRequest(page.request, "imports/bulkAdd", { items });
 	expect(response.ok()).toBe(true);
@@ -74,12 +75,18 @@ test("import inbox previews the full image and details without changing the sele
 			});
 		}
 		const second = items[1];
+		await expect(
+			inbox.getByText(second.projects[0].name, { exact: true }),
+		).toBeVisible();
 		await inbox.getByText(second.description, { exact: true }).click();
 		await expect(inbox.getByText("2件中1件 選択中")).toBeVisible();
 		const openPreview = await previewButton(inbox, second.description);
 		await openPreview.click();
 		const preview = page.getByRole("dialog", { name: "取り込みプレビュー" });
 		await expect(preview).toBeVisible();
+		await expect(
+			preview.getByText(second.projects[0].name, { exact: true }),
+		).toBeVisible();
 		await expect(
 			preview.getByText(second.description, { exact: true }),
 		).toBeVisible();

@@ -101,3 +101,53 @@ it("reconciles tracked receipts on reconnect even if the add response arrives la
 	expect(findExisting).toHaveBeenLastCalledWith([approved.id, cancelled.id]);
 	expect(imports.state(approved.targetUrl)).toBe("queued");
 });
+
+it("reconciles a large inbox in chunks and only counts acknowledged URLs", async () => {
+	const requests = Array.from({ length: 1001 }, (_, index) => ({
+		id: String(index),
+		targetUrl: `https://example.org/${index}.png`,
+	}));
+	const lookup = vi.fn(async (ids: string[]) =>
+		ids.filter((id) => id !== "1000"),
+	);
+	const imports = createViewerImports(
+		async () => ({ createdRequests: requests }),
+		lookup,
+	);
+	const items = requests.map(({ targetUrl }) => ({ targetUrl }));
+	expect(
+		await imports.addBatch([
+			...items,
+			{ targetUrl: "https://example.org/skipped.png" },
+		]),
+	).toBe(1001);
+	expect(await imports.addBatch(items)).toBe(0);
+	await imports.onConnected();
+	expect(lookup.mock.calls.map(([ids]) => ids.length)).toEqual([1000, 1]);
+	expect(imports.state(items[0].targetUrl)).toBe("queued");
+	expect(imports.state(items[1000].targetUrl)).toBeUndefined();
+});
+it("keeps a pixiv work selectable until all pages are queued and reopens it on cancellation", async () => {
+	const post = {
+		id: 12,
+		title: "Sea",
+		author: "Author",
+		pageCount: 2,
+		thumbnail: null,
+	};
+	const imports = createViewerImports(async (items) => ({
+		createdRequests: items.flatMap(({ targetUrl }) =>
+			targetUrl ? [{ id: targetUrl, targetUrl }] : [],
+		),
+	}));
+	const item = (page: number) => ({
+		targetUrl: "https://example.org/" + page + ".png",
+		sourceUrls: ["https://www.pixiv.net/artworks/12"],
+	});
+	await imports.addBatch([item(0)]);
+	expect(imports.pixivQueued(post)).toBe(false);
+	await imports.addBatch([item(0), item(1)]);
+	expect(imports.pixivQueued(post)).toBe(true);
+	imports.clearCancelled([item(0).targetUrl]);
+	expect(imports.pixivQueued(post)).toBe(false);
+});

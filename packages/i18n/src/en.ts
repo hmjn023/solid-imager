@@ -698,6 +698,33 @@ export const en = defineMessages({
 	"danbooruPostDetail.thisPostHasNoPreview": "This post has no preview",
 	"danbooruPostDetail.visibilityOrFileFormatPreventsPreviewingCheckItOn":
 		"Visibility or file format prevents previewing. Check it on the original site.",
+	"viewerBulk.title": "Batch import from {provider}",
+	"viewerBulk.pixivHint":
+		"Include every page and original ugoira files. Already queued or unavailable originals are skipped. Choose a destination in the import inbox.",
+	"viewerBulk.bookmarks": "Bookmarks ({visibility} · {tag})",
+	"viewerBulk.all": "Import all results",
+	"viewerBulk.choose": "Import selected ({count})",
+	"viewerBulk.unsupported": "Unavailable",
+	"viewerBulk.create": "Create a new project",
+	"viewerBulk.project": "Project (optional)",
+	"viewerBulk.name": "New project name",
+	"viewerBulk.duplicate":
+		"That name is already in use. Enter a different project name.",
+	"viewerBulk.retryProjects": "Reload projects",
+	"viewerBulk.selected": "Add the {count} selected posts to the import inbox.",
+	"viewerBulk.query":
+		"Add all results for “{tags}” to the import inbox, including pages you haven’t viewed (up to 1,000 pages).",
+	"viewerBulk.noTags": "No filters",
+	"viewerBulk.hint":
+		"Already queued and unsupported posts are skipped. Choose a destination in the import inbox.",
+	"viewerBulk.add": "Add to import inbox",
+	"viewerBulk.createAndAdd": "Create and add to inbox",
+	"viewerBulk.progress": "{added} added · {skipped} skipped",
+	"viewerBulk.stop": "Stop",
+	"viewerBulk.stopping": "Stopping…",
+	"viewerBulk.stopped": "Stopped. Queued posts remain in the import inbox.",
+	"viewerBulk.limit":
+		"Search limit reached. Narrow the search to access further results.",
 	"danbooruScreen.couldNotLoadDanbooru": "Could not load Danbooru",
 	"danbooruScreen.danbooruValue": "Danbooru #{value0}",
 	"danbooruScreen.noMatchingPosts": "No matching posts",

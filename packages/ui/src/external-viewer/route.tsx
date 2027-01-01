@@ -33,7 +33,10 @@ export function parseViewerPostId(value?: string) {
 
 export function ExternalViewerRoute(
 	props: {
-		client: Pick<AppContractClient, "viewer" | "danbooru" | "imports">;
+		client: Pick<
+			AppContractClient,
+			"viewer" | "danbooru" | "imports" | "projects"
+		>;
 		apiBase: () => string;
 		history: Pick<RouterHistory, "go" | "createHref">;
 		subscribeImportEvents: (
@@ -111,6 +114,10 @@ export function ExternalViewerRoute(
 		<>
 			{props.provider === "danbooru" ? (
 				<DanbooruScreen
+					projects={props.client.projects}
+					searchBatch={(input, signal) =>
+						props.client.danbooru.search(input, { signal })
+					}
 					apiBase={props.apiBase}
 					{...navigation}
 					search={async (input) => {

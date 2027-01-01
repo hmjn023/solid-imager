@@ -132,6 +132,7 @@ export function createViewerSearch<T extends ViewerPage>(
 		literalPixivTag: boolean,
 		pixivUserId?: string,
 		bookmark?: PixivBookmarkFilter,
+		signal?: AbortSignal,
 	) => Promise<T>,
 	identity?: { scope: () => (string | number)[]; ready: () => boolean },
 	selectedPostId?: () => number | undefined,
@@ -329,13 +330,7 @@ export function createViewerSearch<T extends ViewerPage>(
 			feed,
 			bookmark,
 		);
-	const queryOptions: () => InfiniteQueryObserverOptions<
-		ViewerQueryPage<T>,
-		Error,
-		InfiniteData<ViewerQueryPage<T>, number>,
-		ReturnType<typeof queryKey>,
-		number
-	> = () => {
+	const searchSnapshot = () => {
 		const word = tags(),
 			mappings = choices(),
 			literal = literalPixivTag(),
@@ -343,10 +338,9 @@ export function createViewerSearch<T extends ViewerPage>(
 			feed = pixivFeed(),
 			bookmark = showingBookmarks() ? bookmarkFilter() : undefined;
 		return {
-			queryKey: queryKey(word, mappings, literal, userId ?? null, feed),
-			queryFn: async ({ pageParam }) => ({
-				id: pageParam,
-				result: await run(
+			key: queryKey(word, mappings, literal, userId ?? null, feed),
+			load: (pageParam: number, signal?: AbortSignal) =>
+				run(
 					{
 						tags: word,
 						page: pageParam,
@@ -358,7 +352,23 @@ export function createViewerSearch<T extends ViewerPage>(
 					literal,
 					userId,
 					bookmark,
+					signal,
 				),
+		};
+	};
+	const queryOptions: () => InfiniteQueryObserverOptions<
+		ViewerQueryPage<T>,
+		Error,
+		InfiniteData<ViewerQueryPage<T>, number>,
+		ReturnType<typeof queryKey>,
+		number
+	> = () => {
+		const snapshot = searchSnapshot();
+		return {
+			queryKey: snapshot.key,
+			queryFn: async ({ pageParam }) => ({
+				id: pageParam,
+				result: await snapshot.load(pageParam),
 			}),
 			...viewerPagination(firstPage()),
 			placeholderData: { pages: [], pageParams: [] },
@@ -697,6 +707,8 @@ export function createViewerSearch<T extends ViewerPage>(
 		},
 		draft,
 		setDraft,
+		committedTags: tags,
+		searchSnapshot,
 		activeTags,
 		selectTag: (tag: string) => queueTagChanges(termsWith([tag])),
 		removeTag: (index: number) =>

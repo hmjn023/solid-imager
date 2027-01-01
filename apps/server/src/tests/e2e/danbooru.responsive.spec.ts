@@ -722,3 +722,75 @@ test("the shared search field completes a tag at the caret and submits the full 
 	await input.press("Enter");
 	await expect.poll(() => searches.at(-1)?.tags).toBe("-landscape ~cat");
 });
+
+test("Danbooru bulk imports selected posts then all pages into the same project @390", async ({
+	page,
+}) => {
+	const searches = await mockDanbooru(page, [40, 3], true, (id) =>
+		id === 203 ? { ...post(id), fileUrl: null } : post(id),
+	);
+	const name = "風景資料 " + Date.now();
+	await page.goto("/danbooru");
+	const input = page.getByRole("combobox", { name: "Danbooru を検索" });
+	await input.fill("land");
+	await page.getByRole("option", { name: /landscape/ }).click();
+	await expect.poll(() => searches.at(-1)?.tags).toBe("landscape");
+	await page.getByRole("button", { name: "複数選択", exact: true }).click();
+	for (const id of [101, 102]) {
+		const tile = page.getByRole("button", {
+			name: "Danbooru #" + id,
+			exact: true,
+		});
+		await tile.click();
+		await expect(tile).toHaveAttribute("aria-pressed", "true");
+	}
+	await expectNoOverflow(page);
+	await page.getByRole("button", { name: "選択した 2 件を取り込む" }).click();
+	const dialog = page.getByRole("dialog", { name: "Danbooru の一括取り込み" });
+	const project = dialog.getByRole("combobox", { name: /プロジェクト/ });
+	await project.click();
+	await page.getByRole("option", { name: "新規プロジェクトを作成" }).click();
+	await dialog
+		.getByRole("textbox", { name: "新しいプロジェクト名" })
+		.fill(name);
+	const created = page.waitForResponse(apiResponse("projects/create"));
+	await dialog
+		.getByRole("button", { name: "作成して取り込み待ちに追加" })
+		.click();
+	const { id } = type({ id: uuidSchema }).assert(await (await created).json());
+	try {
+		await expect(dialog).toContainText("2 件追加・0 件スキップ");
+		await page.keyboard.press("Escape");
+		await page
+			.getByRole("button", { name: "検索結果をすべて取り込む" })
+			.click();
+		await project.click();
+		await page.getByRole("option", { name, exact: true }).click();
+		await expectNoOverflow(page);
+		await dialog
+			.getByRole("button", { name: "取り込み待ちに追加", exact: true })
+			.click();
+		await expect(dialog).toContainText("39 件追加・4 件スキップ");
+		expect(searches.filter((s) => s.limit === 100)).toEqual(
+			[1, 2].map((page) => ({ tags: "landscape", page, limit: 100 })),
+		);
+		const jobs = await pending();
+		expect(jobs).toHaveLength(41);
+		expect(jobs.map((job) => job.item.targetUrl)).toContain(post(202).fileUrl);
+	} finally {
+		const jobs = await pending();
+		if (jobs.length)
+			await apiRequest(page.request, "imports/cancel", {
+				jobIds: jobs.map((j) => j.id),
+			});
+		await apiRequest(page.request, "projects/delete", { id });
+	}
+	async function pending() {
+		return pendingImportJobSchema
+			.array()
+			.assert(
+				await (await apiRequest(page.request, "imports/listPending")).json(),
+			)
+			.filter((j) => j.item.projects?.some((p) => p.name === name));
+	}
+});

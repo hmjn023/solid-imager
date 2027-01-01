@@ -688,6 +688,34 @@ export const ja = defineLocale({
 		"この投稿のプレビューは利用できません",
 	"danbooruPostDetail.visibilityOrFileFormatPreventsPreviewingCheckItOn":
 		"公開範囲またはファイル形式により表示できません。元サイトで確認できます。",
+	"viewerBulk.title": "{provider} の一括取り込み",
+	"viewerBulk.pixivHint":
+		"複数ページの作品は全ページ、うごイラは原本を追加します。追加済み・取得できない原本はスキップします。保存先は「取り込み待ち」で選択してください。",
+	"viewerBulk.bookmarks": "ブックマーク（{visibility}・{tag}）",
+	"viewerBulk.all": "検索結果をすべて取り込む",
+	"viewerBulk.choose": "選択した {count} 件を取り込む",
+	"viewerBulk.unsupported": "取り込み対象外",
+	"viewerBulk.create": "新規プロジェクトを作成",
+	"viewerBulk.project": "プロジェクト（任意）",
+	"viewerBulk.name": "新しいプロジェクト名",
+	"viewerBulk.duplicate":
+		"同名のプロジェクトがあります。別の名前を入力してください。",
+	"viewerBulk.retryProjects": "プロジェクト一覧を再取得",
+	"viewerBulk.selected": "選択した {count} 件を取り込み待ちに追加します。",
+	"viewerBulk.query":
+		"「{tags}」の検索結果を、未表示のページも含めて先頭から取り込み待ちに追加します（最大1,000ページ）。",
+	"viewerBulk.noTags": "検索条件なし",
+	"viewerBulk.hint":
+		"追加済みの投稿や未対応の形式はスキップします。保存先は「取り込み待ち」で選択してください。",
+	"viewerBulk.add": "取り込み待ちに追加",
+	"viewerBulk.createAndAdd": "作成して取り込み待ちに追加",
+	"viewerBulk.progress": "{added} 件追加・{skipped} 件スキップ",
+	"viewerBulk.stop": "停止",
+	"viewerBulk.stopping": "停止中…",
+	"viewerBulk.stopped":
+		"停止しました。追加済みの投稿は取り込み待ちに残ります。",
+	"viewerBulk.limit":
+		"検索の上限に達しました。続きがある場合は条件を絞ってください。",
 	"danbooruScreen.couldNotLoadDanbooru": "Danbooru を取得できませんでした",
 	"danbooruScreen.danbooruValue": "Danbooru #{value0}",
 	"danbooruScreen.noMatchingPosts": "該当する投稿がありません",
