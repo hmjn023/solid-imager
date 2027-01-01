@@ -1138,6 +1138,7 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 		});
 	});
 	await page.goto("/about");
+	await waitForAppHydration(page);
 	await navigateTo(page, "pixiv");
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();
 	await selectRelatedMediaTab(page);
@@ -1155,10 +1156,18 @@ test("opens related Pixiv works, reloads, retries recommendations and returns to
 	await expect(related.getByText("関連作品はありません")).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/pixiv\/123$/);
+	// History changes before the previous artwork's back handler is mounted.
+	await expect(
+		page.getByRole("heading", { name: artwork.title, exact: true }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "一覧に戻る", exact: true }).click();
 	await expect(page).toHaveURL(/\/pixiv$/);
+	await expect(
+		page.getByRole("link", { name: "海の風景 を開く" }),
+	).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/about$/);
+	await expect(page.locator("#about-title")).toBeVisible();
 	await page.goForward();
 	await expect(page).toHaveURL(/\/pixiv$/);
 	await page.getByRole("link", { name: "海の風景 を開く" }).click();

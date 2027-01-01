@@ -386,6 +386,13 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 }) => {
 	await page.goto(mediaPath());
 	await waitForAppHydration(page);
+	// Recommendations start after the preview. Wait for the loaded controls
+	// on both visits, including when the second visit reuses cached results.
+	const recommendations = page.getByRole("button", {
+		name: "関連メディアを再取得",
+		exact: true,
+	});
+	await expect(recommendations).toBeEnabled();
 	await expect
 		.poll(async () =>
 			(await page.webmcp.tools()).some((tool) => tool.name === "open_media"),
@@ -435,6 +442,7 @@ test("WebMCP shows searches, opens images, and preserves visible history across 
 	await expect(
 		page.getByRole("heading", { name: E2E_PRIMARY_FILE_NAME, exact: true }),
 	).toBeVisible();
+	await expect(recommendations).toBeEnabled();
 	await page.goBack();
 	await expect(page).toHaveURL(searchUrl);
 	await expect(image).toBeVisible();
