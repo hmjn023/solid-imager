@@ -950,8 +950,22 @@ test("restores expanded related works and scroll position on Back and Forward", 
 	const before = calls;
 	await page.goBack();
 	await expect(page).toHaveURL(/\/pixiv\/123$/);
+	// Keep the outgoing metadata tab in its exit phase during restoration.
+	await page.evaluate(() => {
+		const style = document.createElement("style");
+		style.textContent = `
+			@keyframes metadata-exit { from { opacity: 1 } to { opacity: 0 } }
+			[data-media-detail-panels] > [data-ending-style] {
+				animation: metadata-exit 300ms;
+			}`;
+		document.head.append(style);
+	});
 	await selectRelatedMediaTab(page);
 	await expect(related.getByText("36件を表示", { exact: true })).toHaveCount(1);
+	// A transient correct offset while both panels occupy space is insufficient.
+	await expect(
+		page.locator("[data-media-detail-panels] > [data-ending-style]"),
+	).toHaveCount(0);
 	await expect
 		.poll(async () => {
 			const restored = await related.evaluate((el) => {
