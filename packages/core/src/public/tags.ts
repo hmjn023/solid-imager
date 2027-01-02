@@ -4,6 +4,7 @@ export type {
 	TagRepository,
 } from "../domain/repositories/tag-repository";
 export type {
+	ManagedTag,
 	TagListInput,
 	TagResponse,
 	UpdateTag,

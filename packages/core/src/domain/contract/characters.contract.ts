@@ -4,6 +4,8 @@ import { openapi } from "@orpc/openapi";
 import { type } from "arktype";
 import {
 	characterSchema,
+	characterPortraitSchema,
+	portraitRequestSchema,
 	clusteringGroupsRequestSchema,
 	clusteringGroupsResponseSchema,
 	clusteringMediaRequestSchema,
@@ -16,6 +18,19 @@ import {
 import { uuidSchema } from "../shared/primitives";
 
 export const charactersContract = {
+	portraits: oc
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/characters/portraits/query",
+				tags: ["Characters"],
+				summary: "キャラクターの代表画像を取得",
+				description:
+					"通常は各キャラクターの代表画像を1件ずつ取得します。offset指定時は1人の候補を最大25件取得します。",
+			}),
+		)
+		.input(portraitRequestSchema)
+		.output(characterPortraitSchema.array()),
 	startClustering: oc
 		.meta(
 			openapi({

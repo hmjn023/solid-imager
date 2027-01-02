@@ -3,7 +3,7 @@ import type { ManagerCrudEntityType } from "../hooks/manager-page.types";
 import type { MediaRuntimeClient } from "./media-runtime-context";
 
 export type RelationTarget = {
-	kind: ManagerCrudEntityType | "tags";
+	kind: ManagerCrudEntityType;
 	ips?: readonly { name: string }[];
 	id: string;
 	name: string;
@@ -64,7 +64,10 @@ async function editTags(
 }
 
 export async function linkedTargets(
-	client: Pick<MediaRuntimeClient, ManagerCrudEntityType | "media">,
+	client: Pick<
+		MediaRuntimeClient,
+		Exclude<ManagerCrudEntityType, "tags"> | "media"
+	>,
 	kind: RelationTarget["kind"],
 	ids: string[],
 	signal: AbortSignal,
@@ -111,7 +114,7 @@ export function removalUpdates(
 }
 
 type RelationClient = { media: TagClient } & {
-	[K in ManagerCrudEntityType]: Pick<
+	[K in Exclude<ManagerCrudEntityType, "tags">]: Pick<
 		MediaRuntimeClient[K],
 		"addToMedia" | "removeFromMedia"
 	>;

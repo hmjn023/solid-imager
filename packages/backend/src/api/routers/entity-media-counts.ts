@@ -2,6 +2,7 @@ import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { db } from "../../db";
 import {
 	mediaCharacters,
+	mediaTags,
 	mediaIps,
 	mediaProjects,
 	medias,
@@ -51,4 +52,14 @@ export async function getCharacterMediaCounts(
 		)
 		.groupBy(mediaCharacters.characterId);
 	return new Map(rows.map((row) => [row.id, Number(row.mediaCount)] as const));
+}
+
+export async function getTagMediaCounts() {
+	const rows = await db
+		.select({ id: mediaTags.tagId, mediaCount: count() })
+		.from(mediaTags)
+		.innerJoin(medias, eq(medias.id, mediaTags.mediaId))
+		.where(and(eq(mediaTags.tagType, "positive"), ne(medias.status, "deleted")))
+		.groupBy(mediaTags.tagId);
+	return new Map(rows.map((row) => [row.id, row.mediaCount]));
 }
