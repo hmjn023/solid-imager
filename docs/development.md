@@ -207,7 +207,7 @@ PostgreSQL の検索用マイグレーションは `pg_trgm` を使用します�
 
 ## Chromium のブラウザテスト
 
-アプリとコンポーネントのテストは `e2e@0.27.0-beta.2` と `@e2e-dev/web@0.18.0-beta.2` で実行します。リポジトリルートで `bun install` 後、初回とブラウザ更新時に次のコマンドを実行します。
+アプリとコンポーネントのテストは `e2e@0.27.0-nightly-20261230031723` と `@e2e-dev/web@0.18.0-nightly-20261230031723` で実行します。リポジトリルートで `bun install` 後、初回とブラウザ更新時に次のコマンドを実行します。
 
 ```sh
 bun run --cwd apps/server e2e-web install chromium --only-shell
@@ -345,7 +345,7 @@ bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
 
 ## 生成テストの互換性
 
-テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.7 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
+テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.11 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
 
 バックエンドの結合テストでは `apps/server`、`packages/backend`、`packages/db` をまたいで実装を検証するため、Oracles の `owns` はリポジトリルートを基準にします。通常の `bun run test` で固定シードとランダムシードの検証が走ります。次の例では、インポート用ルーターのコードを意図的に変えたケースを3件抽出し、既存のテストが違いを検出できるか調べます。
 

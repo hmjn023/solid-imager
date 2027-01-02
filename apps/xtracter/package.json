@@ -25,18 +25,18 @@
     "@solid-imager/core": "workspace:*",
     "@solid-imager/i18n": "workspace:*",
     "@solid-imager/pixiv-client": "workspace:*",
-    "@solid-primitives/event-listener": "3.0.1",
+    "@solid-primitives/event-listener": "3.0.3",
     "@solid-primitives/scheduled": "2.1.0",
     "arktype": "3.0.11"
   },
   "devDependencies": {
     "@ark/aot": "3.0.11",
     "@solidjs/vite-plugin": "3.0.1",
-    "@solidjs/web": "2.0.5",
+    "@solidjs/web": "2.0.6",
     "@types/chrome": "^0.3.10",
     "@types/node": "^26.6.12",
-    "solid-js": "2.0.5",
+    "solid-js": "2.0.6",
     "typescript": "7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   }
 }
