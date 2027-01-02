@@ -1,7 +1,7 @@
 diff --git a/dist/chromium/locate.js b/dist/chromium/locate.js
 --- a/dist/chromium/locate.js
 +++ b/dist/chromium/locate.js
-@@ -1176,7 +1176,7 @@
+@@ -1197,7 +1197,7 @@
                  return rest;
              const id = `n${registry.reserveIds(1)}`;
              registry.storeLocated(id, unique === undefined ? home : { ...home, unique });
@@ -13,7 +13,7 @@ diff --git a/dist/chromium/locate.js b/dist/chromium/locate.js
 diff --git a/dist/chromium/network.js b/dist/chromium/network.js
 --- a/dist/chromium/network.js
 +++ b/dist/chromium/network.js
-@@ -1042,7 +1042,7 @@
+@@ -982,7 +982,7 @@
                  ...(postData === undefined ? {} : { postData: Buffer.from(postData).toString('base64') }),
              });
          };
@@ -22,7 +22,7 @@ diff --git a/dist/chromium/network.js b/dist/chromium/network.js
              const id = networkId ?? requestId;
              for (const listener of this.abortListeners) {
                  try {
-@@ -1051,7 +1051,7 @@
+@@ -991,7 +991,7 @@
                  catch {
                  }
              }
@@ -31,7 +31,7 @@ diff --git a/dist/chromium/network.js b/dist/chromium/network.js
          };
          const abortOnFailure = async (cause) => {
              if (cause instanceof ProtocolError && (cause.message.endsWith('Invalid InterceptionId.') || isDisconnectedError(cause) || this.sessions.get(session) !== state))
-@@ -1087,6 +1087,7 @@
+@@ -1026,6 +1026,7 @@
              };
              const publicRoute = {
                  request,
@@ -39,7 +39,7 @@ diff --git a/dist/chromium/network.js b/dist/chromium/network.js
                  fetch: async (...args) => {
                      requireNoArguments('route.fetch', args);
                      return this.upstream(session, request, event.request, route.timeoutMs);
-@@ -1104,8 +1105,7 @@
+@@ -1044,8 +1045,7 @@
                      return Promise.resolve();
                  }),
                  abort: (...args) => decide('abort', () => {
@@ -52,7 +52,7 @@ diff --git a/dist/chromium/network.js b/dist/chromium/network.js
 diff --git a/dist/chromium/page.js b/dist/chromium/page.js
 --- a/dist/chromium/page.js
 +++ b/dist/chromium/page.js
-@@ -71,7 +71,25 @@
+@@ -69,7 +69,25 @@
  }
  const CALL_SELF = 'function (...args) { return this(...args); }';
  const GESTURE_OPS = new Set(['focus', 'blur', 'fillValue', 'commitSetValue', 'selectOption', 'setFiles', 'fireInputEvents', 'clearFiles']);
@@ -76,6 +76,6 @@ diff --git a/dist/chromium/page.js b/dist/chromium/page.js
 +    return read(element, options);
 +  };
 +})()`;
- const QUERY_ALL_SOURCE = `(() => {
-   const querySelectorAllDeep = ${querySelectorAllDeep.toString()};
-   const queryXPath = ${queryXPath.toString()};
+ const NODE_OP_BIND = withOwnBuiltins(`function () {
+   const readSemanticsFunction = this;
+   const mayAffectGeometry = ${mayAffectGeometry.toString()};

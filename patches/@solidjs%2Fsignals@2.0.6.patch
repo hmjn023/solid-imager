@@ -1,0 +1,32 @@
+diff --git a/dist/prod/store/store.js b/dist/prod/store/store.js
+--- a/dist/prod/store/store.js
++++ b/dist/prod/store/store.js
+@@ -57,7 +57,11 @@
+         if (e.ue !== NOT_PENDING || e.l & (CONFIG_OVERRIDE | CONFIG_HELD | CONFIG_GUESS)) return void (staged ??= new Set).add(e);
+     // One a lane carried may come back while anything is still out (a
+     // revert's kept guess, #4336): released once everything settled (S7).
+-        if (e.T !== null && !n) return void (laneCarried ??= new Set).add(e);
++        if (e.T !== null && !n) {
++            // Without optimistic stores no releaseSettled consumer is installed.
++            if (echo !== null) (laneCarried ??= new Set).add(e);
++            return;
++        }
+     const t = e.O;
+     const r = e.Xe;
+     if (r === $TRACK) {
+diff --git a/dist/observe/store/store.js b/dist/observe/store/store.js
+--- a/dist/observe/store/store.js
++++ b/dist/observe/store/store.js
+@@ -61,7 +61,11 @@
+         if (e.ue !== NOT_PENDING || e.l & (CONFIG_OVERRIDE | CONFIG_HELD | CONFIG_GUESS)) return void (staged ??= new Set).add(e);
+     // One a lane carried may come back while anything is still out (a
+     // revert's kept guess, #4336): released once everything settled (S7).
+-        if (e.T !== null && !n) return void (laneCarried ??= new Set).add(e);
++        if (e.T !== null && !n) {
++            // Without optimistic stores no releaseSettled consumer is installed.
++            if (echo !== null) (laneCarried ??= new Set).add(e);
++            return;
++        }
+     const t = e.O;
+     const r = e.gt;
+     if (r === $TRACK) {

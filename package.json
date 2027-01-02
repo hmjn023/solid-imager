@@ -79,15 +79,15 @@
     "@ark/aot": "3.0.11",
     "@google/design.md": "^0.5.0",
     "@shadcn/lint": "^0.2.5",
-    "@tanstack/cli": "0.72.16",
+    "@tanstack/cli": "0.73.10",
     "@tanstack/intent": "0.5.7",
     "@types/node": "26.6.12",
     "fast-check-oracles": "npm:fast-check@4.11.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "nitro": "npm:nitro-nightly@3.0.1-20261219-002354-d7c0b56f",
-    "oxfmt": "0.83.0",
-    "oxlint": "^1.98.0",
+    "oxfmt": "0.85.0",
+    "oxlint": "^1.100.0",
     "tsrs": "7.1.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
@@ -95,7 +95,7 @@
   "overrides": {
     "fast-check": "5.0.1",
     "nitro": "npm:nitro-nightly@3.0.1-20261219-002354-d7c0b56f",
-    "@tanstack/query-core": "5.108.9"
+    "@tanstack/query-core": "5.109.0"
   },
   "packageManager": "bun@1.5.0",
   "trustedDependencies": [
@@ -114,11 +114,11 @@
     ]
   },
   "patchedDependencies": {
-    "@e2e-dev/web@0.18.0-beta.2": "patches/@e2e-dev%2Fweb@0.18.0-beta.2.patch",
+    "@e2e-dev/web@0.18.0-nightly-20261230031723": "patches/@e2e-dev%2Fweb@0.18.0-nightly-20261230031723.patch",
     "@vitest/browser@5.1.2": "patches/@vitest%2Fbrowser@5.1.2.patch",
-    "@solidjs/signals@2.0.5": "patches/@solidjs%2Fsignals@2.0.5.patch",
-    "@tanstack/solid-query@6.0.0-rc.6": "patches/@tanstack%2Fsolid-query@6.0.0-rc.6.patch",
-    "@tanstack/oracles@0.0.7": "patches/@tanstack%2Foracles@0.0.7.patch",
+    "@solidjs/signals@2.0.6": "patches/@solidjs%2Fsignals@2.0.6.patch",
+    "@tanstack/solid-query@6.0.0-rc.7": "patches/@tanstack%2Fsolid-query@6.0.0-rc.7.patch",
+    "@tanstack/oracles@0.0.11": "patches/@tanstack%2Foracles@0.0.11.patch",
     "@ui-sdk/solid@0.1.0-beta.26": "patches/@ui-sdk%2Fsolid@0.1.0-beta.26.patch"
   }
 }

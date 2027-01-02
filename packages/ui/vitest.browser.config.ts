@@ -44,6 +44,10 @@ function chromiumProvider(): BrowserProviderOption {
 }
 
 export default defineConfig({
+	// Concurrent Vite optimizers must never replace each other's dependency cache.
+	cacheDir: process.env.UI_BROWSER_SHARD
+		? `node_modules/.vite-browser-${process.env.UI_BROWSER_SHARD}`
+		: undefined,
 	plugins: [solidPlugin(), tailwindcss()],
 	optimizeDeps: {
 		exclude: ["@ui-sdk/core"],

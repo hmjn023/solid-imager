@@ -54,7 +54,7 @@
     "arktype": "3.0.11"
   },
   "devDependencies": {
-    "@tanstack/oracles": "0.0.7",
+    "@tanstack/oracles": "0.0.11",
     "@types/node": "^26.6.12",
     "fast-check": "5.0.1",
     "typescript": "7.1.2",

@@ -117,7 +117,7 @@ X の動画とうごイラの公開先にはハードリンクが必要です。
 回帰試験は次のコマンドで実行します。一時 PostgreSQL 18 と Bun.SQL の試験では、アップロードの一時ファイル書き込み後、ファイル公開直後、DB 確定直後、サムネイル公開から DB 確定までの間に子プロセスを SIGKILL します。
 
 ```bash
-ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run publication.oracle registration.oracle import-checkpoints.oracle pglite-migration-recovery.oracle
+ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run publication.oracle registration.oracle import-checkpoints.oracle pglite-migration-recovery.oracle pglite-migration-data
 ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle media-tasks.oracle media-processing-state.oracle import-checkpoints.oracle download-jobs.test --maxWorkers=2
 bun run --cwd apps/server test:postgres-recovery
 ```
@@ -207,7 +207,7 @@ PostgreSQL の検索用マイグレーションは `pg_trgm` を使用します�
 
 ## Chromium のブラウザテスト
 
-アプリとコンポーネントのテストは `e2e@0.27.0-beta.2` と `@e2e-dev/web@0.18.0-beta.2` で実行します。リポジトリルートで `bun install` 後、初回とブラウザ更新時に次のコマンドを実行します。
+アプリとコンポーネントのテストは `e2e@0.27.0-nightly-20261230031723` と `@e2e-dev/web@0.18.0-nightly-20261230031723` で実行します。リポジトリルートで `bun install` 後、初回とブラウザ更新時に次のコマンドを実行します。
 
 ```sh
 bun run --cwd apps/server e2e-web install chromium --only-shell
@@ -219,6 +219,8 @@ bun run test:e2e --mode=production
 [アプリ用の設定](../apps/server/e2e.app.config.ts) と [実行方法](testing-audit.md#実行方法) を参照してください。共有 UI は Vitest Browser Mode の Preview のロケーターを使い、e2e が Chromium を起動・終了します。全画面表示のようにユーザー操作が必要な場合は、テスト用 iframe 内のボタンを e2e から操作します。
 
 依存更新時には `patches/` の2つの互換パッチを確認してください。e2e のパッチは DOM 要素の同一性と計測のために Chromium 内の参照 ID を公開し、読み取り後の候補要素を解放します。また、スクリプトの保留と通信障害の種類別の再現に使います。Vitest のパッチは実時間を使うテストで模擬時計を進めるのを防ぎます。
+
+Vite は 8.4.5（Rolldown 1.5.1）に固定しています。Vite 8.4.6 が使う Rolldown 1.6.0 では、本番ビルドで検索一覧と詳細を往復すると、初回のタイルと評価欄が GC 後も残ります。固定を解除する際は `bun run test:e2e --mode=production --workers=1 media-activity.spec.ts --grep "repeated visits"` で両方の要素が解放されることを確認してください。
 
 ダイアログのキーボード操作は `bun run test:e2e:pilot` で確認できます。`bun run test:e2e:media 11` は独立した DB とメディアを使い、検索から詳細への遷移とタグ編集を2並列で11回検証します。実行時間は `apps/server/test-results/media-pilot/<実行ID>/timings.csv` に記録します。
 
@@ -345,7 +347,7 @@ bun run bench api --postgres --prebuilt aot --size 1000 --seconds 1
 
 ## 生成テストの互換性
 
-テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.7 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
+テストの入力生成には fast-check 5 を使います。TanStack Oracles 0.0.11 の実行処理は同期版の `sample`、`check`、旧レポーターに依存するため、パッチで実行部分だけを `fast-check-oracles`（4.11.0）に分離しています。型定義と各テストは 5 系に統一します。Oracles が 5 系に対応したらパッチ、エイリアス、override を外し、失敗例の縮小とシード・パスによる再現を確認してください。
 
 バックエンドの結合テストでは `apps/server`、`packages/backend`、`packages/db` をまたいで実装を検証するため、Oracles の `owns` はリポジトリルートを基準にします。通常の `bun run test` で固定シードとランダムシードの検証が走ります。次の例では、インポート用ルーターのコードを意図的に変えたケースを3件抽出し、既存のテストが違いを検出できるか調べます。
 
@@ -358,6 +360,11 @@ bunx --no-install oracle-gaps --package . --config apps/server/vitest.oracles.co
 `--sample` を外すと対象ファイル全体を検査します。検出できなかった変更は出力先の `summary.md` で確認します。
 
 ## 通常テストの性能計測
+
+- 通常テストでは core、application、client だけがファイル間でワーカーを共有します。グローバル状態を変更するテストは終了時に元に戻してください。結合テストはファイルごとに DB を分け、8 論理 CPU・16 GiB 以上のローカル環境では最大 6 並列、CI とそれ以外では最大 4 並列で実行します。
+- `bun run test:browser` は 2 論理 CPU 以上で Chromium を 2 プロセス起動します。ファイルやオプションを指定すると単独実行になります。例として `bun run test:browser region-inspector` で対象を絞れます。
+- PR の E2E は画面幅とファイルの組を実行時間の長い順に、推定合計が最小のジョブへ割り当てます。`E2E_MATRIX=1 E2E_TIMED_SHARD=1/6 bun run test:e2e --mode=production --workers=1 --list` で 1 組目を確認できます。通常の `--shard` とは併用しません。
+- 配分には全ジョブで同じ `apps/server/scripts/e2e-timings.json` を使います。初期値は既存の production の `worker-*/timings.json` から、desktop と responsive-desktop のファイル別実行時間（ミリ秒、重複時は最大値）を採用しました。更新時は全件実行の記録を使い、モバイルの絞り込み実行は含めません。未計測ファイルは 10 秒と見積もります。
 
 リポジトリルートで `time bun run test` を実行し、先行する文言検査、辞書、パッケージ境界、X のアクティビティのテストも含めた経過時間を測ります。実行順への依存は `bun run test --sequence.shuffle --sequence.seed=1897` で確認できます。
 
