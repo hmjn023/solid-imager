@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/client": "2.0.1",
     "@solid-imager/core": "workspace:*",
     "arktype": "3.0.11"
   },
