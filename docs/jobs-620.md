@@ -87,5 +87,5 @@ PixAI の新規ジョブは元画像の版と領域の座標を記録する。�
 
 ## 検証
 
-- `ORACLE_SEED=620 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run remote-crop.oracle media-tasks.oracle media-processing-state.oracle pglite-migration-recovery.oracle source-startup-recovery register-media-integration` で状態遷移と旧PGliteからの移行・再起動を確認する。
+- `ORACLE_SEED=620 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run remote-crop.oracle media-tasks.oracle media-processing-state.oracle pglite-migration-recovery.oracle pglite-migration-data source-startup-recovery register-media-integration` で状態遷移と旧PGliteからの移行・再起動を確認する。
 - `bun run --cwd apps/server test:postgres-recovery` で一時PostgreSQLの2接続を競合させ、同時取得、新要求の確定待ち、旧出力の拒否、例外時のロールバックを確認する。PostgreSQLとpgvectorが必要。

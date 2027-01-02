@@ -117,7 +117,7 @@
     "format": "oxfmt --write ./src",
     "check": "oxlint --fix ./src && oxfmt --write ./src",
     "test": "vitest run",
-    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "test:browser": "node scripts/test-browser.ts",
     "test:unit": "vitest run",
     "typecheck": "sh -c 'tsc --noEmit'"
   },

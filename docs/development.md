@@ -117,7 +117,7 @@ X の動画とうごイラの公開先にはハードリンクが必要です。
 回帰試験は次のコマンドで実行します。一時 PostgreSQL 18 と Bun.SQL の試験では、アップロードの一時ファイル書き込み後、ファイル公開直後、DB 確定直後、サムネイル公開から DB 確定までの間に子プロセスを SIGKILL します。
 
 ```bash
-ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run publication.oracle registration.oracle import-checkpoints.oracle pglite-migration-recovery.oracle
+ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run publication.oracle registration.oracle import-checkpoints.oracle pglite-migration-recovery.oracle pglite-migration-data
 ORACLE_SEED=771 ORACLE_RUNS_MULTIPLIER=4 bun x vitest run video-recovery.oracle media-tasks.oracle media-processing-state.oracle import-checkpoints.oracle download-jobs.test --maxWorkers=2
 bun run --cwd apps/server test:postgres-recovery
 ```
@@ -358,6 +358,11 @@ bunx --no-install oracle-gaps --package . --config apps/server/vitest.oracles.co
 `--sample` を外すと対象ファイル全体を検査します。検出できなかった変更は出力先の `summary.md` で確認します。
 
 ## 通常テストの性能計測
+
+- 通常テストでは core、application、client だけがファイル間でワーカーを共有します。グローバル状態を変更するテストは終了時に元に戻してください。結合テストはファイルごとに DB を分け、8 論理 CPU・16 GiB 以上のローカル環境では最大 6 並列、CI とそれ以外では最大 4 並列で実行します。
+- `bun run test:browser` は 2 論理 CPU 以上で Chromium を 2 プロセス起動します。ファイルやオプションを指定すると単独実行になります。例として `bun run test:browser region-inspector` で対象を絞れます。
+- PR の E2E は画面幅とファイルの組を実行時間の長い順に、推定合計が最小のジョブへ割り当てます。`E2E_MATRIX=1 E2E_TIMED_SHARD=1/6 bun run test:e2e --mode=production --workers=1 --list` で 1 組目を確認できます。通常の `--shard` とは併用しません。
+- 配分には全ジョブで同じ `apps/server/scripts/e2e-timings.json` を使います。初期値は既存の production の `worker-*/timings.json` から、desktop と responsive-desktop のファイル別実行時間（ミリ秒、重複時は最大値）を採用しました。更新時は全件実行の記録を使い、モバイルの絞り込み実行は含めません。未計測ファイルは 10 秒と見積もります。
 
 リポジトリルートで `time bun run test` を実行し、先行する文言検査、辞書、パッケージ境界、X のアクティビティのテストも含めた経過時間を測ります。実行順への依存は `bun run test --sequence.shuffle --sequence.seed=1897` で確認できます。
 
