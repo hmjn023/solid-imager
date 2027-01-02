@@ -303,7 +303,11 @@ test("Workspace grid preserves thumbnails when entering and leaving selection mo
 	page,
 }) => {
 	await openSearch(page);
-	const media = page.locator(`[data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`);
+	// Prefetching page two switches the hydrated grid to virtual rows.
+	// Capture the node after that handoff so only selection is under test.
+	const media = page.locator(
+		`.virtualized-media-row [data-media-id="${E2E_PRIMARY_MEDIA_ID}"]`,
+	);
 	const thumbnail = media.getByRole("img", { name: E2E_PRIMARY_FILE_NAME });
 	await expectDomPreserved({ thumbnail }, async () => {
 		await media.press("Space");

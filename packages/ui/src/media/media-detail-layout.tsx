@@ -54,7 +54,9 @@ export {
 };
 
 const MEDIA_DETAIL_METADATA_ID = "media-detail-metadata";
-const DETAIL_PANEL_CLASS = "mt-0 w-full min-w-0";
+// Both panels stay mounted. An exiting panel must leave the scroll layout
+// immediately, or removing it later shifts the newly restored scroll position.
+const DETAIL_PANEL_CLASS = "mt-0 w-full min-w-0 data-[ending-style]:hidden";
 const MediaDetailNavigationContext = createContext<(() => void) | null>(null);
 const MediaDetailTwoPaneContext = createContext<Accessor<boolean>>(() => false);
 export const MediaDetailPlaceholderContext = createContext<Accessor<boolean>>(

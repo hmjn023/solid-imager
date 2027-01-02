@@ -196,6 +196,8 @@ test("running detection leaves an entire pending card reachable on short screens
 	await expect(
 		page.getByRole("button", { name: "ジョブで進捗を確認" }),
 	).toBeVisible();
+	// Starting detection refreshes the list after the progress link appears.
+	await expect(card.getByRole("button")).toBeEnabled();
 	await card.scrollIntoViewIfNeeded();
 	await expect(card).toBeInViewport({ ratio: 1 });
 	await card.getByRole("button").click();
