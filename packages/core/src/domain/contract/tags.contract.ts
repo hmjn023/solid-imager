@@ -2,6 +2,7 @@ import "../../ark.config";
 import { openapi } from "@orpc/openapi";
 import { oc } from "@orpc/contract";
 import { type } from "arktype";
+import { omitFromMcp } from "./publication";
 import { uuidSchema } from "../shared/primitives";
 import {
 	TAG_DICTIONARY_RESOLVE_MAX_BATCH,
@@ -16,6 +17,7 @@ import {
 	tagDictionaryStatusSchema,
 } from "../tags/dictionary";
 import {
+	managedTagSchema,
 	newTagSchema,
 	tagListInputSchema,
 	tagResponseSchema,
@@ -106,6 +108,18 @@ export const tagsContract = {
 		.input(tagDictionaryMigrationSchema)
 		.output(type({ success: "true" })),
 
+	managementList: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "GET",
+				path: "/tags/management/list",
+				tags: ["Tags"],
+				summary: "ライブラリのタグと関連メディア数を取得",
+				description: "削除済みのメディアとネガティブタグを件数から除外します。",
+			}),
+		)
+		.output(managedTagSchema.array()),
 	list: oc
 		.meta(
 			openapi({

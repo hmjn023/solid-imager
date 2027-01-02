@@ -75,6 +75,16 @@ export const MANAGER_CATEGORIES: ManagerCategory[] = [
 	},
 	{
 		get description() {
+			return t("relations.libraryTags");
+		},
+		group: "Entities",
+		get label() {
+			return t("pixivArtworkDetail.tags");
+		},
+		value: "tags",
+	},
+	{
+		get description() {
 			return t("types.reviewReassignAndMergeIncorrectRegistrations");
 		},
 		group: "Entities",

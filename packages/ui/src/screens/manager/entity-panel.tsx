@@ -1,50 +1,52 @@
-import type { RelationSelection } from "../../media/bulk-relations";
-import { createMediaQuery } from "@solid-primitives/media";
-import { t } from "@solid-imager/i18n";
-import Pencil from "@lucide/solid/icons/pencil";
+import { LoadingRegion } from "../../primitives/skeleton";
+import type {
+	ManagerCrudEntityType,
+	ManagerEntity,
+} from "../../hooks/use-manager-page";
+import { isCharacter, isIp, categoryLabel, singularLabel } from "./utils";
+import { getLocale, t } from "@solid-imager/i18n";
+import ChevronLeft from "@lucide/solid/icons/chevron-left";
+import ChevronRight from "@lucide/solid/icons/chevron-right";
+import Images from "@lucide/solid/icons/images";
 import Plus from "@lucide/solid/icons/plus";
-import Search from "@lucide/solid/icons/search";
-import Trash2 from "@lucide/solid/icons/trash";
 import {
-	createEffect,
 	createMemo,
 	createSignal,
+	createUniqueId,
 	For,
+	onSettled,
 	Show,
 	untrack,
 } from "solid-js";
-import { EmptyState } from "../../primitives/async-state";
-import { Button } from "../../primitives/button";
+import { EntityCollectionItem } from "../../entities/entity-collection-item";
+import {
+	entityMatcher,
+	entitySearchFields,
+} from "../../entities/entity-options";
+import { EntityPicker } from "../../entities/entity-picker";
+import type { UseManagerPageResult } from "../../hooks/use-manager-page";
+import type { EntityCoverActions } from "../../hooks/use-manager-screen-adapter";
 import type {
-	ManagerEntity,
-	UseManagerPageResult,
-} from "../../hooks/use-manager-page";
+	RelationSelection,
+	RelationTarget,
+} from "../../media/bulk-relations";
+import { Button } from "../../primitives/button";
+import {
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+} from "../../primitives/dropdown-menu";
 import { Input } from "../../primitives/input";
+import { UI_STORAGE_KEYS } from "../../shared/ui-storage";
+import { CollectionViewSwitch } from "../../workspace/collection-view-switch";
 import {
-	Sheet,
-	SheetContent,
-	SheetDescription,
-	SheetHeader,
-	SheetTitle,
-} from "../../primitives/sheet";
-import { LoadingRegion } from "../../primitives/skeleton";
-import {
-	Table,
-	TableBody,
-	TableCaption,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "../../primitives/table";
-import { ManagerSectionHeader } from "./section-header";
-import {
-	categoryLabel,
-	formatDate,
-	isCharacter,
-	isIp,
-	singularLabel,
-} from "./utils";
+	EntityImage,
+	createCovers,
+	CoverDialog,
+	coverTarget,
+} from "./entity-cover";
+import { formatDate } from "./utils";
+
+const PAGE_SIZE = 60;
 
 export function ManagerTableSkeleton(props: { label?: string }) {
 	return (
@@ -67,410 +69,477 @@ export function ManagerTableSkeleton(props: { label?: string }) {
 	);
 }
 
-function relationSummary(item: ManagerEntity): string {
-	if (isCharacter(item)) {
-		return item.ips.length > 0 ? item.ips.map((ip) => ip.name).join(", ") : "—";
-	}
-	if (isIp(item)) {
-		return item.source || "—";
-	}
-	return "—";
-}
-
-function EntityInspectorBody(props: {
-	item: ManagerEntity;
-	manager: UseManagerPageResult;
-	onActionComplete?: () => void;
-	onPick: (item: ManagerEntity, unlink: boolean) => void;
-}) {
-	return (
-		<>
-			<p class="mt-2 text-xs leading-5 text-muted-foreground">
-				{props.item.description || t("labels.noDescription")}
-			</p>
-			<dl class="mt-4 space-y-3 border-border border-y py-4 text-xs">
-				<div class="grid grid-cols-label-field gap-3">
-					<dt class="text-muted-foreground">{t("entityPanel.iD")}</dt>
-					<dd class="break-all text-foreground">{props.item.id}</dd>
-				</div>
-				<div class="grid grid-cols-label-field gap-3">
-					<dt class="text-muted-foreground">{t("jobsScreen.updated")}</dt>
-					<dd class="text-foreground">{formatDate(props.item.updatedAt)}</dd>
-				</div>
-				<Show when={isCharacter(props.item) || isIp(props.item)}>
-					<div class="grid grid-cols-label-field gap-3">
-						<dt class="text-muted-foreground">
-							{isCharacter(props.item) ? t("labels.ips") : t("labels.source")}
-						</dt>
-						<dd class="break-words text-foreground">
-							{relationSummary(props.item)}
-						</dd>
-					</div>
-				</Show>
-				<div class="grid grid-cols-label-field gap-3">
-					<dt class="text-muted-foreground">{t("configScreen.media")}</dt>
-					<dd class="text-foreground">
-						{props.item.mediaCount?.toLocaleString() ?? "—"}
-					</dd>
-				</div>
-			</dl>
-			<div class="mt-4 grid grid-cols-2 gap-2">
-				<Button
-					class="col-span-2"
-					onClick={() => props.onPick(props.item, false)}
-				>
-					<Plus size={14} aria-hidden="true" />
-					{t("relations.addMedia")}
-				</Button>
-				<Button
-					class="col-span-2"
-					variant="outline"
-					disabled={props.item.mediaCount === 0}
-					onClick={() => props.onPick(props.item, true)}
-				>
-					{t("relations.unlink")}
-				</Button>
-				<Button
-					aria-label={t("entityPanel.editValue", {
-						value0: String(props.item.name),
-					})}
-					onClick={() => {
-						props.onActionComplete?.();
-						props.manager.openEditDialog(props.item);
-					}}
-					variant="outline"
-				>
-					<Pencil aria-hidden="true" size={14} />
-					{t("actions.edit")}
-				</Button>
-				<Button
-					aria-label={t("entityPanel.deleteValue", {
-						value0: String(props.item.name),
-					})}
-					class="text-destructive"
-					onClick={() => {
-						props.onActionComplete?.();
-						props.manager.setItemToDelete(props.item);
-						props.manager.setIsDeleteDialogOpen(true);
-					}}
-					variant="outline"
-				>
-					<Trash2 aria-hidden="true" size={14} />
-					{t("actions.delete")}
-				</Button>
-			</div>
-		</>
-	);
-}
-
-function EntityInspector(props: {
-	onPick: (item: ManagerEntity, unlink: boolean) => void;
-	item: ManagerEntity;
-	manager: UseManagerPageResult;
-}) {
-	const active = () => props.manager.activeTab();
-	return (
-		<aside
-			aria-label={t("entityPanel.selectedItem")}
-			class="hidden self-stretch border-border border-l bg-surface-subtle p-4 xl:block"
-		>
-			<p class="text-xs text-muted-foreground">
-				{t("entityPanel.selectedValue", {
-					value0: String(singularLabel(active())),
-				})}
-			</p>
-			<h3 class="mt-1 break-words font-semibold text-base text-foreground">
-				{props.item.name}
-			</h3>
-			<EntityInspectorBody
-				onPick={props.onPick}
-				item={props.item}
-				manager={props.manager}
-			/>
-		</aside>
-	);
-}
-
-export function EntityTablePanel(props: {
-	manager: UseManagerPageResult;
-	query: string;
-	selectedId: string | null;
-	onQueryChange: (value: string) => void;
-	onSelect: (id: string) => void;
-	onSelectMedia: (target: RelationSelection) => void;
-	reopen?: boolean;
-}) {
-	const active = () => props.manager.activeTab();
-	const [drawerOpen, setDrawerOpen] = createSignal(false);
-	const pick = (item: ManagerEntity, unlink: boolean) => {
-		const kind = active();
-		if (kind !== "characters" && kind !== "ips" && kind !== "projects") return;
-		setDrawerOpen(false);
-		props.onSelectMedia({ kind, unlink, id: item.id, name: item.name });
-	};
-	const wide = createMediaQuery("(min-width: 80rem)");
-	createEffect(
-		createMemo(() => props.reopen),
-		(reopen) => {
-			if (reopen && !untrack(wide)) setDrawerOpen(true);
-		},
-	);
-	createEffect(wide, (matches) => {
-		if (matches) setDrawerOpen(false);
-	});
-	const items = createMemo(() => {
-		const normalized = props.query.trim().toLocaleLowerCase();
-		const activeItems = props.manager.getActiveItems();
-		if (!normalized) return activeItems;
-		return activeItems.filter((item) =>
-			`${item.name} ${item.description ?? ""} ${relationSummary(item)}`
-				.toLocaleLowerCase()
-				.includes(normalized),
+const viewKeys = {
+	characters: UI_STORAGE_KEYS.characterViewMode,
+	projects: UI_STORAGE_KEYS.projectViewMode,
+	ips: UI_STORAGE_KEYS.ipViewMode,
+	tags: UI_STORAGE_KEYS.tagViewMode,
+};
+function secondaryText(item: ManagerEntity) {
+	if (isCharacter(item))
+		return (
+			item.ips.map((ip) => ip.name).join(" / ") || t("characterPanel.noIp")
 		);
-	});
-	const selectedItem = createMemo(
-		() => items().find((item) => item.id === props.selectedId) ?? items()[0],
+	if ("attribute" in item && item.attribute) return item.attribute;
+	if ("source" in item)
+		return item.source === "manual" ? t("regions.manual") : item.source;
+	return item.description || t("labels.noDescription");
+}
+export function EntityPanel(props: {
+	kind: ManagerCrudEntityType;
+	manager: UseManagerPageResult;
+	actions: EntityCoverActions;
+	onViewMedia: (target: RelationTarget) => void;
+	onSelectMedia: (target: RelationSelection) => void;
+	returnId: string | null;
+	scrollRoot?: HTMLElement;
+}) {
+	const defaultView = () => (props.kind === "tags" ? "list" : "grid");
+	const [view, setView] = createSignal<"grid" | "list">(untrack(defaultView));
+	const searchLabel = () =>
+		t(
+			props.kind === "characters"
+				? "characterPanel.search"
+				: props.kind === "tags"
+					? "entityPanel.tagSearch"
+					: "entityPanel.search",
+		);
+	const [query, setQuery] = createSignal("");
+	const [filter, setFilter] = createSignal("");
+	const [order, setOrder] = createSignal("recent");
+	const [choosing, setChoosing] = createSignal<ManagerEntity>();
+	const items = () => props.manager.getActiveItems();
+	const indexed = createMemo(() =>
+		items().map((item) => {
+			const fields = entitySearchFields(item);
+			const extra =
+				"attribute" in item
+					? item.attribute
+					: isCharacter(item) && item.ips.length
+						? item.description
+						: "";
+			return {
+				item,
+				name: fields.name,
+				detail: extra
+					? fields.detail + " " + extra.normalize("NFKC").toLowerCase()
+					: fields.detail,
+				created: new Date(item.createdAt).getTime(),
+			};
+		}),
 	);
-	const handleRowSelect = (id: string) => {
-		props.onSelect(id);
-		if (!wide()) setDrawerOpen(true);
-	};
+	const filtered = createMemo(() => {
+		const match = entityMatcher(query());
+		const selection = filter();
+		const sort = order();
+		const collator = new Intl.Collator(getLocale(), { numeric: true });
+		return indexed()
+			.filter((row) => {
+				if (!match(row)) return false;
+				if (!selection) return true;
+				return isCharacter(row.item)
+					? row.item.ips.some((ip) => ip.id === selection)
+					: Boolean(row.item.mediaCount) === (selection === "linked");
+			})
+			.sort((a, b) => {
+				if (sort === "name")
+					return (
+						collator.compare(a.name, b.name) ||
+						a.item.id.localeCompare(b.item.id)
+					);
+				if (sort === "count" && a.item.mediaCount !== b.item.mediaCount)
+					return (b.item.mediaCount ?? 0) - (a.item.mediaCount ?? 0);
+				return b.created - a.created || b.item.id.localeCompare(a.item.id);
+			})
+			.map((row) => row.item);
+	});
+	const initial = untrack(() =>
+		filtered().findIndex((item) => item.id === props.returnId),
+	);
+	const [index, setIndex] = createSignal(
+		Math.max(0, Math.floor(initial / PAGE_SIZE)),
+	);
+	const pages = () => Math.max(1, Math.ceil(filtered().length / PAGE_SIZE));
+	const page = () => Math.min(index(), pages() - 1);
+	const visible = createMemo(() =>
+		filtered().slice(page() * PAGE_SIZE, (page() + 1) * PAGE_SIZE),
+	);
+	const covers = createCovers(
+		() => props.actions,
+		() => ({
+			kind: props.kind,
+			targets: visible()
+				.filter((item) => item.mediaCount !== 0)
+				.map((item) => coverTarget(props.kind, item.id)),
+		}),
+	);
+	const byId = createMemo(
+		() => new Map(covers.images().map((image) => [image.entityId, image])),
+	);
+	const grid = () => view() === "grid";
+	function go(next: number) {
+		setIndex(next);
+		if (props.scrollRoot?.scrollTop) props.scrollRoot.scrollTop = 0;
+	}
+	function switchView(next: string) {
+		if (next !== "grid" && next !== "list") return;
+		setView(next);
+		go(page());
+		try {
+			localStorage.setItem(viewKeys[props.kind], next);
+		} catch {
+			// Preferences are optional.
+		}
+	}
+	onSettled(() => {
+		try {
+			const saved = localStorage.getItem(viewKeys[props.kind]);
+			if (saved === "list" || saved === "grid") setView(saved);
+		} catch {
+			// Retain the default for this category.
+		}
+		if (initial >= 0)
+			requestAnimationFrame(() =>
+				props.scrollRoot
+					?.querySelectorAll<HTMLButtonElement>(
+						"[data-entity-view] article > button",
+					)
+					[initial % PAGE_SIZE]?.focus(),
+			);
+	});
+
+	const Pager = () => (
+		<Show when={pages() > 1}>
+			<div class="flex items-center justify-center gap-1 tabular-nums">
+				<Button
+					variant="ghost"
+					size="icon"
+					disabled={!page()}
+					aria-label={t("jobsScreen.previousPage")}
+					onClick={() => go(page() - 1)}
+				>
+					<ChevronLeft size={16} />
+				</Button>
+				<span class="text-xs text-muted-foreground whitespace-nowrap">
+					{page() + 1} / {pages()}
+				</span>
+				<Button
+					variant="ghost"
+					size="icon"
+					disabled={page() + 1 >= pages()}
+					aria-label={t("jobsScreen.nextPage")}
+					onClick={() => go(page() + 1)}
+				>
+					<ChevronRight size={16} />
+				</Button>
+			</div>
+		</Show>
+	);
 
 	return (
-		<div class="min-w-0">
-			<ManagerSectionHeader
-				actions={
-					<Button
-						class="w-full sm:w-auto"
-						onClick={props.manager.openCreateDialog}
-					>
-						<Plus aria-hidden="true" size={15} />
-						{t("entityPanel.newValue", { value0: singularLabel(active()) })}
-					</Button>
-				}
-				class="mb-4"
-				description={t("entityPanel.createReviewAndMaintainValue", {
-					value0: String(categoryLabel(active()).toLowerCase()),
-				})}
-				title={categoryLabel(active())}
-			/>
-
-			<div class="grid min-w-0 gap-4 xl:grid-cols-manager-sidebar">
-				<div class="min-w-0">
-					<div class="relative mb-3">
-						<Search
-							aria-hidden="true"
-							class="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-							size={15}
-						/>
-						<Input
-							aria-label={t("relationsEditor.searchValue", {
-								value0: String(categoryLabel(active())),
-							})}
-							class="bg-card pl-9 shadow-none"
-							onInput={(event) =>
-								props.onQueryChange(event.currentTarget.value)
-							}
-							placeholder={t("relationsEditor.searchValue2", {
-								value0: String(categoryLabel(active()).toLowerCase()),
-							})}
-							value={props.query}
-						/>
-					</div>
-
-					<Show
-						fallback={
-							<EmptyState
-								description={t(
-									"entityPanel.changeYourSearchConditionsOrCreateANewItem",
-								)}
-								title={t("entityPanel.noValueFound", {
-									value0: String(categoryLabel(active())),
+		<section class="@container/entities min-w-0 text-sm">
+			<div class="flex flex-wrap gap-2 items-center pb-3 @lg/entities:gap-3">
+				<div class="mr-auto flex flex-col gap-x-3 @lg/entities:flex-row @lg/entities:items-center">
+					<h2 class="text-base font-semibold">{categoryLabel(props.kind)}</h2>
+					<output class="text-xs tabular-nums text-muted-foreground">
+						{filtered().length === items().length
+							? t("jobsScreen.targetCountSummary", {
+									count: String(items().length),
+								})
+							: t("relationsEditor.matchCount", {
+									count: String(filtered().length),
+									total: String(items().length),
 								})}
+					</output>
+				</div>
+				<CollectionViewSwitch value={view()} onChange={switchView} />
+				<Button
+					aria-label={t("entityPanel.newValue", {
+						value0: singularLabel(props.kind),
+					})}
+					onClick={props.manager.openCreateDialog}
+				>
+					<Plus />
+					<span class="@max-[21rem]/entities:sr-only">
+						{t("generation.new")}
+					</span>
+				</Button>
+			</div>
+			<search class="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 border-b bg-background pt-1 pb-3">
+				<div class="flex basis-full min-w-0 items-center gap-2 @2xl/entities:flex-1">
+					<Input
+						type="search"
+						class="flex-1"
+						aria-label={searchLabel()}
+						placeholder={searchLabel()}
+						value={query()}
+						onInput={(e) => {
+							setQuery(e.currentTarget.value);
+							go(0);
+						}}
+					/>
+					<div class="@2xl/entities:hidden">
+						<Pager />
+					</div>
+				</div>
+				<div class="min-w-0 flex-1 @2xl/entities:max-w-64">
+					<Show
+						when={props.kind === "characters"}
+						fallback={
+							<select
+								aria-label={t("entityPanel.association")}
+								class="h-11 w-full min-w-0 rounded-md border border-input bg-card px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+								value={filter()}
+								onChange={(e) => {
+									setFilter(e.currentTarget.value);
+									go(0);
+								}}
 							>
-								<Button onClick={props.manager.openCreateDialog}>
-									{t("entityPanel.newValue", {
-										value0: String(singularLabel(active())),
-									})}
-								</Button>
-							</EmptyState>
+								<option value="">{t("entityPanel.all")}</option>
+								<option value="linked">{t("entityPanel.linked")}</option>
+								<option value="unlinked">{t("entityPanel.unlinked")}</option>
+							</select>
 						}
-						when={items().length > 0}
 					>
-						<div class="overflow-hidden rounded-md border border-border bg-card">
-							<Table class="min-w-table-standard border-collapse text-left text-sm">
-								<TableCaption class="sr-only mt-0">
-									{t("entityPanel.valueListValueItems", {
-										value0: String(categoryLabel(active())),
-										value1: String(items().length),
-									})}
-								</TableCaption>
-								<TableHeader class="bg-muted text-xs text-muted-foreground">
-									<TableRow class="hover:bg-transparent">
-										<TableHead class="h-auto px-3 py-2 font-medium" scope="col">
-											{t("labels.name")}
-										</TableHead>
-										<TableHead class="h-auto px-3 py-2 font-medium" scope="col">
-											{t("labels.description")}
-										</TableHead>
-										<TableHead class="h-auto px-3 py-2 font-medium" scope="col">
-											{active() === "characters"
-												? t("labels.ips")
-												: active() === "ips"
-													? t("labels.source")
-													: t("jobsScreen.status")}
-										</TableHead>
-										<TableHead class="h-auto px-3 py-2 font-medium" scope="col">
-											{t("configScreen.media")}
-										</TableHead>
-										<TableHead class="h-auto px-3 py-2 font-medium" scope="col">
-											{t("jobsScreen.updated")}
-										</TableHead>
-										<TableHead
-											class="h-auto px-3 py-2 text-right font-medium"
-											scope="col"
-										>
-											{t("entityPanel.actions")}
-										</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody class="divide-y divide-border">
-									<For each={items()}>
-										{(item) => {
-											const selected = () => selectedItem()?.id === item.id;
-											return (
-												<TableRow
-													class={
-														selected()
-															? "cursor-pointer bg-accent hover:bg-accent"
-															: "cursor-pointer hover:bg-muted"
-													}
-													onClick={(event) => {
-														if (event.target.closest("button, a")) return;
-														handleRowSelect(item.id);
-													}}
-												>
-													<TableHead
-														class="h-auto p-0 font-normal text-foreground"
-														scope="row"
-													>
-														<Button
-															aria-label={item.name}
-															aria-pressed={selected()}
-															variant="ghost"
-															class="min-h-12 w-full justify-start px-3 py-2 text-left focus-visible:ring-inset"
-															onClick={() => handleRowSelect(item.id)}
-															type="button"
-														>
-															<span class="block max-w-52 truncate">
-																{item.name}
-															</span>
-														</Button>
-													</TableHead>
-													<TableCell class="max-w-dialog-reading px-3 py-2 text-xs text-muted-foreground">
-														<span class="line-clamp-2">
-															{item.description || t("labels.noDescription")}
-														</span>
-													</TableCell>
-													<TableCell class="max-w-52 px-3 py-2 text-xs text-muted-foreground">
-														<span class="block truncate">
-															{active() === "projects"
-																? t("jobsScreen.active")
-																: relationSummary(item)}
-														</span>
-													</TableCell>
-													<TableCell class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
-														{item.mediaCount?.toLocaleString() ?? "—"}
-													</TableCell>
-													<TableCell class="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
-														{formatDate(item.updatedAt)}
-													</TableCell>
-													<TableCell class="px-3 py-2">
-														<div class="flex justify-end gap-1">
-															<Button
-																aria-label={t("entityPanel.editValue", {
-																	value0: String(item.name),
-																})}
-																class="size-11 p-0 sm:size-8"
-																onClick={() =>
-																	props.manager.openEditDialog(item)
-																}
-																size="icon"
-																variant="ghost"
-															>
-																<Pencil aria-hidden="true" size={14} />
-															</Button>
-															<Button
-																aria-label={t("entityPanel.deleteValue", {
-																	value0: String(item.name),
-																})}
-																class="size-11 p-0 text-destructive sm:size-8"
-																onClick={() => {
-																	props.manager.setItemToDelete(item);
-																	props.manager.setIsDeleteDialogOpen(true);
-																}}
-																size="icon"
-																variant="ghost"
-															>
-																<Trash2 aria-hidden="true" size={14} />
-															</Button>
-														</div>
-													</TableCell>
-												</TableRow>
-											);
-										}}
-									</For>
-								</TableBody>
-							</Table>
-						</div>
-						<p class="mt-2 text-xs text-muted-foreground" aria-live="polite">
-							{t("charts.valueItems", {
-								value0: String(items().length),
-							})}
-						</p>
+						<EntityPicker
+							hideLabel
+							items={props.manager.ips()}
+							value={filter()}
+							onChange={(value) => {
+								setFilter(value);
+								go(0);
+							}}
+							label={t("labels.ips")}
+							placeholder={t("characterPanel.allIps")}
+						/>{" "}
 					</Show>
 				</div>
-
-				<Show when={selectedItem()}>
-					{(item) => (
-						<EntityInspector
-							onPick={pick}
-							item={item()}
-							manager={props.manager}
-						/>
-					)}
-				</Show>
-			</div>
-
-			<Sheet
-				open={drawerOpen() && Boolean(selectedItem())}
-				onOpenChange={(open) => {
-					if (!open) setDrawerOpen(false);
-				}}
+				<select
+					aria-label={t("sortControls.sort")}
+					class="h-11 max-w-full rounded-md border border-input bg-card px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
+					value={order()}
+					onChange={(e) => {
+						setOrder(e.currentTarget.value);
+						go(0);
+					}}
+				>
+					<option value="recent">{t("entityPanel.recent")}</option>
+					<option value="name">{t("entityPanel.name")}</option>
+					<option value="count">{t("entityPanel.count")}</option>
+				</select>
+				<div class="@max-2xl/entities:hidden">
+					<Pager />
+				</div>
+			</search>
+			<Show when={covers.failed()}>
+				<p class="mb-2 flex items-center justify-between gap-2" role="alert">
+					{t("entityPanel.error")}
+					<Button variant="outline" onClick={covers.reload}>
+						{t("actions.retry")}
+					</Button>
+				</p>
+			</Show>
+			<Show when={!filtered().length}>
+				<p class="rounded-lg border border-dashed p-6 text-center text-muted-foreground">
+					{t("entityPanel.noValueFound", { value0: categoryLabel(props.kind) })}
+					<Button
+						variant="ghost"
+						onClick={() => {
+							setFilter("");
+							setQuery("");
+							go(0);
+						}}
+					>
+						{t("generation.clearFilters")}
+					</Button>
+				</p>
+			</Show>
+			<div
+				data-entity-view={view()}
+				data-category={props.kind}
+				class={
+					grid()
+						? "grid min-w-0 grid-cols-2 gap-3 @lg/entities:grid-cols-3 @2xl/entities:grid-cols-4 @3xl/entities:grid-cols-5 @6xl/entities:grid-cols-6"
+						: "min-w-0 divide-y rounded-lg border empty:hidden"
+				}
 			>
-				<SheetContent class="workspace-theme bg-surface-subtle p-4 sm:max-w-sm">
-					<Show when={selectedItem()}>
-						{(item) => (
-							<>
-								<SheetHeader class="text-left">
-									<SheetDescription class="text-xs">
-										{t("entityPanel.selectedValue", {
-											value0: String(singularLabel(active())),
-										})}
-									</SheetDescription>
-									<SheetTitle class="break-words">{item().name}</SheetTitle>
-								</SheetHeader>
-								<EntityInspectorBody
-									item={item()}
-									manager={props.manager}
-									onPick={pick}
-									onActionComplete={() => setDrawerOpen(false)}
+				<For each={visible()}>
+					{(item) => {
+						const id = createUniqueId();
+						const target: RelationTarget = {
+							id: item.id,
+							kind: props.kind,
+							name: item.name,
+							ips: isCharacter(item) ? item.ips : undefined,
+						};
+						const ips = isCharacter(item) ? item.ips : [];
+						const detail = () => {
+							const counts = props.manager.ipCharacterCounts();
+							return counts && isIp(item)
+								? t("entityPanel.characters", {
+										count: String(counts.get(item.id) ?? 0),
+									})
+								: secondaryText(item);
+						};
+						const count = item.mediaCount?.toLocaleString() ?? "—";
+						return (
+							<EntityCollectionItem
+								grid={grid()}
+								name={item.name}
+								describedBy={id}
+								onEdit={() => props.manager.openEditDialog(item)}
+								menuLabel={t("entityPanel.menu", { name: item.name })}
+								menu={
+									<>
+										<DropdownMenuItem
+											onSelect={() => props.manager.openEditDialog(item)}
+										>
+											{t("actions.edit")}
+										</DropdownMenuItem>
+										<DropdownMenuItem onSelect={() => setChoosing(item)}>
+											{t("entityPanel.choose")}
+										</DropdownMenuItem>
+										<DropdownMenuSeparator />
+										<DropdownMenuItem
+											disabled={item.mediaCount === 0}
+											onSelect={() => props.onViewMedia(target)}
+										>
+											{t("entityPanel.view")}
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											onSelect={() => props.onSelectMedia(target)}
+										>
+											{t("relations.addMedia")}
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											disabled={item.mediaCount === 0}
+											onSelect={() =>
+												props.onSelectMedia({ ...target, unlink: true })
+											}
+										>
+											{t("relations.unlink")}
+										</DropdownMenuItem>
+										<DropdownMenuSeparator />
+										<DropdownMenuItem
+											variant="destructive"
+											onSelect={() => {
+												props.manager.setItemToDelete(item);
+												props.manager.setIsDeleteDialogOpen(true);
+											}}
+										>
+											{t("actions.delete")}
+										</DropdownMenuItem>
+									</>
+								}
+							>
+								<EntityImage
+									kind={props.kind}
+									actions={props.actions}
+									image={byId().get(item.id)}
+									class={
+										grid()
+											? props.kind === "characters"
+												? "aspect-square w-full rounded-t-lg"
+												: "aspect-4/3 w-full rounded-t-lg"
+											: "size-14 rounded-md"
+									}
 								/>
-							</>
-						)}
-					</Show>
-				</SheetContent>
-			</Sheet>
-		</div>
+								<span
+									id={id}
+									class={
+										grid()
+											? "flex w-full min-w-0 flex-1 flex-col gap-1 p-2.5"
+											: "flex min-w-0 flex-1 items-center gap-3"
+									}
+								>
+									<span
+										class={
+											grid()
+												? "font-semibold wrap-anywhere line-clamp-2"
+												: "min-w-0 flex-1 font-semibold wrap-anywhere"
+										}
+										title={item.name}
+									>
+										{item.name}
+										<Show when={!grid()}>
+											<span
+												class="mt-1 line-clamp-2 text-xs text-muted-foreground font-normal"
+												title={detail()}
+											>
+												{detail()}
+											</span>
+										</Show>
+									</span>
+									<Show
+										when={
+											!grid() &&
+											item.description &&
+											item.description !== detail()
+										}
+									>
+										<span class="hidden @2xl/entities:line-clamp-2 w-1/3 text-xs text-muted-foreground wrap-anywhere">
+											{item.description}
+										</span>
+									</Show>
+									<span
+										class={
+											grid()
+												? "mt-auto flex items-center gap-2 text-muted-foreground text-xs"
+												: "flex shrink-0 items-center gap-6 text-muted-foreground text-xs"
+										}
+									>
+										<Show when={grid()}>
+											<span class="min-w-0 flex-1 truncate" title={detail()}>
+												{ips[0]?.name || detail()}
+											</span>
+											<Show when={ips.length > 1}>
+												<span
+													class="rounded-sm bg-muted px-1 text-muted-foreground tabular-nums"
+													title={detail()}
+												>
+													+{ips.length - 1}
+												</span>
+											</Show>
+										</Show>
+										<span
+											class="inline-flex items-center gap-1 tabular-nums"
+											title={t("entityPanel.media", { count })}
+										>
+											<Images size={14} aria-hidden="true" />
+											<span aria-hidden="true">{count}</span>
+											<span class="sr-only">
+												{t("entityPanel.media", { count })}
+											</span>
+										</span>
+										<Show when={!grid()}>
+											<span
+												class="hidden @xl/entities:block text-end w-28"
+												title={t("jobsScreen.updated")}
+											>
+												{formatDate(item.updatedAt)}
+											</span>
+										</Show>
+									</span>
+								</span>
+							</EntityCollectionItem>
+						);
+					}}
+				</For>
+			</div>
+			<div class="mt-3">
+				<Pager />
+			</div>
+			<Show when={choosing()} keyed>
+				{(item) => (
+					<CoverDialog
+						kind={props.kind}
+						item={item}
+						actions={props.actions}
+						onClose={() => setChoosing(undefined)}
+						onSave={covers.reload}
+					/>
+				)}
+			</Show>
+		</section>
 	);
 }

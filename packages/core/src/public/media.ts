@@ -1,4 +1,8 @@
 export type {
+	EntityCover,
+	EntityCoverRequest,
+} from "../domain/media/entity-covers";
+export type {
 	BulkMediaItemResult,
 	BulkMediaOperationResult,
 	AddMediaRequest,

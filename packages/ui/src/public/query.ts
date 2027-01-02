@@ -1,6 +1,7 @@
 export {
 	DEFAULT_JOBS_PAGE_SIZE,
 	configQueryKeys,
+	tagsQueryKeys,
 	createAppQueryClientConfig,
 	jobsQueryKeys,
 	mediaDetailsQueryKeys,

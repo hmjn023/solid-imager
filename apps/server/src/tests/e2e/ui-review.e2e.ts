@@ -277,7 +277,20 @@ test("capture comparable collection, detail and editing controls", async ({
 			await expect(coat).toBeVisible();
 		else await expect(coat).toBeHidden();
 	}
-	await screen.getByRole("button", "Blue coat の操作").click();
+	const coatMenu = screen.getByRole("button", "Blue coat の操作");
+	const menuVisible = () =>
+		screen.evaluate(() => {
+			const trigger = document.querySelector('[aria-label="Blue coat の操作"]');
+			return trigger && trigger.checkVisibility({ checkOpacity: true });
+		});
+	if (!touch) {
+		await screen.mouse.move(0, 0);
+		await expect.poll(menuVisible).toBe(false);
+		await coat.hover();
+	}
+	await expect.poll(menuVisible).toBe(true);
+	if (touch) await coatMenu.tap();
+	else await coatMenu.click();
 	await expect(screen.getByRole("menuitem", "この設定で生成")).toHaveCount(0);
 	await expect(screen.getByRole("menuitem", "複製")).toBeVisible();
 	await capture("presetMenu");
@@ -1139,7 +1152,7 @@ test("Japanese IME immediately adds and saves or saves the pending tag exactly o
 						const input = document.querySelector<HTMLInputElement>(
 							"[data-tag-editor] input[name=tag]",
 						);
-						const button = document.querySelector("[data-save-tags]");
+						const button = document.querySelector("[data-entity-save]");
 						if (!input || !button) throw Error("Missing tag controls");
 						const root = document.documentElement;
 						delete root.dataset.beforeTagSave;

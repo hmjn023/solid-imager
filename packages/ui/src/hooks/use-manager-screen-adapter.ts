@@ -19,7 +19,11 @@ import type {
 } from "@solid-imager/core/characters";
 import { mediaThumbnailPath } from "@solid-imager/core/http";
 import type { JobDto } from "@solid-imager/core/jobs";
-import type { DuplicateGroup } from "@solid-imager/core/media";
+import type {
+	EntityCover,
+	EntityCoverRequest,
+	DuplicateGroup,
+} from "@solid-imager/core/media";
 import { t } from "@solid-imager/i18n";
 import type { QueryClient } from "@tanstack/solid-query";
 import { jobsQueryKeys } from "../query-options/jobs-query";
@@ -128,6 +132,7 @@ export type ManagerOrpcClient = {
 		) => ReturnType<JobEventStreamFactory>;
 	};
 	media: {
+		entityCovers: (input: EntityCoverRequest) => Promise<EntityCover[]>;
 		findDuplicates: (input?: {
 			mediaSourceId?: string;
 		}) => Promise<{ groups: DuplicateGroup[] }>;
@@ -164,7 +169,14 @@ export type ManagerOrpcClient = {
 		| "dictionaryRefresh"
 		| "dictionaryLegacy"
 		| "dictionaryMigrate"
-	>;
+	> & {
+		create: (input: { name: string; description: string }) => Promise<unknown>;
+		update: (input: {
+			id: string;
+			data: { name: string; description: string };
+		}) => Promise<unknown>;
+		delete: (input: { id: string }) => Promise<unknown>;
+	};
 	thumbnails: {
 		generate: (input: {
 			sourceId: string;
@@ -184,6 +196,11 @@ export function createManagerPageActions(
 		updateProject: (id: string, data: Partial<ManagerFormData>) =>
 			client.projects.update({ id, data }),
 		deleteProject: (id: string) => client.projects.delete({ id }),
+		createTag: ({ name, description }) =>
+			client.tags.create({ name: name.trim(), description }),
+		updateTag: (id, { name, description }) =>
+			client.tags.update({ id, data: { name: name.trim(), description } }),
+		deleteTag: (id) => client.tags.delete({ id }),
 		createIp: (data: ManagerFormData) => client.ips.create(data),
 		updateIp: (id: string, data: Partial<ManagerFormData>) =>
 			client.ips.update({ id, data }),
@@ -229,7 +246,13 @@ export type CreateManagerScreenBindingsOptions = {
 	openAccountVerificationProfile?: (url: string) => Promise<void>;
 };
 
+export type EntityCoverActions = {
+	covers: ManagerOrpcClient["media"]["entityCovers"];
+	thumbnailUrl: (image: EntityCover) => string | Promise<string>;
+	releaseThumbnailUrl?: (url: string) => void;
+};
 export type ManagerScreenBindings = {
+	coverActions: EntityCoverActions;
 	tagDictionaryActions: TagDictionaryActions;
 	clusteringActions: CharacterClusteringReviewActions;
 	authorActions: AuthorManagementActions;
@@ -245,6 +268,17 @@ export function createManagerScreenBindings(
 		options.resolveThumbnailUrl ? options.resolveThumbnailUrl(path) : path;
 
 	return {
+		coverActions: {
+			covers: (input) => client.media.entityCovers(input),
+			thumbnailUrl: (image) =>
+				resolveThumbnail(
+					mediaThumbnailPath(image.sourceId, image.mediaId, {
+						size: 256,
+						cacheKey: new Date(image.modifiedAt).getTime(),
+					}),
+				),
+			releaseThumbnailUrl: options.releaseThumbnailUrl,
+		},
 		tagDictionaryActions: {
 			dictionarySearch: client.tags.dictionarySearch,
 			dictionaryDetail: client.tags.dictionaryDetail,

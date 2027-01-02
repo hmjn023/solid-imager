@@ -76,7 +76,25 @@ const thumbnailHeadersSchema = type({
 	"x-thumbnail-fallback?": "string",
 });
 
+import {
+	entityCoverRequestSchema,
+	entityCoverSchema,
+} from "../media/entity-covers";
 export const mediaContract = {
+	entityCovers: oc
+		.meta(omitFromMcp)
+		.meta(
+			openapi({
+				method: "POST",
+				path: "/media/entity-covers/query",
+				tags: ["Media"],
+				summary: "管理一覧の代表画像を取得",
+				description:
+					"各項目の関連画像を1件ずつ返します。offset指定時は1項目の画像候補を最大25件返します。",
+			}),
+		)
+		.input(entityCoverRequestSchema)
+		.output(entityCoverSchema.array()),
 	getRelated: oc
 		.meta(
 			openapi({

@@ -3,7 +3,8 @@ import type { ManagerCrudEntityType } from "../hooks/manager-page.types";
 import type { MediaRuntimeClient } from "./media-runtime-context";
 
 export type RelationTarget = {
-	kind: ManagerCrudEntityType | "tags";
+	kind: ManagerCrudEntityType;
+	ips?: readonly { name: string }[];
 	id: string;
 	name: string;
 };
@@ -63,7 +64,10 @@ async function editTags(
 }
 
 export async function linkedTargets(
-	client: Pick<MediaRuntimeClient, ManagerCrudEntityType | "media">,
+	client: Pick<
+		MediaRuntimeClient,
+		Exclude<ManagerCrudEntityType, "tags"> | "media"
+	>,
 	kind: RelationTarget["kind"],
 	ids: string[],
 	signal: AbortSignal,
@@ -74,16 +78,18 @@ export async function linkedTargets(
 	async function worker() {
 		for (const mediaId of queue) {
 			signal.throwIfAborted();
-			const items =
+			const items: Omit<RelationTarget, "kind">[] =
 				kind === "tags"
 					? (await positiveTags(client.media, mediaId, sources, signal))
 							.expected
 					: await client[kind].listForMedia({ mediaId }, { signal });
-			for (const { id, name } of items) {
+			for (const item of items) {
+				const { id, name } = item;
 				const target = byId.get(id) ?? {
 					id,
 					name,
 					kind,
+					...(item.ips?.length ? { ips: item.ips } : {}),
 					mediaIds: new Set<string>(),
 				};
 				target.mediaIds.add(mediaId);
@@ -108,7 +114,7 @@ export function removalUpdates(
 }
 
 type RelationClient = { media: TagClient } & {
-	[K in ManagerCrudEntityType]: Pick<
+	[K in Exclude<ManagerCrudEntityType, "tags">]: Pick<
 		MediaRuntimeClient[K],
 		"addToMedia" | "removeFromMedia"
 	>;

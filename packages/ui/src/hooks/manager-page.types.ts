@@ -1,3 +1,4 @@
+import type { ManagedTag } from "@solid-imager/core/tags";
 import type { Character } from "@solid-imager/core/characters";
 import type { JobProgressEvent } from "@solid-imager/core/events";
 import type { Ip } from "@solid-imager/core/ips";
@@ -18,14 +19,15 @@ export type ManagerEntityType =
 	| "projects"
 	| "ips"
 	| "characters"
+	| "tags"
 	| "tagging"
 	| "vectors"
 	| "thumbnails"
 	| "duplicates";
 
-export type ManagerCrudEntityType = "projects" | "ips" | "characters";
+export type ManagerCrudEntityType = "projects" | "ips" | "characters" | "tags";
 
-export type ManagerEntity = Project | Ip | Character;
+export type ManagerEntity = Project | Ip | Character | ManagedTag;
 
 export type ManagerFormData = {
 	name: string;
@@ -65,6 +67,9 @@ export type ManagerPageActions = {
 		data: Partial<ManagerFormData>,
 	) => Promise<unknown>;
 	deleteProject: (id: string) => Promise<unknown>;
+	createTag: (data: ManagerFormData) => Promise<unknown>;
+	updateTag: (id: string, data: ManagerFormData) => Promise<unknown>;
+	deleteTag: (id: string) => Promise<unknown>;
 	createIp: (data: ManagerFormData) => Promise<unknown>;
 	updateIp: (id: string, data: Partial<ManagerFormData>) => Promise<unknown>;
 	deleteIp: (id: string) => Promise<unknown>;
@@ -110,6 +115,7 @@ type QueryOptionsFor<TData> = QueryOptions<TData> & {
 
 export type ManagerPageQueryOptions = {
 	projects: () => QueryOptionsFor<Project[]>;
+	tags: () => QueryOptionsFor<ManagedTag[]>;
 	ips: () => QueryOptionsFor<Ip[]>;
 	characters: () => QueryOptionsFor<Character[]>;
 	sources: () => QueryOptionsFor<SafeMediaSource[]>;
@@ -163,9 +169,12 @@ export type UseManagerPageResult = {
 	trackBatchJob: (job: JobDto) => void;
 	sources: Accessor<SafeMediaSource[]>;
 	ips: Accessor<Ip[]>;
+
 	getActiveItems: Accessor<ManagerEntity[]>;
+	ipCharacterCounts: Accessor<ReadonlyMap<string, number> | undefined>;
 	queryStates: Accessor<{
 		projects: QueryUiState<Project[]>;
+		tags: QueryUiState<ManagedTag[]>;
 		ips: QueryUiState<Ip[]>;
 		characters: QueryUiState<Character[]>;
 		sources: QueryUiState<SafeMediaSource[]>;

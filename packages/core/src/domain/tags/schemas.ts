@@ -181,6 +181,10 @@ export const tagResponseSchema = type({
 	updatedAt: coercedDateSchema,
 });
 
+export const managedTagSchema = tagResponseSchema.merge({
+	mediaCount: "0 <= number.integer <= 9007199254740991",
+});
+export type ManagedTag = typeof managedTagSchema.infer;
 export type TagResponse = typeof tagResponseSchema.infer;
 
 /**

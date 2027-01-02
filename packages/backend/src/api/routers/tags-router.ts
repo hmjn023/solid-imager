@@ -6,6 +6,7 @@ import {
 	getTagDictionaryDetail,
 	queueTagDictionaryRefresh,
 } from "../../services/tag-dictionary-service";
+import { getTagMediaCounts } from "./entity-media-counts";
 import { TagService } from "../../services/tag-service";
 
 /**
@@ -50,6 +51,13 @@ export const tagsRouter = os.router({
 		return { success: true };
 	}),
 
+	managementList: os.managementList.handler(async () => {
+		const [tags, counts] = await Promise.all([
+			TagService.listTags(undefined),
+			getTagMediaCounts(),
+		]);
+		return tags.map((tag) => ({ ...tag, mediaCount: counts.get(tag.id) ?? 0 }));
+	}),
 	list: os.list.handler(async ({ input }) => await TagService.listTags(input)),
 
 	get: os.get.handler(async ({ input }) => {

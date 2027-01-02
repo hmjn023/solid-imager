@@ -1,3 +1,4 @@
+import BookOpen from "@lucide/solid/icons/book-open";
 import { t } from "@solid-imager/i18n";
 import { useNavigate } from "@tanstack/solid-router";
 import {
@@ -127,8 +128,14 @@ const MANAGER_PALETTE_ITEMS: readonly {
 		label: () => t("types.authorsAndExternalAccounts"),
 	},
 	{
-		category: "tagDictionary",
+		category: "tags",
 		icon: Tag,
+		keywords: ["tags", "library", "manager"],
+		label: () => t("relations.libraryTags"),
+	},
+	{
+		category: "tagDictionary",
+		icon: BookOpen,
 		keywords: ["tags", "dictionary", "translation", "aliases", "manager"],
 		label: () => t("tagDictionary.title"),
 	},

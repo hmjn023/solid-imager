@@ -1,3 +1,4 @@
+import { CollectionViewSwitch } from "./collection-view-switch";
 import type { FilenameDraft } from "../search/search-filters";
 import { useEditorViewport } from "../hooks/use-editor-viewport";
 import { debounce } from "@solid-primitives/scheduled";
@@ -15,9 +16,6 @@ import type { SafeMediaSource } from "@solid-imager/core/sources";
 import ArrowDownUp from "@lucide/solid/icons/arrow-down-up";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import Filter from "@lucide/solid/icons/funnel";
-import Grid3X3 from "@lucide/solid/icons/grid-3x3";
-import List from "@lucide/solid/icons/list";
-import LayoutDashboard from "@lucide/solid/icons/layout-dashboard";
 import SquareCheck from "@lucide/solid/icons/square-check";
 import type { JSX } from "@solidjs/web";
 import {
@@ -49,10 +47,7 @@ import type { PresetManagerClient } from "../search/search-control-panel";
 import { createAppShortcut } from "../shortcuts/create-app-shortcut";
 import { getSortLabel } from "../search/sort-options";
 import { SortControls } from "../search/sort-controls";
-import {
-	isSourceMediaViewMode,
-	type SourceMediaViewMode,
-} from "../media/source-media-grid/types";
+import { type SourceMediaViewMode } from "../media/source-media-grid/types";
 import {
 	clearPresetFilters,
 	getSearchFiltersRevision,
@@ -790,39 +785,11 @@ export function SearchToolbar(props: SearchToolbarProps) {
 							/>
 						</PopoverContent>
 					</Popover>
-					<ToggleGroup
-						aria-label={t("shortcuts.group.view")}
-						class="gap-0 rounded-md border border-input bg-card p-0.5"
-						onChange={(next) => {
-							if (isSourceMediaViewMode(next)) {
-								props.onViewModeChange?.(next);
-							}
-						}}
+					<CollectionViewSwitch
+						includeFit
 						value={props.viewMode ?? "grid"}
-					>
-						<ToggleGroupItem
-							aria-label={t("actions.gridView")}
-							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
-							value="grid"
-						>
-							<Grid3X3 aria-hidden="true" size={15} />
-						</ToggleGroupItem>
-						<ToggleGroupItem
-							aria-label={t("searchToolbar.fitGrid")}
-							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
-							title={t("searchToolbar.fitGrid")}
-							value="fit"
-						>
-							<LayoutDashboard aria-hidden="true" size={15} />
-						</ToggleGroupItem>
-						<ToggleGroupItem
-							aria-label={t("actions.listView")}
-							class="size-11 p-0 data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:hover:bg-primary data-[pressed]:hover:text-primary-foreground sm:size-8"
-							value="list"
-						>
-							<List aria-hidden="true" size={15} />
-						</ToggleGroupItem>
-					</ToggleGroup>
+						onChange={props.onViewModeChange}
+					/>
 					<Show when={props.viewMode !== "list" && props.onGridDensityChange}>
 						<ToggleGroup
 							aria-label={t("searchToolbar.gridDensity")}

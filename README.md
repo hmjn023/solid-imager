@@ -97,7 +97,7 @@ Tooling: Vite / Oxlint / Oxfmt
 - `packages/ui/`: 共通UIコンポーネントライブラリ。
 - `packages/client/`: oRPC client factory などの共有クライアント基盤。
 
-oRPC は全クライアントとサーバーで `2.0.0-beta.55` に固定しています。更新時は Web とサーバー、Electrobun、CLI、xtracter、およびリモート推論先の Solid Imager を同じリリースに揃えてください。
+oRPC は全クライアントとサーバーで `2.0.1` に固定しています。更新時は Web とサーバー、Electrobun、CLI、xtracter、およびリモート推論先の Solid Imager を同じリリースに揃えてください。
 
 人物検出にリモート AI サーバーを使う場合、領域のプレビューと保存時の背景透過も同じサーバーで実行します。背景透過には選択範囲の PNG だけを送信します。先にリモート側を `POST /api/ai/regions/segment` 対応版へ更新してください。リモート側が未対応または通信できない場合、背景透過はエラーになります。
 

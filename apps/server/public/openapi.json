@@ -155,7 +155,6 @@
               "format": "uri"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -270,7 +269,6 @@
               "format": "uri"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -669,7 +667,6 @@
               "type": "string"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -757,7 +754,6 @@
               }
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "style": "deepObject",
             "explode": true
           }
@@ -1473,7 +1469,6 @@
               "type": "string"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -3498,62 +3493,80 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "message"
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "message"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
+                        "required": [
+                          "event"
+                        ]
                       },
-                      "required": [
-                        "event"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "close"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "close"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
+                        "required": [
+                          "event"
+                        ]
                       },
-                      "required": [
-                        "event"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "error"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "error"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "event"
-                      ]
-                    }
-                  ]
+                        "required": [
+                          "event"
+                        ]
+                      }
+                    ]
+                  },
+                  "type": "array"
                 }
               }
             }
@@ -3582,8 +3595,7 @@
                 5
               ]
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -3594,8 +3606,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -3604,8 +3615,7 @@
               "type": "string",
               "default": ""
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -3711,7 +3721,6 @@
               "type": "string"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -4176,8 +4185,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -4186,8 +4194,7 @@
               "type": "string",
               "default": ""
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -4297,6 +4304,116 @@
         }
       }
     },
+    "/tags/management/list": {
+      "get": {
+        "operationId": "tags.managementList",
+        "summary": "ライブラリのタグと関連メディア数を取得",
+        "description": "削除済みのメディアとネガティブタグを件数から除外します。",
+        "tags": [
+          "Tags"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "attribute": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "authorId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "a UUID",
+                            "format": "uuid",
+                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "color": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date"
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "mediaCount": {
+                        "type": "integer",
+                        "maximum": 9007199254740991,
+                        "minimum": 0
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      },
+                      "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date"
+                      }
+                    },
+                    "required": [
+                      "attribute",
+                      "authorId",
+                      "color",
+                      "createdAt",
+                      "description",
+                      "id",
+                      "mediaCount",
+                      "name",
+                      "source",
+                      "updatedAt"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tags": {
       "get": {
         "operationId": "tags.list",
@@ -4314,8 +4431,7 @@
               "maximum": 1000,
               "minimum": 1
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -4325,8 +4441,7 @@
               "maximum": 1000000,
               "minimum": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -4335,8 +4450,7 @@
               "type": "string",
               "maxLength": 200
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -4878,6 +4992,162 @@
         }
       }
     },
+    "/media/entity-covers/query": {
+      "post": {
+        "operationId": "media.entityCovers",
+        "summary": "管理一覧の代表画像を取得",
+        "description": "各項目の関連画像を1件ずつ返します。offset指定時は1項目の画像候補を最大25件返します。",
+        "tags": [
+          "Media"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "characters",
+                      "ips",
+                      "projects",
+                      "tags"
+                    ]
+                  },
+                  "targets": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "preferredMediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "maximum": 10000000,
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "kind",
+                  "targets"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "crop": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "height": {
+                                "type": "number"
+                              },
+                              "sourceHeight": {
+                                "type": "number"
+                              },
+                              "sourceWidth": {
+                                "type": "number"
+                              },
+                              "width": {
+                                "type": "number"
+                              },
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "height",
+                              "sourceHeight",
+                              "sourceWidth",
+                              "width",
+                              "x",
+                              "y"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "entityId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "fileName": {
+                        "type": "string"
+                      },
+                      "mediaId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "modifiedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date"
+                      },
+                      "sourceId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      }
+                    },
+                    "required": [
+                      "crop",
+                      "entityId",
+                      "fileName",
+                      "mediaId",
+                      "modifiedAt",
+                      "sourceId"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/{sourceId}/media/{mediaId}/related": {
       "get": {
         "operationId": "media.getRelated",
@@ -4918,8 +5188,7 @@
               "minimum": 1,
               "default": 12
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -4930,8 +5199,7 @@
               "minLength": 1,
               "default": "default"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -9117,8 +9385,7 @@
             "schema": {
               "type": "string"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -9127,8 +9394,7 @@
               "type": "string",
               "const": "png"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -9136,8 +9402,7 @@
             "schema": {
               "type": "string"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "header",
@@ -9377,8 +9642,7 @@
             "schema": {
               "type": "string"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -9387,8 +9651,7 @@
               "type": "string",
               "const": "png"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -9396,8 +9659,7 @@
             "schema": {
               "type": "string"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -9534,8 +9796,7 @@
                 512
               ]
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -9543,8 +9804,7 @@
             "schema": {
               "type": "string"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -12193,6 +12453,152 @@
         }
       }
     },
+    "/characters/portraits/query": {
+      "post": {
+        "operationId": "characters.portraits",
+        "summary": "キャラクターの代表画像を取得",
+        "description": "通常は各キャラクターの代表画像を1件ずつ取得します。offset指定時は1人の候補を最大25件取得します。",
+        "tags": [
+          "Characters"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targets": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        },
+                        "preferredMediaId": {
+                          "type": "string",
+                          "description": "a UUID",
+                          "format": "uuid",
+                          "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  },
+                  "offset": {
+                    "type": "integer",
+                    "maximum": 10000000,
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "targets"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "characterId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "crop": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "height": {
+                                "type": "number"
+                              },
+                              "sourceHeight": {
+                                "type": "number"
+                              },
+                              "sourceWidth": {
+                                "type": "number"
+                              },
+                              "width": {
+                                "type": "number"
+                              },
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "height",
+                              "sourceHeight",
+                              "sourceWidth",
+                              "width",
+                              "x",
+                              "y"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fileName": {
+                        "type": "string"
+                      },
+                      "mediaId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      },
+                      "modifiedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "x-native-type": "date"
+                      },
+                      "sourceId": {
+                        "type": "string",
+                        "description": "a UUID",
+                        "format": "uuid",
+                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                      }
+                    },
+                    "required": [
+                      "characterId",
+                      "crop",
+                      "fileName",
+                      "mediaId",
+                      "modifiedAt",
+                      "sourceId"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/characters/clustering-runs": {
       "post": {
         "operationId": "characters.startClustering",
@@ -12406,8 +12812,7 @@
               "pattern": "^[A-Za-z0-9_-]+(?:\\/[A-Za-z0-9_-]+)?$",
               "maxLength": 160
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12418,8 +12823,7 @@
               "minimum": 1,
               "default": 24
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12430,8 +12834,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12441,8 +12844,7 @@
               "maxLength": 200,
               "default": ""
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12456,8 +12858,7 @@
               ],
               "default": "size"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -12709,8 +13110,7 @@
               "pattern": "^[A-Za-z0-9_-]+(?:\\/[A-Za-z0-9_-]+)?$",
               "maxLength": 160
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12721,8 +13121,7 @@
               "minimum": 1,
               "default": 24
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12733,8 +13132,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12748,8 +13146,7 @@
               ],
               "default": "weak"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -12759,8 +13156,7 @@
               "maxLength": 200,
               "default": ""
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -15675,8 +16071,7 @@
               "minimum": 1,
               "default": 50
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -15687,8 +16082,7 @@
               "format": "uuid",
               "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -15699,8 +16093,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -16792,8 +17185,7 @@
               "type": "string",
               "default": ""
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -20125,7 +20517,6 @@
               "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           },
           {
@@ -20138,7 +20529,6 @@
               "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -22275,150 +22665,168 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "message"
-                        },
-                        "data": {
-                          "oneOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "data": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "message"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {
+                              "oneOf": [
+                                {
                                   "type": "object",
                                   "properties": {
-                                    "count": {
-                                      "type": "number"
+                                    "data": {
+                                      "type": "object",
+                                      "properties": {
+                                        "count": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "count"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "event": {
+                                      "type": "string",
+                                      "const": "import-request:created"
                                     }
                                   },
                                   "required": [
-                                    "count"
+                                    "data",
+                                    "event"
                                   ],
                                   "additionalProperties": false
                                 },
-                                "event": {
-                                  "type": "string",
-                                  "const": "import-request:created"
-                                }
-                              },
-                              "required": [
-                                "data",
-                                "event"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "data": {
+                                {
                                   "type": "object",
                                   "properties": {
-                                    "jobIds": {
-                                      "type": "array",
-                                      "items": {
-                                        "type": "string",
-                                        "description": "a UUID",
-                                        "format": "uuid",
-                                        "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
-                                      }
+                                    "data": {
+                                      "type": "object",
+                                      "properties": {
+                                        "jobIds": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string",
+                                            "description": "a UUID",
+                                            "format": "uuid",
+                                            "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
+                                          }
+                                        }
+                                      },
+                                      "required": [
+                                        "jobIds"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "event": {
+                                      "type": "string",
+                                      "const": "import-request:deleted"
                                     }
                                   },
                                   "required": [
-                                    "jobIds"
+                                    "data",
+                                    "event"
                                   ],
                                   "additionalProperties": false
                                 },
-                                "event": {
-                                  "type": "string",
-                                  "const": "import-request:deleted"
-                                }
-                              },
-                              "required": [
-                                "data",
-                                "event"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "data": {
+                                {
                                   "type": "object",
                                   "properties": {
-                                    "processedCount": {
-                                      "type": "number"
+                                    "data": {
+                                      "type": "object",
+                                      "properties": {
+                                        "processedCount": {
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "processedCount"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "event": {
+                                      "type": "string",
+                                      "const": "import-request:processed"
                                     }
                                   },
                                   "required": [
-                                    "processedCount"
+                                    "data",
+                                    "event"
                                   ],
                                   "additionalProperties": false
-                                },
-                                "event": {
-                                  "type": "string",
-                                  "const": "import-request:processed"
                                 }
-                              },
-                              "required": [
-                                "data",
-                                "event"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
-                          ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
+                        "required": [
+                          "event",
+                          "data"
+                        ]
                       },
-                      "required": [
-                        "event",
-                        "data"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "close"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "close"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
+                        "required": [
+                          "event"
+                        ]
                       },
-                      "required": [
-                        "event"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "error"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "error"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "event"
-                      ]
-                    }
-                  ]
+                        "required": [
+                          "event"
+                        ]
+                      }
+                    ]
+                  },
+                  "type": "array"
                 }
               }
             }
@@ -22515,8 +22923,7 @@
                 "thumbnail"
               ]
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -22527,8 +22934,7 @@
               "format": "uuid",
               "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -22539,8 +22945,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -22548,8 +22953,7 @@
             "schema": {
               "type": "boolean"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -22564,8 +22968,7 @@
                 "unverified"
               ]
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -22819,8 +23222,7 @@
               "minimum": 1,
               "default": 25
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -22831,8 +23233,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -23373,8 +23774,7 @@
               "minimum": 1,
               "default": 50
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -23385,8 +23785,7 @@
               "minimum": 0,
               "default": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -23402,8 +23801,7 @@
                 "pending"
               ]
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -23412,8 +23810,7 @@
               "type": "string",
               "minLength": 1
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -24766,8 +25163,7 @@
               "maximum": 9007199254740991,
               "minimum": 0
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {
@@ -24776,158 +25172,176 @@
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "message"
-                        },
-                        "data": {
-                          "oneOf": [
-                            {
-                              "type": "object",
-                              "properties": {
-                                "data": {},
-                                "event": {
-                                  "type": "string",
-                                  "enum": [
-                                    "job-cancellation-requested",
-                                    "job-cancelled",
-                                    "job-completed",
-                                    "job-failed",
-                                    "job-retried"
-                                  ]
-                                }
-                              },
-                              "required": [
-                                "event"
-                              ],
-                              "additionalProperties": false
-                            },
-                            {
-                              "type": "object",
-                              "properties": {
-                                "data": {
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "message"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {
+                              "oneOf": [
+                                {
                                   "type": "object",
                                   "properties": {
-                                    "processed": {
-                                      "type": "number"
-                                    },
-                                    "total": {
-                                      "type": "number"
-                                    },
-                                    "cancelled": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "minimum": 0
-                                    },
-                                    "created": {
-                                      "type": "boolean"
-                                    },
-                                    "failed": {
-                                      "type": "integer",
-                                      "maximum": 9007199254740991,
-                                      "minimum": 0
-                                    },
-                                    "importWork": {
+                                    "data": {},
+                                    "event": {
+                                      "type": "string",
+                                      "enum": [
+                                        "job-cancellation-requested",
+                                        "job-cancelled",
+                                        "job-completed",
+                                        "job-failed",
+                                        "job-retried"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "event"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "data": {
                                       "type": "object",
                                       "properties": {
-                                        "settled": {
-                                          "type": "integer",
-                                          "maximum": 9007199254740991,
-                                          "minimum": 0
+                                        "processed": {
+                                          "type": "number"
                                         },
                                         "total": {
+                                          "type": "number"
+                                        },
+                                        "cancelled": {
                                           "type": "integer",
                                           "maximum": 9007199254740991,
                                           "minimum": 0
                                         },
-                                        "completionRatio": {
-                                          "type": "number",
-                                          "description": "Target progress, with a fixed share reserved for each possible stage.",
-                                          "maximum": 1,
+                                        "created": {
+                                          "type": "boolean"
+                                        },
+                                        "failed": {
+                                          "type": "integer",
+                                          "maximum": 9007199254740991,
                                           "minimum": 0
+                                        },
+                                        "importWork": {
+                                          "type": "object",
+                                          "properties": {
+                                            "settled": {
+                                              "type": "integer",
+                                              "maximum": 9007199254740991,
+                                              "minimum": 0
+                                            },
+                                            "total": {
+                                              "type": "integer",
+                                              "maximum": 9007199254740991,
+                                              "minimum": 0
+                                            },
+                                            "completionRatio": {
+                                              "type": "number",
+                                              "description": "Target progress, with a fixed share reserved for each possible stage.",
+                                              "maximum": 1,
+                                              "minimum": 0
+                                            }
+                                          },
+                                          "required": [
+                                            "settled",
+                                            "total"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "jobId": {
+                                          "type": "string"
                                         }
                                       },
                                       "required": [
-                                        "settled",
+                                        "processed",
                                         "total"
                                       ],
                                       "additionalProperties": false
                                     },
-                                    "jobId": {
-                                      "type": "string"
+                                    "event": {
+                                      "type": "string",
+                                      "const": "job-progress"
                                     }
                                   },
                                   "required": [
-                                    "processed",
-                                    "total"
+                                    "data",
+                                    "event"
                                   ],
                                   "additionalProperties": false
-                                },
-                                "event": {
-                                  "type": "string",
-                                  "const": "job-progress"
                                 }
-                              },
-                              "required": [
-                                "data",
-                                "event"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
-                          ]
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
+                        "required": [
+                          "event",
+                          "data"
+                        ]
                       },
-                      "required": [
-                        "event",
-                        "data"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "close"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "close"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
+                        "required": [
+                          "event"
+                        ]
                       },
-                      "required": [
-                        "event"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "event": {
-                          "const": "error"
+                      {
+                        "type": "object",
+                        "properties": {
+                          "event": {
+                            "const": "error"
+                          },
+                          "data": {
+                            "type": "string",
+                            "contentMediaType": "application/json",
+                            "contentSchema": {}
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "retry": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
                         },
-                        "data": {},
-                        "id": {
-                          "type": "string"
-                        },
-                        "retry": {
-                          "type": "number"
-                        }
-                      },
-                      "required": [
-                        "event"
-                      ]
-                    }
-                  ]
+                        "required": [
+                          "event"
+                        ]
+                      }
+                    ]
+                  },
+                  "type": "array"
                 }
               }
             }
@@ -26429,7 +26843,6 @@
               "type": "string"
             },
             "allowEmptyValue": true,
-            "allowReserved": true,
             "required": true
           }
         ],
@@ -26524,8 +26937,7 @@
               "format": "uuid",
               "pattern": "^(?:[\\dA-Fa-f]{8}-[\\dA-Fa-f]{4}-[1-8][\\dA-Fa-f]{3}-[89ABab][\\dA-Fa-f]{3}-[\\dA-Fa-f]{12}|0{8}-(?:0{4}-){3}0{12}|[Ff]{8}-(?:[Ff]{4}-){3}[Ff]{12})$"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -26540,8 +26952,7 @@
                 "style"
               ]
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           },
           {
             "in": "query",
@@ -26549,8 +26960,7 @@
             "schema": {
               "type": "string"
             },
-            "allowEmptyValue": true,
-            "allowReserved": true
+            "allowEmptyValue": true
           }
         ],
         "responses": {

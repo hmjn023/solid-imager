@@ -1,5 +1,7 @@
 export type {
 	Character,
+	CharacterPortrait,
+	PortraitRequest,
 	ClusteringAssignment,
 	ClusteringGroup,
 	ClusteringGroupsRequest,

@@ -3,11 +3,8 @@ import { apiPathPattern, apiRequest } from "./support/api";
 import { randomUUID } from "node:crypto";
 import { uuidSchema } from "@solid-imager/core/primitives";
 import { type } from "arktype";
-import { E2E_SOURCE_NAME } from "./support/fixture";
-import {
-	editSelectedManagerItem,
-	selectManagerCategory,
-} from "./support/manager-navigation";
+import { E2E_PRIMARY_MEDIA_ID, E2E_SOURCE_NAME } from "./support/fixture";
+import { selectManagerCategory } from "./support/manager-navigation";
 import { expect, test, waitForAppHydration } from "./support/test";
 
 const entityIdResponse = type({ id: uuidSchema });
@@ -104,15 +101,13 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await page.goto("/manager");
 		await waitForAppHydration(page);
 		await selectManagerCategory(page, "キャラクター");
+		await expect(page.locator('[data-entity-view="grid"]')).toBeVisible();
+		await page.getByRole("button", { name: "リスト表示" }).click();
+		await expect(page.locator('[data-entity-view="list"]')).toBeVisible();
+		await page.getByRole("searchbox").fill(characterName);
 		await page
-			.getByRole("row")
-			.filter({
-				has: page.getByRole("button", { name: characterName, exact: true }),
-			})
-			.getByRole("cell")
-			.first()
+			.getByRole("button", { name: characterName, exact: true })
 			.click();
-		await editSelectedManagerItem(page, characterName);
 		const dialog = page.getByRole("dialog", { name: "キャラクターを編集" });
 		const firstIp = dialog.getByRole("button", {
 			name: `「${firstIpName}」を選択から外す`,
@@ -123,13 +118,19 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 			exact: true,
 		});
 		await expect(firstIp).toBeVisible();
-		const ipPicker = dialog.getByRole("combobox", { name: "IP", exact: true });
+		const ipPicker = dialog.getByRole("searchbox", { name: "IPを検索" });
+		const choice = dialog.getByRole("checkbox", {
+			name: secondIpName,
+			exact: true,
+		});
+		await expect(choice).toBeVisible();
 		await ipPicker.fill(secondIpName);
-		await dialog
-			.getByRole("option", { name: secondIpName, exact: true })
-			.click();
-		await ipPicker.press("Escape");
-		await expect(ipPicker).toHaveAttribute("aria-expanded", "false");
+		await choice.check();
+		await expect(secondIp).toBeVisible();
+		await expect(ipPicker).toHaveValue(secondIpName);
+		await expect(
+			dialog.getByRole("button", { name: "保存", exact: true }),
+		).toBeInViewport();
 		await firstIp.click();
 		await expect(firstIp).toHaveCount(0);
 		await expect(secondIp).toBeVisible();
@@ -149,7 +150,9 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await expect(
 			dialog.getByRole("button", { name: "保存中..." }),
 		).toBeDisabled();
-		await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+		await expect(
+			dialog.getByRole("button", { name: "閉じる", exact: true }),
+		).toBeDisabled();
 		await page.keyboard.press("Escape");
 		await page.mouse.click(2, 2);
 		await expect(dialog).toBeVisible();
@@ -167,8 +170,9 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await expect(page.locator('[data-slot="dialog-backdrop"]')).toHaveCount(0);
 
 		await page.getByRole("button", { name: updatedName, exact: true }).click();
-		await editSelectedManagerItem(page, updatedName);
+
 		await expect(firstIp).toHaveCount(0);
+		await expect(ipPicker).toHaveValue("");
 		await expect(secondIp).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();
@@ -182,5 +186,79 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		for (const id of ipIds) {
 			await apiRequest(request, "ips/delete", { id });
 		}
+	}
+});
+
+test("IP covers and library tags keep independent views and open editors directly @390", async ({
+	page,
+	client,
+}) => {
+	const name = "Work " + randomUUID();
+	const tagName = "Tag " + randomUUID();
+	const ip = await apiRequest(client, "ips/create", { name });
+	await expect(ip).toBeOK();
+	const { id: ipId } = entityIdResponse.assert(await ip.json());
+	try {
+		await expect(
+			await apiRequest(client, "ips/addToMedia", {
+				ipId,
+				mediaId: E2E_PRIMARY_MEDIA_ID,
+			}),
+		).toBeOK();
+		await page.goto("/manager");
+		await selectManagerCategory(page, "IP");
+		const item = page.getByRole("button", { name, exact: true });
+		await expect(item.locator("img")).toBeVisible();
+		await page
+			.getByRole("button", { name: name + "の操作", exact: true })
+			.click();
+		await page.getByRole("menuitem", { name: "代表画像を選択" }).click();
+		const dialog = page.getByRole("dialog");
+		await dialog.locator("img").first().click();
+		await expect(dialog).toBeHidden();
+		await item.click();
+		await expect(dialog.getByLabel("名前", { exact: true })).toHaveValue(name);
+		await page.keyboard.press("Escape");
+		await expect(dialog).toBeHidden();
+		await selectManagerCategory(page, "タグ");
+		await page
+			.getByRole("button", { name: "タグを新規作成", exact: true })
+			.click();
+		await dialog.getByLabel("名前", { exact: true }).fill(tagName);
+		await dialog.getByRole("button", { name: "保存", exact: true }).click();
+		const tag = page.getByRole("button", { name: tagName, exact: true });
+		await expect(tag).toBeVisible();
+		await expect(
+			page.locator('[data-category="tags"][data-entity-view="list"]'),
+		).toBeVisible();
+		await page
+			.getByRole("button", { name: "グリッド表示", exact: true })
+			.click();
+		await selectManagerCategory(page, "IP");
+		await page.getByRole("button", { name: "リスト表示", exact: true }).click();
+		await selectManagerCategory(page, "タグ");
+		await expect(
+			page.locator('[data-category="tags"][data-entity-view="grid"]'),
+		).toBeVisible();
+		await tag.click();
+		await dialog.getByLabel("名前", { exact: true }).fill(tagName + " edited");
+		await dialog.getByRole("button", { name: "保存", exact: true }).click();
+		await page
+			.getByRole("button", { name: tagName + " editedの操作", exact: true })
+			.click();
+		await page.getByRole("menuitem", { name: "削除", exact: true }).click();
+		await page
+			.getByRole("alertdialog")
+			.getByRole("button", { name: "削除", exact: true })
+			.click();
+		await expect(
+			page.getByRole("button", { name: tagName + " edited", exact: true }),
+		).toHaveCount(0);
+		await selectManagerCategory(page, "IP");
+		await expect(
+			page.locator('[data-category="ips"][data-entity-view="list"]'),
+		).toBeVisible();
+	} finally {
+		await apiRequest(client, "ips/delete", { id: ipId });
 	}
 });

@@ -1,4 +1,5 @@
 import { t } from "@solid-imager/i18n";
+import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import ArrowDownUp from "@lucide/solid/icons/arrow-down-up";
 import Bookmark from "@lucide/solid/icons/bookmark";
 import Bot from "@lucide/solid/icons/bot";
@@ -8,6 +9,7 @@ import Image from "@lucide/solid/icons/image";
 import Library from "@lucide/solid/icons/library";
 import Scan from "@lucide/solid/icons/scan";
 import ScanFace from "@lucide/solid/icons/scan-face";
+import BookOpen from "@lucide/solid/icons/book-open";
 import Tags from "@lucide/solid/icons/tags";
 import UserRound from "@lucide/solid/icons/user-round";
 import { createEffect, createMemo, For, onSettled, Show } from "solid-js";
@@ -37,6 +39,8 @@ function ManagerCategoryIcon(props: { value: ManagerCategoryValue }) {
 		case "generationPresets":
 			return <Bookmark aria-hidden="true" size={16} />;
 		case "tagDictionary":
+			return <BookOpen aria-hidden="true" size={16} />;
+		case "tags":
 			return <Tags aria-hidden="true" size={16} />;
 		case "vectors":
 			return <Binary aria-hidden="true" size={16} />;
@@ -88,9 +92,12 @@ function CompactManagerNavigation(props: {
 		const activeChip = chipsEl?.querySelector<HTMLButtonElement>(
 			'[aria-current="page"]',
 		);
-		if (activeChip && typeof activeChip.scrollIntoView === "function") {
-			activeChip.scrollIntoView({ inline: "nearest", block: "nearest" });
-		}
+		if (!chipsEl?.clientWidth || !activeChip) return;
+		const bar = chipsEl.getBoundingClientRect();
+		const chip = activeChip.getBoundingClientRect();
+		if (chip.left < bar.left) chipsEl.scrollLeft += chip.left - bar.left;
+		else if (chip.right > bar.right)
+			chipsEl.scrollLeft += chip.right - bar.right;
 	};
 	createEffect(
 		() => props.active,
@@ -99,8 +106,9 @@ function CompactManagerNavigation(props: {
 			queueMicrotask(scrollActiveChipIntoView);
 		},
 	);
+	const observer = makeResizeObserver(scrollActiveChipIntoView);
 	onSettled(() => {
-		scrollActiveChipIntoView();
+		if (chipsEl) observer.observe(chipsEl);
 	});
 	const visibleCategories = createMemo(() =>
 		MANAGER_CATEGORIES.filter(

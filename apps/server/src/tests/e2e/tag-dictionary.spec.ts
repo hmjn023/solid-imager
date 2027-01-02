@@ -48,7 +48,7 @@ test("shows the import job and individual dictionary sources on a narrow screen"
 	const install = panel.getByRole("button", { name: "辞書を取り込む" });
 	await expect(panel.getByText("未取り込み", { exact: true })).toHaveCount(4);
 	await expect(
-		panel.getByRole("searchbox", { name: "ライブラリのタグ" }),
+		panel.getByRole("button", { name: "ライブラリのタグ" }),
 	).toBeVisible();
 	await expect(
 		panel.getByRole("searchbox", { name: "タグ名・別名" }),

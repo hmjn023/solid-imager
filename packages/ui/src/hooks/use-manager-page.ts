@@ -4,7 +4,7 @@ import type { Project } from "@solid-imager/core/projects";
 import type { SafeMediaSource } from "@solid-imager/core/sources";
 import { isServer } from "@solidjs/web";
 import { type QueryClient, useQuery } from "@tanstack/solid-query";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import { prefetchQueryOnClient } from "../query-options";
 import { readQueryData, toQueryUiState } from "../shared/query-state";
 import { toast } from "../primitives/toast";
@@ -12,6 +12,7 @@ import { createManagerBatchController } from "./manager-batch-controller";
 import { createManagerDuplicatesState } from "./manager-duplicates-state";
 import { createManagerEntityCrud } from "./manager-entity-crud";
 import type {
+	ManagerEntity,
 	ManagerEntityType,
 	ManagerPageQueries,
 	ManagerPageQueryOptions,
@@ -91,14 +92,17 @@ export function useManagerPage(
 		enabled: !isServer,
 	}));
 
+	const [activeTab, setActiveTab] = createSignal<ManagerEntityType>("projects");
+	const tags = useQuery(() => ({
+		...queryOptions.tags(),
+		enabled: !isServer && activeTab() === "tags",
+	}));
 	const queries: ManagerPageQueries = {
 		projects: () => readQueryData(projects),
 		ips: () => readQueryData(ipsQuery),
 		characters: () => readQueryData(characters),
 		sources: () => readQueryData(sourcesQuery),
 	};
-
-	const [activeTab, setActiveTab] = createSignal<ManagerEntityType>("projects");
 
 	const entityCrud = createManagerEntityCrud({
 		activeTab,
@@ -130,20 +134,38 @@ export function useManagerPage(
 	const sources = () => queries.sources() || [];
 	const ips = () => queries.ips() || [];
 
-	const getActiveItems = () => {
-		switch (activeTab()) {
-			case "projects":
-				return queries.projects() || [];
-			case "ips":
-				return queries.ips() || [];
-			case "characters":
-				return queries.characters() || [];
-			default:
-				return [];
+	// Track the committed response once per update, not every field of every item.
+	const getActiveItems = createMemo(() => {
+		const tab = activeTab();
+		if (
+			tab !== "projects" &&
+			tab !== "ips" &&
+			tab !== "characters" &&
+			tab !== "tags"
+		)
+			return [];
+		const queries = { projects, ips: ipsQuery, characters, tags };
+		if (!queries[tab].dataUpdatedAt) return [];
+		return (
+			queryClient.getQueryData<ManagerEntity[]>(queryOptions[tab]().queryKey) ??
+			[]
+		);
+	});
+	const ipCharacterCounts = createMemo(() => {
+		if (activeTab() !== "ips" || !characters.isSuccess) return;
+		if (!characters.dataUpdatedAt) return;
+		const counts = new Map<string, number>();
+		const data = queryClient.getQueryData<Character[]>(
+			queryOptions.characters().queryKey,
+		);
+		for (const character of data ?? []) {
+			for (const ip of character.ips)
+				counts.set(ip.id, (counts.get(ip.id) ?? 0) + 1);
 		}
-	};
-
+		return counts;
+	});
 	const queryStates = () => ({
+		tags: toQueryUiState(tags, { isEmpty: (data) => data.length === 0 }),
 		projects: toQueryUiState(projects, {
 			isEmpty: (data) => data.length === 0,
 		}),
@@ -161,6 +183,7 @@ export function useManagerPage(
 	const retryQueries = async () => {
 		await Promise.all([
 			projects.refetch(),
+			activeTab() === "tags" ? tags.refetch() : undefined,
 			ipsQuery.refetch(),
 			characters.refetch(),
 			sourcesQuery.refetch(),
@@ -174,7 +197,9 @@ export function useManagerPage(
 		...batchController,
 		sources,
 		ips,
+
 		getActiveItems,
+		ipCharacterCounts,
 		queryStates,
 		retryQueries,
 		// Duplicates

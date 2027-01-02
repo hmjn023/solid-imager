@@ -8,14 +8,7 @@ import type { TagResponse } from "@solid-imager/core/tags";
 import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { Button } from "../primitives/button";
 import { Card, CardContent } from "../primitives/card";
-import {
-	Combobox,
-	ComboboxControl,
-	ComboboxInput,
-	ComboboxItem,
-	ComboboxItemLabel,
-	VirtualComboboxContent,
-} from "../primitives/combobox";
+import { EntityPicker } from "../entities/entity-picker";
 import { Input } from "../primitives/input";
 import {
 	Select,
@@ -25,7 +18,6 @@ import {
 	SelectValue,
 } from "../primitives/select";
 import { cn } from "../utils/cn";
-import { createDebouncedSignal } from "../utils/debounce";
 import { parseSelectValue } from "../utils/parse-select-value";
 
 const TARGET_LABELS: Record<string, string> = {
@@ -415,9 +407,6 @@ function CriterionBuilder(props: {
 	characters?: Character[];
 	authors?: Author[];
 }) {
-	const getAuthorLabel = (author: Author) =>
-		author.accountId ? `${author.name}：${author.accountId}` : author.name;
-
 	const autocompleteItems = createMemo<RelationOption[] | undefined>(() => {
 		switch (props.criterion.target) {
 			case "tag":
@@ -434,21 +423,6 @@ function CriterionBuilder(props: {
 				return undefined;
 		}
 	});
-	const [filterText, setFilterText] = createDebouncedSignal("", 150);
-	const filteredItems = createMemo(() => {
-		const items = autocompleteItems();
-		if (!items) return [];
-		const query = filterText().toLowerCase();
-		if (!query) return items.slice(0, 100);
-		return items
-			.filter((item) => {
-				if (!item) return false;
-				const label = "accountId" in item ? getAuthorLabel(item) : item.name;
-				return label.toLowerCase().includes(query);
-			})
-			.slice(0, 100);
-	});
-
 	const isNumericTarget = createMemo(() =>
 		NUMERIC_TARGETS.has(props.criterion.target),
 	);
@@ -584,47 +558,19 @@ function CriterionBuilder(props: {
 						(autocompleteItems()?.length ?? 0) > 0
 					}
 				>
-					<Combobox<RelationOption>
-						itemComponent={(itemProps) => (
-							<ComboboxItem item={itemProps.item}>
-								<ComboboxItemLabel>
-									{itemProps.item.textValue}
-								</ComboboxItemLabel>
-							</ComboboxItem>
-						)}
-						onChange={(value) => {
-							if (value) {
-								props.onChange({ ...props.criterion, value: value.name });
-							}
-						}}
-						onInputChange={(text) => setFilterText(text)}
-						optionLabel={(item) =>
-							item
-								? "accountId" in item
-									? getAuthorLabel(item)
-									: item.name
-								: ""
-						}
-						options={filteredItems()}
-						optionTextValue={(item) =>
-							item
-								? "accountId" in item
-									? getAuthorLabel(item)
-									: item.name
-								: ""
-						}
-						optionValue={(item) => item.id}
+					<EntityPicker
+						byName
+						hideLabel
+						label={targetLabel()}
+						items={autocompleteItems() ?? []}
 						placeholder={t("proSearchBuilder.search")}
-						triggerMode="focus"
-						value={(autocompleteItems() || []).find(
-							(item) => item.name === props.criterion.value,
-						)}
-					>
-						<ComboboxControl>
-							<ComboboxInput aria-label={targetLabel()} />
-						</ComboboxControl>
-						<VirtualComboboxContent class="max-h-72" />
-					</Combobox>
+						value={
+							typeof props.criterion.value === "string"
+								? props.criterion.value
+								: ""
+						}
+						onChange={(value) => props.onChange({ ...props.criterion, value })}
+					/>
 				</Match>
 
 				<Match when={isBooleanTarget()}>

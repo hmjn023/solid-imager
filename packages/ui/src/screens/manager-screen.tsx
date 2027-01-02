@@ -1,3 +1,4 @@
+import type { EntityCoverActions } from "../hooks/use-manager-screen-adapter";
 import type {
 	RelationTarget,
 	RelationSelection,
@@ -43,7 +44,7 @@ import {
 import { DataTransferPanel } from "./manager/data-transfer";
 import { ManagerDialogs } from "./manager/dialogs";
 import { DuplicateToolPanel } from "./manager/duplicates";
-import { EntityTablePanel, ManagerTableSkeleton } from "./manager/entity-panel";
+import { EntityPanel, ManagerTableSkeleton } from "./manager/entity-panel";
 import {
 	type ManagerCategoryCounts,
 	ManagerCategoryNavigation,
@@ -73,6 +74,8 @@ export type {
 export function ManagerScreen(props: {
 	openReview: () => void;
 	onSelectMedia: (target: RelationSelection) => void;
+	onViewMedia: (target: RelationTarget) => void;
+	coverActions: EntityCoverActions;
 	returnEntity?: RelationTarget;
 	returnToReview?: boolean;
 	manager: UseManagerPageResult;
@@ -84,13 +87,17 @@ export function ManagerScreen(props: {
 	tagDictionaryActions?: TagDictionaryActions;
 	duplicateActions?: DuplicateToolActions;
 }) {
-	const [query, setQuery] = createSignal("");
 	const [selectedId, setSelectedId] = createSignal<string | null>(null);
 	const [activeCategory, setActiveCategory] =
 		createSignal<ManagerCategoryValue>("projects");
+	const crudCategory = () => {
+		const kind = activeCategory();
+		return isCrudCategory(kind) ? kind : undefined;
+	};
 	const categoryCounts = createMemo<ManagerCategoryCounts>(() => {
 		const states = props.manager.queryStates();
 		const counts: ManagerCategoryCounts = {};
+		if (states.tags.data) counts.tags = states.tags.data.length;
 		if (states.projects.data) counts.projects = states.projects.data.length;
 		if (states.ips.data) counts.ips = states.ips.data.length;
 		if (states.characters.data) {
@@ -105,11 +112,7 @@ export function ManagerScreen(props: {
 		} else if (pending) {
 			changeCategory(pending);
 		} else if (props.returnEntity) {
-			changeCategory(
-				props.returnEntity.kind === "tags"
-					? "tagDictionary"
-					: props.returnEntity.kind,
-			);
+			changeCategory(props.returnEntity.kind);
 			setSelectedId(props.returnEntity.id);
 		} else if (props.returnToReview) {
 			setActiveCategory("regionReview");
@@ -140,6 +143,8 @@ export function ManagerScreen(props: {
 	const activeQueryState = () => {
 		const states = props.manager.queryStates();
 		switch (activeCategory()) {
+			case "tags":
+				return states.tags;
 			case "projects":
 				return states.projects;
 			case "ips":
@@ -159,7 +164,7 @@ export function ManagerScreen(props: {
 			else props.openReview();
 			return;
 		}
-		setQuery("");
+
 		setSelectedId(null);
 		setActiveCategory(value);
 		try {
@@ -202,7 +207,9 @@ export function ManagerScreen(props: {
 				ref={setScrollRoot}
 				class="@container/manager scroll-pt-24 @3xl/manager:scroll-pt-0"
 			>
-				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @3xl/manager:hidden sm:px-4">
+				<div
+					class={`top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @3xl/manager:hidden sm:px-4 ${activeCategory() === "generationPresets" || crudCategory() ? "" : "sticky"}`}
+				>
 					<ManagerCategoryNavigation
 						showPresets={!!props.renderPresets}
 						active={activeCategory()}
@@ -306,12 +313,7 @@ export function ManagerScreen(props: {
 							{(actions) => (
 								<TagDictionaryPanel
 									actions={actions}
-									onSelectMedia={props.onSelectMedia}
-									selectedTag={
-										props.returnEntity?.kind === "tags"
-											? props.returnEntity
-											: undefined
-									}
+									openTags={() => changeCategory("tags")}
 								/>
 							)}
 						</Show>
@@ -380,59 +382,42 @@ export function ManagerScreen(props: {
 
 							<Show when={canRenderContent()}>
 								<Switch>
-									<Match when={isCrudCategory(activeCategory())}>
-										<Show
-											when={
-												props.manager.activeTab() !== "characters" ||
-												(props.manager.queryStates().ips.phase !== "error" &&
-													props.manager.queryStates().ips.phase !== "offline")
-											}
-										>
-											<EntityTablePanel
-												onSelectMedia={props.onSelectMedia}
-												reopen={
-													props.returnEntity?.id === selectedId() &&
-													props.returnEntity?.kind === activeCategory()
-												}
-												manager={props.manager}
-												onQueryChange={setQuery}
-												onSelect={setSelectedId}
-												query={query()}
-												selectedId={selectedId()}
-											/>
-										</Show>
-										<Show
-											when={
-												props.manager.activeTab() === "characters" &&
-												(props.manager.queryStates().ips.phase === "error" ||
-													props.manager.queryStates().ips.phase === "offline")
-											}
-										>
-											<div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-foreground/30 bg-warning text-warning-foreground p-3">
-												<p class="text-xs">
-													{t(
-														"managerScreen.couldNotLoadIPOptionsYouCanStillUse",
-													)}
-												</p>
-												<RetryButton
-													class="h-11 sm:h-8 px-3 text-xs"
-													label={t("managerScreen.reloadIPOptions")}
-													onRetry={props.manager.retryQueries}
+									<Match when={crudCategory()} keyed>
+										{(kind) => (
+											<>
+												<Show
+													when={
+														kind === "characters" &&
+														(props.manager.queryStates().ips.phase ===
+															"error" ||
+															props.manager.queryStates().ips.phase ===
+																"offline")
+													}
+												>
+													<div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-warning-foreground/30 bg-warning text-warning-foreground p-3">
+														<p class="text-xs">
+															{t(
+																"managerScreen.couldNotLoadIPOptionsYouCanStillUse",
+															)}
+														</p>
+														<RetryButton
+															class="h-11 sm:h-8 px-3 text-xs"
+															label={t("managerScreen.reloadIPOptions")}
+															onRetry={props.manager.retryQueries}
+														/>
+													</div>
+												</Show>
+												<EntityPanel
+													kind={kind}
+													manager={props.manager}
+													actions={props.coverActions}
+													onSelectMedia={props.onSelectMedia}
+													onViewMedia={props.onViewMedia}
+													returnId={selectedId()}
+													scrollRoot={scrollRoot()}
 												/>
-											</div>
-											<EntityTablePanel
-												onSelectMedia={props.onSelectMedia}
-												reopen={
-													props.returnEntity?.id === selectedId() &&
-													props.returnEntity?.kind === activeCategory()
-												}
-												manager={props.manager}
-												onQueryChange={setQuery}
-												onSelect={setSelectedId}
-												query={query()}
-												selectedId={selectedId()}
-											/>
-										</Show>
+											</>
+										)}
 									</Match>
 									<Match when={activeCategory() === "tagging"}>
 										<BatchToolPanel kind="tagging" manager={props.manager} />
