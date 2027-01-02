@@ -87,7 +87,7 @@
   "devDependencies": {
     "@ark/aot": "3.0.11",
     "@e2e-dev/core": "0.27.0-beta.2",
-    "@e2e-dev/web": "0.18.0-beta.2",
+    "@e2e-dev/web": "0.18.0-nightly-20261230031723",
     "@fontsource/noto-sans": "5.3.1",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "^4.3.5",
