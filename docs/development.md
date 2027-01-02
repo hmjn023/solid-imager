@@ -220,6 +220,8 @@ bun run test:e2e --mode=production
 
 依存更新時には `patches/` の2つの互換パッチを確認してください。e2e のパッチは DOM 要素の同一性と計測のために Chromium 内の参照 ID を公開し、読み取り後の候補要素を解放します。また、スクリプトの保留と通信障害の種類別の再現に使います。Vitest のパッチは実時間を使うテストで模擬時計を進めるのを防ぎます。
 
+Vite は 8.4.5（Rolldown 1.5.1）に固定しています。Vite 8.4.6 が使う Rolldown 1.6.0 では、本番ビルドで検索一覧と詳細を往復すると、初回のタイルと評価欄が GC 後も残ります。固定を解除する際は `bun run test:e2e --mode=production --workers=1 media-activity.spec.ts --grep "repeated visits"` で両方の要素が解放されることを確認してください。
+
 ダイアログのキーボード操作は `bun run test:e2e:pilot` で確認できます。`bun run test:e2e:media 11` は独立した DB とメディアを使い、検索から詳細への遷移とタグ編集を2並列で11回検証します。実行時間は `apps/server/test-results/media-pilot/<実行ID>/timings.csv` に記録します。
 
 ### AIによる画面レビュー
