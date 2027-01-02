@@ -747,9 +747,9 @@ test("Danbooru bulk imports selected posts then all pages into the same project 
 	await expectNoOverflow(page);
 	await page.getByRole("button", { name: "選択した 2 件を取り込む" }).click();
 	const dialog = page.getByRole("dialog", { name: "Danbooru の一括取り込み" });
-	const project = dialog.getByRole("combobox", { name: /プロジェクト/ });
+	const project = dialog.getByRole("button", { name: /プロジェクト（任意）/ });
 	await project.click();
-	await page.getByRole("option", { name: "新規プロジェクトを作成" }).click();
+	await dialog.getByRole("button", { name: "新規プロジェクトを作成" }).click();
 	await dialog
 		.getByRole("textbox", { name: "新しいプロジェクト名" })
 		.fill(name);
@@ -765,7 +765,7 @@ test("Danbooru bulk imports selected posts then all pages into the same project 
 			.getByRole("button", { name: "検索結果をすべて取り込む" })
 			.click();
 		await project.click();
-		await page.getByRole("option", { name, exact: true }).click();
+		await dialog.getByRole("button", { name, exact: true }).click();
 		await expectNoOverflow(page);
 		await dialog
 			.getByRole("button", { name: "取り込み待ちに追加", exact: true })

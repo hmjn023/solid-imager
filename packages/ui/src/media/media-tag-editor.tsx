@@ -1,12 +1,11 @@
-import { useEditorViewport } from "../hooks/use-editor-viewport";
+import { EntityLabel } from "../entities/entity-label";
 import { createEventListener } from "@solid-primitives/event-listener";
-import { FormError } from "../primitives/form-message";
 import type { UpdatePositiveMediaTags } from "@solid-imager/core/media";
 import { TAG_DICTIONARY_PAGE_SIZE } from "@solid-imager/core/tags";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
 import { useInfiniteQuery } from "@tanstack/solid-query";
-import X from "@lucide/solid/icons/x";
+import { SelectedRelationChip } from "./selected-relation-items";
 import {
 	createMemo,
 	createSignal,
@@ -17,16 +16,6 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { isServer } from "@solidjs/web";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "../primitives/alert-dialog";
 import { Button } from "../primitives/button";
 import {
 	Combobox,
@@ -38,15 +27,11 @@ import {
 	ComboboxLabel,
 	useComboboxContext,
 } from "../primitives/combobox";
+import { DialogTrigger } from "../primitives/dialog";
 import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "../primitives/dialog";
+	EntityEditorDialog,
+	type EditorControls,
+} from "../entities/entity-editor-dialog";
 import { TAG_DICTIONARY_QUERY_KEY } from "../query-options/tags-query";
 import type { TagDictionaryLookup } from "../search/tag-dictionary-browser";
 import { createDebouncedSignal } from "../utils/debounce";
@@ -78,6 +63,7 @@ function TagEntryInput(props: {
 			ref={props.inputRef}
 			aria-describedby={props.hintId}
 			class="min-w-0 flex-1 text-base sm:text-sm"
+			placeholder={t("mediaTagEditor.tagNames")}
 			name="tag"
 			spellcheck={false}
 			autocomplete="off"
@@ -125,7 +111,6 @@ export function MediaTagEditor(props: {
 	onSave: (tags: TagUpdate) => Promise<void>;
 	onUpdated?: () => void;
 }) {
-	const viewport = useEditorViewport(() => props.open);
 	const isMetadataActive = useContext(MediaDetailMetadataActiveContext);
 	const shortcutPreferences = useDetailShortcutPreferences();
 	const [input, setInput] = createSignal("");
@@ -135,7 +120,6 @@ export function MediaTagEditor(props: {
 	>(new Map());
 	const [saving, setSaving] = createSignal(false);
 	const [error, setError] = createSignal<string>();
-	const [confirm, setConfirm] = createSignal(false);
 	const [suggestionsOpen, setSuggestionsOpen] = createSignal(false);
 	const [failedPageQuery, setFailedPageQuery] = createSignal<string>();
 	const [query, setQuery] = createDebouncedSignal("", 200);
@@ -221,7 +205,6 @@ export function MediaTagEditor(props: {
 		setAssignments(new Map(props.tags.map(({ name }) => [name, false])));
 		clearInput();
 		setError(undefined);
-		setConfirm(false);
 		props.onOpenChange(true);
 	};
 	const handleKeyDown = (event: KeyboardEvent) => {
@@ -243,11 +226,6 @@ export function MediaTagEditor(props: {
 		});
 	};
 	createEventListener(() => window, "keydown", handleKeyDown);
-	const requestClose = () => {
-		if (saving()) return;
-		if (dirty()) setConfirm(true);
-		else props.onOpenChange(false);
-	};
 	const addManualTags = (names: string[]) => {
 		setAssignments((current) => {
 			const next = new Map(current);
@@ -302,8 +280,7 @@ export function MediaTagEditor(props: {
 		}
 		return result;
 	});
-	const menuVisible = () =>
-		suggestionsOpen() && options().length > 0 && !confirm() && !saving();
+
 	const selectOption = (option: TagOption | null) => {
 		if (!option || saving()) return;
 		if (option.fromDictionary) {
@@ -347,136 +324,150 @@ export function MediaTagEditor(props: {
 		}
 	};
 
-	const renderInput = () => (
-		<form
-			data-tag-editor=""
-			aria-label={t("mediaTagEditor.tagNames")}
-			onFocusOut={(event) => {
-				const next = event.relatedTarget;
-				if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
-					setSuggestionsOpen(false);
-				}
-			}}
-			onSubmit={(event) => {
-				event.preventDefault();
-				entryInput?.focus({ preventScroll: true });
-				commitInput();
-			}}
-		>
-			<Combobox<TagOption>
-				inline
-				class="min-w-0 space-y-2"
-				disabled={saving()}
-				defaultFilter={() => true}
-				noResetInputOnBlur
-				onChange={selectOption}
-				onInputChange={(value) => {
-					setInput(value);
-					setQuery(value.trim());
-					setSuggestionsOpen(Boolean(value.trim()));
+	const renderInput = ({ confirming, requestClose }: EditorControls) => {
+		const menuVisible = () =>
+			suggestionsOpen() && options().length > 0 && !confirming() && !saving();
+		return (
+			<form
+				data-tag-editor=""
+				aria-label={t("mediaTagEditor.tagNames")}
+				onFocusOut={(event) => {
+					const next = event.relatedTarget;
+					if (!(next instanceof Node) || !event.currentTarget.contains(next)) {
+						setSuggestionsOpen(false);
+					}
 				}}
-				onOpenChange={setSuggestionsOpen}
-				open={menuVisible()}
-				query={input()}
-				optionLabel="label"
-				optionTextValue="label"
-				optionValue={(item) =>
-					(item.fromDictionary ? "dictionary-" : "new-") +
-					encodeURIComponent(item.name)
-				}
-				options={options()}
-				triggerMode="focus"
-				value={null}
-				itemComponent={(item) => (
-					<ComboboxItem item={item.item} class="gap-2">
-						<Show when={!item.item.rawValue.fromDictionary}>
-							<Plus class="shrink-0 text-primary" size={16} />
-						</Show>
-						<ComboboxItemLabel class="min-w-0 flex-1 wrap-anywhere">
-							<span class="block font-medium">{item.item.rawValue.label}</span>
-							<Show when={item.item.rawValue.japanese}>
-								<span class="block text-xs text-muted-foreground">
-									{item.item.rawValue.japanese}
+				onSubmit={(event) => {
+					event.preventDefault();
+					entryInput?.focus({ preventScroll: true });
+					commitInput();
+				}}
+			>
+				<Combobox<TagOption>
+					inline
+					class="min-w-0 space-y-2"
+					disabled={saving()}
+					defaultFilter={() => true}
+					noResetInputOnBlur
+					onChange={selectOption}
+					onInputChange={(value) => {
+						setInput(value);
+						setQuery(value.trim());
+						setSuggestionsOpen(Boolean(value.trim()));
+					}}
+					onOpenChange={setSuggestionsOpen}
+					open={menuVisible()}
+					query={input()}
+					optionLabel="label"
+					optionTextValue="label"
+					optionValue={(item) =>
+						(item.fromDictionary ? "dictionary-" : "new-") +
+						encodeURIComponent(item.name)
+					}
+					options={options()}
+					triggerMode="focus"
+					value={null}
+					itemComponent={(item) => (
+						<ComboboxItem item={item.item} class="gap-2">
+							<Show when={!item.item.rawValue.fromDictionary}>
+								<Plus class="shrink-0 text-primary" size={16} />
+							</Show>
+							<ComboboxItemLabel class="min-w-0 flex-1 wrap-anywhere">
+								<EntityLabel
+									name={item.item.rawValue.label}
+									detail={item.item.rawValue.japanese}
+								/>
+							</ComboboxItemLabel>
+							<Show when={item.item.rawValue.fromDictionary}>
+								<span class="shrink-0 text-xs text-muted-foreground">
+									{t("tagDictionary.title")}
 								</span>
 							</Show>
-						</ComboboxItemLabel>
-						<Show when={item.item.rawValue.fromDictionary}>
-							<span class="shrink-0 text-xs text-muted-foreground">
-								{t("tagDictionary.title")}
-							</span>
-						</Show>
-					</ComboboxItem>
-				)}
-			>
-				<ComboboxLabel>{t("mediaTagEditor.tagNames")}</ComboboxLabel>
-				<p
-					id={hintId}
-					class="text-sm text-muted-foreground in-data-[editor-viewport]:sr-only @max-[17rem]/editor:sr-only"
+						</ComboboxItem>
+					)}
 				>
-					{t("mediaTagEditor.entryHelp")}
-				</p>
-				<div class="flex items-center gap-2">
-					<ComboboxControl class="min-h-11 min-w-0 flex-1 border-input bg-card focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
-						<TagEntryInput
-							inputRef={(element) => {
-								entryInput = element;
-							}}
-							value={input()}
-							hintId={hasPendingTag() ? `${hintId} ${saveHintId}` : hintId}
-							onDismiss={requestClose}
-							onPaste={(event) => {
-								const text = event.clipboardData?.getData("text/plain");
-								if (saving() || !text || !/[\r\n]/u.test(text)) return;
-								event.preventDefault();
-								addManualTags(
-									text.split(/[\r\n]+/u).map((name) => name.trim()),
-								);
-								if (
-									event.currentTarget.selectionStart === 0 &&
-									event.currentTarget.selectionEnd ===
-										event.currentTarget.value.length
-								)
-									clearInput();
-							}}
-						/>
-					</ComboboxControl>
-					<Button type="submit" disabled={saving() || !pendingName()}>
-						{t("actions.add")}
-					</Button>
-				</div>
-				<Show when={menuVisible()}>
-					<ComboboxInlineListbox />
-				</Show>
-			</Combobox>
-			<Show when={query() === pendingName() && !saving() && !confirm()}>
-				<Show when={dictionaryFailed()}>
-					<p aria-live="polite" class="mt-2 text-xs text-muted-foreground">
-						{t("tagDictionary.searchError")}
-					</p>
-				</Show>
-				<Show when={dictionaryFailed() || dictionary.hasNextPage}>
-					<Button
-						class="mt-2"
-						type="button"
-						variant="outline"
-						size="sm"
-						disabled={dictionary.isFetching}
-						onMouseDown={(event) => event.preventDefault()}
-						onClick={() => void loadDictionaryPage()}
+					<ComboboxLabel class="sr-only">
+						{t("mediaTagEditor.tagNames")}
+					</ComboboxLabel>
+					<p
+						id={hintId}
+						class="text-sm text-muted-foreground in-data-[editor-viewport]:sr-only @max-[17rem]/editor:sr-only"
 					>
-						{dictionaryFailed() ? t("actions.retry") : t("actions.loadMore")}
-					</Button>
+						{t("mediaTagEditor.entryHelp")}
+					</p>
+					<div class="flex items-center gap-2">
+						<ComboboxControl class="min-h-11 min-w-0 flex-1 border-input bg-card focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1">
+							<TagEntryInput
+								inputRef={(element) => {
+									entryInput = element;
+								}}
+								value={input()}
+								hintId={hasPendingTag() ? `${hintId} ${saveHintId}` : hintId}
+								onDismiss={requestClose}
+								onPaste={(event) => {
+									const text = event.clipboardData?.getData("text/plain");
+									if (saving() || !text || !/[\r\n]/u.test(text)) return;
+									event.preventDefault();
+									addManualTags(
+										text.split(/[\r\n]+/u).map((name) => name.trim()),
+									);
+									if (
+										event.currentTarget.selectionStart === 0 &&
+										event.currentTarget.selectionEnd ===
+											event.currentTarget.value.length
+									)
+										clearInput();
+								}}
+							/>
+						</ComboboxControl>
+						<Button type="submit" disabled={saving() || !pendingName()}>
+							{t("actions.add")}
+						</Button>
+					</div>
+					<Show when={menuVisible()}>
+						<ComboboxInlineListbox />
+					</Show>
+				</Combobox>
+				<Show when={query() === pendingName() && !saving() && !confirming()}>
+					<Show when={dictionaryFailed()}>
+						<p aria-live="polite" class="mt-2 text-xs text-muted-foreground">
+							{t("tagDictionary.searchError")}
+						</p>
+					</Show>
+					<Show when={dictionaryFailed() || dictionary.hasNextPage}>
+						<Button
+							class="mt-2"
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={dictionary.isFetching}
+							onMouseDown={(event) => event.preventDefault()}
+							onClick={() => void loadDictionaryPage()}
+						>
+							{dictionaryFailed() ? t("actions.retry") : t("actions.loadMore")}
+						</Button>
+					</Show>
 				</Show>
-			</Show>
-		</form>
-	);
+			</form>
+		);
+	};
 
 	return (
-		<>
-			<Dialog
-				open={props.open}
-				onOpenChange={(open) => (open ? begin() : requestClose())}
-			>
+		<EntityEditorDialog
+			size="tags"
+			open={props.open}
+			onClose={() => props.onOpenChange(false)}
+			title={t("mediaTagEditor.title")}
+			description={t("mediaTagEditor.description")}
+			discardDescription={t("mediaTagEditor.unsavedChanges")}
+			error={error()}
+			submitLabel={saving() ? t("status.saving") : t("actions.save")}
+			hint={
+				hasPendingTag()
+					? { id: saveHintId, text: t("mediaTagEditor.pendingSave") }
+					: undefined
+			}
+			trigger={
 				<DialogTrigger
 					data-edit-tags=""
 					as={Button}
@@ -500,140 +491,66 @@ export function MediaTagEditor(props: {
 						</kbd>
 					</Show>
 				</DialogTrigger>
-				<DialogContent
-					data-editor-viewport={viewport() ? "" : undefined}
-					style={{
-						"--editor-top": viewport()?.top,
-						"--editor-height": viewport()?.height,
-					}}
-					closeDisabled={saving()}
-					onOpenAutoFocus={(event) => {
-						if (!openedByShortcut) return;
-						openedByShortcut = false;
-						event.preventDefault();
-						if (entryInput) {
-							entryInput.focus({ preventScroll: true });
-						} else {
-							requestAnimationFrame(() => {
-								entryInput?.focus({ preventScroll: true });
-							});
-						}
-					}}
-					class="workspace-theme @container/editor flex h-dialog-screen data-[editor-viewport]:translate-x-0 data-[editor-viewport]:translate-y-0 max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-144 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
-				>
-					<DialogHeader class="border-b border-border bg-card p-4 pr-14 text-start sm:px-5 sm:pr-14">
-						<DialogTitle class="text-balance">
-							{t("mediaTagEditor.title")}
-						</DialogTitle>
-						<DialogDescription class="in-data-[editor-viewport]:sr-only @max-[17rem]/editor:sr-only">
-							{t("mediaTagEditor.description")}
-						</DialogDescription>
-					</DialogHeader>
-					<div class="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain bg-background p-3 in-data-[editor-viewport]:gap-2 in-data-[editor-viewport]:py-2 md:grid-cols-3 md:items-start sm:p-5">
-						<section class="min-w-0 rounded-lg border border-border bg-muted/50 p-3 @max-[17rem]/editor:order-last in-data-[editor-viewport]:order-last in-data-[editor-viewport]:p-2">
-							<h3
-								class="font-semibold text-sm"
-								ref={(heading) => {
-									assignedHeading = heading;
-								}}
-								tabindex={-1}
-								aria-live="polite"
-							>
-								{t("mediaTagEditor.assignedCount", { count: names().length })}
-							</h3>
-							<Show
-								when={names().length > 0}
-								fallback={
-									<p class="mt-1 text-sm text-muted-foreground">
-										{t("mediaSidebar.noPositiveTags")}
-									</p>
-								}
-							>
-								<ul class="mt-2 flex sm:max-h-32 flex-wrap gap-1.5 sm:overflow-y-auto sm:overscroll-contain p-1 md:max-h-80">
-									<For each={names()}>
-										{(name) => (
-											<li class="min-w-0 max-w-full">
-												<Button
-													type="button"
-													size="sm"
-													variant="outline"
-													class="h-auto min-h-11 max-w-full gap-2 whitespace-normal border-primary/20 bg-accent px-2 py-1.5 text-start text-accent-foreground hover:bg-muted sm:min-h-8"
-													aria-label={t("mediaTagEditor.removeName", { name })}
-													disabled={saving()}
-													onClick={() => removeTag(name)}
-												>
-													<span class="min-w-0 wrap-anywhere">{name}</span>
-													<X aria-hidden="true" size={14} />
-												</Button>
-											</li>
-										)}
-									</For>
-								</ul>
-							</Show>
-						</section>
-						<div class="min-w-0 md:col-span-2">{renderInput()}</div>
+			}
+			onOpen={begin}
+			dirty={dirty()}
+			disabled={!dirty()}
+			busy={saving()}
+			onSubmit={() => void save()}
+			onOpenAutoFocus={(event) => {
+				if (!openedByShortcut) return;
+				openedByShortcut = false;
+				event.preventDefault();
+				if (entryInput) {
+					entryInput.focus({ preventScroll: true });
+				} else {
+					requestAnimationFrame(() => {
+						entryInput?.focus({ preventScroll: true });
+					});
+				}
+			}}
+		>
+			{(controls) => (
+				<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+					<div class="min-w-0 shrink-0 px-3 pb-4 sm:px-5">
+						{renderInput(controls)}
 					</div>
-					<FormError
-						class="shrink-0 px-4 py-2 wrap-anywhere"
-						message={error()}
-					/>
-					<DialogFooter class="flex-row @max-[17rem]/editor:flex-wrap @max-[17rem]/editor:gap-1 @max-[17rem]/editor:[&>button]:px-1.5 items-center justify-end border-t border-border bg-card px-3 py-3 in-data-[editor-viewport]:py-2 sm:px-5 [&>button]:w-auto">
-						<Show when={hasPendingTag()}>
-							<p
-								id={saveHintId}
-								class="mr-auto @max-[17rem]/editor:basis-full text-balance text-xs text-foreground"
-							>
-								{t("mediaTagEditor.pendingSave")}
-							</p>
-						</Show>
-						<Button
-							type="button"
-							variant="outline"
-							disabled={saving()}
-							onClick={requestClose}
-						>
-							{t("actions.cancel")}
-						</Button>
-						<Button
-							type="button"
-							aria-busy={saving()}
-							disabled={saving() || !dirty()}
-							aria-describedby={hasPendingTag() ? saveHintId : undefined}
-							data-save-tags=""
-							onClick={() => void save()}
-						>
-							{saving() ? t("status.saving") : t("actions.save")}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-			<AlertDialog open={props.open && confirm()} onOpenChange={setConfirm}>
-				<AlertDialogContent class="workspace-theme rounded-lg">
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							{t("relationsEditor.discardChanges")}
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							{t("mediaTagEditor.unsavedChanges")}
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>
-							{t("configScreen.keepEditing")}
-						</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() => {
-								setConfirm(false);
-								props.onOpenChange(false);
+					<section class="min-w-0 flex-1 border-t bg-muted/30 px-3 py-3 sm:px-5">
+						<h3
+							class="font-semibold text-sm"
+							ref={(heading) => {
+								assignedHeading = heading;
 							}}
+							tabindex={-1}
+							aria-live="polite"
 						>
-							{t("actions.discard")}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</>
+							{t("mediaTagEditor.assignedCount", { count: names().length })}
+						</h3>
+						<Show
+							when={names().length > 0}
+							fallback={
+								<p class="mt-1 text-sm text-muted-foreground">
+									{t("mediaSidebar.noPositiveTags")}
+								</p>
+							}
+						>
+							<ul class="mt-2 flex flex-wrap gap-1.5 p-1">
+								<For each={names()}>
+									{(name) => (
+										<SelectedRelationChip
+											name={name}
+											removeLabel={t("mediaTagEditor.removeName", { name })}
+											disabled={saving()}
+											onRemove={() => removeTag(name)}
+										/>
+									)}
+								</For>
+							</ul>
+						</Show>
+					</section>
+				</div>
+			)}
+		</EntityEditorDialog>
 	);
 }
 

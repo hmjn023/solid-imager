@@ -202,7 +202,9 @@ export function ManagerScreen(props: {
 				ref={setScrollRoot}
 				class="@container/manager scroll-pt-24 @3xl/manager:scroll-pt-0"
 			>
-				<div class="sticky top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @3xl/manager:hidden sm:px-4">
+				<div
+					class={`top-0 z-10 min-w-0 border-border border-b bg-background/95 px-3 py-2.5 backdrop-blur-sm @3xl/manager:hidden sm:px-4 ${activeCategory() === "generationPresets" ? "" : "sticky"}`}
+				>
 					<ManagerCategoryNavigation
 						showPresets={!!props.renderPresets}
 						active={activeCategory()}

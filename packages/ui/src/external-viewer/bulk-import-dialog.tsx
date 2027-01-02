@@ -14,14 +14,7 @@ import {
 	DialogTitle,
 } from "../primitives/dialog";
 import { Input } from "../primitives/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectLabel,
-	SelectTrigger,
-	SelectValue,
-} from "../primitives/select";
+import { EntityChoice } from "../entities/entity-choice";
 import { projectsQueryKeys } from "../query-options/projects-query";
 import { createRequest } from "../utils/create-request";
 import type { ViewerBatch, ViewerProgress } from "./bulk-import";
@@ -49,7 +42,7 @@ export function BulkImportDialog(
 	);
 	const [choice, setChoice] = createSignal("");
 	const [name, setName] = createSignal("");
-	const [mount, setMount] = createSignal<HTMLDivElement>();
+
 	const [progress, setProgress] = createSignal<ViewerProgress>({
 		added: 0,
 		skipped: 0,
@@ -71,8 +64,8 @@ export function BulkImportDialog(
 	});
 	const options = createMemo(() => [
 		{ id: "", name: t("generation.none") },
-		...allProjects().filter((project) => !project.archivedAt),
 		{ id: "new", name: t("viewerBulk.create") },
+		...allProjects().filter((project) => !project.archivedAt),
 	]);
 	const selected = () => options().find((option) => option.id === choice());
 	const duplicate = () =>
@@ -131,82 +124,77 @@ export function BulkImportDialog(
 				if (!open) close();
 			}}
 		>
-			<DialogContent showCloseButton={!complete()} closeDisabled={busy()}>
+			<DialogContent
+				class="overflow-hidden"
+				showCloseButton={!complete()}
+				closeDisabled={busy()}
+			>
 				<DialogHeader>
 					<DialogTitle>{props.plan.title}</DialogTitle>
 					<DialogDescription class="break-words">
 						{props.plan.description}
 					</DialogDescription>
 				</DialogHeader>
-				<Show when={!complete()}>
-					<div ref={setMount} class="min-w-0 space-y-2">
-						<Select
-							class="grid gap-2"
-							options={options()}
-							value={selected()}
-							optionTextValue="name"
-							optionValue="id"
-							onChange={(value) => setChoice(value.id)}
-							disabled={busy() || progress().added > 0 || projects.loading()}
-							disallowEmptySelection
-							itemComponent={(item) => (
-								<SelectItem item={item.item}>
-									{item.item.rawValue.name}
-								</SelectItem>
-							)}
-						>
-							<SelectLabel>{t("viewerBulk.project")}</SelectLabel>
-							<SelectTrigger>
-								<SelectValue>{() => selected()?.name}</SelectValue>
-							</SelectTrigger>
-							<SelectContent portalMount={mount()} />
-						</Select>
-						<Show when={projects.error()}>
-							<Button
-								variant="outline"
-								size="sm"
-								onClick={() => void projects.refetch().catch(() => undefined)}
-							>
-								{t("viewerBulk.retryProjects")}
-							</Button>
-						</Show>
-						<Show when={choice() === "new"}>
-							<label class="grid gap-1 text-sm">
-								{t("viewerBulk.name")}
-								<Input
-									disabled={busy()}
-									value={name()}
-									onInput={(e) => setName(e.currentTarget.value)}
-								/>
-							</label>
-							<Show when={duplicate()}>
-								<p class="text-sm text-destructive" role="alert">
-									{t("viewerBulk.duplicate")}
-								</p>
+				<div class="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1">
+					<Show when={!complete()}>
+						<div class="min-w-0 space-y-2">
+							<EntityChoice
+								label={t("viewerBulk.project")}
+								items={options()}
+								placeholder={t("relationsEditor.nameSearchHint")}
+								value={choice()}
+								onChange={setChoice}
+								disabled={busy() || progress().added > 0 || projects.loading()}
+							/>
+							<Show when={projects.error()}>
+								<Button
+									variant="outline"
+									size="sm"
+									onClick={() => void projects.refetch().catch(() => undefined)}
+								>
+									{t("viewerBulk.retryProjects")}
+								</Button>
 							</Show>
-						</Show>
-					</div>
-					<p class="text-sm text-muted-foreground">
-						{props.plan.pixiv
-							? t("viewerBulk.pixivHint")
-							: t("viewerBulk.hint")}
-					</p>
-				</Show>
-				<Show when={phase() !== "ready"}>
-					<output class="grid gap-1 text-sm">
-						{t("viewerBulk.progress", progress())}
-						<Show when={phase() === "limited"}>{t("viewerBulk.limit")}</Show>
-						<Show when={phase() === "stopped"}>{t("viewerBulk.stopped")}</Show>
-						<Show when={complete()}>
-							{t("detail.chooseADestinationFromTheSidebarImportInboxTo")}
-						</Show>
-					</output>
-				</Show>
-				<Show when={error()}>
-					<p role="alert" class="break-words text-sm text-destructive">
-						{error()}
-					</p>
-				</Show>
+							<Show when={choice() === "new"}>
+								<label class="grid gap-1 text-sm">
+									{t("viewerBulk.name")}
+									<Input
+										disabled={busy()}
+										value={name()}
+										onInput={(e) => setName(e.currentTarget.value)}
+									/>
+								</label>
+								<Show when={duplicate()}>
+									<p class="text-sm text-destructive" role="alert">
+										{t("viewerBulk.duplicate")}
+									</p>
+								</Show>
+							</Show>
+						</div>
+						<p class="text-sm text-muted-foreground">
+							{props.plan.pixiv
+								? t("viewerBulk.pixivHint")
+								: t("viewerBulk.hint")}
+						</p>
+					</Show>
+					<Show when={phase() !== "ready"}>
+						<output class="grid gap-1 text-sm">
+							{t("viewerBulk.progress", progress())}
+							<Show when={phase() === "limited"}>{t("viewerBulk.limit")}</Show>
+							<Show when={phase() === "stopped"}>
+								{t("viewerBulk.stopped")}
+							</Show>
+							<Show when={complete()}>
+								{t("detail.chooseADestinationFromTheSidebarImportInboxTo")}
+							</Show>
+						</output>
+					</Show>
+					<Show when={error()}>
+						<p role="alert" class="break-words text-sm text-destructive">
+							{error()}
+						</p>
+					</Show>
+				</div>
 				<DialogFooter>
 					<Show
 						when={busy()}
