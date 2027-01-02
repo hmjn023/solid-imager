@@ -1,3 +1,4 @@
+import { selectShard } from "./scripts/e2e-shards";
 import { readdirSync } from "node:fs";
 import { web } from "@e2e-dev/web";
 import { defineConfig } from "e2e";
@@ -26,7 +27,23 @@ const engine = (
 	});
 const full =
 	process.env.E2E_MATRIX === "1" || process.env.E2E_DEV_SMOKE === "1";
-const responsive = "src/tests/e2e/*.responsive.spec.ts";
+const filesFor = selectShard(
+	readdirSync("src/tests/e2e")
+		.filter(
+			(file) => file.endsWith(".spec.ts") && !file.endsWith(".gallery.spec.ts"),
+		)
+		.sort(),
+	[
+		"desktop",
+		"responsive-desktop",
+		"responsive-320",
+		"responsive-390",
+		"responsive-768",
+	],
+	components ? undefined : process.env.E2E_TIMED_SHARD,
+);
+const testsFor = (target: string) =>
+	filesFor(target).map((file) => "src/tests/e2e/" + file);
 export default defineConfig({
 	output: `test-results/${mode}`,
 	workers: components ? 2 : 1,
@@ -47,42 +64,35 @@ export default defineConfig({
 		: [
 				{
 					name: "desktop",
-					tests: readdirSync("src/tests/e2e")
-						.filter(
-							(f) =>
-								f.endsWith(".spec.ts") &&
-								!f.endsWith(".gallery.spec.ts") &&
-								!f.endsWith(".responsive.spec.ts"),
-						)
-						.map((f) => "src/tests/e2e/" + f),
+					tests: testsFor("desktop"),
 					engine: engine(),
 				},
 				{
 					name: "responsive-desktop",
-					tests: responsive,
+					tests: testsFor("responsive-desktop"),
 					engine: engine(),
 					grepInvert: /@mobile-only/,
 				},
 				{
 					name: "responsive-320",
-					tests: responsive,
+					tests: testsFor("responsive-320"),
 					engine: engine(320, 720, true, 2.75),
 					grep: full ? undefined : /@320\b/,
 					grepInvert: /@desktop-only/,
 				},
 				{
 					name: "responsive-390",
-					tests: responsive,
+					tests: testsFor("responsive-390"),
 					engine: engine(390, 844, true, 3),
 					grep: full ? undefined : /@(?:390|mobile-only)\b/,
 					grepInvert: /@desktop-only/,
 				},
 				{
 					name: "responsive-768",
-					tests: responsive,
+					tests: testsFor("responsive-768"),
 					engine: engine(768, 1024, true),
 					grep: full ? undefined : /@768\b/,
 					grepInvert: /@(?:desktop|mobile)-only/,
 				},
-			],
+			].filter((target) => target.tests.length > 0),
 });
