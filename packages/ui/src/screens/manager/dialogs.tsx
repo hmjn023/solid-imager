@@ -151,6 +151,21 @@ export function ManagerDialogs(props: { manager: UseManagerPageResult }) {
 									value={props.manager.formData().description}
 								/>
 							</div>
+							<Show when={props.manager.editingItem()} keyed>
+								{(item) => (
+									<p class="sm:col-span-2 text-xs text-muted-foreground break-all">
+										<Show when={"source" in item && item.source} keyed>
+											{(source) => (
+												<span class="block">
+													{t("labels.source")}{" "}
+													{source === "manual" ? t("regions.manual") : source}
+												</span>
+											)}
+										</Show>
+										{t("entityPanel.iD")} {item.id}
+									</p>
+								)}
+							</Show>
 						</form>
 						<Show when={characters()}>
 							<EntityAssignment
@@ -197,11 +212,16 @@ export function ManagerDialogs(props: { manager: UseManagerPageResult }) {
 					<AlertDialogHeader>
 						<AlertDialogTitle>{t("dialogs.deleteThisItem")}</AlertDialogTitle>
 						<AlertDialogDescription>
-							{t("dialogs.thisPermanentlyDeletesValueValue", {
-								value1: String(
-									props.manager.itemToDelete()?.name ?? t("dialogs.theItem"),
-								),
-							})}
+							{props.manager.activeTab() === "tags"
+								? t("entityPanel.deleteTag", {
+										name: props.manager.itemToDelete()?.name ?? "",
+									})
+								: t("dialogs.thisPermanentlyDeletesValueValue", {
+										value1: String(
+											props.manager.itemToDelete()?.name ??
+												t("dialogs.theItem"),
+										),
+									})}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

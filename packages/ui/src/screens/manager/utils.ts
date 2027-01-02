@@ -4,13 +4,19 @@ import type { Ip } from "@solid-imager/core/ips";
 import type {
 	ManagerEntity,
 	ManagerEntityType,
+	ManagerCrudEntityType,
 } from "../../hooks/use-manager-page";
 import { MANAGER_CATEGORIES, type ManagerCategoryValue } from "./types";
 
 export function isCrudCategory(
 	value: ManagerCategoryValue,
-): value is ManagerEntityType {
-	return value === "projects" || value === "ips" || value === "characters";
+): value is ManagerCrudEntityType {
+	return (
+		value === "projects" ||
+		value === "ips" ||
+		value === "characters" ||
+		value === "tags"
+	);
 }
 
 export function isCharacter(item: ManagerEntity): item is Character {
@@ -18,7 +24,7 @@ export function isCharacter(item: ManagerEntity): item is Character {
 }
 
 export function isIp(item: ManagerEntity): item is Ip {
-	return "source" in item;
+	return "source" in item && !("attribute" in item);
 }
 
 export function categoryLabel(value: ManagerCategoryValue): string {
@@ -30,6 +36,8 @@ export function categoryLabel(value: ManagerCategoryValue): string {
 
 export function singularLabel(value: ManagerEntityType): string {
 	switch (value) {
+		case "tags":
+			return t("labels.tag");
 		case "projects":
 			return t("labels.project");
 		case "ips":

@@ -17,6 +17,7 @@
     "./api/app-router": "./src/api/app-router.ts",
     "./api/library-writes": "./src/api/library-writes.ts",
     "./api/routers/ai-router": "./src/api/routers/ai-router.ts",
+    "./api/routers/characters-router": "./src/api/routers/characters-router.ts",
     "./api/routers/entity-media-counts": "./src/api/routers/entity-media-counts.ts",
     "./api/routers/imports-router": "./src/api/routers/imports-router.ts",
     "./api/routers/jobs-router": "./src/api/routers/jobs-router.ts",

@@ -1,3 +1,4 @@
+import { getEntityCovers } from "./entity-covers";
 import { implement } from "@orpc/server";
 import { services } from "../../service-registry";
 import { enqueueCharacterClustering } from "../../services/character-clustering-job-service";
@@ -12,6 +13,11 @@ import { characterClusteringReviewService } from "../../services/character-clust
 const os = implement(charactersContract);
 
 export const charactersRouter = os.router({
+	portraits: os.portraits.handler(async ({ input }) =>
+		(await getEntityCovers({ ...input, kind: "characters" })).map(
+			({ entityId, ...image }) => ({ characterId: entityId, ...image }),
+		),
+	),
 	startClustering: os.startClustering.handler(({ input }) =>
 		enqueueCharacterClustering(services.getJobRepository(), input),
 	),

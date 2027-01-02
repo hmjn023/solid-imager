@@ -23,6 +23,7 @@
     "./character-crop-modal": "./src/media/character-crop-modal.tsx",
     "./checkbox": "./src/primitives/checkbox.tsx",
     "./collapsible": "./src/primitives/collapsible.tsx",
+    "./entity-collection-item": "./src/entities/entity-collection-item.tsx",
     "./collection-view-switch": "./src/workspace/collection-view-switch.tsx",
     "./collections": "./src/public/collections.ts",
     "./combobox": "./src/primitives/combobox.tsx",

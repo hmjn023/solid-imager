@@ -1,3 +1,4 @@
+import { tagsQueryKeys } from "@solid-imager/ui/query";
 import { defaultState } from "@solid-imager/core/search";
 import { t } from "@solid-imager/i18n";
 import { toast } from "@solid-imager/ui/toast";
@@ -42,6 +43,10 @@ declare module "@tanstack/solid-router" {
 }
 
 const managerQueryOptions = {
+	tags: () => ({
+		queryKey: tagsQueryKeys.management(),
+		queryFn: () => orpc.tags.managementList(),
+	}),
 	projects: allProjectsQueryOptions,
 	ips: allIpsQueryOptions,
 	characters: allCharactersQueryOptions,
@@ -131,8 +136,11 @@ function ManagerTools(props: {
 		useBatchJobEvents,
 		onOpenJobs: openJobs,
 	});
-	const selectMedia = async (relationTarget: RelationSelection) => {
-		if (!relationTarget.unlink) {
+	const selectMedia = async (
+		relationTarget: RelationSelection,
+		viewOnly = false,
+	) => {
+		if (!viewOnly && !relationTarget.unlink) {
 			void navigate({ to: "/search", state: { relationTarget } });
 			return;
 		}
@@ -152,7 +160,7 @@ function ManagerTools(props: {
 			void navigate({
 				to: "/search",
 				search: { search: id },
-				state: { relationTarget },
+				state: viewOnly ? {} : { relationTarget },
 			});
 		} catch {
 			toast.error(t("relations.loadFailed"));
@@ -174,6 +182,7 @@ function ManagerTools(props: {
 	return (
 		<ManagerScreen
 			returnEntity={location().state.returnEntity}
+			onViewMedia={(target) => void selectMedia(target, true)}
 			onSelectMedia={(target) => void selectMedia(target)}
 			returnToReview={props.returnToReview}
 			openReview={props.openReview}

@@ -28,10 +28,7 @@ import {
 	sourcePath,
 } from "./support/fixture";
 import { expect, test, waitForAppHydration } from "./support/test";
-import {
-	editSelectedManagerItem,
-	selectManagerCategory,
-} from "./support/manager-navigation";
+import { selectManagerCategory } from "./support/manager-navigation";
 import {
 	selectSettingsCategory,
 	settingsCategorySelect,
@@ -754,10 +751,14 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 		exact: true,
 	});
 	await expect(projectRow).toBeVisible();
-	await projectRow.click();
+	const projectMenu = page.getByRole("button", {
+		name: projectName + "の操作",
+		exact: true,
+	});
+	await projectMenu.click();
 
 	await page
-		.getByRole("button", { name: "メディアを追加", exact: true })
+		.getByRole("menuitem", { name: "メディアを追加", exact: true })
 		.click();
 	await expect(page).toHaveURL(/\/search(?:\?|$)/);
 	const mediaTiles = page.locator("[data-media-id]");
@@ -779,7 +780,8 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 	await addSelected.click();
 	await expect(page).toHaveURL(/\/manager$/);
 
-	const unlink = page.getByRole("button", {
+	await projectMenu.click();
+	const unlink = page.getByRole("menuitem", {
 		name: "関連付けを外す",
 		exact: true,
 	});
@@ -790,8 +792,10 @@ test("media detail, manager, and settings remain usable on narrow screens @320 @
 	await mediaTiles.nth(1).click();
 	await page.getByRole("button", { name: "2件から解除", exact: true }).click();
 	await expect(page).toHaveURL(/\/manager$/);
+	await projectMenu.click();
 	await expect(unlink).toBeDisabled();
-	await editSelectedManagerItem(page, projectName);
+	await page.keyboard.press("Escape");
+	await projectRow.click();
 	const editDialog = page.getByRole("dialog", {
 		name: "プロジェクトを編集",
 		exact: true,

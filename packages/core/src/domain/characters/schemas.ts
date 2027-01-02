@@ -1,13 +1,11 @@
+import {
+	coverFields,
+	coverRequestFields,
+	validateCoverPage,
+} from "../media/entity-covers";
 import "../../ark.config";
 import { type } from "arktype";
 import { coercedDateSchema, uuidSchema } from "../shared/primitives";
-
-/**
- * Characters Domain Validation Schemas
- * Extracted from src/lib/schemas.ts during architecture reorganization
- * Note: No character-specific schemas found in original schemas.ts
- * This file serves as a placeholder for future character domain schemas
- */
 
 /** Clustering parameters; minimum samples cannot exceed the neighbor count. */
 export const startCharacterClusteringSchema = type({
@@ -55,3 +53,12 @@ export const characterSchema = type({
 });
 
 export type Character = typeof characterSchema.infer;
+
+export const portraitRequestSchema =
+	type(coverRequestFields).narrow(validateCoverPage);
+export const characterPortraitSchema = type({
+	characterId: uuidSchema,
+	...coverFields,
+});
+export type PortraitRequest = typeof portraitRequestSchema.infer;
+export type CharacterPortrait = typeof characterPortraitSchema.infer;

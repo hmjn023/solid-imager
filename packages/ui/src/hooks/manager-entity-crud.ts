@@ -1,3 +1,5 @@
+import { invalidateTagLibrary } from "./invalidate-tag-library";
+import { TAG_DICTIONARY_QUERY_KEY } from "../query-options/tags-query";
 import type { Character } from "@solid-imager/core/characters";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
@@ -63,6 +65,17 @@ export function createManagerEntityCrud(options: {
 	);
 
 	const invalidateActive = (tab = activeCrudTab(activeTab())) => {
+		if (tab === "tags") {
+			void queryClient.invalidateQueries({
+				queryKey: TAG_DICTIONARY_QUERY_KEY,
+			});
+			invalidateTagLibrary(queryClient);
+			return;
+		}
+		if (tab === "ips")
+			void queryClient.invalidateQueries({
+				queryKey: queryOptions.characters().queryKey,
+			});
 		if (tab) {
 			const option = queryOptions[tab]();
 			void queryClient.invalidateQueries({ queryKey: option.queryKey });
@@ -97,6 +110,10 @@ export function createManagerEntityCrud(options: {
 		setEntitySaveError(null);
 		try {
 			switch (tab) {
+				case "tags":
+					if (current) await actions.updateTag(current.id, data);
+					else await actions.createTag(data);
+					break;
 				case "projects":
 					if (current) await actions.updateProject(current.id, data);
 					else await actions.createProject(data);
@@ -134,7 +151,9 @@ export function createManagerEntityCrud(options: {
 
 		setIsDeletingEntity(true);
 		try {
-			if (activeTab() === "projects") {
+			if (activeTab() === "tags") {
+				await actions.deleteTag(item.id);
+			} else if (activeTab() === "projects") {
 				await actions.deleteProject(item.id);
 			} else if (activeTab() === "ips") {
 				await actions.deleteIp(item.id);

@@ -163,7 +163,9 @@ async function updateActivity(
 	}
 }
 
+import { getEntityCovers } from "./entity-covers";
 export const mediaRouter = os.router({
+	entityCovers: os.entityCovers.handler(({ input }) => getEntityCovers(input)),
 	getRelated: os.getRelated.handler(async ({ input }) => {
 		try {
 			return await getRelatedMediaService().getRelated(input);

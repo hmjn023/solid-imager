@@ -16,12 +16,3 @@ export async function selectManagerCategory(page: Page, label: string) {
 	}
 	await category.click();
 }
-
-export async function editSelectedManagerItem(page: Page, name: string) {
-	const inspector = page.getByRole("complementary", { name: "選択中の項目" });
-	const drawer = page.getByRole("dialog", { name, exact: true });
-	await inspector
-		.or(drawer)
-		.getByRole("button", { name: `${name}を編集`, exact: true })
-		.click();
-}

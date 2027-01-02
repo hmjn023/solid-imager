@@ -3,6 +3,7 @@ import type { QueryFunctionContext } from "@tanstack/solid-query";
 
 export const tagsQueryKeys = {
 	all: () => ["tags"] as const,
+	management: () => [...tagsQueryKeys.all(), "management"] as const,
 };
 
 export const TAG_DICTIONARY_QUERY_KEY = ["tag-dictionary"] as const;
