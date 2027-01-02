@@ -2164,10 +2164,10 @@ test("pixiv bulk imports every selected page and all search pages with a project
 		await page.getByRole("button", { name, exact: true }).click();
 	await page.getByRole("button", { name: "選択した 2 件を取り込む" }).click();
 	const dialog = page.getByRole("dialog", { name: "pixiv の一括取り込み" });
-	const project = dialog.getByRole("combobox", { name: /プロジェクト/ });
+	const project = dialog.getByRole("button", { name: /プロジェクト（任意）/ });
 	const name = "pixiv " + Date.now();
 	await project.click();
-	await page.getByRole("option", { name: "新規プロジェクトを作成" }).click();
+	await dialog.getByRole("button", { name: "新規プロジェクトを作成" }).click();
 	await dialog
 		.getByRole("textbox", { name: "新しいプロジェクト名" })
 		.fill(name);
@@ -2193,7 +2193,7 @@ test("pixiv bulk imports every selected page and all search pages with a project
 			.click();
 		await expect(dialog).toContainText("風景");
 		await project.click();
-		await page.getByRole("option", { name, exact: true }).click();
+		await dialog.getByRole("button", { name, exact: true }).click();
 		requests.length = 0;
 		await dialog
 			.getByRole("button", { name: "取り込み待ちに追加", exact: true })

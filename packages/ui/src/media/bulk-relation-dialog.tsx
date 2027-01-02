@@ -1,8 +1,8 @@
+import type { EntityOption } from "../entities/entity-options";
 import { t } from "@solid-imager/i18n";
 import ListChecks from "@lucide/solid/icons/list-checks";
 import ListX from "@lucide/solid/icons/list-x";
-import Check from "@lucide/solid/icons/check";
-import X from "@lucide/solid/icons/x";
+
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 import {
 	createEffect,
@@ -13,15 +13,12 @@ import {
 	onCleanup,
 } from "solid-js";
 import { Button } from "../primitives/button";
+import { EntityEditorDialog } from "../entities/entity-editor-dialog";
+import { EntityChecklist } from "../entities/entity-checklist";
 import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "../primitives/dialog";
-import { Input } from "../primitives/input";
+	EntityAssignment,
+	SelectedRelationItems,
+} from "./selected-relation-items";
 import { toast } from "../primitives/toast";
 import {
 	tagsQueryKeys,
@@ -64,7 +61,7 @@ function TargetPicker(props: {
 	const projects = useQuery(queries.allProjectsQueryOptions);
 	const [kind, setKind] = createSignal<RelationTarget["kind"]>("characters");
 	const [filter, setFilter] = createSignal("");
-	const [limit, setLimit] = createSignal(100);
+
 	const tags = useQuery(() => ({
 		...queries.tagsQueryOptions(),
 		enabled: kind() === "tags" && !props.unlink,
@@ -84,8 +81,7 @@ function TargetPicker(props: {
 	});
 	const query = () =>
 		props.unlink ? linked : { characters, ips, projects, tags }[kind()];
-	const items = createMemo(() => {
-		const text = filter().trim().toLocaleLowerCase();
+	const items = createMemo<(EntityOption | LinkedTarget)[]>(() => {
 		const rows = props.unlink
 			? readQueryData(linked)
 			: kind() === "tags"
@@ -95,19 +91,21 @@ function TargetPicker(props: {
 					: kind() === "ips"
 						? readQueryData(ips)
 						: readQueryData(projects);
-		return (rows ?? []).filter((item) =>
-			item.name.toLocaleLowerCase().includes(text),
-		);
+		return rows ?? [];
 	});
 	const canCreateTag = () =>
 		kind() === "tags" &&
 		!props.unlink &&
 		tags.isSuccess &&
 		filter().trim().length > 0 &&
-		!items().some((item) => item.name === filter().trim());
+		!items().some((item) => item.name === filter().trim()) &&
+		!props.selected.some(
+			(target) => target.kind === "tags" && target.name === filter().trim(),
+		);
+	const chipKey = (target: Choice) => target.kind + ":" + target.id;
 	return (
 		<>
-			<div class="flex flex-wrap gap-1">
+			<div class="flex shrink-0 flex-wrap gap-1 px-3 sm:px-5">
 				<For each={KINDS}>
 					{(key) => (
 						<Button
@@ -117,7 +115,6 @@ function TargetPicker(props: {
 							onClick={() => {
 								setKind(key);
 								setFilter("");
-								setLimit(100);
 							}}
 						>
 							{label(key)}
@@ -125,118 +122,76 @@ function TargetPicker(props: {
 					)}
 				</For>
 			</div>
-			<Input
-				type="search"
-				aria-label={t("relations.filter")}
-				placeholder={t("relations.filter")}
-				value={filter()}
-				onInput={(e) => {
-					setFilter(e.currentTarget.value);
-					setLimit(100);
-				}}
-			/>
-			<div class="h-56 overflow-y-auto rounded-md border p-1">
-				<Show when={query().isError}>
-					<Button variant="outline" onClick={() => void query().refetch()}>
-						{t("actions.retry")}
-					</Button>
-				</Show>
-				<Show when={canCreateTag()}>
-					<Button
-						variant="ghost"
-						class="w-full justify-start"
-						onClick={() => {
-							const name = filter().trim();
-							if (
-								!props.selected.some(
-									(target) => target.kind === "tags" && target.name === name,
-								)
-							)
-								props.toggle({ kind: "tags", id: "new:" + name, name });
-							setFilter("");
-						}}
-					>
-						<span class="truncate">
-							{t("mediaTagEditor.createTag", { name: filter().trim() })}
-						</span>
-					</Button>
-				</Show>
-				<Show when={!query().isError && !items().length && !canCreateTag()}>
-					<p class="p-3 text-sm text-muted-foreground">
-						{query().isPending
-							? t("status.loading")
-							: t(props.unlink ? "relations.noLinks" : "relations.empty")}
-					</p>
-				</Show>
-				<For each={items().slice(0, limit())}>
-					{(item) => {
-						const checked = () =>
-							props.selected.some(
-								(target) => target.kind === kind() && target.id === item.id,
+			<EntityAssignment
+				selection={
+					<SelectedRelationItems
+						items={props.selected.map((target) => ({
+							id: chipKey(target),
+							name: target.name,
+							category: label(target.kind),
+							ips: target.ips,
+						}))}
+						onRemove={(key) => {
+							const target = props.selected.find(
+								(item) => chipKey(item) === key,
 							);
-						return (
-							<Button
-								variant={checked() ? "secondary" : "ghost"}
-								class="w-full justify-start"
-								aria-pressed={checked() ? "true" : "false"}
-								onClick={() =>
-									props.toggle(
-										"mediaIds" in item
-											? item
-											: { kind: kind(), id: item.id, name: item.name },
-									)
-								}
-							>
-								<span class="truncate">{item.name}</span>
-								<Show when={"ips" in item && item.ips.length > 0}>
-									<span class="truncate text-xs text-muted-foreground">
-										{"ips" in item && item.ips.map((ip) => ip.name).join(", ")}
-									</span>
-								</Show>
-								{"mediaIds" in item && (
-									<span class="ml-auto shrink-0 text-xs">
-										{t("relations.linkedCount", {
-											count: String(item.mediaIds.size),
-										})}
-									</span>
-								)}
-								<Show when={checked()}>
-									<Check class="ml-auto shrink-0" size={16} />
-								</Show>
-							</Button>
-						);
+							if (target) props.toggle(target);
+						}}
+					/>
+				}
+			>
+				<EntityChecklist
+					items={items()}
+					label={t("relations.filter")}
+					placeholder={
+						kind() === "characters"
+							? t("relationsEditor.characterSearchHint")
+							: t("relationsEditor.nameSearchHint")
+					}
+					query={filter()}
+					onQuery={setFilter}
+					retry={query().isError ? () => void query().refetch() : undefined}
+					createLabel={
+						canCreateTag()
+							? t("mediaTagEditor.createTag", { name: filter().trim() })
+							: undefined
+					}
+					onCreate={() => {
+						const name = filter().trim();
+						props.toggle({ kind: "tags", id: "new:" + name, name });
+						setFilter("");
 					}}
-				</For>
-				<Show when={items().length > limit()}>
-					<Button
-						variant="ghost"
-						class="w-full"
-						onClick={() => setLimit((n) => n + 100)}
-					>
-						{t("actions.loadMore")}
-					</Button>
-				</Show>
-			</div>
-			<Show when={props.selected.length}>
-				<div class="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
-					<For each={props.selected}>
-						{(target) => (
-							<Button
-								size="sm"
-								variant="outline"
-								class="max-w-full"
-								aria-label={t("relations.remove", { name: target.name })}
-								onClick={() => props.toggle(target)}
-							>
-								<span class="truncate">
-									{label(target.kind)} · {target.name}
-								</span>
-								<X size={14} />
-							</Button>
-						)}
-					</For>
-				</div>
-			</Show>
+					empty={
+						query().isPending
+							? t("status.loading")
+							: t(props.unlink ? "relations.noLinks" : "relations.empty")
+					}
+					checked={(item) =>
+						props.selected.some(
+							(target) => target.kind === kind() && target.id === item.id,
+						)
+					}
+					toggle={(item) =>
+						props.toggle(
+							"mediaIds" in item
+								? item
+								: {
+										kind: kind(),
+										id: item.id,
+										name: item.name,
+										ips: item.ips,
+									},
+						)
+					}
+					extra={(item) =>
+						"mediaIds" in item
+							? t("relations.linkedCount", {
+									count: String(item.mediaIds.size),
+								})
+							: undefined
+					}
+				/>
+			</EntityAssignment>
 		</>
 	);
 }
@@ -392,73 +347,58 @@ export function BulkRelationDialog(props: {
 		});
 
 	return (
-		<Dialog
+		<EntityEditorDialog
 			open
-			onOpenChange={(open) => {
-				if (!open && !busy()) props.onClose();
-			}}
+			showDescription
+			title={t(unlink() ? "relations.unlinkTitle" : "relations.title", {
+				count: String(props.mediaIds.length),
+			})}
+			description={t(unlink() ? "relations.unlinkHint" : "relations.hint")}
+			discardDescription={t(
+				"relationsEditor.yourRelationChangesHaveNotBeenSaved",
+			)}
+			dirty={targets().length > 0 && !error()}
+			busy={busy()}
+			disabled={!plan().length || !targets().length}
+			error={error()}
+			submitLabel={submit()}
+			cancelLabel={error() ? t("actions.close") : t("actions.cancel")}
+			destructive={unlink()}
+			onSubmit={() => void save()}
+			onClose={props.onClose}
 		>
-			<DialogContent class="max-w-2xl gap-3 p-4 sm:p-6" closeDisabled={busy()}>
-				<DialogHeader>
-					<DialogTitle>
-						{t(unlink() ? "relations.unlinkTitle" : "relations.title", {
-							count: String(props.mediaIds.length),
-						})}
-					</DialogTitle>
-					<DialogDescription>
-						{t(unlink() ? "relations.unlinkHint" : "relations.hint")}
-					</DialogDescription>
-				</DialogHeader>
-				<fieldset class="min-w-0 space-y-3" disabled={locked()}>
-					<div class="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
-						<Button
-							size="sm"
-							variant={unlink() ? "ghost" : "outline"}
-							aria-pressed={!unlink()}
-							onClick={() => changeMode(false)}
-						>
-							{t("actions.add")}
-						</Button>
-						<Button
-							size="sm"
-							variant={unlink() ? "outline" : "ghost"}
-							aria-pressed={unlink()}
-							onClick={() => changeMode(true)}
-						>
-							{t("relations.unlink")}
-						</Button>
-					</div>
-					<TargetPicker
-						sources={props.sources}
-						ids={props.mediaIds}
-						unlink={unlink()}
-						selected={targets()}
-						toggle={toggle}
-					/>
-				</fieldset>
-				<Show when={error()}>
-					<p role="alert" class="text-sm text-destructive">
-						{error()}
-					</p>
-				</Show>
-				<DialogFooter>
-					<Button
-						variant="outline"
-						disabled={busy()}
-						onClick={() => props.onClose()}
-					>
-						{error() ? t("actions.close") : t("actions.cancel")}
-					</Button>
-					<Button
-						variant={unlink() ? "destructive" : "default"}
-						disabled={busy() || !plan().length || !targets().length}
-						onClick={() => void save()}
-					>
-						{submit()}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+			{() => (
+				<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+					<fieldset class="flex h-full min-w-0 flex-col" disabled={locked()}>
+						<div class="mx-3 mb-2 grid shrink-0 grid-cols-2 gap-1 rounded-md bg-muted p-1 sm:mx-5">
+							<Button
+								size="sm"
+								variant={unlink() ? "ghost" : "outline"}
+								aria-pressed={!unlink()}
+								onClick={() => changeMode(false)}
+							>
+								{t("actions.add")}
+							</Button>
+							<Button
+								size="sm"
+								variant={unlink() ? "outline" : "ghost"}
+								aria-pressed={unlink()}
+								onClick={() => changeMode(true)}
+							>
+								{t("relations.unlink")}
+							</Button>
+						</div>
+						<TargetPicker
+							sources={props.sources}
+							ids={props.mediaIds}
+							unlink={unlink()}
+							selected={targets()}
+							toggle={toggle}
+						/>
+					</fieldset>
+				</div>
+			)}
+		</EntityEditorDialog>
 	);
 }
 

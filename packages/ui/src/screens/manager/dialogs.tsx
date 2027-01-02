@@ -1,5 +1,5 @@
 import { t } from "@solid-imager/i18n";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createEffect, createSignal, For, Show } from "solid-js";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -11,52 +11,16 @@ import {
 	AlertDialogTitle,
 } from "../../primitives/alert-dialog";
 import { Button } from "../../primitives/button";
+import { EntityEditorDialog } from "../../entities/entity-editor-dialog";
+import { EntityChecklist } from "../../entities/entity-checklist";
 import {
-	Combobox,
-	ComboboxContent,
-	ComboboxControl,
-	ComboboxInput,
-	ComboboxItem,
-	ComboboxItemIndicator,
-	ComboboxItemLabel,
-	ComboboxTrigger,
-	useComboboxContext,
-} from "../../primitives/combobox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "../../primitives/dialog";
-import { FormError } from "../../primitives/form-message";
+	EntityAssignment,
+	SelectedRelationItems,
+} from "../../media/selected-relation-items";
 import type { UseManagerPageResult } from "../../hooks/use-manager-page";
 import { Input } from "../../primitives/input";
 import { Label } from "../../primitives/label";
-import { SelectedRelationItems } from "../../media/selected-relation-items";
 import { isCharacter, singularLabel } from "./utils";
-
-type IpOption = { id: string; name: string };
-
-function IpPickerInput() {
-	const combobox = useComboboxContext();
-	return (
-		<ComboboxInput
-			id="manager-entity-ips"
-			placeholder={t("dialogs.selectIPs")}
-			onKeyDown={(event: KeyboardEvent) => {
-				if (event.key === "Enter" && !combobox.isOpen() && !event.isComposing)
-					event.preventDefault();
-				if (event.key !== "Escape" || !combobox.isOpen()) return;
-				event.preventDefault();
-				event.stopPropagation();
-				combobox.setInputValue("");
-				combobox.close();
-			}}
-		/>
-	);
-}
 
 function entityFormIsDirty(manager: UseManagerPageResult): boolean {
 	const form = manager.formData();
@@ -80,8 +44,21 @@ function entityFormIsDirty(manager: UseManagerPageResult): boolean {
 }
 
 export function ManagerDialogs(props: { manager: UseManagerPageResult }) {
-	const [discardDialogOpen, setDiscardDialogOpen] = createSignal(false);
-	let ipField: HTMLDivElement | undefined;
+	const characters = () => props.manager.activeTab() === "characters";
+	const [query, setQuery] = createSignal("");
+	createEffect(props.manager.isDialogOpen, (open) => {
+		if (!open) setQuery("");
+	});
+	const selected = () => props.manager.formData().ipIds ?? [];
+	function toggle(id: string, checked: boolean) {
+		props.manager.setFormData((data) => ({
+			...data,
+			ipIds: checked
+				? [...(data.ipIds ?? []), id]
+				: (data.ipIds ?? []).filter((ip) => ip !== id),
+		}));
+	}
+
 	const availableIps = createMemo(() => {
 		const editing = props.manager.editingItem();
 		const linkedIps = editing && isCharacter(editing) ? editing.ips : [];
@@ -91,62 +68,49 @@ export function ManagerDialogs(props: { manager: UseManagerPageResult }) {
 			).values(),
 		];
 	});
-	const selectedIps = createMemo(() => {
-		const ipIds = props.manager.formData().ipIds ?? [];
-		return availableIps().filter((ip) => ipIds.includes(ip.id));
-	});
-	const setSelectedIps = (ips: IpOption[]) => {
-		props.manager.setFormData((data) => ({
-			...data,
-			ipIds: ips.map((ip) => ip.id),
-		}));
-	};
-	const requestFormClose = () => {
-		if (props.manager.isSavingEntity()) return false;
-		if (entityFormIsDirty(props.manager)) {
-			setDiscardDialogOpen(true);
-			return false;
-		}
-		props.manager.setIsDialogOpen(false);
-		return true;
-	};
-
+	const save = () => void props.manager.handleSave();
 	return (
 		<>
-			<Dialog
-				onOpenChange={(open, details) => {
-					if (open) {
-						props.manager.setIsDialogOpen(true);
-					} else if (!requestFormClose()) {
-						details.cancel();
-					}
-				}}
+			<EntityEditorDialog
 				open={props.manager.isDialogOpen()}
+				size={characters() ? "picker" : "form"}
+				title={t(
+					props.manager.editingItem()
+						? "manager.editTitle"
+						: "manager.createTitle",
+					{ item: singularLabel(props.manager.activeTab()) },
+				)}
+				description={
+					props.manager.editingItem()
+						? t("dialogs.updateThisItemWithoutLeavingTheManagerContext")
+						: t("dialogs.addANewItemToTheCurrentCategory")
+				}
+				discardTitle={t("dialogs.discardUnsavedChanges")}
+				discardDescription={t("dialogs.theChangesInThisFormHaveNotBeenSaved")}
+				dirty={entityFormIsDirty(props.manager)}
+				busy={props.manager.isSavingEntity()}
+				error={props.manager.entitySaveError()}
+				formId="manager-entity"
+				submitLabel={
+					props.manager.isSavingEntity()
+						? t("status.saving")
+						: t("actions.save")
+				}
+				onSubmit={save}
+				onClose={() => {
+					props.manager.setIsDialogOpen(false);
+				}}
 			>
-				<DialogContent>
-					<DialogHeader>
-						<DialogTitle>
-							{t(
-								props.manager.editingItem()
-									? "manager.editTitle"
-									: "manager.createTitle",
-								{ item: singularLabel(props.manager.activeTab()) },
-							)}
-						</DialogTitle>
-						<DialogDescription>
-							{props.manager.editingItem()
-								? t("dialogs.updateThisItemWithoutLeavingTheManagerContext")
-								: t("dialogs.addANewItemToTheCurrentCategory")}
-						</DialogDescription>
-					</DialogHeader>
-					<form
-						class="grid min-w-0 gap-4"
-						onSubmit={(event) => {
-							event.preventDefault();
-							void props.manager.handleSave();
-						}}
-					>
-						<div class="grid min-w-0 gap-4 py-2">
+				{() => (
+					<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+						<form
+							id="manager-entity"
+							class="grid min-w-0 shrink-0 gap-3 px-4 pb-5 sm:px-5 sm:grid-cols-2"
+							onSubmit={(event) => {
+								event.preventDefault();
+								save();
+							}}
+						>
 							<div class="space-y-1.5">
 								<Label for="manager-entity-name">{t("labels.name")}</Label>
 								<Input
@@ -187,106 +151,40 @@ export function ManagerDialogs(props: { manager: UseManagerPageResult }) {
 									value={props.manager.formData().description}
 								/>
 							</div>
-							<Show when={props.manager.activeTab() === "characters"}>
-								<div
-									class="min-w-0 space-y-2"
-									ref={(element) => {
-										ipField = element;
-									}}
-								>
-									<Label for="manager-entity-ips">{t("labels.ips")}</Label>
-									<Combobox<IpOption>
-										name="ipIds"
-										disabled={props.manager.isSavingEntity()}
-										itemComponent={(comboboxProps) => (
-											<ComboboxItem item={comboboxProps.item}>
-												<ComboboxItemLabel>
-													{comboboxProps.item.rawValue.name}
-												</ComboboxItemLabel>
-												<ComboboxItemIndicator />
-											</ComboboxItem>
-										)}
-										multiple
-										onChange={setSelectedIps}
-										optionLabel="name"
-										options={availableIps()}
-										optionTextValue="name"
-										optionValue="id"
-										value={selectedIps()}
-									>
-										<ComboboxControl>
-											<IpPickerInput />
-											<ComboboxTrigger />
-										</ComboboxControl>
-										<ComboboxContent portalMount={ipField} />
-									</Combobox>
+						</form>
+						<Show when={characters()}>
+							<EntityAssignment
+								selection={
 									<SelectedRelationItems
-										items={selectedIps()}
+										items={availableIps().filter((item) =>
+											selected().includes(item.id),
+										)}
 										disabled={props.manager.isSavingEntity()}
-										onRemove={(id) =>
-											props.manager.setFormData((data) => ({
-												...data,
-												ipIds: data.ipIds?.filter((ipId) => ipId !== id),
-											}))
-										}
+										onRemove={(id) => toggle(id, false)}
 									/>
-								</div>
-							</Show>
-						</div>
-						<FormError message={props.manager.entitySaveError()} />
-						<DialogFooter>
-							<Button
-								type="button"
-								onClick={requestFormClose}
-								disabled={props.manager.isSavingEntity()}
-								variant="outline"
+								}
 							>
-								{t("actions.cancel")}
-							</Button>
-							<Button
-								type="submit"
-								aria-busy={props.manager.isSavingEntity()}
-								disabled={props.manager.isSavingEntity()}
-							>
-								{props.manager.isSavingEntity()
-									? t("status.saving")
-									: t("actions.save")}
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
-			</Dialog>
-
-			<AlertDialog
-				onOpenChange={setDiscardDialogOpen}
-				open={discardDialogOpen()}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							{t("dialogs.discardUnsavedChanges")}
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							{t("dialogs.theChangesInThisFormHaveNotBeenSaved")}
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>
-							{t("configScreen.keepEditing")}
-						</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() => {
-								setDiscardDialogOpen(false);
-								props.manager.setIsDialogOpen(false);
-							}}
-						>
-							{t("actions.discard")}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-
+								<h3 class="text-sm font-semibold">{t("labels.ips")}</h3>
+								<EntityChecklist
+									label={t("relationsEditor.searchIps")}
+									placeholder={t("relationsEditor.searchIps")}
+									items={availableIps()}
+									query={query()}
+									onQuery={setQuery}
+									disabled={props.manager.isSavingEntity()}
+									empty={t(
+										query().trim()
+											? "relationsEditor.noMatches"
+											: "relationsEditor.noIps",
+									)}
+									checked={(item) => selected().includes(item.id)}
+									toggle={(item, checked) => toggle(item.id, checked)}
+								/>
+							</EntityAssignment>
+						</Show>
+					</div>
+				)}
+			</EntityEditorDialog>
 			<AlertDialog
 				onOpenChange={(open) => {
 					if (!open && !props.manager.isDeletingEntity()) {

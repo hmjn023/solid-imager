@@ -123,13 +123,19 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 			exact: true,
 		});
 		await expect(firstIp).toBeVisible();
-		const ipPicker = dialog.getByRole("combobox", { name: "IP", exact: true });
+		const ipPicker = dialog.getByRole("searchbox", { name: "IPを検索" });
+		const choice = dialog.getByRole("checkbox", {
+			name: secondIpName,
+			exact: true,
+		});
+		await expect(choice).toBeVisible();
 		await ipPicker.fill(secondIpName);
-		await dialog
-			.getByRole("option", { name: secondIpName, exact: true })
-			.click();
-		await ipPicker.press("Escape");
-		await expect(ipPicker).toHaveAttribute("aria-expanded", "false");
+		await choice.check();
+		await expect(secondIp).toBeVisible();
+		await expect(ipPicker).toHaveValue(secondIpName);
+		await expect(
+			dialog.getByRole("button", { name: "保存", exact: true }),
+		).toBeInViewport();
 		await firstIp.click();
 		await expect(firstIp).toHaveCount(0);
 		await expect(secondIp).toBeVisible();
@@ -149,7 +155,9 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await expect(
 			dialog.getByRole("button", { name: "保存中..." }),
 		).toBeDisabled();
-		await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+		await expect(
+			dialog.getByRole("button", { name: "閉じる", exact: true }),
+		).toBeDisabled();
 		await page.keyboard.press("Escape");
 		await page.mouse.click(2, 2);
 		await expect(dialog).toBeVisible();
@@ -169,6 +177,7 @@ test("manager character form keeps selected IPs and recovers an Enter submission
 		await page.getByRole("button", { name: updatedName, exact: true }).click();
 		await editSelectedManagerItem(page, updatedName);
 		await expect(firstIp).toHaveCount(0);
+		await expect(ipPicker).toHaveValue("");
 		await expect(secondIp).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(dialog).toBeHidden();

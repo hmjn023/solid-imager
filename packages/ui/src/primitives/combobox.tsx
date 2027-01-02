@@ -44,6 +44,8 @@ type CommonProps<T> = {
 	optionValue?: OptionProperty<T>;
 	optionLabel?: OptionProperty<T>;
 	optionTextValue?: OptionProperty<T>;
+	match?: (option: T, query: string) => boolean | number;
+	autoHighlight?: boolean;
 	defaultFilter?: (option: T, query: string) => boolean;
 	itemComponent?: (props: { item: Choice<T> }) => JSX.Element;
 	disallowEmptySelection?: boolean;
@@ -108,6 +110,10 @@ function Combobox<T>(props: ComboboxProps<T>) {
 			)
 			.map((choice) => ({ value: choice.key, label: choice.textValue })),
 	);
+	const match = (item: { value: string }, query: string) => {
+		const choice = choices().get(item.value);
+		return choice ? (props.match?.(choice.rawValue, query) ?? true) : false;
+	};
 	const selectedId = (option: T) => readOption(option, props.optionValue);
 	const context: ComboboxContextValue = {
 		get placeholder() {
@@ -163,7 +169,10 @@ function Combobox<T>(props: ComboboxProps<T>) {
 						props.onOpenChange?.(open, details);
 					}}
 					items={props.inline ? undefined : items()}
-					filter={props.defaultFilter ? false : "contains"}
+					filter={
+						props.match ? match : props.defaultFilter ? false : "contains"
+					}
+					autoHighlight={props.autoHighlight}
 					query={props.query}
 					onQueryChange={(query, details) => {
 						if (
@@ -342,7 +351,7 @@ const ComboboxSection = Sdk.ComboboxGroup;
 type ContentProps = Omit<
 	ComponentProps<typeof Sdk.ComboboxContent>,
 	"children" | "container"
-> & { portalMount?: HTMLElement };
+> & { portalMount?: HTMLElement; emptyMessage?: string };
 
 function itemKeys(items: Sdk.ListData<unknown>): string[] {
 	return items.flatMap((item) => {
@@ -372,7 +381,10 @@ function ComboboxListItems(props: { items: Sdk.ListData<unknown> }) {
 	);
 }
 
-function VirtualComboboxList(props: { items: Sdk.ListData<unknown> }) {
+function VirtualComboboxList(props: {
+	items: Sdk.ListData<unknown>;
+	measureRows?: boolean;
+}) {
 	const context = useContext(ComboboxContext);
 	const keys = createMemo(() => itemKeys(props.items));
 	const [scrollElement, setScrollElement] = createSignal<HTMLDivElement | null>(
@@ -384,6 +396,7 @@ function VirtualComboboxList(props: { items: Sdk.ListData<unknown> }) {
 		},
 		getScrollElement: scrollElement,
 		estimateSize: () => 44,
+		useAnimationFrameWithResizeObserver: props.measureRows ?? false,
 		overscan: 5,
 	});
 	context.registerScroll((index) => virtualizer.scrollToIndex(index));
@@ -399,8 +412,16 @@ function VirtualComboboxList(props: { items: Sdk.ListData<unknown> }) {
 					{(row) => (
 						<div
 							class="absolute top-0 left-0 w-full virtualized-combobox-row"
+							ref={(element) => {
+								if (!props.measureRows) return;
+								// Solid applies dynamic attributes after refs. The virtualizer needs the index now.
+								element.setAttribute("data-index", String(row().index));
+								virtualizer.measureElement(element);
+							}}
 							style={{
-								"--combobox-row-height": `${row().size}px`,
+								"--combobox-row-height": props.measureRows
+									? "auto"
+									: `${row().size}px`,
 								"--combobox-row-offset": `${row().start}px`,
 							}}
 						>
@@ -413,10 +434,19 @@ function VirtualComboboxList(props: { items: Sdk.ListData<unknown> }) {
 	);
 }
 
-function ComboboxPopup(props: ContentProps & { virtual?: boolean }) {
+function ComboboxPopup(
+	props: ContentProps & { virtual?: boolean; measureRows?: boolean },
+) {
 	return (
 		<Sdk.ComboboxContent
-			{...omit(props, "class", "portalMount", "virtual")}
+			{...omit(
+				props,
+				"class",
+				"portalMount",
+				"virtual",
+				"emptyMessage",
+				"measureRows",
+			)}
 			class={cn(
 				"motion-safe:fade-in-80 relative z-50 flex max-h-combobox-popup min-w-32 max-w-viewport-gutter flex-col overflow-hidden overscroll-contain rounded-lg border bg-popover text-popover-foreground shadow-lg motion-safe:animate-in",
 				props.class,
@@ -425,14 +455,26 @@ function ComboboxPopup(props: ContentProps & { virtual?: boolean }) {
 		>
 			{(state) => (
 				<Show
-					when={props.virtual}
+					when={props.emptyMessage && !state.items.length}
 					fallback={
-						<ComboboxList class={popupListClass}>
-							<ComboboxListItems items={state.items} />
-						</ComboboxList>
+						<Show
+							when={props.virtual}
+							fallback={
+								<ComboboxList class={popupListClass}>
+									<ComboboxListItems items={state.items} />
+								</ComboboxList>
+							}
+						>
+							<VirtualComboboxList
+								items={state.items}
+								measureRows={props.measureRows}
+							/>
+						</Show>
 					}
 				>
-					<VirtualComboboxList items={state.items} />
+					<Sdk.ComboboxEmpty class="p-3 text-sm text-muted-foreground">
+						{props.emptyMessage}
+					</Sdk.ComboboxEmpty>
 				</Show>
 			)}
 		</Sdk.ComboboxContent>
@@ -443,7 +485,9 @@ function ComboboxContent(props: ContentProps) {
 	return <ComboboxPopup {...props} />;
 }
 
-function VirtualComboboxContent(props: ContentProps) {
+function VirtualComboboxContent(
+	props: ContentProps & { measureRows?: boolean },
+) {
 	return <ComboboxPopup {...props} virtual />;
 }
 
@@ -463,7 +507,9 @@ function ComboboxInlineListbox() {
 	);
 }
 
+const ComboboxClear = Sdk.ComboboxClear;
 export {
+	ComboboxClear,
 	Combobox,
 	ComboboxContent,
 	ComboboxControl,

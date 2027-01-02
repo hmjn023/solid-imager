@@ -1,38 +1,30 @@
+import Folder from "@lucide/solid/icons/folder";
+import Layers from "@lucide/solid/icons/layers";
+import Users from "@lucide/solid/icons/users";
+import ListFilter from "@lucide/solid/icons/list-filter";
+import { sameEntityName } from "../entities/entity-options";
 import { getErrorMessage } from "@solid-imager/core/utils";
 import { t } from "@solid-imager/i18n";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { Alert, AlertDescription } from "../primitives/alert";
 import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "../primitives/alert-dialog";
+	createEffect,
+	createUniqueId,
+	createMemo,
+	createSignal,
+	For,
+	Show,
+} from "solid-js";
 import { Button } from "../primitives/button";
+import { EntityChecklist } from "../entities/entity-checklist";
+import { DialogTrigger } from "../primitives/dialog";
+import { EntityEditorDialog } from "../entities/entity-editor-dialog";
 import {
-	Checkbox,
-	CheckboxControl,
-	CheckboxLabel,
-} from "../primitives/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "../primitives/dialog";
-import { Input } from "../primitives/input";
-import { SelectedRelationItems } from "./selected-relation-items";
+	EntityAssignment,
+	SelectedRelationItems,
+} from "./selected-relation-items";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../primitives/tabs";
-import { Plus, Search } from "../workspace/icons";
 
 const RELATION_GROUPS = ["projects", "ips", "characters"] as const;
+const GROUP_ICONS = { projects: Folder, ips: Layers, characters: Users };
 type RelationGroup = (typeof RELATION_GROUPS)[number];
 type NamedItem = { id: string; name: string };
 type Item = NamedItem & { ips?: NamedItem[] };
@@ -61,6 +53,7 @@ function RelationGroupPanel(props: {
 	createdItems: Item[];
 	draft: Draft;
 	characters: boolean;
+	selectedIps: string[];
 	saving: boolean;
 	onQuery: (query: string) => void;
 	onToggle: (id: string, checked: boolean) => void;
@@ -68,149 +61,101 @@ function RelationGroupPanel(props: {
 	onRemoveName: (name: string) => void;
 	searchRef: (input: HTMLInputElement) => void;
 }) {
-	const items = createMemo(() => [
-		...new Map(
-			[
-				...props.group.items,
-				...props.group.available,
-				...props.createdItems,
-			].map((item) => [item.id, item]),
-		).values(),
+	// Track membership separately from the fields of individual store rows.
+	const available = createMemo(() => [
+		...props.group.items,
+		...props.group.available,
+		...props.createdItems,
 	]);
-	const selected = () =>
-		items().filter((item) => props.draft.ids.includes(item.id));
+	const byId = createMemo(
+		() => new Map(available().map((item) => [item.id, item])),
+	);
+	const items = createMemo(() => Array.from(byId().values()));
+	const selectedIds = createMemo(() => new Set(props.draft.ids));
+	const selected = createMemo(() =>
+		props.draft.ids.flatMap((id) => byId().get(id) ?? []),
+	);
 	const searchName = () => props.draft.query.trim();
-	const normalizedQuery = () => searchName().toLowerCase();
-	const candidates = createMemo(() => {
-		const query = normalizedQuery();
-		return items().filter(
-			(item) =>
-				item.name.toLowerCase().includes(query) ||
-				item.ips?.some((ip) => ip.name.toLowerCase().includes(query)),
-		);
-	});
+
 	const canStageName = () =>
 		searchName() &&
-		!items().some((item) => item.name.toLowerCase() === normalizedQuery()) &&
-		!props.draft.names.some((name) => name.toLowerCase() === normalizedQuery());
-	let searchInput: HTMLInputElement | undefined;
+		!items().some((item) => sameEntityName(item.name, searchName())) &&
+		!props.draft.names.some((name) => sameEntityName(name, searchName()));
 
+	const [filterIps, setFilterIps] = createSignal(false);
+	const narrowed = () =>
+		props.characters && filterIps() && props.selectedIps.length > 0;
+	const ipIds = createMemo(() => new Set(props.selectedIps));
 	return (
-		<div class="grid min-w-0 content-start gap-4 md:grid-cols-3">
-			<SelectedRelationItems
-				items={selected()}
-				staged={{ names: props.draft.names, onRemove: props.onRemoveName }}
+		<EntityAssignment
+			selection={
+				<SelectedRelationItems
+					items={selected()}
+					staged={{ names: props.draft.names, onRemove: props.onRemoveName }}
+					disabled={props.saving}
+					onRemove={(id) => props.onToggle(id, false)}
+				/>
+			}
+		>
+			<EntityChecklist
+				items={items()}
+				include={(item) =>
+					!narrowed() || !!item.ips?.some((ip) => ipIds().has(ip.id))
+				}
+				toolbar={
+					<Show when={props.characters}>
+						<Button
+							type="button"
+							variant={narrowed() ? "secondary" : "outline"}
+							size="sm"
+							class="min-h-11 sm:min-h-10 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+							aria-pressed={narrowed()}
+							disabled={props.saving || !props.selectedIps.length}
+							onClick={() => setFilterIps(!narrowed())}
+						>
+							<ListFilter size={16} aria-hidden="true" />
+							{t("relationsEditor.selectedIpsOnly")}
+						</Button>
+					</Show>
+				}
+				label={t("relationsEditor.searchValue", {
+					value0: props.group.title,
+				})}
+				placeholder={t(
+					props.characters
+						? "relationsEditor.characterSearchHint"
+						: "relationsEditor.nameSearchHint",
+				)}
+				query={props.draft.query}
+				onQuery={props.onQuery}
+				searchRef={props.searchRef}
 				disabled={props.saving}
-				onRemove={(id) => props.onToggle(id, false)}
+				createLabel={
+					!narrowed() && canStageName()
+						? t("relationsEditor.createValue", { value0: searchName() })
+						: undefined
+				}
+				onCreate={() => props.onStageName(searchName())}
+				checked={(item) => selectedIds().has(item.id)}
+				toggle={(item, checked) => props.onToggle(item.id, checked)}
+				empty={t(
+					searchName() || narrowed()
+						? "relationsEditor.noMatches"
+						: "relationsEditor.noCandidates",
+				)}
 			/>
 
-			<section class="min-w-0 space-y-3 md:col-span-2">
-				<div class="space-y-1">
-					<h3 class="font-semibold text-sm">
-						{t("relationsEditor.candidates")}
-					</h3>
-					<Show when={props.characters}>
-						<p class="text-xs text-muted-foreground">
-							{t("relationsEditor.characterIpHint")}
-						</p>
-					</Show>
-				</div>
-				<div class="relative">
-					<Search
-						class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
-						size={16}
-					/>
-					<Input
-						ref={(input) => {
-							searchInput = input;
-							props.searchRef(input);
-						}}
-						type="search"
-						class="bg-card pl-9 shadow-none"
-						aria-label={t("relationsEditor.searchValue", {
-							value0: props.group.title,
-						})}
-						placeholder={t(
-							props.characters
-								? "relationsEditor.characterSearchHint"
-								: "relationsEditor.nameSearchHint",
-						)}
-						value={props.draft.query}
-						disabled={props.saving}
-						onInput={(event) => props.onQuery(event.currentTarget.value)}
-						onKeyDown={(event) => {
-							if (event.key === "Enter" && canStageName() && !props.saving) {
-								event.preventDefault();
-								props.onStageName(searchName());
-							}
-						}}
-					/>
-				</div>
-				<Show when={canStageName()}>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						class="h-auto min-h-11 max-w-full whitespace-normal py-2 text-start sm:min-h-9"
-						disabled={props.saving}
-						onClick={() => {
-							searchInput?.focus({ preventScroll: true });
-							props.onStageName(searchName());
-						}}
-					>
-						<Plus size={16} />
-						<span class="min-w-0 wrap-anywhere">
-							{t("relationsEditor.createValue", { value0: searchName() })}
-						</span>
-					</Button>
-				</Show>
-				<Show
-					when={candidates().length > 0}
-					fallback={
-						<p class="rounded-md border border-border bg-card p-3 text-sm text-muted-foreground">
-							{t(
-								searchName()
-									? "relationsEditor.noMatches"
-									: "relationsEditor.noCandidates",
-							)}
-						</p>
-					}
-				>
-					<ul class="divide-y divide-border rounded-md border border-border bg-card">
-						<For each={candidates()}>
-							{(item) => (
-								<li>
-									<Checkbox
-										class="flex min-h-11 min-w-0 items-center gap-2.5 rounded-sm px-3 hover:bg-muted data-[checked]:bg-accent"
-										checked={props.draft.ids.includes(item.id)}
-										disabled={props.saving}
-										onChange={(checked) => props.onToggle(item.id, checked)}
-									>
-										<CheckboxControl />
-										<CheckboxLabel class="min-w-0 flex-1 cursor-pointer self-stretch py-2.5 text-sm">
-											<span class="block font-medium wrap-anywhere">
-												{item.name}
-											</span>
-											<Show when={item.ips?.length}>
-												<span class="block text-xs text-muted-foreground wrap-anywhere">
-													{item.ips?.map((ip) => ip.name).join(" / ")}
-												</span>
-											</Show>
-										</CheckboxLabel>
-									</Checkbox>
-								</li>
-							)}
-						</For>
-					</ul>
-				</Show>
-			</section>
-		</div>
+			<Show when={props.characters}>
+				<p class="text-xs text-muted-foreground in-data-[editor-viewport]:sr-only">
+					{t("relationsEditor.characterIpHint")}
+				</p>
+			</Show>
+		</EntityAssignment>
 	);
 }
 
 export function RelationsEditor(props: Props) {
 	const [open, setOpen] = createSignal(false);
-	const [confirm, setConfirm] = createSignal(false);
 	const [saving, setSaving] = createSignal(false);
 	const [saveError, setSaveError] = createSignal<string | null>(null);
 	const [active, setActive] = createSignal<RelationGroup>("ips");
@@ -236,17 +181,20 @@ export function RelationsEditor(props: Props) {
 	let initialSearch: HTMLInputElement | undefined;
 	const updateDraft = (key: RelationGroup, update: (draft: Draft) => Draft) =>
 		setDrafts((previous) => ({ ...previous, [key]: update(previous[key]) }));
-	const dirty = createMemo(() =>
-		RELATION_GROUPS.some((key) => {
-			const initialIds = baseline()[key].ids;
-			const draft = drafts()[key];
-			return (
-				draft.names.length > 0 ||
-				initialIds.length !== draft.ids.length ||
-				initialIds.some((id) => !draft.ids.includes(id))
-			);
-		}),
-	);
+	const changesId = createUniqueId();
+	const changes = createMemo(() => {
+		let added = 0;
+		let removed = 0;
+		for (const key of RELATION_GROUPS) {
+			const before = new Set(baseline()[key].ids);
+			const after = new Set(drafts()[key].ids);
+			added += drafts()[key].names.length;
+			for (const id of after) if (!before.has(id)) added++;
+			for (const id of before) if (!after.has(id)) removed++;
+		}
+		return { added, removed };
+	});
+	const dirty = () => changes().added + changes().removed > 0;
 	createEffect(
 		() => ({
 			onDirtyChange: props.onDirtyChange,
@@ -264,11 +212,6 @@ export function RelationsEditor(props: Props) {
 		setSaveError(null);
 		setActive("ips");
 		setOpen(true);
-	};
-	const requestClose = () => {
-		if (saving()) return;
-		if (dirty()) setConfirm(true);
-		else setOpen(false);
 	};
 	const toggle = (key: RelationGroup, id: string, checked: boolean) => {
 		if (saving()) return;
@@ -357,11 +300,28 @@ export function RelationsEditor(props: Props) {
 		}
 	};
 	return (
-		<>
-			<Dialog
-				open={open()}
-				onOpenChange={(value) => (value ? begin() : requestClose())}
-			>
+		<EntityEditorDialog
+			open={open()}
+			onClose={() => setOpen(false)}
+			title={t("relationsEditor.editRelations")}
+			description={t("relationsEditor.editHelp")}
+			discardDescription={t(
+				"relationsEditor.yourRelationChangesHaveNotBeenSaved",
+			)}
+			error={saveError()}
+			hint={
+				dirty()
+					? {
+							id: changesId,
+							text: t("relationsEditor.changes", {
+								added: String(changes().added),
+								removed: String(changes().removed),
+							}),
+						}
+					: undefined
+			}
+			submitLabel={saving() ? t("status.saving") : t("actions.saveChanges")}
+			trigger={
 				<DialogTrigger
 					as={Button}
 					size="sm"
@@ -370,144 +330,92 @@ export function RelationsEditor(props: Props) {
 				>
 					{t("actions.edit")}
 				</DialogTrigger>
-				<DialogContent
-					class="workspace-theme @container/relations flex h-dialog-screen max-w-3xl flex-col gap-0 overflow-hidden rounded-lg bg-card p-0 sm:h-120 [&>button]:top-2 [&>button]:right-2 [&>button]:z-20 [&>button]:grid [&>button]:size-11 [&>button]:place-items-center"
-					closeDisabled={saving()}
-					onOpenAutoFocus={(event) => {
-						if (
-							initialSearch?.isConnected &&
-							!window.matchMedia("(pointer: coarse)").matches
-						) {
-							event.preventDefault();
-							initialSearch.focus({ preventScroll: true });
-						}
-					}}
+			}
+			onOpen={begin}
+			dirty={dirty()}
+			disabled={!dirty()}
+			busy={saving()}
+			onSubmit={() => void save()}
+			onOpenAutoFocus={(event) => {
+				if (
+					initialSearch?.isConnected &&
+					!window.matchMedia("(pointer: coarse)").matches
+				) {
+					event.preventDefault();
+					initialSearch.focus({ preventScroll: true });
+				}
+			}}
+		>
+			{() => (
+				<Tabs
+					variant="underline"
+					class="flex min-h-0 flex-1 flex-col"
+					value={active()}
+					onChange={setActive}
 				>
-					<DialogHeader class="border-b border-border bg-card p-4 pr-14 text-start sm:px-5 sm:pr-14">
-						<DialogTitle>{t("relationsEditor.editRelations")}</DialogTitle>
-						<DialogDescription class="@max-[17rem]/relations:sr-only">
-							{t("relationsEditor.editHelp")}
-						</DialogDescription>
-					</DialogHeader>
-					<Tabs
-						class="flex min-h-0 flex-1 flex-col"
-						value={active()}
-						onChange={setActive}
-					>
-						<div class="shrink-0 border-b border-border bg-card px-3 py-2 sm:px-5">
-							<TabsList
-								aria-label={t("mediaSidebar.relations")}
-								class="grid w-full grid-cols-3 gap-1 @max-[17rem]/relations:flex"
-							>
-								<For each={RELATION_GROUPS}>
-									{(key) => (
+					<div class="shrink-0">
+						<TabsList
+							aria-label={t("mediaSidebar.relations")}
+							class="grid w-full grid-cols-3 gap-1 px-2 sm:px-5"
+						>
+							<For each={RELATION_GROUPS}>
+								{(key) => {
+									const Icon = GROUP_ICONS[key];
+									return (
 										<TabsTrigger
 											value={key}
-											class="min-h-11 min-w-0 @max-[17rem]/relations:flex-auto @max-[17rem]/relations:whitespace-normal flex-col gap-0.5 px-0.5 text-xs data-[selected]:bg-accent data-[selected]:text-accent-foreground sm:min-h-9 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm"
+											class="min-h-11 min-w-0 flex-col gap-1 whitespace-normal px-0.5 text-xs sm:flex-row sm:gap-2 sm:text-sm"
 										>
+											<Icon class="hidden size-4 sm:block" aria-hidden="true" />
 											{props.groups[key].title}
-											<span class="rounded-full bg-card px-1.5 text-xs tabular-nums">
+											<span class="rounded-full bg-muted px-2 text-xs tabular-nums in-data-[selected]:bg-accent">
 												{drafts()[key].ids.length + drafts()[key].names.length}
 											</span>
 										</TabsTrigger>
-									)}
-								</For>
-							</TabsList>
-						</div>
-						<For each={RELATION_GROUPS}>
-							{(key) => (
-								<TabsContent
-									value={key}
-									class="mt-0 min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-3 sm:p-5"
-								>
-									<RelationGroupPanel
-										group={props.groups[key]}
-										createdItems={createdItems()[key]}
-										draft={drafts()[key]}
-										characters={key === "characters"}
-										saving={saving()}
-										onQuery={(query) =>
-											updateDraft(key, (draft) => ({ ...draft, query }))
-										}
-										onToggle={(id, checked) => toggle(key, id, checked)}
-										onStageName={(name) =>
-											updateDraft(key, (draft) => ({
-												...draft,
-												names: [...draft.names, name],
-												query: "",
-											}))
-										}
-										onRemoveName={(name) =>
-											updateDraft(key, (draft) => ({
-												...draft,
-												names: draft.names.filter((value) => value !== name),
-											}))
-										}
-										searchRef={(input) => {
-											if (key === "ips") initialSearch = input;
-										}}
-									/>
-								</TabsContent>
-							)}
-						</For>
-					</Tabs>
-					<Show when={saveError()}>
-						{(message) => (
-							<div class="shrink-0 border-t border-border bg-card px-3 py-2 sm:px-5">
-								<Alert class="bg-destructive/10 p-3" variant="destructive">
-									<AlertDescription>{message()}</AlertDescription>
-								</Alert>
-							</div>
+									);
+								}}
+							</For>
+						</TabsList>
+					</div>
+					<For each={RELATION_GROUPS}>
+						{(key) => (
+							<TabsContent
+								value={key}
+								class="mt-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [&:not([hidden])]:flex"
+							>
+								<RelationGroupPanel
+									group={props.groups[key]}
+									createdItems={createdItems()[key]}
+									draft={drafts()[key]}
+									characters={key === "characters"}
+									selectedIps={drafts().ips.ids}
+									saving={saving()}
+									onQuery={(query) =>
+										updateDraft(key, (draft) => ({ ...draft, query }))
+									}
+									onToggle={(id, checked) => toggle(key, id, checked)}
+									onStageName={(name) =>
+										updateDraft(key, (draft) => ({
+											...draft,
+											names: [...draft.names, name],
+											query: "",
+										}))
+									}
+									onRemoveName={(name) =>
+										updateDraft(key, (draft) => ({
+											...draft,
+											names: draft.names.filter((value) => value !== name),
+										}))
+									}
+									searchRef={(input) => {
+										if (key === "ips") initialSearch = input;
+									}}
+								/>
+							</TabsContent>
 						)}
-					</Show>
-					<DialogFooter class="flex-row @max-[17rem]/relations:grid @max-[17rem]/relations:grid-cols-2 @max-[17rem]/relations:gap-1 @max-[17rem]/relations:[&>button]:px-1 @max-[17rem]/relations:[&>button]:text-xs @max-[17rem]/relations:[&>button]:h-auto @max-[17rem]/relations:[&>button]:whitespace-normal justify-end border-t border-border bg-card px-3 py-3 sm:px-5 [&>button]:w-auto">
-						<Button
-							class="min-h-11 sm:min-h-9"
-							type="button"
-							variant="outline"
-							disabled={saving()}
-							onClick={requestClose}
-						>
-							{t("actions.cancel")}
-						</Button>
-						<Button
-							aria-busy={saving()}
-							class="min-h-11 sm:min-h-9"
-							type="button"
-							disabled={saving() || !dirty()}
-							onClick={() => void save()}
-						>
-							{saving() ? t("status.saving") : t("actions.saveChanges")}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
-			<AlertDialog open={confirm()} onOpenChange={setConfirm}>
-				<AlertDialogContent class="workspace-theme rounded-lg">
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							{t("relationsEditor.discardChanges")}
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							{t("relationsEditor.yourRelationChangesHaveNotBeenSaved")}
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>
-							{t("configScreen.keepEditing")}
-						</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() => {
-								setConfirm(false);
-								setOpen(false);
-							}}
-						>
-							{t("actions.discard")}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</>
+					</For>
+				</Tabs>
+			)}
+		</EntityEditorDialog>
 	);
 }

@@ -4,6 +4,7 @@ import type { MediaRuntimeClient } from "./media-runtime-context";
 
 export type RelationTarget = {
 	kind: ManagerCrudEntityType | "tags";
+	ips?: readonly { name: string }[];
 	id: string;
 	name: string;
 };
@@ -74,16 +75,18 @@ export async function linkedTargets(
 	async function worker() {
 		for (const mediaId of queue) {
 			signal.throwIfAborted();
-			const items =
+			const items: Omit<RelationTarget, "kind">[] =
 				kind === "tags"
 					? (await positiveTags(client.media, mediaId, sources, signal))
 							.expected
 					: await client[kind].listForMedia({ mediaId }, { signal });
-			for (const { id, name } of items) {
+			for (const item of items) {
+				const { id, name } = item;
 				const target = byId.get(id) ?? {
 					id,
 					name,
 					kind,
+					...(item.ips?.length ? { ips: item.ips } : {}),
 					mediaIds: new Set<string>(),
 				};
 				target.mediaIds.add(mediaId);

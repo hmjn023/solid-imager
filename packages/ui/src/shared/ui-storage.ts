@@ -21,6 +21,7 @@ export const UI_STORAGE_KEYS = {
 	danbooruSearch: "solid-imager:danbooru:search",
 	sidebarExpanded: "solid-imager:sidebar-expanded",
 	searchViewMode: "solid-imager:search:view-mode",
+	generationPresetViewMode: "solid-imager:generation-presets:view-mode",
 	sourceViewMode: "solid-imager:source-media:view-mode",
 	gridDensity: "solid-imager:collection:grid-density",
 	get mediaContext() {

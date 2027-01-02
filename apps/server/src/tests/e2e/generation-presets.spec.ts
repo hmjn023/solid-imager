@@ -94,12 +94,63 @@ test("manages presets independently under Manager", async ({ page }) => {
 	const tab = page.getByRole("button", { name: /生成プリセット/ });
 	await tab.click();
 	await page.getByRole("button", { name: /新規作成/ }).click();
-	const drawer = page.getByRole("dialog");
-	await drawer.getByLabel("プリセット名").fill("style-e2e");
-	await drawer.getByLabel("種別").selectOption({ value: "style" });
-	await drawer.getByRole("button", { name: "保存", exact: true }).click();
+	const editor = page.getByRole("dialog");
+	await editor.getByLabel("プリセット名").fill("style-e2e");
+	await editor.getByLabel("正のプロンプト").fill("watercolor sky");
+	await editor.getByLabel("負のプロンプト").fill("watermark");
+	const picker = editor.getByRole("searchbox", { name: "キャラクター" });
+	await picker.fill("Mira");
+	const candidateBox = await picker.boundingBox();
+	const promptBox = await editor.getByLabel("正のプロンプト").boundingBox();
+	expect(
+		candidateBox &&
+			promptBox &&
+			candidateBox.x + candidateBox.width <= promptBox.x,
+	).toBe(true);
+	await editor.getByLabel("対応モデル").fill("Aurora");
+	await editor.getByLabel("種別").selectOption({ value: "style" });
+	await editor.getByRole("button", { name: "保存", exact: true }).click();
 	await page.getByRole("button", { name: "衣装", exact: true }).click();
 	await expect(page.getByText("style-e2e", { exact: true })).toHaveCount(0);
+	await page.getByRole("button", { name: "絞り込みを解除" }).click();
+	const row = page.getByRole("button", { name: "style-e2e", exact: true });
+	await expect(row).toBeVisible();
+	const search = page.getByRole("searchbox", { name: "検索", exact: true });
+	await search.fill("watercolor desert");
+	await expect(row).toHaveCount(0);
+	await search.fill("SKY aurora");
+	const grid = page.getByRole("button", { name: "グリッド表示", exact: true });
+	const list = page.getByRole("button", { name: "リスト表示", exact: true });
+	await expect(grid).toHaveAttribute("aria-pressed", "true");
+	await list.click();
+	await expect(list).toHaveAttribute("aria-pressed", "true");
+	await expect(search).toHaveValue("SKY aurora");
+	await expect(row.getByText("watercolor sky", { exact: true })).toBeVisible();
+	await grid.click();
+	await expect(row.getByText("watercolor sky", { exact: true })).toBeHidden();
+	await expect(search).toHaveValue("SKY aurora");
+	await row.click();
+	await expect(editor.getByLabel("種別")).toHaveValue("style");
+	await expect(editor.getByLabel("負のプロンプト")).toHaveValue("watermark");
+	const prompt = editor.getByLabel("正のプロンプト");
+	await prompt.fill("unsaved");
+	await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "編集を続ける" }).click();
+	await expect(prompt).toHaveValue("unsaved");
+	await editor.getByRole("button", { name: "キャンセル" }).click();
+	await page.getByRole("button", { name: "破棄", exact: true }).click();
+	await expect(row).toBeVisible();
+	await row.click();
+	await expect(prompt).toHaveValue("watercolor sky");
+	await prompt.fill("temporary");
+	await prompt.fill("watercolor sky");
+	await page.keyboard.press("Escape");
+	await expect(editor).toBeHidden();
+	await list.click();
+	await page.goto("/manager");
+	await waitForAppHydration(page);
+	await tab.click();
+	await expect(list).toHaveAttribute("aria-pressed", "true");
 	await page.getByRole("button", { name: "画風", exact: true }).click();
 	await page
 		.getByRole("searchbox", { name: "検索", exact: true })
