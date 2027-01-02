@@ -49,8 +49,8 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@orpc/contract": "2.0.0-beta.55",
-    "@orpc/openapi": "2.0.0-beta.55",
+    "@orpc/contract": "2.0.1",
+    "@orpc/openapi": "2.0.1",
     "arktype": "3.0.11"
   },
   "devDependencies": {
